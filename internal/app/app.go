@@ -18,6 +18,8 @@ import (
 
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/disk"
+	_ "github.com/flexit01/festplatten/internal/fde"  // crypt: LUKS, BitLocker
+	_ "github.com/flexit01/festplatten/internal/raid" // raid:
 	"github.com/flexit01/festplatten/internal/ui"
 	_ "github.com/flexit01/festplatten/internal/vdisk" // VHD, VHDX, VMDK, QCOW2, VDI, E01
 )

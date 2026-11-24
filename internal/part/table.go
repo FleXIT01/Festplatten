@@ -377,6 +377,10 @@ func Read(d disk.Device) (*Table, error) {
 		if !t.PrimaryOK && !t.BackupOK {
 			t.Problems = append(t.Problems, "Keine gültige GPT – 'fpt part scan' sucht verlorene Partitionen")
 		}
+	} else if hasMBR && fsx.ParseBoot(mbr) != nil {
+		// Volume-Bootsektor (NTFS/FAT/exFAT) ohne Partitionstabelle
+		t.Kind = "superfloppy"
+		t.WholeFS = fsx.Detect(d, 0)
 	} else if hasMBR {
 		t.Kind = "mbr"
 		t.Partitions = parseMBR(d, mbr, ss, t)

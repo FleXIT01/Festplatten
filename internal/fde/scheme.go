@@ -1,0 +1,108 @@
+package fde
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/part"
+	"github.com/flexit01/festplatten/internal/ui"
+)
+
+// AskCredential wird für interaktive Passworteingaben genutzt (überschreibbar).
+var AskCredential = func(what string) string {
+	return ui.ReadPassword(what + ": ")
+}
+
+// credential liefert das Geheimnis aus Umgebungsvariablen oder per Eingabe.
+func credential(what string) string {
+	if v := os.Getenv("FPT_KEY"); v != "" {
+		return v
+	}
+	if f := os.Getenv("FPT_KEYFILE"); f != "" {
+		if strings.HasSuffix(strings.ToLower(f), ".bek") {
+			return f
+		}
+		if b, err := os.ReadFile(f); err == nil {
+			return string(b)
+		}
+	}
+	return AskCredential(what)
+}
+
+// ResolveOffset deutet „#N“ (Partition N) bzw. „@BYTES“.
+func ResolveOffset(d disk.Device, sel string) (int64, error) {
+	if sel == "" {
+		return 0, nil
+	}
+	if strings.HasPrefix(sel, "@") {
+		return ui.ParseSize(sel[1:])
+	}
+	n, err := strconv.Atoi(strings.TrimPrefix(sel, "#"))
+	if err != nil {
+		return 0, fmt.Errorf("ungültige Partitionsangabe %q", sel)
+	}
+	t, err := part.Read(d)
+	if err != nil {
+		return 0, err
+	}
+	for _, p := range t.Partitions {
+		if p.Index == n {
+			return int64(p.StartLBA) * int64(t.SectorSize), nil
+		}
+	}
+	return 0, fmt.Errorf("Partition %d nicht gefunden", n)
+}
+
+// Unlock öffnet LUKS oder BitLocker ab off (fragt ggf. nach dem Schlüssel).
+func Unlock(d disk.Device, off int64) (*Volume, error) {
+	switch {
+	case IsLUKS(d, off):
+		pw := credential("LUKS-Passphrase")
+		return OpenLUKS(d, off, []byte(pw))
+	case IsBitLocker(d, off):
+		if inf, err := InspectBitLocker(d, off); err == nil {
+			ui.Info("BitLocker (%s), Schutz: %s %s", MethodName(inf.Method), strings.Join(inf.Protectors, ", "), inf.Description)
+			if m, err := readBDEMeta(d, off); err == nil && m.curState == 1 {
+				return OpenBitLocker(d, off, Credentials{})
+			}
+			for _, p := range inf.Protectors {
+				if strings.Contains(p, "ungeschützt") {
+					return OpenBitLocker(d, off, Credentials{})
+				}
+			}
+		}
+		c := credential("BitLocker-Kennwort, 48-stelliger Wiederherstellungsschlüssel oder Pfad zur .BEK-Datei")
+		return OpenBitLocker(d, off, ParseCredential(c))
+	}
+	return nil, fmt.Errorf("weder LUKS noch BitLocker bei Offset %d", off)
+}
+
+func init() {
+	// crypt:/dev/sdb#2  bzw.  crypt:image.img@1M
+	disk.RegisterScheme("crypt:", func(spec string, o disk.OpenOptions) (disk.Device, error) {
+		s := strings.TrimPrefix(spec, "crypt:")
+		sel := ""
+		if i := strings.LastIndexAny(s, "#@"); i > 0 {
+			s, sel = s[:i], s[i:]
+		}
+		d, err := disk.Open(s, disk.OpenOptions{})
+		if err != nil {
+			return nil, err
+		}
+		off, err := ResolveOffset(d, sel)
+		if err != nil {
+			d.Close()
+			return nil, err
+		}
+		v, err := Unlock(d, off)
+		if err != nil {
+			d.Close()
+			return nil, err
+		}
+		ui.OK("%s", v.Info)
+		return v, nil
+	})
+}

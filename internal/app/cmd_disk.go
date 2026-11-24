@@ -199,7 +199,7 @@ func printTable(t *part.Table) {
 	} else {
 		fmt.Println("  (keine Partitionen)")
 	}
-	for _, f := range t.FreeRegions() {
+	for _, f := range freeIf(t) {
 		if sz := int64(f[1]-f[0]+1) * ss; sz >= 16<<20 {
 			fmt.Printf("  %s LBA %d–%d: %s\n", ui.Dim("frei"), f[0], f[1], ui.SI(sz))
 		}
@@ -602,4 +602,11 @@ func hexWrite(path, hx, at string) error {
 	}
 	ui.OK("geschrieben")
 	return d.Sync()
+}
+
+func freeIf(t *part.Table) [][2]uint64 {
+	if t.Kind != "gpt" && t.Kind != "mbr" {
+		return nil
+	}
+	return t.FreeRegions()
 }
