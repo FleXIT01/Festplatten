@@ -26,7 +26,9 @@ func init() {
 		usage: "fakecheck GERÄT (schnell, datenerhaltend) | fakecheck ORDNER (voller Schreib-/Lesetest)", run: cmdFake})
 	register(&command{name: "usb", group: "USB & Hersteller",
 		short: "Bootfähigen Stick aus ISO/IMG schreiben (verifiziert) oder fpt-Werkzeugstick erstellen",
-		usage: "usb write IMAGE.iso GERÄT [--no-verify] | usb kit GERÄT|ORDNER [--label FPT]\n       usb multiboot GERÄT [--iso a.iso,b.iso] [--assets ORDNER]   (Multiboot-Stick: ISOs in Ordner 'iso' kopieren, Menü automatisch)", run: cmdUSB})
+		usage: "usb write IMAGE.iso GERÄT [--no-verify] [--raw] | usb kit GERÄT|ORDNER [--label FPT]\n" +
+			"       usb windows WINDOWS.iso GERÄT [--assets ORDNER]   (Windows-Installationsstick: UEFI + BIOS, install.wim > 4 GiB wird geteilt)\n" +
+			"       usb multiboot GERÄT [--iso a.iso,b.iso] [--assets ORDNER]   (Multiboot-Stick: ISOs in Ordner 'iso' kopieren, Menü automatisch)", run: cmdUSB})
 }
 
 func cmdSurface(args []string) error {
@@ -281,6 +283,8 @@ func cmdUSB(args []string) error {
 	bin := fs.String("bin-dir", "", "Ordner mit fpt-Binaries für alle Plattformen (Standard: Programmordner)")
 	assets := fs.String("assets", "", "Bootbausteine für multiboot (Standard: boot-assets neben fpt bzw. /fpt-assets im Live-System)")
 	isos := fs.String("iso", "", "ISO-Dateien gleich mitkopieren (Komma-getrennt)")
+	splitMB := fs.Int("split-size", 3800, "windows: Teilgröße für install.swm in MiB")
+	raw := fs.Bool("raw", false, "write: auch Windows-ISOs 1:1 schreiben (statt Installationsstick)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -297,8 +301,13 @@ func cmdUSB(args []string) error {
 		if err != nil {
 			return err
 		}
+		if !hybrid && !*raw {
+			if _, werr := usb.InspectWindowsISO(pos[1]); werr == nil {
+				ui.Info("Windows-Installationsmedium erkannt – erstelle bootfähigen Installationsstick (statt 1:1-Kopie; --raw erzwingt die Kopie).")
+				return usbWindows(pos[1], pos[2], findAssets(*assets), "WIN-SETUP", *splitMB)
+			}
+		}
 		ui.Info("%s", note)
-		_ = hybrid
 		_ = efi
 		d, inf, err := openForWrite(pos[2], false, true)
 		if err != nil {
@@ -342,17 +351,17 @@ func cmdUSB(args []string) error {
 		d.Close()
 		ui.OK("Stick partitioniert und formatiert (FAT32 „%s“).", *label)
 		ui.Info("Stick neu einstecken und dann: fpt usb kit <Laufwerksbuchstabe bzw. Einhängepunkt>  – kopiert fpt für Windows, Linux und macOS")
-	case "multiboot", "ventoy":
-		a := *assets
-		if a == "" {
-			exe, _ := os.Executable()
-			for _, cand := range []string{filepath.Join(filepath.Dir(exe), "boot-assets"), "/fpt-assets", "/run/fpt-assets", "dist/boot-assets"} {
-				if _, err := os.Stat(filepath.Join(cand, "core.img")); err == nil {
-					a = cand
-					break
-				}
-			}
+	case "windows", "win":
+		if err := need(pos, 3, c); err != nil {
+			return err
 		}
+		lbl := *label
+		if lbl == "FPT-BOOT" {
+			lbl = "WIN-SETUP"
+		}
+		return usbWindows(pos[1], pos[2], findAssets(*assets), lbl, *splitMB)
+	case "multiboot", "ventoy":
+		a := findAssets(*assets)
 		d, inf, err := openForWrite(pos[1], false, false)
 		if err != nil {
 			return err
@@ -372,7 +381,53 @@ func cmdUSB(args []string) error {
 		}
 		ui.OK("Multiboot-Stick fertig (BIOS + UEFI). Weitere ISOs einfach in den Ordner 'iso' kopieren – das Menü erkennt sie automatisch.")
 	default:
-		return fmt.Errorf("unbekannter Unterbefehl %q (write, kit, multiboot)", pos[0])
+		return fmt.Errorf("unbekannter Unterbefehl %q (write, windows, kit, multiboot)", pos[0])
+	}
+	return nil
+}
+
+// findAssets sucht die GRUB-Bootbausteine (boot.img, core.img, Module).
+func findAssets(a string) string {
+	if a != "" {
+		return a
+	}
+	exe, _ := os.Executable()
+	for _, cand := range []string{filepath.Join(filepath.Dir(exe), "boot-assets"), "/fpt-assets", "/run/fpt-assets", "dist/boot-assets"} {
+		if _, err := os.Stat(filepath.Join(cand, "core.img")); err == nil {
+			return cand
+		}
+	}
+	return ""
+}
+
+func usbWindows(iso, dev, assets, label string, splitMB int) error {
+	inf, err := usb.InspectWindowsISO(iso)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("  Medium: %s – %d Dateien, %s\n", inf.Label, inf.Files, ui.SI(inf.Bytes))
+	if inf.Image != "" {
+		fmt.Printf("  Abbild: %s (%s)%s\n", inf.Image, ui.SI(inf.ImageSize), map[bool]string{true: " – wird für FAT32 geteilt (.swm)", false: ""}[inf.NeedsSplit])
+	}
+	fmt.Printf("  Start:  UEFI %s, BIOS %s\n", jaNein(inf.UEFI), jaNein(inf.BIOS && assets != ""))
+	if inf.BIOS && assets == "" {
+		ui.Warn("GRUB-Bootbausteine nicht gefunden (--assets) – Stick startet nur per UEFI.")
+	}
+	d, dinf, err := openForWrite(dev, false, false)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if !ui.ConfirmDestructive(describe(dinf)+" wird zum Windows-Installationsstick (alle Daten gehen verloren)", "JA") {
+		return fmt.Errorf("abgebrochen")
+	}
+	res, err := usb.MakeWindows(d, iso, usb.WindowsOptions{Assets: assets, Label: label, SplitLimit: int64(splitMB) << 20})
+	if err != nil {
+		return err
+	}
+	ui.OK("Windows-Installationsstick fertig (FAT32, UEFI%s).", map[bool]string{true: " + BIOS", false: ""}[res.BIOS])
+	if res.Parts > 0 {
+		ui.Info("install.wim liegt als %d Teile (install.swm, install2.swm, …) vor – Windows Setup liest sie direkt.", res.Parts)
 	}
 	return nil
 }

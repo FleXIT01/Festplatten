@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -26,7 +27,8 @@ func TestFATWriterValidatedByFsck(t *testing.T) {
 	}
 	data := make([]byte, 300000)
 	rand.Read(data)
-	w.WriteFile("/boot/grub/grub.cfg", bytes.NewReader([]byte("set timeout=5\n")), 14)
+	w.WriteFile("/boot/grub/grub.cfg", bytes.NewReader(make([]byte, 9000)), 9000)
+	w.WriteFile("/BOOT/GRUB/GRUB.CFG", bytes.NewReader([]byte("set timeout=5\n")), 14) // ersetzt die vorige Datei
 	w.WriteFile("/iso/Sehr langer Dateiname mit Umlauten äöü.iso", bytes.NewReader(data), int64(len(data)))
 	for i := 0; i < 300; i++ { // viele Dateien → Verzeichnis über mehrere Cluster
 		w.WriteFile(fmt.Sprintf("/boot/grub/i386-pc/modul_nummer_%03d.mod", i), bytes.NewReader([]byte{byte(i)}), 1)
@@ -52,6 +54,20 @@ func TestFATWriterValidatedByFsck(t *testing.T) {
 	fs.Recover(f, &b)
 	if !bytes.Equal(b.Bytes(), data) {
 		t.Fatal("Inhalt falsch")
+	}
+	n := 0
+	for _, f := range files {
+		if strings.EqualFold(f.Path, "/boot/grub/grub.cfg") {
+			n++
+			b.Reset()
+			fs.Recover(f, &b)
+			if b.String() != "set timeout=5\n" {
+				t.Fatalf("ersetzte Datei: %q", b.String())
+			}
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d Einträge grub.cfg", n)
 	}
 	// unabhängige Prüfung mit fsck.vfat, falls vorhanden
 	if _, err := exec.LookPath("fsck.vfat"); err == nil {

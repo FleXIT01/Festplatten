@@ -393,6 +393,7 @@ const A=[
 {g:'Diagnose',id:'bench',n:'Benchmark (lesend)',f:[],a:d=>['bench',d]},
 {g:'Diagnose',id:'fake',n:'Fälschungstest USB/SD',f:[],a:d=>['fakecheck',d]},
 {g:'USB & Hersteller',id:'usbw',n:'ISO auf Stick schreiben',danger:1,f:[{k:'iso',n:'ISO/IMG-Datei'}],a:(d,v)=>['usb','write',v.iso,d]},
+{g:'USB & Hersteller',id:'usbwin',n:'Windows-Installationsstick',danger:1,f:[{k:'iso',n:'Windows-ISO'}],h:'UEFI (Secure Boot bleibt möglich) und BIOS. install.wim über 4 GiB wird automatisch verlustfrei geteilt.',a:(d,v)=>['usb','windows',v.iso,d]},
 {g:'USB & Hersteller',id:'usbmb',n:'Multiboot-Stick erstellen',danger:1,f:[{k:'iso',n:'ISO-Dateien (Komma-getrennt, optional)'},{k:'assets',n:'Bootbausteine-Ordner (leer = automatisch)'},{k:'label',n:'Name',v:'FPT-BOOT'}],h:'BIOS + UEFI. Weitere ISOs später einfach in den Ordner iso kopieren.',a:(d,v)=>{let r=['usb','multiboot',d,'--label',v.label||'FPT-BOOT'];if(v.iso)r.push('--iso',v.iso);if(v.assets)r.push('--assets',v.assets);return r}},
 {g:'USB & Hersteller',id:'usbkit',n:'fpt-Werkzeugstick',f:[{k:'label',n:'Name',v:'FPT'}],h:'Kopiert fpt für alle Systeme auf einen Stick/Ordner.',a:(d,v)=>['usb','kit',d,'--label',v.label]},
 {g:'USB & Hersteller',id:'vendor',n:'Hersteller & Firmware',f:[],a:d=>['vendor',d]},

@@ -107,7 +107,7 @@ func (f *FATWriter) clusterOff(c uint32) int64 { return f.dataOff + int64(c-2)*f
 // Mkdir legt einen Ordner (mit Elternordnern) an.
 func (f *FATWriter) Mkdir(path string) error {
 	path = "/" + strings.Trim(strings.ReplaceAll(path, "\\", "/"), "/")
-	if path == "/" || f.dirs[path] != nil {
+	if path == "/" || f.dirs[strings.ToLower(path)] != nil { // FAT: Groß-/Kleinschreibung egal
 		return nil
 	}
 	parent := path[:strings.LastIndex(path, "/")]
@@ -117,7 +117,7 @@ func (f *FATWriter) Mkdir(path string) error {
 	if err := f.Mkdir(parent); err != nil {
 		return err
 	}
-	pd := f.dirs[parent]
+	pd := f.dirs[strings.ToLower(parent)]
 	d := &fatDir{path: path, parent: pd.clus}
 	// Platzhalter-Cluster sofort reservieren (Größe wird beim Schließen angepasst)
 	c, err := f.alloc(1)
@@ -125,7 +125,7 @@ func (f *FATWriter) Mkdir(path string) error {
 		return err
 	}
 	d.clus = c
-	f.dirs[path] = d
+	f.dirs[strings.ToLower(path)] = d
 	pd.entries = append(pd.entries, fatEntry{name: path[strings.LastIndex(path, "/")+1:], dir: true, clus: c})
 	return nil
 }
@@ -163,9 +163,29 @@ func (f *FATWriter) WriteFile(path string, r io.Reader, size int64) error {
 		}
 		pos += k
 	}
-	d := f.dirs[dir]
-	d.entries = append(d.entries, fatEntry{name: path[strings.LastIndex(path, "/")+1:], clus: c, size: uint32(size)})
+	d := f.dirs[strings.ToLower(dir)]
+	name := path[strings.LastIndex(path, "/")+1:]
+	for i, e := range d.entries {
+		if !e.dir && strings.EqualFold(e.name, name) { // gleicher Name: neuere Datei ersetzt die ältere
+			f.free(e.clus)
+			d.entries[i] = fatEntry{name: name, clus: c, size: uint32(size)}
+			return nil
+		}
+	}
+	d.entries = append(d.entries, fatEntry{name: name, clus: c, size: uint32(size)})
 	return nil
+}
+
+// free gibt eine Clusterkette wieder frei.
+func (f *FATWriter) free(c uint32) {
+	for i := 0; c >= 2 && c < uint32(len(f.fat)) && i < len(f.fat); i++ {
+		n := f.fat[c]
+		f.fat[c] = 0
+		if n >= 0x0FFFFFF8 || n < 2 {
+			break
+		}
+		c = n
+	}
 }
 
 func shortName(name string, used map[string]bool) [11]byte {

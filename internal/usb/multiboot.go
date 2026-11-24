@@ -1,15 +1,12 @@
 package usb
 
 import (
-	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
-	"github.com/flexit01/festplatten/internal/fsx"
-	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -62,7 +59,7 @@ for iso in /iso/*.iso /iso/*.ISO /iso/*/*.iso; do
         initrd /isolinux/initrd*
       else
         echo "Dieses ISO unterstützt keinen Start aus einer Datei (z. B. Windows-Installations-ISOs)."
-        echo "Tipp: mit 'fpt usb write' einzeln auf einen Stick schreiben."
+        echo "Tipp: Windows-Installationsstick mit 'fpt usb windows ISO GERÄT' erstellen."
         sleep 8
       fi
     }
@@ -93,48 +90,19 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 			return fmt.Errorf("Bootbaustein %s fehlt in %s (erzeugt von scripts/build-live.sh, liegt auch im fpt-Live-ISO unter /fpt-assets)", n, o.Assets)
 		}
 	}
-	bootImg, _ := os.ReadFile(filepath.Join(o.Assets, "boot.img"))
-	core, _ := os.ReadFile(filepath.Join(o.Assets, "core.img"))
-	if len(bootImg) != 512 || len(core) < 1024 || len(core) > 2046*512 {
-		return fmt.Errorf("Bootbausteine unplausibel")
-	}
-	ss := int64(d.SectorSize())
-	if ss != 512 {
+	if d.SectorSize() != 512 {
 		return fmt.Errorf("BIOS-Start von GRUB erfordert 512-Byte-Sektoren")
 	}
 	// 1) Partitionstabelle + FAT32
 	if o.Label == "" {
 		o.Label = "FPT-BOOT"
 	}
-	t := part.NewTable(d, "mbr")
-	p, err := t.Add(0, 0, "fat32", "")
+	w, p, err := prepareFAT32(d, o.Label)
 	if err != nil {
-		return err
-	}
-	p.Bootable = true
-	if err := part.Write(d, t); err != nil {
-		return err
-	}
-	off := int64(p.StartLBA) * ss
-	size := int64(p.Sectors()) * ss
-	ui.Info("Formatiere FAT32 (%s) ...", ui.SI(size))
-	if err := fsx.FormatFAT32(d, off, size, int(ss), o.Label, uint32(p.StartLBA)); err != nil {
 		return err
 	}
 	// 2) Dateien
-	w, err := fsx.NewFATWriter(d, off)
-	if err != nil {
-		return err
-	}
-	put := func(dst string, src string) error {
-		f, err := os.Open(src)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		st, _ := f.Stat()
-		return w.WriteFile(dst, f, st.Size())
-	}
+	put := func(dst string, src string) error { return putFile(w, dst, src) }
 	putBytes := func(dst string, b []byte) error { return w.WriteFile(dst, strings.NewReader(string(b)), int64(len(b))) }
 	if err := putBytes("/boot/fpt-multiboot.id", []byte("fpt\n")); err != nil {
 		return err
@@ -145,16 +113,8 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 	if err := put("/EFI/BOOT/BOOTX64.EFI", filepath.Join(o.Assets, "BOOTX64.EFI")); err != nil {
 		return err
 	}
-	for _, plat := range []string{"i386-pc", "x86_64-efi"} {
-		mods, _ := filepath.Glob(filepath.Join(o.Assets, plat, "*"))
-		for _, m := range mods {
-			if err := put("/boot/grub/"+plat+"/"+filepath.Base(m), m); err != nil {
-				return err
-			}
-		}
-	}
-	if lic := filepath.Join(o.Assets, "GRUB-LIZENZ.txt"); fileExists(lic) {
-		_ = put("/boot/grub/LIZENZ.txt", lic)
+	if err := putGrubModules(w, o.Assets, "i386-pc", "x86_64-efi"); err != nil {
+		return err
 	}
 	_ = w.Mkdir("/iso")
 	for _, iso := range o.ISOs {
@@ -182,27 +142,7 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 		return err
 	}
 	// 3) GRUB für BIOS: boot.img in den MBR, core.img in die Lücke vor der Partition
-	if p.StartLBA < uint64(1+(len(core)+511)/512) {
-		return fmt.Errorf("zu wenig Platz vor der Partition für den Bootloader")
-	}
-	mbr, err := disk.ReadSectors(d, 0, 512)
-	if err != nil {
-		return err
-	}
-	m := append([]byte(nil), mbr...)
-	copy(m[:440], bootImg[:440]) // Partitionstabelle und Signatur bleiben erhalten
-	binary.LittleEndian.PutUint64(m[0x5C:], 1)
-	m[0x64] = 0xFF
-	m[0x66], m[0x67] = 0x90, 0x90 // Laufwerksprüfung aus: BIOS-Laufwerk verwenden (USB)
-	coreSecs := (len(core) + 511) / 512
-	c := make([]byte, coreSecs*512)
-	copy(c, core)
-	binary.LittleEndian.PutUint64(c[0x1F4:], 2)
-	binary.LittleEndian.PutUint16(c[0x1FC:], uint16(coreSecs-1))
-	if err := disk.WriteSectors(d, 512, c); err != nil {
-		return err
-	}
-	if err := disk.WriteSectors(d, 0, m); err != nil {
+	if err := installGrubBIOS(d, p, o.Assets); err != nil {
 		return err
 	}
 	if err := d.Sync(); err != nil {
