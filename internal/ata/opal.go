@@ -120,13 +120,19 @@ func ParseDiscovery(b []byte) (*OpalInfo, error) {
 	return inf, nil
 }
 
+// opalTestMode erzwingt in Tests einen Transport (simuliertes Laufwerk).
+var opalTestMode string
+
 // OpalDiscovery führt Level-0-Discovery aus.
 func OpalDiscovery(d disk.Device) (*OpalInfo, error) {
-	if d.IsFile() {
-		return nil, ErrUnsupported
+	mode := opalTestMode
+	if mode == "" {
+		if d.IsFile() {
+			return nil, ErrUnsupported
+		}
+		mode = secMode(d)
 	}
-	mode := secMode(d)
-	b, err := secRecv(d, mode, 0x01, 0x0001, 2048)
+	b, err := secRecvFn(d, mode, 0x01, 0x0001, 2048)
 	if err != nil {
 		return nil, fmt.Errorf("Laufwerk unterstützt keine TCG-Sicherheitsbefehle (kein Opal/SED) – %s: %v", mode, err)
 	}
@@ -306,12 +312,18 @@ func unpack(b []byte) (tsn, hsn uint32, payload []byte, outstanding uint32, err 
 	return tsn, hsn, b[56 : 56+sl], outstanding, nil
 }
 
+// Transport austauschbar (Tests mit simuliertem Laufwerk).
+var (
+	secSendFn = secSend
+	secRecvFn = secRecv
+)
+
 func (s *opalSession) exchange(req []byte) ([]atom, error) {
-	if err := secSend(s.d, s.mode, 0x01, s.comID, packet(s.comID, s.tsn, s.hsn, req)); err != nil {
+	if err := secSendFn(s.d, s.mode, 0x01, s.comID, packet(s.comID, s.tsn, s.hsn, req)); err != nil {
 		return nil, err
 	}
 	for i := 0; i < 200; i++ {
-		b, err := secRecv(s.d, s.mode, 0x01, s.comID, 2048)
+		b, err := secRecvFn(s.d, s.mode, 0x01, s.comID, 2048)
 		if err != nil {
 			return nil, err
 		}
@@ -354,61 +366,14 @@ var opalStatus = map[uint64]string{1: "nicht berechtigt (falsche PSID?)", 3: "SP
 // PSIDRevert setzt das Laufwerk mit der aufgedruckten PSID auf Werkszustand
 // zurück: alle Daten werden kryptografisch gelöscht, Passwörter entfernt.
 func PSIDRevert(d disk.Device, psid string) error {
-	inf, err := OpalDiscovery(d)
-	if err != nil {
-		return err
-	}
 	psid = strings.ToUpper(strings.ReplaceAll(strings.TrimSpace(psid), "-", ""))
 	if len(psid) != 32 {
 		return fmt.Errorf("PSID muss 32 Zeichen lang sein (steht auf dem Laufwerksetikett)")
 	}
-	comID := inf.BaseComID
-	if comID == 0 {
-		comID = 0x07FE
-	}
-	s := &opalSession{d: d, mode: inf.Transport, comID: comID}
-	const hostSession = 105
-	start := methodCall(uidSMU, uidStartSession, func(t *tokens) {
-		t.uint(hostSession)
-		t.bytes(uidAdminSP)
-		t.uint(1) // schreibend
-		t.raw(tStartName)
-		t.uint(0) // HostChallenge
-		t.bytes([]byte(psid))
-		t.raw(tEndName, tStartName)
-		t.uint(3) // HostSigningAuthority
-		t.bytes(uidPSID)
-		t.raw(tEndName)
-	})
-	resp, err := s.exchange(start)
+	s, err := startSession(d, uidAdminSP, uidPSID, []byte(psid))
 	if err != nil {
-		return fmt.Errorf("StartSession: %v", err)
+		return err
 	}
-	if st, err := statusOf(resp); err != nil || st != 0 {
-		if err != nil {
-			return err
-		}
-		return fmt.Errorf("Sitzung abgelehnt: %s", opalStatus[st])
-	}
-	// SyncSession liefert die Sitzungsnummern: [HSN, TSN]
-	var nums []uint64
-	for _, a := range resp {
-		if a.isNum {
-			nums = append(nums, a.num)
-		}
-	}
-	if len(nums) >= 2 {
-		s.hsn, s.tsn = uint32(nums[0]), uint32(nums[1])
-	}
-	resp, err = s.exchange(methodCall(uidAdminSP, uidRevert, nil))
-	if err != nil {
-		return fmt.Errorf("Revert: %v", err)
-	}
-	if st, err := statusOf(resp); err != nil || st != 0 {
-		if err != nil {
-			return err
-		}
-		return fmt.Errorf("Revert abgelehnt: %s", opalStatus[st])
-	}
-	return nil
+	// Revert beendet die Sitzung selbst (das SP wird zurückgesetzt)
+	return s.call(uidAdminSP, uidRevert, nil, "Revert")
 }

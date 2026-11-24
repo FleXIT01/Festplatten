@@ -170,7 +170,8 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Args []string `json:"args"`
+		Args []string          `json:"args"`
+		Env  map[string]string `json:"env"` // Geheimnisse (Kennwort, Token) – nie in der Befehlszeile
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&req); err != nil || len(req.Args) == 0 {
 		http.Error(w, "ungültige Anfrage", 400)
@@ -187,6 +188,18 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 	}
 	args := append([]string{"--no-color", "--yes"}, req.Args...)
 	cmd := exec.Command(exe, args...)
+	cmd.Env = os.Environ()
+	for k, v := range req.Env {
+		switch k {
+		case "FPT_KEY", "FPT_KEYFILE", "FPT_TOKEN", "FPT_OPAL_PASSWORD":
+			if v != "" {
+				cmd.Env = append(cmd.Env, k+"="+v)
+			}
+		default:
+			http.Error(w, "Variable nicht erlaubt: "+k, 400)
+			return
+		}
+	}
 	pr, pw := io.Pipe()
 	cmd.Stdout, cmd.Stderr = pw, pw
 	j := &job{cmd: cmd}
@@ -320,7 +333,7 @@ const guiHTML = `<!DOCTYPE html>
 header{display:flex;align-items:center;gap:1em;padding:.8em 1.2em;background:var(--card);border-bottom:1px solid var(--line)}
 header h1{font-size:1.15em;margin:0}header .v{color:var(--mut);font-size:.85em}
 main{display:grid;grid-template-columns:260px 1fr;gap:1em;padding:1em;max-width:1400px;margin:auto}
-nav button{display:block;width:100%;text-align:left;padding:.55em .8em;margin:2px 0;border:0;border-radius:6px;background:none;color:var(--fg);cursor:pointer;font-size:.95em}
+nav{position:sticky;top:0;align-self:start;max-height:calc(100vh - 2em);overflow:auto}nav button{display:block;width:100%;text-align:left;padding:.55em .8em;margin:2px 0;border:0;border-radius:6px;background:none;color:var(--fg);cursor:pointer;font-size:.95em}
 nav button:hover,nav button.on{background:var(--acc);color:#fff}nav h4{margin:1em .8em .3em;color:var(--mut);font-size:.75em;text-transform:uppercase;letter-spacing:.05em}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:1em;margin-bottom:1em}
 table{width:100%;border-collapse:collapse;font-size:.9em}th,td{text-align:left;padding:.4em .5em;border-bottom:1px solid var(--line)}
@@ -357,12 +370,18 @@ const A=[
 {g:'Sicher löschen',id:'caps',n:'Löschfähigkeiten anzeigen',f:[],a:d=>['sanitize',d,'--info']},
 {g:'Sicher löschen',id:'hpa',n:'HPA/DCO prüfen',f:[{k:'rm',n:'HPA entfernen',o:['nein','ja']}],a:(d,v)=>v.rm=='ja'?['hpa',d,'--remove']:['hpa',d]},
 {g:'Sicher löschen',id:'quick',n:'Schnell-Löschen (nur Strukturen)',danger:1,f:[],a:d=>['wipe',d,'--quick']},
-{g:'Datenrettung',id:'undelete',n:'Gelöschte Dateien (mit Namen)',f:[{k:'filter',n:'Filter (z. B. *.jpg)'},{k:'out',n:'Zielordner (leer = nur anzeigen)'}],a:(d,v)=>{let r=['undelete',d];if(v.filter)r.push('--filter',v.filter);if(v.out)r.push('--out',v.out);return r}},
+{g:'Datenrettung',id:'undelete',n:'Gelöschte Dateien (mit Namen)',f:[{k:'filter',n:'Filter (z. B. *.jpg)'},{k:'out',n:'Zielordner (leer = nur anzeigen)'},{k:'part',n:'Partition (0 = alle)',v:'0'},{k:'mode',n:'Umfang',o:['nur gelöschte','alle Dateien','nur gute Chancen']}],h:'NTFS, FAT, exFAT, ext2/3/4, XFS, HFS+, APFS. Quelle darf auch Image, RAID (raid:…), entschlüsselt (crypt:…) oder Netzwerk (fpt://…) sein.',a:(d,v)=>{let r=['undelete',d,'--part',v.part||'0'];if(v.filter)r.push('--filter',v.filter);if(v.out)r.push('--out',v.out);if(v.mode=='alle Dateien')r.push('--all');if(v.mode=='nur gute Chancen')r.push('--only-good');return r}},
 {g:'Datenrettung',id:'carve',n:'Carving (Signatursuche)',f:[{k:'out',n:'Zielordner',v:'fpt-carve'},{k:'types',n:'Typen (leer = alle)'}],a:(d,v)=>{let r=['carve',d,v.out];if(v.types)r.push('--types',v.types);return r}},
-{g:'Datenrettung',id:'rescue',n:'Defektes Laufwerk sichern',f:[{k:'dst',n:'Ziel-Image',v:'rettung.img'},{k:'retries',n:'Wiederholungen',v:'3'}],a:(d,v)=>['rescue',d,v.dst,'--retries',v.retries]},
+{g:'Datenrettung',id:'rescue',n:'Defektes Laufwerk sichern',f:[{k:'dst',n:'Ziel-Image',v:'rettung.img'},{k:'retries',n:'Wiederholungen',v:'3'},{k:'direct',n:'Direktmodus (ATA/NVMe, kurze Timeouts)',o:['nein','ja']},{k:'tmo',n:'Timeout je Befehl (ms)',v:'3000'}],h:'Mapdatei wird mitgeschrieben – Abbrechen und Fortsetzen jederzeit möglich.',a:(d,v)=>{let r=['rescue',d,v.dst,'--retries',v.retries];if(v.direct=='ja')r.push('--direct','--timeout-ms',v.tmo);return r}},
+{g:'Datenrettung',id:'unlock',n:'BitLocker / LUKS entschlüsseln',f:[{k:'key',n:'Kennwort / Wiederherstellungsschlüssel',pw:1,env:'FPT_KEY'},{k:'bek',n:'oder .BEK-Schlüsseldatei',env:'FPT_KEYFILE'},{k:'part',n:'Partition (leer = automatisch)'},{k:'out',n:'Entschlüsseltes Image (leer = nur prüfen)'}],h:'Der Schlüssel wird nicht in der Befehlszeile übergeben. Ohne Image: Schlüssel prüfen und Volume-Infos zeigen. Danach z. B. Datenrettung mit Quelle crypt:GERÄT#N.',a:(d,v)=>{let r=['unlock',d];if(v.part)r.push('--part',v.part);if(v.out)r.push('--out',v.out);return r}},
+{g:'Datenrettung',id:'cinfo',n:'Verschlüsselung erkennen',f:[],a:d=>['unlock',d,'--info']},
+{g:'RAID',id:'rdetect',n:'RAID-Parameter ermitteln',f:[{k:'levels',n:'nur Ebenen (z. B. 5,6)'},{k:'chunks',n:'nur Chunkgrößen (z. B. 64K)'}],h:'Mitglieder im Feld oben mit Leerzeichen trennen, fehlendes Laufwerk als missing. Funktioniert auch ohne RAID-Metadaten.',a:(d,v)=>{let r=['raid','detect'].concat(d.split(/[\s,]+/).filter(x=>x));if(v.levels)r.push('--levels',v.levels);if(v.chunks)r.push('--chunks',v.chunks);return r}},
+{g:'RAID',id:'rshow',n:'RAID prüfen (Spezifikation)',f:[],h:'z. B. raid:5,64K,ls:/dev/sdb,missing,/dev/sdd oder raid:md:/dev/sdb,/dev/sdc',a:d=>['raid','show',d]},
+
 {g:'Datenrettung',id:'scan',n:'Verlorene Partitionen suchen',f:[{k:'deep',n:'Tiefensuche',o:['nein','ja']}],a:(d,v)=>v.deep=='ja'?['part','scan',d,'--deep']:['part','scan',d]},
 {g:'Klonen & Images',id:'clone',n:'Klonen',danger:1,f:[{k:'dst',n:'Ziel (Gerät oder Datei)'}],a:(d,v)=>['clone',d,v.dst]},
-{g:'Klonen & Images',id:'imgc',n:'Image erstellen',f:[{k:'file',n:'Datei (.img oder .img.gz)',v:'sicherung.img.gz'}],a:(d,v)=>['image','create',d,v.file]},
+{g:'Klonen & Images',id:'imgc',n:'Image erstellen',f:[{k:'file',n:'Datei (.img, .img.gz oder .vhd)',v:'sicherung.img.gz'},{k:'fixed',n:'VHD feste Größe',o:['nein','ja']},{k:'skip',n:'Lesefehler überspringen',o:['nein','ja']}],h:'Quelle darf auch VHD, VHDX, VMDK, QCOW2, VDI, E01 sein (Konvertierung). .vhd lässt sich direkt in Windows/Hyper-V einbinden.',a:(d,v)=>{let r=['image','create',d,v.file];if(v.fixed=='ja')r.push('--fixed');if(v.skip=='ja')r.push('--skip-errors');return r}},
+{g:'Klonen & Images',id:'imgv',n:'Image prüfen',f:[],a:d=>['image','verify',d]},
 {g:'Klonen & Images',id:'imgr',n:'Image zurückspielen',danger:1,f:[{k:'file',n:'Image-Datei'}],a:(d,v)=>['image','restore',v.file,d]},
 {g:'Partitionen',id:'pshow',n:'Partitionen anzeigen',f:[],a:d=>['part','show',d]},
 {g:'Partitionen',id:'ptab',n:'Neue Tabelle',danger:1,f:[{k:'k',n:'Typ',o:['gpt','mbr']}],a:(d,v)=>['part','create-table',d,v.k]},
@@ -370,11 +389,18 @@ const A=[
 {g:'Partitionen',id:'pdel',n:'Partition löschen',danger:1,f:[{k:'n',n:'Nummer'}],a:(d,v)=>['part','delete',d,v.n]},
 {g:'Partitionen',id:'pfmt',n:'Formatieren',danger:1,f:[{k:'n',n:'Nummer',v:'1'},{k:'fs',n:'Dateisystem',o:['fat32','ntfs','exfat','ext4','xfs','btrfs']},{k:'label',n:'Name'}],a:(d,v)=>['part','format',d,v.n,'--fs',v.fs,'--label',v.label]},
 {g:'Partitionen',id:'pfix',n:'GPT reparieren',f:[],a:d=>['part','fix',d]},
-{g:'Diagnose',id:'surface',n:'Oberflächentest',f:[{k:'mode',n:'Modus',o:['read','verify','refresh','remap','write']}],a:(d,v)=>['surface',d,'--mode',v.mode]},
+{g:'Diagnose',id:'surface',n:'Oberflächentest',f:[{k:'mode',n:'Modus',o:['read','verify','refresh','remap','write']},{k:'direct',n:'Direktmodus (ATA/NVMe)',o:['nein','ja']}],a:(d,v)=>{let r=['surface',d,'--mode',v.mode];if(v.direct=='ja')r.push('--direct');return r}},
 {g:'Diagnose',id:'bench',n:'Benchmark (lesend)',f:[],a:d=>['bench',d]},
 {g:'Diagnose',id:'fake',n:'Fälschungstest USB/SD',f:[],a:d=>['fakecheck',d]},
 {g:'USB & Hersteller',id:'usbw',n:'ISO auf Stick schreiben',danger:1,f:[{k:'iso',n:'ISO/IMG-Datei'}],a:(d,v)=>['usb','write',v.iso,d]},
+{g:'USB & Hersteller',id:'usbmb',n:'Multiboot-Stick erstellen',danger:1,f:[{k:'iso',n:'ISO-Dateien (Komma-getrennt, optional)'},{k:'assets',n:'Bootbausteine-Ordner (leer = automatisch)'},{k:'label',n:'Name',v:'FPT-BOOT'}],h:'BIOS + UEFI. Weitere ISOs später einfach in den Ordner iso kopieren.',a:(d,v)=>{let r=['usb','multiboot',d,'--label',v.label||'FPT-BOOT'];if(v.iso)r.push('--iso',v.iso);if(v.assets)r.push('--assets',v.assets);return r}},
+{g:'USB & Hersteller',id:'usbkit',n:'fpt-Werkzeugstick',f:[{k:'label',n:'Name',v:'FPT'}],h:'Kopiert fpt für alle Systeme auf einen Stick/Ordner.',a:(d,v)=>['usb','kit',d,'--label',v.label]},
 {g:'USB & Hersteller',id:'vendor',n:'Hersteller & Firmware',f:[],a:d=>['vendor',d]},
+{g:'Verschlüsselte Laufwerke',id:'opal',n:'Opal/SED-Status',f:[],h:'TCG Opal, Opal Lite, Pyrite, Ruby, Enterprise: gesperrt? Shadow-MBR? Sperrbereiche.',a:d=>['opal',d]},
+{g:'Verschlüsselte Laufwerke',id:'opalu',n:'Opal entsperren',f:[{k:'pw',n:'Opal-Kennwort',pw:1,env:'FPT_OPAL_PASSWORD'},{k:'user',n:'Benutzer',o:['Admin1','User1']},{k:'range',n:'Sperrbereich (0 = global, all = alle)',v:'all'}],a:(d,v)=>['opal',d,'--unlock','--user',v.user,'--range',v.range]},
+{g:'Verschlüsselte Laufwerke',id:'psid',n:'PSID-Werksreset',danger:1,f:[{k:'psid',n:'PSID vom Etikett (32 Zeichen)'},{k:'operator',n:'Bearbeiter'},{k:'customer',n:'Kunde/Auftrag'}],h:'Löscht ALLE Daten kryptografisch und entfernt alle Kennwörter. Zertifikat wird erstellt.',a:(d,v)=>{let r=['opal',d,'--psid-revert',v.psid];if(v.operator)r.push('--operator',v.operator);if(v.customer)r.push('--customer',v.customer);return r}},
+{g:'Netzwerk',id:'serve',n:'Laufwerk im Netz freigeben',f:[{k:'listen',n:'Adresse:Port',v:':7777'}],h:'Nur lesend, TLS-verschlüsselt mit Zugangsschlüssel. Feld oben leer lassen = alle Laufwerke. Läuft bis Abbrechen.',opt:1,a:(d,v)=>d?['serve',d,'--listen',v.listen]:['serve','--all','--listen',v.listen]},
+{g:'Netzwerk',id:'remote',n:'Entferntes Laufwerk sichern',f:[{k:'tok',n:'Zugangsschlüssel (Token)',pw:1,env:'FPT_TOKEN'},{k:'dst',n:'Ziel-Image',v:'netz-sicherung.img'}],h:'Oben die fpt://…-Adresse aus "fpt serve" eintragen.',a:(d,v)=>['rescue',d,v.dst]},
 ];
 let cur=A[0];
 function nav(){let h='',g='';for(const a of A){if(a.g!=g){g=a.g;h+='<h4>'+g+'</h4>'}h+='<button id="n_'+a.id+'" onclick="show(\''+a.id+'\')">'+a.n+'</button>'}document.getElementById('nav').innerHTML=h;show(cur.id)}
@@ -382,19 +408,19 @@ function sz(n){const u=['B','kB','MB','GB','TB','PB'];let i=0;while(n>=1000&&i<u
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function show(id){cur=A.find(a=>a.id==id);document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.id=='n_'+id));
 let h='<b>'+esc(cur.n)+'</b><div class="mut">Ziel: <span id="tgt">'+(sel?esc(sel):'Laufwerk oben auswählen oder Pfad eingeben')+'</span></div><label>Gerät / Datei</label><input id="dev" value="'+esc(sel||'')+'"><div class="row">';
-for(const f of cur.f){h+='<div><label>'+esc(f.n)+'</label>';if(f.o){h+='<select id="f_'+f.k+'">'+f.o.map(o=>'<option>'+esc(o)+'</option>').join('')+'</select>'}else{h+='<input id="f_'+f.k+'" value="'+esc(f.v||'')+'">'}h+='</div>'}
-h+='</div><button class="go'+(cur.danger?' danger':'')+'" onclick="go()">Ausführen</button>';document.getElementById('form').innerHTML=h}
+for(const f of cur.f){h+='<div><label>'+esc(f.n)+'</label>';if(f.pw){h+='<input type="password" autocomplete="off" id="f_'+f.k+'">'}else if(f.o){h+='<select id="f_'+f.k+'">'+f.o.map(o=>'<option>'+esc(o)+'</option>').join('')+'</select>'}else{h+='<input id="f_'+f.k+'" value="'+esc(f.v||'')+'">'}h+='</div>'}
+h+='</div>'+(cur.h?'<p class="mut">'+esc(cur.h)+'</p>':'')+'<button class="go'+(cur.danger?' danger':'')+'" onclick="go()">Ausführen</button>';document.getElementById('form').innerHTML=h}
 async function loadDisks(sm){const r=await fetch('/api/disks?t='+T+(sm?'&smart=1':''));disks=await r.json();let h='';
 for(const d of disks){h+='<tr class="'+(d.path==sel?'sel':'')+'" onclick="pick(\''+d.path.replace(/\\/g,'\\\\')+'\')"><td>'+esc(d.path)+'</td><td>'+sz(d.size)+'</td><td>'+esc(d.media)+'</td><td>'+esc(d.transport)+'</td><td>'+esc(d.model)+'</td><td>'+esc(d.serial)+'</td><td>'+(d.health?'<span class="b '+d.health+'">'+d.health+'</span>':'')+(d.temp>=0?' '+d.temp+' °C':'')+'</td><td>'+(d.system?'<span class="b SYS">SYSTEM</span>':'')+'</td></tr>'}
 document.getElementById('disks').innerHTML=h||'<tr><td colspan=8 class="mut">keine Laufwerke (Rechte?)</td></tr>'}
 function pick(p){sel=p;loadDisks(false);show(cur.id)}
 function vals(){let v={};for(const f of cur.f)v[f.k]=document.getElementById('f_'+f.k).value;return v}
-function go(){const d=document.getElementById('dev').value.trim();if(!d){alert('Bitte Ziel wählen');return}const args=cur.a(d,vals());
+function go(){const d=document.getElementById('dev').value.trim();if(!d&&!cur.opt){alert('Bitte Ziel wählen');return}const v=vals(),env={};for(const f of cur.f)if(f.env){env[f.env]=v[f.k];delete v[f.k]}const args=cur.a(d,v);
 if(cur.danger){const dk=disks.find(x=>x.path==d);if(dk&&dk.system){alert('Systemlaufwerk – aus Sicherheitsgründen gesperrt.');return}
 document.getElementById('dlgText').textContent='ACHTUNG: "'+cur.n+'" auf '+d+' – Daten gehen unwiderruflich verloren!';document.getElementById('dlgIn').value='';
-document.getElementById('dlgOk').onclick=()=>{if(document.getElementById('dlgIn').value=='LÖSCHEN'){dlg.close();start(args)}};dlg.showModal();return}start(args)}
-async function start(args){const o=document.getElementById('out');o.textContent='';document.getElementById('prog').textContent='';
-const r=await fetch('/api/run?t='+T,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({args})});if(!r.ok){o.textContent=await r.text();return}
+document.getElementById('dlgOk').onclick=()=>{if(document.getElementById('dlgIn').value=='LÖSCHEN'){dlg.close();start(args,env)}};dlg.showModal();return}start(args,env)}
+async function start(args,env){const o=document.getElementById('out');o.textContent='';document.getElementById('prog').textContent='';
+const r=await fetch('/api/run?t='+T,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({args,env})});if(!r.ok){o.textContent=await r.text();return}
 job=(await r.json()).id;const es=new EventSource('/api/stream?t='+T+'&id='+job);
 es.addEventListener('line',e=>{o.textContent+=JSON.parse(e.data)+'\n';o.scrollTop=o.scrollHeight});
 es.addEventListener('progress',e=>{document.getElementById('prog').textContent=JSON.parse(e.data)});
