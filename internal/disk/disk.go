@@ -95,6 +95,8 @@ type OpenOptions struct {
 	Exclusive bool
 	// PrepareWrite hängt Dateisysteme aus bzw. sperrt Volumes (Windows).
 	PrepareWrite bool
+	// Raw: Containerformate (VHD, VMDK …) nicht interpretieren.
+	Raw bool
 }
 
 type dev struct {
@@ -144,7 +146,42 @@ func Open(path string, o OpenOptions) (Device, error) {
 	return openFile(path, o)
 }
 
+// Opener erkennt Containerformate (VHD, VMDK, QCOW2, E01 …) und liefert
+// ein virtuelles Gerät. ok=false: Format nicht erkannt.
+type Opener func(path string, f *os.File, size int64) (d Device, ok bool, err error)
+
+var openers []Opener
+
+// RegisterOpener meldet einen Formaterkenner an (z. B. aus internal/vdisk).
+func RegisterOpener(o Opener) { openers = append(openers, o) }
+
+// OpenRaw öffnet eine Datei ohne Formaterkennung (rohe Bytes).
+func OpenRaw(path string, o OpenOptions) (Device, error) {
+	o.Raw = true
+	return Open(path, o)
+}
+
 func openFile(path string, o OpenOptions) (Device, error) {
+	if !o.Write && !o.Raw && len(openers) > 0 {
+		if f, err := os.Open(path); err == nil {
+			st, _ := f.Stat()
+			var size int64
+			if st != nil {
+				size = st.Size()
+			}
+			for _, op := range openers {
+				d, ok, err := op(path, f, size)
+				if err != nil {
+					f.Close()
+					return nil, err
+				}
+				if ok {
+					return d, nil
+				}
+			}
+			f.Close()
+		}
+	}
 	flag := os.O_RDONLY
 	if o.Write {
 		flag = os.O_RDWR

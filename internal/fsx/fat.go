@@ -70,8 +70,11 @@ func OpenFAT(r ReaderAt, off int64) (*FAT, error) {
 	default:
 		return nil, fmt.Errorf("%s wird hier nicht unterstützt", inf.Type)
 	}
-	if f.cluster == 0 || f.fatSize <= 0 || f.fatSize > 512<<20 {
+	if f.cluster <= 0 || f.cluster > 32<<20 || f.fatSize <= 0 || f.fatSize > 512<<20 || f.dataOff <= off || int32(f.clusters) <= 0 {
 		return nil, fmt.Errorf("unplausible FAT-Parameter")
+	}
+	if f.bps != 512 && f.bps != 1024 && f.bps != 2048 && f.bps != 4096 {
+		return nil, fmt.Errorf("unplausible Sektorgröße")
 	}
 	f.fat = read(r, f.fatOff, int(f.fatSize))
 	return f, nil
@@ -83,7 +86,10 @@ func (f *FAT) Kind() string { return f.kind }
 func (f *FAT) next(c uint32) uint32 {
 	switch f.kind {
 	case "FAT12":
-		o := int(c) * 3 / 2
+		o := int(int64(c) * 3 / 2)
+		if int64(c)*3/2 > int64(len(f.fat)) {
+			return 0xFFFFFFFF
+		}
 		if o+1 >= len(f.fat) {
 			return 0xFFFFFFFF
 		}
@@ -97,6 +103,9 @@ func (f *FAT) next(c uint32) uint32 {
 		}
 		return v
 	case "FAT16":
+		if int64(c)*2+2 > int64(len(f.fat)) {
+			return 0xFFFFFFFF
+		}
 		o := int(c) * 2
 		if o+2 > len(f.fat) {
 			return 0xFFFFFFFF
@@ -107,6 +116,9 @@ func (f *FAT) next(c uint32) uint32 {
 		}
 		return v
 	default:
+		if int64(c)*4+4 > int64(len(f.fat)) {
+			return 0xFFFFFFFF
+		}
 		o := int(c) * 4
 		if o+4 > len(f.fat) {
 			return 0xFFFFFFFF
@@ -310,6 +322,9 @@ func (f *FAT) chance(clus uint32, size int64) string {
 	if clus < 2 {
 		return "unbekannt"
 	}
+	if size < 0 || size > int64(f.clusters)*f.cluster {
+		return "unbekannt (Größe unplausibel)"
+	}
 	n := uint32((size + f.cluster - 1) / f.cluster)
 	used := 0
 	for c := clus; c < clus+n && c < f.clusters+2; c++ {
@@ -330,6 +345,9 @@ func (f *FAT) chance(clus uint32, size int64) string {
 func (f *FAT) Recover(fe *FileEntry, w io.Writer) error {
 	if fe.Dir {
 		return fmt.Errorf("Ordner")
+	}
+	if fe.Size < 0 || fe.Size > int64(f.clusters)*f.cluster {
+		return fmt.Errorf("unplausible Dateigröße %d (beschädigter Eintrag)", fe.Size)
 	}
 	remaining := fe.Size
 	var clusters []uint32

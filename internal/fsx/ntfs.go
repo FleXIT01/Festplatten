@@ -92,21 +92,37 @@ func OpenNTFS(r ReaderAt, off int64) (*NTFS, error) {
 		return nil, fmt.Errorf("kein NTFS-Bootsektor bei Offset %d", off)
 	}
 	n := &NTFS{r: r, off: off, bps: int64(le16(b, 11))}
+	if n.bps != 512 && n.bps != 1024 && n.bps != 2048 && n.bps != 4096 {
+		return nil, fmt.Errorf("unplausible NTFS-Sektorgröße %d", n.bps)
+	}
 	spc := int64(b[13])
 	if spc > 128 {
-		spc = 1 << (256 - spc)
+		if 256-spc > 21 {
+			return nil, fmt.Errorf("unplausible NTFS-Clustergröße")
+		}
+		spc = 1 << uint(256-spc)
+	}
+	if spc == 0 || spc&(spc-1) != 0 {
+		return nil, fmt.Errorf("unplausible NTFS-Clustergröße")
 	}
 	n.cluster = n.bps * spc
-	n.totalClust = int64(le64(b, 0x28)) / spc
+	tot := int64(le64(b, 0x28))
+	if tot <= 0 {
+		return nil, fmt.Errorf("unplausible NTFS-Volumegröße")
+	}
+	n.totalClust = tot / spc
 	mftLCN := int64(le64(b, 0x30))
 	cpr := int8(b[0x40])
 	if cpr > 0 {
 		n.recSize = int64(cpr) * n.cluster
-	} else {
+	} else if cpr > -20 {
 		n.recSize = 1 << uint(-cpr)
 	}
 	if n.recSize < 512 || n.recSize > 65536 || n.cluster == 0 {
 		return nil, fmt.Errorf("unplausible NTFS-Parameter")
+	}
+	if mftLCN <= 0 || mftLCN >= n.totalClust+1 {
+		return nil, fmt.Errorf("MFT-Position außerhalb des Volumes")
 	}
 	// Datensatz 0 ($MFT) lesen, um alle MFT-Fragmente zu kennen
 	rec, err := n.readRecordAt(off + mftLCN*n.cluster)
@@ -115,20 +131,34 @@ func OpenNTFS(r ReaderAt, off int64) (*NTFS, error) {
 	}
 	for _, a := range attrs(rec) {
 		if a.typ == 0x80 && a.nonRes && a.name == "" {
-			n.mftRuns = a.runs
+			n.mftRuns = n.validRuns(a.runs)
 			n.records = a.realSize / n.recSize
 		}
 	}
 	if len(n.mftRuns) == 0 {
 		return nil, fmt.Errorf("$MFT ohne Datenattribut")
 	}
+	var mftBytes int64
+	for _, r := range n.mftRuns {
+		mftBytes += r.Length * n.cluster
+	}
+	if lim := mftBytes / n.recSize; n.records > lim || n.records < 0 {
+		n.records = lim
+	}
 	// $Bitmap (Datensatz 6) für Überschreibungsprüfung
 	if rb, err := n.record(6); err == nil {
 		for _, a := range attrs(rb) {
 			if a.typ == 0x80 {
-				var buf strings.Builder
-				_ = n.readAttr(&a, &writerFunc{func(p []byte) { buf.Write(p) }}, a.realSize)
-				n.bitmap = []byte(buf.String())
+				want := n.totalClust/8 + 1
+				if a.realSize < want {
+					want = a.realSize
+				}
+				if want > 0 && want < 1<<30 {
+					var buf strings.Builder
+					a.runs = n.validRuns(a.runs)
+					_ = n.readAttr(&a, &writerFunc{func(p []byte) { buf.Write(p) }}, want)
+					n.bitmap = []byte(buf.String())
+				}
 			}
 		}
 	}
@@ -214,10 +244,11 @@ func attrs(rec []byte) []attr {
 		if t == 0xFFFFFFFF || t == 0 {
 			break
 		}
-		l := int(le32(rec, p+4))
-		if l < 16 || p+l > len(rec) {
+		l64 := int64(le32(rec, p+4))
+		if l64 < 16 || int64(p)+l64 > int64(len(rec)) {
 			break
 		}
+		l := int(l64)
 		a := attr{typ: t, nonRes: rec[p+8] != 0, flags: le16(rec, p+12)}
 		if nl := int(rec[p+9]); nl > 0 {
 			no := int(le16(rec, p+10))
@@ -226,17 +257,23 @@ func attrs(rec []byte) []attr {
 			}
 		}
 		if !a.nonRes {
-			vl := int(le32(rec, p+16))
-			vo := int(le16(rec, p+20))
-			if p+vo+vl <= len(rec) {
-				a.value = rec[p+vo : p+vo+vl]
+			if l < 24 {
+				break
 			}
-			a.realSize = int64(vl)
-		} else if p+64 <= len(rec) {
+			vl := int64(le32(rec, p+16))
+			vo := int64(le16(rec, p+20))
+			if vo+vl <= l64 {
+				a.value = rec[p+int(vo) : p+int(vo+vl)]
+			}
+			a.realSize = int64(len(a.value))
+		} else if l >= 64 {
 			a.startVCN = int64(le64(rec, p+16))
 			ro := int(le16(rec, p+32))
 			a.realSize = int64(le64(rec, p+48))
-			if p+ro < p+l {
+			if a.realSize < 0 {
+				a.realSize = 0
+			}
+			if ro < l {
 				a.runs = decodeRuns(rec[p+ro : p+l])
 			}
 		}
@@ -261,6 +298,9 @@ func decodeRuns(b []byte) []Run {
 			length = length<<8 | int64(b[i+k])
 		}
 		i += ls
+		if length <= 0 || length > 1<<40 {
+			break
+		}
 		if os_ == 0 {
 			out = append(out, Run{LCN: -1, Length: length})
 			continue
@@ -275,6 +315,24 @@ func decodeRuns(b []byte) []Run {
 		i += os_
 		lcn += delta
 		out = append(out, Run{LCN: lcn, Length: length})
+	}
+	return out
+}
+
+// validRuns verwirft Runs außerhalb des Volumes (beschädigte Metadaten).
+func (n *NTFS) validRuns(runs []Run) []Run {
+	out := make([]Run, 0, len(runs))
+	for _, r := range runs {
+		if r.Length <= 0 || r.Length > n.totalClust+1 {
+			break
+		}
+		if r.LCN >= 0 && r.LCN+r.Length > n.totalClust+1 {
+			break
+		}
+		out = append(out, r)
+		if len(out) > 1<<16 {
+			break
+		}
 	}
 	return out
 }
@@ -353,6 +411,9 @@ func (n *NTFS) Kind() string { return "NTFS" }
 
 // Recover schreibt den Dateiinhalt.
 func (n *NTFS) Recover(f *FileEntry, w io.Writer) error {
+	if f.Size < 0 || f.Size > (n.totalClust+1)*n.cluster {
+		return fmt.Errorf("unplausible Dateigröße %d (beschädigter Eintrag)", f.Size)
+	}
 	if f.Resident != nil {
 		v := f.Resident
 		if int64(len(v)) > f.Size {
@@ -361,7 +422,7 @@ func (n *NTFS) Recover(f *FileEntry, w io.Writer) error {
 		_, err := w.Write(v)
 		return err
 	}
-	return n.readRuns(f.Runs, w, f.Size)
+	return n.readRuns(n.validRuns(f.Runs), w, f.Size)
 }
 
 type ntfsNode struct {
@@ -376,7 +437,11 @@ type ntfsNode struct {
 
 // List liest alle Datensätze und liefert Dateien (deletedOnly: nur gelöschte).
 func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*FileEntry, error) {
-	nodes := make(map[uint64]*ntfsNode, n.records)
+	hint := n.records
+	if hint > 1<<20 {
+		hint = 1 << 20
+	}
+	nodes := make(map[uint64]*ntfsNode, hint)
 	type ext struct {
 		runs []Run
 		vcn  int64

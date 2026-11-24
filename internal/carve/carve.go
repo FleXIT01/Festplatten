@@ -157,7 +157,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 			if c.off+max > src.Size() {
 				max = src.Size() - c.off
 			}
-			l, kind := c.f.Length(ar, c.off, max)
+			l, kind := SafeLength(c.f, ar, c.off, max)
 			if l <= 0 || l < o.MinSize || !validateImage(ar, c.off, c.f.Ext) {
 				st.Rejected++
 				continue

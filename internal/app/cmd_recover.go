@@ -16,6 +16,7 @@ import (
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/rescue"
 	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/vdisk"
 )
 
 func init() {
@@ -33,7 +34,7 @@ func init() {
 		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--force-system]", run: cmdClone})
 	register(&command{name: "image", aliases: []string{"backup"}, group: "Klonen & Images",
 		short: "Images erstellen (parallel gzip), wiederherstellen, prüfen",
-		usage: "image create QUELLE DATEI.img[.gz] [--verify] [--skip-errors] | image restore DATEI ZIEL [--verify] | image verify DATEI", run: cmdImage})
+		usage: "image create QUELLE DATEI.img|.img.gz|.vhd [--verify] [--skip-errors] [--fixed] | image restore DATEI ZIEL [--verify] | image verify DATEI\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI oder E01 sein (Konvertierung).", run: cmdImage})
 }
 
 func cmdRescue(args []string) error {
@@ -392,6 +393,7 @@ func cmdImage(args []string) error {
 	skip := fs.Bool("skip-errors", false, "Lesefehler mit Nullen füllen")
 	level := fs.Int("level", 6, "gzip-Kompression 1 (schnell) – 9 (klein)")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
+	fixed := fs.Bool("fixed", false, "VHD mit fester Größe statt dynamisch")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -410,6 +412,17 @@ func cmdImage(args []string) error {
 		}
 		defer src.Close()
 		inf := disk.InfoFor(pos[1])
+		if lower := strings.ToLower(pos[2]); strings.HasSuffix(lower, ".vhd") {
+			p := ui.NewProgress("VHD-Image", src.Size())
+			h, err := vdisk.CreateVHD(src, pos[2], !*fixed, p)
+			p.Finish()
+			if err != nil {
+				return err
+			}
+			ui.OK("VHD erstellt: %s (in Windows per Datenträgerverwaltung einbindbar, Hyper-V/VirtualBox-kompatibel)", pos[2])
+			fmt.Printf("  SHA-256 des Inhalts: %s\n", h)
+			return nil
+		}
 		compress := strings.HasSuffix(strings.ToLower(pos[2]), ".gz")
 		meta := &imaging.Meta{Tool: "fpt", Created: time.Now(), Source: src.Path(), Model: inf.Model, Serial: inf.Serial, SectorSize: src.SectorSize()}
 		p := ui.NewProgress("Image", src.Size())

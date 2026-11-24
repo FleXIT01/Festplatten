@@ -796,3 +796,18 @@ func FormatByExt(sel []string) []Format {
 	}
 	return out
 }
+
+// SafeLength ruft den Format-Parser geschützt auf: Abstürze durch beschädigte
+// Daten werden abgefangen, unplausible Längen verworfen.
+func SafeLength(f *Format, r Reader, off, max int64) (l int64, kind string) {
+	defer func() {
+		if recover() != nil {
+			l, kind = 0, ""
+		}
+	}()
+	l, kind = f.Length(r, off, max)
+	if l < 0 || l > max {
+		return 0, ""
+	}
+	return l, kind
+}

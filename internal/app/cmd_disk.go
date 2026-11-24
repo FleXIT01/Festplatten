@@ -13,6 +13,7 @@ import (
 	"github.com/flexit01/festplatten/internal/sanitize"
 	"github.com/flexit01/festplatten/internal/smart"
 	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/vdisk"
 	"github.com/flexit01/festplatten/internal/vendor"
 )
 
@@ -136,6 +137,16 @@ func cmdInfo(args []string) error {
 	}
 	if len(inf.Holders) > 0 {
 		kv = append(kv, []string{"In Benutzung durch", strings.Join(inf.Holders, ", ")})
+	}
+	if vd, ok := d.(interface {
+		Kind() string
+	}); ok {
+		info := ""
+		if x, ok := d.(*vdisk.Device); ok {
+			info = x.Info
+		}
+		kv = append(kv, []string{"Containerformat", vd.Kind() + " – " + info})
+		kv[3][1] = fmt.Sprintf("%s virtuell (%d Bytes)", ui.SI(d.Size()), d.Size())
 	}
 	for _, r := range kv {
 		fmt.Printf("  %-18s %s\n", r[0]+":", r[1])

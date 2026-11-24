@@ -46,7 +46,7 @@ func runSub(args ...string) {
 		return
 	}
 	atomicReset()
-	if err := c.run(clean[1:]); err != nil {
+	if err := safeRun(c, clean[1:]); err != nil {
 		ui.Err("%v", err)
 	}
 	ui.ReadLine(ui.Dim("\n[Eingabe] weiter ..."))

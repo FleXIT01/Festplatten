@@ -8,14 +8,18 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"sort"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
+	_ "github.com/flexit01/festplatten/internal/vdisk" // VHD, VHDX, VMDK, QCOW2, VDI, E01
 )
 
 // Stop wird bei Strg+C gesetzt; laufende Vorgänge beenden sich geordnet.
@@ -116,7 +120,7 @@ func Run(args []string) int {
 		ui.Err("unbekannter Befehl %q – 'fpt help' zeigt alle Befehle", name)
 		return 2
 	}
-	if err := c.run(rest[1:]); err != nil {
+	if err := safeRun(c, rest[1:]); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
@@ -124,6 +128,20 @@ func Run(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// safeRun fängt unerwartete Programmfehler ab, schreibt einen Fehlerbericht
+// und beendet geordnet, statt mit einem Absturz abzubrechen.
+func safeRun(c *command, args []string) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			stack := debug.Stack()
+			name := filepath.Join(os.TempDir(), fmt.Sprintf("fpt-fehlerbericht-%d.txt", time.Now().Unix()))
+			_ = os.WriteFile(name, []byte(fmt.Sprintf("fpt %s %s\nBefehl: %s %v\nFehler: %v\n\n%s", fpt.Version, runtime.GOOS, c.name, args, r, stack)), 0o644)
+			err = fmt.Errorf("interner Fehler (%v) – Bericht: %s. Laufwerke wurden nicht weiter verändert.", r, name)
+		}
+	}()
+	return c.run(args)
 }
 
 func printUsage(c *command) {

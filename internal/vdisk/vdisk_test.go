@@ -1,0 +1,184 @@
+package vdisk
+
+import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+
+	"github.com/flexit01/festplatten/internal/disk"
+)
+
+func run(t *testing.T, dir string, name string, args ...string) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%s %v: %v\n%s", name, args, err, out)
+	}
+}
+
+func hashDev(t *testing.T, d disk.Device) ([32]byte, []byte) {
+	buf := make([]byte, d.Size())
+	// ungerade Blockgrößen, um Grenzfälle der Blockaufteilung zu prüfen
+	for off := 0; off < len(buf); {
+		n := 777777
+		if off+n > len(buf) {
+			n = len(buf) - off
+		}
+		if _, err := d.ReadAt(buf[off:off+n], int64(off)); err != nil && off+n < len(buf) {
+			t.Fatalf("ReadAt %d: %v", off, err)
+		}
+		off += n
+	}
+	return sha256.Sum256(buf), buf
+}
+
+// TestAgainstQemuImg erzeugt alle Formate mit qemu-img (Referenz) und vergleicht.
+func TestAgainstQemuImg(t *testing.T) {
+	if _, err := exec.LookPath("qemu-img"); err != nil {
+		t.Skip("qemu-img nicht installiert")
+	}
+	dir := t.TempDir()
+	raw := make([]byte, 40<<20)
+	rand.Read(raw[1<<20 : 9<<20])
+	rand.Read(raw[30<<20 : 31<<20])
+	copy(raw[510:], []byte{0x55, 0xAA})
+	os.WriteFile(filepath.Join(dir, "raw.img"), raw, 0o644)
+	want := sha256.Sum256(raw)
+	cases := map[string][]string{
+		"dyn.vhd":     {"-O", "vpc", "-o", "subformat=dynamic"},
+		"fix.vhd":     {"-O", "vpc", "-o", "subformat=fixed"},
+		"d.vhdx":      {"-O", "vhdx"},
+		"f.vhdx":      {"-O", "vhdx", "-o", "subformat=fixed"},
+		"sparse.vmdk": {"-O", "vmdk"},
+		"stream.vmdk": {"-O", "vmdk", "-o", "subformat=streamOptimized"},
+		"flat.vmdk":   {"-O", "vmdk", "-o", "subformat=monolithicFlat"},
+		"split.vmdk":  {"-O", "vmdk", "-o", "subformat=twoGbMaxExtentSparse"},
+		"q.qcow2":     {"-O", "qcow2"},
+		"qc.qcow2":    {"-O", "qcow2", "-c"},
+		"q010.qcow2":  {"-O", "qcow2", "-o", "compat=0.10"},
+		"dyn.vdi":     {"-O", "vdi"},
+		"st.vdi":      {"-O", "vdi", "-o", "static=on"},
+	}
+	for name, args := range cases {
+		run(t, dir, "qemu-img", append(append([]string{"convert"}, args...), "raw.img", name)...)
+		d, ok, err := Open(filepath.Join(dir, name))
+		if err != nil || !ok {
+			t.Errorf("%s: nicht geöffnet: %v", name, err)
+			continue
+		}
+		if filepath.Ext(name) == ".vhd" {
+			// VHD rundet auf CHS-Geometrie auf: Präfix vergleichen, Rest muss Null sein
+			_, all := hashDev(t, d)
+			if len(all) < len(raw) || !bytes.Equal(all[:len(raw)], raw) || !bytes.Equal(all[len(raw):], make([]byte, len(all)-len(raw))) {
+				t.Errorf("%s: Inhalt weicht ab", name)
+			}
+			d.Close()
+			continue
+		}
+		if d.Size() != int64(len(raw)) {
+			t.Errorf("%s: Größe %d statt %d", name, d.Size(), len(raw))
+		}
+		if got, _ := hashDev(t, d); got != want {
+			t.Errorf("%s: Inhalt weicht ab", name)
+		}
+		d.Close()
+	}
+	// Differenz-/Snapshot-Ketten: Basis + Overlay mit Änderungen
+	run(t, dir, "qemu-img", "create", "-f", "qcow2", "-b", "q.qcow2", "-F", "qcow2", "ov.qcow2")
+	run(t, dir, "qemu-img", "create", "-f", "vpc", "base.vhd", "40M")
+	changed := make([]byte, len(raw))
+	copy(changed, raw)
+	copy(changed[5<<20:], bytes.Repeat([]byte("FPT!"), 1000))
+	os.WriteFile(filepath.Join(dir, "changed.img"), changed, 0o644)
+	run(t, dir, "qemu-img", "rebase", "-u", "-b", "", "ov.qcow2")
+	run(t, dir, "qemu-img", "create", "-f", "qcow2", "-b", "q.qcow2", "-F", "qcow2", "ov2.qcow2")
+	run(t, dir, "qemu-io", "-c", "write -P 0x46 5M 4000", "ov2.qcow2")
+	d, ok, err := Open(filepath.Join(dir, "ov2.qcow2"))
+	if err != nil || !ok {
+		t.Fatalf("Overlay: %v", err)
+	}
+	_, got := hashDev(t, d)
+	exp := make([]byte, len(raw))
+	copy(exp, raw)
+	for i := 0; i < 4000; i++ {
+		exp[5<<20+i] = 0x46
+	}
+	if !bytes.Equal(got, exp) {
+		t.Error("QCOW2-Overlay mit Basis-Image falsch gelesen")
+	}
+}
+
+func TestAgainstEwfacquire(t *testing.T) {
+	if _, err := exec.LookPath("ewfacquire"); err != nil {
+		t.Skip("ewfacquire nicht installiert")
+	}
+	dir := t.TempDir()
+	raw := make([]byte, 24<<20)
+	rand.Read(raw[:12<<20])
+	os.WriteFile(filepath.Join(dir, "raw.img"), raw, 0o644)
+	for _, c := range []string{"deflate:best", "none"} {
+		out := filepath.Join(dir, "e"+c[:4])
+		run(t, dir, "ewfacquire", "-u", "-t", out, "-c", c, "-S", "10MiB", "-b", "64", "raw.img")
+		d, ok, err := Open(out + ".E01")
+		if err != nil || !ok {
+			t.Fatalf("E01 (%s): %v", c, err)
+		}
+		if got, _ := hashDev(t, d); got != sha256.Sum256(raw) || d.Size() != int64(len(raw)) {
+			t.Errorf("E01 (%s): Inhalt/Größe weicht ab (%d)", c, d.Size())
+		}
+	}
+}
+
+func TestVMDKSnapshot(t *testing.T) {
+	if _, err := exec.LookPath("qemu-io"); err != nil {
+		t.Skip("qemu-io fehlt")
+	}
+	dir := t.TempDir()
+	raw := make([]byte, 16<<20)
+	rand.Read(raw)
+	os.WriteFile(filepath.Join(dir, "raw.img"), raw, 0o644)
+	run(t, dir, "qemu-img", "convert", "-O", "vmdk", "raw.img", "base.vmdk")
+	run(t, dir, "qemu-img", "create", "-f", "vmdk", "-b", "base.vmdk", "-F", "vmdk", "snap.vmdk")
+	run(t, dir, "qemu-io", "-c", "write -P 0x41 1M 64k", "snap.vmdk")
+	d, ok, err := Open(filepath.Join(dir, "snap.vmdk"))
+	if err != nil || !ok {
+		t.Fatal(err)
+	}
+	_, got := hashDev(t, d)
+	for i := 0; i < 64<<10; i++ {
+		raw[1<<20+i] = 0x41
+	}
+	if !bytes.Equal(got, raw) {
+		t.Fatal("VMDK-Snapshot falsch gelesen")
+	}
+}
+
+func TestCreateVHDValidatedByQemu(t *testing.T) {
+	if _, err := exec.LookPath("qemu-img"); err != nil {
+		t.Skip("qemu-img fehlt")
+	}
+	dir := t.TempDir()
+	raw := make([]byte, 30<<20)
+	rand.Read(raw[3<<20 : 7<<20])
+	os.WriteFile(filepath.Join(dir, "raw.img"), raw, 0o644)
+	src, _ := disk.OpenRaw(filepath.Join(dir, "raw.img"), disk.OpenOptions{})
+	for _, dyn := range []bool{true, false} {
+		name := map[bool]string{true: "dyn.vhd", false: "fix.vhd"}[dyn]
+		if _, err := CreateVHD(src, filepath.Join(dir, name), dyn, nil); err != nil {
+			t.Fatal(err)
+		}
+		run(t, dir, "qemu-img", "compare", "-f", "raw", "-F", "vpc", "raw.img", name)
+		d, ok, err := Open(filepath.Join(dir, name))
+		if !ok || err != nil {
+			t.Fatal(err)
+		}
+		_, got := hashDev(t, d)
+		if !bytes.Equal(got[:len(raw)], raw) {
+			t.Fatalf("%s: Rücklesen falsch", name)
+		}
+	}
+}
