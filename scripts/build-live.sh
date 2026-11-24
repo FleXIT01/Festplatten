@@ -3,7 +3,8 @@
 # sowie die Bootloader-Bausteine für Multiboot-Sticks (dist/boot-assets).
 #
 # Benötigt (Debian/Ubuntu): busybox-static isolinux syslinux-common grub-efi-amd64-bin
-#   grub-pc-bin grub-common xorriso mtools zstd   (Kernel wird per apt-get download geholt)
+#   grub-pc-bin grub-common xorriso mtools zstd kbd console-data
+#   (Kernel wird per apt-get download geholt)
 # Aufruf: scripts/build-live.sh [KERNELVERSION]
 set -euo pipefail
 export PATH="$PATH:/sbin:/usr/sbin"
@@ -62,6 +63,22 @@ done
 echo "Treiber: ${#ORDER[@]} Module"
 
 cp /bin/busybox "$WORK/initrd/bin/busybox"
+# Tastaturbelegungen (binär für busybox loadkmap): de (Standard), at, ch, fr, uk, us
+mkdir -p "$WORK/initrd/usr/share/kmap"
+for km in de:de-latin1-nodeadkeys at:de-latin1-nodeadkeys ch:sg-latin1 fr:fr-latin1 uk:uk us:us; do
+  src=$(find /usr/share/keymaps /usr/share/kbd/keymaps \( -name "${km#*:}.kmap.gz" -o -name "${km#*:}.map.gz" \) 2>/dev/null | head -1 || true)
+  if [ -n "$src" ]; then loadkeys -b "$src" > "$WORK/initrd/usr/share/kmap/${km%%:*}.bmap" 2>/dev/null || true
+  else echo "Warnung: Tastaturbelegung ${km#*:} nicht gefunden (Paket console-data?)"; fi
+done
+cat > "$WORK/initrd/bin/tastatur" <<'KBD'
+#!/bin/sh
+# Tastaturbelegung wechseln: tastatur de|at|ch|fr|uk|us
+if [ -z "$1" ] || [ ! -f "/usr/share/kmap/$1.bmap" ]; then
+  echo "Aufruf: tastatur $(ls /usr/share/kmap | sed 's/.bmap//' | tr '\n' ' ')"; exit 1
+fi
+loadkmap < "/usr/share/kmap/$1.bmap" && echo "Tastatur: $1"
+KBD
+chmod +x "$WORK/initrd/bin/tastatur"
 cp "$WORK/fpt" "$WORK/initrd/bin/fpt"
 cat > "$WORK/initrd/usr/share/udhcpc/default.script" <<'EOF'
 #!/bin/sh
@@ -80,6 +97,9 @@ export PATH=/bin
 mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
 mkdir -p /dev/pts; mount -t devpts devpts /dev/pts; mount -t tmpfs tmp /tmp
 echo 0 > /proc/sys/kernel/printk
+KBD=de
+for a in $(cat /proc/cmdline); do case "$a" in kbd=*) KBD=${a#kbd=} ;; esac; done
+[ -f "/usr/share/kmap/$KBD.bmap" ] && loadkmap < "/usr/share/kmap/$KBD.bmap"
 for m in $(cat /lib/modules/order); do insmod /lib/modules/$m 2>/dev/null; done
 sleep 2
 for i in /sys/class/net/*; do n=${i##*/}; [ "$n" = lo ] && continue; ip link set "$n" up; udhcpc -b -q -i "$n" -s /usr/share/udhcpc/default.script >/dev/null 2>&1 & done
@@ -94,6 +114,7 @@ cat <<'BANNER'
 |   Laufwerke dieses Rechners sind NICHT eingehängt.           |
 |   Menü beenden: 0   ·   Shell: Strg+D bzw. 'exit'            |
 |   Netzwerkfreigabe für Rettung von außen: fpt serve          |
+|   Tastatur (Shell): tastatur de|at|ch|fr|uk|us               |
 |______________________________________________________________|
 BANNER
 cd /root
@@ -124,6 +145,9 @@ SAY Festplatten-Toolkit Live – Start in 3 Sekunden ...
 LABEL fpt
   KERNEL /boot/vmlinuz
   APPEND initrd=/boot/initrd.img $CMDLINE
+LABEL us
+  KERNEL /boot/vmlinuz
+  APPEND initrd=/boot/initrd.img $CMDLINE kbd=us
 EOF
 cat > "$ISO/boot/grub/grub.cfg" <<EOF
 set timeout=3
@@ -134,6 +158,10 @@ menuentry "Festplatten-Toolkit (fpt) Live" {
   linux /boot/vmlinuz $CMDLINE
   initrd /boot/initrd.img
 }
+menuentry "Festplatten-Toolkit (fpt) Live - US keyboard" {
+  linux /boot/vmlinuz $CMDLINE kbd=us
+  initrd /boot/initrd.img
+}
 EOF
 # loopback.cfg: Start des ISO direkt aus einer Datei (Multiboot-Sticks, GRUB-Loopback)
 cat > "$ISO/boot/grub/loopback.cfg" <<EOF
@@ -141,6 +169,10 @@ set timeout=3
 set default=0
 menuentry "Festplatten-Toolkit (fpt) Live" {
   linux /boot/vmlinuz $CMDLINE
+  initrd /boot/initrd.img
+}
+menuentry "Festplatten-Toolkit (fpt) Live - US keyboard" {
+  linux /boot/vmlinuz $CMDLINE kbd=us
   initrd /boot/initrd.img
 }
 EOF
