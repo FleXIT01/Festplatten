@@ -137,8 +137,24 @@ func (d *dev) Close() error {
 // ErrSystemDisk wird gemeldet, wenn ein Systemlaufwerk beschrieben werden soll.
 var ErrSystemDisk = errors.New("Ziel ist das laufende System- oder Bootlaufwerk")
 
+// SchemeOpener öffnet virtuelle Quellen wie „raid:…“, „luks:…“ oder „fpt://…“.
+type SchemeOpener func(spec string, o OpenOptions) (Device, error)
+
+var schemes = map[string]SchemeOpener{}
+
+// RegisterScheme meldet ein Präfix (z. B. "raid:") an.
+func RegisterScheme(prefix string, f SchemeOpener) { schemes[prefix] = f }
+
 // Open öffnet ein Laufwerk (Gerätepfad) oder eine Image-Datei.
 func Open(path string, o OpenOptions) (Device, error) {
+	for pre, f := range schemes {
+		if strings.HasPrefix(path, pre) {
+			if o.Write {
+				return nil, fmt.Errorf("%s-Quellen sind nur lesbar", strings.TrimSuffix(pre, ":"))
+			}
+			return f(path, o)
+		}
+	}
 	path = ResolvePath(path)
 	if isDevicePath(path) {
 		return openDevice(path, o)
@@ -330,6 +346,11 @@ func findInfoIn(list []Info, path string) *Info {
 
 // InfoFor liefert Laufwerksinfos oder eine Pseudo-Info für Image-Dateien.
 func InfoFor(path string) *Info {
+	for pre := range schemes {
+		if strings.HasPrefix(path, pre) {
+			return &Info{Path: path, Name: path, Model: "virtuell (" + strings.TrimSuffix(pre, ":") + ")", Transport: "virtual", LogicalSector: 512, PhysicalSector: 512}
+		}
+	}
 	path = ResolvePath(path)
 	if inf := FindInfo(path); inf != nil {
 		return inf
