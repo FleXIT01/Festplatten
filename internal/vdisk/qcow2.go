@@ -11,15 +11,15 @@ import (
 // QCOW2 (QEMU/KVM/Proxmox): v2/v3, Basis-Images (backing file), komprimierte
 // Cluster (deflate), Null-Cluster.
 type qcow2 struct {
-	f        io.ReaderAt
-	cbits    uint
-	csize    int64
-	l1       []uint64
-	l2cache  map[uint64][]uint64
-	backing  io.ReaderAt
-	bsize    int64
-	cache    *blockCache
-	extL2    bool
+	f       io.ReaderAt
+	cbits   uint
+	csize   int64
+	l1      []uint64
+	l2cache map[uint64][]uint64
+	backing io.ReaderAt
+	bsize   int64
+	cache   *blockCache
+	extL2   bool
 }
 
 const qOffMask = 0x00fffffffffffe00
