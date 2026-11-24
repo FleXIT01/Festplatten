@@ -17,12 +17,13 @@ import (
 	"github.com/flexit01/festplatten/internal/zstd"
 )
 
-// Btrfs liest ein btrfs-Dateisystem (ein Gerät: SINGLE/DUP-Profile), z. B. von
+// Btrfs liest ein btrfs-Dateisystem – auch über mehrere Geräte (SINGLE, DUP,
+// RAID0/1/1C3/1C4/10/5/6; RAID5 auch mit einem fehlenden Gerät), z. B. von
 // Synology-/Netgear-NAS, openSUSE oder Fedora. Gelöschte Dateien und frühere
 // Versionen werden – wie bei APFS – aus alten Copy-on-Write-Knoten gewonnen.
 type Btrfs struct {
-	r        ReaderAt
-	off      int64
+	devs     map[uint64]ReaderAt // devid → Gerät (Offset 0 = Anfang des Mitglieds)
+	ndevs    int
 	sb       []byte
 	fsid     []byte
 	nodesize int
@@ -34,8 +35,38 @@ type Btrfs struct {
 }
 
 type btrfsChunk struct {
-	logical, length, phys uint64
+	logical, length uint64
+	typ             uint64
+	stripeLen       uint64
+	sub             int
+	stripes         []btrfsStripe
 }
+
+type btrfsStripe struct{ dev, off uint64 }
+
+// Profile (Chunk-Typ-Bits)
+const (
+	bgRAID0   = 1 << 3
+	bgRAID1   = 1 << 4
+	bgDUP     = 1 << 5
+	bgRAID10  = 1 << 6
+	bgRAID5   = 1 << 7
+	bgRAID6   = 1 << 8
+	bgRAID1C3 = 1 << 9
+	bgRAID1C4 = 1 << 10
+)
+
+// BtrfsMembers liefert weitere Geräte eines btrfs-Verbunds (fsid) – von der
+// Anwendung gesetzt (Laufwerksliste, --member-Angaben). nil = nur ein Gerät.
+var BtrfsMembers func(fsid []byte) []ReaderAt
+
+// offReader verschiebt einen ReaderAt.
+type offReader struct {
+	r   ReaderAt
+	off int64
+}
+
+func (o offReader) ReadAt(p []byte, off int64) (int, error) { return o.r.ReadAt(p, o.off+off) }
 
 type btrfsKey struct {
 	obj uint64
@@ -64,13 +95,22 @@ func OpenBtrfs(r ReaderAt, off int64) (*Btrfs, error) {
 	if len(sb) < 4096 || string(sb[0x40:0x48]) != "_BHRfS_M" {
 		return nil, errors.New("kein btrfs")
 	}
-	b := &Btrfs{r: r, off: off, sb: sb, fsid: sb[0x20:0x30], nodesize: int(le32(sb, 0x94)), sector: int(le32(sb, 0x90)),
+	b := &Btrfs{devs: map[uint64]ReaderAt{}, sb: sb, fsid: sb[0x20:0x30], nodesize: int(le32(sb, 0x94)), sector: int(le32(sb, 0x90)),
 		csumType: le16(sb, 0xC4), label: cstr(sb[0x12B : 0x12B+256]), DeepScan: true}
 	if b.nodesize < 4096 || b.nodesize > 65536 || b.sector < 512 || b.sector > 65536 {
 		return nil, errors.New("btrfs: unplausible Knotengröße")
 	}
-	if n := le64(sb, 0x88); n > 1 {
-		return nil, fmt.Errorf("btrfs über %d Geräte wird nicht unterstützt (RAID zuerst mit 'fpt raid' zusammensetzen)", n)
+	b.devs[le64(sb, 0xC9)] = offReader{r, off}
+	b.ndevs = int(le64(sb, 0x88))
+	if b.ndevs > 1 && BtrfsMembers != nil {
+		for _, m := range BtrfsMembers(b.fsid) {
+			msb := read(m, 0x10000, 4096)
+			if len(msb) == 4096 && string(msb[0x40:0x48]) == "_BHRfS_M" && bytes.Equal(msb[0x20:0x30], b.fsid) {
+				if _, ok := b.devs[le64(msb, 0xC9)]; !ok {
+					b.devs[le64(msb, 0xC9)] = m
+				}
+			}
+		}
 	}
 	// Bootstrap: Chunks aus dem Superblock
 	arr := sb[0x32B : 0x32B+int(minU32(le32(sb, 0xA0), 2048))]
@@ -110,7 +150,13 @@ func (b *Btrfs) addChunk(k btrfsKey, v []byte) int {
 	if ns == 0 || 48+32*ns > len(v) {
 		return 0
 	}
-	c := btrfsChunk{logical: k.off, length: le64(v, 0), phys: le64(v, 48+8)}
+	c := btrfsChunk{logical: k.off, length: le64(v, 0), stripeLen: le64(v, 16), typ: le64(v, 24), sub: int(le16(v, 46))}
+	for i := 0; i < ns; i++ {
+		c.stripes = append(c.stripes, btrfsStripe{dev: le64(v, 48+32*i), off: le64(v, 56+32*i)})
+	}
+	if c.stripeLen == 0 || c.stripeLen > 1<<30 {
+		c.stripeLen = 64 << 10
+	}
 	for _, o := range b.chunks {
 		if o.logical == c.logical {
 			return 48 + 32*ns
@@ -121,14 +167,93 @@ func (b *Btrfs) addChunk(k btrfsKey, v []byte) int {
 	return 48 + 32*ns
 }
 
-// phys bildet eine logische Adresse auf das Gerät ab (-1 = unbekannt).
-func (b *Btrfs) phys(logical uint64) int64 {
+// chunkAt liefert den Chunk zu einer logischen Adresse.
+func (b *Btrfs) chunkAt(logical uint64) *btrfsChunk {
 	i := sort.Search(len(b.chunks), func(i int) bool { return b.chunks[i].logical+b.chunks[i].length > logical })
 	if i < len(b.chunks) && b.chunks[i].logical <= logical {
-		c := b.chunks[i]
-		return b.off + int64(c.phys+(logical-c.logical))
+		return &b.chunks[i]
 	}
-	return -1
+	return nil
+}
+
+// readStripe liest von einem Stripe; false, wenn das Gerät fehlt.
+func (b *Btrfs) readStripe(st btrfsStripe, p []byte, off uint64) bool {
+	d := b.devs[st.dev]
+	if d == nil {
+		return false
+	}
+	k, _ := d.ReadAt(p, int64(st.off+off))
+	for i := k; i < len(p); i++ {
+		p[i] = 0
+	}
+	return true
+}
+
+// readChunk liest p ab Chunk-Offset co; p überschreitet keine Stripe-Grenze.
+func (b *Btrfs) readChunk(c *btrfsChunk, p []byte, co uint64) error {
+	sl := c.stripeLen
+	n := uint64(len(c.stripes))
+	in := co % sl
+	sn := co / sl
+	switch {
+	case c.typ&bgRAID0 != 0:
+		if b.readStripe(c.stripes[sn%n], p, (sn/n)*sl+in) {
+			return nil
+		}
+	case c.typ&bgRAID10 != 0:
+		sub := uint64(c.sub)
+		if sub == 0 {
+			sub = 2
+		}
+		f := n / sub
+		base := (sn % f) * sub
+		for m := uint64(0); m < sub && base+m < n; m++ {
+			if b.readStripe(c.stripes[base+m], p, (sn/f)*sl+in) {
+				return nil
+			}
+		}
+	case c.typ&(bgRAID5|bgRAID6) != 0:
+		np := uint64(1)
+		if c.typ&bgRAID6 != 0 {
+			np = 2
+		}
+		if n <= np {
+			break
+		}
+		nd := n - np
+		full := sn / nd
+		di := sn % nd
+		devOff := full*sl + in
+		idx := (full + di) % n
+		if b.readStripe(c.stripes[idx], p, devOff) {
+			return nil
+		}
+		// ein Gerät fehlt: Daten aus den übrigen Daten-Stripes und der Parität P (XOR)
+		tmp := make([]byte, len(p))
+		for i := range p {
+			p[i] = 0
+		}
+		for k := uint64(0); k <= nd; k++ { // nd Daten + P
+			j := (full + k) % n
+			if j == idx {
+				continue
+			}
+			if !b.readStripe(c.stripes[j], tmp, devOff) {
+				return fmt.Errorf("btrfs RAID5/6: mehr als ein Gerät fehlt")
+			}
+			for i := range p {
+				p[i] ^= tmp[i]
+			}
+		}
+		return nil
+	default: // SINGLE, DUP, RAID1, RAID1C3/C4: erste vorhandene Kopie
+		for _, st := range c.stripes {
+			if b.readStripe(st, p, co) {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("btrfs: benötigtes Gerät fehlt (%d von %d Geräten vorhanden)", len(b.devs), b.ndevs)
 }
 
 func (b *Btrfs) csumOK(n []byte) bool {
@@ -147,12 +272,8 @@ func (b *Btrfs) csumOK(n []byte) bool {
 
 // node liest einen Baumknoten (logische Adresse) und prüft ihn.
 func (b *Btrfs) node(logical uint64) []byte {
-	p := b.phys(logical)
-	if p < 0 {
-		return nil
-	}
-	n := read(b.r, p, b.nodesize)
-	if len(n) < b.nodesize || !b.validNode(n, logical) {
+	n := make([]byte, b.nodesize)
+	if b.readLogical(n, logical) != nil || !b.validNode(n, logical) {
 		return nil
 	}
 	return n
@@ -462,17 +583,26 @@ func extSig(size int64, m map[uint64]btExtent) string {
 // scan durchsucht alle Metadaten-Chunks nach (auch veralteten) Blattknoten von Dateisystembäumen.
 func (b *Btrfs) scan(ix *btIndex, progress func(int64, int64)) {
 	var total, done int64
+	meta := func(c btrfsChunk) bool { return c.typ&(2|4) != 0 } // System/Metadaten
 	for _, c := range b.chunks {
-		total += int64(c.length)
+		if meta(c) {
+			total += int64(c.length)
+		}
 	}
 	for _, c := range b.chunks {
+		if !meta(c) {
+			continue
+		}
 		const batch = 64
 		for o := uint64(0); o < c.length; o += uint64(b.nodesize * batch) {
 			n := uint64(b.nodesize * batch)
 			if o+n > c.length {
 				n = c.length - o
 			}
-			buf := read(b.r, b.off+int64(c.phys+o), int(n))
+			buf := make([]byte, n)
+			if b.readLogical(buf, c.logical+o) != nil {
+				continue
+			}
 			for i := 0; (i+1)*b.nodesize <= len(buf); i++ {
 				nd := buf[i*b.nodesize : (i+1)*b.nodesize]
 				if nd[0x64] != 0 || !bytes.Equal(nd[0x20:0x30], b.fsid) {
@@ -593,21 +723,23 @@ func (b *Btrfs) Recover(f *FileEntry, w io.Writer) error {
 
 func (b *Btrfs) readLogical(p []byte, logical uint64) error {
 	for done := 0; done < len(p); {
-		ph := b.phys(logical + uint64(done))
-		if ph < 0 {
-			return fmt.Errorf("logische Adresse %d nicht zugeordnet", logical+uint64(done))
+		l := logical + uint64(done)
+		c := b.chunkAt(l)
+		if c == nil {
+			return fmt.Errorf("logische Adresse %d nicht zugeordnet", l)
 		}
-		// bis zum Chunk-Ende lesen
-		n := len(p) - done
-		i := sort.Search(len(b.chunks), func(i int) bool { return b.chunks[i].logical+b.chunks[i].length > logical+uint64(done) })
-		if rest := b.chunks[i].logical + b.chunks[i].length - (logical + uint64(done)); uint64(n) > rest {
-			n = int(rest)
+		co := l - c.logical
+		n := uint64(len(p) - done)
+		if rest := c.length - co; n > rest {
+			n = rest
 		}
-		k, _ := b.r.ReadAt(p[done:done+n], ph)
-		for j := k; j < n; j++ {
-			p[done+j] = 0
+		if rest := c.stripeLen - co%c.stripeLen; n > rest { // nie über eine Stripe-Grenze
+			n = rest
 		}
-		done += n
+		if err := b.readChunk(c, p[done:done+int(n)], co); err != nil {
+			return err
+		}
+		done += int(n)
 	}
 	return nil
 }

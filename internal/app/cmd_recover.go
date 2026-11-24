@@ -29,7 +29,7 @@ func init() {
 		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--list-types] [--dry-run]", run: cmdCarve})
 	register(&command{name: "undelete", aliases: []string{"wiederherstellen"}, group: "Datenrettung",
 		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS)",
-		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good]", run: cmdUndelete})
+		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good] [--member b.img,c.img]", run: cmdUndelete})
 	register(&command{name: "clone", aliases: []string{"klonen"}, group: "Klonen & Images",
 		short: "Laufwerk 1:1 klonen mit SHA-256-Verifikation",
 		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--force-system]", run: cmdClone})
@@ -204,10 +204,16 @@ func cmdUndelete(args []string) error {
 	out := fs.String("out", "", "Zielordner für wiederhergestellte Dateien (ohne: nur auflisten)")
 	filter := fs.String("filter", "", "Dateinamenmuster, z. B. *.docx oder *urlaub*")
 	all := fs.Bool("all", false, "auch nicht gelöschte Dateien (Kopie ganzer Laufwerke)")
+	members := fs.String("member", "", "weitere Mitglieder mehrteiliger Dateisysteme (btrfs-RAID), Komma-getrennt")
 	good := fs.Bool("only-good", false, "nur Dateien mit guter Wiederherstellungschance")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	for _, m := range strings.Split(*members, ",") {
+		if m = strings.TrimSpace(m); m != "" {
+			extraMembers = append(extraMembers, m)
+		}
 	}
 	if err := need(pos, 1, c); err != nil {
 		return err

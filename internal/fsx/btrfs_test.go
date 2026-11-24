@@ -3,6 +3,7 @@ package fsx
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
@@ -133,5 +134,80 @@ func TestBtrfsZstd(t *testing.T) {
 	}
 	if len(found) != 2 {
 		t.Fatalf("gefunden: %v", found)
+	}
+}
+
+func loadGzImg(t *testing.T, n string) []byte {
+	f, err := os.Open("testdata/" + n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	zr, _ := gzip.NewReader(f)
+	b, _ := io.ReadAll(zr)
+	return b
+}
+
+// Mehrgeräte-btrfs (im Live-System mit echtem Kernel beschrieben): RAID5 über 3 und
+// RAID0 über 2 Geräte; RAID5 auch mit fehlendem Gerät (Parität), RAID0 ohne Mitglied
+// muss sauber scheitern.
+func TestBtrfsMultiDevice(t *testing.T) {
+	old := BtrfsMembers
+	defer func() { BtrfsMembers = old }()
+	var seq strings.Builder
+	for i := 1; i <= 100000; i++ {
+		fmt.Fprintf(&seq, "%d\n", i)
+	}
+	cases := []struct {
+		name    string
+		first   string
+		members []string
+		bild    string
+		fail    bool
+	}{
+		{"RAID5", "btrfs-t5-1.img.gz", []string{"btrfs-t5-2.img.gz", "btrfs-t5-3.img.gz"}, "3389a8333251c54c52264abef9586f48", false},
+		{"RAID5 ohne Gerät 2", "btrfs-t5-1.img.gz", []string{"btrfs-t5-3.img.gz"}, "3389a8333251c54c52264abef9586f48", false},
+		{"RAID5 ohne Gerät 1", "btrfs-t5-2.img.gz", []string{"btrfs-t5-3.img.gz"}, "3389a8333251c54c52264abef9586f48", false},
+		{"RAID0", "btrfs-t0-1.img.gz", []string{"btrfs-t0-2.img.gz"}, "c099b05bf0c46960b973a7a0f13d9e65", false},
+		{"RAID0 ohne Gerät 2", "btrfs-t0-1.img.gz", nil, "", true},
+	}
+	for _, c := range cases {
+		var ms []ReaderAt
+		for _, m := range c.members {
+			ms = append(ms, memR(loadGzImg(t, m)))
+		}
+		BtrfsMembers = func([]byte) []ReaderAt { return ms }
+		l, err := OpenAny(memR(loadGzImg(t, c.first)), 0)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		files, err := l.List(false, nil)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		got := map[string][]byte{}
+		var errs int
+		for _, fe := range files {
+			var b bytes.Buffer
+			if err := fe.fs.Recover(fe, &b); err != nil {
+				errs++
+				continue
+			}
+			key := fe.Path
+			if fe.Deleted {
+				key += "#gelöscht"
+			}
+			got[key] = b.Bytes()
+		}
+		if c.fail {
+			if errs == 0 {
+				t.Fatalf("%s: fehlendes RAID0-Gerät nicht bemerkt", c.name)
+			}
+			continue
+		}
+		h := md5.Sum(got["/bild.bin"])
+		if string(got["/zahlen.txt"]) != seq.String() || hex.EncodeToString(h[:]) != c.bild || string(got["/geloescht.txt#gelöscht"]) != "weg\n" {
+			t.Fatalf("%s: Inhalte falsch (Fehler: %d)", c.name, errs)
+		}
 	}
 }
