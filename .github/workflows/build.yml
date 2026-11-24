@@ -13,8 +13,8 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: stable
       - run: go vet ./...
@@ -24,8 +24,8 @@ jobs:
     # alte PCs, Raspberry Pi, Windows 32 Bit: Ausrichtung, Überläufe
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: stable
       - run: GOARCH=386 go vet ./...
@@ -36,19 +36,19 @@ jobs:
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
       # Go 1.20 für Windows 7/8, macOS 10.13+ und Linux 2.6.32+
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: "1.20.14"
       - run: echo "GO120=$(go env GOROOT)/bin/go" >> "$GITHUB_ENV"
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: stable
       - run: ./scripts/build.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: fpt-alle-plattformen
           path: dist/
@@ -57,13 +57,13 @@ jobs:
     needs: test
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: stable
       - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod kbd console-data
       - run: sudo -E env "PATH=$PATH" ./scripts/build-live.sh
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: fpt-live-iso
           path: |
