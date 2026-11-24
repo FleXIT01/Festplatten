@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/crypt"
+	"github.com/flexit01/festplatten/internal/zstd"
 )
 
 // Btrfs liest ein btrfs-Dateisystem (ein Gerät: SINGLE/DUP-Profile), z. B. von
@@ -395,12 +396,6 @@ func (b *Btrfs) List(deletedOnly bool, progress func(done, total int64)) ([]*Fil
 		default:
 			fe.Chance = "gut (Copy-on-Write-Kopie)"
 		}
-		for _, e := range list {
-			if e.comp == 3 {
-				fe.Note = joinNote(fe.Note, "zstd-komprimiert (nicht unterstützt)")
-				break
-			}
-		}
 		out = append(out, fe)
 	}
 	if !deletedOnly {
@@ -649,7 +644,7 @@ func (b *Btrfs) decomp(comp uint8, data []byte, ram int) ([]byte, error) {
 	case 2:
 		return b.lzoDecomp(data, ram)
 	case 3:
-		return nil, errors.New("zstd-Kompression wird nicht unterstützt")
+		return zstd.Decode(data, ram+4096)
 	}
 	return nil, fmt.Errorf("unbekannte Kompression %d", comp)
 }

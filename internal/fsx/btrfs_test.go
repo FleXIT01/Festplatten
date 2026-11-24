@@ -88,3 +88,50 @@ func TestLZOFramingBtrfs(t *testing.T) {
 		t.Fatal("ungültige Segmentlänge akzeptiert")
 	}
 }
+
+// testdata/btrfs-zstd.img.gz: im fpt-Live-System mit compress-force=zstd:3 beschrieben,
+// liesmich.txt anschließend gelöscht.
+func TestBtrfsZstd(t *testing.T) {
+	f, err := os.Open("testdata/btrfs-zstd.img.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, _ := gzip.NewReader(f)
+	img, _ := io.ReadAll(zr)
+	f.Close()
+	l, err := OpenAny(memR(img), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := l.List(false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var seq strings.Builder
+	for i := 1; i <= 200000; i++ {
+		fmt.Fprintf(&seq, "%d\n", i)
+	}
+	found := map[string]bool{}
+	for _, fe := range files {
+		var b bytes.Buffer
+		if err := fe.fs.Recover(fe, &b); err != nil {
+			t.Fatalf("%s: %v", fe.Path, err)
+		}
+		switch {
+		case fe.Path == "/zstd.txt" && !fe.Deleted:
+			if b.String() != seq.String() {
+				t.Fatal("zstd.txt falsch")
+			}
+		case fe.Path == "/liesmich.txt" && fe.Deleted:
+			if b.String() != "zstd-Test\n" {
+				t.Fatal("gelöschte Datei falsch")
+			}
+		default:
+			continue
+		}
+		found[fe.Path] = true
+	}
+	if len(found) != 2 {
+		t.Fatalf("gefunden: %v", found)
+	}
+}
