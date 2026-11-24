@@ -157,6 +157,15 @@ func cmdInfo(args []string) error {
 	if caps != nil {
 		printCaps(caps)
 	}
+	if !d.IsFile() {
+		if oi, err := ata.OpalDiscovery(d); err == nil {
+			st := "nicht gesperrt"
+			if oi.Locked {
+				st = ui.Red("GESPERRT")
+			}
+			fmt.Printf("  Selbstverschlüsselung: %s, Sperre %s, %s (Details: fpt opal %s)\n", strings.Join(oi.SSC, "/"), jaNein(oi.LockingEnabled), st, inf.Path)
+		}
+	}
 	return nil
 }
 
