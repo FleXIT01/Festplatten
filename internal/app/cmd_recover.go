@@ -239,12 +239,16 @@ func cmdUndelete(args []string) error {
 		offsets = []int64{0}
 	}
 	var total, recovered, failed int
+	var lastErr error
+	opened, listed := 0, 0
 	for _, off := range offsets {
 		fsys, err := fsx.OpenAny(r, off)
 		if err != nil {
 			ui.Warn("Offset %d: %v", off, err)
+			lastErr = err
 			continue
 		}
+		opened++
 		ui.Header(fmt.Sprintf("%s bei Offset %d", fsys.Kind(), off))
 		files, err := fsys.List(!*all, func(done, tot int64) {
 			if !ui.Quiet {
@@ -254,8 +258,10 @@ func cmdUndelete(args []string) error {
 		fmt.Println()
 		if err != nil {
 			ui.Err("%v", err)
+			lastErr = err
 			continue
 		}
+		listed++
 		var rows [][]string
 		for _, f := range files {
 			if f.Dir {
@@ -308,6 +314,12 @@ func cmdUndelete(args []string) error {
 		fmt.Printf(" – zum Wiederherstellen --out ORDNER angeben (nicht auf dem Quelllaufwerk!)")
 	}
 	fmt.Println()
+	if listed == 0 && lastErr != nil {
+		if opened > 0 {
+			return fmt.Errorf("Dateisystem nicht lesbar")
+		}
+		return fmt.Errorf("kein unterstütztes Dateisystem gefunden")
+	}
 	return nil
 }
 

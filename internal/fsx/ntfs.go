@@ -31,6 +31,7 @@ type FileEntry struct {
 	Note     string    `json:"note,omitempty"`
 	fs       Recoverer
 	xfsExt   []xfsExt
+	extra    interface{} // dateisystemspezifisch (z. B. APFS: Kompression, Verschlüsselung)
 }
 
 // Recoverer stellt Dateien eines Dateisystems wieder her.

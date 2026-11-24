@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/crypt"
 )
 
 // APFS ist ein geöffneter APFS-Container (erstes bzw. gewähltes Volume).
@@ -23,6 +25,13 @@ type APFS struct {
 	rootTree  uint64 // virtuell
 	encrypted bool
 	DeepScan  bool // alle Blöcke nach alten Knoten durchsuchen (Standard: an)
+
+	nxUUID    []byte
+	volUUID   []byte
+	keylocker [2]uint64 // Container-Schlüsselbund: Block, Anzahl
+	volIdx    int
+	vek       crypt.SectorCipher // entschlüsselter Volume-Schlüssel (FileVault)
+	hint      string
 }
 
 // fletcher64 nach Apple-Spezifikation (über Bytes 8..Ende).
@@ -74,6 +83,10 @@ func OpenAPFS(r ReaderAt, off int64) (*APFS, error) {
 	}
 	a.xid = le64(best, 16)
 	a.blocks = le64(best, 40)
+	a.nxUUID = append([]byte(nil), best[72:88]...)
+	if len(best) >= 1312 {
+		a.keylocker = [2]uint64{le64(best, 1296), le64(best, 1304)}
+	}
 	om := a.block(le64(best, 160))
 	if om == nil || !validObj(om) {
 		return nil, fmt.Errorf("Container-Objekt-Map beschädigt")
@@ -94,7 +107,7 @@ func OpenAPFS(r ReaderAt, off int64) (*APFS, error) {
 }
 
 func (a *APFS) selectVolume(i int) error {
-	paddr := a.omapLookup(a.omapRoot, a.volumes[i], a.xid)
+	paddr, _ := a.omapLookup(a.omapRoot, a.volumes[i], a.xid)
 	vb := a.block(paddr)
 	if vb == nil || string(vb[32:36]) != "APSB" {
 		return fmt.Errorf("Volume-Superblock nicht gefunden")
@@ -106,6 +119,8 @@ func (a *APFS) selectVolume(i int) error {
 	a.rootTree = le64(vb, 136)
 	a.encrypted = le64(vb, 264)&1 == 0 // APFS_FS_UNENCRYPTED nicht gesetzt
 	a.volName = cstr(vb[704 : 704+256])
+	a.volUUID = append([]byte(nil), vb[240:256]...)
+	a.volIdx, a.vek = i, nil
 	return nil
 }
 
@@ -164,17 +179,17 @@ func nodeEntries(b []byte, bs int) (entries []btEntry, level int, ok bool) {
 	return entries, level, true
 }
 
-// omapLookup liefert die physische Adresse von oid (neueste Version ≤ xid).
-func (a *APFS) omapLookup(root, oid, xid uint64) uint64 {
+// omapLookup liefert physische Adresse und Flags von oid (neueste Version ≤ xid).
+func (a *APFS) omapLookup(root, oid, xid uint64) (uint64, uint32) {
 	node := root
 	for depth := 0; depth < 16; depth++ {
 		b := a.block(node)
 		if b == nil || !validObj(b) {
-			return 0
+			return 0, 0
 		}
 		es, lvl, ok := nodeEntries(b, int(a.bs))
 		if !ok {
-			return 0
+			return 0, 0
 		}
 		var cand []byte
 		for _, e := range es {
@@ -189,7 +204,7 @@ func (a *APFS) omapLookup(root, oid, xid uint64) uint64 {
 			}
 		}
 		if cand == nil {
-			return 0
+			return 0, 0
 		}
 		if lvl == 0 {
 			// Blattwert: flags u32, size u32, paddr u64 – passenden Schlüssel prüfen
@@ -199,13 +214,13 @@ func (a *APFS) omapLookup(root, oid, xid uint64) uint64 {
 				}
 			}
 			if len(cand) < 16 {
-				return 0
+				return 0, 0
 			}
-			return le64(cand, 8)
+			return le64(cand, 8), le32(cand, 0)
 		}
 		node = le64(cand, 0)
 	}
-	return 0
+	return 0, 0
 }
 
 // ---------- Dateisystem-Datensätze ----------
@@ -217,11 +232,21 @@ type apInode struct {
 	size                int64
 	mtime               time.Time
 	xid                 uint64
+	bsdFlags            uint32
 }
 
 type apExtent struct {
 	logical, length, phys uint64
 	xid                   uint64
+	crypto                uint64 // XTS-Tweak-Basis (verschlüsselte Volumes)
+}
+
+// apXattr ist ein erweitertes Attribut (eingebettet oder als eigener Datenstrom).
+type apXattr struct {
+	data   []byte
+	stream uint64 // Objekt-ID des Datenstroms (0 = eingebettet)
+	size   int64
+	xid    uint64
 }
 
 type apDrec struct {
@@ -236,10 +261,11 @@ type apIndex struct {
 	inodes   map[uint64]*apInode
 	extents  map[uint64]map[uint64]apExtent // dstream → logisch → Extent
 	drecs    map[uint64]*apDrec             // file id → Name
+	xattrs   map[uint64]map[string]*apXattr // Objekt → Attributname → Wert
 }
 
 func newIndex() *apIndex {
-	return &apIndex{versions: map[uint64][]*apInode{}, extVers: map[uint64][]apExtent{}, inodes: map[uint64]*apInode{}, extents: map[uint64]map[uint64]apExtent{}, drecs: map[uint64]*apDrec{}}
+	return &apIndex{versions: map[uint64][]*apInode{}, extVers: map[uint64][]apExtent{}, inodes: map[uint64]*apInode{}, extents: map[uint64]map[uint64]apExtent{}, drecs: map[uint64]*apDrec{}, xattrs: map[uint64]map[string]*apXattr{}}
 }
 
 func (ix *apIndex) addRecord(k, v []byte, xid uint64) {
@@ -254,7 +280,7 @@ func (ix *apIndex) addRecord(k, v []byte, xid uint64) {
 		if len(v) < 92 {
 			return
 		}
-		in := &apInode{id: id, parent: le64(v, 0), dstream: le64(v, 8), mode: le16(v, 80), xid: xid}
+		in := &apInode{id: id, parent: le64(v, 0), dstream: le64(v, 8), mode: le16(v, 80), xid: xid, bsdFlags: le32(v, 68)}
 		in.mtime = time.Unix(0, int64(le64(v, 24)))
 		// erweiterte Felder: Name (4) und Datenstrom (8)
 		n := int(le16(v, 92))
@@ -292,6 +318,9 @@ func (ix *apIndex) addRecord(k, v []byte, xid uint64) {
 			return
 		}
 		e := apExtent{logical: le64(k, 8), length: le64(v, 0) & (1<<56 - 1), phys: le64(v, 8), xid: xid}
+		if len(v) >= 24 {
+			e.crypto = le64(v, 16)
+		}
 		ix.extVers[id] = append(ix.extVers[id], e)
 		m := ix.extents[id]
 		if m == nil {
@@ -300,6 +329,35 @@ func (ix *apIndex) addRecord(k, v []byte, xid uint64) {
 		}
 		if old, ok := m[e.logical]; !ok || old.xid <= xid {
 			m[e.logical] = e
+		}
+	case 4: // erweitertes Attribut
+		if len(k) < 10 || len(v) < 4 {
+			return
+		}
+		nl := int(le16(k, 8))
+		if 10+nl > len(k) {
+			return
+		}
+		name := cstr(k[10 : 10+nl])
+		flags, dl := le16(v, 0), int(le16(v, 2))
+		if 4+dl > len(v) {
+			return
+		}
+		x := &apXattr{xid: xid}
+		if flags&1 != 0 && dl >= 16 { // XATTR_DATA_STREAM: Objekt-ID + j_dstream
+			x.stream = le64(v, 4)
+			x.size = int64(le64(v, 12))
+		} else {
+			x.data = append([]byte(nil), v[4:4+dl]...)
+			x.size = int64(dl)
+		}
+		m := ix.xattrs[id]
+		if m == nil {
+			m = map[string]*apXattr{}
+			ix.xattrs[id] = m
+		}
+		if old, ok := m[name]; !ok || old.xid <= xid {
+			m[name] = x
 		}
 	case 9: // Verzeichniseintrag (gehasht oder einfach)
 		if len(v) < 8 || len(k) < 12 {
@@ -326,10 +384,14 @@ func (a *APFS) walkTree(ix *apIndex) {
 			return
 		}
 		p := oid
+		var fl uint32
 		if virtual {
-			p = a.omapLookup(a.volOmap, oid, a.xid)
+			p, fl = a.omapLookup(a.volOmap, oid, a.xid)
 		}
 		b := a.block(p)
+		if b != nil && fl&4 != 0 && a.vek != nil { // OMAP_VAL_ENCRYPTED
+			b = a.decryptMeta(b, p)
+		}
 		if b == nil || !validObj(b) {
 			return
 		}
@@ -362,6 +424,9 @@ func (a *APFS) scanAll(ix *apIndex, progress func(int64, int64)) {
 		buf := read(a.r, a.off+int64(blk)*a.bs, int(int64(n)*a.bs))
 		for i := 0; int64(i+1)*a.bs <= int64(len(buf)); i++ {
 			b := buf[int64(i)*a.bs : int64(i+1)*a.bs]
+			if a.vek != nil && !validObj(b) {
+				b = a.decryptMeta(b, blk+uint64(i))
+			}
 			typ := le32(b, 24) & 0xFFFF
 			sub := le32(b, 28)
 			if (typ != 2 && typ != 3) || sub != 0x0E || !validObj(b) {
@@ -384,8 +449,10 @@ func (a *APFS) scanAll(ix *apIndex, progress func(int64, int64)) {
 
 // List liefert Dateien; gelöschte und frühere Versionen aus alten Knoten.
 func (a *APFS) List(deletedOnly bool, progress func(done, total int64)) ([]*FileEntry, error) {
-	if a.encrypted {
-		return nil, fmt.Errorf("APFS-Volume %q ist verschlüsselt (FileVault) – Entschlüsselung erforderlich", a.volName)
+	if a.encrypted && a.vek == nil {
+		if err := a.unlockInteractive(); err != nil {
+			return nil, err
+		}
 	}
 	live := newIndex()
 	a.walkTree(live)
@@ -432,6 +499,8 @@ func (a *APFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 			return
 		}
 		fe := &FileEntry{ID: in.id, Deleted: del, Modified: in.mtime, Size: in.size, Note: note, fs: a}
+		info := &apFile{}
+		fe.extra = info
 		fe.Name, _ = nameOf(in.id)
 		if fe.Name == "" {
 			fe.Name = fmt.Sprintf("obj_%d", in.id)
@@ -452,10 +521,12 @@ func (a *APFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 			e := exts[k]
 			fe.Runs = append(fe.Runs, Run{LCN: int64(e.phys), Length: int64(e.length)}) // Länge in Bytes
 			fe.xfsExt = append(fe.xfsExt, xfsExt{off: e.logical, block: e.phys, count: e.length})
+			info.exts = append(info.exts, e)
 		}
+		a.attachCompression(fe, info, in, ix, live)
 		if !del {
 			fe.Chance = "vorhanden"
-		} else if len(fe.Runs) == 0 && fe.Size > 0 {
+		} else if len(fe.Runs) == 0 && fe.Size > 0 && info.cmp == nil {
 			fe.Chance = "verloren (keine Extents gefunden)"
 		} else {
 			fe.Chance = "gut (Copy-on-Write-Kopie)"
@@ -509,53 +580,23 @@ func (a *APFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 	return out, nil
 }
 
-// Recover schreibt eine Datei (Extents in xfsExt: logisch, physischer Block, Länge in Bytes).
+// Recover schreibt eine Datei – entschlüsselt (FileVault) und dekomprimiert
+// (zlib, LZVN, LZFSE) bei Bedarf.
 func (a *APFS) Recover(f *FileEntry, w io.Writer) error {
-	if f.Size < 0 || f.Size > int64(a.blocks)*a.bs {
+	if f.Size < 0 || f.Size > int64(a.blocks)*a.bs*64 {
 		return fmt.Errorf("unplausible Dateigröße")
 	}
-	var pos int64
-	remaining := f.Size
-	buf := make([]byte, a.bs)
-	for _, e := range f.xfsExt {
-		for pos < int64(e.off) && remaining > 0 {
-			n := int64(e.off) - pos
-			if n > remaining {
-				n = remaining
-			}
-			if n > a.bs {
-				n = a.bs
-			}
-			w.Write(make([]byte, n))
-			pos += n
-			remaining -= n
-		}
-		for b := int64(0); b*a.bs < int64(e.count) && remaining > 0; b++ {
-			if e.block == 0 {
-				for i := range buf {
-					buf[i] = 0
-				}
-			} else {
-				k, _ := a.r.ReadAt(buf, a.off+(int64(e.block)+b)*a.bs)
-				for i := k; i < len(buf); i++ {
-					buf[i] = 0
-				}
-			}
-			n := a.bs
-			if n > remaining {
-				n = remaining
-			}
-			if _, err := w.Write(buf[:n]); err != nil {
-				return err
-			}
-			pos += n
-			remaining -= n
+	info, _ := f.extra.(*apFile)
+	if info == nil { // z. B. aus Carving/Fremdquelle: nur Extents
+		info = &apFile{}
+		for _, e := range f.xfsExt {
+			info.exts = append(info.exts, apExtent{logical: e.off, phys: e.block, length: e.count})
 		}
 	}
-	if remaining > 0 {
-		w.Write(make([]byte, remaining))
+	if info.cmp != nil {
+		return a.decompress(info, f.Size, w)
 	}
-	return nil
+	return copyStream(w, a.stream(info.exts, f.Size), f.Size)
 }
 
 func init() {

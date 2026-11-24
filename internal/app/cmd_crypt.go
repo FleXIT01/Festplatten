@@ -2,10 +2,12 @@ package app
 
 import (
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
+	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/imaging"
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/ui"
@@ -13,7 +15,7 @@ import (
 
 func init() {
 	register(&command{name: "unlock", aliases: []string{"entsperren", "decrypt"}, group: "Datenrettung",
-		short: "BitLocker (Vista–Win11) und LUKS1/2 entschlüsseln – Analyse oder entschlüsseltes Image",
+		short: "BitLocker (Vista–Win11), LUKS1/2 und APFS-FileVault entschlüsseln – Analyse oder entschlüsseltes Image",
 		usage: `unlock QUELLE [--part N | --offset BYTES] [--out ENTSCHLÜSSELT.img] [--info]
        Schlüssel: Eingabe (verdeckt), oder Umgebungsvariable FPT_KEY / FPT_KEYFILE (.BEK)
        BitLocker: Kennwort, 48-stelliger Wiederherstellungsschlüssel oder .BEK-Datei
@@ -64,6 +66,11 @@ func cmdUnlock(args []string) error {
 			}
 		}
 	}
+	if !fde.IsLUKS(d, off) && !fde.IsBitLocker(d, off) {
+		if ap, aoff := findFileVault(d, off); ap != nil {
+			return unlockAPFS(ap, aoff, pos[0], *info)
+		}
+	}
 	if *info {
 		switch {
 		case fde.IsBitLocker(d, off):
@@ -101,5 +108,46 @@ func cmdUnlock(args []string) error {
 		return err
 	}
 	ui.OK("Entschlüsseltes Image: %s (%s, SHA-256 %s)", *out, ui.SI(res.Bytes), res.SHA256)
+	return nil
+}
+
+// findFileVault sucht ein FileVault-verschlüsseltes APFS-Volume (direkt oder in Partitionen).
+func findFileVault(d disk.Device, off int64) (*fsx.APFS, int64) {
+	r := disk.NewAlignedReader(d)
+	offs := []int64{off}
+	if t, err := part.Read(d); err == nil && off == 0 {
+		for _, p := range t.Partitions {
+			offs = append(offs, int64(p.StartLBA)*int64(t.SectorSize))
+		}
+	}
+	for _, o := range offs {
+		if a, err := fsx.OpenAPFS(r, o); err == nil {
+			for i := 0; i < a.Volumes(); i++ {
+				if a.SelectVolume(i) == nil && a.Encrypted() {
+					return a, o
+				}
+			}
+		}
+	}
+	return nil, 0
+}
+
+func unlockAPFS(a *fsx.APFS, off int64, src string, infoOnly bool) error {
+	fmt.Printf("  APFS-Volume %q mit FileVault (Software-Verschlüsselung) bei Offset %d\n", a.VolumeName(), off)
+	if infoOnly {
+		return nil
+	}
+	pw := os.Getenv("FPT_KEY")
+	if pw == "" {
+		pw = ui.ReadPassword("Kennwort eines Benutzers oder Wiederherstellungsschlüssel: ")
+	}
+	if err := a.Unlock(pw); err != nil {
+		if a.Hint() != "" {
+			ui.Info("Kennworthinweis: %s", a.Hint())
+		}
+		return err
+	}
+	ui.OK("Kennwort korrekt – Volume-Schlüssel entschlüsselt.")
+	ui.Info("Dateien retten (auch gelöschte): FPT_KEY=… fpt undelete %s --all --out ZIELORDNER", src)
 	return nil
 }

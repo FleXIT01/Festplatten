@@ -3,10 +3,13 @@ package fsx
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -64,8 +67,59 @@ func TestAPFSReference(t *testing.T) {
 	if len(versions) < 500 {
 		t.Fatalf("nur %d frühere Versionen gefunden", len(versions))
 	}
-	enc, _ := OpenAPFS(memR(load("encrypted.bin.gz")), 0)
-	if _, err := enc.List(false, nil); err == nil {
-		t.Fatal("verschlüsseltes Volume nicht erkannt")
+	old := PasswordFunc
+	defer func() { PasswordFunc = old }()
+	for _, n := range []string{"encrypted.bin.gz", "jhfs_encrypted.bin.gz"} {
+		PasswordFunc = nil
+		enc, _ := OpenAPFS(memR(load(n)), 0)
+		if _, err := enc.List(false, nil); err == nil {
+			t.Fatal("verschlüsseltes Volume nicht erkannt")
+		}
+		if err := enc.Unlock("falsch"); err == nil {
+			t.Fatal("falsches Kennwort akzeptiert")
+		}
+		PasswordFunc = func(string) string { return "password" }
+		checkAPFSContent(t, n, enc)
+	}
+	cs, _ := OpenAPFS(memR(load("case_sensitive.bin.gz")), 0)
+	checkAPFSContent(t, "case_sensitive", cs)
+}
+
+// checkAPFSContent prüft Inhalt und alle Kompressionsarten (Prüfsummen aus den Referenzdaten).
+func checkAPFSContent(t *testing.T, name string, a *APFS) {
+	t.Helper()
+	files, err := a.List(false, nil)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	small := "Compressed data in xattr " + strings.Repeat("a", 90) + "\n"
+	want := map[string]string{"/dir/file": "\uf8ff File System\n"}
+	for _, k := range []string{"zlib", "lzvn", "lzfse"} {
+		want["/dir/compressed-"+k+"-xattr"] = small
+		want["/dir/compressed-"+k+"-fork"] = "5f46d97f947137dcf974fc19914c547acd18fcdb25124c846c1100f8b3fbca5f"
+	}
+	found := 0
+	for _, f := range files {
+		w, ok := want[f.Path]
+		if !ok || f.Deleted {
+			continue
+		}
+		var b bytes.Buffer
+		if err := a.Recover(f, &b); err != nil {
+			t.Fatalf("%s %s: %v", name, f.Path, err)
+		}
+		got := b.String()
+		if len(w) == 64 {
+			h := sha256.Sum256(b.Bytes())
+			got = hex.EncodeToString(h[:])
+		}
+		if got != w {
+			t.Fatalf("%s %s: falscher Inhalt (%d Bytes)", name, f.Path, b.Len())
+		}
+		found++
+		delete(want, f.Path)
+	}
+	if len(want) > 0 {
+		t.Fatalf("%s: fehlend %v", name, want)
 	}
 }

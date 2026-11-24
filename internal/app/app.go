@@ -18,11 +18,22 @@ import (
 
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/disk"
-	_ "github.com/flexit01/festplatten/internal/fde"  // crypt: LUKS, BitLocker
+	_ "github.com/flexit01/festplatten/internal/fde" // crypt: LUKS, BitLocker
+	"github.com/flexit01/festplatten/internal/fsx"
 	_ "github.com/flexit01/festplatten/internal/raid" // raid:
 	"github.com/flexit01/festplatten/internal/ui"
 	_ "github.com/flexit01/festplatten/internal/vdisk" // VHD, VHDX, VMDK, QCOW2, VDI, E01
 )
+
+func init() {
+	// Kennwörter für verschlüsselte Dateisysteme (APFS/FileVault): FPT_KEY oder verdeckte Eingabe
+	fsx.PasswordFunc = func(prompt string) string {
+		if v := os.Getenv("FPT_KEY"); v != "" {
+			return v
+		}
+		return ui.ReadPassword(prompt + ": ")
+	}
+}
 
 // Stop wird bei Strg+C gesetzt; laufende Vorgänge beenden sich geordnet.
 var Stop int32
