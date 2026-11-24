@@ -1,0 +1,182 @@
+#!/usr/bin/env bash
+# Baut das bootfähige fpt-Live-System (BIOS + UEFI, Hybrid-ISO für CD und USB)
+# sowie die Bootloader-Bausteine für Multiboot-Sticks (dist/boot-assets).
+#
+# Benötigt (Debian/Ubuntu): busybox-static isolinux syslinux-common grub-efi-amd64-bin
+#   grub-pc-bin grub-common xorriso mtools zstd   (Kernel wird per apt-get download geholt)
+# Aufruf: scripts/build-live.sh [KERNELVERSION]
+set -euo pipefail
+export PATH="$PATH:/sbin:/usr/sbin"
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+KV="${1:-$(apt-cache search --names-only '^linux-image-[0-9].*-generic$' | awk '{print $1}' | sed 's/linux-image-//' | sort -V | tail -1)}"
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+OUT=$ROOT/dist
+mkdir -p "$OUT"
+echo "Kernel: $KV"
+
+# 1) fpt statisch bauen
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X github.com/flexit01/festplatten.Version=${VERSION:-live}" -o "$WORK/fpt" ./cmd/fpt
+
+# 2) Kernel und Module holen
+mkdir -p "$WORK/deb" "$WORK/k"
+(cd "$WORK/deb" && apt-get download "linux-image-$KV" "linux-modules-$KV" >/dev/null 2>&1)
+for f in "$WORK"/deb/*.deb; do dpkg-deb -x "$f" "$WORK/k"; done
+MODDIR="$WORK/k/lib/modules/$KV"
+[ -d "$MODDIR" ] || MODDIR="$WORK/k/usr/lib/modules/$KV"
+[ -f "$MODDIR/modules.dep" ] || depmod -b "$WORK/k" "$KV" 2>/dev/null || depmod -b "$WORK/k/usr" "$KV"
+
+# Treiber für Laufwerke, Controller, USB, Dateisysteme und Netzwerk
+WANT="ahci libahci ata_piix ata_generic pata_acpi sata_nv sata_sil sata_via nvme nvme_core usb_storage uas
+ xhci_pci xhci_hcd ehci_pci ehci_hcd ohci_pci ohci_hcd uhci_hcd usbhid hid_generic hid
+ virtio_scsi virtio_net sr_mod cdrom isofs vfat fat nls_cp437 nls_iso8859_1 nls_utf8 exfat ntfs3 ext4 xfs btrfs
+ mmc_block sdhci_pci sdhci_acpi sdhci rtsx_pci rtsx_pci_sdmmc megaraid_sas mpt3sas aacraid hpsa smartpqi mptsas
+ e1000 e1000e igb igc r8169 tg3 bnx2 ixgbe atlantic alx sky2 8139too sg loop dm_mod dm_crypt md_mod raid0 raid1 raid456"
+mkdir -p "$WORK/initrd"/{bin,dev,proc,sys,tmp,mnt,etc,root,lib/modules,usr/share/udhcpc}
+declare -A DONE
+ORDER=()
+dep_of() { grep -E "(^|/)$1\.ko(\.zst|\.xz)?:" "$MODDIR/modules.dep" | head -1; }
+add_mod() {
+  local name=${1//-/_} line path deps d
+  [ -n "${DONE[$name]:-}" ] && return
+  line=$(dep_of "$name") || true
+  [ -z "$line" ] && line=$(dep_of "${1//_/-}") || true
+  [ -z "$line" ] && return
+  DONE[$name]=1
+  path=${line%%:*}; deps=${line#*:}
+  for d in $deps; do add_mod "$(basename "$d" | sed -E 's/\.ko(\.zst|\.xz)?$//')"; done
+  ORDER+=("$path")
+}
+for m in $WANT; do add_mod "$m"; done
+: > "$WORK/initrd/lib/modules/order"
+for p in "${ORDER[@]}"; do
+  dst="$WORK/initrd/lib/modules/$(basename "$p" | sed -E 's/\.(zst|xz)$//')"
+  case "$p" in
+    *.zst) zstd -q -d "$MODDIR/$p" -o "$dst" ;;
+    *.xz) xz -d -c "$MODDIR/$p" > "$dst" ;;
+    *) cp "$MODDIR/$p" "$dst" ;;
+  esac
+  basename "$dst" >> "$WORK/initrd/lib/modules/order"
+done
+echo "Treiber: ${#ORDER[@]} Module"
+
+cp /bin/busybox "$WORK/initrd/bin/busybox"
+cp "$WORK/fpt" "$WORK/initrd/bin/fpt"
+cat > "$WORK/initrd/usr/share/udhcpc/default.script" <<'EOF'
+#!/bin/sh
+case "$1" in
+  bound|renew)
+    ip addr flush dev "$interface"; ip addr add "$ip/${mask:-24}" dev "$interface"
+    [ -n "$router" ] && ip route add default via "${router%% *}" dev "$interface"
+    : > /etc/resolv.conf; for d in $dns; do echo "nameserver $d" >> /etc/resolv.conf; done ;;
+esac
+EOF
+chmod +x "$WORK/initrd/usr/share/udhcpc/default.script"
+cat > "$WORK/initrd/init" <<'EOF'
+#!/bin/busybox sh
+/bin/busybox --install -s /bin
+export PATH=/bin
+mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
+mkdir -p /dev/pts; mount -t devpts devpts /dev/pts; mount -t tmpfs tmp /tmp
+echo 0 > /proc/sys/kernel/printk
+for m in $(cat /lib/modules/order); do insmod /lib/modules/$m 2>/dev/null; done
+sleep 2
+for i in /sys/class/net/*; do n=${i##*/}; [ "$n" = lo ] && continue; ip link set "$n" up; udhcpc -b -q -i "$n" -s /usr/share/udhcpc/default.script >/dev/null 2>&1 & done
+ip link set lo up
+hostname fpt-live
+export FPT_OPERATOR=""
+clear
+cat <<'BANNER'
+ ______________________________________________________________
+|                                                              |
+|   Festplatten-Toolkit (fpt) – Live-System                    |
+|   Laufwerke dieses Rechners sind NICHT eingehängt.           |
+|   Menü beenden: 0   ·   Shell: Strg+D bzw. 'exit'            |
+|   Netzwerkfreigabe für Rettung von außen: fpt serve          |
+|______________________________________________________________|
+BANNER
+cd /root
+while true; do
+  setsid cttyhack /bin/fpt menu
+  echo; echo "Shell (zurück zum Menü mit 'exit'; ausschalten mit 'poweroff -f')"
+  setsid cttyhack sh
+done
+EOF
+chmod +x "$WORK/initrd/init"
+(cd "$WORK/initrd" && find . | cpio -o -H newc --quiet | gzip -9) > "$WORK/initrd.img"
+
+# 3) ISO-Struktur
+ISO="$WORK/iso"
+mkdir -p "$ISO"/{boot/grub,isolinux,EFI/BOOT}
+cp "$WORK/k/boot/vmlinuz-$KV" "$ISO/boot/vmlinuz"
+cp "$WORK/initrd.img" "$ISO/boot/initrd.img"
+echo "fpt-live" > "$ISO/boot/fpt-live.id"
+CMDLINE="quiet console=tty0 console=ttyS0,115200"
+cp /usr/lib/ISOLINUX/isolinux.bin "$ISO/isolinux/"
+cp /usr/lib/syslinux/modules/bios/ldlinux.c32 "$ISO/isolinux/"
+cat > "$ISO/isolinux/isolinux.cfg" <<EOF
+SERIAL 0 115200
+DEFAULT fpt
+PROMPT 1
+TIMEOUT 30
+SAY Festplatten-Toolkit Live – Start in 3 Sekunden ...
+LABEL fpt
+  KERNEL /boot/vmlinuz
+  APPEND initrd=/boot/initrd.img $CMDLINE
+EOF
+cat > "$ISO/boot/grub/grub.cfg" <<EOF
+set timeout=3
+serial --unit=0 --speed=115200
+terminal_input console serial
+terminal_output console serial
+menuentry "Festplatten-Toolkit (fpt) Live" {
+  linux /boot/vmlinuz $CMDLINE
+  initrd /boot/initrd.img
+}
+EOF
+# loopback.cfg: Start des ISO direkt aus einer Datei (Multiboot-Sticks, GRUB-Loopback)
+cat > "$ISO/boot/grub/loopback.cfg" <<EOF
+set timeout=3
+set default=0
+menuentry "Festplatten-Toolkit (fpt) Live" {
+  linux /boot/vmlinuz $CMDLINE
+  initrd /boot/initrd.img
+}
+EOF
+cat > "$WORK/efi-embed.cfg" <<'EOF'
+search --no-floppy --file /boot/fpt-live.id --set=root
+set prefix=($root)/boot/grub
+configfile ($root)/boot/grub/grub.cfg
+EOF
+grub-mkstandalone -O x86_64-efi -o "$ISO/EFI/BOOT/BOOTX64.EFI" --modules="part_gpt part_msdos fat iso9660 search search_fs_file configfile linux normal serial" \
+  "boot/grub/grub.cfg=$WORK/efi-embed.cfg" >/dev/null
+EFIIMG="$ISO/boot/efiboot.img"
+dd if=/dev/zero of="$EFIIMG" bs=1M count=8 status=none
+mkfs.vfat -n FPT_EFI "$EFIIMG" >/dev/null 2>&1 || mformat -i "$EFIIMG" ::
+mmd -i "$EFIIMG" ::/EFI ::/EFI/BOOT
+mcopy -i "$EFIIMG" "$ISO/EFI/BOOT/BOOTX64.EFI" ::/EFI/BOOT/
+# Bootloader-Bausteine für 'fpt usb multiboot' ins ISO legen (nutzbar vom Live-System aus)
+ASSETS="$OUT/boot-assets"
+rm -rf "$ASSETS"; mkdir -p "$ASSETS/i386-pc" "$ASSETS/x86_64-efi"
+cp /usr/lib/grub/i386-pc/boot.img "$ASSETS/"
+grub-mkimage -O i386-pc -o "$ASSETS/core.img" -p '(hd0,msdos1)/boot/grub' \
+  biosdisk part_msdos part_gpt fat exfat ntfs iso9660 loopback normal search search_fs_file search_label regexp configfile linux echo test ls cat chain reboot halt serial
+cat > "$WORK/mb-embed.cfg" <<'EOF'
+search --no-floppy --file /boot/fpt-multiboot.id --set=root
+set prefix=($root)/boot/grub
+configfile ($root)/boot/grub/grub.cfg
+EOF
+grub-mkstandalone -O x86_64-efi -o "$ASSETS/BOOTX64.EFI" --modules="part_gpt part_msdos fat exfat ntfs iso9660 loopback search search_fs_file regexp configfile linux normal serial chain test echo probe halt reboot ls cat sleep" \
+  "boot/grub/grub.cfg=$WORK/mb-embed.cfg" >/dev/null
+cp /usr/lib/grub/i386-pc/*.mod /usr/lib/grub/i386-pc/*.lst "$ASSETS/i386-pc/"
+cp /usr/lib/grub/x86_64-efi/*.mod /usr/lib/grub/x86_64-efi/*.lst "$ASSETS/x86_64-efi/"
+echo "GRUB $(grub-mkimage --version | awk '{print $NF}') – Quellcode: https://www.gnu.org/software/grub/ (GPLv3)" > "$ASSETS/GRUB-LIZENZ.txt"
+mkdir -p "$ISO/fpt-assets" && cp -r "$ASSETS"/* "$ISO/fpt-assets/"
+
+xorriso -as mkisofs -quiet -iso-level 3 -V FPT_LIVE -o "$OUT/fpt-live.iso" \
+  -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin \
+  -c isolinux/boot.cat -b isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table \
+  -eltorito-alt-boot -e boot/efiboot.img -no-emul-boot -isohybrid-gpt-basdat \
+  "$ISO"
+echo "Fertig: $OUT/fpt-live.iso ($(du -h "$OUT/fpt-live.iso" | cut -f1)), Bootbausteine: $ASSETS"

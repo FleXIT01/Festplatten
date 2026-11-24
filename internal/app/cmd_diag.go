@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ func init() {
 		usage: "fakecheck GERÄT (schnell, datenerhaltend) | fakecheck ORDNER (voller Schreib-/Lesetest)", run: cmdFake})
 	register(&command{name: "usb", group: "USB & Hersteller",
 		short: "Bootfähigen Stick aus ISO/IMG schreiben (verifiziert) oder fpt-Werkzeugstick erstellen",
-		usage: "usb write IMAGE.iso GERÄT [--no-verify] | usb kit GERÄT|ORDNER [--label FPT]", run: cmdUSB})
+		usage: "usb write IMAGE.iso GERÄT [--no-verify] | usb kit GERÄT|ORDNER [--label FPT]\n       usb multiboot GERÄT [--iso a.iso,b.iso] [--assets ORDNER]   (Multiboot-Stick: ISOs in Ordner 'iso' kopieren, Menü automatisch)", run: cmdUSB})
 }
 
 func cmdSurface(args []string) error {
@@ -276,8 +277,10 @@ func cmdUSB(args []string) error {
 	c := find("usb")
 	fs := flags(c)
 	noVerify := fs.Bool("no-verify", false, "Verifikation überspringen")
-	label := fs.String("label", "FPT-TOOLS", "Datenträgername für 'kit'")
+	label := fs.String("label", "FPT-BOOT", "Datenträgername")
 	bin := fs.String("bin-dir", "", "Ordner mit fpt-Binaries für alle Plattformen (Standard: Programmordner)")
+	assets := fs.String("assets", "", "Bootbausteine für multiboot (Standard: boot-assets neben fpt bzw. /fpt-assets im Live-System)")
+	isos := fs.String("iso", "", "ISO-Dateien gleich mitkopieren (Komma-getrennt)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -339,8 +342,37 @@ func cmdUSB(args []string) error {
 		d.Close()
 		ui.OK("Stick partitioniert und formatiert (FAT32 „%s“).", *label)
 		ui.Info("Stick neu einstecken und dann: fpt usb kit <Laufwerksbuchstabe bzw. Einhängepunkt>  – kopiert fpt für Windows, Linux und macOS")
+	case "multiboot", "ventoy":
+		a := *assets
+		if a == "" {
+			exe, _ := os.Executable()
+			for _, cand := range []string{filepath.Join(filepath.Dir(exe), "boot-assets"), "/fpt-assets", "/run/fpt-assets", "dist/boot-assets"} {
+				if _, err := os.Stat(filepath.Join(cand, "core.img")); err == nil {
+					a = cand
+					break
+				}
+			}
+		}
+		d, inf, err := openForWrite(pos[1], false, false)
+		if err != nil {
+			return err
+		}
+		defer d.Close()
+		if !ui.ConfirmDestructive(describe(inf)+" wird zum Multiboot-Stick (alle Daten gehen verloren)", "JA") {
+			return fmt.Errorf("abgebrochen")
+		}
+		var list []string
+		for _, x := range strings.Split(*isos, ",") {
+			if x = strings.TrimSpace(x); x != "" {
+				list = append(list, x)
+			}
+		}
+		if err := usb.MakeMultiboot(d, usb.MultibootOptions{Assets: a, ISOs: list, BinDir: *bin, Label: *label}); err != nil {
+			return err
+		}
+		ui.OK("Multiboot-Stick fertig (BIOS + UEFI). Weitere ISOs einfach in den Ordner 'iso' kopieren – das Menü erkennt sie automatisch.")
 	default:
-		return fmt.Errorf("unbekannter Unterbefehl %q (write, kit)", pos[0])
+		return fmt.Errorf("unbekannter Unterbefehl %q (write, kit, multiboot)", pos[0])
 	}
 	return nil
 }

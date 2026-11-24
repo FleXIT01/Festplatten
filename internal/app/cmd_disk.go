@@ -64,6 +64,17 @@ func cmdList(args []string) error {
 				dev.Close()
 			}
 		}
+		if d.Serial == "" && isAdmin() {
+			// ohne udev (z. B. Live-System) Seriennummer direkt vom Laufwerk lesen
+			if dev, err := openRead(d.Path, false); err == nil {
+				if id, err := ata.IdentifyATA(dev); err == nil {
+					d.Serial = id.Serial
+				} else if c, err := ata.NVMeIdentifyController(dev); err == nil {
+					d.Serial = c.Serial
+				}
+				dev.Close()
+			}
+		}
 		mounts := strings.Join(d.Mounts, ",")
 		if len(mounts) > 28 {
 			mounts = mounts[:25] + "..."

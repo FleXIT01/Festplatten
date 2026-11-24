@@ -149,21 +149,39 @@ Windows: Gerätenamen `\\.\PhysicalDrive1` oder kurz `1`; macOS: `disk2`.
 * Strukturgrößen der Kernel-/Treiber-Schnittstellen (sg_io_hdr, nvme_passthru_cmd, ATA_PASS_THROUGH_EX,
   SCSI_PASS_THROUGH) werden zur Compile-Zeit gegen die C-Layouts geprüft.
 
-## Grenzen und noch nicht enthalten (ehrlich)
+## Neu: Erweiterte Rettung, Entschlüsselung, RAID, Live-System
 
-* **Hardware-Befehle (ATA/NVMe/SCSI) wurden nach Spezifikation implementiert, konnten in der
-  Entwicklungsumgebung aber nicht an echter Hardware getestet werden.** Vor produktivem Einsatz an
-  Testlaufwerken prüfen.
-* **macOS** sperrt direkte ATA/NVMe-Befehle für normale Programme: SMART nur als Gesamtstatus, kein
-  Sanitize/HPA/Firmware – dafür fpt von einem Linux-Live-Stick starten. Überschreiben, Rettung, Klonen,
-  Partitionieren usw. funktionieren.
-* **Windows**: ATA Security Erase ist oft durch BIOS/Treiber („frozen“) blockiert; NVMe-Sanitize/Format
-  läuft über `IOCTL_STORAGE_REINITIALIZE_MEDIA` (ab Windows 10 1903). NVMe-Firmware-Update nur unter Linux.
-* Formatieren mit NTFS/ext4/exFAT/XFS/btrfs/APFS nutzt die Formatierer des Betriebssystems (FAT32 ist eigen).
-* Noch nicht enthalten: eigenes bootfähiges Live-System bzw. Multiboot-Menü (Ventoy-Ersatz),
-  RAID-Rekonstruktion, Entschlüsselung von BitLocker/LUKS, Undelete für ext4/APFS/HFS+/XFS,
-  virtuelle Datenträgerformate (VHD/VMDK), Rettung über das Netzwerk, Controller-Direktzugriff unter
-  Umgehung des Betriebssystemtreibers (wie OpenSuperClone), TCG-Opal-PSID-Revert.
+| Bereich | Befehl / Pfad | Was es kann |
+|---|---|---|
+| **Virtuelle & forensische Datenträger** | jede Datei | VHD (fest/dynamisch/differenzierend), VHDX (inkl. differenzierend), VMDK (sparse, streamOptimized, flat, mehrteilig, Snapshots), QCOW2 (v2/v3, komprimiert, Basis-Images), VDI, EnCase **E01** (mehrteilig) – werden automatisch erkannt; alle Befehle arbeiten direkt darauf. Export als VHD: `fpt image create QUELLE ziel.vhd` |
+| **RAID-Rekonstruktion** | `fpt raid detect …`, Pfade `raid:…` | RAID 0/1/4/5/6/10/JBOD, alle Linux-md-Layouts, **fehlende Platten** (RAID 5: eine, RAID 6: zwei per Reed-Solomon), md-Metadaten (mdadm, Synology, QNAP), **automatische Parametersuche ohne Metadaten** (Ebene, Chunk, Layout, Reihenfolge, Offset) für Hardware-RAIDs/NAS |
+| **Entschlüsselung** | `fpt unlock`, Pfade `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, 48-stelliger Wiederherstellungsschlüssel, .BEK-Datei, angehaltener Schutz; AES-CBC, Elephant-Diffuser, AES-XTS) und **LUKS1/LUKS2** (PBKDF2, Argon2i/id, AES-XTS/CBC/ESSIV/ECB) – Kryptografie vollständig selbst implementiert |
+| **Undelete weiterer Dateisysteme** | `fpt undelete` | zusätzlich **ext2/3/4** (inkl. Rettung über das Journal, wenn der Kernel die Blockliste gelöscht hat), **XFS** (erhaltene Extents, Namen aus Verzeichnis-Freiräumen), **HFS+** (Katalog-Spuren), **APFS** (gelöschte Dateien **und alle früheren Versionen** aus Copy-on-Write-Knoten) |
+| **Netzwerk-Rettung** | `fpt serve`, Pfade `fpt://…` | Laufwerke eines (z. B. per Live-Stick gestarteten) Rechners TLS-verschlüsselt mit Zertifikats-Pinning und Zugangsschlüssel nur lesend freigeben; Rettung, Undelete, Carving vom anderen Rechner aus, defekte Sektoren werden durchgereicht |
+| **Direkter Lesemodus** | `fpt rescue --direct`, `fpt surface --direct` | ATA READ DMA EXT / NVMe Read mit „Limited Retry“ / SCSI READ(16) per Pass-Through mit eigenen kurzen Timeouts und Geräte-Reset – ohne die minutenlangen Wiederholungen des Betriebssystems |
+| **Selbstverschlüsselnde Laufwerke** | `fpt opal` | TCG Opal/Pyrite/Enterprise: Status, Sperre, **PSID-Werksreset** (gesperrte Laufwerke mit vergessenem Passwort wieder nutzbar) |
+| **Live-System** | `scripts/build-live.sh` → `fpt-live.iso` | eigenes bootfähiges Rettungssystem (BIOS + UEFI, CD und USB): Linux-Kernel mit SATA/NVMe/USB/RAID-Controller/Netzwerk-Treibern, startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt |
+| **Multiboot-Stick** | `fpt usb multiboot GERÄT` | Ventoy-Ersatz: Stick vorbereiten, ISOs einfach in den Ordner `iso` kopieren – erscheinen automatisch im Startmenü (BIOS + UEFI, Start per Loopback); fpt schreibt FAT32 selbst, auch unter Windows/macOS ohne Einhängen |
+
+Verschachtelung funktioniert: z. B. `fpt undelete "crypt:raid:5,64K,ls:a.vhdx,b.vhdx,missing#2"` – BitLocker-Partition auf einem degradierten RAID 5 aus VHDX-Dateien.
+
+## Getestet (zusätzlich)
+
+* Containerformate bytegenau gegen **qemu-img** (13 Varianten inkl. Snapshot-Ketten) und **ewfacquire** (E01, komprimiert und mehrteilig); VHD-Export von `qemu-img compare` bestätigt.
+* RAID: alle Ebenen und Layouts, jede Kombination fehlender Platten bis zur Redundanzgrenze, Lesefehler-Ausgleich; automatische Erkennung bei verwürfelter Plattenreihenfolge; ein echtes Multi-Dateisystem-Image als degradiertes RAID 5 **bytegenau rekonstruiert**.
+* Krypto: BLAKE2b (RFC 7693), PBKDF2 (RFC 6070), XTS (IEEE 1619), Argon2i/id/d gegen die Referenzbibliothek; LUKS gegen 9 Referenzimages und 5 mit **cryptsetup** erzeugte Container (Volume-Key identisch); BitLocker gegen 12 Referenzimages (alle Verfahren und Schutzarten, Vista bis Win11).
+* Undelete: ext3/ext4 mit debugfs inkl. Journal-Fall; XFS mit mkfs.xfs-Protodateien; HFS+ mit xorriso; APFS gegen Referenzimages (512 Snapshot-Versionen einzeln wiederhergestellt).
+* **Hardwarepfade in einer VM mit emulierter SATA- und NVMe-Hardware** (fpt-Live-System in QEMU): SMART über SG_IO und NVMe-Admin, HPA-Prüfung (READ NATIVE MAX), Direkt-Lesemodus (ATA und NVMe), **NVMe Format NVM** (Löschung auf dem Host nachgeprüft), Überschreiben eines echten Blockgeräts mit Verifikation und Zertifikat.
+* Live-ISO bootet in QEMU per BIOS und UEFI; Multiboot-Stick-Image bootet als USB-Stick und startet ein ISO aus dem `iso`-Ordner.
+* Fuzzing aller Parser (Dateisysteme, Partitionstabellen, Containerformate, BitLocker-Metadaten, Carving, Mapdateien, Plist, SMART) ohne Abstürze.
+
+## Grenzen (ehrlich)
+
+* ATA Security Erase, ATA-/SCSI-Sanitize, DCO, TCG-Opal-Befehle und Firmware-Updates folgen der Spezifikation, konnten aber **nicht an echter Hardware** geprüft werden (die VM-Emulation unterstützt sie nicht). SMART, HPA, NVMe-Format und Direktlesen sind in der VM verifiziert.
+* macOS sperrt direkte Laufwerksbefehle für normale Programme – dafür das Live-System nutzen.
+* APFS: verschlüsselte (FileVault-)Volumes und komprimierte Dateien (decmpfs) werden erkannt, aber noch nicht entschlüsselt/entpackt. HFS+: Erweiterungs-Extents gelöschter, stark fragmentierter Dateien sind verloren.
+* Windows 7/8-Builds entstehen im CI mit Go 1.20 (in dieser Umgebung war der Download gesperrt).
+* Das Live-System nutzt einen Ubuntu-Kernel und GRUB/ISOLINUX (GPL); fpt selbst bettet diese nicht ein, sondern verwendet die beim Build erzeugten Bootbausteine.
 
 ## Projektstruktur
 

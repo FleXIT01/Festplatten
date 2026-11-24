@@ -53,10 +53,10 @@ func secSend(d disk.Device, mode string, proto byte, comID uint16, data []byte) 
 
 func secMode(d disk.Device) string {
 	if _, err := NVMeIdentifyController(d); err == nil {
-		if _, err := NVMeAdmin(d.Fd(), &NVMeCmd{Opcode: 0x82, Cdw10: 0, Cdw11: 512, Data: make([]byte, 512), Timeout: 5 * time.Second}); err == nil {
-			return "nvme"
+		if _, err := NVMeAdmin(d.Fd(), &NVMeCmd{Opcode: 0x82, Cdw10: 0, Cdw11: 512, Data: make([]byte, 512), Timeout: 5 * time.Second}); errors.Is(err, ErrUnsupported) {
+			return "scsi" // z. B. Windows: SCSI-Übersetzung des NVMe-Treibers
 		}
-		return "scsi" // z. B. Windows: SCSI-Übersetzung des NVMe-Treibers
+		return "nvme"
 	}
 	if _, err := IdentifyATA(d); err == nil {
 		return "ata"
@@ -128,7 +128,7 @@ func OpalDiscovery(d disk.Device) (*OpalInfo, error) {
 	mode := secMode(d)
 	b, err := secRecv(d, mode, 0x01, 0x0001, 2048)
 	if err != nil {
-		return nil, fmt.Errorf("Discovery (%s): %v", mode, err)
+		return nil, fmt.Errorf("Laufwerk unterstützt keine TCG-Sicherheitsbefehle (kein Opal/SED) – %s: %v", mode, err)
 	}
 	inf, err := ParseDiscovery(b)
 	if inf != nil {

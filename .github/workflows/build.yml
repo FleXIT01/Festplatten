@@ -40,3 +40,20 @@ jobs:
         with:
           name: fpt-alle-plattformen
           path: dist/
+
+  live-iso:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod
+      - run: sudo -E env "PATH=$PATH" ./scripts/build-live.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fpt-live-iso
+          path: |
+            dist/fpt-live.iso
+            dist/boot-assets/
