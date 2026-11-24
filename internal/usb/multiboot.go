@@ -113,6 +113,20 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 	if err := put("/EFI/BOOT/BOOTX64.EFI", filepath.Join(o.Assets, "BOOTX64.EFI")); err != nil {
 		return err
 	}
+	// Secure Boot: BOOTX64.EFI ist dann der signierte shim, der grubx64.efi (signiert) lädt;
+	// dessen eingebaute Konfiguration findet den Stick über /.disk/info.
+	for _, n := range []string{"grubx64.efi", "mmx64.efi"} {
+		if fileExists(filepath.Join(o.Assets, n)) {
+			if err := put("/EFI/BOOT/"+n, filepath.Join(o.Assets, n)); err != nil {
+				return err
+			}
+		}
+	}
+	if fileExists(filepath.Join(o.Assets, "grubx64.efi")) {
+		if err := putBytes("/.disk/info", []byte("Festplatten-Toolkit Multiboot\n")); err != nil {
+			return err
+		}
+	}
 	if err := putGrubModules(w, o.Assets, "i386-pc", "x86_64-efi"); err != nil {
 		return err
 	}
@@ -136,7 +150,7 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 		}
 	}
 	readme := "Festplatten-Toolkit Multiboot-Stick\r\n\r\nISO-Dateien einfach in den Ordner 'iso' kopieren – sie erscheinen beim Start automatisch im Menü.\r\n" +
-		"Start: BIOS und UEFI (Secure Boot ggf. im BIOS deaktivieren).\r\nProgramme für Windows/Linux/macOS: Ordner 'fpt'.\r\n"
+		"Start: BIOS und UEFI, auch mit Secure Boot (signierter shim/GRUB; fremde ISOs starten unter Secure Boot nur, wenn ihr Kernel signiert ist).\r\nProgramme für Windows/Linux/macOS: Ordner 'fpt'.\r\n"
 	_ = putBytes("/LIESMICH.txt", []byte(readme))
 	if err := w.Close(); err != nil {
 		return err

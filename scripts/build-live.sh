@@ -183,11 +183,35 @@ configfile ($root)/boot/grub/grub.cfg
 EOF
 grub-mkstandalone -O x86_64-efi -o "$ISO/EFI/BOOT/BOOTX64.EFI" --modules="part_gpt part_msdos fat iso9660 search search_fs_file configfile linux normal serial" \
   "boot/grub/grub.cfg=$WORK/efi-embed.cfg" >/dev/null
+# Secure Boot: von Microsoft signierter shim + von Canonical signierter GRUB (lädt den
+# ebenfalls signierten Ubuntu-Kernel). Ohne diese Pakete bleibt der unsignierte GRUB.
+SB=0
+mkdir -p "$WORK/sb/x"
+if (cd "$WORK/sb" && apt-get download shim-signed grub-efi-amd64-signed >/dev/null 2>&1); then
+  for f in "$WORK"/sb/*.deb; do dpkg-deb -x "$f" "$WORK/sb/x"; done
+  SHIM=""
+  for c in shimx64.efi.signed.previous shimx64.efi.signed.latest shimx64.efi.signed; do
+    [ -f "$WORK/sb/x/usr/lib/shim/$c" ] && { SHIM="$WORK/sb/x/usr/lib/shim/$c"; break; }
+  done
+  GCD="$WORK/sb/x/usr/lib/grub/x86_64-efi-signed/gcdx64.efi.signed"
+  MM="$WORK/sb/x/usr/lib/shim/mmx64.efi"
+  if [ -n "$SHIM" ] && [ -f "$GCD" ]; then SB=1; fi
+fi
+if [ "$SB" = 1 ]; then
+  echo "Secure Boot: signierter shim + GRUB"
+  cp "$ISO/EFI/BOOT/BOOTX64.EFI" "$WORK/grub-unsigned.efi"
+  cp "$SHIM" "$ISO/EFI/BOOT/BOOTX64.EFI"
+  cp "$GCD" "$ISO/EFI/BOOT/grubx64.efi"
+  [ -f "$MM" ] && cp "$MM" "$ISO/EFI/BOOT/mmx64.efi"
+  mkdir -p "$ISO/.disk" && echo "Festplatten-Toolkit Live" > "$ISO/.disk/info"
+else
+  echo "Warnung: shim-signed/grub-efi-amd64-signed nicht verfügbar – ISO startet nur ohne Secure Boot"
+fi
 EFIIMG="$ISO/boot/efiboot.img"
 dd if=/dev/zero of="$EFIIMG" bs=1M count=8 status=none
 mkfs.vfat -n FPT_EFI "$EFIIMG" >/dev/null 2>&1 || mformat -i "$EFIIMG" ::
 mmd -i "$EFIIMG" ::/EFI ::/EFI/BOOT
-mcopy -i "$EFIIMG" "$ISO/EFI/BOOT/BOOTX64.EFI" ::/EFI/BOOT/
+for f in "$ISO"/EFI/BOOT/*; do mcopy -o -i "$EFIIMG" "$f" ::/EFI/BOOT/; done
 # Bootloader-Bausteine für 'fpt usb multiboot' ins ISO legen (nutzbar vom Live-System aus)
 ASSETS="$OUT/boot-assets"
 rm -rf "$ASSETS"; mkdir -p "$ASSETS/i386-pc" "$ASSETS/x86_64-efi"
@@ -201,6 +225,13 @@ configfile ($root)/boot/grub/grub.cfg
 EOF
 grub-mkstandalone -O x86_64-efi -o "$ASSETS/BOOTX64.EFI" --modules="part_gpt part_msdos fat exfat ntfs iso9660 loopback search search_fs_file regexp configfile linux normal serial chain test echo probe halt reboot ls cat sleep" \
   "boot/grub/grub.cfg=$WORK/mb-embed.cfg" >/dev/null
+if [ "$SB" = 1 ]; then
+  mv "$ASSETS/BOOTX64.EFI" "$ASSETS/grub-unsigned.efi"
+  cp "$SHIM" "$ASSETS/BOOTX64.EFI"
+  cp "$GCD" "$ASSETS/grubx64.efi"
+  [ -f "$MM" ] && cp "$MM" "$ASSETS/mmx64.efi"
+  echo "shim: $(basename "$SHIM") aus shim-signed (Ubuntu) – Quellcode: https://github.com/rhboot/shim (BSD)" > "$ASSETS/SHIM-LIZENZ.txt"
+fi
 cp /usr/lib/grub/i386-pc/*.mod /usr/lib/grub/i386-pc/*.lst "$ASSETS/i386-pc/"
 cp /usr/lib/grub/x86_64-efi/*.mod /usr/lib/grub/x86_64-efi/*.lst "$ASSETS/x86_64-efi/"
 echo "GRUB $(grub-mkimage --version | awk '{print $NF}') – Quellcode: https://www.gnu.org/software/grub/ (GPLv3)" > "$ASSETS/GRUB-LIZENZ.txt"
