@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/ata"
 	"github.com/flexit01/festplatten/internal/carve"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
@@ -48,6 +49,8 @@ func cmdRescue(args []string) error {
 	noTrim := fs.Bool("no-trim", false, "Trim-Phase auslassen")
 	slow := fs.Int("slow-ms", 0, "Blöcke langsamer als N ms zunächst überspringen (schont sterbende Platten)")
 	fillBad := fs.Bool("fill-bad", false, "unlesbare Sektoren im Ziel mit 'FPT-BADSECTOR' markieren")
+	direct := fs.Bool("direct", false, "direkter Laufwerksbefehl (ATA/NVMe/SCSI) mit kurzem Timeout statt Betriebssystem-Lesen – schont sterbende Platten")
+	timeoutMs := fs.Int("timeout-ms", 3000, "Timeout je Lesebefehl im --direct-Modus")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -65,6 +68,17 @@ func cmdRescue(args []string) error {
 		return err
 	}
 	defer src.Close()
+	if *direct {
+		dd, err := ata.NewDirect(src, time.Duration(*timeoutMs)*time.Millisecond)
+		if err != nil {
+			return fmt.Errorf("--direct: %v", err)
+		}
+		ui.Info("Direktmodus: %s-Lesebefehle, Timeout %d ms, ohne Wiederholungen des Betriebssystems", strings.ToUpper(dd.Mode()), *timeoutMs)
+		defer func() {
+			ui.Info("Direktmodus: %d Fehler, %d Timeouts, %d Geräte-Resets", dd.Errors, dd.Timeouts, dd.Resets)
+		}()
+		src = dd
+	}
 	dstPath := disk.ResolvePath(pos[1])
 	var dst disk.Device
 	if _, err := os.Stat(dstPath); err != nil || !isDev(dstPath) {

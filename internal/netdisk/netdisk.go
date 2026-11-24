@@ -344,10 +344,12 @@ func (r *Remote) SectorSize() int         { return r.info.Sector }
 func (r *Remote) PhysicalSectorSize() int { return r.info.Sector }
 func (r *Remote) Sync() error             { return nil }
 func (r *Remote) Close() error            { return nil }
-func (r *Remote) Path() string            { return "fpt://" + strings.TrimPrefix(r.base, "https://") + "/" + strconv.Itoa(r.info.Index) }
-func (r *Remote) IsFile() bool            { return true }
-func (r *Remote) Direct() bool            { return false }
-func (r *Remote) Fd() uintptr             { return 0 }
+func (r *Remote) Path() string {
+	return "fpt://" + strings.TrimPrefix(r.base, "https://") + "/" + strconv.Itoa(r.info.Index)
+}
+func (r *Remote) IsFile() bool { return true }
+func (r *Remote) Direct() bool { return false }
+func (r *Remote) Fd() uintptr  { return 0 }
 
 // Info liefert die Laufwerksdaten des Servers.
 func (r *Remote) Info() DevInfo { return r.info }

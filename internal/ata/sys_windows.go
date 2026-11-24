@@ -308,3 +308,52 @@ func nvmeFwDownload(fd uintptr, img []byte, chunk int) error {
 func nvmeFwCommit(fd uintptr, slot uint32, action uint32) error { return ErrUnsupported }
 
 var _ = syscall.Handle(0)
+
+func ataReadDMA(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	r := &Regs{Command: 0x25, LBA: lba, Count: uint16(n), Device: 0x40}
+	return ataCmdDMA(fd, r, buf, timeout)
+}
+
+// ataCmdDMA: ATA-Pass-Through mit DMA-Flag.
+func ataCmdDMA(fd uintptr, r *Regs, data []byte, timeout time.Duration) error {
+	hs := int(unsafe.Sizeof(ataPassThroughEx{}))
+	buf := make([]byte, hs+len(data))
+	apt := (*ataPassThroughEx)(unsafe.Pointer(&buf[0]))
+	apt.Length = uint16(hs)
+	apt.AtaFlags = ataFlagsDrdyRequired | ataFlagsDataIn | ataFlags48Bit | 0x10 // USE_DMA
+	apt.DataTransferLength = uint32(len(data))
+	apt.DataBufferOffset = uintptr(hs)
+	t := uint32(timeout / time.Second)
+	if t == 0 {
+		t = 1
+	}
+	apt.TimeOutValue = t
+	cur, prev := &apt.CurrentTaskFile, &apt.PreviousTaskFile
+	cur[1], cur[2], cur[3], cur[4], cur[5], cur[6] = byte(r.Count), byte(r.LBA), byte(r.LBA>>8), byte(r.LBA>>16), r.Device, r.Command
+	prev[1], prev[2], prev[3], prev[4] = byte(r.Count>>8), byte(r.LBA>>24), byte(r.LBA>>32), byte(r.LBA>>40)
+	if _, err := disk.IOCTL(fd, ioctlATAPassThrough, buf, buf); err != nil {
+		return fmt.Errorf("ATA-Pass-Through: %v", err)
+	}
+	if cur[6]&0x01 != 0 {
+		return &ATAError{Cmd: r.Command, Status: cur[6], Err: cur[0]}
+	}
+	copy(data, buf[hs:])
+	return nil
+}
+
+func scsiRead16(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	cdb := make([]byte, 16)
+	cdb[0] = 0x88
+	for i := 0; i < 8; i++ {
+		cdb[2+i] = byte(lba >> (56 - 8*uint(i)))
+	}
+	cdb[10], cdb[11], cdb[12], cdb[13] = byte(n>>24), byte(n>>16), byte(n>>8), byte(n)
+	_, err := SCSI(fd, cdb, DirIn, buf, timeout)
+	return err
+}
+
+func nvmeRead(fd uintptr, nsid uint32, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	return ErrUnsupported // Windows: über SCSI-Übersetzung des NVMe-Treibers (scsiRead16)
+}
+
+func resetDevice(fd uintptr) error { return ErrUnsupported }

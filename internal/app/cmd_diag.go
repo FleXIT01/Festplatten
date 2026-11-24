@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/ata"
 	"github.com/flexit01/festplatten/internal/diag"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
@@ -33,6 +34,7 @@ func cmdSurface(args []string) error {
 	mode := fs.String("mode", "read", "read (zerstörungsfrei), verify, refresh, remap, write (ZERSTÖRT DATEN)")
 	bsS := fs.String("block", "1M", "Blockgröße")
 	asJSON := fs.Bool("json", false, "JSON-Ausgabe")
+	direct := fs.Bool("direct", false, "direkte Laufwerksbefehle mit kurzem Timeout (zeigt echte Sektorlatenz ohne Treiber-Wiederholungen)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -68,6 +70,14 @@ func cmdSurface(args []string) error {
 		return err
 	}
 	defer d.Close()
+	if *direct && (*mode == "read" || *mode == "verify") {
+		dd, err := ata.NewDirect(d, 2*time.Second)
+		if err != nil {
+			return fmt.Errorf("--direct: %v", err)
+		}
+		ui.Info("Direktmodus: %s-Lesebefehle", strings.ToUpper(dd.Mode()))
+		d = dd
+	}
 	p := ui.NewProgress("Oberflächentest", d.Size())
 	r, err := diag.Surface(d, diag.SurfaceOptions{BlockSize: int(bs), Mode: *mode, Progress: p, Stop: &Stop})
 	if err != nil {

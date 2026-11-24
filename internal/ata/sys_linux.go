@@ -289,3 +289,71 @@ func nvmeFwCommit(fd uintptr, slot uint32, action uint32) error {
 }
 
 func reinitMedia(fd uintptr, method int, timeout time.Duration) error { return ErrUnsupported }
+
+const (
+	sgSCSIReset       = 0x2284
+	sgSCSIResetDevice = 1
+	nvmeIoctlIOCmd    = 0xC0484E43
+)
+
+// ataReadDMA liest per READ DMA EXT (0x25) mit eigenem Timeout, ohne Kernel-Wiederholungen.
+func ataReadDMA(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	r := &Regs{Command: 0x25, LBA: lba, Count: uint16(n), Device: 0x40}
+	if n == 65536 {
+		r.Count = 0
+	}
+	cdb := buildSAT16(r, true, DirIn, n, false, true)
+	sb, st, err := scsiCmd(fd, cdb, DirIn, buf, timeout)
+	if err != nil {
+		return err
+	}
+	var out Regs
+	if parseATAReturn(sb, &out) && out.Status&0x01 != 0 {
+		return &ATAError{Cmd: 0x25, Status: out.Status, Err: out.Error}
+	}
+	if st != 0 {
+		k, asc, ascq := parseSense(sb)
+		if k != 0 && k != 1 {
+			return &SCSIError{Status: st, Key: k, ASC: asc, ASCQ: ascq}
+		}
+	}
+	return nil
+}
+
+// scsiRead16 liest per SCSI READ(16).
+func scsiRead16(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	cdb := make([]byte, 16)
+	cdb[0] = 0x88
+	for i := 0; i < 8; i++ {
+		cdb[2+i] = byte(lba >> (56 - 8*uint(i)))
+	}
+	cdb[10], cdb[11], cdb[12], cdb[13] = byte(n>>24), byte(n>>16), byte(n>>8), byte(n)
+	_, err := SCSI(fd, cdb, DirIn, buf, timeout)
+	return err
+}
+
+// nvmeRead liest per NVMe-Read mit „Limited Retry“ (das Laufwerk gibt schneller auf).
+func nvmeRead(fd uintptr, nsid uint32, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	p := nvmePassthru{Opcode: 0x02, NSID: nsid, Cdw10: uint32(lba), Cdw11: uint32(lba >> 32),
+		Cdw12: uint32(n-1) | 1<<31, TimeoutMs: uint32(timeout / time.Millisecond)}
+	p.Addr = uint64(uintptr(unsafe.Pointer(&buf[0])))
+	p.DataLen = uint32(len(buf))
+	r, _, e := syscall.Syscall(syscall.SYS_IOCTL, fd, nvmeIoctlIOCmd, uintptr(unsafe.Pointer(&p)))
+	if e != 0 {
+		return fmt.Errorf("NVMe-Read: %v", e)
+	}
+	if int(r) > 0 {
+		return &NVMeStatusError{Status: int(r)}
+	}
+	return nil
+}
+
+// resetDevice setzt das Gerät nach einem Hänger zurück.
+func resetDevice(fd uintptr) error {
+	v := int32(sgSCSIResetDevice)
+	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, fd, sgSCSIReset, uintptr(unsafe.Pointer(&v)))
+	if e != 0 {
+		return e
+	}
+	return nil
+}

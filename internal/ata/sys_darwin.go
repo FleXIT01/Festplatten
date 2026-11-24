@@ -54,3 +54,14 @@ func nvmeSelfTest(fd uintptr, code uint32) error                        { return
 func nvmeFwDownload(fd uintptr, img []byte, chunk int) error            { return errMac }
 func nvmeFwCommit(fd uintptr, slot uint32, action uint32) error         { return errMac }
 func reinitMedia(fd uintptr, method int, timeout time.Duration) error   { return errMac }
+
+func ataReadDMA(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	return errMac
+}
+func scsiRead16(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	return errMac
+}
+func nvmeRead(fd uintptr, nsid uint32, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	return errMac
+}
+func resetDevice(fd uintptr) error { return errMac }
