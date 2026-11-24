@@ -1,5 +1,5 @@
 // Package vdisk liest virtuelle und forensische Datenträgerformate
-// (VHD, VHDX, VMDK, QCOW2, VDI, EnCase E01) als normales Laufwerk.
+// (VHD, VHDX, VMDK, QCOW2, VDI, EnCase E01, Apple DMG) als normales Laufwerk.
 // Durch Registrierung in internal/disk funktionieren alle fpt-Befehle
 // (Undelete, Carving, Partitionssuche, Klonen …) direkt auf diesen Dateien.
 package vdisk
@@ -143,6 +143,10 @@ func detect(path string, f *os.File, size int64) (disk.Device, bool, error) {
 			tail := make([]byte, 512)
 			if k, _ := f.ReadAt(tail, size-512); k == 512 && string(tail[:8]) == "conectix" {
 				dev, err = openVHD(path, f, size)
+				break
+			}
+			if isDMG(f, size) {
+				dev, err = openDMG(path, f, size)
 				break
 			}
 		}

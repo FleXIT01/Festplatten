@@ -95,3 +95,44 @@ func TestHFSPlusUndelete(t *testing.T) {
 		t.Fatalf("gelöschte Datei nicht gerettet (%d Funde)", len(del))
 	}
 }
+
+func TestHFSExtentsOverflow(t *testing.T) {
+	const ns = 512
+	data := make([]byte, 3*ns)
+	put32 := func(b []byte, o int, v uint32) {
+		b[o], b[o+1], b[o+2], b[o+3] = byte(v>>24), byte(v>>16), byte(v>>8), byte(v)
+	}
+	put16 := func(b []byte, o int, v uint16) { b[o], b[o+1] = byte(v>>8), byte(v) }
+	rec := func(n []byte, p int, id, start uint32, ex ...uint32) {
+		put16(n, p, 10)
+		put32(n, p+4, id)
+		put32(n, p+8, start)
+		for i := 0; i+1 < len(ex); i += 2 {
+			put32(n, p+12+4*i, ex[i])
+			put32(n, p+16+4*i, ex[i+1])
+		}
+	}
+	n := data[ns : 2*ns]
+	n[8] = 0xFF // Blatt
+	put16(n, 10, 1)
+	rec(n, 14, 20, 16, 1000, 4, 2000, 4) // Datei 20: Blöcke 16–23
+	put16(n, ns-2, 14)
+	put16(n, ns-4, 14+76)        // Freiraum beginnt hinter dem Datensatz
+	rec(n, 14+76, 33, 8, 500, 2) // gelöschter Datensatz im Freiraum
+	m := parseOverflowNodes(data, ns)
+	if len(m[20]) != 1 || !m[20][0].live || m[20][0].start != 16 || m[20][0].extents[1] != [2]uint32{2000, 4} {
+		t.Fatalf("live: %+v", m[20])
+	}
+	if len(m[33]) != 1 || m[33][0].live {
+		t.Fatalf("gelöscht: %+v", m[33])
+	}
+	h := &HFS{bs: 4096, total: 100000, overflow: m}
+	r := &hfsRec{id: 20, name: "frag.bin", typ: 2, fork: hfsFork{size: 24 * 4096}}
+	for i := uint32(0); i < 8; i++ {
+		r.fork.extents = append(r.fork.extents, [2]uint32{100 + 10*i, 2})
+	}
+	fe := h.entry(r, "", false)
+	if len(fe.Runs) != 10 || fe.Runs[9].LCN != 2000 {
+		t.Fatalf("Runs: %+v", fe.Runs)
+	}
+}

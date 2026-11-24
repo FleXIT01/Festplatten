@@ -19,6 +19,14 @@ type HFS struct {
 	nodeSize int
 	journal  [2]int64 // Offset, Länge
 	nextID   uint32
+	overflow map[uint32][]hfsExtRec // Datei-ID → weitere Extents (Daten-Fork)
+}
+
+// hfsExtRec ist ein Datensatz des Extents-Overflow-Baums.
+type hfsExtRec struct {
+	start   uint32 // erster Dateiblock, den der Datensatz beschreibt
+	extents [][2]uint32
+	live    bool
 }
 
 type hfsFork struct {
@@ -92,7 +100,97 @@ func OpenHFS(r ReaderAt, off int64) (*HFS, error) {
 	if h.nodeSize < 512 || h.nodeSize > 65536 {
 		return nil, fmt.Errorf("unplausible Katalog-Knotengröße")
 	}
+	h.overflow = h.readOverflow()
 	return h, nil
+}
+
+// readOverflow liest den Extents-Overflow-Baum (Dateien mit mehr als 8 Fragmenten),
+// einschließlich Spuren gelöschter Datensätze im Freiraum der Knoten.
+func (h *HFS) readOverflow() map[uint32][]hfsExtRec {
+	out := map[uint32][]hfsExtRec{}
+	if len(h.extents) == 0 {
+		return out
+	}
+	var total int64
+	for _, r := range h.extents {
+		total += r.Length
+	}
+	if total > 256<<20 {
+		total = 256 << 20
+	}
+	data := h.readRunsBytes(h.extents, total)
+	if len(data) < 512 {
+		return out
+	}
+	ns := int(be16(data, 14+18))
+	if ns < 512 || ns > 65536 || ns > len(data) {
+		return out
+	}
+	return parseOverflowNodes(data, ns)
+}
+
+func parseOverflowNodes(data []byte, ns int) map[uint32][]hfsExtRec {
+	out := map[uint32][]hfsExtRec{}
+	seen := map[[2]uint32]bool{}
+	add := func(n []byte, p int, live bool) bool {
+		if p+12+64 > len(n) || be16(n, p) != 10 || n[p+2] != 0 { // nur Daten-Fork
+			return false
+		}
+		id, start := be32(n, p+4), be32(n, p+8)
+		var ex [][2]uint32
+		for i := 0; i < 8; i++ {
+			st, cnt := be32(n, p+12+8*i), be32(n, p+16+8*i)
+			if cnt == 0 {
+				break
+			}
+			ex = append(ex, [2]uint32{st, cnt})
+		}
+		if id < 16 || len(ex) == 0 {
+			return false
+		}
+		k := [2]uint32{id, start}
+		if seen[k] {
+			return true
+		}
+		seen[k] = true
+		out[id] = append(out[id], hfsExtRec{start: start, extents: ex, live: live})
+		return true
+	}
+	for i := 1; (i+1)*ns <= len(data); i++ {
+		n := data[i*ns : (i+1)*ns]
+		if int8(n[8]) != -1 { // nur Blattknoten
+			continue
+		}
+		cnt := int(be16(n, 10))
+		if cnt > ns/2 {
+			continue
+		}
+		for j := 0; j < cnt; j++ {
+			add(n, int(be16(n, ns-2*(j+1))), true)
+		}
+		// Freiraum hinter den gültigen Datensätzen: gelöschte Einträge
+		if fs := int(be16(n, ns-2*(cnt+1))); fs > 14 && fs < ns {
+			for p := fs; p+76 <= ns-2*(cnt+1); p += 2 {
+				if add(n, p, false) {
+					p += 74
+				}
+			}
+		}
+	}
+	for id := range out {
+		l := out[id]
+		sortExtRecs(l)
+		out[id] = l
+	}
+	return out
+}
+
+func sortExtRecs(l []hfsExtRec) {
+	for i := 1; i < len(l); i++ {
+		for j := i; j > 0 && l[j].start < l[j-1].start; j-- {
+			l[j], l[j-1] = l[j-1], l[j]
+		}
+	}
 }
 
 // Kind liefert "HFS+".
@@ -299,11 +397,26 @@ func (h *HFS) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 
 func (h *HFS) entry(r *hfsRec, dir string, del bool) *FileEntry {
 	fe := &FileEntry{ID: uint64(r.id), Name: r.name, Path: dir + "/" + r.name, Size: r.fork.size, Deleted: del, Modified: r.mtime, fs: h}
+	var have int64
 	for _, e := range r.fork.extents {
 		if uint64(e[0])+uint64(e[1]) > uint64(h.total) {
 			break
 		}
 		fe.Runs = append(fe.Runs, Run{LCN: int64(e[0]), Length: int64(e[1])})
+		have += int64(e[1])
+	}
+	// mehr als 8 Fragmente: Fortsetzung im Extents-Overflow-Baum
+	for _, x := range h.overflow[r.id] {
+		if have*h.bs >= fe.Size || int64(x.start) != have {
+			continue
+		}
+		for _, e := range x.extents {
+			if uint64(e[0])+uint64(e[1]) > uint64(h.total) {
+				break
+			}
+			fe.Runs = append(fe.Runs, Run{LCN: int64(e[0]), Length: int64(e[1])})
+			have += int64(e[1])
+		}
 	}
 	if !del {
 		fe.Chance = "vorhanden"

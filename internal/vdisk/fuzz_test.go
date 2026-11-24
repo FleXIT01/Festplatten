@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-var smallImgs = []string{"small.vhd", "small.vhdx", "small.vmdk", "smalls.vmdk", "small.qcow2", "smallc.qcow2", "small.vdi", "smallewf.E01"}
+var smallImgs = []string{"small.vhd", "small.vhdx", "small.vmdk", "smalls.vmdk", "small.qcow2", "smallc.qcow2", "small.vdi", "smallewf.E01", "small.dmg"}
 
 func loadGz(t testing.TB, n string) []byte {
 	f, err := os.Open("testdata/" + n + ".gz")

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -180,5 +181,43 @@ func TestCreateVHDValidatedByQemu(t *testing.T) {
 		if !bytes.Equal(got[:len(raw)], raw) {
 			t.Fatalf("%s: Rücklesen falsch", name)
 		}
+	}
+}
+
+// testdata/small.dmg.gz: UDIF mit Blöcken roh, null, zlib, bzip2, ADC, LZFSE
+// (Struktur und alle Blocktypen außer LZFSE gegen dmg2img geprüft).
+func TestDMG(t *testing.T) {
+	b := loadGz(t, "small.dmg")
+	p := filepath.Join(t.TempDir(), "x.dmg")
+	os.WriteFile(p, b, 0o644)
+	d, ok, err := Open(p)
+	if err != nil || !ok {
+		t.Fatalf("DMG: %v", err)
+	}
+	defer d.Close()
+	if d.Size() != 8*32768 {
+		t.Fatalf("Größe %d", d.Size())
+	}
+	got, _ := hashDev(t, d)
+	if hex.EncodeToString(got[:]) != "f76d278c43e13c743a739a20974e628fc4d6b767d3b85545ec3b9e35d562a215" {
+		t.Fatal("DMG-Inhalt weicht ab")
+	}
+	// beschädigter Trailer → Fehler statt Absturz
+	bad := append([]byte(nil), b...)
+	copy(bad[len(bad)-512+216:], []byte{0x7F, 0, 0, 0, 0, 0, 0, 0})
+	os.WriteFile(p, bad, 0o644)
+	if _, _, err := Open(p); err == nil {
+		t.Fatal("beschädigtes DMG akzeptiert")
+	}
+}
+
+func TestADC(t *testing.T) {
+	// "abc" literal, dann 2-Byte-Kopie (Länge 3, Distanz 3) → "abcabc"
+	out, err := adcDecode([]byte{0x82, 'a', 'b', 'c', 0x00, 0x02}, 100)
+	if err != nil || string(out) != "abcabc" {
+		t.Fatalf("%q %v", out, err)
+	}
+	if _, err := adcDecode([]byte{0x00, 0x50}, 100); err == nil {
+		t.Fatal("ungültige Distanz akzeptiert")
 	}
 }

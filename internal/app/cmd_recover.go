@@ -28,14 +28,14 @@ func init() {
 		short: "Dateien anhand Signaturen finden (auch ohne Dateisystem, exakte Längen)",
 		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--list-types] [--dry-run]", run: cmdCarve})
 	register(&command{name: "undelete", aliases: []string{"wiederherstellen"}, group: "Datenrettung",
-		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, HFS+, APFS)",
+		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS)",
 		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good]", run: cmdUndelete})
 	register(&command{name: "clone", aliases: []string{"klonen"}, group: "Klonen & Images",
 		short: "Laufwerk 1:1 klonen mit SHA-256-Verifikation",
 		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--force-system]", run: cmdClone})
 	register(&command{name: "image", aliases: []string{"backup"}, group: "Klonen & Images",
 		short: "Images erstellen (parallel gzip), wiederherstellen, prüfen",
-		usage: "image create QUELLE DATEI.img|.img.gz|.vhd [--verify] [--skip-errors] [--fixed] | image restore DATEI ZIEL [--verify] | image verify DATEI\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI oder E01 sein (Konvertierung).", run: cmdImage})
+		usage: "image create QUELLE DATEI.img|.img.gz|.vhd [--verify] [--skip-errors] [--fixed] | image restore DATEI ZIEL [--verify] | image verify DATEI\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01 oder Apple-DMG sein (Konvertierung).", run: cmdImage})
 }
 
 func cmdRescue(args []string) error {
@@ -252,7 +252,7 @@ func cmdUndelete(args []string) error {
 		ui.Header(fmt.Sprintf("%s bei Offset %d", fsys.Kind(), off))
 		files, err := fsys.List(!*all, func(done, tot int64) {
 			if !ui.Quiet {
-				fmt.Printf("\r  MFT/Verzeichnisse lesen: %d / %d", done, tot)
+				fmt.Printf("\r  Metadaten lesen: %d / %d", done, tot)
 			}
 		})
 		fmt.Println()
