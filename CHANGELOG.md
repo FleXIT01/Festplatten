@@ -1,0 +1,42 @@
+# Änderungen
+
+Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
+
+## [2.0.0] – 2026-11-24
+
+### Neu
+- **Windows-Installationssticks** (`fpt usb windows`, automatisch bei `usb write`): eigener UDF-Leser,
+  FAT32-Stick mit UEFI-Start (Secure Boot bleibt möglich) und BIOS-Start über GRUB; `install.wim`
+  über 4 GiB wird verlustfrei in `.swm`-Teile geteilt.
+- **Secure Boot** für Live-ISO und Multiboot-Stick (signierter shim und GRUB, signierter Kernel).
+- **APFS/FileVault**-Entschlüsselung mit Kennwort oder Wiederherstellungsschlüssel (auch aus
+  CoreStorage konvertierte Volumes); `fpt unlock` erkennt FileVault.
+- **Transparente Kompression**: APFS (zlib, LZVN, LZFSE) und btrfs (zlib, LZO) – Decoder selbst
+  implementiert.
+- **btrfs**: Dateien, gelöschte Dateien und frühere Versionen retten (ein Gerät, Subvolumes).
+- **Apple-DMG** als Quelle für alle Befehle (roh, zlib, bzip2, ADC, LZFSE).
+- **HFS+**: stark fragmentierte Dateien über den Extents-Overflow-Baum.
+- **TCG Opal**: Entsperren und Sperren mit Kennwort (sedutil-kompatibel oder Klartext),
+  Sperrbereiche, Shadow-MBR.
+- Live-System: **deutsche Tastatur** als Standard, Umschalten mit `tastatur`, Bootmenü-Eintrag für US.
+- Browser-Oberfläche und Menü mit allen Funktionen (RAID, Entschlüsselung, Opal, Netzwerk,
+  Multiboot, Windows-Stick, VHD-Export); Kennwörter nur über Umgebungsvariablen.
+- Handbuch (`docs/HANDBUCH.md`), Release-Workflow mit Prüfsummen.
+
+### Verbessert
+- FAT32-Schreiber: Groß-/Kleinschreibung wie FAT, gleichnamige Dateien werden ersetzt.
+- `undelete` meldet Fehler (z. B. falsches Kennwort) mit Rückgabewert ≠ 0.
+- CI testet zusätzlich als 32-Bit-Programm.
+
+### Behoben
+- Absturz von `rescue --direct` auf 32-Bit-Systemen (Ausrichtung atomarer Zähler).
+- Alias `oberflaeche` war doppelt vergeben (jetzt: `gui`; Oberflächentest: `oberflaechentest`).
+
+## [1.0.0] – 2026-11-24
+
+Erste Version: sicheres Löschen nach 25 Standards mit signierten Zertifikaten, Hardware-Löschung
+(ATA/NVMe/SCSI), HPA/DCO, Rettungs-Imaging (ddrescue-kompatibel, Direktmodus), Undelete für NTFS, FAT,
+exFAT, ext2/3/4, XFS, HFS+, APFS, File Carving, Partitionierung und Partitionssuche, Klonen und Images,
+SMART, Oberflächentest, Benchmark, Fälschungstest, virtuelle Datenträger (VHD, VHDX, VMDK, QCOW2,
+VDI, E01), RAID-Rekonstruktion, BitLocker/LUKS, Netzwerk-Rettung, TCG-Opal-Status und PSID-Reset,
+bootfähiges Live-System und Multiboot-Stick, Browser-Oberfläche.

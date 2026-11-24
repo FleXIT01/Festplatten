@@ -1,0 +1,100 @@
+name: Release
+
+# Ein Tag wie v2.0.0 baut alle Programme und das Live-ISO und veröffentlicht sie als GitHub-Release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Vorhandener Tag, z. B. v2.0.0"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  test:
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: go vet ./...
+      - run: go test ./...
+
+  binaries:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+      # Go 1.20 für Windows 7/8, macOS 10.13+ und Linux 2.6.32+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.20.14"
+      - run: echo "GO120=$(go env GOROOT)/bin/go" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: VERSION="${TAG#v}" ./scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: binaries
+          path: dist/
+
+  live-iso:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod kbd console-data
+      - run: sudo -E env "PATH=$PATH" VERSION="${TAG#v}" ./scripts/build-live.sh
+      - run: cd dist && tar czf boot-assets.tar.gz boot-assets
+      - uses: actions/upload-artifact@v4
+        with:
+          name: live
+          path: |
+            dist/fpt-live.iso
+            dist/boot-assets.tar.gz
+
+  publish:
+    needs: [binaries, live-iso]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Prüfsummen
+        run: |
+          mkdir rel && cp out/binaries/* out/live/* rel/
+          cd rel && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Release-Text aus CHANGELOG
+        run: |
+          v="${TAG#v}"
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Festplatten-Toolkit $TAG" > notes.md
+      - name: Veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" rel/* --title "Festplatten-Toolkit $TAG" --notes-file notes.md --verify-tag

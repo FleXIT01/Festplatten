@@ -15,7 +15,7 @@ import (
 )
 
 func init() {
-	register(&command{name: "surface", aliases: []string{"scan-surface", "oberflaeche"}, group: "Diagnose",
+	register(&command{name: "surface", aliases: []string{"scan-surface", "oberflaechentest"}, group: "Diagnose",
 		short: "Oberflächentest mit Latenz-Histogramm, Bad-Block-Liste, Remap/Refresh",
 		usage: "surface GERÄT [--mode read|verify|refresh|remap|write] [--block 1M] [--json]", run: cmdSurface})
 	register(&command{name: "bench", aliases: []string{"benchmark"}, group: "Diagnose",

@@ -1,0 +1,376 @@
+# Handbuch – Festplatten-Toolkit (`fpt`)
+
+Dieses Handbuch beschreibt typische Aufgaben Schritt für Schritt. Eine Übersicht aller Funktionen
+steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `fpt <befehl> --help`.
+
+## Inhalt
+
+1. [Erste Schritte](#1-erste-schritte)
+2. [Quellen: Laufwerke, Images, RAID, verschlüsselt, Netzwerk](#2-quellen)
+3. [Laufwerk sicher löschen (Weitergabe, Entsorgung)](#3-laufwerk-sicher-löschen)
+4. [Gelöschte Dateien wiederherstellen](#4-gelöschte-dateien-wiederherstellen)
+5. [Defektes Laufwerk retten](#5-defektes-laufwerk-retten)
+6. [Verschlüsselte Laufwerke](#6-verschlüsselte-laufwerke)
+7. [NAS und RAID](#7-nas-und-raid)
+8. [Rettung über das Netzwerk](#8-rettung-über-das-netzwerk)
+9. [USB-Sticks: Live-System, Multiboot, Windows-Installation](#9-usb-sticks)
+10. [Klonen, Images, Partitionen](#10-klonen-images-partitionen)
+11. [Diagnose](#11-diagnose)
+12. [Automatisierung](#12-automatisierung)
+13. [Fehlerbehebung](#13-fehlerbehebung)
+
+---
+
+## 1. Erste Schritte
+
+1. Passende Datei aus den Releases laden (siehe README), z. B. `fpt-windows-amd64.exe` oder `fpt-linux-amd64`.
+   Unter Linux/macOS ausführbar machen: `chmod +x fpt-linux-amd64`.
+2. Mit Administrator-/Root-Rechten starten:
+   * Windows: Rechtsklick → „Als Administrator ausführen“ (Eingabeaufforderung oder PowerShell als Administrator).
+   * Linux: `sudo ./fpt-linux-amd64`
+   * macOS: `sudo ./fpt-macos-arm64` – macOS erlaubt keine direkten Laufwerksbefehle (SMART, Sanitize …);
+     für volle Funktion das [Live-System](#91-live-system) verwenden.
+3. Ohne Parameter erscheint das **Menü**; `fpt gui` öffnet die **Browser-Oberfläche**.
+4. `fpt list --smart` zeigt alle Laufwerke mit Größe, Typ, Seriennummer und Gesundheitszustand.
+   Das Systemlaufwerk ist mit `SYSTEM` markiert und gegen Schreiben gesperrt.
+
+Gerätenamen:
+
+| System | Beispiele |
+|---|---|
+| Linux | `/dev/sdb`, `/dev/nvme0n1`, `/dev/mmcblk0` |
+| Windows | `\\.\PhysicalDrive1` oder kurz `1`, Laufwerksbuchstaben `D:` |
+| macOS | `disk2` (bzw. `/dev/rdisk2`) |
+
+**Tastatur im Live-System:** Deutsch ist voreingestellt; in der Shell `tastatur us` (oder `de`, `at`,
+`ch`, `fr`, `uk`) wechselt die Belegung. Im Startmenü gibt es einen Eintrag „US keyboard“.
+
+---
+
+## 2. Quellen
+
+Überall, wo fpt ein Laufwerk erwartet, darf auch Folgendes stehen – fpt liest es dann wie ein Laufwerk:
+
+| Quelle | Beispiel | Bedeutung |
+|---|---|---|
+| Image-Datei | `sicherung.img`, `sicherung.img.gz` | Rohabbild |
+| Container | `vm.vhdx`, `disk.vmdk`, `x.qcow2`, `y.vdi`, `fall.E01`, `mac.dmg` | virtuelle/forensische Formate, automatisch erkannt |
+| RAID | `raid:md:a.img,b.img,missing` | Linux-md/Synology/QNAP anhand der Metadaten |
+| RAID manuell | `raid:5,64K,ls:/dev/sdb,/dev/sdc,missing` | Ebene, Chunkgröße, Layout, Mitglieder |
+| Entschlüsselt | `crypt:/dev/sdb#2`, `crypt:bild.img@1048576` | BitLocker/LUKS in Partition 2 bzw. ab Byte-Offset |
+| Netzwerk | `fpt://192.168.1.20:7777/0?fp=…&token=…` | von `fpt serve` freigegebenes Laufwerk |
+
+Quellen lassen sich verschachteln: `crypt:raid:md:a.img,b.img,c.img#1`.
+
+---
+
+## 3. Laufwerk sicher löschen
+
+### Welches Verfahren?
+
+| Laufwerk | Empfehlung | Befehl |
+|---|---|---|
+| Magnetische Festplatte (HDD) | 1 Durchgang Zufall + Verifikation (NIST 800‑88 Clear) | `fpt wipe /dev/sdb --method nist-random` |
+| SSD / NVMe | Hardware-Löschung (Purge), danach Überschreiben + Verifikation | `fpt wipe /dev/nvme0n1 --sanitize-first` |
+| Selbstverschlüsselnd (Opal), Kennwort unbekannt | PSID-Werksreset (Aufkleber) | `fpt opal /dev/sdb --psid-revert PSID` |
+| USB-Stick/SD-Karte | Überschreiben + Verifikation | `fpt wipe /dev/sdd --method nist-random` |
+| Vorgabe verlangt Standard X | `fpt wipe --list-methods` zeigt alle 25 Verfahren | `--method bsi-vsitr`, `--method dod-3` … |
+
+Mehrfaches Überschreiben bringt bei modernen Platten keine zusätzliche Sicherheit, wird aber von
+manchen Vorgaben verlangt – fpt bietet daher alle gängigen Standards an.
+
+### Ablauf mit Zertifikat
+
+```bash
+sudo fpt info /dev/sdb                      # Modell, Seriennummer, HPA/DCO, Löschfähigkeiten prüfen
+sudo fpt wipe /dev/sdb --method nist-random --remove-hpa \
+     --operator "M. Muster" --customer "Auftrag 4711" --asset "INV-0815" --cert-dir zertifikate
+```
+
+* `--remove-hpa` entfernt vorher versteckte Bereiche (HPA), damit wirklich alle Sektoren gelöscht werden.
+* `--verify last|all|sample:10|none` steuert die Kontrolle (Standard: letzter Durchgang).
+* Bricht der Vorgang ab (Stromausfall, Strg+C), setzt `fpt wipe … --resume` an derselben Stelle fort.
+* Mehrere Laufwerke gleichzeitig: `fpt wipe /dev/sdb /dev/sdc /dev/sdd --parallel`.
+
+Das Zertifikat entsteht als JSON (maschinenlesbar, signiert), HTML (druckbar/PDF) und TXT.
+Prüfen: `fpt cert verify zertifikate/fpt-zertifikat-….json`. Den öffentlichen Schlüssel zeigt
+`fpt cert key`; mit `--pubkey` lässt sich gegen einen bekannten Schlüssel prüfen.
+
+### Hardware-Löschung (SSD)
+
+```bash
+sudo fpt sanitize /dev/nvme0n1 --info       # verfügbare Verfahren
+sudo fpt sanitize /dev/nvme0n1              # bestes Verfahren automatisch
+sudo fpt sanitize /dev/sda --unfreeze       # SATA-SSD „frozen“: Standby-Trick (Linux)
+```
+
+Ist eine SATA-SSD dauerhaft „frozen“, hilft oft: Rechner in den Standby und wieder aufwecken,
+oder das Laufwerk im laufenden Betrieb kurz abziehen (nur bei Hot-Plug-fähigen Anschlüssen).
+
+### Einzelne Dateien und freier Speicher
+
+```bash
+fpt shred geheim.docx Ordner/               # Inhalt, Namen und Cluster-Slack überschreiben
+fpt wipe-free D:                            # Reste bereits gelöschter Dateien beseitigen
+```
+
+---
+
+## 4. Gelöschte Dateien wiederherstellen
+
+**Wichtig:** Nach einem Datenverlust nichts mehr auf das betroffene Laufwerk schreiben. Gerettete
+Dateien immer auf ein **anderes** Laufwerk speichern. Bei unsicherem Zustand zuerst ein Image
+anlegen (Abschnitt 5) und mit dem Image arbeiten.
+
+```bash
+fpt undelete /dev/sdb                       # gelöschte Dateien auflisten (alle Partitionen)
+fpt undelete /dev/sdb --part 2 --filter "*.jpg" --out /mnt/ziel/gerettet
+fpt undelete bild.img --all --out ziel      # alle Dateien (auch nicht gelöschte) kopieren
+fpt undelete bild.img --only-good --out ziel
+```
+
+Unterstützt: NTFS, FAT12/16/32, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS. Die Spalte „Chance“ zeigt,
+ob die Daten noch vollständig vorhanden sind (gut / teilweise überschrieben / überschrieben).
+
+* **btrfs und APFS** speichern Änderungen als Kopie – fpt findet dort zusätzlich **frühere Versionen**
+  geänderter Dateien („frühere Version (Generation …)“).
+* **ext3/ext4** löscht die Blocklisten; fpt holt sie, wenn möglich, aus dem Journal zurück.
+* Komprimierte Dateien (APFS, btrfs) werden automatisch entpackt.
+
+Findet `undelete` nichts (Dateisystem zerstört oder überschrieben), bleiben:
+
+```bash
+sudo fpt part scan /dev/sdb --deep          # verlorene Partitionen suchen
+sudo fpt part scan /dev/sdb --write gpt     # gefundene Partitionen als neue Tabelle schreiben
+fpt carve /dev/sdb /mnt/ziel/carving --types bilder,office   # Dateien anhand ihres Inhalts
+```
+
+Carving findet Dateien ohne Namen und Ordner; `fpt carve --list-types` zeigt Formate und Gruppen.
+
+---
+
+## 5. Defektes Laufwerk retten
+
+Ein Laufwerk mit Lesefehlern, Klickgeräuschen oder sehr langsamen Bereichen sollte **nur einmal**
+und so schonend wie möglich gelesen werden: zuerst ein Image, danach alle Rettung auf dem Image.
+
+```bash
+sudo fpt rescue /dev/sdc /mnt/gross/defekt.img
+```
+
+* Die Mapdatei (`defekt.img.map`, GNU-ddrescue-kompatibel) merkt sich, was gelesen ist. Abbrechen
+  und später fortsetzen ist jederzeit möglich – einfach denselben Befehl erneut starten.
+* Phasen: schnelles Kopieren mit Sprüngen über Fehler → rückwärts → Ränder trimmen → einzelne
+  Sektoren (Scrapen) → Wiederholungen (`--retries`).
+* `--slow-ms 500` überspringt Bereiche, die langsamer als 500 ms antworten (zuerst die guten Daten).
+* **`--direct`**: liest über ATA/NVMe/SCSI-Befehle mit eigenen kurzen Timeouts (`--timeout-ms`) und
+  setzt das Gerät bei Hängern zurück – vermeidet die minutenlangen Wiederholungen des Betriebssystems.
+  Ideal im Live-System.
+* `--fill-bad` füllt unlesbare Sektoren im Image mit einer Markierung, damit beschädigte Dateien
+  erkennbar sind.
+
+Danach: `fpt undelete /mnt/gross/defekt.img --all --out …` bzw. `fpt carve …`.
+
+---
+
+## 6. Verschlüsselte Laufwerke
+
+### BitLocker und LUKS
+
+```bash
+sudo fpt unlock /dev/sdb --info             # Verschlüsselung erkennen, Schutzarten anzeigen
+sudo fpt unlock /dev/sdb --part 3           # Kennwort/Wiederherstellungsschlüssel prüfen
+sudo fpt unlock /dev/sdb --part 3 --out entschluesselt.img   # entschlüsseltes Image
+fpt undelete "crypt:/dev/sdb#3" --all --out gerettet         # direkt Dateien retten
+```
+
+* BitLocker: Kennwort, 48-stelliger Wiederherstellungsschlüssel oder `.BEK`-Datei
+  (`FPT_KEYFILE=…/datei.BEK`). Unterstützt Vista bis Windows 11, auch „angehaltene“ Verschlüsselung.
+* LUKS1/LUKS2: Passphrase (PBKDF2, Argon2i/id).
+* Ohne `FPT_KEY` fragt fpt verdeckt nach dem Schlüssel.
+
+### APFS / FileVault (Mac)
+
+```bash
+fpt unlock MacBook.img                      # prüft Kennwort oder Wiederherstellungsschlüssel
+FPT_KEY='Kennwort' fpt undelete MacBook.img --all --out gerettet
+```
+
+FileVault verschlüsselt je Datei-Extent; fpt entschlüsselt daher beim Retten der Dateien (ein
+entschlüsseltes Gesamt-Image ist technisch nicht sinnvoll). Bei Macs mit T2-Chip oder Apple Silicon
+ist der interne Speicher hardwareverschlüsselt und nur auf dem Gerät selbst lesbar.
+
+### Selbstverschlüsselnde Laufwerke (TCG Opal)
+
+```bash
+sudo fpt opal /dev/nvme0n1                  # Profil, gesperrt?, Shadow-MBR
+sudo fpt opal /dev/nvme0n1 --unlock         # mit Kennwort entsperren (bis zum nächsten Ausschalten)
+sudo fpt opal /dev/nvme0n1 --unlock --user User1 --range 1
+sudo fpt opal /dev/nvme0n1 --psid-revert ABCD…   # Werksreset, ALLE Daten weg
+```
+
+* Das Kennwort wird wie bei `sedutil-cli` gehasht oder als Klartext gesendet (`--hash auto` probiert
+  beides, `--hash sedutil|raw` erzwingt eine Variante). **Jeder Fehlversuch zählt** gegen die
+  Sperrgrenze des Laufwerks; danach ist ein Aus- und Einschalten nötig.
+* Der PSID-Reset ist der einzige Weg, ein gesperrtes Laufwerk ohne Kennwort wieder nutzbar zu machen –
+  die Daten sind danach kryptografisch gelöscht.
+
+---
+
+## 7. NAS und RAID
+
+Platten aus dem NAS (Synology, QNAP, Netgear, Linux-Server) einzeln anschließen oder zuerst je ein
+Image erstellen (`fpt rescue` bei Fehlern). Dann:
+
+```bash
+fpt raid detect platte1.img platte2.img platte3.img       # Parameter automatisch ermitteln
+fpt raid detect /dev/sdb /dev/sdc missing /dev/sde        # eine Platte fehlt
+fpt raid show "raid:md:platte1.img,platte2.img,platte3.img"
+fpt undelete "raid:md:platte1.img,platte2.img,platte3.img" --all --out nas-daten
+fpt image create "raid:5,64K,ls:a.img,b.img,c.img" raid.img  # zusammengesetztes Image
+```
+
+* Mit vorhandenen md-Metadaten (`raid:md:…`) ist die Reihenfolge egal.
+* Ohne Metadaten (Hardware-RAID-Controller) probiert `raid detect` Ebene, Chunkgröße, Layout,
+  Reihenfolge und Datenoffset durch und bewertet die Kandidaten anhand der Dateisystemstrukturen.
+* RAID 5 verkraftet eine fehlende Platte, RAID 6 zwei.
+* Synology/Netgear nutzen oft **btrfs** auf dem RAID – fpt liest es direkt (inklusive früherer Versionen).
+
+---
+
+## 8. Rettung über das Netzwerk
+
+Typisch: Notebook lässt sich nicht öffnen, startet aber vom Live-Stick.
+
+1. Auf dem defekten Rechner das Live-System starten und `fpt serve --all` ausführen
+   (Menü: „Laufwerke im Netzwerk freigeben“). fpt zeigt Adressen inklusive Fingerabdruck und Token.
+2. Auf dem Rettungsrechner:
+
+```bash
+fpt rescue "fpt://192.168.1.20:7777/0?fp=…&token=…" notebook.img
+fpt undelete "fpt://192.168.1.20:7777/0?fp=…" --all --out gerettet   # Token über FPT_TOKEN
+```
+
+Die Freigabe ist **nur lesend**, TLS-verschlüsselt und an den Zertifikats-Fingerabdruck gebunden.
+
+---
+
+## 9. USB-Sticks
+
+### 9.1 Live-System
+
+`fpt-live.iso` startet auf PCs per BIOS und UEFI, auch mit **aktivem Secure Boot**:
+
+* CD/DVD: ISO brennen.
+* USB: `fpt usb write fpt-live.iso /dev/sdd` (oder mit jedem anderen ISO-Schreiber).
+* Nach dem Start erscheint direkt das fpt-Menü. Laufwerke werden **nicht eingehängt**.
+* `0` beendet das Menü und öffnet eine Shell; `exit` führt zurück, `poweroff -f` schaltet aus.
+* Netzwerk wird per DHCP eingerichtet (für `fpt serve`).
+
+Selbst bauen: `sudo ./scripts/build-live.sh` (Debian/Ubuntu; benötigte Pakete im Kopf des Skripts).
+
+### 9.2 Multiboot-Stick
+
+```bash
+sudo fpt usb multiboot /dev/sdd --iso fpt-live.iso,ubuntu.iso
+```
+
+Weitere ISOs einfach in den Ordner `iso` auf dem Stick kopieren – sie erscheinen beim nächsten Start
+automatisch im Menü. Startet per BIOS und UEFI, mit Secure Boot für ISOs mit signiertem Kernel.
+Die Bootbausteine (`boot-assets`) sucht fpt neben dem Programm bzw. im Live-System unter
+`/fpt-assets`; sonst `--assets ORDNER` angeben.
+
+### 9.3 Windows-Installationsstick
+
+```bash
+sudo fpt usb windows Win11_German_x64.iso /dev/sdd
+```
+
+* Der Stick wird FAT32 formatiert – startet per **UEFI** direkt mit dem Windows-Bootloader
+  (Secure Boot bleibt eingeschaltet möglich) und per **BIOS** über GRUB.
+* Eine `install.wim` über 4 GiB wird automatisch **verlustfrei** in `install.swm`, `install2.swm` …
+  geteilt; Windows Setup liest diese Teile direkt.
+* `fpt usb write` erkennt Windows-ISOs und schlägt diesen Weg automatisch ein (`--raw` erzwingt
+  stattdessen eine 1:1-Kopie).
+
+### 9.4 Werkzeugstick
+
+`fpt usb kit /dev/sdd` formatiert den Stick; danach `fpt usb kit E:` (bzw. Einhängepunkt) kopiert fpt
+für Windows, Linux und macOS darauf.
+
+---
+
+## 10. Klonen, Images, Partitionen
+
+```bash
+sudo fpt clone /dev/sda /dev/sdb --verify             # 1:1, mit Prüfsumme
+sudo fpt clone /dev/sda /dev/sdb --skip-errors        # trotz Lesefehlern (besser: rescue)
+sudo fpt part fix /dev/sdb                            # nach Klon auf größere Platte: GPT-Sicherung ans Ende
+sudo fpt part grow /dev/sdb 3                         # Partition in freien Platz erweitern
+
+sudo fpt image create /dev/sda sicherung.img.gz       # komprimiert (alle CPU-Kerne)
+fpt image create vm.vmdk vm.vhd                       # Konvertierung, z. B. für Hyper-V/Windows
+fpt image verify sicherung.img.gz
+sudo fpt image restore sicherung.img.gz /dev/sdb
+
+sudo fpt part show /dev/sdb
+sudo fpt part create-table /dev/sdb gpt
+sudo fpt part add /dev/sdb --size 100G --format ntfs --name Daten
+sudo fpt part backup /dev/sdb tabelle.json            # vor Experimenten sichern
+```
+
+---
+
+## 11. Diagnose
+
+```bash
+sudo fpt smart /dev/sda --log                         # Zustand, Attribute, Selbsttest-Protokoll
+sudo fpt smart /dev/sda --test long                   # Selbsttest starten
+sudo fpt surface /dev/sda                             # Lese-Oberflächentest mit Latenz-Histogramm
+sudo fpt surface /dev/sda --mode refresh              # schwache Sektoren auffrischen
+sudo fpt bench /dev/nvme0n1
+sudo fpt fakecheck /dev/sdd                           # gefälschter Stick? (Sekunden, datenerhaltend)
+fpt fakecheck /media/stick                            # voller Schreib-/Lesetest über das Dateisystem
+sudo fpt vendor /dev/nvme0n1                          # Hersteller, Firmware, passende Hersteller-Tools
+```
+
+Bewertung: **GUT** – keine Auffälligkeiten; **VORSICHT** – z. B. umgelagerte Sektoren, Daten sichern;
+**SCHLECHT** – Laufwerk ersetzen, sofort sichern (bei Lesefehlern mit `fpt rescue`).
+
+---
+
+## 12. Automatisierung
+
+* `--yes` beantwortet Rückfragen (auch Bestätigungswörter) – nur in geprüften Skripten verwenden.
+* `--json` liefert maschinenlesbare Ausgaben (`list`, `info`, `smart`, `surface`, `part show` …).
+* `--no-color` für Protokolldateien.
+* Geheimnisse über Umgebungsvariablen, nie in der Befehlszeile:
+  `FPT_KEY`, `FPT_KEYFILE`, `FPT_TOKEN`, `FPT_OPAL_PASSWORD`.
+* Rückgabewert: 0 = Erfolg, sonst Fehler.
+* Zertifikatsschlüssel: Standard im Benutzer-Konfigurationsordner; `FPT_KEY_DIR` wählt einen anderen
+  Ordner (z. B. zentral für mehrere Arbeitsplätze).
+
+Beispiel Löschstraße:
+
+```bash
+for d in /dev/sdb /dev/sdc /dev/sdd; do
+  fpt --yes --no-color wipe "$d" --method nist-random --remove-hpa --operator "$USER" --cert-dir /srv/zertifikate
+done
+```
+
+---
+
+## 13. Fehlerbehebung
+
+| Meldung / Problem | Lösung |
+|---|---|
+| „ohne Administrator-/Root-Rechte“ | als Administrator bzw. mit `sudo` starten |
+| „Systemlaufwerk – gesperrt“ | gewollt; vom Live-System aus arbeiten oder `--force-system` (Vorsicht!) |
+| Laufwerk „frozen“ bei Sanitize | `--unfreeze` (Linux) oder Standby/Aufwachen, siehe Abschnitt 3 |
+| macOS: Befehl nicht möglich | macOS sperrt Laufwerksbefehle – Live-System verwenden |
+| Lesen hängt minutenlang | `fpt rescue --direct`, `--slow-ms` |
+| `undelete` findet nichts | Partition prüfen (`--part`), `part scan --deep`, sonst `carve` |
+| „falsches Kennwort“ bei FileVault | auch den Wiederherstellungsschlüssel probieren; Hinweis wird angezeigt |
+| Opal: „Authentifizierung gesperrt“ | zu viele Fehlversuche – Laufwerk aus- und wieder einschalten |
+| Stick startet nicht im BIOS-Modus | Bootbausteine fehlen (`--assets`); UEFI-Start nutzen |
+| Unerwarteter Fehler | fpt schreibt einen Absturzbericht; bitte mit der Ausgabe melden |

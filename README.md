@@ -1,205 +1,261 @@
 # Festplatten-Toolkit (`fpt`)
 
-Ein **eigenständiges, neues Werkzeug** zum sicheren Löschen, Retten, Klonen, Partitionieren und
-Diagnostizieren von Festplatten, SSDs, NVMe-Laufwerken, USB-Sticks und SD-Karten – als **eine
-einzige Programmdatei** für Windows, Linux und macOS, ohne Installation und ohne Abhängigkeiten.
+Ein **eigenständiges Werkzeug** zum sicheren Löschen, Retten, Entschlüsseln, Klonen, Partitionieren
+und Diagnostizieren von Festplatten, SSDs, NVMe-Laufwerken, USB-Sticks, SD-Karten, RAID-Verbünden und
+virtuellen Datenträgern – als **eine einzige Programmdatei** für Windows, Linux und macOS, ohne
+Installation und ohne Abhängigkeiten. Dazu ein **bootfähiges Live-System** (BIOS, UEFI, Secure Boot).
 
-Alle Kernfunktionen sind **selbst implementiert** (keine Hüllen um hdparm, nvme-cli, ddrescue,
-TestDisk, PhotoRec & Co.). Das Programm spricht direkt mit dem Betriebssystem-Kernel bzw. der
-Laufwerks-Firmware (SG_IO, NVMe-Admin-ioctl, DeviceIoControl, ATA/SCSI-Pass-Through).
+Alle Kernfunktionen sind **selbst implementiert** – keine Hüllen um hdparm, nvme-cli, ddrescue,
+TestDisk, PhotoRec, cryptsetup, dislocker, mdadm, wimlib oder Ventoy. fpt spricht direkt mit dem
+Betriebssystem-Kernel bzw. der Laufwerks-Firmware (SG_IO, NVMe-Admin-ioctl, DeviceIoControl,
+ATA-/SCSI-Pass-Through, TCG-Sicherheitsprotokoll).
 
 ```
 fpt                     # interaktives Menü
 fpt gui                 # grafische Oberfläche im Browser
-fpt help                # alle Befehle
+fpt help                # alle Befehle,  fpt <befehl> --help für Details
 ```
+
+📖 **Ausführliche Anleitung mit Schritt-für-Schritt-Abläufen: [docs/HANDBUCH.md](docs/HANDBUCH.md)**
+· Änderungen: [CHANGELOG.md](CHANGELOG.md)
 
 ---
 
-## Warum Go?
+## Inhalt
 
-| Anforderung | Lösung mit Go |
-|---|---|
-| Läuft auf Windows, Linux, macOS | Kreuzkompilierung aller Plattformen von einem Rechner, **statische Binaries ohne Laufzeitumgebung** |
-| Alte *und* neue Systeme | Code ist Go‑1.20‑kompatibel → Legacy-Builds für **Windows 7/8**, **macOS 10.13+**, **Linux-Kernel 2.6.32+**; moderne Builds für aktuelle Systeme |
-| Direkter Hardwarezugriff | Systemaufrufe/ioctls direkt aus Go (ohne C-Compiler, ohne cgo) |
-| Geschwindigkeit | AES-Hardwarebeschleunigung für Zufallsdaten (GB/s), Doppelpufferung, parallele Kompression |
-| Sicherheit/Zuverlässigkeit | Speichersicherheit, keine Fremdbibliotheken (nur Go-Standardbibliothek) |
+1. [Download und Plattformen](#download-und-plattformen)
+2. [Funktionsumfang](#funktionsumfang)
+3. [Bedienung](#bedienung)
+4. [Sicherheit](#sicherheit)
+5. [Beispiele](#beispiele)
+6. [Qualität und Tests](#qualität-und-tests)
+7. [Grenzen](#grenzen)
+8. [Bauen und Mitarbeit](#bauen-und-mitarbeit)
 
-## Plattformen und Dateien
+---
+
+## Download und Plattformen
+
+Fertige Programme gibt es unter **Releases** (bei jedem Versions-Tag automatisch gebaut) bzw. als
+Artefakt jedes CI-Laufs.
 
 | Datei | System |
 |---|---|
 | `fpt-windows-amd64.exe` / `-arm64.exe` / `-386.exe` | Windows 10/11, Server 2016+ |
-| `fpt-windows-legacy-amd64.exe` / `-legacy-386.exe` | **Windows 7, 8, 8.1, Server 2008 R2/2012** (Build per CI mit Go 1.20) |
+| `fpt-windows-legacy-amd64.exe` / `-legacy-386.exe` | **Windows 7, 8, 8.1, Server 2008 R2/2012** (gebaut mit Go 1.20) |
 | `fpt-linux-amd64` / `-arm64` / `-386` / `-armv7` | Linux ab Kernel 3.2 (PC, Server, Raspberry Pi) |
 | `fpt-linux-legacy-amd64` / `-legacy-386` | sehr alte Linux-Systeme ab Kernel 2.6.32 (z. B. CentOS 6) |
 | `fpt-macos-arm64` / `fpt-macos-amd64` | macOS 11+ (Apple Silicon / Intel) |
-| `fpt-macos-legacy-amd64` | macOS 10.13/10.15 |
-
-Bauen: `./scripts/build.sh` (Ergebnis in `dist/`). Der GitHub-Workflow `.github/workflows/build.yml`
-testet auf Windows, Linux und macOS und baut alle Varianten inkl. Legacy-Builds.
+| `fpt-macos-legacy-amd64` | macOS 10.13 – 10.15 |
+| `fpt-live.iso` | **bootfähiges Rettungssystem** (CD/DVD/USB, BIOS + UEFI + Secure Boot) |
+| `boot-assets/` | Bootbausteine für Multiboot- und Windows-Sticks (liegen auch im Live-ISO unter `/fpt-assets`) |
 
 Laufwerkszugriff braucht **Administrator-** (Windows: „Als Administrator ausführen“) bzw.
-**Root-Rechte** (`sudo`).
+**Root-Rechte** (`sudo`). Dateien und Images lassen sich ohne besondere Rechte bearbeiten.
+
+Warum Go? Statische Programme ohne Laufzeitumgebung, Kreuzkompilierung für alle Systeme von einem
+Rechner, direkte Systemaufrufe ohne C-Compiler, Speichersicherheit, AES-Hardwarebeschleunigung – und
+der Code bleibt Go‑1.20‑kompatibel, damit auch Windows 7 und alte Linux-Systeme versorgt werden.
+Es wird ausschließlich die Go-Standardbibliothek verwendet.
 
 ---
 
-## Funktionsumfang – und was besser ist als bei den Vorbildern
+## Funktionsumfang
 
-### 1. Sicher löschen
-
-| Funktion | Befehl | Besonderheiten |
-|---|---|---|
-| Überschreiben nach **25 Standards** (DoD 5220.22‑M E/ECE, NIST 800‑88 Clear, BSI VSITR, BSI-Grundschutz, Gutmann, Schneier, HMG IS5, RCMP TSSIT, CSEC ITSG‑06, AFSSI‑5020, AR 380‑19, NAVSO, NATO, GOST, Pfitzner, ISM, NZSIT …) + eigene Muster | `fpt wipe` | **Auch Zufallsdurchgänge sind zu 100 % verifizierbar** (positionsadressierbarer AES‑CTR‑Strom); Verifikation: letzter/alle Durchgänge/Stichprobe |
-| Paralleles Löschen mehrerer Laufwerke | `fpt wipe A B C --parallel` | Sammel-Fortschrittsanzeige |
-| **Fortsetzen nach Abbruch/Stromausfall** | automatisch | Statusdatei; Zufallsschlüssel bleiben gleich → Verifikation stimmt |
-| Defekte Sektoren | automatisch | sektorweises Nachschreiben, Liste im Zertifikat |
-| HPA/DCO (versteckte Bereiche) erkennen/entfernen | `fpt hpa`, `fpt wipe --remove-hpa` | eigene ATA-Befehle (READ NATIVE MAX, SET MAX, AMAC, DCO IDENTIFY/RESTORE) |
-| **Hardware-Löschung (NIST 800‑88 Purge)** | `fpt sanitize` | ATA Security Erase (normal/enhanced), ATA Sanitize (Crypto/Block/Overwrite), NVMe Sanitize (Crypto/Block/Overwrite), NVMe Format (User-Data/Crypto Erase), SCSI/SAS Sanitize, TRIM; Fortschrittsanzeige; Frozen-Aufhebung per Standby (Linux); entfernt temporäres Passwort bei Fehlern automatisch |
-| SSD: Sanitize **plus** Überschreiben **plus** Verifikation | `fpt wipe --sanitize-first` | |
-| Nachkontrolle nach Sanitize | automatisch | Stichproben-Auswertung im Zertifikat |
-| **Löschzertifikate** | automatisch (`--cert-dir`) | JSON + druckbares HTML (→ PDF) + TXT; **Ed25519-signiert und fälschungssicher prüfbar** mit `fpt cert verify` |
-| Dateien/Ordner sicher löschen (inkl. Namen, Cluster-Slack) | `fpt shred` | |
-| Freien Speicher überschreiben | `fpt wipe-free` | |
-| Schnell-Löschen (nur Partitionstabellen/Signaturen) | `fpt wipe --quick` | |
-
-### 2. Datenrettung
+### Sicher löschen
 
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
-| Image von sterbenden Laufwerken | `fpt rescue` | 5 Phasen (Kopieren mit Sprüngen → rückwärts → Trimmen → Scrapen → Wiederholen), **GNU-ddrescue-kompatible Mapdatei**, jederzeit fortsetzbar, Langsam-Bereiche überspringen (`--slow-ms`), defekte Sektoren markieren |
-| **Gelöschte Dateien mit Namen und Ordnern** | `fpt undelete` | eigene Parser für **NTFS** (MFT inkl. Fragmentierung/Erweiterungsdatensätze, im MFT gespeicherte Kleindateien), **FAT12/16/32** (lange Namen), **exFAT**; Bewertung der Chance (gut / teilweise überschrieben / überschrieben) über die Belegungs-Bitmap; Originalzeitstempel |
-| File Carving (ohne Dateisystem) | `fpt carve` | JPEG, PNG, GIF, BMP, TIFF/RAW, MP4/MOV/HEIC/3GP/CR3, MKV/WebM, AVI/WAV/WebP, MP3, Ogg, FLAC, PDF, ZIP/DOCX/XLSX/PPTX/ODT/EPUB/APK, DOC/XLS/PPT/MSG, SQLite, 7z, gzip, EXE/DLL – **exakte Dateilängen durch Formatanalyse** statt „bis zum nächsten Treffer“; Bild-Validierung gegen Fehlalarme; CSV-Bericht mit SHA‑256 |
-| Verlorene Partitionen finden & Tabelle neu schreiben | `fpt part scan [--deep] [--write gpt\|mbr]` | erkennt NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS, LUKS, BitLocker, LVM, Swap, Linux-RAID, ISO9660 …; nutzt auch **Sicherungs-Bootsektoren/-Superblöcke**, wenn der Anfang zerstört ist; sichert alte Tabelle vorher |
-| GPT reparieren | `fpt part fix` | primär aus Sicherung, Sicherung ans Laufwerksende (nach Klonen auf größere Platte) |
-| Bootsektor reparieren | `fpt part bootfix` | NTFS (Sicherung am Partitionsende), FAT32 (Sektor 6), exFAT (Sektoren 12–23) |
-| Hex-Ansicht/-Editor | `fpt hex` | mit Vorher/Nachher-Anzeige und Bestätigung beim Schreiben |
+| Überschreiben nach **25 Standards** (DoD 5220.22‑M, NIST 800‑88 Clear, BSI VSITR, BSI-Grundschutz, Gutmann, Schneier, HMG IS5, RCMP TSSIT, CSEC ITSG‑06, AFSSI‑5020, AR 380‑19, NAVSO, NATO, GOST, Pfitzner, ISM, NZSIT …) | `fpt wipe` | **auch Zufallsdurchgänge zu 100 % verifizierbar** (positionsadressierbarer AES‑CTR‑Strom); Verifikation letzter/alle Durchgänge/Stichprobe |
+| Mehrere Laufwerke gleichzeitig | `fpt wipe A B C --parallel` | Sammel-Fortschrittsanzeige |
+| Fortsetzen nach Abbruch/Stromausfall | automatisch | Statusdatei; Verifikation bleibt gültig |
+| HPA/DCO (versteckte Bereiche) | `fpt hpa`, `fpt wipe --remove-hpa` | eigene ATA-Befehle |
+| **Hardware-Löschung** (NIST 800‑88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize (Crypto/Block/Overwrite), NVMe Format, TRIM; Frozen-Aufhebung |
+| **Selbstverschlüsselnde Laufwerke** | `fpt opal` | TCG Opal/Opalite/Pyrite/Ruby/Enterprise: Status, **Entsperren/Sperren mit Kennwort** (sedutil-kompatibel oder Klartext, Sperrbereiche, Shadow-MBR), **PSID-Werksreset** |
+| **Löschzertifikate** | automatisch | JSON + HTML (→ PDF) + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify` |
+| Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
 
-### 3. Klonen, Partitionieren, Diagnose
-
-| Funktion | Befehl | Besonderheiten |
-|---|---|---|
-| 1:1-Klon | `fpt clone` | SHA‑256-Verifikation, Lesefehler überspringen, auf kleinere Ziele begrenzen |
-| Images | `fpt image create/restore/verify` | **parallele gzip-Kompression über alle CPU-Kerne** (trotzdem normales `.gz`), Sparse-Images, Metadaten mit Prüfsumme |
-| Partitionieren | `fpt part …` | MBR (inkl. logischer Partitionen) und GPT selbst geschrieben: anlegen, löschen, vergrößern, Typen, Namen; **eigener FAT32-Formatierer** (plattformneutral), andere Dateisysteme über die Systemformatierer; Tabellen sichern/wiederherstellen |
-| SMART/Gesundheit | `fpt smart` | ATA-Attribute (deutsch benannt) + Schwellwerte, NVMe-Health-Log, Bewertung GUT/VORSICHT/SCHLECHT, Lebensdauer-%, Temperatur, Betriebsstunden, geschriebene Daten, Selbsttests starten/auswerten |
-| Oberflächentest | `fpt surface` | Latenz-Histogramm (wie Victoria/HD Tune), Geschwindigkeitskurve, Modi: lesen, verify, **refresh**, **remap** (Neuzuweisung auslösen), Schreibtest |
-| Benchmark | `fpt bench` | sequentiell, 4K zufällig, IOPS, Zugriffszeit; für Laufwerke oder Ordner |
-| **Fälschungstest** USB/SD | `fpt fakecheck` | schnelle, datenerhaltende Rohprobe (erkennt Wrap-around-Fälschungen in Sekunden) oder vollständiger Schreib-/Lesetest |
-
-### 4. USB-Sticks & Hersteller
+### Datenrettung
 
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
-| ISO/IMG bootfähig auf Stick schreiben | `fpt usb write` | erkennt Hybrid-/UEFI-Images, schreibt auch `.gz`, verifiziert per SHA‑256 |
-| Portabler Werkzeug-Stick | `fpt usb kit` | partitioniert + formatiert (FAT32) und kopiert fpt für alle Systeme |
-| Hersteller & Firmware | `fpt vendor` | erkennt Hersteller (Samsung, WD/SanDisk, Crucial/Micron, Kingston, Seagate, Kioxia/Toshiba, Intel/Solidigm, SK hynix, ADATA, Lexar …), Firmware-Slots, passende Hersteller-Tools |
-| Firmware-Update | `fpt firmware --file` | NVMe (Download + Commit, Linux) und ATA DOWNLOAD MICROCODE – nur mit offiziellem Hersteller-Image |
+| Image von sterbenden Laufwerken | `fpt rescue` | 5 Phasen, **ddrescue-kompatible Mapdatei**, fortsetzbar; **Direktmodus** (`--direct`): ATA/NVMe/SCSI-Lesebefehle mit eigenen kurzen Timeouts und Geräte-Reset |
+| **Gelöschte Dateien mit Namen** | `fpt undelete` | **NTFS, FAT12/16/32, exFAT, ext2/3/4** (auch über das Journal), **XFS, btrfs, HFS+, APFS** – bei btrfs und APFS auch **alle früheren Dateiversionen** aus Copy-on-Write-Knoten; Bewertung der Wiederherstellungschance |
+| Komprimierte Dateien | automatisch | APFS (zlib, LZVN, LZFSE), btrfs (zlib, LZO) – Decoder selbst implementiert |
+| File Carving | `fpt carve` | ~20 Formate (Fotos, RAW, Video, Audio, Office, PDF, Archive, SQLite, EXE) mit **exakten Dateilängen** |
+| Verlorene Partitionen | `fpt part scan [--deep] [--write gpt\|mbr]` | auch über Sicherungs-Bootsektoren/-Superblöcke |
+| Reparatur | `fpt part fix`, `fpt part bootfix` | GPT aus Sicherung, NTFS/FAT32/exFAT-Bootsektoren |
+| **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
+| **RAID-Rekonstruktion** | `fpt raid detect`, Quelle `raid:…` | RAID 0/1/4/5/6/10/JBOD, md-Metadaten (mdadm, Synology, QNAP), **fehlende Platten**, **Parametersuche ohne Metadaten** |
+| **Netzwerk-Rettung** | `fpt serve`, Quelle `fpt://…` | Laufwerke TLS-verschlüsselt mit Zertifikats-Pinning und Zugangsschlüssel nur lesend freigeben |
+| Hex-Editor | `fpt hex` | Vorher/Nachher-Anzeige, Bestätigung beim Schreiben |
 
-### Bedienung
+**Virtuelle und forensische Datenträger** werden überall automatisch erkannt: VHD, VHDX, VMDK,
+QCOW2, VDI, EnCase **E01** (auch mehrteilig) und **Apple-DMG** (roh, zlib, bzip2, ADC, LZFSE).
+Quellen lassen sich verschachteln, z. B.
+`fpt undelete "crypt:raid:5,64K,ls:a.vhdx,b.vhdx,missing#2"` – BitLocker-Partition auf einem
+degradierten RAID 5 aus VHDX-Dateien.
 
-* **Kommandozeile** mit deutschen Befehlen und Aliasen (`fpt loeschen`, `fpt retten`, …), JSON-Ausgabe für Skripte.
-* **Interaktives Menü** (`fpt` ohne Parameter).
-* **Browser-Oberfläche** (`fpt gui`): nur lokal erreichbar, mit Zugangsschlüssel und Schutz vor DNS-Rebinding,
-  Live-Ausgabe, Bestätigungsdialog bei zerstörerischen Aktionen, Hell/Dunkel-Modus.
+### Klonen, Partitionieren, Diagnose
+
+| Funktion | Befehl | Besonderheiten |
+|---|---|---|
+| 1:1-Klon | `fpt clone` | SHA‑256-Verifikation, Lesefehler überspringen |
+| Images | `fpt image create/restore/verify` | **parallele gzip-Kompression**, Export als **VHD**, Konvertierung aus allen Containerformaten |
+| Partitionieren | `fpt part …` | MBR/GPT selbst geschrieben, eigener FAT32-Formatierer, Sicherung/Wiederherstellung der Tabelle |
+| SMART | `fpt smart` | ATA und NVMe, Bewertung GUT/VORSICHT/SCHLECHT, Selbsttests |
+| Oberflächentest | `fpt surface` | Latenz-Histogramm, Geschwindigkeitskurve, refresh/remap/write, Direktmodus |
+| Benchmark | `fpt bench` | sequentiell, 4K zufällig, IOPS, Zugriffszeit |
+| Fälschungstest USB/SD | `fpt fakecheck` | Rohprobe in Sekunden oder voller Test |
+
+### USB-Sticks, Live-System, Hersteller
+
+| Funktion | Befehl | Besonderheiten |
+|---|---|---|
+| ISO/IMG auf Stick | `fpt usb write` | verifiziert; erkennt Windows-ISOs automatisch |
+| **Windows-Installationsstick** | `fpt usb windows ISO GERÄT` | eigener **UDF-Leser**; FAT32 → UEFI mit Secure Boot, BIOS über GRUB; `install.wim` > 4 GiB wird **verlustfrei in .swm-Teile geteilt** |
+| **Multiboot-Stick** (Ventoy-Ersatz) | `fpt usb multiboot GERÄT` | ISOs in den Ordner `iso` kopieren – erscheinen automatisch im Menü; BIOS, UEFI, **Secure Boot** |
+| Werkzeugstick | `fpt usb kit` | fpt für alle Systeme auf einem Stick |
+| **Live-System** | `fpt-live.iso` | startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt; SATA/NVMe/USB/RAID-Controller/Netzwerk-Treiber; **deutsche Tastatur** (umschaltbar) |
+| Hersteller & Firmware | `fpt vendor`, `fpt firmware` | Samsung, WD/SanDisk, Crucial, Kingston, Seagate, Kioxia, Intel/Solidigm, SK hynix …; NVMe/ATA-Firmware-Update mit Hersteller-Image |
 
 ---
+
+## Bedienung
+
+* **Kommandozeile** mit deutschen Befehlen und Aliasen (`fpt loeschen`, `fpt retten`, `fpt entsperren` …),
+  JSON-Ausgabe für Skripte (`--json`), `--yes` für unbeaufsichtigte Abläufe.
+* **Interaktives Menü** (`fpt` ohne Parameter) mit allen Funktionen.
+* **Browser-Oberfläche** (`fpt gui`): nur lokal erreichbar, mit Zugangsschlüssel und Schutz vor
+  DNS-Rebinding, Live-Ausgabe, Bestätigungsdialog bei zerstörerischen Aktionen, Hell/Dunkel-Modus.
+  Kennwörter und Tokens werden nie in der Befehlszeile übergeben.
+* Geheimnisse für Skripte: `FPT_KEY` (Kennwort/Wiederherstellungsschlüssel), `FPT_KEYFILE` (.BEK),
+  `FPT_TOKEN` (Netzwerkfreigabe), `FPT_OPAL_PASSWORD`.
+
+Gerätenamen: Linux `/dev/sdb`, `/dev/nvme0n1`; Windows `\\.\PhysicalDrive1` oder kurz `1`;
+macOS `disk2`. Überall sind auch Image-Dateien und die Quellen `raid:`, `crypt:`, `fpt://` erlaubt.
 
 ## Sicherheit
 
-* **Systemlaufwerke sind gesperrt**: das laufende System, Boot-/EFI-/Swap-Partitionen und das Medium, von dem
-  fpt selbst läuft, werden erkannt und nicht beschrieben (nur mit `--force-system`, z. B. vom Live-Stick).
-* Zerstörerische Aktionen verlangen das Eintippen eines Bestätigungsworts (`LÖSCHEN`, `JA`, …).
-* Eingehängte Dateisysteme werden vor dem Schreiben ausgehängt bzw. (Windows) gesperrt und abgemeldet;
-  unter Linux exklusives Öffnen (`O_EXCL`) – benutzte LVM/RAID/LUKS-Geräte werden nicht überschrieben.
+* **Systemlaufwerke sind gesperrt**: laufendes System, Boot-/EFI-/Swap-Partitionen und das Medium,
+  von dem fpt läuft, werden nicht beschrieben (nur mit `--force-system`, z. B. vom Live-Stick).
+* Zerstörerische Aktionen verlangen das Eintippen eines Bestätigungsworts (`LÖSCHEN`, `JA`).
+* Eingehängte Dateisysteme werden vor dem Schreiben ausgehängt bzw. (Windows) gesperrt;
+  unter Linux exklusives Öffnen – benutzte LVM/RAID/LUKS-Geräte werden nicht überschrieben.
+* Rettungsfunktionen arbeiten **nur lesend** auf der Quelle.
 * Strg+C bricht geordnet ab; Löschen und Rettung lassen sich fortsetzen.
+* Bei unerwarteten Fehlern schreibt fpt einen Absturzbericht, statt Daten zu gefährden.
 
 ## Beispiele
 
 ```bash
-sudo fpt list --smart                                   # Laufwerke mit Gesundheitszustand
+sudo fpt list --smart                                    # Laufwerke mit Gesundheitszustand
 sudo fpt wipe /dev/sdb --method nist-clear --remove-hpa --operator "M. Muster" --asset INV-0815
-sudo fpt wipe /dev/sdb /dev/sdc /dev/sdd --parallel     # mehrere gleichzeitig
-sudo fpt sanitize /dev/nvme0n1 --info                   # Hardware-Löschverfahren anzeigen
 sudo fpt sanitize /dev/nvme0n1 --method nvme-sanitize-crypto
-fpt cert verify zertifikate/fpt-zertifikat-*.json       # Echtheit eines Zertifikats prüfen
-sudo fpt rescue /dev/sdc /mnt/backup/defekt.img --retries 3
+fpt cert verify zertifikate/fpt-zertifikat-*.json        # Echtheit eines Zertifikats prüfen
+
+sudo fpt rescue /dev/sdc /mnt/backup/defekt.img --direct # sterbende Platte sichern
 fpt undelete /mnt/backup/defekt.img --filter "*.docx" --out ~/gerettet
 fpt carve /mnt/backup/defekt.img ~/carving --types bilder,office
-sudo fpt part scan /dev/sdc --write gpt                 # verlorene Partitionen zurückholen
-sudo fpt image create /dev/sda /mnt/nas/sicherung.img.gz
-sudo fpt fakecheck /dev/sdd                             # gefälschter USB-Stick?
-```
+sudo fpt part scan /dev/sdc --write gpt                  # verlorene Partitionen zurückholen
 
-Windows: Gerätenamen `\\.\PhysicalDrive1` oder kurz `1`; macOS: `disk2`.
+sudo fpt unlock /dev/sdb --part 3                        # BitLocker/LUKS/FileVault prüfen
+FPT_KEY=… fpt undelete "crypt:/dev/sdb#3" --all --out ~/daten
+fpt raid detect nas1.img nas2.img missing nas4.img       # NAS-RAID ohne Metadaten
+fpt undelete "raid:md:nas1.img,nas2.img,missing,nas4.img" --all --out ~/nas
+fpt undelete MacBook.dmg --all --out ~/mac               # Apple-Abbild direkt
+
+sudo fpt usb windows Win11_24H2_German_x64.iso /dev/sdd  # Windows-Installationsstick
+sudo fpt usb multiboot /dev/sdd --iso fpt-live.iso       # Multiboot-Stick
+sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsselnde SSD entsperren
+```
 
 ---
 
-## Getestet
+## Qualität und Tests
 
-* Unit-Tests (`go test ./...`) mit simulierten Laufwerken: defekte Sektoren, „lügende“ Firmware
-  (verworfene Schreibzugriffe → Verifikation schlägt korrekt an), gefälschte Sticks (Wrap-around),
-  Abbruch und Fortsetzen, Zertifikat-Manipulation, Mapdatei-Logik gegen Referenzimplementierung.
-* End-to-End gegen **echte Dateisysteme**, erzeugt mit den offiziellen Linux-Werkzeugen
-  (mkfs.vfat/ntfs/exfat/ext4, mtools, ntfscp): Undelete auf FAT32, NTFS (groß & im MFT gespeichert)
-  und exFAT bytegenau; eigene GPT/MBR-Tabellen von `sgdisk -v` und `fdisk` als fehlerfrei bestätigt;
-  eigener FAT32-Formatierer von `fsck.vfat` ohne Befund und mit mtools beschreibbar; Partitionssuche
-  und Rekonstruktion nach Zerstörung beider GPT-Kopien.
-* Strukturgrößen der Kernel-/Treiber-Schnittstellen (sg_io_hdr, nvme_passthru_cmd, ATA_PASS_THROUGH_EX,
-  SCSI_PASS_THROUGH) werden zur Compile-Zeit gegen die C-Layouts geprüft.
+* `go test ./...` – Unit- und Integrationstests mit simulierten Laufwerken (defekte Sektoren, „lügende“
+  Firmware, gefälschte Sticks, Abbruch/Fortsetzen, Zertifikatsmanipulation, simuliertes Opal-Laufwerk).
+  Die Suite läuft in der CI auf Windows, Linux und macOS sowie **zusätzlich als 32-Bit-Programm**.
+* **Gegen Referenzwerkzeuge geprüft** (jeweils bitgenau): Containerformate gegen qemu-img (13 Varianten),
+  ewfacquire und dmg2img; Dateisysteme gegen mkfs.vfat/ntfs/exfat/ext4/xfs/btrfs, debugfs, xorriso;
+  GPT/MBR gegen sgdisk/fdisk; FAT32-Schreiber gegen fsck.vfat; LZFSE/LZVN gegen den Referenz-Encoder,
+  LZO gegen lzop; WIM-Teilung von **wimlib** verifiziert und bitgleich entpackt; UDF gegen genisoimage.
+* Krypto gegen Normvektoren (RFC 7693, RFC 6070, RFC 3394, IEEE 1619, Argon2-Referenz) sowie
+  Referenzimages für LUKS (inkl. cryptsetup), BitLocker (12 Varianten) und APFS/FileVault.
+* **Mit echtem Linux-Kernel präpariert**: btrfs-Image im fpt-Live-System eingehängt, komprimiert (LZO,
+  zlib) beschrieben, Dateien gelöscht und überschrieben – Rettung bitgenau inkl. alter Version.
+* **Hardwarepfade in QEMU** mit emulierter SATA- und NVMe-Hardware: SMART, HPA, Direktlesen,
+  NVMe Format, Überschreiben mit Verifikation und Zertifikat.
+* **Startwege in QEMU**: Live-ISO per BIOS, UEFI und **UEFI mit erzwungenem Secure Boot** (Microsoft-
+  Schlüssel); Multiboot-Stick startet das Live-ISO aus dem `iso`-Ordner (BIOS, UEFI, Secure Boot);
+  Windows-Stick startet per UEFI und erreicht im BIOS-Modus den Windows-Bootmanager-Aufruf.
+* **Fuzzing** aller Parser (Dateisysteme, Partitionstabellen, Container, UDF, WIM, LZFSE/LZVN/LZO,
+  BitLocker-Metadaten, Carving, Mapdateien, SMART) ohne Abstürze.
 
-## Neu: Erweiterte Rettung, Entschlüsselung, RAID, Live-System
+## Grenzen
 
-| Bereich | Befehl / Pfad | Was es kann |
-|---|---|---|
-| **Virtuelle & forensische Datenträger** | jede Datei | VHD (fest/dynamisch/differenzierend), VHDX (inkl. differenzierend), VMDK (sparse, streamOptimized, flat, mehrteilig, Snapshots), QCOW2 (v2/v3, komprimiert, Basis-Images), VDI, EnCase **E01** (mehrteilig) – werden automatisch erkannt; alle Befehle arbeiten direkt darauf. Export als VHD: `fpt image create QUELLE ziel.vhd` |
-| **RAID-Rekonstruktion** | `fpt raid detect …`, Pfade `raid:…` | RAID 0/1/4/5/6/10/JBOD, alle Linux-md-Layouts, **fehlende Platten** (RAID 5: eine, RAID 6: zwei per Reed-Solomon), md-Metadaten (mdadm, Synology, QNAP), **automatische Parametersuche ohne Metadaten** (Ebene, Chunk, Layout, Reihenfolge, Offset) für Hardware-RAIDs/NAS |
-| **Entschlüsselung** | `fpt unlock`, Pfade `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, 48-stelliger Wiederherstellungsschlüssel, .BEK-Datei, angehaltener Schutz; AES-CBC, Elephant-Diffuser, AES-XTS) und **LUKS1/LUKS2** (PBKDF2, Argon2i/id, AES-XTS/CBC/ESSIV/ECB) – Kryptografie vollständig selbst implementiert |
-| **Undelete weiterer Dateisysteme** | `fpt undelete` | zusätzlich **ext2/3/4** (inkl. Rettung über das Journal, wenn der Kernel die Blockliste gelöscht hat), **XFS** (erhaltene Extents, Namen aus Verzeichnis-Freiräumen), **HFS+** (Katalog-Spuren), **APFS** (gelöschte Dateien **und alle früheren Versionen** aus Copy-on-Write-Knoten) |
-| **Netzwerk-Rettung** | `fpt serve`, Pfade `fpt://…` | Laufwerke eines (z. B. per Live-Stick gestarteten) Rechners TLS-verschlüsselt mit Zertifikats-Pinning und Zugangsschlüssel nur lesend freigeben; Rettung, Undelete, Carving vom anderen Rechner aus, defekte Sektoren werden durchgereicht |
-| **Direkter Lesemodus** | `fpt rescue --direct`, `fpt surface --direct` | ATA READ DMA EXT / NVMe Read mit „Limited Retry“ / SCSI READ(16) per Pass-Through mit eigenen kurzen Timeouts und Geräte-Reset – ohne die minutenlangen Wiederholungen des Betriebssystems |
-| **Selbstverschlüsselnde Laufwerke** | `fpt opal` | TCG Opal/Pyrite/Enterprise: Status, Sperre, **PSID-Werksreset** (gesperrte Laufwerke mit vergessenem Passwort wieder nutzbar) |
-| **Live-System** | `scripts/build-live.sh` → `fpt-live.iso` | eigenes bootfähiges Rettungssystem (BIOS + UEFI, CD und USB): Linux-Kernel mit SATA/NVMe/USB/RAID-Controller/Netzwerk-Treibern, startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt |
-| **Multiboot-Stick** | `fpt usb multiboot GERÄT` | Ventoy-Ersatz: Stick vorbereiten, ISOs einfach in den Ordner `iso` kopieren – erscheinen automatisch im Startmenü (BIOS + UEFI, Start per Loopback); fpt schreibt FAT32 selbst, auch unter Windows/macOS ohne Einhängen |
+Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werden konnte:
 
-Verschachtelung funktioniert: z. B. `fpt undelete "crypt:raid:5,64K,ls:a.vhdx,b.vhdx,missing#2"` – BitLocker-Partition auf einem degradierten RAID 5 aus VHDX-Dateien.
-
-## Getestet (zusätzlich)
-
-* Containerformate bytegenau gegen **qemu-img** (13 Varianten inkl. Snapshot-Ketten) und **ewfacquire** (E01, komprimiert und mehrteilig); VHD-Export von `qemu-img compare` bestätigt.
-* RAID: alle Ebenen und Layouts, jede Kombination fehlender Platten bis zur Redundanzgrenze, Lesefehler-Ausgleich; automatische Erkennung bei verwürfelter Plattenreihenfolge; ein echtes Multi-Dateisystem-Image als degradiertes RAID 5 **bytegenau rekonstruiert**.
-* Krypto: BLAKE2b (RFC 7693), PBKDF2 (RFC 6070), XTS (IEEE 1619), Argon2i/id/d gegen die Referenzbibliothek; LUKS gegen 9 Referenzimages und 5 mit **cryptsetup** erzeugte Container (Volume-Key identisch); BitLocker gegen 12 Referenzimages (alle Verfahren und Schutzarten, Vista bis Win11).
-* Undelete: ext3/ext4 mit debugfs inkl. Journal-Fall; XFS mit mkfs.xfs-Protodateien; HFS+ mit xorriso; APFS gegen Referenzimages (512 Snapshot-Versionen einzeln wiederhergestellt).
-* **Hardwarepfade in einer VM mit emulierter SATA- und NVMe-Hardware** (fpt-Live-System in QEMU): SMART über SG_IO und NVMe-Admin, HPA-Prüfung (READ NATIVE MAX), Direkt-Lesemodus (ATA und NVMe), **NVMe Format NVM** (Löschung auf dem Host nachgeprüft), Überschreiben eines echten Blockgeräts mit Verifikation und Zertifikat.
-* Live-ISO bootet in QEMU per BIOS und UEFI; Multiboot-Stick-Image bootet als USB-Stick und startet ein ISO aus dem `iso`-Ordner.
-* Fuzzing aller Parser (Dateisysteme, Partitionstabellen, Containerformate, BitLocker-Metadaten, Carving, Mapdateien, Plist, SMART) ohne Abstürze.
-
-## Grenzen (ehrlich)
-
-* ATA Security Erase, ATA-/SCSI-Sanitize, DCO, TCG-Opal-Befehle und Firmware-Updates folgen der Spezifikation, konnten aber **nicht an echter Hardware** geprüft werden (die VM-Emulation unterstützt sie nicht). SMART, HPA, NVMe-Format und Direktlesen sind in der VM verifiziert.
+* ATA Security Erase, ATA-/SCSI-Sanitize, DCO, TCG-Opal-Befehle und Firmware-Updates folgen der
+  Spezifikation, konnten aber **nicht an echter Hardware** geprüft werden (QEMU emuliert sie nicht;
+  Opal ist gegen ein simuliertes Laufwerk getestet). SMART, HPA, NVMe-Format und Direktlesen sind
+  in der VM verifiziert.
 * macOS sperrt direkte Laufwerksbefehle für normale Programme – dafür das Live-System nutzen.
-* APFS: verschlüsselte (FileVault-)Volumes und komprimierte Dateien (decmpfs) werden erkannt, aber noch nicht entschlüsselt/entpackt. HFS+: Erweiterungs-Extents gelöschter, stark fragmentierter Dateien sind verloren.
-* Windows 7/8-Builds entstehen im CI mit Go 1.20 (in dieser Umgebung war der Download gesperrt).
-* Das Live-System nutzt einen Ubuntu-Kernel und GRUB/ISOLINUX (GPL); fpt selbst bettet diese nicht ein, sondern verwendet die beim Build erzeugten Bootbausteine.
+* APFS: Hardware-Verschlüsselung (T2/Apple Silicon) lässt sich nur auf dem Gerät selbst entsperren.
+  btrfs: nur ein Gerät (SINGLE/DUP); zstd-komprimierte Extents werden erkannt, aber nicht entpackt.
+* DMG: LZMA-komprimierte (ULMO) und mehrteilige Abbilder werden nicht unterstützt.
+  EWF2 (`.Ex01`) wird nicht gelesen – klassische E01 aller EnCase-Versionen schon.
+* Windows-Stick: Solid-komprimierte `install.esd` > 4 GiB lassen sich nicht ohne Neukomprimierung
+  teilen (kommt bei offiziellen ISOs nicht vor). Der BIOS-Start nutzt GRUB `ntldr`; UEFI ist der
+  empfohlene Weg.
+* Unter Secure Boot starten vom Multiboot-Stick nur ISOs mit signiertem Kernel (wie bei Ventoy ohne
+  eigene Schlüssel).
+* Das Live-System enthält einen Ubuntu-Kernel, GRUB, shim und BusyBox (GPL/BSD); Quellen sind über die
+  jeweiligen Projekte bzw. Ubuntu erhältlich, Hinweise liegen in `boot-assets/*-LIZENZ.txt`.
 
-## Projektstruktur
+---
+
+## Bauen und Mitarbeit
+
+```bash
+go test ./...                     # Tests
+./scripts/build.sh                # alle Programme nach dist/ (Legacy-Builds, wenn GO120 gesetzt ist)
+sudo ./scripts/build-live.sh      # Live-ISO + Bootbausteine (Debian/Ubuntu, siehe Kopf des Skripts)
+```
+
+Releases: Ein Tag `vX.Y.Z` startet `.github/workflows/release.yml` – Tests, alle Programme, Live-ISO
+und Prüfsummen landen automatisch in einem GitHub-Release.
+
+Optionale Referenztests mit externen Daten: `FPT_APFS_DATA`, `FPT_FVE_DATA` (Testdaten des
+dissect-Projekts, nicht im Repository). Tests mit Werkzeugen wie qemu-img, wimlib-imagex,
+mkfs.btrfs, lzfse, lzop, genisoimage laufen automatisch, wenn diese installiert sind.
 
 ```
 cmd/fpt/            Programmeinstieg
-internal/disk/      Rohzugriff & Laufwerkserkennung (Linux/Windows/macOS)
-internal/ata/       ATA-, NVMe-, SCSI-Befehle (SG_IO, Pass-Through, Storage-IOCTLs)
-internal/wipe/      Löschverfahren, Engine, Verifikation, Datei-/Freispeicher-Löschen
+internal/app/       Kommandozeile, Menü, Browser-Oberfläche
+internal/disk/      Rohzugriff & Laufwerkserkennung (Linux/Windows/macOS), Quellen-Schemata
+internal/ata/       ATA-, NVMe-, SCSI-Befehle, Direktlesen, TCG Opal
+internal/wipe/      Löschverfahren, Engine, Verifikation
 internal/sanitize/  Hardware-Löschung, HPA/DCO
 internal/cert/      signierte Zertifikate
 internal/rescue/    Rettungs-Imaging mit Mapdatei
 internal/imaging/   Klonen, Images
 internal/carve/     File Carving
-internal/fsx/       Dateisystemerkennung, NTFS/FAT/exFAT-Undelete, FAT32-Formatierer
-internal/part/      MBR/GPT, Suche, Reparatur, Sicherung
+internal/fsx/       Dateisysteme: NTFS, FAT, exFAT, ext, XFS, btrfs, HFS+, APFS; FAT32-Formatierer/-Schreiber
+internal/part/      MBR/GPT, Suche, Reparatur
+internal/vdisk/     VHD, VHDX, VMDK, QCOW2, VDI, E01, DMG
+internal/raid/      RAID-Rekonstruktion und -Erkennung
+internal/crypt/     Kryptografie (XTS, CBC/ESSIV, CCM, PBKDF2, Argon2, BLAKE2b)
+internal/fde/       BitLocker, LUKS
+internal/lzfse/     LZFSE-/LZVN-Decoder
+internal/udf/       UDF-Leser (Windows-ISOs)
+internal/wim/       WIM-Teilung (.swm)
+internal/netdisk/   Netzwerkfreigabe
 internal/smart/     SMART-Auswertung
 internal/diag/      Oberflächentest, Benchmark, Fälschungstest
-internal/usb/       ISO-Schreiber, Werkzeug-Stick
+internal/usb/       ISO-Schreiber, Windows-, Multiboot- und Werkzeugsticks
 internal/vendor/    Hersteller, Firmware
-internal/app/       Kommandozeile, Menü, Browser-Oberfläche
+scripts/            Build- und Live-ISO-Skripte
+docs/               Handbuch
 ```
