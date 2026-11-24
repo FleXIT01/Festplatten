@@ -1,0 +1,267 @@
+// Package app enthält die Befehle der Kommandozeile, das interaktive Menü
+// und die Browser-Oberfläche.
+package app
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"os"
+	"os/signal"
+	"runtime"
+	"sort"
+	"strings"
+	"sync/atomic"
+
+	fpt "github.com/flexit01/festplatten"
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/ui"
+)
+
+// Stop wird bei Strg+C gesetzt; laufende Vorgänge beenden sich geordnet.
+var Stop int32
+
+type command struct {
+	name    string
+	aliases []string
+	group   string
+	short   string
+	usage   string
+	run     func(args []string) error
+}
+
+var commands []*command
+
+func register(c *command) { commands = append(commands, c) }
+
+func find(name string) *command {
+	for _, c := range commands {
+		if c.name == name {
+			return c
+		}
+		for _, a := range c.aliases {
+			if a == name {
+				return c
+			}
+		}
+	}
+	return nil
+}
+
+var groupOrder = []string{"Laufwerke", "Sicher löschen", "Datenrettung", "Klonen & Images", "Partitionen", "Diagnose", "USB & Hersteller", "Werkzeuge"}
+
+func usage() {
+	fmt.Printf("%s %s – %s\n\n", ui.Bold(fpt.AppName), fpt.Version, "Sicher löschen · Retten · Klonen · Partitionieren · Diagnose")
+	fmt.Printf("Aufruf: fpt <befehl> [optionen]   (ohne Befehl: interaktives Menü)\n")
+	fmt.Printf("Hilfe zu einem Befehl: fpt <befehl> --help\n")
+	groups := map[string][]*command{}
+	for _, c := range commands {
+		groups[c.group] = append(groups[c.group], c)
+	}
+	for _, g := range groupOrder {
+		cs := groups[g]
+		if len(cs) == 0 {
+			continue
+		}
+		fmt.Printf("\n%s\n", ui.Blue(g))
+		sort.SliceStable(cs, func(a, b int) bool { return false })
+		for _, c := range cs {
+			fmt.Printf("  %-14s %s\n", c.name, c.short)
+		}
+	}
+	fmt.Printf("\nGlobale Optionen: --yes (Rückfragen bestätigen), --no-color, --json (wo unterstützt)\n")
+	fmt.Printf("Strg+C bricht geordnet ab (Fortsetzung bei wipe/rescue möglich).\n")
+}
+
+// Run führt das Programm mit den Argumenten aus und liefert den Exit-Code.
+func Run(args []string) int {
+	var rest []string
+	for _, a := range args {
+		switch a {
+		case "--yes", "-y", "--ja":
+			ui.AssumeYes = true
+		case "--no-color":
+			ui.SetColor(false)
+		case "--quiet":
+			ui.Quiet = true
+		default:
+			rest = append(rest, a)
+		}
+	}
+	installSignal()
+	if len(rest) == 0 {
+		if err := runMenu(); err != nil {
+			ui.Err("%v", err)
+			return 1
+		}
+		return 0
+	}
+	name := rest[0]
+	switch name {
+	case "-h", "--help", "help", "hilfe":
+		if len(rest) > 1 {
+			if c := find(rest[1]); c != nil {
+				printUsage(c)
+				return 0
+			}
+		}
+		usage()
+		return 0
+	case "-v", "--version", "version":
+		fmt.Printf("%s %s (%s/%s, %s)\n", fpt.AppName, fpt.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
+		return 0
+	}
+	c := find(name)
+	if c == nil {
+		ui.Err("unbekannter Befehl %q – 'fpt help' zeigt alle Befehle", name)
+		return 2
+	}
+	if err := c.run(rest[1:]); err != nil {
+		if err == flag.ErrHelp {
+			return 0
+		}
+		ui.Err("%v", err)
+		return 1
+	}
+	return 0
+}
+
+func printUsage(c *command) {
+	fmt.Printf("%s – %s\n\nAufruf: fpt %s\n", ui.Bold(c.name), c.short, c.usage)
+}
+
+func installSignal() {
+	ch := make(chan os.Signal, 2)
+	signal.Notify(ch, os.Interrupt)
+	go func() {
+		n := 0
+		for range ch {
+			n++
+			if n == 1 {
+				atomic.StoreInt32(&Stop, 1)
+				fmt.Fprintln(os.Stderr, "\n"+ui.Yellow("Abbruch angefordert – beende geordnet (nochmals Strg+C erzwingt sofortigen Abbruch) ..."))
+				continue
+			}
+			os.Exit(130)
+		}
+	}()
+}
+
+// ---------- Argument-Parsing ----------
+
+// flags erstellt ein FlagSet mit deutscher Hilfe.
+func flags(c *command) *flag.FlagSet {
+	fs := flag.NewFlagSet(c.name, flag.ContinueOnError)
+	fs.Usage = func() {
+		printUsage(c)
+		fmt.Println("\nOptionen:")
+		fs.PrintDefaults()
+	}
+	return fs
+}
+
+type boolFlag interface{ IsBoolFlag() bool }
+
+// parse erlaubt Optionen und Positionsargumente in beliebiger Reihenfolge.
+func parse(fs *flag.FlagSet, args []string) ([]string, error) {
+	var flagArgs, pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			pos = append(pos, args[i+1:]...)
+			break
+		}
+		if strings.HasPrefix(a, "-") && len(a) > 1 && !isNumber(a) {
+			name := strings.TrimLeft(a, "-")
+			if j := strings.Index(name, "="); j >= 0 {
+				flagArgs = append(flagArgs, a)
+				continue
+			}
+			f := fs.Lookup(name)
+			flagArgs = append(flagArgs, a)
+			if f != nil {
+				if bf, ok := f.Value.(boolFlag); ok && bf.IsBoolFlag() {
+					continue
+				}
+				if i+1 < len(args) {
+					flagArgs = append(flagArgs, args[i+1])
+					i++
+				}
+			}
+			continue
+		}
+		pos = append(pos, a)
+	}
+	if err := fs.Parse(flagArgs); err != nil {
+		return nil, err
+	}
+	return pos, nil
+}
+
+func isNumber(s string) bool {
+	_, err := fmt.Sscanf(s, "%d", new(int))
+	return err == nil
+}
+
+func need(pos []string, n int, c *command) error {
+	if len(pos) < n {
+		return fmt.Errorf("zu wenige Argumente.\nAufruf: fpt %s", c.usage)
+	}
+	return nil
+}
+
+func printJSON(v interface{}) {
+	b, _ := json.MarshalIndent(v, "", "  ")
+	fmt.Println(string(b))
+}
+
+func adminHint() {
+	if !isAdmin() {
+		switch runtime.GOOS {
+		case "windows":
+			ui.Warn("Keine Administratorrechte – Laufwerkszugriff wird scheitern. Eingabeaufforderung 'Als Administrator ausführen'.")
+		default:
+			ui.Warn("Keine Root-Rechte – Laufwerkszugriff wird scheitern. Mit sudo starten.")
+		}
+	}
+}
+
+func stopped() bool { return atomic.LoadInt32(&Stop) != 0 }
+
+// openForWrite prüft Schutzregeln und öffnet ein Ziel zum Schreiben.
+func openForWrite(path string, allowSystem bool, direct bool) (disk.Device, *disk.Info, error) {
+	inf, err := disk.CheckWritable(path, allowSystem)
+	if err != nil {
+		return nil, inf, err
+	}
+	d, err := disk.Open(path, disk.OpenOptions{Write: true, Direct: direct, Exclusive: true, PrepareWrite: true})
+	if err != nil {
+		return nil, inf, err
+	}
+	return d, inf, nil
+}
+
+func openRead(path string, direct bool) (disk.Device, error) {
+	return disk.Open(path, disk.OpenOptions{Direct: direct})
+}
+
+func describe(inf *disk.Info) string {
+	if inf == nil {
+		return "?"
+	}
+	s := fmt.Sprintf("%s  %s  %s  %s", inf.Path, ui.SI(inf.Size), inf.MediaType(), inf.Model)
+	if inf.Serial != "" {
+		s += "  SN " + inf.Serial
+	}
+	return s
+}
+
+func listFlag(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(strings.ToLower(p)); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}

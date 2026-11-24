@@ -1,0 +1,543 @@
+// Package imaging klont Laufwerke 1:1, erstellt (komprimierte) Images,
+// stellt sie wieder her und verifiziert per SHA-256.
+package imaging
+
+import (
+	"bufio"
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"hash"
+	"io"
+	"os"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/ui"
+)
+
+// Meta wird neben jedem Image als .json gespeichert.
+type Meta struct {
+	Tool       string    `json:"tool"`
+	Created    time.Time `json:"created"`
+	Source     string    `json:"source"`
+	Model      string    `json:"model,omitempty"`
+	Serial     string    `json:"serial,omitempty"`
+	Size       int64     `json:"size"`
+	SectorSize int       `json:"sector_size"`
+	SHA256     string    `json:"sha256"`
+	Compressed bool      `json:"compressed"`
+	ReadErrors int64     `json:"read_errors"`
+}
+
+// Options steuern Kopiervorgänge.
+type Options struct {
+	BlockSize  int
+	Compress   bool
+	Level      int
+	Sparse     bool // Null-Blöcke im Image-Ziel nicht schreiben
+	Verify     bool
+	SkipErrors bool // Lesefehler mit Nullen füllen statt abzubrechen
+	Size       int64
+	Progress   *ui.Progress
+	Stop       *int32
+}
+
+// Result eines Kopiervorgangs.
+type Result struct {
+	Bytes      int64         `json:"bytes"`
+	SHA256     string        `json:"sha256"`
+	Verified   bool          `json:"verified"`
+	VerifyHash string        `json:"verify_sha256,omitempty"`
+	ReadErrors int64         `json:"read_errors"`
+	Elapsed    time.Duration `json:"elapsed"`
+}
+
+func isZero(b []byte) bool {
+	for len(b) >= 8 {
+		if b[0]|b[1]|b[2]|b[3]|b[4]|b[5]|b[6]|b[7] != 0 {
+			return false
+		}
+		b = b[8:]
+	}
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func stopped(p *int32) bool { return p != nil && atomic.LoadInt32(p) != 0 }
+
+// readBlock liest; bei Fehlern sektorweise mit Nullfüllung (falls erlaubt).
+func readBlock(src disk.Device, b []byte, off int64, skip bool, errs *int64) error {
+	err := disk.ReadFull(src, b, off)
+	if err == nil || !skip {
+		return err
+	}
+	ss := src.SectorSize()
+	for s := 0; s < len(b); s += ss {
+		e := s + ss
+		if e > len(b) {
+			e = len(b)
+		}
+		if disk.ReadFull(src, b[s:e], off+int64(s)) != nil {
+			for i := s; i < e; i++ {
+				b[i] = 0
+			}
+			*errs++
+		}
+	}
+	return nil
+}
+
+// Clone kopiert src → dst (Gerät oder Image-Datei, roh).
+func Clone(src, dst disk.Device, o Options) (*Result, error) {
+	if o.BlockSize <= 0 {
+		o.BlockSize = 4 << 20
+	}
+	size := src.Size()
+	if o.Size > 0 && o.Size < size {
+		size = o.Size
+	}
+	if dst.IsFile() {
+		if err := disk.Grow(dst, size); err != nil {
+			return nil, err
+		}
+	} else if dst.Size() < size {
+		return nil, fmt.Errorf("Ziel %s (%s) ist kleiner als die Quelle (%s) – mit --size begrenzen oder größeres Ziel wählen",
+			dst.Path(), ui.SI(dst.Size()), ui.SI(size))
+	}
+	t0 := time.Now()
+	res := &Result{}
+	h := sha256.New()
+	// Doppelpufferung: Lesen und Schreiben überlappen
+	type blk struct {
+		off int64
+		b   []byte
+		err error
+	}
+	free := make(chan []byte, 3)
+	for i := 0; i < 3; i++ {
+		free <- disk.AlignedBuf(o.BlockSize)
+	}
+	ch := make(chan blk, 3)
+	var errs int64
+	go func() {
+		defer close(ch)
+		for off := int64(0); off < size; {
+			if stopped(o.Stop) {
+				ch <- blk{err: fmt.Errorf("abgebrochen")}
+				return
+			}
+			n := int64(o.BlockSize)
+			if size-off < n {
+				n = size - off
+			}
+			b := (<-free)[:n]
+			if err := readBlock(src, b, off, o.SkipErrors, &errs); err != nil {
+				ch <- blk{err: fmt.Errorf("Lesefehler bei %d: %v (Tipp: 'fpt rescue' für defekte Laufwerke oder --skip-errors)", off, err)}
+				return
+			}
+			ch <- blk{off: off, b: b}
+			off += n
+		}
+	}()
+	for k := range ch {
+		if k.err != nil {
+			return nil, k.err
+		}
+		h.Write(k.b)
+		if !(o.Sparse && dst.IsFile() && isZero(k.b)) {
+			if _, err := dst.WriteAt(k.b, k.off); err != nil {
+				return nil, fmt.Errorf("Schreibfehler bei %d: %v", k.off, err)
+			}
+		}
+		res.Bytes += int64(len(k.b))
+		if o.Progress != nil {
+			o.Progress.Set(res.Bytes)
+		}
+		free <- k.b[:cap(k.b)]
+	}
+	if err := dst.Sync(); err != nil {
+		return nil, err
+	}
+	if o.Progress != nil {
+		o.Progress.Finish()
+	}
+	res.ReadErrors = errs
+	res.SHA256 = hex.EncodeToString(h.Sum(nil))
+	if o.Verify {
+		_ = disk.FlushCache(dst)
+		if o.Progress != nil {
+			o.Progress.Reset("Verifikation", size)
+		}
+		vh, err := HashDevice(dst, size, o.BlockSize, o.Progress)
+		if err != nil {
+			return res, fmt.Errorf("Verifikation: %v", err)
+		}
+		res.VerifyHash = vh
+		res.Verified = vh == res.SHA256
+		if !res.Verified {
+			return res, fmt.Errorf("VERIFIKATION FEHLGESCHLAGEN: Quelle %s ≠ Ziel %s", res.SHA256, vh)
+		}
+	}
+	res.Elapsed = time.Since(t0)
+	return res, nil
+}
+
+// HashDevice berechnet SHA-256 über die ersten size Bytes.
+func HashDevice(d disk.Device, size int64, bs int, p *ui.Progress) (string, error) {
+	if bs <= 0 {
+		bs = 4 << 20
+	}
+	h := sha256.New()
+	b := disk.AlignedBuf(bs)
+	for off := int64(0); off < size; {
+		n := int64(bs)
+		if size-off < n {
+			n = size - off
+		}
+		if err := disk.ReadFull(d, b[:n], off); err != nil {
+			return "", err
+		}
+		h.Write(b[:n])
+		off += n
+		if p != nil {
+			p.Set(off)
+		}
+	}
+	if p != nil {
+		p.Finish()
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// ---------- komprimierte Images (parallel, gzip-Multi-Member) ----------
+
+// CreateImage schreibt src als (komprimiertes) Image nach path.
+func CreateImage(src disk.Device, path string, o Options, meta *Meta) (*Result, error) {
+	if !o.Compress {
+		dst, err := disk.Open(path, disk.OpenOptions{Write: true, Create: true})
+		if err != nil {
+			return nil, err
+		}
+		o.Sparse = true
+		res, err := Clone(src, dst, o)
+		dst.Close()
+		if err == nil && meta != nil {
+			meta.SHA256, meta.ReadErrors, meta.Size = res.SHA256, res.ReadErrors, res.Bytes
+			writeMeta(path, meta)
+		}
+		return res, err
+	}
+	if o.BlockSize <= 0 {
+		o.BlockSize = 4 << 20
+	}
+	if o.Level == 0 {
+		o.Level = gzip.DefaultCompression
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	bw := bufio.NewWriterSize(f, 4<<20)
+	size := src.Size()
+	if o.Size > 0 && o.Size < size {
+		size = o.Size
+	}
+	workers := runtime.NumCPU()
+	if workers < 1 {
+		workers = 1
+	}
+	type job struct {
+		idx int64
+		raw []byte
+		out chan []byte
+	}
+	jobs := make(chan job, workers*2)
+	order := make(chan chan []byte, workers*2)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			var buf bytes.Buffer
+			for j := range jobs {
+				buf.Reset()
+				zw, _ := gzip.NewWriterLevel(&buf, o.Level)
+				zw.Write(j.raw)
+				zw.Close()
+				out := make([]byte, buf.Len())
+				copy(out, buf.Bytes())
+				j.out <- out
+			}
+		}()
+	}
+	h := sha256.New()
+	var errs int64
+	var readErr error
+	go func() {
+		defer close(order)
+		defer close(jobs)
+		for off := int64(0); off < size; {
+			if stopped(o.Stop) {
+				readErr = fmt.Errorf("abgebrochen")
+				return
+			}
+			n := int64(o.BlockSize)
+			if size-off < n {
+				n = size - off
+			}
+			b := disk.AlignedBuf(int(n))
+			if err := readBlock(src, b, off, o.SkipErrors, &errs); err != nil {
+				readErr = fmt.Errorf("Lesefehler bei %d: %v", off, err)
+				return
+			}
+			h.Write(b)
+			out := make(chan []byte, 1)
+			order <- out
+			jobs <- job{idx: off, raw: b, out: out}
+			off += n
+		}
+	}()
+	t0 := time.Now()
+	res := &Result{}
+	var written int64
+	for out := range order {
+		z := <-out
+		if _, err := bw.Write(z); err != nil {
+			return nil, err
+		}
+		written += int64(o.BlockSize)
+		if written > size {
+			written = size
+		}
+		if o.Progress != nil {
+			o.Progress.Set(written)
+			o.Progress.SetExtra(fmt.Sprintf(" | Image %s", ui.SI(fileSize(f)+int64(bw.Buffered()))))
+		}
+	}
+	wg.Wait()
+	if readErr != nil {
+		return nil, readErr
+	}
+	if err := bw.Flush(); err != nil {
+		return nil, err
+	}
+	if err := f.Sync(); err != nil {
+		return nil, err
+	}
+	if o.Progress != nil {
+		o.Progress.Finish()
+	}
+	res.Bytes = size
+	res.SHA256 = hex.EncodeToString(h.Sum(nil))
+	res.ReadErrors = errs
+	res.Elapsed = time.Since(t0)
+	if meta != nil {
+		meta.SHA256, meta.ReadErrors, meta.Size, meta.Compressed = res.SHA256, errs, size, true
+		writeMeta(path, meta)
+	}
+	if o.Verify {
+		if o.Progress != nil {
+			o.Progress.Reset("Image-Verifikation", size)
+		}
+		vh, n, err := HashImage(path, o.Progress)
+		if err != nil {
+			return res, err
+		}
+		res.VerifyHash, res.Verified = vh, vh == res.SHA256 && n == size
+		if !res.Verified {
+			return res, fmt.Errorf("VERIFIKATION FEHLGESCHLAGEN")
+		}
+	}
+	return res, nil
+}
+
+func fileSize(f *os.File) int64 {
+	st, err := f.Stat()
+	if err != nil {
+		return 0
+	}
+	return st.Size()
+}
+
+func writeMeta(path string, m *Meta) {
+	b, _ := json.MarshalIndent(m, "", "  ")
+	_ = os.WriteFile(path+".json", b, 0o644)
+}
+
+// ReadMeta lädt Metadaten eines Images.
+func ReadMeta(path string) *Meta {
+	b, err := os.ReadFile(path + ".json")
+	if err != nil {
+		return nil
+	}
+	var m Meta
+	if json.Unmarshal(b, &m) != nil {
+		return nil
+	}
+	return &m
+}
+
+// OpenImageStream öffnet ein Image als Datenstrom (gzip automatisch erkannt).
+func OpenImageStream(path string) (io.ReadCloser, bool, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, false, err
+	}
+	var magic [2]byte
+	n, _ := f.Read(magic[:])
+	_, _ = f.Seek(0, 0)
+	if n == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
+		zr, err := gzip.NewReader(bufio.NewReaderSize(f, 4<<20))
+		if err != nil {
+			f.Close()
+			return nil, true, err
+		}
+		zr.Multistream(true)
+		return struct {
+			io.Reader
+			io.Closer
+		}{zr, f}, true, nil
+	}
+	return f, false, nil
+}
+
+// HashImage hasht den (entpackten) Inhalt eines Images.
+func HashImage(path string, p *ui.Progress) (string, int64, error) {
+	r, _, err := OpenImageStream(path)
+	if err != nil {
+		return "", 0, err
+	}
+	defer r.Close()
+	h := sha256.New()
+	n, err := copyProgress(h, r, p)
+	if p != nil {
+		p.Finish()
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, err
+}
+
+func copyProgress(w io.Writer, r io.Reader, p *ui.Progress) (int64, error) {
+	buf := make([]byte, 4<<20)
+	var n int64
+	for {
+		k, err := io.ReadFull(r, buf)
+		if k > 0 {
+			if _, werr := w.Write(buf[:k]); werr != nil {
+				return n, werr
+			}
+			n += int64(k)
+			if p != nil {
+				p.Set(n)
+			}
+		}
+		if err == io.EOF || err == io.ErrUnexpectedEOF {
+			return n, nil
+		}
+		if err != nil {
+			return n, err
+		}
+	}
+}
+
+// Restore schreibt ein Image auf ein Gerät/eine Datei.
+func Restore(path string, dst disk.Device, o Options) (*Result, error) {
+	r, compressed, err := OpenImageStream(path)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Close()
+	size := int64(-1)
+	if m := ReadMeta(path); m != nil {
+		size = m.Size
+	} else if !compressed {
+		if st, err := os.Stat(path); err == nil {
+			size = st.Size()
+		}
+	}
+	if size > 0 && !dst.IsFile() && dst.Size() < size {
+		return nil, fmt.Errorf("Ziel (%s) kleiner als Image (%s)", ui.SI(dst.Size()), ui.SI(size))
+	}
+	if size > 0 && dst.IsFile() {
+		_ = disk.Grow(dst, size)
+	}
+	if o.BlockSize <= 0 {
+		o.BlockSize = 4 << 20
+	}
+	if o.Progress != nil && size > 0 {
+		o.Progress.Reset("Wiederherstellung", size)
+	}
+	t0 := time.Now()
+	h := sha256.New()
+	buf := disk.AlignedBuf(o.BlockSize)
+	ss := dst.SectorSize()
+	var off int64
+	for {
+		if stopped(o.Stop) {
+			return nil, fmt.Errorf("abgebrochen")
+		}
+		k, rerr := io.ReadFull(r, buf)
+		if k > 0 {
+			h.Write(buf[:k])
+			w := k
+			if !dst.IsFile() && w%ss != 0 {
+				w = (w + ss - 1) / ss * ss
+				for i := k; i < w; i++ {
+					buf[i] = 0
+				}
+			}
+			if _, err := dst.WriteAt(buf[:w], off); err != nil {
+				return nil, fmt.Errorf("Schreibfehler bei %d: %v", off, err)
+			}
+			off += int64(k)
+			if o.Progress != nil {
+				o.Progress.Set(off)
+			}
+		}
+		if rerr == io.EOF || rerr == io.ErrUnexpectedEOF {
+			break
+		}
+		if rerr != nil {
+			return nil, fmt.Errorf("Image lesen: %v", rerr)
+		}
+	}
+	if err := dst.Sync(); err != nil {
+		return nil, err
+	}
+	if o.Progress != nil {
+		o.Progress.Finish()
+	}
+	res := &Result{Bytes: off, SHA256: hex.EncodeToString(h.Sum(nil)), Elapsed: time.Since(t0)}
+	if m := ReadMeta(path); m != nil && m.SHA256 != "" && !strings.EqualFold(m.SHA256, res.SHA256) {
+		return res, fmt.Errorf("Image beschädigt: Prüfsumme %s ≠ erwartet %s", res.SHA256, m.SHA256)
+	}
+	if o.Verify {
+		_ = disk.FlushCache(dst)
+		if o.Progress != nil {
+			o.Progress.Reset("Verifikation", off)
+		}
+		vh, err := HashDevice(dst, off, o.BlockSize, o.Progress)
+		if err != nil {
+			return res, err
+		}
+		res.VerifyHash, res.Verified = vh, vh == res.SHA256
+		if !res.Verified {
+			return res, fmt.Errorf("VERIFIKATION FEHLGESCHLAGEN")
+		}
+	}
+	return res, nil
+}
+
+var _ hash.Hash = sha256.New()

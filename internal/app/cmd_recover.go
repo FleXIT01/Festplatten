@@ -1,0 +1,482 @@
+package app
+
+import (
+	"fmt"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/flexit01/festplatten/internal/carve"
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/imaging"
+	"github.com/flexit01/festplatten/internal/part"
+	"github.com/flexit01/festplatten/internal/rescue"
+	"github.com/flexit01/festplatten/internal/ui"
+)
+
+func init() {
+	register(&command{name: "rescue", aliases: []string{"retten", "ddrescue"}, group: "Datenrettung",
+		short: "Defekte Laufwerke sichern: mehrphasig, Fehler umgehen, fortsetzbar (ddrescue-kompatibel)",
+		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad]", run: cmdRescue})
+	register(&command{name: "carve", aliases: []string{"photorec"}, group: "Datenrettung",
+		short: "Dateien anhand Signaturen finden (auch ohne Dateisystem, exakte Längen)",
+		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--list-types] [--dry-run]", run: cmdCarve})
+	register(&command{name: "undelete", aliases: []string{"wiederherstellen"}, group: "Datenrettung",
+		short: "Gelöschte Dateien MIT Namen und Ordnern retten (NTFS, FAT12/16/32, exFAT)",
+		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good]", run: cmdUndelete})
+	register(&command{name: "clone", aliases: []string{"klonen"}, group: "Klonen & Images",
+		short: "Laufwerk 1:1 klonen mit SHA-256-Verifikation",
+		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--force-system]", run: cmdClone})
+	register(&command{name: "image", aliases: []string{"backup"}, group: "Klonen & Images",
+		short: "Images erstellen (parallel gzip), wiederherstellen, prüfen",
+		usage: "image create QUELLE DATEI.img[.gz] [--verify] [--skip-errors] | image restore DATEI ZIEL [--verify] | image verify DATEI", run: cmdImage})
+}
+
+func cmdRescue(args []string) error {
+	c := find("rescue")
+	fs := flags(c)
+	mapf := fs.String("map", "", "Mapdatei (Standard: ZIEL.map) – ermöglicht Fortsetzen")
+	retries := fs.Int("retries", 3, "Wiederholungen für defekte Sektoren")
+	bsS := fs.String("block", "64K", "Lesegröße in Phase 1")
+	reverse := fs.Bool("reverse", false, "Phase 1 rückwärts lesen")
+	noScrape := fs.Bool("no-scrape", false, "Scrape-Phase auslassen (schneller)")
+	noTrim := fs.Bool("no-trim", false, "Trim-Phase auslassen")
+	slow := fs.Int("slow-ms", 0, "Blöcke langsamer als N ms zunächst überspringen (schont sterbende Platten)")
+	fillBad := fs.Bool("fill-bad", false, "unlesbare Sektoren im Ziel mit 'FPT-BADSECTOR' markieren")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 2, c); err != nil {
+		return err
+	}
+	bs, err := ui.ParseSize(*bsS)
+	if err != nil {
+		return err
+	}
+	adminHint()
+	src, err := disk.Open(pos[0], disk.OpenOptions{Direct: true})
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	dstPath := disk.ResolvePath(pos[1])
+	var dst disk.Device
+	if _, err := os.Stat(dstPath); err != nil || !isDev(dstPath) {
+		dst, err = disk.Open(dstPath, disk.OpenOptions{Write: true, Create: true})
+		if err != nil {
+			return err
+		}
+	} else {
+		d, inf, err := openForWrite(dstPath, false, false)
+		if err != nil {
+			return err
+		}
+		if !ui.ConfirmDestructive("Zielgerät "+describe(inf)+" wird überschrieben", "JA") {
+			d.Close()
+			return fmt.Errorf("abgebrochen")
+		}
+		dst = d
+	}
+	defer dst.Close()
+	if *mapf == "" {
+		*mapf = dstPath + ".map"
+		if isDev(dstPath) {
+			*mapf = "fpt-rescue.map"
+		}
+	}
+	ui.Info("Quelle: %s (%s)  →  Ziel: %s", src.Path(), ui.SI(src.Size()), dstPath)
+	ui.Info("Mapdatei: %s (Abbruch mit Strg+C, später mit gleichem Befehl fortsetzen)", *mapf)
+	p := ui.NewProgress("Rettung", src.Size())
+	st, err := rescue.Run(src, dst, rescue.Options{MapFile: *mapf, Cmdline: "fpt " + strings.Join(append([]string{"rescue"}, args...), " "),
+		BlockSize: int(bs), Retries: *retries, Reverse: *reverse, NoScrape: *noScrape, NoTrim: *noTrim,
+		SlowRead: time.Duration(*slow) * time.Millisecond, FillBad: *fillBad, Stop: &Stop, Progress: p,
+		Log: func(f string, a ...interface{}) { fmt.Println(); ui.Info(f, a...) }})
+	if st != nil {
+		ui.Header("Rettungsergebnis")
+		pct := float64(st.Rescued) * 100 / float64(src.Size())
+		fmt.Printf("  Gerettet:      %s (%.4f %%)\n  Defekt:        %s\n  Offen:         %s\n  Fehlerbereiche: %d\n  Lesefehler:    %d\n  Dauer:         %s\n",
+			ui.SI(st.Rescued), pct, ui.SI(st.Bad), ui.SI(st.Pending), st.ErrAreas, st.ReadErrs, ui.Duration(st.Elapsed))
+		if st.Completed && st.Bad == 0 {
+			ui.OK("Vollständig gerettet.")
+		} else if st.Completed {
+			ui.Warn("Abgeschlossen mit unlesbaren Bereichen. Weitere Versuche: gleicher Befehl mit --retries erhöhen.")
+		}
+		ui.Info("Nächste Schritte: 'fpt undelete %s' / 'fpt carve %s ORDNER' / 'fpt part scan %s'", dstPath, dstPath, dstPath)
+	}
+	return err
+}
+
+func isDev(p string) bool {
+	return strings.HasPrefix(p, "/dev/") || strings.HasPrefix(p, `\\.\`)
+}
+
+func cmdCarve(args []string) error {
+	c := find("carve")
+	fs := flags(c)
+	types := fs.String("types", "", "Typen/Gruppen, z. B. jpg,png,pdf,office,video,audio,bilder")
+	unaligned := fs.Bool("unaligned", false, "an jeder Byte-Position suchen (findet eingebettete Dateien, langsamer)")
+	noSkip := fs.Bool("no-skip", false, "eingebettete Dateien (z. B. Vorschaubilder) zusätzlich extrahieren")
+	list := fs.Bool("list-types", false, "unterstützte Typen anzeigen")
+	dry := fs.Bool("dry-run", false, "nur zählen, nichts schreiben")
+	minS := fs.String("min-size", "0", "Mindestgröße")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if *list {
+		for _, l := range carve.FormatList() {
+			fmt.Println("  " + l)
+		}
+		fmt.Println("\n  Gruppen: bilder, video, audio, dokumente, office, raw, heic, mov")
+		return nil
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	out := "fpt-carve"
+	if len(pos) > 1 {
+		out = pos[1]
+	}
+	minSize, err := ui.ParseSize(*minS)
+	if err != nil {
+		return err
+	}
+	src, err := disk.Open(pos[0], disk.OpenOptions{})
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	fm := carve.FormatByExt(listFlag(*types))
+	if len(fm) == 0 {
+		return fmt.Errorf("keine passenden Typen für %q", *types)
+	}
+	ui.Warn("Ausgabeordner darf NICHT auf dem Quelllaufwerk liegen (sonst werden gesuchte Daten überschrieben).")
+	ui.Info("Suche %d Dateitypen auf %s (%s) → %s", len(fm), src.Path(), ui.SI(src.Size()), out)
+	align := int64(0)
+	if *unaligned {
+		align = 1
+	}
+	p := ui.NewProgress("Carving", src.Size())
+	st, err := carve.Run(src, carve.Options{OutDir: out, Formats: fm, Align: align, NoSkip: *noSkip, MinSize: minSize, DryRun: *dry, Progress: p, Stop: &Stop})
+	if st != nil {
+		ui.Header("Gefundene Dateien")
+		var keys []string
+		for k := range st.PerType {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			fmt.Printf("  %-8s %d\n", k, st.PerType[k])
+		}
+		fmt.Printf("  Gesamt: %d Dateien, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
+		if !*dry {
+			ui.OK("Bericht: %s", filepath.Join(out, "fpt-carve-bericht.csv"))
+		}
+	}
+	return err
+}
+
+func cmdUndelete(args []string) error {
+	c := find("undelete")
+	fs := flags(c)
+	partN := fs.Int("part", 0, "Partitionsnummer (0 = alle unterstützten)")
+	offS := fs.String("offset", "", "Dateisystem-Offset in Bytes (statt --part)")
+	out := fs.String("out", "", "Zielordner für wiederhergestellte Dateien (ohne: nur auflisten)")
+	filter := fs.String("filter", "", "Dateinamenmuster, z. B. *.docx oder *urlaub*")
+	all := fs.Bool("all", false, "auch nicht gelöschte Dateien (Kopie ganzer Laufwerke)")
+	good := fs.Bool("only-good", false, "nur Dateien mit guter Wiederherstellungschance")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	src, err := disk.Open(pos[0], disk.OpenOptions{})
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	r := disk.NewAlignedReader(src)
+	var offsets []int64
+	if *offS != "" {
+		o, err := ui.ParseSize(*offS)
+		if err != nil {
+			return err
+		}
+		offsets = []int64{o}
+	} else if t, err := part.Read(src); err == nil && len(t.Partitions) > 0 {
+		for _, p := range t.Partitions {
+			if *partN != 0 && p.Index != *partN {
+				continue
+			}
+			if p.FS != nil && (p.FS.Type == "NTFS" || strings.HasPrefix(p.FS.Type, "FAT") || p.FS.Type == "exFAT") {
+				offsets = append(offsets, int64(p.StartLBA)*int64(t.SectorSize))
+			}
+		}
+	}
+	if len(offsets) == 0 {
+		offsets = []int64{0}
+	}
+	var total, recovered, failed int
+	for _, off := range offsets {
+		fsys, err := fsx.OpenAny(r, off)
+		if err != nil {
+			ui.Warn("Offset %d: %v", off, err)
+			continue
+		}
+		ui.Header(fmt.Sprintf("%s bei Offset %d", fsys.Kind(), off))
+		files, err := fsys.List(!*all, func(done, tot int64) {
+			if !ui.Quiet {
+				fmt.Printf("\r  MFT/Verzeichnisse lesen: %d / %d", done, tot)
+			}
+		})
+		fmt.Println()
+		if err != nil {
+			ui.Err("%v", err)
+			continue
+		}
+		var rows [][]string
+		for _, f := range files {
+			if f.Dir {
+				continue
+			}
+			if *filter != "" {
+				ok, _ := path.Match(strings.ToLower(*filter), strings.ToLower(f.Name))
+				if !ok {
+					continue
+				}
+			}
+			if *good && !strings.HasPrefix(f.Chance, "gut") {
+				continue
+			}
+			total++
+			ch := f.Chance
+			switch {
+			case strings.HasPrefix(ch, "gut"):
+				ch = ui.Green(ch)
+			case strings.HasPrefix(ch, "teil"):
+				ch = ui.Yellow(ch)
+			case ch == "überschrieben":
+				ch = ui.Red(ch)
+			}
+			mt := ""
+			if !f.Modified.IsZero() {
+				mt = f.Modified.Format("02.01.2006 15:04")
+			}
+			rows = append(rows, []string{trunc(f.Path, 70), ui.SI(f.Size), mt, ch})
+			if *out != "" {
+				dst := filepath.Join(*out, filepath.FromSlash(strings.TrimPrefix(cleanPath(f.Path), "/")))
+				if err := f.RecoverTo(uniquePath(dst)); err != nil {
+					failed++
+					ui.Err("%s: %v", f.Path, err)
+				} else {
+					recovered++
+				}
+			}
+		}
+		if len(rows) > 2000 && *out == "" {
+			rows = rows[:2000]
+			ui.Info("(Anzeige auf 2000 Einträge begrenzt – mit --filter eingrenzen)")
+		}
+		ui.Table(os.Stdout, []string{"Pfad", "Größe", "Geändert", "Chance"}, rows)
+	}
+	fmt.Printf("\n%d Dateien gefunden", total)
+	if *out != "" {
+		fmt.Printf(", %d wiederhergestellt nach %s, %d Fehler", recovered, *out, failed)
+	} else {
+		fmt.Printf(" – zum Wiederherstellen --out ORDNER angeben (nicht auf dem Quelllaufwerk!)")
+	}
+	fmt.Println()
+	return nil
+}
+
+func cleanPath(p string) string {
+	r := strings.NewReplacer(":", "_", "*", "_", "?", "_", "\"", "_", "<", "_", ">", "_", "|", "_", "\x00", "")
+	return r.Replace(p)
+}
+
+func uniquePath(p string) string {
+	if _, err := os.Stat(p); err != nil {
+		return p
+	}
+	ext := filepath.Ext(p)
+	base := strings.TrimSuffix(p, ext)
+	for i := 1; ; i++ {
+		q := fmt.Sprintf("%s (%d)%s", base, i, ext)
+		if _, err := os.Stat(q); err != nil {
+			return q
+		}
+	}
+}
+
+func cmdClone(args []string) error {
+	c := find("clone")
+	fs := flags(c)
+	verify := fs.Bool("verify", true, "Ziel nach dem Klonen per SHA-256 prüfen")
+	skip := fs.Bool("skip-errors", false, "Lesefehler mit Nullen füllen (für defekte Quellen besser: fpt rescue)")
+	sizeS := fs.String("size", "", "nur die ersten N Bytes klonen (z. B. auf kleineres Ziel)")
+	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 2, c); err != nil {
+		return err
+	}
+	var size int64
+	if *sizeS != "" {
+		if size, err = ui.ParseSize(*sizeS); err != nil {
+			return err
+		}
+	}
+	adminHint()
+	src, err := disk.Open(pos[0], disk.OpenOptions{Direct: true})
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	dstPath := disk.ResolvePath(pos[1])
+	if dstPath == src.Path() {
+		return fmt.Errorf("Quelle und Ziel sind identisch")
+	}
+	var dst disk.Device
+	var inf *disk.Info
+	if isDev(dstPath) {
+		dst, inf, err = openForWrite(dstPath, *forceSys, true)
+	} else {
+		dst, err = disk.Open(dstPath, disk.OpenOptions{Write: true, Create: true})
+		inf = disk.InfoFor(dstPath)
+	}
+	if err != nil {
+		return err
+	}
+	defer dst.Close()
+	fmt.Printf("  Quelle: %s\n  Ziel:   %s\n", describe(disk.InfoFor(pos[0])), describe(inf))
+	if isDev(dstPath) && !ui.ConfirmDestructive("Ziel "+dstPath+" wird vollständig überschrieben", "KLONEN") {
+		return fmt.Errorf("abgebrochen")
+	}
+	total := src.Size()
+	if size > 0 {
+		total = size
+	}
+	p := ui.NewProgress("Klonen", total)
+	res, err := imaging.Clone(src, dst, imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Progress: p, Stop: &Stop})
+	_ = disk.RereadPartitions(dst)
+	if err != nil {
+		return err
+	}
+	ui.OK("Geklont: %s in %s (%.0f MB/s)", ui.SI(res.Bytes), ui.Duration(res.Elapsed), float64(res.Bytes)/res.Elapsed.Seconds()/1e6)
+	fmt.Printf("  SHA-256: %s\n", res.SHA256)
+	if res.Verified {
+		ui.OK("Verifikation erfolgreich")
+	}
+	if res.ReadErrors > 0 {
+		ui.Warn("%d unlesbare Sektoren wurden mit Nullen gefüllt", res.ReadErrors)
+	}
+	if dst.Size() > src.Size() {
+		ui.Info("Ziel ist größer: 'fpt part fix %s' verschiebt die GPT-Sicherung ans Ende, danach Partition vergrößern.", dstPath)
+	}
+	return nil
+}
+
+func cmdImage(args []string) error {
+	c := find("image")
+	fs := flags(c)
+	verify := fs.Bool("verify", true, "nach dem Schreiben prüfen")
+	skip := fs.Bool("skip-errors", false, "Lesefehler mit Nullen füllen")
+	level := fs.Int("level", 6, "gzip-Kompression 1 (schnell) – 9 (klein)")
+	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 2, c); err != nil {
+		return err
+	}
+	switch pos[0] {
+	case "create", "erstellen":
+		if err := need(pos, 3, c); err != nil {
+			return err
+		}
+		src, err := disk.Open(pos[1], disk.OpenOptions{Direct: true})
+		if err != nil {
+			return err
+		}
+		defer src.Close()
+		inf := disk.InfoFor(pos[1])
+		compress := strings.HasSuffix(strings.ToLower(pos[2]), ".gz")
+		meta := &imaging.Meta{Tool: "fpt", Created: time.Now(), Source: src.Path(), Model: inf.Model, Serial: inf.Serial, SectorSize: src.SectorSize()}
+		p := ui.NewProgress("Image", src.Size())
+		res, err := imaging.CreateImage(src, pos[2], imaging.Options{Compress: compress, Level: *level, Verify: *verify, SkipErrors: *skip, Progress: p, Stop: &Stop}, meta)
+		if err != nil {
+			return err
+		}
+		st, _ := os.Stat(pos[2])
+		var isz int64
+		if st != nil {
+			isz = st.Size()
+		}
+		ui.OK("Image erstellt: %s (%s → %s) in %s", pos[2], ui.SI(res.Bytes), ui.SI(isz), ui.Duration(res.Elapsed))
+		fmt.Printf("  SHA-256: %s\n  Metadaten: %s.json\n", res.SHA256, pos[2])
+	case "restore", "zurueck", "zurück":
+		if err := need(pos, 3, c); err != nil {
+			return err
+		}
+		dstPath := disk.ResolvePath(pos[2])
+		var dst disk.Device
+		if isDev(dstPath) {
+			d, inf, err := openForWrite(dstPath, *forceSys, true)
+			if err != nil {
+				return err
+			}
+			if !ui.ConfirmDestructive(describe(inf)+" wird mit dem Image überschrieben", "JA") {
+				d.Close()
+				return fmt.Errorf("abgebrochen")
+			}
+			dst = d
+		} else {
+			d, err := disk.Open(dstPath, disk.OpenOptions{Write: true, Create: true})
+			if err != nil {
+				return err
+			}
+			dst = d
+		}
+		defer dst.Close()
+		p := ui.NewProgress("Wiederherstellung", 0)
+		res, err := imaging.Restore(pos[1], dst, imaging.Options{Verify: *verify, Progress: p, Stop: &Stop})
+		_ = disk.RereadPartitions(dst)
+		if err != nil {
+			return err
+		}
+		ui.OK("Wiederhergestellt: %s in %s, SHA-256 %s", ui.SI(res.Bytes), ui.Duration(res.Elapsed), res.SHA256)
+	case "verify", "pruefen", "prüfen":
+		m := imaging.ReadMeta(pos[1])
+		p := ui.NewProgress("Prüfe Image", 0)
+		if m != nil {
+			p.Reset("Prüfe Image", m.Size)
+		}
+		h, n, err := imaging.HashImage(pos[1], p)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("  Inhalt: %s, SHA-256 %s\n", ui.SI(n), h)
+		if m == nil {
+			ui.Info("keine Metadaten (.json) – keine Referenzprüfsumme")
+			return nil
+		}
+		if strings.EqualFold(m.SHA256, h) && m.Size == n {
+			ui.OK("Image unversehrt (entspricht Quelle %s, %s)", m.Source, m.Created.Format("02.01.2006"))
+			return nil
+		}
+		return fmt.Errorf("Image BESCHÄDIGT: erwartet %s", m.SHA256)
+	default:
+		return fmt.Errorf("unbekannter Unterbefehl %q (create, restore, verify)", pos[0])
+	}
+	return nil
+}

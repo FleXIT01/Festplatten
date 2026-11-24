@@ -1,0 +1,336 @@
+package app
+
+import (
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/flexit01/festplatten/internal/diag"
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/usb"
+)
+
+func init() {
+	register(&command{name: "surface", aliases: []string{"scan-surface", "oberflaeche"}, group: "Diagnose",
+		short: "Oberflächentest mit Latenz-Histogramm, Bad-Block-Liste, Remap/Refresh",
+		usage: "surface GERÄT [--mode read|verify|refresh|remap|write] [--block 1M] [--json]", run: cmdSurface})
+	register(&command{name: "bench", aliases: []string{"benchmark"}, group: "Diagnose",
+		short: "Geschwindigkeit messen (sequentiell, 4K zufällig, IOPS, Zugriffszeit)",
+		usage: "bench GERÄT|ORDNER [--write] [--duration 5s] [--json]", run: cmdBench})
+	register(&command{name: "fakecheck", aliases: []string{"echtheit", "h2testw", "f3"}, group: "Diagnose",
+		short: "Gefälschte USB-Sticks/SD-Karten erkennen (schnelle Rohprobe oder volle Prüfung)",
+		usage: "fakecheck GERÄT (schnell, datenerhaltend) | fakecheck ORDNER (voller Schreib-/Lesetest)", run: cmdFake})
+	register(&command{name: "usb", group: "USB & Hersteller",
+		short: "Bootfähigen Stick aus ISO/IMG schreiben (verifiziert) oder fpt-Werkzeugstick erstellen",
+		usage: "usb write IMAGE.iso GERÄT [--no-verify] | usb kit GERÄT|ORDNER [--label FPT]", run: cmdUSB})
+}
+
+func cmdSurface(args []string) error {
+	c := find("surface")
+	fs := flags(c)
+	mode := fs.String("mode", "read", "read (zerstörungsfrei), verify, refresh, remap, write (ZERSTÖRT DATEN)")
+	bsS := fs.String("block", "1M", "Blockgröße")
+	asJSON := fs.Bool("json", false, "JSON-Ausgabe")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	bs, err := ui.ParseSize(*bsS)
+	if err != nil {
+		return err
+	}
+	adminHint()
+	var d disk.Device
+	switch *mode {
+	case "read", "verify":
+		d, err = disk.Open(pos[0], disk.OpenOptions{Direct: true})
+	case "refresh", "remap", "write":
+		var inf *disk.Info
+		d, inf, err = openForWrite(pos[0], false, true)
+		if err == nil {
+			msg := map[string]string{"write": "Schreibtest ZERSTÖRT ALLE DATEN auf " + describe(inf),
+				"refresh": "Refresh liest und schreibt jeden Block zurück (Daten bleiben erhalten; Stromausfall riskant) auf " + describe(inf),
+				"remap":   "Remap überschreibt UNLESBARE Sektoren mit Nullen auf " + describe(inf)}[*mode]
+			if !ui.ConfirmDestructive(msg, strings.ToUpper(*mode)) {
+				d.Close()
+				return fmt.Errorf("abgebrochen")
+			}
+		}
+	default:
+		return fmt.Errorf("unbekannter Modus %q", *mode)
+	}
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	p := ui.NewProgress("Oberflächentest", d.Size())
+	r, err := diag.Surface(d, diag.SurfaceOptions{BlockSize: int(bs), Mode: *mode, Progress: p, Stop: &Stop})
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		printJSON(r)
+		return nil
+	}
+	ui.Header("Oberflächentest: " + d.Path())
+	var total int64
+	for _, v := range r.Histogram {
+		total += v
+	}
+	for i, name := range diag.BucketNames {
+		v := r.Histogram[i]
+		bar := ""
+		if total > 0 {
+			w := int(float64(v) / float64(total) * 40)
+			if v > 0 && w == 0 {
+				w = 1
+			}
+			bar = strings.Repeat("■", w)
+		}
+		col := ui.Green
+		switch {
+		case i >= 6:
+			col = ui.Red
+		case i >= 4:
+			col = ui.Yellow
+		}
+		fmt.Printf("  %-9s %10d  %s\n", name, v, col(bar))
+	}
+	fmt.Printf("\n  Durchsatz: min %.0f / Ø %.0f / max %.0f MB/s, Dauer %s\n", r.MinRate, r.AvgRate, r.MaxRate, ui.Duration(r.Elapsed))
+	if len(r.RatePoints) > 4 {
+		fmt.Println("  Geschwindigkeitsverlauf (Anfang → Ende):")
+		fmt.Println("  " + sparkline(r.RatePoints, 70))
+	}
+	for i, b := range r.BadBlocks {
+		if i >= 20 {
+			fmt.Printf("  ... und %d weitere\n", len(r.BadBlocks)-20)
+			break
+		}
+		fmt.Printf("  %s defekt bei Byte %d (LBA %d)\n", ui.Red("✖"), b, b/int64(d.SectorSize()))
+	}
+	verdictColor := ui.Green
+	if strings.HasPrefix(r.Verdict, "DEFEKT") {
+		verdictColor = ui.Red
+	} else if !strings.HasPrefix(r.Verdict, "GUT") {
+		verdictColor = ui.Yellow
+	}
+	fmt.Println("\n  " + verdictColor(r.Verdict))
+	return nil
+}
+
+func sparkline(v []float64, width int) string {
+	if len(v) == 0 {
+		return ""
+	}
+	marks := []rune("▁▂▃▄▅▆▇█")
+	max := 0.0
+	for _, x := range v {
+		if x > max {
+			max = x
+		}
+	}
+	step := float64(len(v)) / float64(width)
+	if step < 1 {
+		step = 1
+	}
+	var b strings.Builder
+	for f := 0.0; int(f) < len(v); f += step {
+		x := v[int(f)]
+		i := 0
+		if max > 0 {
+			i = int(x / max * float64(len(marks)-1))
+		}
+		b.WriteRune(marks[i])
+	}
+	return b.String()
+}
+
+func cmdBench(args []string) error {
+	c := find("bench")
+	fs := flags(c)
+	write := fs.Bool("write", false, "Schreibtests auf einem GERÄT (ZERSTÖRT DATEN); bei ORDNER immer aktiv")
+	dur := fs.Duration("duration", 5*time.Second, "Dauer je Test")
+	sizeS := fs.String("filesize", "1G", "Testdateigröße bei ORDNER")
+	asJSON := fs.Bool("json", false, "JSON-Ausgabe")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	var r *diag.BenchResult
+	if st, err := os.Stat(pos[0]); err == nil && st.IsDir() {
+		sz, err := ui.ParseSize(*sizeS)
+		if err != nil {
+			return err
+		}
+		r, err = diag.BenchDir(pos[0], diag.BenchOptions{Duration: *dur, FileSize: sz})
+		if err != nil {
+			return err
+		}
+	} else {
+		var d disk.Device
+		if *write {
+			var inf *disk.Info
+			d, inf, err = openForWrite(pos[0], false, true)
+			if err == nil && !ui.ConfirmDestructive("Schreib-Benchmark zerstört Daten auf "+describe(inf), "JA") {
+				d.Close()
+				return fmt.Errorf("abgebrochen")
+			}
+		} else {
+			d, err = disk.Open(pos[0], disk.OpenOptions{Direct: true})
+		}
+		if err != nil {
+			return err
+		}
+		defer d.Close()
+		r, err = diag.Bench(d, diag.BenchOptions{Duration: *dur, Write: *write})
+		if err != nil {
+			return err
+		}
+	}
+	if *asJSON {
+		printJSON(r)
+		return nil
+	}
+	ui.Header("Benchmark: " + r.Target)
+	fmt.Printf("  %-26s %10.1f MB/s\n", "Sequentiell lesen (1 MiB)", r.SeqReadMB)
+	if r.SeqWriteMB > 0 {
+		fmt.Printf("  %-26s %10.1f MB/s\n", "Sequentiell schreiben", r.SeqWriteMB)
+	}
+	fmt.Printf("  %-26s %10.1f MB/s  (%0.f IOPS)\n", "4K zufällig lesen (QD1)", r.Rnd4kRMB, r.Rnd4kRIOPS)
+	if r.Rnd4kWIOPS > 0 {
+		fmt.Printf("  %-26s %10.1f MB/s  (%0.f IOPS)\n", "4K zufällig schreiben", r.Rnd4kWMB, r.Rnd4kWIOPS)
+	}
+	fmt.Printf("  %-26s %10.2f ms\n", "Mittlere Zugriffszeit", r.AccessMs)
+	if r.Cached {
+		ui.Warn("Messung ohne Cache-Umgehung möglich – Werte können zu hoch sein")
+	}
+	return nil
+}
+
+func cmdFake(args []string) error {
+	c := find("fakecheck")
+	fs := flags(c)
+	keep := fs.Bool("keep", false, "Testdateien behalten")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	var r *diag.FakeResult
+	if st, err := os.Stat(pos[0]); err == nil && st.IsDir() {
+		ui.Info("Voller Test: füllt den freien Platz von %s und liest alles zurück", pos[0])
+		r, err = diag.FillVerify(pos[0], *keep)
+		if err != nil {
+			return err
+		}
+	} else {
+		d, inf, err := openForWrite(pos[0], false, true)
+		if err != nil {
+			return err
+		}
+		defer d.Close()
+		ui.Info("Schnelle Rohprobe auf %s: ca. 150 Prüfblöcke werden gesichert, beschrieben, geprüft und wiederhergestellt.", describe(inf))
+		ui.Warn("Bei echten Fälschungen können Daten im 'Phantom'-Bereich bereits verloren sein – vorher sichern!")
+		if !ui.Confirm("Fortfahren?") {
+			return fmt.Errorf("abgebrochen")
+		}
+		r, err = diag.ProbeRaw(d)
+		if err != nil {
+			return err
+		}
+	}
+	ui.Header("Echtheitsprüfung")
+	fmt.Printf("  Angegeben: %s\n  Echt:      %s\n", ui.SI(r.Claimed), ui.SI(r.Real))
+	if r.WriteMBs > 0 {
+		fmt.Printf("  Schreiben: %.1f MB/s   Lesen: %.1f MB/s\n", r.WriteMBs, r.ReadMBs)
+	}
+	if r.Fake {
+		fmt.Println("  " + ui.Red("FÄLSCHUNG/DEFEKT: "+r.Detail))
+	} else {
+		fmt.Println("  " + ui.Green("ECHT: "+r.Detail))
+	}
+	return nil
+}
+
+func cmdUSB(args []string) error {
+	c := find("usb")
+	fs := flags(c)
+	noVerify := fs.Bool("no-verify", false, "Verifikation überspringen")
+	label := fs.String("label", "FPT-TOOLS", "Datenträgername für 'kit'")
+	bin := fs.String("bin-dir", "", "Ordner mit fpt-Binaries für alle Plattformen (Standard: Programmordner)")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 2, c); err != nil {
+		return err
+	}
+	switch pos[0] {
+	case "write", "schreiben":
+		if err := need(pos, 3, c); err != nil {
+			return err
+		}
+		hybrid, efi, note, err := usb.InspectISO(pos[1])
+		if err != nil {
+			return err
+		}
+		ui.Info("%s", note)
+		_ = hybrid
+		_ = efi
+		d, inf, err := openForWrite(pos[2], false, true)
+		if err != nil {
+			return err
+		}
+		defer d.Close()
+		if !ui.ConfirmDestructive(describe(inf)+" wird mit "+pos[1]+" überschrieben", "JA") {
+			return fmt.Errorf("abgebrochen")
+		}
+		r, err := usb.WriteImage(pos[1], d, !*noVerify)
+		_ = disk.RereadPartitions(d)
+		if err != nil {
+			return err
+		}
+		ui.OK("Stick geschrieben: %s in %s, SHA-256 %s", ui.SI(r.Bytes), ui.Duration(r.Elapsed), r.SHA256)
+		if r.Verified {
+			ui.OK("Verifikation erfolgreich")
+		}
+	case "kit":
+		target := pos[1]
+		if st, err := os.Stat(target); err == nil && st.IsDir() {
+			files, err := usb.CopyKit(target, *bin)
+			if err != nil {
+				return err
+			}
+			ui.OK("Werkzeugstick vorbereitet in %s: %s", target, strings.Join(files, ", "))
+			return nil
+		}
+		d, inf, err := openForWrite(target, false, false)
+		if err != nil {
+			return err
+		}
+		if !ui.ConfirmDestructive(describe(inf)+" wird neu partitioniert und mit FAT32 formatiert", "JA") {
+			d.Close()
+			return fmt.Errorf("abgebrochen")
+		}
+		if _, err := usb.MakeKit(d, *label); err != nil {
+			d.Close()
+			return err
+		}
+		d.Close()
+		ui.OK("Stick partitioniert und formatiert (FAT32 „%s“).", *label)
+		ui.Info("Stick neu einstecken und dann: fpt usb kit <Laufwerksbuchstabe bzw. Einhängepunkt>  – kopiert fpt für Windows, Linux und macOS")
+	default:
+		return fmt.Errorf("unbekannter Unterbefehl %q (write, kit)", pos[0])
+	}
+	return nil
+}

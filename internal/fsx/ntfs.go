@@ -1,0 +1,565 @@
+package fsx
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"sort"
+	"strings"
+	"time"
+)
+
+// Run ist ein zusammenhängender Clusterbereich (LCN < 0 = sparse).
+type Run struct {
+	LCN    int64 `json:"lcn"`
+	Length int64 `json:"length"`
+}
+
+// FileEntry ist eine (gelöschte oder vorhandene) Datei.
+type FileEntry struct {
+	ID       uint64    `json:"id"`
+	Name     string    `json:"name"`
+	Path     string    `json:"path"`
+	Size     int64     `json:"size"`
+	Dir      bool      `json:"dir"`
+	Deleted  bool      `json:"deleted"`
+	Modified time.Time `json:"modified"`
+	Resident []byte    `json:"-"`
+	Runs     []Run     `json:"-"`
+	Chance   string    `json:"chance"` // gut / teilweise überschrieben / überschrieben / unbekannt
+	Note     string    `json:"note,omitempty"`
+	fs       Recoverer
+}
+
+// Recoverer stellt Dateien eines Dateisystems wieder her.
+type Recoverer interface {
+	Recover(f *FileEntry, w io.Writer) error
+	Kind() string
+}
+
+// RecoverTo schreibt die Datei nach dst.
+func (f *FileEntry) RecoverTo(dst string) error {
+	if f.fs == nil {
+		return fmt.Errorf("kein Dateisystem zugeordnet")
+	}
+	if err := os.MkdirAll(path.Dir(toSlash(dst)), 0o755); err != nil {
+		return err
+	}
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if err := f.fs.Recover(f, out); err != nil {
+		out.Close()
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	if !f.Modified.IsZero() {
+		_ = os.Chtimes(dst, f.Modified, f.Modified)
+	}
+	return nil
+}
+
+func toSlash(p string) string { return strings.ReplaceAll(p, "\\", "/") }
+
+// NTFS ist ein geöffnetes NTFS-Volume.
+type NTFS struct {
+	r          ReaderAt
+	off        int64
+	bps        int64
+	cluster    int64
+	recSize    int64
+	mftRuns    []Run
+	totalClust int64
+	bitmap     []byte
+	records    int64
+}
+
+func filetime(v uint64) time.Time {
+	if v == 0 {
+		return time.Time{}
+	}
+	return time.Unix(0, (int64(v)-116444736000000000)*100)
+}
+
+// OpenNTFS öffnet das NTFS-Volume ab Offset off.
+func OpenNTFS(r ReaderAt, off int64) (*NTFS, error) {
+	b := read(r, off, 512)
+	if len(b) < 512 || string(b[3:11]) != "NTFS    " {
+		return nil, fmt.Errorf("kein NTFS-Bootsektor bei Offset %d", off)
+	}
+	n := &NTFS{r: r, off: off, bps: int64(le16(b, 11))}
+	spc := int64(b[13])
+	if spc > 128 {
+		spc = 1 << (256 - spc)
+	}
+	n.cluster = n.bps * spc
+	n.totalClust = int64(le64(b, 0x28)) / spc
+	mftLCN := int64(le64(b, 0x30))
+	cpr := int8(b[0x40])
+	if cpr > 0 {
+		n.recSize = int64(cpr) * n.cluster
+	} else {
+		n.recSize = 1 << uint(-cpr)
+	}
+	if n.recSize < 512 || n.recSize > 65536 || n.cluster == 0 {
+		return nil, fmt.Errorf("unplausible NTFS-Parameter")
+	}
+	// Datensatz 0 ($MFT) lesen, um alle MFT-Fragmente zu kennen
+	rec, err := n.readRecordAt(off + mftLCN*n.cluster)
+	if err != nil {
+		return nil, fmt.Errorf("$MFT lesen: %v", err)
+	}
+	for _, a := range attrs(rec) {
+		if a.typ == 0x80 && a.nonRes && a.name == "" {
+			n.mftRuns = a.runs
+			n.records = a.realSize / n.recSize
+		}
+	}
+	if len(n.mftRuns) == 0 {
+		return nil, fmt.Errorf("$MFT ohne Datenattribut")
+	}
+	// $Bitmap (Datensatz 6) für Überschreibungsprüfung
+	if rb, err := n.record(6); err == nil {
+		for _, a := range attrs(rb) {
+			if a.typ == 0x80 {
+				var buf strings.Builder
+				_ = n.readAttr(&a, &writerFunc{func(p []byte) { buf.Write(p) }}, a.realSize)
+				n.bitmap = []byte(buf.String())
+			}
+		}
+	}
+	return n, nil
+}
+
+type writerFunc struct{ f func([]byte) }
+
+func (w *writerFunc) Write(p []byte) (int, error) { w.f(p); return len(p), nil }
+
+func (n *NTFS) applyFixup(b []byte) error {
+	if string(b[0:4]) != "FILE" {
+		return fmt.Errorf("keine FILE-Signatur")
+	}
+	uo := int(le16(b, 4))
+	uc := int(le16(b, 6))
+	if uo+2*uc > len(b) || uc == 0 {
+		return fmt.Errorf("Fixup ungültig")
+	}
+	usn := b[uo : uo+2]
+	for i := 1; i < uc; i++ {
+		end := i*512 - 2
+		if end+2 > len(b) {
+			break
+		}
+		if b[end] != usn[0] || b[end+1] != usn[1] {
+			return fmt.Errorf("Fixup-Fehler (beschädigter Datensatz)")
+		}
+		b[end], b[end+1] = b[uo+2*i], b[uo+2*i+1]
+	}
+	return nil
+}
+
+func (n *NTFS) readRecordAt(off int64) ([]byte, error) {
+	b := read(n.r, off, int(n.recSize))
+	if int64(len(b)) < n.recSize {
+		return nil, fmt.Errorf("kurzer Lesevorgang")
+	}
+	return b, n.applyFixup(b)
+}
+
+// recordOffset liefert die Byte-Position eines MFT-Datensatzes.
+func (n *NTFS) recordOffset(idx int64) (int64, bool) {
+	pos := idx * n.recSize
+	var vcnBytes int64
+	for _, r := range n.mftRuns {
+		l := r.Length * n.cluster
+		if pos < vcnBytes+l {
+			if r.LCN < 0 {
+				return 0, false
+			}
+			return n.off + r.LCN*n.cluster + (pos - vcnBytes), true
+		}
+		vcnBytes += l
+	}
+	return 0, false
+}
+
+func (n *NTFS) record(idx int64) ([]byte, error) {
+	off, ok := n.recordOffset(idx)
+	if !ok {
+		return nil, fmt.Errorf("Datensatz %d außerhalb der MFT", idx)
+	}
+	return n.readRecordAt(off)
+}
+
+type attr struct {
+	typ      uint32
+	name     string
+	nonRes   bool
+	flags    uint16
+	value    []byte
+	runs     []Run
+	realSize int64
+	startVCN int64
+}
+
+func attrs(rec []byte) []attr {
+	var out []attr
+	p := int(le16(rec, 20))
+	for p+16 <= len(rec) {
+		t := le32(rec, p)
+		if t == 0xFFFFFFFF || t == 0 {
+			break
+		}
+		l := int(le32(rec, p+4))
+		if l < 16 || p+l > len(rec) {
+			break
+		}
+		a := attr{typ: t, nonRes: rec[p+8] != 0, flags: le16(rec, p+12)}
+		if nl := int(rec[p+9]); nl > 0 {
+			no := int(le16(rec, p+10))
+			if p+no+2*nl <= len(rec) {
+				a.name = UTF16(rec[p+no : p+no+2*nl])
+			}
+		}
+		if !a.nonRes {
+			vl := int(le32(rec, p+16))
+			vo := int(le16(rec, p+20))
+			if p+vo+vl <= len(rec) {
+				a.value = rec[p+vo : p+vo+vl]
+			}
+			a.realSize = int64(vl)
+		} else if p+64 <= len(rec) {
+			a.startVCN = int64(le64(rec, p+16))
+			ro := int(le16(rec, p+32))
+			a.realSize = int64(le64(rec, p+48))
+			if p+ro < p+l {
+				a.runs = decodeRuns(rec[p+ro : p+l])
+			}
+		}
+		out = append(out, a)
+		p += l
+	}
+	return out
+}
+
+func decodeRuns(b []byte) []Run {
+	var out []Run
+	var lcn int64
+	for i := 0; i < len(b) && b[i] != 0; {
+		h := b[i]
+		ls, os_ := int(h&0xf), int(h>>4)
+		i++
+		if i+ls+os_ > len(b) || ls == 0 || ls > 8 || os_ > 8 {
+			break
+		}
+		var length int64
+		for k := ls - 1; k >= 0; k-- {
+			length = length<<8 | int64(b[i+k])
+		}
+		i += ls
+		if os_ == 0 {
+			out = append(out, Run{LCN: -1, Length: length})
+			continue
+		}
+		var delta int64
+		for k := os_ - 1; k >= 0; k-- {
+			delta = delta<<8 | int64(b[i+k])
+		}
+		if b[i+os_-1]&0x80 != 0 { // Vorzeichen erweitern
+			delta -= 1 << (8 * uint(os_))
+		}
+		i += os_
+		lcn += delta
+		out = append(out, Run{LCN: lcn, Length: length})
+	}
+	return out
+}
+
+func (n *NTFS) readAttr(a *attr, w io.Writer, size int64) error {
+	if !a.nonRes {
+		v := a.value
+		if int64(len(v)) > size {
+			v = v[:size]
+		}
+		_, err := w.Write(v)
+		return err
+	}
+	return n.readRuns(a.runs, w, size)
+}
+
+func (n *NTFS) readRuns(runs []Run, w io.Writer, size int64) error {
+	remaining := size
+	buf := make([]byte, 1<<20)
+	for _, r := range runs {
+		bytesLeft := r.Length * n.cluster
+		var pos int64
+		for bytesLeft > 0 && remaining > 0 {
+			k := int64(len(buf))
+			if k > bytesLeft {
+				k = bytesLeft
+			}
+			if k > remaining {
+				k = remaining
+			}
+			b := buf[:k]
+			if r.LCN < 0 {
+				for i := range b {
+					b[i] = 0
+				}
+			} else {
+				got, _ := n.r.ReadAt(b, n.off+r.LCN*n.cluster+pos)
+				for i := got; i < len(b); i++ {
+					b[i] = 0
+				}
+			}
+			if _, err := w.Write(b); err != nil {
+				return err
+			}
+			pos += k
+			bytesLeft -= k
+			remaining -= k
+		}
+	}
+	// Rest (über Runs hinaus) mit Nullen auffüllen
+	for remaining > 0 {
+		k := int64(len(buf))
+		if k > remaining {
+			k = remaining
+		}
+		for i := range buf[:k] {
+			buf[i] = 0
+		}
+		if _, err := w.Write(buf[:k]); err != nil {
+			return err
+		}
+		remaining -= k
+	}
+	return nil
+}
+
+func (n *NTFS) clusterUsed(lcn int64) (bool, bool) {
+	if n.bitmap == nil || lcn < 0 || lcn/8 >= int64(len(n.bitmap)) {
+		return false, false
+	}
+	return n.bitmap[lcn/8]&(1<<(uint(lcn)%8)) != 0, true
+}
+
+// Kind liefert "NTFS".
+func (n *NTFS) Kind() string { return "NTFS" }
+
+// Recover schreibt den Dateiinhalt.
+func (n *NTFS) Recover(f *FileEntry, w io.Writer) error {
+	if f.Resident != nil {
+		v := f.Resident
+		if int64(len(v)) > f.Size {
+			v = v[:f.Size]
+		}
+		_, err := w.Write(v)
+		return err
+	}
+	return n.readRuns(f.Runs, w, f.Size)
+}
+
+type ntfsNode struct {
+	name    string
+	parent  uint64
+	pseq    uint16
+	seq     uint16
+	inUse   bool
+	dir     bool
+	hasName bool
+}
+
+// List liest alle Datensätze und liefert Dateien (deletedOnly: nur gelöschte).
+func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*FileEntry, error) {
+	nodes := make(map[uint64]*ntfsNode, n.records)
+	type ext struct {
+		runs []Run
+		vcn  int64
+	}
+	extData := map[uint64][]ext{}
+	var files []*FileEntry
+	for idx := int64(0); idx < n.records; idx++ {
+		if progress != nil && idx%4096 == 0 {
+			progress(idx, n.records)
+		}
+		rec, err := n.record(idx)
+		if err != nil {
+			continue
+		}
+		flags := le16(rec, 22)
+		inUse := flags&1 != 0
+		isDir := flags&2 != 0
+		seq := le16(rec, 16)
+		base := le64(rec, 32) & 0xFFFFFFFFFFFF
+		as := attrs(rec)
+		if base != 0 {
+			for _, a := range as {
+				if a.typ == 0x80 && a.name == "" && a.nonRes {
+					extData[base] = append(extData[base], ext{a.runs, a.startVCN})
+				}
+			}
+			continue
+		}
+		node := &ntfsNode{inUse: inUse, dir: isDir, seq: seq}
+		var fe *FileEntry
+		bestNS := -1
+		var dataAttr *attr
+		var mtime time.Time
+		note := ""
+		for i := range as {
+			a := &as[i]
+			switch a.typ {
+			case 0x10:
+				if len(a.value) >= 16 {
+					mtime = filetime(le64(a.value, 8))
+				}
+			case 0x30:
+				v := a.value
+				if len(v) < 66 {
+					continue
+				}
+				ns := int(v[65])
+				// Win32 (1) oder Win32&DOS (3) bevorzugen, DOS-8.3 (2) vermeiden
+				rank := map[int]int{3: 4, 1: 3, 0: 2, 2: 1}[ns]
+				if rank > bestNS {
+					nl := int(v[64])
+					if 66+2*nl <= len(v) {
+						node.name = UTF16(v[66 : 66+2*nl])
+						pref := le64(v, 0)
+						node.parent = pref & 0xFFFFFFFFFFFF
+						node.pseq = uint16(pref >> 48)
+						node.hasName = true
+						bestNS = rank
+					}
+				}
+			case 0x80:
+				if a.name == "" {
+					dataAttr = a
+					if a.flags&0x0001 != 0 {
+						note = "NTFS-komprimiert (Inhalt nur roh)"
+					}
+					if a.flags&0x4000 != 0 {
+						note = "EFS-verschlüsselt"
+					}
+				}
+			case 0x20:
+				if note == "" {
+					note = "Attributliste (stark fragmentiert)"
+				}
+			}
+		}
+		nodes[uint64(idx)] = node
+		if !node.hasName || idx < 16 {
+			continue
+		}
+		if deletedOnly && inUse {
+			continue
+		}
+		fe = &FileEntry{ID: uint64(idx), Name: node.name, Dir: isDir, Deleted: !inUse, Modified: mtime, Note: note, fs: n}
+		if dataAttr != nil {
+			fe.Size = dataAttr.realSize
+			if dataAttr.nonRes {
+				fe.Runs = dataAttr.runs
+			} else {
+				fe.Resident = append([]byte(nil), dataAttr.value...)
+			}
+		}
+		files = append(files, fe)
+	}
+	// Erweiterungsdatensätze anfügen
+	for _, f := range files {
+		if xs, ok := extData[f.ID]; ok && f.Resident == nil {
+			sort.Slice(xs, func(a, b int) bool { return xs[a].vcn < xs[b].vcn })
+			for _, x := range xs {
+				if x.vcn > 0 {
+					f.Runs = append(f.Runs, x.runs...)
+				}
+			}
+		}
+	}
+	// Pfade bilden
+	var pathOf func(id uint64, depth int) (string, bool)
+	cache := map[uint64]string{}
+	pathOf = func(id uint64, depth int) (string, bool) {
+		if id == 5 {
+			return "", true
+		}
+		if p, ok := cache[id]; ok {
+			return p, true
+		}
+		nd, ok := nodes[id]
+		if !ok || depth > 64 || !nd.hasName {
+			return "", false
+		}
+		pp, ok := pathOf(nd.parent, depth+1)
+		if !ok {
+			return "", false
+		}
+		p := pp + "/" + nd.name
+		cache[id] = p
+		return p, true
+	}
+	for _, f := range files {
+		nd := nodes[f.ID]
+		pp, ok := pathOf(nd.parent, 0)
+		if pn, exists := nodes[nd.parent]; ok && exists && pn.seq != nd.pseq && nd.parent != 5 {
+			ok = false // Elternordner wurde inzwischen wiederverwendet
+		}
+		if !ok {
+			pp = "/$Verwaist"
+		}
+		f.Path = pp + "/" + f.Name
+		f.Chance = n.chance(f)
+	}
+	if progress != nil {
+		progress(n.records, n.records)
+	}
+	return files, nil
+}
+
+func (n *NTFS) chance(f *FileEntry) string {
+	if !f.Deleted {
+		return "vorhanden"
+	}
+	if f.Resident != nil {
+		return "gut (im MFT-Eintrag gespeichert)"
+	}
+	if len(f.Runs) == 0 {
+		if f.Size == 0 {
+			return "gut (leer)"
+		}
+		return "unbekannt"
+	}
+	var total, used int64
+	known := false
+	for _, r := range f.Runs {
+		if r.LCN < 0 {
+			continue
+		}
+		step := r.Length/64 + 1
+		for c := r.LCN; c < r.LCN+r.Length; c += step {
+			u, k := n.clusterUsed(c)
+			if k {
+				known = true
+				total++
+				if u {
+					used++
+				}
+			}
+		}
+	}
+	switch {
+	case !known:
+		return "unbekannt"
+	case used == 0:
+		return "gut"
+	case used == total:
+		return "überschrieben"
+	}
+	return "teilweise überschrieben"
+}

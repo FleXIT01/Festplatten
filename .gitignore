@@ -1,0 +1,7 @@
+dist/
+zertifikate/
+*.img
+*.map
+fpt-carve/
+/fpt
+/fpt.exe

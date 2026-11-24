@@ -1,0 +1,285 @@
+//go:build darwin
+
+package disk
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"regexp"
+	"sort"
+	"strings"
+	"syscall"
+	"unsafe"
+)
+
+const (
+	dkiocGetBlockSize         = 0x40046418
+	dkiocGetBlockCount        = 0x40086419
+	dkiocGetPhysicalBlockSize = 0x4004644D
+	dkiocSynchronize          = 0x20006416
+	dkiocUnmap                = 0x8010641F
+	fNoCache                  = 48
+)
+
+func isDevicePath(p string) bool { return strings.HasPrefix(p, "/dev/") }
+
+func ioctlPtr(fd uintptr, req uintptr, p unsafe.Pointer) error {
+	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, fd, req, uintptr(p))
+	if e != 0 {
+		return e
+	}
+	return nil
+}
+
+func setNoCache(f *os.File) bool {
+	_, _, e := syscall.Syscall(syscall.SYS_FCNTL, f.Fd(), fNoCache, 1)
+	return e == 0
+}
+
+// rawPath wandelt /dev/diskN in /dev/rdiskN (ungepuffert, schneller).
+func rawPath(p string) string {
+	if strings.HasPrefix(p, "/dev/disk") {
+		return "/dev/r" + strings.TrimPrefix(p, "/dev/")
+	}
+	return p
+}
+
+func openDevice(path string, o OpenOptions) (Device, error) {
+	d := &dev{path: path}
+	if o.Write && o.PrepareWrite {
+		if err := unmountDisk(path); err != nil {
+			return nil, err
+		}
+	}
+	flag := os.O_RDONLY
+	if o.Write {
+		flag = os.O_RDWR
+	}
+	rp := rawPath(path)
+	f, err := os.OpenFile(rp, flag, 0)
+	if err != nil {
+		f, err = os.OpenFile(path, flag, 0)
+		if err != nil {
+			return nil, fmt.Errorf("%s öffnen: %v (mit sudo ausführen?)", path, err)
+		}
+	}
+	d.f = f
+	d.direct = true // rdisk ist ungepuffert
+	var bs, pbs uint32
+	var cnt uint64
+	if ioctlPtr(f.Fd(), dkiocGetBlockSize, unsafe.Pointer(&bs)) != nil || bs == 0 {
+		bs = 512
+	}
+	if ioctlPtr(f.Fd(), dkiocGetBlockCount, unsafe.Pointer(&cnt)) != nil {
+		off, _ := f.Seek(0, 2)
+		cnt = uint64(off) / uint64(bs)
+	}
+	if ioctlPtr(f.Fd(), dkiocGetPhysicalBlockSize, unsafe.Pointer(&pbs)) != nil || pbs == 0 {
+		pbs = bs
+	}
+	d.sector, d.phys, d.size = int(bs), int(pbs), int64(cnt)*int64(bs)
+	return d, nil
+}
+
+func unmountDisk(path string) error {
+	out, err := exec.Command("diskutil", "unmountDisk", "force", path).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("diskutil unmountDisk %s: %v: %s", path, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// FlushCache synchronisiert den Gerätecache.
+func FlushCache(d Device) error {
+	if d.IsFile() {
+		return d.Sync()
+	}
+	_ = d.Sync()
+	return ioctlPtr(d.Fd(), dkiocSynchronize, nil)
+}
+
+// RereadPartitions: macOS liest Tabellen beim Neuanschluss neu ein.
+func RereadPartitions(d Device) error { return nil }
+
+// Discard sendet UNMAP (DKIOCUNMAP).
+func Discard(d Device, off, length int64, secure bool) error {
+	if d.IsFile() {
+		return fmt.Errorf("TRIM nur auf echten Laufwerken")
+	}
+	ext := [2]uint64{uint64(off), uint64(length)}
+	// dk_unmap_t: extents*, extentsCount, options (+ padding)
+	type dkUnmap struct {
+		extents      uintptr
+		extentsCount uint32
+		options      uint32
+	}
+	u := dkUnmap{extents: uintptr(unsafe.Pointer(&ext)), extentsCount: 1}
+	return ioctlPtr(d.Fd(), dkiocUnmap, unsafe.Pointer(&u))
+}
+
+// ZeroOut ist unter macOS nicht verfügbar.
+func ZeroOut(d Device, off, length int64) error {
+	return fmt.Errorf("Write-Zeroes wird unter macOS nicht unterstützt")
+}
+
+func diskutilPlist(args ...string) map[string]interface{} {
+	out, err := exec.Command("diskutil", append(args[:1:1], append([]string{"-plist"}, args[1:]...)...)...).Output()
+	if err != nil {
+		return nil
+	}
+	v, err := ParsePlist(out)
+	if err != nil {
+		return nil
+	}
+	m, _ := v.(map[string]interface{})
+	return m
+}
+
+var wholeRe = regexp.MustCompile(`^(disk\d+)`)
+
+// List zählt Laufwerke über diskutil (Teil von macOS) auf.
+func List() ([]Info, error) {
+	lst := diskutilPlist("list")
+	if lst == nil {
+		return listFallback()
+	}
+	// Systemlaufwerk ermitteln
+	sysDisks := map[string]string{}
+	if root := diskutilPlist("info", "/"); root != nil {
+		sysDisks[PlistString(root, "ParentWholeDisk")] = "macOS-Startvolume (/)"
+	}
+	all, _ := lst["AllDisksAndPartitions"].([]interface{})
+	stores := map[string][]string{} // Container-Disk → physische Speicher
+	entries := map[string]map[string]interface{}{}
+	for _, e := range all {
+		m, _ := e.(map[string]interface{})
+		if m == nil {
+			continue
+		}
+		id := PlistString(m, "DeviceIdentifier")
+		entries[id] = m
+		if ps, ok := m["APFSPhysicalStores"].([]interface{}); ok {
+			for _, p := range ps {
+				if pm, ok := p.(map[string]interface{}); ok {
+					if w := wholeRe.FindString(PlistString(pm, "DeviceIdentifier")); w != "" {
+						stores[id] = append(stores[id], w)
+					}
+				}
+			}
+		}
+	}
+	for d, reason := range sysDisks {
+		for _, s := range stores[d] {
+			sysDisks[s] = reason
+		}
+	}
+	exeDisk := ""
+	if exe, err := os.Executable(); err == nil {
+		if m := diskutilPlist("info", exe); m != nil {
+			exeDisk = PlistString(m, "ParentWholeDisk")
+			for _, s := range stores[exeDisk] {
+				exeDisk = s
+			}
+		}
+	}
+	var out []Info
+	ids := make([]string, 0, len(entries))
+	for id := range entries {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	for i, id := range ids {
+		m := entries[id]
+		info := diskutilPlist("info", id)
+		if info == nil {
+			continue
+		}
+		if PlistString(info, "VirtualOrPhysical") == "Virtual" {
+			continue // APFS-Container (synthetisch)
+		}
+		inf := Info{Path: "/dev/" + id, RawPath: "/dev/r" + id, Name: id, Index: i}
+		inf.Model = PlistString(info, "MediaName")
+		if inf.Model == "" {
+			inf.Model = PlistString(info, "IORegistryEntryName")
+		}
+		inf.Size = PlistInt(info, "TotalSize")
+		if inf.Size == 0 {
+			inf.Size = PlistInt(info, "Size")
+		}
+		inf.LogicalSector = int(PlistInt(info, "DeviceBlockSize"))
+		if inf.LogicalSector == 0 {
+			inf.LogicalSector = 512
+		}
+		inf.PhysicalSector = inf.LogicalSector
+		if ss, ok := PlistBool(info, "SolidState"); ok {
+			inf.RotationalKnown = true
+			inf.Rotational = !ss
+		}
+		if r, ok := PlistBool(info, "RemovableMedia"); ok {
+			inf.Removable = r
+		}
+		if r, ok := PlistBool(info, "Ejectable"); ok && r {
+			inf.Removable = true
+		}
+		inf.Transport = strings.ToLower(PlistString(info, "BusProtocol"))
+		switch inf.Transport {
+		case "pci-express", "pci":
+			inf.Transport = "nvme"
+		case "":
+			inf.Transport = "unbekannt"
+		}
+		if parts, ok := m["Partitions"].([]interface{}); ok {
+			for _, p := range parts {
+				pm, _ := p.(map[string]interface{})
+				if pm == nil {
+					continue
+				}
+				pi := PartInfo{Name: PlistString(pm, "DeviceIdentifier"), Path: "/dev/" + PlistString(pm, "DeviceIdentifier"), Size: PlistInt(pm, "Size")}
+				if mp := PlistString(pm, "MountPoint"); mp != "" {
+					pi.Mountpoints = []string{mp}
+					inf.Mounts = append(inf.Mounts, mp)
+				}
+				inf.Partitions = append(inf.Partitions, pi)
+			}
+		}
+		if r, ok := sysDisks[id]; ok {
+			inf.System, inf.SystemReason = true, r
+		} else if id == exeDisk {
+			inf.System, inf.SystemReason = true, "Medium, von dem dieses Programm läuft"
+		}
+		out = append(out, inf)
+	}
+	return out, nil
+}
+
+func listFallback() ([]Info, error) {
+	ents, err := os.ReadDir("/dev")
+	if err != nil {
+		return nil, err
+	}
+	re := regexp.MustCompile(`^disk\d+$`)
+	var out []Info
+	for i, e := range ents {
+		if !re.MatchString(e.Name()) {
+			continue
+		}
+		inf := Info{Path: "/dev/" + e.Name(), RawPath: "/dev/r" + e.Name(), Name: e.Name(), Index: i, Transport: "unbekannt", LogicalSector: 512, PhysicalSector: 512}
+		if d, err := openDevice(inf.Path, OpenOptions{}); err == nil {
+			inf.Size = d.Size()
+			inf.LogicalSector = d.SectorSize()
+			d.Close()
+		}
+		if e.Name() == "disk0" {
+			inf.System, inf.SystemReason = true, "vermutlich Startlaufwerk (disk0)"
+		}
+		out = append(out, inf)
+	}
+	return out, nil
+}
+
+// IsMountedPath meldet eingehängte Partitionen.
+func IsMountedPath(path string) bool {
+	m := diskutilPlist("info", path)
+	return m != nil && PlistString(m, "MountPoint") != ""
+}

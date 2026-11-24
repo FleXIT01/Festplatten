@@ -1,0 +1,727 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	mrand "math/rand"
+	"os"
+	"strings"
+	"sync"
+	"time"
+
+	fpt "github.com/flexit01/festplatten"
+	"github.com/flexit01/festplatten/internal/ata"
+	"github.com/flexit01/festplatten/internal/cert"
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/part"
+	"github.com/flexit01/festplatten/internal/sanitize"
+	"github.com/flexit01/festplatten/internal/smart"
+	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/wipe"
+)
+
+func init() {
+	register(&command{name: "wipe", aliases: []string{"loeschen", "löschen", "erase"}, group: "Sicher löschen",
+		short: "Laufwerke nach 25+ Standards überschreiben, verifizieren, Zertifikat",
+		usage: "wipe GERÄT [GERÄT ...] [--method dod-3] [--verify last|all|sample:10|none] [--parallel] [--remove-hpa] [--sanitize-first] [--quick] [--cert-dir DIR] [--operator NAME] [--customer K] [--asset NR] [--list-methods]",
+		run:   cmdWipe})
+	register(&command{name: "sanitize", aliases: []string{"secure-erase"}, group: "Sicher löschen",
+		short: "Firmware-Löschbefehle: ATA Secure Erase, NVMe/ATA/SCSI Sanitize, Crypto Erase",
+		usage: "sanitize GERÄT [--method auto|ID] [--info] [--unfreeze] [--password PW] [--passes N] [--cert-dir DIR]", run: cmdSanitize})
+	register(&command{name: "hpa", group: "Sicher löschen", short: "Versteckte Bereiche (HPA/DCO) prüfen und entfernen",
+		usage: "hpa GERÄT [--remove] [--volatile] [--dco-restore]", run: cmdHPA})
+	register(&command{name: "shred", aliases: []string{"datei-loeschen"}, group: "Sicher löschen", short: "Dateien/Ordner sicher löschen (inkl. Namen und Slack)",
+		usage: "shred DATEI|ORDNER ... [--method zero] [--verify] [--cert-dir DIR]", run: cmdShred})
+	register(&command{name: "wipe-free", aliases: []string{"freespace"}, group: "Sicher löschen", short: "Freien Speicher überschreiben (Reste gelöschter Dateien)",
+		usage: "wipe-free ORDNER [--random] [--passes N] [--cert-dir DIR]", run: cmdWipeFree})
+	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify) oder Signaturschlüssel anzeigen (key)",
+		usage: "cert verify DATEI.json [--pubkey HEX] | cert key", run: cmdCert})
+}
+
+type certMeta struct {
+	dir, operator, org, customer, asset, notes string
+}
+
+func certFlags(fs interface {
+	String(string, string, string) *string
+}) func() certMeta {
+	dir := fs.String("cert-dir", "zertifikate", "Ordner für Zertifikate (leer = keine)")
+	op := fs.String("operator", os.Getenv("FPT_OPERATOR"), "Bearbeiter (Zertifikat)")
+	org := fs.String("org", os.Getenv("FPT_ORG"), "Organisation (Zertifikat)")
+	cust := fs.String("customer", "", "Kunde/Auftrag (Zertifikat)")
+	asset := fs.String("asset", "", "Inventarnummer (Zertifikat)")
+	notes := fs.String("notes", "", "Bemerkungen (Zertifikat)")
+	return func() certMeta { return certMeta{*dir, *op, *org, *cust, *asset, *notes} }
+}
+
+func (m certMeta) fill(p *cert.Payload) {
+	p.Operator, p.Organization, p.Customer, p.AssetTag, p.Notes = m.operator, m.org, m.customer, m.asset, m.notes
+}
+
+func deviceSection(d disk.Device, inf *disk.Info) *cert.DeviceSection {
+	s := &cert.DeviceSection{Path: inf.Path, Model: inf.Model, Serial: inf.Serial, Firmware: inf.Firmware, Size: d.Size(),
+		SectorSize: d.SectorSize(), Transport: inf.Transport, MediaType: inf.MediaType()}
+	if !d.IsFile() {
+		if id, err := ata.IdentifyATA(d); err == nil {
+			s.Model, s.Serial, s.Firmware = id.Model, id.Serial, id.Firmware
+			h := sanitize.CheckHPA(d, id)
+			s.HPA, s.DCO = h.Describe()
+			if h.NativeSectors > 0 {
+				s.NativeCapacity = int64(h.NativeSectors) * int64(id.LogicalSector)
+			}
+		} else if c, err := ata.NVMeIdentifyController(d); err == nil {
+			s.Model, s.Serial, s.Firmware = c.Model, c.Serial, c.Firmware
+		}
+		if r, err := smart.Read(d); err == nil {
+			s.SmartHealth = r.Health
+			s.PowerOnHours = r.PowerOnHours
+		}
+	}
+	return s
+}
+
+func writeCert(m certMeta, p *cert.Payload) {
+	if m.dir == "" {
+		return
+	}
+	m.fill(p)
+	files, err := cert.Write(m.dir, p)
+	if err != nil {
+		ui.Err("Zertifikat: %v", err)
+		return
+	}
+	ui.OK("Zertifikat: %s", strings.Join(files, ", "))
+}
+
+func parseVerify(s string) (wipe.VerifyMode, float64, error) {
+	switch {
+	case s == "" || s == "last" || s == "letzter":
+		return wipe.VerifyLast, 0, nil
+	case s == "all" || s == "alle":
+		return wipe.VerifyAll, 0, nil
+	case s == "none" || s == "keine":
+		return wipe.VerifyNone, 0, nil
+	case strings.HasPrefix(s, "sample"):
+		pct := 10.0
+		if i := strings.Index(s, ":"); i >= 0 {
+			if _, err := fmt.Sscanf(s[i+1:], "%f", &pct); err != nil {
+				return "", 0, fmt.Errorf("ungültige Stichprobe %q", s)
+			}
+		}
+		return wipe.VerifySample, pct, nil
+	}
+	return "", 0, fmt.Errorf("unbekannte Verifikation %q (last, all, sample:PROZENT, none)", s)
+}
+
+func printMethods() {
+	var rows [][]string
+	for _, id := range wipe.MethodIDs() {
+		m := wipe.Methods[id]
+		rows = append(rows, []string{id, m.Name, fmt.Sprint(len(m.Passes)), m.Description})
+	}
+	ui.Table(os.Stdout, []string{"ID", "Verfahren", "Durchg.", "Beschreibung"}, rows)
+	fmt.Println("\nEigene Folge: --method custom:00,FF,R,C  (Hex-Muster, R=Zufall, C=Komplement)")
+	fmt.Println("Hardware-Verfahren (SSD/NVMe, NIST 'Purge'): fpt sanitize GERÄT --info")
+}
+
+func cmdWipe(args []string) error {
+	c := find("wipe")
+	fs := flags(c)
+	method := fs.String("method", "fpt-secure", "Löschverfahren (--list-methods)")
+	verify := fs.String("verify", "last", "Verifikation: last, all, sample:PROZENT, none")
+	parallel := fs.Bool("parallel", false, "mehrere Laufwerke gleichzeitig löschen")
+	removeHPA := fs.Bool("remove-hpa", false, "versteckte HPA vor dem Löschen entfernen (empfohlen)")
+	sanFirst := fs.Bool("sanitize-first", false, "zuerst Hardware-Sanitize (SSD), dann überschreiben + verifizieren")
+	quick := fs.Bool("quick", false, "nur Partitionstabellen und Signaturen löschen (Sekunden, nicht sicher)")
+	list := fs.Bool("list-methods", false, "verfügbare Verfahren anzeigen")
+	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben (nur von Live-Medium sinnvoll)")
+	resume := fs.Bool("resume", true, "unterbrochene Vorgänge fortsetzen (Statusdatei im Zertifikatsordner)")
+	chunk := fs.String("block", "4M", "Blockgröße")
+	rangeS := fs.String("range", "", "nur Bereich START:ENDE löschen (Bytes, z. B. 0:10G)")
+	getCert := certFlags(fs)
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if *list {
+		printMethods()
+		return nil
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	m, err := wipe.Get(*method)
+	if err != nil {
+		return err
+	}
+	vm, pct, err := parseVerify(*verify)
+	if err != nil {
+		return err
+	}
+	cs, err := ui.ParseSize(*chunk)
+	if err != nil {
+		return err
+	}
+	var rStart, rEnd int64
+	if *rangeS != "" {
+		parts := strings.SplitN(*rangeS, ":", 2)
+		if len(parts) != 2 {
+			return fmt.Errorf("--range erwartet START:ENDE")
+		}
+		if rStart, err = ui.ParseSize(parts[0]); err != nil {
+			return err
+		}
+		if rEnd, err = ui.ParseSize(parts[1]); err != nil {
+			return err
+		}
+	}
+	cm := getCert()
+	adminHint()
+	// Ziele prüfen
+	type target struct {
+		path string
+		inf  *disk.Info
+	}
+	var targets []target
+	ui.Header("Zu löschende Ziele")
+	for _, p := range pos {
+		inf, err := disk.CheckWritable(p, *forceSys)
+		if err != nil {
+			return err
+		}
+		targets = append(targets, target{inf.Path, inf})
+		fmt.Println("  " + describe(inf))
+		if len(inf.Mounts) > 0 {
+			ui.Warn("    eingehängt: %s (wird ausgehängt)", strings.Join(inf.Mounts, ", "))
+		}
+		if inf.IsSSD() && !*sanFirst && !*quick {
+			ui.Warn("    SSD/Flash: Überschreiben erreicht keine Reserve-/Over-Provisioning-Bereiche. Für NIST 'Purge' --sanitize-first oder 'fpt sanitize' nutzen.")
+		}
+	}
+	if *quick {
+		fmt.Printf("\nModus: SCHNELL (nur Strukturen) – Daten bleiben mit Rettungswerkzeugen auffindbar!\n")
+	} else {
+		fmt.Printf("\nVerfahren: %s – %d Durchgänge (%s), Verifikation: %s\n", ui.Bold(m.Name), len(m.Passes), passList(m), *verify)
+	}
+	if !ui.ConfirmDestructive(fmt.Sprintf("%d Ziel(e) werden gelöscht", len(targets)), "LÖSCHEN") {
+		return fmt.Errorf("abgebrochen")
+	}
+	type outcome struct {
+		path string
+		ok   bool
+		msg  string
+	}
+	results := make([]outcome, len(targets))
+	progs := make([]*ui.Progress, len(targets))
+	names := make([]string, len(targets))
+	for i, t := range targets {
+		progs[i] = ui.NewProgress("Vorbereitung", 1)
+		names[i] = trunc(t.inf.Name, 14)
+	}
+	var multi *ui.Multi
+	if *parallel && len(targets) > 1 {
+		multi = ui.NewMulti(names, progs)
+	}
+	work := func(i int) {
+		t := targets[i]
+		res := outcome{path: t.path}
+		defer func() { results[i] = res }()
+		d, err := disk.Open(t.path, disk.OpenOptions{Write: true, Direct: true, Exclusive: true, PrepareWrite: true})
+		if err != nil {
+			res.msg = err.Error()
+			return
+		}
+		defer d.Close()
+		dev := deviceSection(d, t.inf)
+		logf := func(f string, a ...interface{}) {
+			if multi == nil {
+				ui.Info("%s: %s", t.inf.Name, fmt.Sprintf(f, a...))
+			}
+		}
+		if !d.IsFile() {
+			if id, err := ata.IdentifyATA(d); err == nil {
+				h := sanitize.CheckHPA(d, id)
+				if h.HPAActive {
+					if *removeHPA {
+						if err := sanitize.RemoveHPA(d, id, h, true); err != nil {
+							logf("HPA entfernen fehlgeschlagen: %v", err)
+						} else {
+							logf("HPA entfernt – volle native Kapazität wird gelöscht. Hinweis: Kernel erkennt neue Größe ggf. erst nach Neuanschluss.")
+							dev.HPA = "entfernt vor dem Löschen"
+						}
+					} else {
+						logf("WARNUNG: HPA aktiv – versteckter Bereich wird NICHT gelöscht (--remove-hpa)")
+					}
+				}
+			}
+		}
+		if *quick {
+			var starts []int64
+			if tb, err := part.Read(d); err == nil {
+				for _, p := range tb.Partitions {
+					starts = append(starts, int64(p.StartLBA)*int64(tb.SectorSize))
+				}
+			}
+			if err := wipe.QuickWipeSignatures(d, starts); err != nil {
+				res.msg = err.Error()
+				return
+			}
+			_ = disk.RereadPartitions(d)
+			res.ok, res.msg = true, "Strukturen gelöscht"
+			return
+		}
+		var hw *sanitize.Result
+		if *sanFirst && !d.IsFile() {
+			if caps, err := sanitize.Detect(d); err == nil && caps.Recommend != "" {
+				logf("Hardware-Sanitize: %s", caps.Recommend)
+				hw = sanitize.Run(d, caps, "auto", "", 1)
+				if !hw.Success {
+					logf("Sanitize fehlgeschlagen (%s) – fahre mit Überschreiben fort", hw.Error)
+				}
+			} else {
+				logf("kein Hardware-Sanitize verfügbar – nur Überschreiben")
+			}
+		}
+		stateFile := ""
+		if *resume && cm.dir != "" {
+			_ = os.MkdirAll(cm.dir, 0o755)
+			stateFile = fmt.Sprintf("%s/.fpt-wipe-%s.state", cm.dir, safeName(dev.Serial+"-"+t.inf.Name))
+		}
+		r := wipe.Run(d, wipe.Options{Method: m, Verify: vm, SamplePct: pct, ChunkSize: int(cs), Start: rStart, End: rEnd,
+			StateFile: stateFile, Progress: progs[i], Log: logf, Stop: &Stop})
+		_ = disk.RereadPartitions(d)
+		p := cert.NewPayload("disk-wipe", "Festplatten-Toolkit", fpt.Version)
+		p.Device = dev
+		p.Standard = fmt.Sprintf("%s (%s)", m.Name, m.ID)
+		p.Result = "ERFOLGREICH"
+		if !r.Success {
+			p.Result = "FEHLGESCHLAGEN"
+		}
+		p.Summary = summarizeWipe(r, hw)
+		details := map[string]interface{}{"wipe": r}
+		if hw != nil {
+			details["sanitize"] = hw
+		}
+		p.Details, _ = json.Marshal(details)
+		if r.Error != wipe.ErrAborted.Error() {
+			writeCert(cm, p)
+		}
+		res.ok = r.Success
+		if r.Success {
+			res.msg = fmt.Sprintf("%s in %s", ui.SI(r.End-r.Start), ui.Duration(r.Finished.Sub(r.Started)))
+		} else {
+			res.msg = r.Error
+		}
+	}
+	if *parallel && len(targets) > 1 {
+		var wg sync.WaitGroup
+		for i := range targets {
+			wg.Add(1)
+			go func(i int) { defer wg.Done(); work(i) }(i)
+		}
+		wg.Wait()
+		multi.Stop()
+	} else {
+		for i := range targets {
+			if stopped() {
+				break
+			}
+			work(i)
+		}
+	}
+	ui.Header("Ergebnis")
+	failed := 0
+	for _, r := range results {
+		if r.path == "" {
+			continue
+		}
+		if r.ok {
+			ui.OK("%s: %s", r.path, r.msg)
+		} else {
+			failed++
+			ui.Err("%s: %s", r.path, r.msg)
+		}
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d Ziel(e) nicht erfolgreich gelöscht", failed)
+	}
+	return nil
+}
+
+func safeName(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+func passList(m wipe.Method) string {
+	var s []string
+	for i, p := range m.Passes {
+		if i >= 8 {
+			s = append(s, "…")
+			break
+		}
+		s = append(s, p.String())
+	}
+	return strings.Join(s, ", ")
+}
+
+func summarizeWipe(r *wipe.Result, hw *sanitize.Result) []cert.KV {
+	var kv []cert.KV
+	if hw != nil {
+		st := "erfolgreich"
+		if !hw.Success {
+			st = "fehlgeschlagen: " + hw.Error
+		}
+		kv = append(kv, cert.KV{K: "Hardware-Sanitize", V: hw.Name + " – " + st})
+	}
+	kv = append(kv, cert.KV{K: "Bereich", V: fmt.Sprintf("Byte %d bis %d (%s)", r.Start, r.End, ui.SI(r.End-r.Start))})
+	for _, p := range r.Passes {
+		v := fmt.Sprintf("%s, %s, %.0f MB/s", p.Pattern, ui.Duration(p.Finished.Sub(p.Started)), p.ThroughputMBs)
+		if p.Verified {
+			if p.VerifyFailures == 0 {
+				v += fmt.Sprintf(", verifiziert (%s) ✔", ui.SI(p.VerifiedBytes))
+			} else {
+				v += fmt.Sprintf(", VERIFIKATION: %d Sektoren abweichend", p.VerifyFailures)
+			}
+		}
+		kv = append(kv, cert.KV{K: fmt.Sprintf("Durchgang %d", p.Index), V: v})
+	}
+	kv = append(kv, cert.KV{K: "Beginn / Ende", V: r.Started.Format("02.01.2006 15:04:05") + " – " + r.Finished.Format("02.01.2006 15:04:05")})
+	kv = append(kv, cert.KV{K: "Dauer", V: ui.Duration(r.Finished.Sub(r.Started))})
+	kv = append(kv, cert.KV{K: "Nicht beschreibbare Sektoren", V: fmt.Sprint(len(r.BadSectors))})
+	if r.Resumed {
+		kv = append(kv, cert.KV{K: "Hinweis", V: "Vorgang wurde nach Unterbrechung fortgesetzt"})
+	}
+	if r.Error != "" {
+		kv = append(kv, cert.KV{K: "Fehler", V: r.Error})
+	}
+	return kv
+}
+
+func cmdSanitize(args []string) error {
+	c := find("sanitize")
+	fs := flags(c)
+	method := fs.String("method", "auto", "Verfahren-ID (siehe --info) oder auto")
+	info := fs.Bool("info", false, "nur Fähigkeiten anzeigen")
+	unfreeze := fs.Bool("unfreeze", false, "Linux: Frozen-Zustand per kurzem Standby aufheben")
+	pw := fs.String("password", "", "vorhandenes ATA-Security-Passwort")
+	passes := fs.Int("passes", 1, "Durchgänge bei Overwrite-Sanitize")
+	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben")
+	check := fs.Bool("check", true, "nach dem Löschen Stichproben lesen und auswerten")
+	getCert := certFlags(fs)
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	adminHint()
+	if *unfreeze {
+		if err := sanitize.Unfreeze(5); err != nil {
+			return err
+		}
+	}
+	if *info {
+		d, err := openRead(pos[0], false)
+		if err != nil {
+			return err
+		}
+		defer d.Close()
+		caps, err := sanitize.Detect(d)
+		if err != nil {
+			return err
+		}
+		printCaps(caps)
+		return nil
+	}
+	d, inf, err := openForWrite(pos[0], *forceSys, false)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	caps, err := sanitize.Detect(d)
+	if err != nil {
+		return err
+	}
+	printCaps(caps)
+	m := *method
+	if m == "auto" {
+		m = caps.Recommend
+		if m == "" {
+			return fmt.Errorf("kein Hardware-Löschverfahren nutzbar – Alternative: fpt wipe %s", inf.Path)
+		}
+	}
+	if caps.HPA != nil && caps.HPA.HPAActive && strings.HasPrefix(m, "ata-secure") {
+		ui.Warn("HPA aktiv: Security Erase löscht nur den sichtbaren Bereich. Vorher 'fpt hpa %s --remove'.", inf.Path)
+	}
+	dev := deviceSection(d, inf)
+	fmt.Println("\n  Ziel: " + describe(inf))
+	fmt.Printf("  Verfahren: %s\n", ui.Bold(m))
+	if !ui.ConfirmDestructive("Hardware-Löschung von "+inf.Path, "LÖSCHEN") {
+		return fmt.Errorf("abgebrochen")
+	}
+	r := sanitize.Run(d, caps, m, *pw, *passes)
+	_ = disk.RereadPartitions(d)
+	p := cert.NewPayload("sanitize", "Festplatten-Toolkit", fpt.Version)
+	p.Device = dev
+	p.Standard = fmt.Sprintf("NIST SP 800-88 Rev.1 Purge – %s", r.Name)
+	p.Result = "ERFOLGREICH"
+	if !r.Success {
+		p.Result = "FEHLGESCHLAGEN"
+	}
+	p.Summary = []cert.KV{{K: "Verfahren", V: r.Name}, {K: "Dauer", V: ui.Duration(r.Finished.Sub(r.Started))}}
+	if r.Error != "" {
+		p.Summary = append(p.Summary, cert.KV{K: "Fehler", V: r.Error})
+	}
+	if r.Success && *check {
+		_ = disk.FlushCache(d)
+		if s := sampleContent(d); s != "" {
+			p.Summary = append(p.Summary, cert.KV{K: "Nachkontrolle (Stichprobe)", V: s})
+			ui.Info("Nachkontrolle: %s", s)
+		}
+	}
+	p.Details, _ = json.Marshal(r)
+	writeCert(getCert(), p)
+	if !r.Success {
+		return fmt.Errorf("%s", r.Error)
+	}
+	ui.OK("Hardware-Löschung abgeschlossen")
+	return nil
+}
+
+// sampleContent liest Stichproben und beschreibt den Inhalt.
+func sampleContent(d disk.Device) string {
+	const n, bs = 512, 4096
+	rng := mrand.New(mrand.NewSource(time.Now().UnixNano()))
+	var zero, ff, other, read int64
+	buf := disk.AlignedBuf(bs)
+	for i := 0; i < n; i++ {
+		off := rng.Int63n(d.Size()/bs) * bs
+		if _, err := d.ReadAt(buf, off); err != nil {
+			continue
+		}
+		read++
+		z, f := true, true
+		for _, c := range buf {
+			if c != 0 {
+				z = false
+			}
+			if c != 0xFF {
+				f = false
+			}
+		}
+		switch {
+		case z:
+			zero++
+		case f:
+			ff++
+		default:
+			other++
+		}
+	}
+	if read == 0 {
+		return "nicht lesbar"
+	}
+	return fmt.Sprintf("%d Blöcke geprüft: %.1f %% Nullen, %.1f %% 0xFF, %.1f %% sonstige (bei Crypto-Erase normal: zufällig)",
+		read, float64(zero)*100/float64(read), float64(ff)*100/float64(read), float64(other)*100/float64(read))
+}
+
+func cmdHPA(args []string) error {
+	c := find("hpa")
+	fs := flags(c)
+	remove := fs.Bool("remove", false, "HPA entfernen (native Kapazität herstellen)")
+	volatile := fs.Bool("volatile", false, "nur bis zum nächsten Ausschalten")
+	dcoRestore := fs.Bool("dco-restore", false, "DCO auf Werkseinstellung zurücksetzen")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	adminHint()
+	write := *remove || *dcoRestore
+	var d disk.Device
+	if write {
+		d, _, err = openForWrite(pos[0], false, false)
+	} else {
+		d, err = openRead(pos[0], false)
+	}
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	id, err := ata.IdentifyATA(d)
+	if err != nil {
+		return fmt.Errorf("HPA/DCO gibt es nur bei ATA/SATA-Laufwerken: %v", err)
+	}
+	h := sanitize.CheckHPA(d, id)
+	hpa, dco := h.Describe()
+	ui.Header("Versteckte Bereiche: " + id.Model)
+	fmt.Printf("  Sichtbar:  %d Sektoren (%s)\n", h.UserSectors, ui.SI(int64(h.UserSectors)*int64(id.LogicalSector)))
+	if h.NativeSectors > 0 {
+		fmt.Printf("  Nativ:     %d Sektoren (%s)\n", h.NativeSectors, ui.SI(int64(h.NativeSectors)*int64(id.LogicalSector)))
+	}
+	if h.DCOSectors > 0 {
+		fmt.Printf("  DCO-Max:   %d Sektoren (%s)\n", h.DCOSectors, ui.SI(int64(h.DCOSectors)*int64(id.LogicalSector)))
+	}
+	fmt.Printf("  HPA:       %s\n", hpa)
+	if dco != "" {
+		fmt.Printf("  DCO:       %s\n", dco)
+	}
+	if *remove && h.HPAActive {
+		if !ui.Confirm("HPA entfernen? (Daten im versteckten Bereich werden sichtbar)") {
+			return fmt.Errorf("abgebrochen")
+		}
+		if err := sanitize.RemoveHPA(d, id, h, !*volatile); err != nil {
+			return err
+		}
+		ui.OK("HPA entfernt. Laufwerk neu anschließen bzw. Rechner neu starten, damit das System die neue Größe erkennt.")
+	}
+	if *dcoRestore {
+		if !ui.ConfirmDestructive("DCO zurücksetzen (Laufwerk danach neu anschließen)", "DCO") {
+			return fmt.Errorf("abgebrochen")
+		}
+		if err := ata.DCORestore(d); err != nil {
+			return err
+		}
+		ui.OK("DCO zurückgesetzt")
+	}
+	return nil
+}
+
+func cmdShred(args []string) error {
+	c := find("shred")
+	fs := flags(c)
+	method := fs.String("method", "random", "Löschverfahren")
+	verify := fs.Bool("verify", false, "letzten Durchgang prüfen")
+	getCert := certFlags(fs)
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	m, err := wipe.Get(*method)
+	if err != nil {
+		return err
+	}
+	fmt.Println("Ziele:")
+	for _, p := range pos {
+		fmt.Println("  " + p)
+	}
+	ui.Warn("Auf SSDs, Copy-on-Write-Dateisystemen (btrfs, APFS, ZFS) und mit Schattenkopien kann es Altkopien geben – zusätzlich 'fpt wipe-free' nutzen.")
+	if !ui.ConfirmDestructive("Dateien werden unwiderruflich vernichtet", "LÖSCHEN") {
+		return fmt.Errorf("abgebrochen")
+	}
+	var log []wipe.FileResult
+	ok, fail := wipe.ShredTree(pos, m, *verify, func(r wipe.FileResult) {
+		log = append(log, r)
+		if r.Error != "" {
+			ui.Err("%s: %s", r.Path, r.Error)
+		} else {
+			ui.OK("%s (%s)", r.Path, ui.SI(r.Size))
+		}
+	})
+	p := cert.NewPayload("file-shred", "Festplatten-Toolkit", fpt.Version)
+	p.Standard = m.Name
+	p.Result = "ERFOLGREICH"
+	if fail > 0 {
+		p.Result = "FEHLGESCHLAGEN"
+	}
+	var total int64
+	for _, r := range log {
+		total += r.Size
+	}
+	p.Summary = []cert.KV{{K: "Dateien gelöscht", V: fmt.Sprint(ok)}, {K: "Fehler", V: fmt.Sprint(fail)}, {K: "Datenmenge", V: ui.SI(total)}}
+	p.Details, _ = json.Marshal(log)
+	writeCert(getCert(), p)
+	if fail > 0 {
+		return fmt.Errorf("%d Fehler", fail)
+	}
+	return nil
+}
+
+func cmdWipeFree(args []string) error {
+	c := find("wipe-free")
+	fs := flags(c)
+	random := fs.Bool("random", false, "Zufall statt Nullen")
+	passes := fs.Int("passes", 1, "Durchgänge")
+	getCert := certFlags(fs)
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	ui.Info("Fülle freien Speicher in %s – das Dateisystem ist währenddessen kurzzeitig voll.", pos[0])
+	t0 := time.Now()
+	n, err := wipe.WipeFreeSpace(pos[0], *random, *passes)
+	p := cert.NewPayload("freespace-wipe", "Festplatten-Toolkit", fpt.Version)
+	p.Standard = fmt.Sprintf("Freispeicher-Überschreiben, %d Durchgang/Durchgänge, %s", *passes, map[bool]string{true: "Zufall", false: "Nullen"}[*random])
+	p.Result = "ERFOLGREICH"
+	if err != nil {
+		p.Result = "FEHLGESCHLAGEN"
+		p.Summary = append(p.Summary, cert.KV{K: "Fehler", V: err.Error()})
+	}
+	p.Summary = append(p.Summary, cert.KV{K: "Ordner", V: pos[0]}, cert.KV{K: "Überschrieben", V: ui.SI(n)}, cert.KV{K: "Dauer", V: ui.Duration(time.Since(t0))})
+	writeCert(getCert(), p)
+	if err != nil {
+		return err
+	}
+	ui.OK("%s freier Speicher überschrieben", ui.SI(n))
+	return nil
+}
+
+func cmdCert(args []string) error {
+	c := find("cert")
+	fs := flags(c)
+	pub := fs.String("pubkey", "", "erwarteter öffentlicher Schlüssel (Hex)")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	switch pos[0] {
+	case "key", "schluessel":
+		k, err := cert.LoadOrCreateKey()
+		if err != nil {
+			return err
+		}
+		pk := k.Public()
+		raw := fmt.Sprintf("%x", pk)
+		fmt.Printf("Schlüsselordner:  %s\nÖffentlich (Hex): %s\nFingerabdruck:    %s\n", cert.KeyDir(), raw, cert.Fingerprint([]byte(k[32:])))
+		return nil
+	case "verify", "pruefen", "prüfen":
+		if err := need(pos, 2, c); err != nil {
+			return err
+		}
+		p, env, err := cert.Verify(pos[1], *pub)
+		if err != nil {
+			if env != nil {
+				fmt.Printf("Schlüssel-Fingerabdruck: %s\n", env.Fingerprint)
+			}
+			return err
+		}
+		ui.OK("Signatur GÜLTIG – Zertifikat %s ist unverändert", p.CertificateID)
+		fmt.Printf("  Fingerabdruck: %s\n  Ergebnis:      %s\n  Erstellt:      %s\n", env.Fingerprint, p.Result, p.Created.Format("02.01.2006 15:04"))
+		if p.Device != nil {
+			fmt.Printf("  Gerät:         %s  SN %s  %s\n", p.Device.Model, p.Device.Serial, ui.SI(p.Device.Size))
+		}
+		if *pub == "" {
+			ui.Info("Tipp: mit --pubkey prüfen, ob der Schlüssel Ihrer Organisation verwendet wurde.")
+		}
+		return nil
+	}
+	return fmt.Errorf("unbekannter Unterbefehl %q (verify, key)", pos[0])
+}
