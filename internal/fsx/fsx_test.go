@@ -39,11 +39,14 @@ func loadImg(t testing.TB, name string) []byte {
 	return b
 }
 
-var images = []string{"fat12", "fat16", "ntfs", "ex", "e4"}
+var images = []string{"fat12", "fat16", "ntfs", "ex", "e4", "xfs", "hfs"}
 
 func TestDetectAll(t *testing.T) {
-	want := map[string]string{"fat12": "FAT12", "fat16": "FAT16", "ntfs": "NTFS", "ex": "exFAT", "e4": "ext4"}
+	want := map[string]string{"fat12": "FAT12", "fat16": "FAT16", "ntfs": "NTFS", "ex": "exFAT", "e4": "ext4", "xfs": "XFS"}
 	for _, n := range images {
+		if want[n] == "" {
+			continue
+		}
 		inf := Detect(memR(loadImg(t, n)), 0)
 		if inf == nil || inf.Type != want[n] {
 			t.Errorf("%s: erkannt %+v", n, inf)
@@ -109,9 +112,14 @@ func TestNTFSList(t *testing.T) {
 // FuzzFilesystems verändert echte Dateisystem-Images zufällig und prüft,
 // dass weder Erkennung noch Auflisten oder Wiederherstellen abstürzen oder hängen.
 func FuzzFilesystems(f *testing.F) {
-	bases := make([][]byte, len(images))
-	for i, n := range images {
-		bases[i] = loadImg(f, n)
+	var bases [][]byte
+	for _, n := range images {
+		b := loadImg(f, n)
+		if len(b) > 32<<20 {
+			continue // große Images (XFS) nur im Funktionstest
+		}
+		bases = append(bases, b)
+		i := len(bases) - 1
 		f.Add(uint8(i), uint32(0), []byte{0})
 		f.Add(uint8(i), uint32(512), []byte{0xff, 0xff, 0xff, 0xff})
 	}
@@ -125,6 +133,18 @@ func FuzzFilesystems(f *testing.F) {
 			copy(img[o:], patch)
 		}
 		r := memR(img)
+		// HFS+ im ISO liegt bei 64 KiB; zusätzlich den Katalogbereich verändern
+		for _, base := range []int64{0, 65536} {
+			if fs, err := OpenAny(r, base); err == nil {
+				files, _ := fs.List(false, nil)
+				for i, fe := range files {
+					if i > 20 {
+						break
+					}
+					_ = fe.fs.Recover(fe, io.Discard)
+				}
+			}
+		}
 		Detect(r, 0)
 		ParseBoot(img[:512])
 		ParseExtAt(img[1024:])

@@ -1,0 +1,563 @@
+package fsx
+
+import (
+	"encoding/binary"
+	"fmt"
+	"io"
+	"sort"
+	"strings"
+	"time"
+)
+
+// APFS ist ein geöffneter APFS-Container (erstes bzw. gewähltes Volume).
+type APFS struct {
+	r         ReaderAt
+	off       int64
+	bs        int64
+	blocks    uint64
+	xid       uint64
+	omapRoot  uint64 // Container-Objekt-Map (B-Baum-Wurzel, physisch)
+	volumes   []uint64
+	volName   string
+	volOmap   uint64
+	rootTree  uint64 // virtuell
+	encrypted bool
+	DeepScan  bool // alle Blöcke nach alten Knoten durchsuchen (Standard: an)
+}
+
+// fletcher64 nach Apple-Spezifikation (über Bytes 8..Ende).
+func fletcher64(b []byte) uint64 {
+	var s1, s2 uint64
+	for i := 8; i+4 <= len(b); i += 4 {
+		s1 = (s1 + uint64(binary.LittleEndian.Uint32(b[i:]))) % 0xFFFFFFFF
+		s2 = (s2 + s1) % 0xFFFFFFFF
+	}
+	c1 := 0xFFFFFFFF - (s1+s2)%0xFFFFFFFF
+	c2 := 0xFFFFFFFF - (s1+c1)%0xFFFFFFFF
+	return c2<<32 | c1
+}
+
+func validObj(b []byte) bool {
+	return len(b) >= 32 && binary.LittleEndian.Uint64(b) == fletcher64(b) && binary.LittleEndian.Uint64(b) != 0
+}
+
+func (a *APFS) block(n uint64) []byte {
+	if n == 0 || (a.blocks > 0 && n >= a.blocks) {
+		return nil
+	}
+	return read(a.r, a.off+int64(n)*a.bs, int(a.bs))
+}
+
+// OpenAPFS öffnet einen APFS-Container ab off.
+func OpenAPFS(r ReaderAt, off int64) (*APFS, error) {
+	b0 := read(r, off, 4096)
+	if len(b0) < 4096 || string(b0[32:36]) != "NXSB" {
+		return nil, fmt.Errorf("kein APFS-Container")
+	}
+	a := &APFS{r: r, off: off, bs: int64(le32(b0, 36)), blocks: le64(b0, 40), DeepScan: true}
+	if a.bs < 4096 || a.bs > 65536 {
+		return nil, fmt.Errorf("unplausible APFS-Blockgröße")
+	}
+	// neuesten gültigen Checkpoint suchen
+	best := b0
+	if a.bs != 4096 {
+		best = read(r, off, int(a.bs))
+	}
+	descBase, descBlocks := le64(best, 112), uint64(le32(best, 104)&0x7FFFFFFF)
+	if descBlocks > 0 && descBlocks < 1<<16 {
+		for i := uint64(0); i < descBlocks; i++ {
+			b := a.block(descBase + i)
+			if b != nil && string(b[32:36]) == "NXSB" && validObj(b) && le64(b, 16) > le64(best, 16) {
+				best = b
+			}
+		}
+	}
+	a.xid = le64(best, 16)
+	a.blocks = le64(best, 40)
+	om := a.block(le64(best, 160))
+	if om == nil || !validObj(om) {
+		return nil, fmt.Errorf("Container-Objekt-Map beschädigt")
+	}
+	a.omapRoot = le64(om, 48)
+	for i := 0; i < 100; i++ {
+		if v := le64(best, 184+8*i); v != 0 {
+			a.volumes = append(a.volumes, v)
+		}
+	}
+	if len(a.volumes) == 0 {
+		return nil, fmt.Errorf("APFS-Container ohne Volumes")
+	}
+	if err := a.selectVolume(0); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func (a *APFS) selectVolume(i int) error {
+	paddr := a.omapLookup(a.omapRoot, a.volumes[i], a.xid)
+	vb := a.block(paddr)
+	if vb == nil || string(vb[32:36]) != "APSB" {
+		return fmt.Errorf("Volume-Superblock nicht gefunden")
+	}
+	a.volOmap = 0
+	if om := a.block(le64(vb, 128)); om != nil && validObj(om) {
+		a.volOmap = le64(om, 48)
+	}
+	a.rootTree = le64(vb, 136)
+	a.encrypted = le64(vb, 264)&1 == 0 // APFS_FS_UNENCRYPTED nicht gesetzt
+	a.volName = cstr(vb[704 : 704+256])
+	return nil
+}
+
+// Volumes liefert die Anzahl der Volumes.
+func (a *APFS) Volumes() int { return len(a.volumes) }
+
+// Kind liefert "APFS".
+func (a *APFS) Kind() string { return "APFS (" + a.volName + ")" }
+
+type btEntry struct{ key, val []byte }
+
+// nodeEntries liest Schlüssel/Werte eines B-Baum-Knotens.
+func nodeEntries(b []byte, bs int) (entries []btEntry, level int, ok bool) {
+	if len(b) < 56 {
+		return nil, 0, false
+	}
+	flags := le16(b, 32)
+	level = int(le16(b, 34))
+	n := int(le32(b, 36))
+	tOff, tLen := int(le16(b, 40)), int(le16(b, 42))
+	toc := 56 + tOff
+	keyStart := 56 + tOff + tLen
+	valEnd := bs
+	if flags&1 != 0 {
+		valEnd = bs - 40
+	}
+	fixed := flags&4 != 0
+	if n > 10000 || keyStart > len(b) || valEnd > len(b) {
+		return nil, 0, false
+	}
+	for i := 0; i < n; i++ {
+		var ko, kl, vo, vl int
+		if fixed {
+			e := toc + 4*i
+			if e+4 > len(b) {
+				return nil, 0, false
+			}
+			ko, vo = int(le16(b, e)), int(le16(b, e+2))
+			kl, vl = 16, 16
+			if level > 0 {
+				vl = 8
+			}
+		} else {
+			e := toc + 8*i
+			if e+8 > len(b) {
+				return nil, 0, false
+			}
+			ko, kl, vo, vl = int(le16(b, e)), int(le16(b, e+2)), int(le16(b, e+4)), int(le16(b, e+6))
+		}
+		ks, vs := keyStart+ko, valEnd-vo
+		if ks+kl > len(b) || vs < 0 || vs+vl > len(b) || vo == 0xFFFF {
+			continue
+		}
+		entries = append(entries, btEntry{b[ks : ks+kl], b[vs : vs+vl]})
+	}
+	return entries, level, true
+}
+
+// omapLookup liefert die physische Adresse von oid (neueste Version ≤ xid).
+func (a *APFS) omapLookup(root, oid, xid uint64) uint64 {
+	node := root
+	for depth := 0; depth < 16; depth++ {
+		b := a.block(node)
+		if b == nil || !validObj(b) {
+			return 0
+		}
+		es, lvl, ok := nodeEntries(b, int(a.bs))
+		if !ok {
+			return 0
+		}
+		var cand []byte
+		for _, e := range es {
+			if len(e.key) < 16 {
+				continue
+			}
+			ko, kx := le64(e.key, 0), le64(e.key, 8)
+			if ko < oid || (ko == oid && kx <= xid) {
+				cand = e.val
+			} else {
+				break
+			}
+		}
+		if cand == nil {
+			return 0
+		}
+		if lvl == 0 {
+			// Blattwert: flags u32, size u32, paddr u64 – passenden Schlüssel prüfen
+			for _, e := range es {
+				if le64(e.key, 0) == oid && le64(e.key, 8) <= xid {
+					cand = e.val
+				}
+			}
+			if len(cand) < 16 {
+				return 0
+			}
+			return le64(cand, 8)
+		}
+		node = le64(cand, 0)
+	}
+	return 0
+}
+
+// ---------- Dateisystem-Datensätze ----------
+
+type apInode struct {
+	id, parent, dstream uint64
+	name                string
+	mode                uint16
+	size                int64
+	mtime               time.Time
+	xid                 uint64
+}
+
+type apExtent struct {
+	logical, length, phys uint64
+	xid                   uint64
+}
+
+type apDrec struct {
+	parent, file uint64
+	name         string
+	xid          uint64
+}
+
+type apIndex struct {
+	versions map[uint64][]*apInode // alle gesehenen Inode-Versionen
+	extVers  map[uint64][]apExtent // dstream → alle Extent-Versionen
+	inodes   map[uint64]*apInode
+	extents  map[uint64]map[uint64]apExtent // dstream → logisch → Extent
+	drecs    map[uint64]*apDrec             // file id → Name
+}
+
+func newIndex() *apIndex {
+	return &apIndex{versions: map[uint64][]*apInode{}, extVers: map[uint64][]apExtent{}, inodes: map[uint64]*apInode{}, extents: map[uint64]map[uint64]apExtent{}, drecs: map[uint64]*apDrec{}}
+}
+
+func (ix *apIndex) addRecord(k, v []byte, xid uint64) {
+	if len(k) < 8 {
+		return
+	}
+	hdr := le64(k, 0)
+	id := hdr & (1<<60 - 1)
+	typ := hdr >> 60
+	switch typ {
+	case 3: // Inode
+		if len(v) < 92 {
+			return
+		}
+		in := &apInode{id: id, parent: le64(v, 0), dstream: le64(v, 8), mode: le16(v, 80), xid: xid}
+		in.mtime = time.Unix(0, int64(le64(v, 24)))
+		// erweiterte Felder: Name (4) und Datenstrom (8)
+		n := int(le16(v, 92))
+		data := 96 + 4*n
+		for i := 0; i < n && 96+4*i+4 <= len(v); i++ {
+			t := v[96+4*i]
+			sz := int(le16(v, 96+4*i+2))
+			if data+sz > len(v) {
+				break
+			}
+			switch t {
+			case 4:
+				in.name = cstr(v[data : data+sz])
+			case 8:
+				if sz >= 8 {
+					in.size = int64(le64(v, data))
+				}
+			}
+			data += (sz + 7) &^ 7
+		}
+		if old, ok := ix.inodes[id]; !ok || old.xid <= xid {
+			ix.inodes[id] = in
+		}
+		dup := false
+		for _, v := range ix.versions[id] {
+			if v.xid == xid {
+				dup = true
+			}
+		}
+		if !dup {
+			ix.versions[id] = append(ix.versions[id], in)
+		}
+	case 8: // Datei-Extent
+		if len(k) < 16 || len(v) < 16 {
+			return
+		}
+		e := apExtent{logical: le64(k, 8), length: le64(v, 0) & (1<<56 - 1), phys: le64(v, 8), xid: xid}
+		ix.extVers[id] = append(ix.extVers[id], e)
+		m := ix.extents[id]
+		if m == nil {
+			m = map[uint64]apExtent{}
+			ix.extents[id] = m
+		}
+		if old, ok := m[e.logical]; !ok || old.xid <= xid {
+			m[e.logical] = e
+		}
+	case 9: // Verzeichniseintrag (gehasht oder einfach)
+		if len(v) < 8 || len(k) < 12 {
+			return
+		}
+		var name string
+		if nl := int(le32(k, 8) & 0x3FF); 12+nl <= len(k) && nl > 0 {
+			name = cstr(k[12 : 12+nl])
+		} else if nl := int(le16(k, 8)); 10+nl <= len(k) {
+			name = cstr(k[10 : 10+nl])
+		}
+		fid := le64(v, 0)
+		if old, ok := ix.drecs[fid]; !ok || old.xid <= xid {
+			ix.drecs[fid] = &apDrec{parent: id, file: fid, name: name, xid: xid}
+		}
+	}
+}
+
+// walkTree liest alle Datensätze des aktuellen Dateisystem-Baums.
+func (a *APFS) walkTree(ix *apIndex) {
+	var walk func(oid uint64, virtual bool, depth int)
+	walk = func(oid uint64, virtual bool, depth int) {
+		if depth > 16 {
+			return
+		}
+		p := oid
+		if virtual {
+			p = a.omapLookup(a.volOmap, oid, a.xid)
+		}
+		b := a.block(p)
+		if b == nil || !validObj(b) {
+			return
+		}
+		es, lvl, ok := nodeEntries(b, int(a.bs))
+		if !ok {
+			return
+		}
+		xid := le64(b, 16)
+		for _, e := range es {
+			if lvl > 0 {
+				if len(e.val) >= 8 {
+					walk(le64(e.val, 0), true, depth+1)
+				}
+				continue
+			}
+			ix.addRecord(e.key, e.val, xid)
+		}
+	}
+	walk(a.rootTree, true, 0)
+}
+
+// scanAll durchsucht alle Blöcke nach (auch veralteten) Dateisystem-Knoten.
+func (a *APFS) scanAll(ix *apIndex, progress func(int64, int64)) {
+	const batch = 256
+	for blk := uint64(1); blk < a.blocks; blk += batch {
+		n := uint64(batch)
+		if blk+n > a.blocks {
+			n = a.blocks - blk
+		}
+		buf := read(a.r, a.off+int64(blk)*a.bs, int(int64(n)*a.bs))
+		for i := 0; int64(i+1)*a.bs <= int64(len(buf)); i++ {
+			b := buf[int64(i)*a.bs : int64(i+1)*a.bs]
+			typ := le32(b, 24) & 0xFFFF
+			sub := le32(b, 28)
+			if (typ != 2 && typ != 3) || sub != 0x0E || !validObj(b) {
+				continue
+			}
+			es, lvl, ok := nodeEntries(b, int(a.bs))
+			if !ok || lvl != 0 {
+				continue
+			}
+			xid := le64(b, 16)
+			for _, e := range es {
+				ix.addRecord(e.key, e.val, xid)
+			}
+		}
+		if progress != nil && blk%(batch*64) == 1 {
+			progress(int64(blk), int64(a.blocks))
+		}
+	}
+}
+
+// List liefert Dateien; gelöschte und frühere Versionen aus alten Knoten.
+func (a *APFS) List(deletedOnly bool, progress func(done, total int64)) ([]*FileEntry, error) {
+	if a.encrypted {
+		return nil, fmt.Errorf("APFS-Volume %q ist verschlüsselt (FileVault) – Entschlüsselung erforderlich", a.volName)
+	}
+	live := newIndex()
+	a.walkTree(live)
+	hist := newIndex()
+	if a.DeepScan {
+		a.scanAll(hist, progress)
+	}
+	nameOf := func(id uint64) (string, uint64) {
+		if d := live.drecs[id]; d != nil {
+			return d.name, d.parent
+		}
+		if in := live.inodes[id]; in != nil && in.name != "" {
+			return in.name, in.parent
+		}
+		if d := hist.drecs[id]; d != nil {
+			return d.name, d.parent
+		}
+		if in := hist.inodes[id]; in != nil {
+			return in.name, in.parent
+		}
+		return "", 0
+	}
+	pathOf := func(id uint64) string {
+		var parts []string
+		for k := 0; k < 64 && id > 2; k++ {
+			n, p := nameOf(id)
+			if n == "" {
+				parts = append([]string{fmt.Sprintf("$Verwaist/obj_%d", id)}, parts...)
+				break
+			}
+			parts = append([]string{n}, parts...)
+			id = p
+		}
+		return "/" + strings.Join(parts, "/")
+	}
+	var out []*FileEntry
+	var addWith func(in *apInode, ix *apIndex, del bool, note string, exts map[uint64]apExtent)
+	add := func(in *apInode, ix *apIndex, del bool, note string) {
+		addWith(in, ix, del, note, nil)
+	}
+	_ = add
+	addWith = func(in *apInode, ix *apIndex, del bool, note string, exts map[uint64]apExtent) {
+		if in.mode&0xF000 != 0x8000 {
+			return
+		}
+		fe := &FileEntry{ID: in.id, Deleted: del, Modified: in.mtime, Size: in.size, Note: note, fs: a}
+		fe.Name, _ = nameOf(in.id)
+		if fe.Name == "" {
+			fe.Name = fmt.Sprintf("obj_%d", in.id)
+		}
+		fe.Path = pathOf(in.id)
+		if exts == nil {
+			exts = ix.extents[in.dstream]
+		}
+		if len(exts) == 0 {
+			exts = live.extents[in.dstream]
+		}
+		keys := make([]uint64, 0, len(exts))
+		for k := range exts {
+			keys = append(keys, k)
+		}
+		sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+		for _, k := range keys {
+			e := exts[k]
+			fe.Runs = append(fe.Runs, Run{LCN: int64(e.phys), Length: int64(e.length)}) // Länge in Bytes
+			fe.xfsExt = append(fe.xfsExt, xfsExt{off: e.logical, block: e.phys, count: e.length})
+		}
+		if !del {
+			fe.Chance = "vorhanden"
+		} else if len(fe.Runs) == 0 && fe.Size > 0 {
+			fe.Chance = "verloren (keine Extents gefunden)"
+		} else {
+			fe.Chance = "gut (Copy-on-Write-Kopie)"
+		}
+		out = append(out, fe)
+	}
+	if !deletedOnly {
+		for _, in := range live.inodes {
+			add(in, live, false, "")
+		}
+	}
+	for id, vers := range hist.versions {
+		cur := live.inodes[id]
+		sort.Slice(vers, func(i, j int) bool { return vers[i].xid < vers[j].xid })
+		seenContent := map[string]bool{}
+		for vi, in := range vers {
+			// Extents zum Zeitpunkt dieser Version: je logischer Adresse die neueste mit xid ≤ Version
+			exts := map[uint64]apExtent{}
+			limit := uint64(1<<63 - 1)
+			if vi+1 < len(vers) {
+				limit = vers[vi+1].xid - 1
+			}
+			for _, e := range hist.extVers[in.dstream] {
+				if e.xid > limit {
+					continue
+				}
+				if old, ok := exts[e.logical]; !ok || old.xid < e.xid {
+					exts[e.logical] = e
+				}
+			}
+			sig := fmt.Sprintf("%d/%v", in.size, exts)
+			if seenContent[sig] {
+				continue
+			}
+			seenContent[sig] = true
+			if cur == nil {
+				if vi == len(vers)-1 {
+					addWith(in, hist, true, "gelöscht – aus veraltetem B-Baum-Knoten", exts)
+				} else {
+					addWith(in, hist, true, fmt.Sprintf("frühere Version einer gelöschten Datei (Transaktion %d)", in.xid), exts)
+				}
+				continue
+			}
+			if in.xid >= cur.xid {
+				continue // aktueller Stand
+			}
+			addWith(in, hist, true, fmt.Sprintf("frühere Version (Transaktion %d)", in.xid), exts)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out, nil
+}
+
+// Recover schreibt eine Datei (Extents in xfsExt: logisch, physischer Block, Länge in Bytes).
+func (a *APFS) Recover(f *FileEntry, w io.Writer) error {
+	if f.Size < 0 || f.Size > int64(a.blocks)*a.bs {
+		return fmt.Errorf("unplausible Dateigröße")
+	}
+	var pos int64
+	remaining := f.Size
+	buf := make([]byte, a.bs)
+	for _, e := range f.xfsExt {
+		for pos < int64(e.off) && remaining > 0 {
+			n := int64(e.off) - pos
+			if n > remaining {
+				n = remaining
+			}
+			if n > a.bs {
+				n = a.bs
+			}
+			w.Write(make([]byte, n))
+			pos += n
+			remaining -= n
+		}
+		for b := int64(0); b*a.bs < int64(e.count) && remaining > 0; b++ {
+			if e.block == 0 {
+				for i := range buf {
+					buf[i] = 0
+				}
+			} else {
+				k, _ := a.r.ReadAt(buf, a.off+(int64(e.block)+b)*a.bs)
+				for i := k; i < len(buf); i++ {
+					buf[i] = 0
+				}
+			}
+			n := a.bs
+			if n > remaining {
+				n = remaining
+			}
+			if _, err := w.Write(buf[:n]); err != nil {
+				return err
+			}
+			pos += n
+			remaining -= n
+		}
+	}
+	if remaining > 0 {
+		w.Write(make([]byte, remaining))
+	}
+	return nil
+}
+
+func init() {
+	extraOpeners["APFS"] = func(r ReaderAt, off int64) (Lister, error) { return OpenAPFS(r, off) }
+}
