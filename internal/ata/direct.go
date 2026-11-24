@@ -13,13 +13,14 @@ import (
 // Timeout und ohne die langen Wiederholungsschleifen des Betriebssystems.
 // So bleibt eine sterbende Platte nicht minutenlang an einem Sektor hängen.
 type DirectDevice struct {
-	disk.Device
-	mode     string // ata, nvme, scsi
-	nsid     uint32
-	Timeout  time.Duration
+	// 64-Bit-Zähler zuerst: atomare Zugriffe brauchen auf 32-Bit-Systemen 8-Byte-Ausrichtung
 	Timeouts int64
 	Resets   int64
 	Errors   int64
+	disk.Device
+	mode    string // ata, nvme, scsi
+	nsid    uint32
+	Timeout time.Duration
 	// test: ersetzt den Laufwerksbefehl (nur für Tests)
 	test func(lba uint64, n int, b []byte) error
 }

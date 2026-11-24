@@ -25,7 +25,7 @@ func init() {
 		short: "Gefälschte USB-Sticks/SD-Karten erkennen (schnelle Rohprobe oder volle Prüfung)",
 		usage: "fakecheck GERÄT (schnell, datenerhaltend) | fakecheck ORDNER (voller Schreib-/Lesetest)", run: cmdFake})
 	register(&command{name: "usb", group: "USB & Hersteller",
-		short: "Bootfähigen Stick aus ISO/IMG schreiben (verifiziert) oder fpt-Werkzeugstick erstellen",
+		short: "Bootfähige Sticks: ISO/IMG (verifiziert), Windows-Installation, Multiboot, fpt-Werkzeugstick",
 		usage: "usb write IMAGE.iso GERÄT [--no-verify] [--raw] | usb kit GERÄT|ORDNER [--label FPT]\n" +
 			"       usb windows WINDOWS.iso GERÄT [--assets ORDNER]   (Windows-Installationsstick: UEFI + BIOS, install.wim > 4 GiB wird geteilt)\n" +
 			"       usb multiboot GERÄT [--iso a.iso,b.iso] [--assets ORDNER]   (Multiboot-Stick: ISOs in Ordner 'iso' kopieren, Menü automatisch)", run: cmdUSB})

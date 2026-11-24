@@ -68,6 +68,9 @@ func cmdUnlock(args []string) error {
 	}
 	if !fde.IsLUKS(d, off) && !fde.IsBitLocker(d, off) {
 		if ap, aoff := findFileVault(d, off); ap != nil {
+			if *out != "" && !*info {
+				ui.Warn("FileVault verschlüsselt je Datei-Extent – ein entschlüsseltes Gesamt-Image ist nicht möglich; Dateien werden mit 'undelete' entschlüsselt gerettet.")
+			}
 			return unlockAPFS(ap, aoff, pos[0], *info)
 		}
 	}

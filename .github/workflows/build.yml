@@ -20,6 +20,18 @@ jobs:
       - run: go vet ./...
       - run: go test ./...
 
+  test-32bit:
+    # alte PCs, Raspberry Pi, Windows 32 Bit: Ausrichtung, Überläufe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+      - run: GOARCH=386 go vet ./...
+      - run: GOARCH=386 go test ./...
+      - run: GOOS=linux GOARCH=arm go vet ./...
+
   build:
     needs: test
     runs-on: ubuntu-latest

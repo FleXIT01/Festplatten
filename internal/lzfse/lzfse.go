@@ -24,7 +24,7 @@ const (
 	statesLit                 = 1024
 	maxMatchesPerBlock        = 10000
 	maxLiteralsPerBlock       = 4 * maxMatchesPerBlock
-	maxOutput                 = 1 << 31
+	maxOutput                 = 1<<31 - 1
 )
 
 var (

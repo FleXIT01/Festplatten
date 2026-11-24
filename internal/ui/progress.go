@@ -11,9 +11,9 @@ import (
 
 // Progress zeigt Fortschritt mit Rate und Restzeit an. Threadsicher.
 type Progress struct {
+	done    int64 // zuerst: atomarer Zugriff braucht 8-Byte-Ausrichtung (32-Bit-Systeme)
 	Label   string
 	total   int64
-	done    int64
 	start   time.Time
 	last    time.Time
 	mu      sync.Mutex

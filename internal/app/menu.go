@@ -83,10 +83,13 @@ func runMenu() error {
 			"Partitionen: anzeigen, anlegen, löschen, formatieren, suchen, reparieren",
 			"SMART / Gesundheit / Selbsttest",
 			"Oberflächentest · Benchmark · Fälschungstest (USB/SD)",
-			"USB-Stick: ISO bootfähig schreiben · Werkzeugstick",
+			"USB-Stick: ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick",
 			"Hersteller & Firmware",
 			"Zertifikat prüfen",
 			"Browser-Oberfläche starten",
+			"Verschlüsselung: BitLocker / LUKS / FileVault entschlüsseln · Opal-Laufwerke",
+			"RAID rekonstruieren (auch ohne Metadaten, mit fehlenden Platten)",
+			"Laufwerke im Netzwerk freigeben (Rettung von einem anderen Rechner)",
 		}
 		for i, it := range items {
 			fmt.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
@@ -222,10 +225,15 @@ func runMenu() error {
 				runSub("fakecheck", pickDevice("Stick (Gerät = schnell) oder Ordner (= voll)"))
 			}
 		case "13":
-			s := ui.Ask("1) ISO/IMG auf Stick schreiben  2) Werkzeugstick erstellen", "1")
-			if s == "1" {
+			s := ui.Ask("1) ISO/IMG auf Stick schreiben  2) Windows-Installationsstick  3) Multiboot-Stick  4) Werkzeugstick", "1")
+			switch s {
+			case "1":
 				runSub("usb", "write", ui.Ask("ISO/IMG-Datei", ""), pickDevice("USB-Stick"))
-			} else {
+			case "2":
+				runSub("usb", "windows", ui.Ask("Windows-ISO", ""), pickDevice("USB-Stick"))
+			case "3":
+				runSub("usb", "multiboot", pickDevice("USB-Stick"), "--iso", ui.Ask("ISO-Dateien gleich mitkopieren (Komma-getrennt, leer = keine)", ""))
+			default:
 				runSub("usb", "kit", pickDevice("USB-Stick oder Ordner"))
 			}
 		case "14":
@@ -234,6 +242,29 @@ func runMenu() error {
 			runSub("cert", "verify", ui.Ask("Zertifikat (.json)", ""))
 		case "16":
 			runSub("gui")
+		case "17":
+			s := ui.Ask("1) BitLocker/LUKS/FileVault prüfen  2) entschlüsseltes Image erstellen  3) Opal-Status  4) Opal entsperren  5) Opal PSID-Werksreset", "1")
+			switch s {
+			case "1":
+				runSub("unlock", pickDevice("Laufwerk oder Image"))
+			case "2":
+				runSub("unlock", pickDevice("Laufwerk oder Image"), "--out", ui.Ask("Ziel-Image", "entschluesselt.img"))
+			case "3":
+				runSub("opal", pickDevice("Laufwerk"))
+			case "4":
+				runSub("opal", pickDevice("Laufwerk"), "--unlock", "--user", ui.Ask("Benutzer", "Admin1"))
+			case "5":
+				runSub("opal", pickDevice("Laufwerk"), "--psid-revert", ui.Ask("PSID vom Etikett", ""))
+			}
+		case "18":
+			fmt.Println("  Mitglieder mit Leerzeichen trennen, fehlende Platte als 'missing'.")
+			runSub(append([]string{"raid", "detect"}, strings.Fields(ui.Ask("RAID-Mitglieder (Geräte oder Images)", ""))...)...)
+		case "19":
+			if yesNo("Alle Laufwerke freigeben?", true) {
+				runSub("serve", "--all")
+			} else {
+				runSub("serve", pickDevice("Laufwerk"))
+			}
 		}
 	}
 }

@@ -65,7 +65,7 @@ func itoa(v uint32) string {
 func TestDiffuserRoundtrip(t *testing.T) {
 	d := make([]uint32, 128)
 	for i := range d {
-		d[i] = uint32(i * 2654435761)
+		d[i] = uint32(i) * 2654435761
 	}
 	orig := append([]uint32(nil), d...)
 	DiffuserAEncrypt(d)
