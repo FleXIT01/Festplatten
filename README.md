@@ -12,7 +12,7 @@ ATA-/SCSI-Pass-Through, TCG-Sicherheitsprotokoll).
 
 ```
 fpt                     # interaktives Menü
-fpt gui                 # grafische Oberfläche im Browser
+fpt gui                 # grafische Oberfläche im eigenen Programmfenster
 fpt help                # alle Befehle,  fpt <befehl> --help für Details
 ```
 
@@ -41,7 +41,8 @@ Artefakt jedes CI-Laufs.
 
 | Datei | System |
 |---|---|
-| `fpt-windows-amd64.exe` / `-arm64.exe` / `-386.exe` | Windows 10/11, Server 2016+ |
+| `fpt-windows-amd64.exe` / `-arm64.exe` / `-386.exe` | Windows 10/11, Server 2016+ (Doppelklick öffnet die GUI) |
+| `fpt-gui-windows-amd64.exe` / `-arm64.exe` / `-legacy-amd64.exe` | wie oben, reine Fensteranwendung ohne Konsolenfenster |
 | `fpt-windows-legacy-amd64.exe` / `-legacy-386.exe` | **Windows 7, 8, 8.1, Server 2008 R2/2012** (gebaut mit Go 1.20) |
 | `fpt-linux-amd64` / `-arm64` / `-386` / `-armv7` | Linux ab Kernel 3.2 (PC, Server, Raspberry Pi) |
 | `fpt-linux-legacy-amd64` / `-legacy-386` | sehr alte Linux-Systeme ab Kernel 2.6.32 (z. B. CentOS 6) |
@@ -128,9 +129,14 @@ degradierten RAID 5 aus VHDX-Dateien.
 * **Kommandozeile** mit deutschen Befehlen und Aliasen (`fpt loeschen`, `fpt retten`, `fpt entsperren` …),
   JSON-Ausgabe für Skripte (`--json`), `--yes` für unbeaufsichtigte Abläufe.
 * **Interaktives Menü** (`fpt` ohne Parameter) mit allen Funktionen.
-* **Browser-Oberfläche** (`fpt gui`): nur lokal erreichbar, mit Zugangsschlüssel und Schutz vor
-  DNS-Rebinding, Live-Ausgabe, Bestätigungsdialog bei zerstörerischen Aktionen, Hell/Dunkel-Modus.
-  Kennwörter und Tokens werden nie in der Befehlszeile übergeben.
+* **Grafische Oberfläche** (`fpt gui`, unter Windows auch Doppelklick auf `fpt.exe` bzw. `fpt-gui-*.exe`):
+  eigenes Programmfenster (Edge, Chrome, Chromium oder Brave im App-Modus, sonst Standardbrowser) –
+  Fenster schließen beendet fpt. Übersicht aller Laufwerke mit Partitionsgrafik und Gesundheit,
+  Laufwerksansicht mit SMART-Details, Assistenten für alle Aufgaben (mit Anzeige des entsprechenden
+  Befehls), Dateiauswahl, mehrere Aufträge gleichzeitig mit Fortschritt, Restzeit und Benachrichtigung,
+  Ergebnisliste gelöschter Dateien mit Suche und Auswahl, Zertifikatsübersicht, Hell/Dunkel-Modus.
+  Unter Windows fordert die GUI Administratorrechte selbst an. Sicherheit: nur lokal erreichbar,
+  Zugangsschlüssel, Schutz vor DNS-Rebinding; Kennwörter werden nie in Befehlszeilen übergeben.
 * Geheimnisse für Skripte: `FPT_KEY` (Kennwort/Wiederherstellungsschlüssel), `FPT_KEYFILE` (.BEK),
   `FPT_TOKEN` (Netzwerkfreigabe), `FPT_OPAL_PASSWORD`.
 
@@ -236,7 +242,7 @@ mkfs.btrfs, lzfse, lzop, genisoimage laufen automatisch, wenn diese installiert 
 
 ```
 cmd/fpt/            Programmeinstieg
-internal/app/       Kommandozeile, Menü, Browser-Oberfläche
+internal/app/       Kommandozeile, Menü, grafische Oberfläche (internal/app/web: HTML/CSS/JS, eingebettet)
 internal/disk/      Rohzugriff & Laufwerkserkennung (Linux/Windows/macOS), Quellen-Schemata
 internal/ata/       ATA-, NVMe-, SCSI-Befehle, Direktlesen, TCG Opal
 internal/wipe/      Löschverfahren, Engine, Verifikation

@@ -11,11 +11,13 @@ OUT=dist
 rm -rf "$OUT" && mkdir -p "$OUT"
 export CGO_ENABLED=0
 
-build() { # go-binary GOOS GOARCH ausgabename [GOARM]
-  local gobin=$1 os=$2 arch=$3 name=$4 arm=${5:-}
+build() { # go-binary GOOS GOARCH ausgabename [GOARM] [zusätzliche ldflags]
+  local gobin=$1 os=$2 arch=$3 name=$4 arm=${5:-} extra=${6:-}
   echo "  → $name"
-  GOTOOLCHAIN=local GOOS=$os GOARCH=$arch GOARM=$arm "$gobin" build -trimpath -ldflags "$LDFLAGS" -o "$OUT/$name" ./cmd/fpt
+  GOTOOLCHAIN=local GOOS=$os GOARCH=$arch GOARM=$arm "$gobin" build -trimpath -ldflags "$LDFLAGS $extra" -o "$OUT/$name" ./cmd/fpt
 }
+# Windows-GUI-Variante: ohne Konsolenfenster, startet direkt die grafische Oberfläche
+buildgui() { build "$1" windows "$2" "$3" "" "-H=windowsgui"; }
 
 echo "Moderne Builds (Go $(go env GOVERSION)):"
 build go linux   amd64 fpt-linux-amd64
@@ -27,6 +29,8 @@ build go windows arm64 fpt-windows-arm64.exe
 build go windows 386   fpt-windows-386.exe
 build go darwin  amd64 fpt-macos-amd64
 build go darwin  arm64 fpt-macos-arm64
+buildgui go amd64 fpt-gui-windows-amd64.exe
+buildgui go arm64 fpt-gui-windows-arm64.exe
 
 GO120="${GO120:-$(command -v go1.20.14 || true)}"
 GO121="${GO121:-$( [ -x /usr/lib/go-1.21/bin/go ] && echo /usr/lib/go-1.21/bin/go || true)}"
@@ -34,6 +38,7 @@ if [ -n "$GO120" ]; then
   echo "Legacy-Builds mit Go 1.20 ($GO120):"
   build "$GO120" windows amd64 fpt-windows-legacy-amd64.exe
   build "$GO120" windows 386   fpt-windows-legacy-386.exe
+  buildgui "$GO120" amd64 fpt-gui-windows-legacy-amd64.exe
   build "$GO120" darwin  amd64 fpt-macos-legacy-amd64
   build "$GO120" linux   amd64 fpt-linux-legacy-amd64
   build "$GO120" linux   386   fpt-linux-legacy-386

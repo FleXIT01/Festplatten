@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path"
@@ -206,6 +207,8 @@ func cmdUndelete(args []string) error {
 	all := fs.Bool("all", false, "auch nicht gelöschte Dateien (Kopie ganzer Laufwerke)")
 	members := fs.String("member", "", "weitere Mitglieder mehrteiliger Dateisysteme (btrfs-RAID), Komma-getrennt")
 	good := fs.Bool("only-good", false, "nur Dateien mit guter Wiederherstellungschance")
+	asJSON := fs.Bool("json", false, "Ergebnisliste als JSON (für Skripte und die GUI)")
+	selFile := fs.String("select", "", "nur diese Dateien retten: Textdatei mit je einem Pfad (oder Pfad#ID) pro Zeile")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -217,6 +220,34 @@ func cmdUndelete(args []string) error {
 	}
 	if err := need(pos, 1, c); err != nil {
 		return err
+	}
+	var sel map[string]bool
+	if *selFile != "" {
+		b, err := os.ReadFile(*selFile)
+		if err != nil {
+			return err
+		}
+		sel = map[string]bool{}
+		for _, l := range strings.Split(strings.ReplaceAll(string(b), "\r", ""), "\n") {
+			if l = strings.TrimSpace(l); l != "" {
+				sel[l] = true
+			}
+		}
+	}
+	type jsonEntry struct {
+		Key      string    `json:"key"`
+		Path     string    `json:"path"`
+		Size     int64     `json:"size"`
+		Modified time.Time `json:"modified"`
+		Deleted  bool      `json:"deleted"`
+		Chance   string    `json:"chance"`
+		Note     string    `json:"note,omitempty"`
+		FS       string    `json:"fs"`
+		Offset   int64     `json:"offset"`
+	}
+	var jsonOut []jsonEntry
+	if *asJSON {
+		ui.Quiet = true
 	}
 	src, err := disk.Open(pos[0], disk.OpenOptions{})
 	if err != nil {
@@ -255,13 +286,18 @@ func cmdUndelete(args []string) error {
 			continue
 		}
 		opened++
-		ui.Header(fmt.Sprintf("%s bei Offset %d", fsys.Kind(), off))
+		if !*asJSON {
+			ui.Header(fmt.Sprintf("%s bei Offset %d", fsys.Kind(), off))
+		}
 		files, err := fsys.List(!*all, func(done, tot int64) {
-			if !ui.Quiet {
+			ui.EmitProgress("Metadaten lesen", done, tot)
+			if !ui.Quiet && !ui.JSONProgress {
 				fmt.Printf("\r  Metadaten lesen: %d / %d", done, tot)
 			}
 		})
-		fmt.Println()
+		if !ui.Quiet {
+			fmt.Println()
+		}
 		if err != nil {
 			ui.Err("%v", err)
 			lastErr = err
@@ -282,7 +318,17 @@ func cmdUndelete(args []string) error {
 			if *good && !strings.HasPrefix(f.Chance, "gut") {
 				continue
 			}
+			key := fmt.Sprintf("%s#%d#%d", f.Path, off, f.ID)
+			if f.Deleted {
+				key += "#d" + f.Modified.Format("20060102150405") + fmt.Sprint(f.Size)
+			}
+			if sel != nil && !sel[key] && !sel[f.Path] {
+				continue
+			}
 			total++
+			if *asJSON {
+				jsonOut = append(jsonOut, jsonEntry{Key: key, Path: f.Path, Size: f.Size, Modified: f.Modified, Deleted: f.Deleted, Chance: f.Chance, Note: f.Note, FS: fsys.Kind(), Offset: off})
+			}
 			ch := f.Chance
 			switch {
 			case strings.HasPrefix(ch, "gut"):
@@ -305,13 +351,27 @@ func cmdUndelete(args []string) error {
 				} else {
 					recovered++
 				}
+				ui.EmitProgress("Wiederherstellen", int64(recovered+failed), -1)
 			}
 		}
 		if len(rows) > 2000 && *out == "" {
 			rows = rows[:2000]
 			ui.Info("(Anzeige auf 2000 Einträge begrenzt – mit --filter eingrenzen)")
 		}
-		ui.Table(os.Stdout, []string{"Pfad", "Größe", "Geändert", "Chance"}, rows)
+		if !*asJSON {
+			ui.Table(os.Stdout, []string{"Pfad", "Größe", "Geändert", "Chance"}, rows)
+		}
+	}
+	if *asJSON {
+		if jsonOut == nil {
+			jsonOut = []jsonEntry{}
+		}
+		b, _ := json.Marshal(jsonOut)
+		os.Stdout.Write(append(b, '\n'))
+		if listed == 0 && lastErr != nil {
+			return lastErr
+		}
+		return nil
 	}
 	fmt.Printf("\n%d Dateien gefunden", total)
 	if *out != "" {

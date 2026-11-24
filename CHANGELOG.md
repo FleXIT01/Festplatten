@@ -5,6 +5,14 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Neu
+- **Grafische Oberfläche im eigenen Programmfenster** (`fpt gui`): Übersicht mit Laufwerkskarten und
+  Partitionsgrafik, Laufwerksansicht mit SMART, Assistenten für alle Funktionen, Dateiauswahl,
+  parallele Aufträge mit Fortschritt/Restzeit/Benachrichtigung, Ergebnisliste gelöschter Dateien mit
+  Auswahl, Zertifikatsübersicht, Hell/Dunkel-Modus. Fenster schließen beendet fpt.
+- Windows: Doppelklick auf `fpt.exe` öffnet die GUI; zusätzlich `fpt-gui-*.exe` ohne Konsolenfenster;
+  Administratorrechte werden per UAC angefordert.
+- `undelete --json` (Ergebnisliste) und `--select DATEI` (nur ausgewählte Dateien retten).
+- Maschinenlesbarer Fortschritt aller Befehle (`FPT_PROGRESS=json`).
 - **zstd**-Decoder (RFC 8878): btrfs-Dateien mit zstd-Kompression (Standard bei Fedora/openSUSE).
 - **btrfs über mehrere Laufwerke**: RAID0/1/1C3/1C4/10/5/6, RAID5 auch mit fehlender Platte;
   Mitglieder automatisch gefunden oder per `undelete --member`.

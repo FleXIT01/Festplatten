@@ -106,6 +106,9 @@ func Run(args []string) int {
 		}
 	}
 	installSignal()
+	if len(rest) == 0 && (strings.Contains(strings.ToLower(filepath.Base(os.Args[0])), "gui") || startedByDoubleClick()) {
+		rest = []string{"gui"} // fpt-gui bzw. Doppelklick im Explorer: grafische Oberfläche
+	}
 	if len(rest) == 0 {
 		if err := runMenu(); err != nil {
 			ui.Err("%v", err)

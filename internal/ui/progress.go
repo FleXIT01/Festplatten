@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"strings"
@@ -86,6 +87,10 @@ func (p *Progress) render(final bool) {
 	if p.OnUpdate != nil {
 		p.OnUpdate(done, p.total, rate, eta, extra)
 	}
+	if JSONProgress && !p.silent {
+		emitJSON([]progressJSON{{Label: p.Label, Done: done, Total: p.total, Rate: rate, ETA: int64(eta.Seconds()), Extra: extra, Final: final}})
+		return
+	}
 	if Quiet || p.silent {
 		return
 	}
@@ -135,6 +140,38 @@ func (p *Progress) Snapshot() (label string, done, total int64, rate float64, et
 	return
 }
 
+// JSONProgress: Fortschritt als maschinenlesbare Zeilen ausgeben (für die GUI),
+// aktiviert über die Umgebungsvariable FPT_PROGRESS=json.
+var JSONProgress = os.Getenv("FPT_PROGRESS") == "json"
+
+// ProgressPrefix leitet eine Fortschrittszeile ein (Record Separator).
+const ProgressPrefix = "\x1eFPT-PROGRESS "
+
+type progressJSON struct {
+	Name  string  `json:"name,omitempty"`
+	Label string  `json:"label"`
+	Done  int64   `json:"done"`
+	Total int64   `json:"total"`
+	Rate  float64 `json:"rate"`
+	ETA   int64   `json:"eta"`
+	Extra string  `json:"extra,omitempty"`
+	Final bool    `json:"final,omitempty"`
+}
+
+func emitJSON(items []progressJSON) {
+	b, _ := json.Marshal(items)
+	outMu.Lock()
+	fmt.Fprintf(os.Stdout, "%s%s\n", ProgressPrefix, b)
+	outMu.Unlock()
+}
+
+// EmitProgress meldet einen einfachen Fortschritt (JSON-Modus) – für Schritte ohne Balken.
+func EmitProgress(label string, done, total int64) {
+	if JSONProgress {
+		emitJSON([]progressJSON{{Label: label, Done: done, Total: total}})
+	}
+}
+
 // Multi zeigt mehrere Fortschritte gleichzeitig (paralleles Löschen).
 type Multi struct {
 	names []string
@@ -154,6 +191,15 @@ func NewMulti(names []string, items []*Progress) *Multi {
 }
 
 func (m *Multi) draw(first bool) {
+	if JSONProgress {
+		var items []progressJSON
+		for i, p := range m.items {
+			label, done, total, rate, eta, extra := p.Snapshot()
+			items = append(items, progressJSON{Name: m.names[i], Label: label, Done: done, Total: total, Rate: rate, ETA: int64(eta.Seconds()), Extra: extra})
+		}
+		emitJSON(items)
+		return
+	}
 	outMu.Lock()
 	defer outMu.Unlock()
 	if !first {

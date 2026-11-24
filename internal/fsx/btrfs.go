@@ -554,9 +554,9 @@ func (b *Btrfs) List(deletedOnly bool, progress func(done, total int64)) ([]*Fil
 			case cur == nil && vi == len(vers)-1:
 				add(id, in, true, "gelöscht – aus veraltetem B-Baum-Knoten", exts)
 			case cur == nil:
-				add(id, in, true, fmt.Sprintf("frühere Version einer gelöschten Datei (Generation %d)", in.transid), exts)
+				add(id, in, true, fmt.Sprintf("frühere Version einer gelöschten Datei (Generation %d)", in.nodeGen), exts)
 			default:
-				add(id, in, true, fmt.Sprintf("frühere Version (Generation %d)", in.transid), exts)
+				add(id, in, true, fmt.Sprintf("frühere Version (Generation %d)", in.nodeGen), exts)
 			}
 		}
 	}

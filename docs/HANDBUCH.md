@@ -30,9 +30,37 @@ steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `f
    * Linux: `sudo ./fpt-linux-amd64`
    * macOS: `sudo ./fpt-macos-arm64` – macOS erlaubt keine direkten Laufwerksbefehle (SMART, Sanitize …);
      für volle Funktion das [Live-System](#91-live-system) verwenden.
-3. Ohne Parameter erscheint das **Menü**; `fpt gui` öffnet die **Browser-Oberfläche**.
+3. Ohne Parameter erscheint das **Menü**; `fpt gui` öffnet die **grafische Oberfläche** (siehe Abschnitt 1.1).
+   Unter Windows genügt ein Doppelklick auf `fpt.exe` oder `fpt-gui-windows-amd64.exe`.
 4. `fpt list --smart` zeigt alle Laufwerke mit Größe, Typ, Seriennummer und Gesundheitszustand.
    Das Systemlaufwerk ist mit `SYSTEM` markiert und gegen Schreiben gesperrt.
+
+### 1.1 Grafische Oberfläche
+
+`fpt gui` öffnet ein eigenes Programmfenster (Edge, Chrome, Chromium oder Brave im App-Modus – ohne
+Adressleiste). Ist keiner dieser Browser installiert, öffnet sich der Standardbrowser. Das Fenster zu
+schließen beendet fpt; laufen dann noch Aufträge, öffnet sich das Fenster erneut.
+
+* **Übersicht**: alle Laufwerke als Karten mit Größe, Art, Partitionsgrafik und Gesundheitszustand.
+  Ein Klick öffnet die **Laufwerksansicht** mit Partitionstabelle, SMART-Werten und allen Aktionen.
+* **Aufgaben** (linke Leiste): jede Funktion als Assistent. Rechts steht eine Zusammenfassung mit dem
+  entsprechenden Kommandozeilenbefehl. Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“;
+  das Systemlaufwerk ist nicht auswählbar.
+* **Dateien und Ordner** wählt der eingebaute Dialog aus (auch Laufwerksbuchstaben bzw. `/media`).
+* **Aufträge**: beliebig viele parallel, jeweils mit Fortschritt, Geschwindigkeit, Restzeit und Ausgabe;
+  „Abbrechen“ stoppt geordnet (Löschen und Rettung lassen sich später fortsetzen). Abschlüsse werden
+  als Benachrichtigung angezeigt.
+* **Gelöschte Dateien suchen**: Nach der Suche erscheint eine Liste mit Suche, Filter (nur gelöschte,
+  gute Chance, alle) und Sortierung; ausgewählte Dateien werden in einen Ordner auf einem anderen
+  Laufwerk wiederhergestellt.
+* **Zertifikate**: Übersicht der Löschzertifikate mit Signaturprüfung, Anzeigen/Drucken als HTML.
+* Ablageorte: Zertifikate in `Dokumente/fpt-Zertifikate`, gerettete Dateien in `Dokumente/fpt-Rettung`
+  (änderbar in jedem Assistenten).
+
+Rechte: Unter Windows fragt die GUI per Benutzerkontensteuerung nach Administratorrechten. Unter
+Linux `sudo fpt gui` (das Fenster läuft dann in der Sitzung des angemeldeten Benutzers), unter macOS
+`sudo ./fpt-macos-arm64 gui`. Optionen: `--browser` (Standardbrowser statt eigenem Fenster),
+`--no-window` (nur Adresse ausgeben, z. B. für den Zugriff per SSH-Tunnel).
 
 Gerätenamen:
 
