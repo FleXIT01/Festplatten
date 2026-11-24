@@ -478,18 +478,31 @@ func (f *FAT) listExFAT(deletedOnly bool) ([]*FileEntry, error) {
 	return out, nil
 }
 
-// OpenAny öffnet NTFS oder FAT/exFAT automatisch.
-func OpenAny(r ReaderAt, off int64) (interface {
+// Lister ist ein Dateisystem mit Auflistung gelöschter/vorhandener Dateien.
+type Lister interface {
 	List(bool, func(int64, int64)) ([]*FileEntry, error)
 	Kind() string
-}, error) {
-	b := read(r, off, 512)
-	inf := ParseBoot(b)
-	if inf == nil {
-		return nil, fmt.Errorf("kein unterstütztes Dateisystem (NTFS, FAT12/16/32, exFAT) bei Offset %d", off)
-	}
-	if inf.Type == "NTFS" {
-		return OpenNTFS(r, off)
-	}
-	return OpenFAT(r, off)
 }
+
+// OpenAny öffnet NTFS, FAT12/16/32, exFAT, ext2/3/4, XFS, HFS+ oder APFS automatisch.
+func OpenAny(r ReaderAt, off int64) (Lister, error) {
+	inf := Detect(r, off)
+	if inf == nil {
+		return nil, fmt.Errorf("kein unterstütztes Dateisystem bei Offset %d", off)
+	}
+	switch inf.Type {
+	case "NTFS":
+		return OpenNTFS(r, off)
+	case "FAT12", "FAT16", "FAT32", "exFAT":
+		return OpenFAT(r, off)
+	case "ext2", "ext3", "ext4":
+		return OpenExt(r, off)
+	}
+	if o, ok := extraOpeners[inf.Type]; ok {
+		return o(r, off)
+	}
+	return nil, fmt.Errorf("Wiederherstellung für %s nicht unterstützt", inf.Type)
+}
+
+// extraOpeners wird von weiteren Dateisystem-Modulen ergänzt.
+var extraOpeners = map[string]func(ReaderAt, int64) (Lister, error){}

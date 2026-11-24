@@ -30,6 +30,7 @@ type FileEntry struct {
 	Chance   string    `json:"chance"` // gut / teilweise überschrieben / überschrieben / unbekannt
 	Note     string    `json:"note,omitempty"`
 	fs       Recoverer
+	xfsExt   []xfsExt
 }
 
 // Recoverer stellt Dateien eines Dateisystems wieder her.

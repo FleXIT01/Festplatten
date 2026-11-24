@@ -27,7 +27,7 @@ func init() {
 		short: "Dateien anhand Signaturen finden (auch ohne Dateisystem, exakte Längen)",
 		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--list-types] [--dry-run]", run: cmdCarve})
 	register(&command{name: "undelete", aliases: []string{"wiederherstellen"}, group: "Datenrettung",
-		short: "Gelöschte Dateien MIT Namen und Ordnern retten (NTFS, FAT12/16/32, exFAT)",
+		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, HFS+, APFS)",
 		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good]", run: cmdUndelete})
 	register(&command{name: "clone", aliases: []string{"klonen"}, group: "Klonen & Images",
 		short: "Laufwerk 1:1 klonen mit SHA-256-Verifikation",
@@ -216,7 +216,7 @@ func cmdUndelete(args []string) error {
 			if *partN != 0 && p.Index != *partN {
 				continue
 			}
-			if p.FS != nil && (p.FS.Type == "NTFS" || strings.HasPrefix(p.FS.Type, "FAT") || p.FS.Type == "exFAT") {
+			if p.FS != nil {
 				offsets = append(offsets, int64(p.StartLBA)*int64(t.SectorSize))
 			}
 		}
