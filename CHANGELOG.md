@@ -2,6 +2,14 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- **zstd**-Decoder (RFC 8878): btrfs-Dateien mit zstd-Kompression (Standard bei Fedora/openSUSE).
+- **btrfs über mehrere Laufwerke**: RAID0/1/1C3/1C4/10/5/6, RAID5 auch mit fehlender Platte;
+  Mitglieder automatisch gefunden oder per `undelete --member`.
+- **xz/LZMA**-Decoder: LZMA-komprimierte Apple-DMG (ULMO).
+
 ## [2.0.0] – 2026-11-24
 
 ### Neu

@@ -135,7 +135,7 @@ ob die Daten noch vollständig vorhanden sind (gut / teilweise überschrieben / 
 * **btrfs und APFS** speichern Änderungen als Kopie – fpt findet dort zusätzlich **frühere Versionen**
   geänderter Dateien („frühere Version (Generation …)“).
 * **ext3/ext4** löscht die Blocklisten; fpt holt sie, wenn möglich, aus dem Journal zurück.
-* Komprimierte Dateien (APFS, btrfs) werden automatisch entpackt.
+* Komprimierte Dateien (APFS: zlib/LZVN/LZFSE, btrfs: zlib/LZO/zstd) werden automatisch entpackt.
 
 Findet `undelete` nichts (Dateisystem zerstört oder überschrieben), bleiben:
 
@@ -235,6 +235,10 @@ fpt image create "raid:5,64K,ls:a.img,b.img,c.img" raid.img  # zusammengesetztes
   Reihenfolge und Datenoffset durch und bewertet die Kandidaten anhand der Dateisystemstrukturen.
 * RAID 5 verkraftet eine fehlende Platte, RAID 6 zwei.
 * Synology/Netgear nutzen oft **btrfs** auf dem RAID – fpt liest es direkt (inklusive früherer Versionen).
+* **btrfs-eigenes RAID** (mehrere Laufwerke in einem btrfs, z. B. `mkfs.btrfs -d raid1 /dev/sdb /dev/sdc`):
+  fpt findet die übrigen Mitglieder automatisch unter allen angeschlossenen Laufwerken. Bei Images:
+  `fpt undelete platte1.img --member platte2.img,platte3.img --all --out gerettet`.
+  RAID1 und RAID5 verkraften eine fehlende Platte.
 
 ---
 

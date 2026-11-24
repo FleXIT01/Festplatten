@@ -15,10 +15,11 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/lzfse"
+	"github.com/flexit01/festplatten/internal/xz"
 )
 
 // DMG (Apple UDIF): blockweise komprimierte Abbilder (UDZO zlib, UDBZ bzip2,
-// ULFO LZFSE, UDRW/UDRO roh, ADC bei alten Abbildern).
+// ULFO LZFSE, ULMO xz/LZMA, UDRW/UDRO roh, ADC bei alten Abbildern).
 type dmg struct {
 	f      io.ReaderAt
 	chunks []dmgChunk
@@ -230,7 +231,7 @@ func (d *dmg) chunk(i int) ([]byte, error) {
 		case dmgADC:
 			out, err = adcDecode(raw, want)
 		case dmgLZMA:
-			return nil, errors.New("LZMA-komprimiertes DMG (ULMO) wird nicht unterstützt – mit 'hdiutil convert -format UDZO' umwandeln")
+			out, err = xz.Decode(raw, want)
 		default:
 			return nil, fmt.Errorf("DMG-Blocktyp 0x%08X nicht unterstützt", c.typ)
 		}

@@ -1,0 +1,8 @@
+Festplatte LZMA2 Festplatte 0123456789LZMA2 Apple 
+Festplatte Apple Festplatte aaaaApple 
+0123456789Apple Apple 
+Festplatte 
+Festplatte Apple Apple aaaa
+LZMA2 aaaaLZMA2 Apple aaaaFestplatte Festplatte Festplatte 0123456789LZMA2 DMG Apple Apple DMG LZMA2 DMG aaaaApple Apple 
+Apple LZMA2 aaaa
+aaaaFestplatte Festplatte 0123456789Apple DMG Apple Apple Apple 01234567890123456789LZMA2 Festplatte Festpla

@@ -184,7 +184,7 @@ func TestCreateVHDValidatedByQemu(t *testing.T) {
 	}
 }
 
-// testdata/small.dmg.gz: UDIF mit Blöcken roh, null, zlib, bzip2, ADC, LZFSE
+// testdata/small.dmg.gz: UDIF mit Blöcken roh, null, zlib, bzip2, ADC, LZFSE, xz (ULMO)
 // (Struktur und alle Blocktypen außer LZFSE gegen dmg2img geprüft).
 func TestDMG(t *testing.T) {
 	b := loadGz(t, "small.dmg")
@@ -195,11 +195,11 @@ func TestDMG(t *testing.T) {
 		t.Fatalf("DMG: %v", err)
 	}
 	defer d.Close()
-	if d.Size() != 8*32768 {
+	if d.Size() != 9*32768 {
 		t.Fatalf("Größe %d", d.Size())
 	}
 	got, _ := hashDev(t, d)
-	if hex.EncodeToString(got[:]) != "f76d278c43e13c743a739a20974e628fc4d6b767d3b85545ec3b9e35d562a215" {
+	if hex.EncodeToString(got[:]) != "1ad858af12d22d12430aa755c1f733a6f6db4bfbee1d7d752c489c41df36f9f9" {
 		t.Fatal("DMG-Inhalt weicht ab")
 	}
 	// beschädigter Trailer → Fehler statt Absturz

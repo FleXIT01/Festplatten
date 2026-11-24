@@ -81,7 +81,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 |---|---|---|
 | Image von sterbenden Laufwerken | `fpt rescue` | 5 Phasen, **ddrescue-kompatible Mapdatei**, fortsetzbar; **Direktmodus** (`--direct`): ATA/NVMe/SCSI-Lesebefehle mit eigenen kurzen Timeouts und Geräte-Reset |
 | **Gelöschte Dateien mit Namen** | `fpt undelete` | **NTFS, FAT12/16/32, exFAT, ext2/3/4** (auch über das Journal), **XFS, btrfs, HFS+, APFS** – bei btrfs und APFS auch **alle früheren Dateiversionen** aus Copy-on-Write-Knoten; Bewertung der Wiederherstellungschance |
-| Komprimierte Dateien | automatisch | APFS (zlib, LZVN, LZFSE), btrfs (zlib, LZO) – Decoder selbst implementiert |
+| Komprimierte Dateien | automatisch | APFS (zlib, LZVN, LZFSE), btrfs (zlib, LZO, **zstd**) – alle Decoder selbst implementiert |
 | File Carving | `fpt carve` | ~20 Formate (Fotos, RAW, Video, Audio, Office, PDF, Archive, SQLite, EXE) mit **exakten Dateilängen** |
 | Verlorene Partitionen | `fpt part scan [--deep] [--write gpt\|mbr]` | auch über Sicherungs-Bootsektoren/-Superblöcke |
 | Reparatur | `fpt part fix`, `fpt part bootfix` | GPT aus Sicherung, NTFS/FAT32/exFAT-Bootsektoren |
@@ -91,7 +91,9 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | Hex-Editor | `fpt hex` | Vorher/Nachher-Anzeige, Bestätigung beim Schreiben |
 
 **Virtuelle und forensische Datenträger** werden überall automatisch erkannt: VHD, VHDX, VMDK,
-QCOW2, VDI, EnCase **E01** (auch mehrteilig) und **Apple-DMG** (roh, zlib, bzip2, ADC, LZFSE).
+QCOW2, VDI, EnCase **E01** (auch mehrteilig) und **Apple-DMG** (roh, zlib, bzip2, ADC, LZFSE, xz/LZMA).
+**btrfs über mehrere Laufwerke** (RAID0/1/10/5/6 innerhalb von btrfs) wird automatisch zusammengesetzt –
+auch mit einer fehlenden Platte bei RAID1/5; Mitglieder als Images mit `--member`.
 Quellen lassen sich verschachteln, z. B.
 `fpt undelete "crypt:raid:5,64K,ls:a.vhdx,b.vhdx,missing#2"` – BitLocker-Partition auf einem
 degradierten RAID 5 aus VHDX-Dateien.
@@ -180,6 +182,7 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
 * **Gegen Referenzwerkzeuge geprüft** (jeweils bitgenau): Containerformate gegen qemu-img (13 Varianten),
   ewfacquire und dmg2img; Dateisysteme gegen mkfs.vfat/ntfs/exfat/ext4/xfs/btrfs, debugfs, xorriso;
   GPT/MBR gegen sgdisk/fdisk; FAT32-Schreiber gegen fsck.vfat; LZFSE/LZVN gegen den Referenz-Encoder,
+  zstd gegen zstd (alle Stufen), xz/LZMA gegen xz-utils,
   LZO gegen lzop; WIM-Teilung von **wimlib** verifiziert und bitgleich entpackt; UDF gegen genisoimage.
 * Krypto gegen Normvektoren (RFC 7693, RFC 6070, RFC 3394, IEEE 1619, Argon2-Referenz) sowie
   Referenzimages für LUKS (inkl. cryptsetup), BitLocker (12 Varianten) und APFS/FileVault.
@@ -203,8 +206,8 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
   in der VM verifiziert.
 * macOS sperrt direkte Laufwerksbefehle für normale Programme – dafür das Live-System nutzen.
 * APFS: Hardware-Verschlüsselung (T2/Apple Silicon) lässt sich nur auf dem Gerät selbst entsperren.
-  btrfs: nur ein Gerät (SINGLE/DUP); zstd-komprimierte Extents werden erkannt, aber nicht entpackt.
-* DMG: LZMA-komprimierte (ULMO) und mehrteilige Abbilder werden nicht unterstützt.
+  btrfs-RAID6 mit zwei fehlenden Platten wird nicht rekonstruiert (eine fehlende Platte: ja).
+* DMG: mehrteilige Abbilder (`.dmgpart`) werden nicht unterstützt.
   EWF2 (`.Ex01`) wird nicht gelesen – klassische E01 aller EnCase-Versionen schon.
 * Windows-Stick: Solid-komprimierte `install.esd` > 4 GiB lassen sich nicht ohne Neukomprimierung
   teilen (kommt bei offiziellen ISOs nicht vor). Der BIOS-Start nutzt GRUB `ntldr`; UEFI ist der
@@ -249,6 +252,8 @@ internal/raid/      RAID-Rekonstruktion und -Erkennung
 internal/crypt/     Kryptografie (XTS, CBC/ESSIV, CCM, PBKDF2, Argon2, BLAKE2b)
 internal/fde/       BitLocker, LUKS
 internal/lzfse/     LZFSE-/LZVN-Decoder
+internal/zstd/      zstd-Decoder (RFC 8878)
+internal/xz/        xz-/LZMA2-/LZMA-Decoder
 internal/udf/       UDF-Leser (Windows-ISOs)
 internal/wim/       WIM-Teilung (.swm)
 internal/netdisk/   Netzwerkfreigabe
