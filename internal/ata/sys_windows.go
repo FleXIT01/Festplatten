@@ -309,7 +309,7 @@ func nvmeFwCommit(fd uintptr, slot uint32, action uint32) error { return ErrUnsu
 
 var _ = syscall.Handle(0)
 
-func ataReadDMA(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+func ataReadDMAOS(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
 	r := &Regs{Command: 0x25, LBA: lba, Count: uint16(n), Device: 0x40}
 	return ataCmdDMA(fd, r, buf, timeout)
 }
@@ -341,7 +341,7 @@ func ataCmdDMA(fd uintptr, r *Regs, data []byte, timeout time.Duration) error {
 	return nil
 }
 
-func scsiRead16(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+func scsiRead16OS(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
 	cdb := make([]byte, 16)
 	cdb[0] = 0x88
 	for i := 0; i < 8; i++ {
@@ -352,7 +352,7 @@ func scsiRead16(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration
 	return err
 }
 
-func nvmeRead(fd uintptr, nsid uint32, lba uint64, n int, buf []byte, timeout time.Duration) error {
+func nvmeReadOS(fd uintptr, nsid uint32, lba uint64, n int, buf []byte, timeout time.Duration) error {
 	return ErrUnsupported // Windows: über SCSI-Übersetzung des NVMe-Treibers (scsiRead16)
 }
 

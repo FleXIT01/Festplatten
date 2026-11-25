@@ -15,6 +15,8 @@ type Simulator interface {
 	SimNVMeGetLog(lid uint8, nsid uint32, size int) ([]byte, error)
 	SimNVMeSanitize(action, owPasses, pattern uint32, noDealloc bool) error
 	SimNVMeFormat(nsid, lbaf, ses uint32) error
+	// SimRead beantwortet die direkten Lesebefehle (READ DMA EXT, NVMe Read, SCSI READ(16)).
+	SimRead(lba uint64, n int, buf []byte) error
 }
 
 var sims sync.Map // uintptr → Simulator
@@ -93,4 +95,25 @@ func nvmeFormat(fd uintptr, nsid uint32, lbaf uint32, ses uint32) error {
 		return s.SimNVMeFormat(nsid, lbaf, ses)
 	}
 	return nvmeFormatOS(fd, nsid, lbaf, ses)
+}
+
+func ataReadDMA(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	if s := simFor(fd); s != nil {
+		return s.SimRead(lba, n, buf)
+	}
+	return ataReadDMAOS(fd, lba, n, buf, timeout)
+}
+
+func scsiRead16(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	if s := simFor(fd); s != nil {
+		return s.SimRead(lba, n, buf)
+	}
+	return scsiRead16OS(fd, lba, n, buf, timeout)
+}
+
+func nvmeRead(fd uintptr, nsid uint32, lba uint64, n int, buf []byte, timeout time.Duration) error {
+	if s := simFor(fd); s != nil {
+		return s.SimRead(lba, n, buf)
+	}
+	return nvmeReadOS(fd, nsid, lba, n, buf, timeout)
 }

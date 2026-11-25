@@ -382,6 +382,27 @@ sudo fpt vendor /dev/nvme0n1                          # Hersteller, Firmware, pa
 Bewertung: **GUT** – keine Auffälligkeiten; **VORSICHT** – z. B. umgelagerte Sektoren, Daten sichern;
 **SCHLECHT** – Laufwerk ersetzen, sofort sichern (bei Lesefehlern mit `fpt rescue`).
 
+### Hardware-Prüfung mit Protokoll (`fpt hwtest`)
+
+Prüft, ob ein Laufwerk alle Hardware-Funktionen von fpt beherrscht, und schreibt ein Prüfprotokoll
+(JSON und Text). In der Oberfläche: *Diagnose → Hardware-Prüfung (Protokoll)*.
+
+```bash
+sudo fpt hwtest /dev/sdb                                # nur lesend: Identifikation, SMART, Löschverfahren,
+                                                        # HPA/DCO, Opal, Direktlesen
+sudo fpt hwtest /dev/sdb --destructive                  # zusätzlich (LÖSCHT ALLES): Schreib-/Lesetest,
+                                                        # HPA setzen/entfernen, Hardware-Löschung mit Kontrolle
+sudo fpt hwtest /dev/sdb --destructive --all-methods    # jedes verfügbare Löschverfahren einzeln
+```
+
+Bei der Hardware-Löschung schreibt fpt vorher zufällige Testdaten, nimmt Fingerabdrücke und prüft danach,
+dass sich wirklich alles verändert hat – eine Firmware, die nur „erledigt“ meldet, fällt so auf.
+Das Protokoll (`hwtest-protokolle/`) bitte gern als GitHub-Issue („Hardware-Prüfprotokoll“) einreichen:
+so wird fpt Laufwerk für Laufwerk auf echter Hardware bestätigt.
+
+Trockenlauf ohne echtes Laufwerk (simuliert): `FPT_SIM=1 fpt hwtest sim:ata --destructive --all-methods`
+(auch `sim:nvme`, Zusätze `:lie` für eine lügende Firmware, `:hpa`, `:frozen`).
+
 ---
 
 ## 12. Automatisierung

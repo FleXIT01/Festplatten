@@ -19,6 +19,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - Tests: Hardware-Löschung (vorher 0 %, jetzt 69 % Abdeckung) und Befehle (1 % → 23 %:
   sanitize, hpa, wipe mit Zertifikatsprüfung und Manipulationserkennung, part, image, undelete, shred).
 
+- **Hardware-Prüfprogramm** `fpt hwtest GERÄT [--destructive] [--all-methods]` (GUI: Diagnose →
+  Hardware-Prüfung): Identifikation, SMART, Löschverfahren, HPA/DCO, Opal, Direktlesen; mit
+  `--destructive` Schreib-/Lesetest, HPA setzen/entfernen und jede Hardware-Löschung mit
+  Fingerabdruck-Kontrolle. Prüfprotokoll als JSON/Text zum Einreichen.
 - **Reproduzierbare Builds**: jede Ausgabe (Release, `Programm/`) enthält `BUILDINFO.txt`;
   `go run ./scripts/reproduce ORDNER` baut alle Dateien aus dem angegebenen Commit nach und vergleicht
   bitgenau. `fpt version` zeigt den Quellcode-Stand (Commit).

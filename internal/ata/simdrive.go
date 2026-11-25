@@ -329,6 +329,16 @@ func (s *SimDrive) SimATA(r *Regs, ext bool, dir Dir, data []byte) error {
 	return nil
 }
 
+func (s *SimDrive) SimRead(lba uint64, n int, buf []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if lba+uint64(n) > s.user {
+		return abort(0x25)
+	}
+	copy(buf, s.data[lba*512:(lba+uint64(n))*512])
+	return nil
+}
+
 func (s *SimDrive) SimSCSI(cdb []byte, dir Dir, data []byte) ([]byte, error) {
 	return nil, &SCSIError{Status: 2, Key: 5, ASC: 0x20}
 }

@@ -297,7 +297,7 @@ const (
 )
 
 // ataReadDMA liest per READ DMA EXT (0x25) mit eigenem Timeout, ohne Kernel-Wiederholungen.
-func ataReadDMA(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+func ataReadDMAOS(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
 	r := &Regs{Command: 0x25, LBA: lba, Count: uint16(n), Device: 0x40}
 	if n == 65536 {
 		r.Count = 0
@@ -321,7 +321,7 @@ func ataReadDMA(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration
 }
 
 // scsiRead16 liest per SCSI READ(16).
-func scsiRead16(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
+func scsiRead16OS(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration) error {
 	cdb := make([]byte, 16)
 	cdb[0] = 0x88
 	for i := 0; i < 8; i++ {
@@ -333,7 +333,7 @@ func scsiRead16(fd uintptr, lba uint64, n int, buf []byte, timeout time.Duration
 }
 
 // nvmeRead liest per NVMe-Read mit „Limited Retry“ (das Laufwerk gibt schneller auf).
-func nvmeRead(fd uintptr, nsid uint32, lba uint64, n int, buf []byte, timeout time.Duration) error {
+func nvmeReadOS(fd uintptr, nsid uint32, lba uint64, n int, buf []byte, timeout time.Duration) error {
 	p := nvmePassthru{Opcode: 0x02, NSID: nsid, Cdw10: uint32(lba), Cdw11: uint32(lba >> 32),
 		Cdw12: uint32(n-1) | 1<<31, TimeoutMs: uint32(timeout / time.Millisecond)}
 	p.Addr = uint64(uintptr(unsafe.Pointer(&buf[0])))

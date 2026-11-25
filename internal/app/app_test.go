@@ -238,3 +238,31 @@ func TestSimRequiresOptIn(t *testing.T) {
 		t.Fatal("Simulation ohne FPT_SIM aktiv")
 	}
 }
+
+func TestHWTestSimulated(t *testing.T) {
+	out := t.TempDir()
+	o := mustOK(t, "hwtest", "sim:ata:hw1", "--destructive", "--all-methods", "--out", out)
+	for _, want := range []string{"Identifikation", "HPA setzen und wieder entfernen", "ata-secure-erase", "Prüfprotokoll"} {
+		if !strings.Contains(o, want) {
+			t.Errorf("fehlt %q:\n%s", want, o)
+		}
+	}
+	files, _ := filepath.Glob(filepath.Join(out, "*.json"))
+	if len(files) != 1 {
+		t.Fatalf("%d Protokolle", len(files))
+	}
+	var rep hwReport
+	b, _ := os.ReadFile(files[0])
+	if err := json.Unmarshal(b, &rep); err != nil || len(rep.Steps) < 8 {
+		t.Fatalf("Protokoll unvollständig: %v %d", err, len(rep.Steps))
+	}
+	for _, s := range rep.Steps {
+		if s.Status == "FEHLER" {
+			t.Errorf("Schritt %s: %s", s.Name, s.Detail)
+		}
+	}
+	// lügende Firmware: hwtest muss fehlschlagen
+	if code, o := runFpt(t, "hwtest", "sim:nvme:lie:hw2", "--destructive", "--out", t.TempDir()); code == 0 || !strings.Contains(o, "NICHT gelöscht") {
+		t.Fatalf("lügende Firmware nicht erkannt (Exit %d):\n%s", code, o)
+	}
+}

@@ -279,7 +279,10 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
 * ATA Security Erase, ATA-/SCSI-Sanitize, DCO, TCG-Opal-Befehle und Firmware-Updates folgen der
   Spezifikation, konnten aber **nicht an echter Hardware** geprüft werden (QEMU emuliert sie nicht;
   Opal ist gegen ein simuliertes Laufwerk getestet). SMART, HPA, NVMe-Format und Direktlesen sind
-  in der VM verifiziert.
+  in der VM verifiziert. Alle Löschverfahren sind zusätzlich gegen ein simuliertes ATA-/NVMe-Laufwerk
+  getestet – inklusive einer Firmware, die Erfolg meldet ohne zu löschen (wird erkannt).
+  **Mithelfen:** `sudo fpt hwtest GERÄT [--destructive]` prüft ein echtes Laufwerk und schreibt ein
+  Protokoll – als Issue eingereicht, wird fpt so Modell für Modell auf echter Hardware bestätigt.
 * macOS sperrt direkte Laufwerksbefehle für normale Programme – dafür das Live-System nutzen.
 * APFS: Hardware-Verschlüsselung (T2/Apple Silicon) lässt sich nur auf dem Gerät selbst entsperren.
 * Ex01 (EWF2) und mehrteilige DMG (`.dmgpart`) sind nach Formatbeschreibung bzw. libewf-Quelltext
