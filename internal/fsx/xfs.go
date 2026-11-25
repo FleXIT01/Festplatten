@@ -75,6 +75,9 @@ type xfsInode struct {
 	format  byte
 	size    int64
 	mtime   time.Time
+	atime   time.Time
+	ctime   time.Time
+	crtime  time.Time
 	nexts   uint32
 	forkoff int
 	lit     []byte // Datenbereich (Daten-Fork)
@@ -95,10 +98,17 @@ func (x *XFS) parseInode(b []byte) *xfsInode {
 		return nil
 	}
 	in := &xfsInode{mode: be16(b, 2), format: b[5], size: int64(be64(b, 56)), nexts: be32(b, 76), forkoff: int(b[82]) * 8, ok: true}
-	in.mtime = time.Unix(int64(int32(be32(b, 40))), int64(be32(b, 44)))
-	if b[4] >= 3 && be64(b, 120)&0x8 != 0 { // bigtime: Nanosekunden seit 1901-12-13
-		ns := be64(b, 40)
-		in.mtime = time.Unix(int64(ns/1e9)-(1<<31), int64(ns%1e9))
+	big := b[4] >= 3 && be64(b, 120)&0x8 != 0 // bigtime: Nanosekunden seit 1901-12-13
+	ts := func(o int) time.Time {
+		if big {
+			ns := be64(b, o)
+			return time.Unix(int64(ns/1e9)-(1<<31), int64(ns%1e9))
+		}
+		return time.Unix(int64(int32(be32(b, o))), int64(be32(b, o+4)))
+	}
+	in.atime, in.mtime, in.ctime = ts(32), ts(40), ts(48)
+	if b[4] >= 3 && len(b) >= 152 {
+		in.crtime = ts(144)
 	}
 	core := 100
 	if b[4] >= 3 {
@@ -449,7 +459,7 @@ func (x *XFS) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 }
 
 func (x *XFS) entry(ino uint64, in *xfsInode, name, path string, del bool) *FileEntry {
-	fe := &FileEntry{ID: ino, Name: name, Path: path, Deleted: del, Modified: in.mtime, fs: x}
+	fe := &FileEntry{ID: ino, Name: name, Path: path, Deleted: del, Modified: in.mtime, Accessed: in.atime, Changed: in.ctime, Created: in.crtime, fs: x}
 	if in.format == 1 && !del {
 		n := in.size
 		if n > int64(len(in.lit)) || n < 0 {

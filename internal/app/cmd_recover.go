@@ -215,6 +215,8 @@ func cmdUndelete(args []string) error {
 	good := fs.Bool("only-good", false, "nur Dateien mit guter Wiederherstellungschance")
 	asJSON := fs.Bool("json", false, "Ergebnisliste als JSON (für Skripte und die GUI)")
 	selFile := fs.String("select", "", "nur diese Dateien retten: Textdatei mit je einem Pfad (oder Pfad#ID) pro Zeile")
+	bodyOut := fs.String("bodyfile", "", "Zeitstempel aller Einträge als Bodyfile (The Sleuth Kit: mactime, Autopsy, Plaso) – mit --all vollständig")
+	timeOut := fs.String("timeline", "", "Zeitachse als CSV (Excel/LibreOffice): jede Änderung, jeder Zugriff, jede Erstellung")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -282,6 +284,7 @@ func cmdUndelete(args []string) error {
 		offsets = []int64{0}
 	}
 	var total, recovered, failed int
+	var tl []tlEntry        // für --bodyfile / --timeline
 	var rescued [][2]string // bei aktiver Fallakte: gerettete Datei, Originalpfad
 	var lastErr error
 	opened, listed := 0, 0
@@ -333,6 +336,9 @@ func cmdUndelete(args []string) error {
 				continue
 			}
 			total++
+			if *bodyOut != "" || *timeOut != "" {
+				tl = append(tl, tlEntry{f: f, off: off, fs: fsys.Kind()})
+			}
 			if *asJSON {
 				jsonOut = append(jsonOut, jsonEntry{Key: key, Path: f.Path, Size: f.Size, Modified: f.Modified, Deleted: f.Deleted, Chance: f.Chance, Note: f.Note, FS: fsys.Kind(), Offset: off})
 			}
@@ -371,6 +377,9 @@ func cmdUndelete(args []string) error {
 		if !*asJSON {
 			ui.Table(os.Stdout, []string{"Pfad", "Größe", "Geändert", "Chance"}, rows)
 		}
+	}
+	if err := writeTimeline(tl, *bodyOut, *timeOut); err != nil {
+		return err
 	}
 	if *asJSON {
 		if jsonOut == nil {
@@ -694,5 +703,96 @@ func verifyE01(path string) error {
 		return fmt.Errorf("E01-Abbild BESCHÄDIGT oder verändert – Hashwerte stimmen nicht")
 	}
 	ui.OK("E01-Abbild unversehrt – Hashwerte stimmen überein")
+	return nil
+}
+
+type tlEntry struct {
+	f   *fsx.FileEntry
+	off int64
+	fs  string
+}
+
+func epoch(t time.Time) int64 {
+	if t.IsZero() || t.Unix() < 0 {
+		return 0
+	}
+	return t.Unix()
+}
+
+// writeTimeline schreibt Bodyfile (TSK 3.x) und/oder eine CSV-Zeitachse.
+func writeTimeline(tl []tlEntry, bodyfile, csvPath string) error {
+	name := func(e tlEntry) string {
+		n := strings.ReplaceAll(e.f.Path, "|", "?")
+		if !strings.HasPrefix(n, "/") {
+			n = "/" + n
+		}
+		if e.off > 0 {
+			n = fmt.Sprintf("[@%d]%s", e.off, n)
+		}
+		if e.f.Deleted {
+			n += " (deleted)"
+		}
+		return n
+	}
+	if bodyfile != "" {
+		var b strings.Builder
+		for _, e := range tl {
+			mode := "r/r---------"
+			if e.f.Dir {
+				mode = "d/d---------"
+			}
+			// MD5|Name|Inode|Modus|UID|GID|Größe|atime|mtime|ctime|crtime
+			fmt.Fprintf(&b, "0|%s|%d|%s|0|0|%d|%d|%d|%d|%d\n", name(e), e.f.ID, mode, e.f.Size,
+				epoch(e.f.Accessed), epoch(e.f.Modified), epoch(e.f.Changed), epoch(e.f.Created))
+		}
+		if err := os.WriteFile(bodyfile, []byte(b.String()), 0o644); err != nil {
+			return err
+		}
+		ui.OK("Bodyfile mit %d Einträgen: %s (z. B. mactime -b %s -d > zeitachse.csv)", len(tl), bodyfile, bodyfile)
+		caseFile("Bodyfile (Zeitstempel) erstellt", bodyfile, nil)
+	}
+	if csvPath != "" {
+		type ev struct {
+			t    time.Time
+			macb []byte
+			e    tlEntry
+		}
+		var evs []ev
+		for _, e := range tl {
+			m := map[int64]*ev{}
+			var order []int64
+			for i, t := range []time.Time{e.f.Modified, e.f.Accessed, e.f.Changed, e.f.Created} {
+				if t.IsZero() || t.Unix() <= 0 {
+					continue
+				}
+				k := t.UnixNano()
+				if m[k] == nil {
+					m[k] = &ev{t: t, macb: []byte("...."), e: e}
+					order = append(order, k)
+				}
+				m[k].macb[i] = "macb"[i]
+			}
+			for _, k := range order {
+				evs = append(evs, *m[k])
+			}
+		}
+		sort.SliceStable(evs, func(i, j int) bool { return evs[i].t.Before(evs[j].t) })
+		var b strings.Builder
+		b.WriteString("\ufeffZeit;MACB;Größe;Gelöscht;Pfad;Dateisystem;Inode\n")
+		q := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+		for _, x := range evs {
+			del := "nein"
+			if x.e.f.Deleted {
+				del = "ja"
+			}
+			fmt.Fprintf(&b, "%s;%s;%d;%s;%s;%s;%d\n", x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, del,
+				q(x.e.f.Path), x.e.fs, x.e.f.ID)
+		}
+		if err := os.WriteFile(csvPath, []byte(b.String()), 0o644); err != nil {
+			return err
+		}
+		ui.OK("Zeitachse mit %d Ereignissen: %s (m = geändert, a = Zugriff, c = Metadaten, b = erstellt)", len(evs), csvPath)
+		caseFile("Zeitachse (CSV) erstellt", csvPath, nil)
+	}
 	return nil
 }

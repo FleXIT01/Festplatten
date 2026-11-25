@@ -137,6 +137,10 @@ const TASKS = [
     args: v => { const a = ['fall', 'uebergabe', S.fall, '--nr', v.nr, '--von', v.von, '--an', v.an]; if (v.grund) a.push('--grund', v.grund); if (v.zust) a.push('--zustand', v.zust); return a; } },
   { id: 'fnotiz', cat: 'case', icon: 'file', title: 'Vermerk', desc: 'Freier Eintrag ins Protokoll.', needCase: 1, fields: [{ k: 'text', type: 'text', label: 'Text' }], args: v => ['fall', 'notiz', S.fall, v.text] },
   { id: 'fbericht', cat: 'case', icon: 'cert', title: 'Prüfen und Bericht', desc: 'Hash-Kette prüfen und druckbaren Bericht (bericht.html) erzeugen.', needCase: 1, fields: [], args: v => ['fall', 'bericht', S.fall] },
+  { id: 'ftl', cat: 'case', icon: 'list', title: 'Zeitachse erstellen', desc: 'Alle Zeitstempel (geändert, Zugriff, Metadaten, erstellt) als CSV und Bodyfile für mactime/Autopsy/Plaso.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk, Partition oder Image', allowFile: 1 }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'zeitachse' },
+      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }],
+    args: v => ['undelete', v.dev, '--all', '--bodyfile', v.out + S.info.sep + 'bodyfile.txt', '--timeline', v.out + S.info.sep + 'zeitachse.csv'] },
   { id: 'fende', cat: 'case', icon: 'lock', danger: 1, title: 'Fallakte abschließen', desc: 'Letzter Eintrag und digitale Signatur – danach unveränderlich.', needCase: 1, fields: [], target: 'fall',
     args: v => ['fall', 'abschliessen', S.fall], after: () => setCase('') },
   { id: 'imgr', cat: 'image', icon: 'copy', danger: 1, title: 'Image zurückspielen', desc: 'Image auf ein Laufwerk schreiben, mit Verifikation.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }, { k: 'dev', type: 'disk', label: 'Ziel-Laufwerk', write: 1 }], args: v => ['image', 'restore', v.file, v.dev, '--verify'] },
@@ -411,7 +415,7 @@ async function startTask() {
   const env = {};
   for (const f of t.fields) if (f.env && v[f.k]) env[f.env] = v[f.k];
   if (t.needCase && !S.fall) { toast('Keine Fallakte aktiv – zuerst „Fallakte anlegen“ oder „Fallakte öffnen“.', 'bad'); return; }
-  if (S.fall && t.cat !== 'case') env.FPT_FALL = S.fall; // aktive Fallakte protokolliert den Auftrag
+  if (S.fall && t.args(v)[0] !== 'fall') env.FPT_FALL = S.fall; // Fallakten-Befehle verwalten die Akte selbst // aktive Fallakte protokolliert den Auftrag
   try {
     const r = await post('/api/run', { args: taskArgs(), env, title: t.title + (v.dev ? ' – ' + base(v.dev) : v.src ? ' – ' + base(v.src) : ''), json: !!t.json, kind: t.kind || '', meta: t.meta ? t.meta(v) : {} });
     S.jobEnv[r.id] = env; // nur im Speicher dieser Seite (z. B. Kennwort für die spätere Wiederherstellung)

@@ -160,6 +160,9 @@ type extInode struct {
 	mode   uint16
 	size   int64
 	mtime  time.Time
+	atime  time.Time
+	ctime  time.Time
+	crtime time.Time
 	dtime  uint32
 	links  uint16
 	flags  uint32
@@ -174,7 +177,17 @@ func parseInode(b []byte) *extInode {
 	}
 	in := &extInode{mode: le16(b, 0), size: int64(le32(b, 4)) | int64(le32(b, 108))<<32, dtime: le32(b, 20),
 		links: le16(b, 26), flags: le32(b, 32), iblock: b[40:100]}
-	in.mtime = time.Unix(int64(le32(b, 16)), 0)
+	ts := func(sec uint32, extraOff int) time.Time { // mit Nanosekunden/Epochen-Erweiterung, falls vorhanden
+		if extraOff > 0 && len(b) >= extraOff+4 && int(le16(b, 128))+128 >= extraOff+4 {
+			x := le32(b, extraOff)
+			return time.Unix(int64(int32(sec))+int64(x&3)<<32, int64(x>>2))
+		}
+		return time.Unix(int64(int32(sec)), 0)
+	}
+	in.mtime, in.ctime, in.atime = ts(le32(b, 16), 136), ts(le32(b, 12), 132), ts(le32(b, 8), 140)
+	if len(b) >= 152 && int(le16(b, 128))+128 >= 152 {
+		in.crtime = ts(le32(b, 144), 148)
+	}
 	in.isDir = in.mode&0xF000 == 0x4000
 	in.isFile = in.mode&0xF000 == 0x8000
 	return in
@@ -615,7 +628,7 @@ func (e *Ext) entry(ino uint32, name, path string, del bool) *FileEntry {
 	if in == nil {
 		return nil
 	}
-	fe := &FileEntry{ID: uint64(ino), Name: name, Path: path, Deleted: del, Modified: in.mtime, fs: e}
+	fe := &FileEntry{ID: uint64(ino), Name: name, Path: path, Deleted: del, Modified: in.mtime, Accessed: in.atime, Changed: in.ctime, Created: in.crtime, fs: e}
 	if !del {
 		fe.Size = in.size
 		fe.Chance = "vorhanden"
@@ -640,7 +653,7 @@ func (e *Ext) entry(ino uint32, name, path string, del bool) *FileEntry {
 		if jin := e.journalInode(ino); jin != nil {
 			runs, _ = e.runs(jin, 0)
 			size = jin.size
-			fe.Modified = jin.mtime
+			fe.Modified, fe.Accessed, fe.Changed, fe.Created = jin.mtime, jin.atime, jin.ctime, jin.crtime
 			src = "Journal"
 			ok = true
 		}

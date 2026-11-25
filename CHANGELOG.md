@@ -23,6 +23,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Hardware-Prüfung): Identifikation, SMART, Löschverfahren, HPA/DCO, Opal, Direktlesen; mit
   `--destructive` Schreib-/Lesetest, HPA setzen/entfernen und jede Hardware-Löschung mit
   Fingerabdruck-Kontrolle. Prüfprotokoll als JSON/Text zum Einreichen.
+- **Zeitachse / Bodyfile**: `undelete --timeline zeitachse.csv` (chronologisch, MACB) und `--bodyfile`
+  (The-Sleuth-Kit-Format für mactime, Autopsy, Plaso); alle Dateisysteme liefern jetzt Änderungs-,
+  Zugriffs-, Metadaten- und Erstellungszeit (auch gelöschter Dateien); gegen TSK `fls -m` geprüft.
 - **Fallakte mit lückenlosem Protokoll** (Chain of Custody): `fpt fall neu|beweis|uebergabe|notiz|datei|
   zeigen|pruefen|bericht|abschliessen`; Protokoll als SHA-256-Hash-Kette (Ändern, Löschen, Einfügen wird
   erkannt), Abschluss mit Ed25519-Signatur, HTML-Bericht. Mit `--fall ORDNER`/`FPT_FALL` werden alle

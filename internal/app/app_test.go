@@ -333,3 +333,26 @@ func TestCaseFileChainOfCustody(t *testing.T) {
 		t.Fatalf("Manipulation nicht erkannt:\n%s", o)
 	}
 }
+
+func TestTimelineExport(t *testing.T) {
+	gzb, _ := os.ReadFile("../fsx/testdata/fat16.img.gz")
+	zr, _ := gzip.NewReader(bytes.NewReader(gzb))
+	raw, _ := io.ReadAll(zr)
+	dir := t.TempDir()
+	img := filepath.Join(dir, "fat.img")
+	os.WriteFile(img, raw, 0o644)
+	body, csv := filepath.Join(dir, "body.txt"), filepath.Join(dir, "zeit.csv")
+	mustOK(t, "undelete", img, "--all", "--bodyfile", body, "--timeline", csv)
+	b, _ := os.ReadFile(body)
+	// Referenz aus The Sleuth Kit (fls -m): /bleibt.txt mit a/m/c/b-Zeitstempeln
+	if !strings.Contains(string(b), "|/bleibt.txt|7|r/r---------|0|0|15|1795478400|1795519586|0|1795519586\n") {
+		t.Fatalf("Bodyfile weicht von der TSK-Referenz ab:\n%s", b)
+	}
+	if !strings.Contains(string(b), "(deleted)") {
+		t.Fatal("gelöschte Einträge nicht markiert")
+	}
+	c, _ := os.ReadFile(csv)
+	if !strings.Contains(string(c), "Zeit;MACB;") || strings.Count(string(c), "\n") < 4 {
+		t.Fatalf("Zeitachse:\n%s", c)
+	}
+}

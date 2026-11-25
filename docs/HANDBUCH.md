@@ -407,6 +407,19 @@ Befehls vermerkt, dazu MD5/SHA-1/SHA-256 erzeugter Abbilder, die Prüfsummen von
 und Prüfprotokollen sowie eine Hashliste aller geretteten Dateien (`fpt-hashliste-….txt` im Zielordner).
 Kennwörter erscheinen nie im Protokoll.
 
+### Zeitachse (Timeline)
+
+Alle Zeitstempel eines Dateisystems – geändert (m), letzter Zugriff (a), Metadaten geändert (c),
+erstellt (b) – auch von gelöschten Dateien, für NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+ und APFS:
+
+```bash
+fpt undelete beweis.E01 --all --timeline zeitachse.csv     # chronologisch, für Excel/LibreOffice
+fpt undelete beweis.E01 --all --bodyfile bodyfile.txt      # Sleuth-Kit-Format für mactime, Autopsy, Plaso
+mactime -b bodyfile.txt -d > zeitachse-tsk.csv             # (optional, mit The Sleuth Kit)
+```
+
+GUI: *Fallakte → Zeitachse erstellen*. Die Zeitstempel sind gegen The Sleuth Kit (`fls -m`) geprüft.
+
 ---
 
 ## 11. Diagnose

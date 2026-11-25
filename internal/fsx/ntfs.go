@@ -25,6 +25,10 @@ type FileEntry struct {
 	Dir      bool      `json:"dir"`
 	Deleted  bool      `json:"deleted"`
 	Modified time.Time `json:"modified"`
+	// weitere Zeitstempel (für Zeitachsen/Bodyfile; leer, wenn das Dateisystem sie nicht führt)
+	Accessed time.Time `json:"accessed,omitempty"`
+	Changed  time.Time `json:"changed,omitempty"` // Metadaten geändert (ctime / MFT-Änderung)
+	Created  time.Time `json:"created,omitempty"`
 	Resident []byte    `json:"-"`
 	Runs     []Run     `json:"-"`
 	Chance   string    `json:"chance"` // gut / teilweise überschrieben / überschrieben / unbekannt
@@ -476,13 +480,16 @@ func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 		var fe *FileEntry
 		bestNS := -1
 		var dataAttr *attr
-		var mtime time.Time
+		var mtime, atime, ctime, crtime time.Time
 		note := ""
 		for i := range as {
 			a := &as[i]
 			switch a.typ {
 			case 0x10:
-				if len(a.value) >= 16 {
+				if len(a.value) >= 32 {
+					crtime, mtime = filetime(le64(a.value, 0)), filetime(le64(a.value, 8))
+					ctime, atime = filetime(le64(a.value, 16)), filetime(le64(a.value, 24))
+				} else if len(a.value) >= 16 {
 					mtime = filetime(le64(a.value, 8))
 				}
 			case 0x30:
@@ -527,7 +534,7 @@ func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 		if deletedOnly && inUse {
 			continue
 		}
-		fe = &FileEntry{ID: uint64(idx), Name: node.name, Dir: isDir, Deleted: !inUse, Modified: mtime, Note: note, fs: n}
+		fe = &FileEntry{ID: uint64(idx), Name: node.name, Dir: isDir, Deleted: !inUse, Modified: mtime, Accessed: atime, Changed: ctime, Created: crtime, Note: note, fs: n}
 		if dataAttr != nil {
 			fe.Size = dataAttr.realSize
 			if dataAttr.nonRes {

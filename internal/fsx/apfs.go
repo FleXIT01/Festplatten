@@ -231,6 +231,7 @@ type apInode struct {
 	mode                uint16
 	size                int64
 	mtime               time.Time
+	atime, ctime, crt   time.Time
 	xid                 uint64
 	bsdFlags            uint32
 }
@@ -281,7 +282,8 @@ func (ix *apIndex) addRecord(k, v []byte, xid uint64) {
 			return
 		}
 		in := &apInode{id: id, parent: le64(v, 0), dstream: le64(v, 8), mode: le16(v, 80), xid: xid, bsdFlags: le32(v, 68)}
-		in.mtime = time.Unix(0, int64(le64(v, 24)))
+		in.crt, in.mtime = time.Unix(0, int64(le64(v, 16))), time.Unix(0, int64(le64(v, 24)))
+		in.ctime, in.atime = time.Unix(0, int64(le64(v, 32))), time.Unix(0, int64(le64(v, 40)))
 		// erweiterte Felder: Name (4) und Datenstrom (8)
 		n := int(le16(v, 92))
 		data := 96 + 4*n
@@ -498,7 +500,7 @@ func (a *APFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 		if in.mode&0xF000 != 0x8000 {
 			return
 		}
-		fe := &FileEntry{ID: in.id, Deleted: del, Modified: in.mtime, Size: in.size, Note: note, fs: a}
+		fe := &FileEntry{ID: in.id, Deleted: del, Modified: in.mtime, Accessed: in.atime, Changed: in.ctime, Created: in.crt, Size: in.size, Note: note, fs: a}
 		info := &apFile{}
 		fe.extra = info
 		fe.Name, _ = nameOf(in.id)

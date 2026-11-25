@@ -319,6 +319,9 @@ type btInode struct {
 	size    int64
 	mode    uint32
 	mtime   time.Time
+	atime   time.Time
+	ctime   time.Time
+	otime   time.Time
 	tree    uint64
 	transid uint64
 	nodeGen uint64
@@ -365,7 +368,8 @@ func (ix *btIndex) add(tree, gen uint64, k btrfsKey, v []byte) {
 			return
 		}
 		in := &btInode{id: k.obj, gen: le64(v, 0), transid: le64(v, 8), size: int64(le64(v, 16)), mode: le32(v, 52), tree: tree, nodeGen: gen}
-		in.mtime = time.Unix(int64(le64(v, 136)), int64(le32(v, 144)))
+		bt := func(o int) time.Time { return time.Unix(int64(le64(v, o)), int64(le32(v, o+8))) }
+		in.atime, in.ctime, in.mtime, in.otime = bt(112), bt(124), bt(136), bt(148)
 		if old, ok := ix.inodes[id]; !ok || old.nodeGen <= gen {
 			ix.inodes[id] = in
 		}
@@ -489,7 +493,7 @@ func (b *Btrfs) List(deletedOnly bool, progress func(done, total int64)) ([]*Fil
 		if in.mode&0xF000 != 0x8000 {
 			return
 		}
-		fe := &FileEntry{ID: id, Path: pathOf(id), Size: in.size, Deleted: del, Modified: in.mtime, Note: note, fs: b}
+		fe := &FileEntry{ID: id, Path: pathOf(id), Size: in.size, Deleted: del, Modified: in.mtime, Accessed: in.atime, Changed: in.ctime, Created: in.otime, Note: note, fs: b}
 		fe.Name = fe.Path[strings.LastIndex(fe.Path, "/")+1:]
 		var list []btExtent
 		for _, e := range exts {

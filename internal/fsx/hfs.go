@@ -217,6 +217,9 @@ type hfsRec struct {
 	typ        int16
 	fork       hfsFork
 	mtime      time.Time
+	crtime     time.Time
+	chtime     time.Time
+	atime      time.Time
 }
 
 // parseRecord liest Schlüssel+Datensatz an Position p eines Knotens.
@@ -252,7 +255,8 @@ func (h *HFS) parseRecord(n []byte, p int) (*hfsRec, int) {
 			return nil, 0
 		}
 		rec.id = be32(n, d+8)
-		rec.mtime = hfsTime(be32(n, d+16))
+		rec.crtime, rec.mtime = hfsTime(be32(n, d+12)), hfsTime(be32(n, d+16))
+		rec.chtime, rec.atime = hfsTime(be32(n, d+20)), hfsTime(be32(n, d+24))
 		rec.fork = parseFork(n[d+88:])
 		if rec.fork.size < 0 || rec.fork.size > int64(h.total)*h.bs || rec.id < 16 || (h.nextID > 0 && rec.id > h.nextID+1000000) {
 			return nil, 0
@@ -396,7 +400,7 @@ func (h *HFS) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 }
 
 func (h *HFS) entry(r *hfsRec, dir string, del bool) *FileEntry {
-	fe := &FileEntry{ID: uint64(r.id), Name: r.name, Path: dir + "/" + r.name, Size: r.fork.size, Deleted: del, Modified: r.mtime, fs: h}
+	fe := &FileEntry{ID: uint64(r.id), Name: r.name, Path: dir + "/" + r.name, Size: r.fork.size, Deleted: del, Modified: r.mtime, Accessed: r.atime, Changed: r.chtime, Created: r.crtime, fs: h}
 	var have int64
 	for _, e := range r.fork.extents {
 		if uint64(e[0])+uint64(e[1]) > uint64(h.total) {

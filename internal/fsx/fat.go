@@ -285,7 +285,7 @@ func (f *FAT) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 			isDir := attr&0x10 != 0
 			p := j.path + "/" + name
 			fe := &FileEntry{ID: uint64(clus), Name: name, Path: p, Size: size, Dir: isDir, Deleted: del || j.deleted,
-				Modified: fatTime(le16(e, 24), le16(e, 22)), fs: f}
+				Modified: fatTime(le16(e, 24), le16(e, 22)), Created: fatTime(le16(e, 16), le16(e, 14)), Accessed: fatTime(le16(e, 18), 0), fs: f}
 			if isDir {
 				if clus >= 2 {
 					queue = append(queue, job{clus, p, fe.Deleted, j.depth + 1})
@@ -427,6 +427,7 @@ func (f *FAT) listExFAT(deletedOnly bool) ([]*FileEntry, error) {
 			}
 			attr := le16(e, 4)
 			mt := fatTime(le16(e, 14), le16(e, 12))
+			ct, at := fatTime(le16(e, 10), le16(e, 8)), fatTime(le16(e, 18), le16(e, 16))
 			st := dir[i+32 : i+64]
 			if st[0]&0x7F != 0x40 {
 				continue
@@ -453,7 +454,7 @@ func (f *FAT) listExFAT(deletedOnly bool) ([]*FileEntry, error) {
 			isDir := attr&0x10 != 0
 			contig := flags&0x02 != 0
 			p := j.path + "/" + name
-			fe := &FileEntry{ID: uint64(first), Name: name, Path: p, Size: size, Dir: isDir, Deleted: del, Modified: mt, fs: f}
+			fe := &FileEntry{ID: uint64(first), Name: name, Path: p, Size: size, Dir: isDir, Deleted: del, Modified: mt, Created: ct, Accessed: at, fs: f}
 			if contig || del {
 				fe.Runs = []Run{{LCN: int64(first), Length: (size + f.cluster - 1) / f.cluster}}
 			}
