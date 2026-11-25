@@ -256,6 +256,22 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
   zstd, xz, BitLocker-Metadaten, Carving, Mapdateien, SMART) ohne Abstürze – 14 Fuzz-Ziele, jederzeit
   wiederholbar über den Workflow **„Fuzzing“** (Actions → Fuzzing → Run workflow, Dauer wählbar).
 
+## Echtheit prüfen (reproduzierbare Builds)
+
+Jede Ausgabe enthält `BUILDINFO.txt` (Quellcode-Commit, Go-Version, Bauoptionen, SHA-256 jeder Datei);
+`fpt version` zeigt den Commit, aus dem das Programm gebaut wurde. Damit lässt sich ohne Vertrauen in
+GitHub oder den Herausgeber prüfen, dass ein Programm genau aus diesem Quellcode stammt:
+
+```
+git clone https://github.com/FleXIT01/Festplatten.git && cd Festplatten
+go run ./scripts/reproduce PFAD/ZUM/DOWNLOAD     # oder: go run ./scripts/reproduce Programm
+```
+
+Das Werkzeug checkt den Commit in einem eigenen Ordner aus, baut jede Datei mit derselben (offiziellen)
+Go-Version neu – Go lädt sie bei Bedarf selbst – und vergleicht die Prüfsummen bitgenau. Hinweis:
+Von Linux-Distributionen veränderte Go-Pakete erzeugen abweichende Dateien; die offizielle Go-Version
+verwenden (Standard über `GOTOOLCHAIN`).
+
 ## Grenzen
 
 Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werden konnte:

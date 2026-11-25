@@ -62,6 +62,19 @@ jobs:
           Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt version
           chmod +x Programm/Linux/fpt Programm/Linux/fpt-arm64
           echo "$v" > Programm/VERSION
+          gv=$(go env GOVERSION)
+          sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+          {
+            echo "# Festplatten-Toolkit – Bauinformationen. Nachbauen und vergleichen: go run ./scripts/reproduce Programm"
+            echo "version $v"
+            echo "commit $(git rev-parse HEAD)"
+            echo "file Windows/Festplatten-Toolkit.exe windows amd64 - $gv -H=windowsgui $(sha Programm/Windows/Festplatten-Toolkit.exe)"
+            echo "file Linux/fpt linux amd64 - $gv - $(sha Programm/Linux/fpt)"
+            echo "file Linux/fpt-arm64 linux arm64 - $gv - $(sha Programm/Linux/fpt-arm64)"
+            echo "# Mac-App (Universal aus beiden Teilen, ad hoc signiert): Teile vor dem Zusammenfügen"
+            echo "file tmp/fpt-macos-amd64 darwin amd64 - $gv - $(sha tmp/fpt-macos-amd64)"
+            echo "file tmp/fpt-macos-arm64 darwin arm64 - $gv - $(sha tmp/fpt-macos-arm64)"
+          } > Programm/BUILDINFO.txt
           rm -rf tmp
           du -sh Programm/*
       - name: Ins Repository legen

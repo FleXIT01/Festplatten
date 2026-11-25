@@ -132,6 +132,9 @@ func Run(args []string) int {
 		return 0
 	case "-v", "--version", "version":
 		fmt.Printf("%s %s (%s/%s, %s)\n", fpt.AppName, fpt.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
+		if src := sourceRevision(); src != "" {
+			fmt.Println("Quellcode-Stand: " + src)
+		}
 		fmt.Println("Lizenz: Apache-2.0 – https://github.com/FleXIT01/Festplatten")
 		return 0
 	}
@@ -310,4 +313,28 @@ func listFlag(s string) []string {
 		}
 	}
 	return out
+}
+
+// sourceRevision liefert den Git-Commit, aus dem das Programm gebaut wurde (für
+// reproduzierbare Builds: dieselbe Version lässt sich bitgleich nachbauen).
+func sourceRevision() string {
+	bi, ok := debug.ReadBuildInfo()
+	if !ok {
+		return ""
+	}
+	var rev, mod string
+	for _, s := range bi.Settings {
+		switch s.Key {
+		case "vcs.revision":
+			rev = s.Value
+		case "vcs.modified":
+			if s.Value == "true" {
+				mod = " (mit lokalen Änderungen)"
+			}
+		}
+	}
+	if rev == "" {
+		return ""
+	}
+	return rev + mod
 }

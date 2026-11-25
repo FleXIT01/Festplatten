@@ -11,10 +11,19 @@ OUT=dist
 rm -rf "$OUT" && mkdir -p "$OUT"
 export CGO_ENABLED=0
 
+# Bauinformationen für reproduzierbare Builds (prüfbar mit: go run ./scripts/reproduce dist)
+{
+  echo "# Festplatten-Toolkit – Bauinformationen. Nachbauen und vergleichen: go run ./scripts/reproduce ORDNER"
+  echo "version $VERSION"
+  echo "commit $(git rev-parse HEAD 2>/dev/null || echo unbekannt)"
+} > "$OUT/BUILDINFO.txt"
+
 build() { # go-binary GOOS GOARCH ausgabename [GOARM] [zusätzliche ldflags]
   local gobin=$1 os=$2 arch=$3 name=$4 arm=${5:-} extra=${6:-}
   echo "  → $name"
-  GOTOOLCHAIN=local GOOS=$os GOARCH=$arch GOARM=$arm "$gobin" build -trimpath -ldflags "$LDFLAGS $extra" -o "$OUT/$name" ./cmd/fpt
+  local ld="$LDFLAGS"; [ -n "$extra" ] && ld="$ld $extra" # exakt wie scripts/reproduce (steht im Programm)
+  GOTOOLCHAIN=local GOOS=$os GOARCH=$arch GOARM=$arm "$gobin" build -trimpath -ldflags "$ld" -o "$OUT/$name" ./cmd/fpt
+  echo "file $name $os $arch ${arm:--} $("$gobin" env GOVERSION) ${extra:--} $(sha256sum "$OUT/$name" | cut -d' ' -f1)" >> "$OUT/BUILDINFO.txt"
 }
 # Windows-GUI-Variante: ohne Konsolenfenster, startet direkt die grafische Oberfläche
 buildgui() { build "$1" windows "$2" "$3" "" "-H=windowsgui"; }
@@ -54,5 +63,5 @@ fi
 echo "  → fpt-macos-app.zip, fpt-macos-universal"
 GOTOOLCHAIN=local go run ./scripts/macapp "$OUT" "$VERSION" >/dev/null
 cp README.md LICENSE NOTICE "$OUT/" 2>/dev/null || true
-(cd "$OUT" && sha256sum fpt-* > SHA256SUMS.txt)
+(cd "$OUT" && sha256sum fpt-* BUILDINFO.txt > SHA256SUMS.txt)
 echo "Fertig:"; ls -la "$OUT"
