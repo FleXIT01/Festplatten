@@ -592,11 +592,11 @@ window.addEventListener('hashchange', route);
   try {
     [S.info, S.methods] = await Promise.all([api('/api/info'), api('/api/methods')]);
   } catch (e) { $('#view').innerHTML = `<div class="badbox">Verbindung zu fpt fehlgeschlagen: ${esc(e.message)}</div>`; return; }
+  post('/api/heartbeat', {}).catch(() => { }); // sofort melden: Fenster ist geladen
+  setInterval(() => post('/api/heartbeat', {}).catch(() => { }), 20000);
   if (!S.info.admin) $('#banner').innerHTML = '<div class="warnbox">fpt läuft ohne Administrator-/Root-Rechte – Laufwerke können nicht gelesen oder geschrieben werden. Unter Windows „Als Administrator ausführen“, sonst mit <span class="mono">sudo fpt gui</span> starten.</div>';
   await refreshJobs();
   await loadDisks(false).catch(() => { });
   route();
   setInterval(refreshJobs, 2000);
-  setInterval(() => post('/api/heartbeat', {}).catch(() => { }), 20000);
-  post('/api/heartbeat', {}).catch(() => { });
 })();

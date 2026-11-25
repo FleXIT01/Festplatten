@@ -60,12 +60,14 @@ func main() {
 	raw, _ := io.ReadAll(zr)
 	os.WriteFile(img, raw, 0o644)
 
-	bargs := "--headless=new --remote-debugging-port=" + debugPort
+	// wie Puppeteer: keine Schlüsselbund-Abfrage (macOS), keine Hintergrund-Updates
+	bargs := "--headless=new --remote-debugging-port=" + debugPort +
+		" --use-mock-keychain --password-store=basic --disable-background-networking --disable-component-update"
 	if runtime.GOOS == "linux" {
 		bargs += " --no-sandbox" // CI-Container/AppArmor erlauben die Chrome-Sandbox oft nicht
 	}
 	cmd := exec.Command(exe, "gui", "--no-color")
-	cmd.Env = append(os.Environ(), "FPT_BROWSER_ARGS="+bargs, "FPT_NO_ELEVATE=1", "HOME="+tmp, "USERPROFILE="+tmp)
+	cmd.Env = append(os.Environ(), "FPT_BROWSER_ARGS="+bargs, "FPT_NO_ELEVATE=1", "FPT_GUI_DEBUG=1", "HOME="+tmp, "USERPROFILE="+tmp)
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {
@@ -176,7 +178,12 @@ func main() {
 
 	// 5) Fenster schließen (Browser beenden wie beim Klick auf „X“) → fpt beendet sich
 	if err := closeBrowser(); err != nil {
-		fail("Browser schließen: %v", err)
+		// Debug-Port nicht erreichbar (manche Edge-Fassungen): Browser-Hauptprozess
+		// beenden – für fpt dasselbe wie das Schließen des Fensters
+		fmt.Println("Hinweis: Browser.close nicht möglich (", err, ") – beende den Browserprozess")
+		if err := killBrowser(); err != nil {
+			fail("Browser schließen: %v", err)
+		}
 	}
 	select {
 	case err := <-exited:
@@ -229,6 +236,42 @@ func closeBrowser() error {
 	}
 	_, err = conn.Write(frame)
 	return err
+}
+
+// killBrowser beendet den Hauptprozess des App-Fensters (erkennbar am fpt-Profil,
+// ohne „--type=“ der Hilfsprozesse).
+func killBrowser() error {
+	if runtime.GOOS == "windows" {
+		ps := `$p = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like '*fenster-profil*' -and $_.CommandLine -notlike '*--type=*' }; ` +
+			`if (-not $p) { exit 3 }; $p | ForEach-Object { Write-Output $_.ProcessId; Stop-Process -Id $_.ProcessId -Force }`
+		out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", ps).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("powershell: %v %s", err, out)
+		}
+		fmt.Printf("beendet: %s", out)
+		return nil
+	}
+	out, err := exec.Command("ps", "-axo", "pid=,args=").Output()
+	if err != nil {
+		return err
+	}
+	n := 0
+	for _, l := range strings.Split(string(out), "\n") {
+		f := strings.Fields(l)
+		if len(f) < 2 || !strings.Contains(l, "fenster-profil") || strings.Contains(l, "--type=") || strings.Contains(l, "guismoke") {
+			continue
+		}
+		var pid int
+		fmt.Sscan(f[0], &pid)
+		if p, err := os.FindProcess(pid); err == nil && p.Signal(os.Interrupt) == nil {
+			fmt.Println("beendet:", pid)
+			n++
+		}
+	}
+	if n == 0 {
+		return fmt.Errorf("kein Browserprozess gefunden")
+	}
+	return nil
 }
 
 func must(err error, what string) {

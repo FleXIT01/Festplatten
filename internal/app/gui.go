@@ -146,7 +146,14 @@ func cmdGUI(args []string) error {
 		mux.HandleFunc(p, s.auth(h))
 	}
 	url := fmt.Sprintf("http://%s/?t=%s", s.host, s.token)
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	var handler http.Handler = mux
+	if os.Getenv("FPT_GUI_DEBUG") != "" { // Fehlersuche: jede Anfrage protokollieren (ohne Zugangsschlüssel)
+		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fmt.Fprintf(os.Stderr, "gui: %s %s (Host %s)\n", r.Method, r.URL.Path, r.Host)
+			mux.ServeHTTP(w, r)
+		})
+	}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
 
