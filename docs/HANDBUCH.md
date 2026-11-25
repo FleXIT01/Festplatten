@@ -211,6 +211,28 @@ sudo fpt rescue /dev/sdc /mnt/gross/defekt.img
 
 Danach: `fpt undelete /mnt/gross/defekt.img --all --out …` bzw. `fpt carve …`.
 
+### Hängende Laufwerke automatisch wiederbeleben
+
+Sterbende Platten hängen sich oft auf (keine Antwort mehr) oder verschwinden vom Bus. Mit
+`--power-cycle` erkennt fpt das, sichert den Stand, schaltet das Laufwerk aus und wieder ein,
+erkennt es an der Seriennummer wieder (auch unter neuem Namen) und rettet weiter:
+
+```bash
+sudo fpt rescue /dev/sdb /mnt/gross/defekt.img --direct --power-cycle auto          # USB: Port am Hub schalten
+sudo fpt rescue /dev/sdb defekt.img --power-cycle scsi-reattach                    # SATA/USB: abmelden + neu erkennen
+sudo fpt rescue /dev/sdb defekt.img --power-cycle 'cmd:curl -s "http://192.168.1.50/cm?cmnd=Power%20{state}"'
+```
+
+* `auto` / `usb-port:HUB:PORT` (Linux) braucht einen USB-Hub mit **schaltbaren Ports** (z. B. viele
+  Industrie-Hubs, Raspberry Pi 4/5 Onboard-Ports); fpt findet den Port des Laufwerks selbst.
+* `cmd:` funktioniert auf allen Systemen mit jedem Relais oder jeder smarten Steckdose: `{state}` wird
+  durch `off` bzw. `on` ersetzt. Die Platte hängt dafür an einem eigenen Netzteil (USB-SATA-Adapter
+  mit Netzteil oder Dockingstation).
+* Als Hänger gilt ein Lesevorgang, der länger als `--hang-secs` (30) dauert, oder ein „Gerät weg“.
+  Nach `--max-cycles` (20) Wiederbelebungen hört fpt auf; der Stand bleibt in der Mapdatei.
+* Mehrere Platten gleichzeitig: je Platte einen eigenen `fpt rescue` (bzw. Auftrag in der Oberfläche)
+  mit eigener Mapdatei und eigenem Port starten.
+
 ---
 
 ## 6. Verschlüsselte Laufwerke

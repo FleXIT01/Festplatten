@@ -1,7 +1,9 @@
 package rescue
 
 import (
+	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -25,7 +27,17 @@ type Options struct {
 	Stop       *int32
 	Progress   *ui.Progress
 	Log        func(string, ...interface{})
+	// Recover wird aufgerufen, wenn das Laufwerk hängt oder verschwunden ist (z. B.
+	// Stromzyklus und Neuerkennung); liefert das wieder geöffnete Quellgerät.
+	Recover     func() (disk.Device, error)
+	HangTimeout time.Duration // Lesevorgang länger als das gilt als Hänger (Standard 30 s, nur mit Recover)
+	MaxCycles   int           // höchstens so viele Wiederbelebungen (Standard 20)
 }
+
+// ErrDeviceLost: das Laufwerk reagiert nicht mehr (auch nicht nach Wiederbelebung).
+var ErrDeviceLost = errors.New("Laufwerk reagiert nicht mehr")
+
+var errHang = errors.New("Lesevorgang hängt")
 
 // Stats fasst das Ergebnis zusammen.
 type Stats struct {
@@ -47,6 +59,9 @@ type engine struct {
 	readErrs int64
 	lastSave time.Time
 	marker   []byte
+	consec   int   // aufeinanderfolgende Lesefehler
+	cycles   int   // durchgeführte Wiederbelebungen
+	lost     error // Laufwerk verloren → alle Phasen beenden
 }
 
 func (e *engine) logf(f string, a ...interface{}) {
@@ -55,7 +70,9 @@ func (e *engine) logf(f string, a ...interface{}) {
 	}
 }
 
-func (e *engine) stopped() bool { return e.o.Stop != nil && atomic.LoadInt32(e.o.Stop) != 0 }
+func (e *engine) stopped() bool {
+	return e.lost != nil || (e.o.Stop != nil && atomic.LoadInt32(e.o.Stop) != 0)
+}
 
 func (e *engine) save(force bool) {
 	if force || time.Since(e.lastSave) > 20*time.Second {
@@ -75,12 +92,88 @@ func (e *engine) progress() {
 	e.o.Progress.SetExtra(fmt.Sprintf(" | gerettet %s, defekt %s, Fehlerbereiche %d", ui.SI(t[Finished]), ui.SI(t[BadSector]), e.m.Errors()))
 }
 
-// read liest einen Bereich; liefert Fehler und Dauer.
+// read liest einen Bereich; liefert Fehler und Dauer. Mit Recover werden hängende
+// oder verschwundene Laufwerke erkannt, wiederbelebt und der Lesevorgang wiederholt.
 func (e *engine) read(pos int64, n int) ([]byte, time.Duration, error) {
 	b := e.buf[:n]
-	t0 := time.Now()
-	err := disk.ReadFull(e.src, b, pos)
-	return b, time.Since(t0), err
+	for {
+		t0 := time.Now()
+		err := e.readOnce(b, pos)
+		dur := time.Since(t0)
+		if err == nil {
+			e.consec = 0
+			return b, dur, nil
+		}
+		if e.o.Recover == nil || e.lost != nil {
+			return b, dur, err
+		}
+		e.consec++
+		if err != errHang && !gone(err) && (e.consec < 32 || e.probe() == nil) {
+			return b, dur, err // gewöhnlicher Lesefehler (defekter Bereich)
+		}
+		if !e.revive(err) {
+			return b, dur, e.lost
+		}
+	}
+}
+
+func (e *engine) readOnce(b []byte, pos int64) error {
+	if e.o.Recover == nil {
+		return disk.ReadFull(e.src, b, pos)
+	}
+	// mit Zeitlimit: ein hängender Systemaufruf lässt sich nicht abbrechen – eigener Puffer,
+	// damit ein später zurückkehrender Aufruf nichts mehr überschreibt
+	tmp := disk.AlignedBuf(len(b))
+	done := make(chan error, 1)
+	src := e.src
+	go func() { done <- disk.ReadFull(src, tmp, pos) }()
+	select {
+	case err := <-done:
+		if err == nil {
+			copy(b, tmp)
+		}
+		return err
+	case <-time.After(e.o.HangTimeout):
+		return errHang
+	}
+}
+
+// probe prüft, ob das Laufwerk überhaupt noch antwortet (Sektor 0).
+func (e *engine) probe() error {
+	return e.readOnce(make([]byte, e.ss), 0)
+}
+
+// gone erkennt Fehler „Gerät weg“ (statt defekter Sektor).
+func gone(err error) bool {
+	s := strings.ToLower(err.Error())
+	for _, k := range []string{"no such device", "no medium", "device not configured", "no such file", "device is not ready",
+		"das gerät ist nicht bereit", "gerät nicht bereit", "the device is not connected", "bad file descriptor"} {
+		if strings.Contains(s, k) {
+			return true
+		}
+	}
+	return false
+}
+
+// revive sichert den Stand und lässt das Laufwerk wiederbeleben.
+func (e *engine) revive(cause error) bool {
+	e.save(true)
+	if e.cycles >= e.o.MaxCycles {
+		e.lost = fmt.Errorf("%w (%v) – %d Wiederbelebungen ausgeschöpft; Stand ist gespeichert, später fortsetzen", ErrDeviceLost, cause, e.cycles)
+		return false
+	}
+	e.cycles++
+	e.logf("Laufwerk reagiert nicht (%v) – Wiederbelebung %d/%d …", cause, e.cycles, e.o.MaxCycles)
+	nsrc, err := e.o.Recover()
+	if err != nil {
+		e.lost = fmt.Errorf("%w: Wiederbelebung fehlgeschlagen: %v – Stand ist gespeichert", ErrDeviceLost, err)
+		return false
+	}
+	old := e.src
+	e.src, e.consec = nsrc, 0
+	go old.Close() // kann bei hängendem Gerät blockieren
+	e.logf("Laufwerk wieder erreichbar – Rettung läuft weiter")
+	return true
 }
 
 func (e *engine) write(pos int64, b []byte) error {
@@ -125,6 +218,14 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 	}
 	if !dst.IsFile() && dst.Size() < o.End {
 		return nil, fmt.Errorf("Ziel (%s) ist kleiner als die Quelle (%s)", ui.SI(dst.Size()), ui.SI(o.End))
+	}
+	if o.Recover != nil {
+		if o.HangTimeout <= 0 {
+			o.HangTimeout = 30 * time.Second
+		}
+		if o.MaxCycles <= 0 {
+			o.MaxCycles = 20
+		}
 	}
 	e := &engine{src: src, dst: dst, o: o, ss: ss, buf: disk.AlignedBuf(o.BlockSize), marker: []byte("FPT-BADSECTOR!!\n")}
 	var m *Map
@@ -184,6 +285,9 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 			break
 		}
 		e.save(true)
+	}
+	if e.lost != nil {
+		runErr = e.lost
 	}
 	e.m.CurStatus = Finished
 	e.save(true)

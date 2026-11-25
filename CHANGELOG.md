@@ -23,6 +23,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Hardware-Prüfung): Identifikation, SMART, Löschverfahren, HPA/DCO, Opal, Direktlesen; mit
   `--destructive` Schreib-/Lesetest, HPA setzen/entfernen und jede Hardware-Löschung mit
   Fingerabdruck-Kontrolle. Prüfprotokoll als JSON/Text zum Einreichen.
+- **Hängende Laufwerke automatisch wiederbeleben**: `fpt rescue … --power-cycle auto|usb-port:HUB:PORT|
+  scsi-reattach|cmd:BEFEHL` erkennt Hänger (Zeitlimit) und verschwundene Laufwerke, sichert die
+  Mapdatei, schaltet aus/ein (USB-Hub-Port, SCSI-Neuerkennung oder Relais/smarte Steckdose), erkennt das
+  Laufwerk an der Seriennummer wieder und rettet weiter; GUI-Option im Rettungsassistenten.
 - **Zeitachse / Bodyfile**: `undelete --timeline zeitachse.csv` (chronologisch, MACB) und `--bodyfile`
   (The-Sleuth-Kit-Format für mactime, Autopsy, Plaso); alle Dateisysteme liefern jetzt Änderungs-,
   Zugriffs-, Metadaten- und Erstellungszeit (auch gelöschter Dateien); gegen TSK `fls -m` geprüft.

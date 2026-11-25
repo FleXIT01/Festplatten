@@ -8,6 +8,7 @@ import (
 	"fmt"
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/fall"
+	"github.com/flexit01/festplatten/internal/power"
 	"os"
 	"path"
 	"path/filepath"
@@ -29,7 +30,9 @@ import (
 func init() {
 	register(&command{name: "rescue", aliases: []string{"retten", "ddrescue"}, group: "Datenrettung",
 		short: "Defekte Laufwerke sichern: mehrphasig, Fehler umgehen, fortsetzbar (ddrescue-kompatibel)",
-		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad]", run: cmdRescue})
+		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad] [--direct]\n" +
+			"       [--power-cycle auto|usb-port:HUB:PORT|scsi-reattach|cmd:BEFEHL] [--power-off-secs 5] [--hang-secs 30] [--max-cycles 20]\n" +
+			"       --power-cycle: hängt oder verschwindet das Laufwerk, wird es aus-/eingeschaltet, wiedererkannt und die Rettung fortgesetzt", run: cmdRescue})
 	register(&command{name: "carve", aliases: []string{"photorec"}, group: "Datenrettung",
 		short: "Dateien anhand Signaturen finden (auch ohne Dateisystem, exakte Längen)",
 		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--list-types] [--dry-run]", run: cmdCarve})
@@ -58,6 +61,10 @@ func cmdRescue(args []string) error {
 	fillBad := fs.Bool("fill-bad", false, "unlesbare Sektoren im Ziel mit 'FPT-BADSECTOR' markieren")
 	direct := fs.Bool("direct", false, "direkter Laufwerksbefehl (ATA/NVMe/SCSI) mit kurzem Timeout statt Betriebssystem-Lesen – schont sterbende Platten")
 	timeoutMs := fs.Int("timeout-ms", 3000, "Timeout je Lesebefehl im --direct-Modus")
+	powerSpec := fs.String("power-cycle", "", "hängendes Laufwerk aus- und einschalten: auto | usb-port:HUB:PORT | scsi-reattach | cmd:BEFEHL ({state} = off/on)")
+	powerOff := fs.Int("power-off-secs", 5, "so lange bleibt das Laufwerk beim Stromzyklus aus")
+	hangSecs := fs.Int("hang-secs", 30, "mit --power-cycle: Lesevorgang länger als N Sekunden gilt als Hänger")
+	maxCycles := fs.Int("max-cycles", 20, "mit --power-cycle: höchstens N Wiederbelebungen")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -74,7 +81,7 @@ func cmdRescue(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer src.Close()
+	defer func() { src.Close() }()
 	if *direct {
 		dd, err := ata.NewDirect(src, time.Duration(*timeoutMs)*time.Millisecond)
 		if err != nil {
@@ -85,6 +92,36 @@ func cmdRescue(args []string) error {
 			ui.Info("Direktmodus: %d Fehler, %d Timeouts, %d Geräte-Resets", dd.Errors, dd.Timeouts, dd.Resets)
 		}()
 		src = dd
+	}
+	var revive func() (disk.Device, error)
+	if *powerSpec != "" {
+		cyc, err := power.New(*powerSpec, pos[0], time.Duration(*powerOff)*time.Second)
+		if err != nil {
+			return fmt.Errorf("--power-cycle: %v", err)
+		}
+		inf := disk.InfoFor(pos[0])
+		size := src.Size()
+		ui.Info("Wiederbelebung hängender Laufwerke: %s (Seriennummer %s)", cyc.Describe(), inf.Serial)
+		revive = func() (disk.Device, error) {
+			if err := cyc.Cycle(); err != nil {
+				return nil, err
+			}
+			p, err := waitForDevice(pos[0], inf.Serial, size, 90*time.Second)
+			if err != nil {
+				return nil, err
+			}
+			d, err := disk.Open(p, disk.OpenOptions{Direct: true})
+			if err != nil {
+				return nil, err
+			}
+			if *direct {
+				if dd, err := ata.NewDirect(d, time.Duration(*timeoutMs)*time.Millisecond); err == nil {
+					return dd, nil
+				}
+			}
+			caseLog("notiz", "Rettung: Laufwerk hing und wurde wiederbelebt ("+cyc.Describe()+")", map[string]string{"neuer_pfad": p})
+			return d, nil
+		}
 	}
 	dstPath := disk.ResolvePath(pos[1])
 	var dst disk.Device
@@ -117,6 +154,7 @@ func cmdRescue(args []string) error {
 	st, err := rescue.Run(src, dst, rescue.Options{MapFile: *mapf, Cmdline: "fpt " + strings.Join(append([]string{"rescue"}, args...), " "),
 		BlockSize: int(bs), Retries: *retries, Reverse: *reverse, NoScrape: *noScrape, NoTrim: *noTrim,
 		SlowRead: time.Duration(*slow) * time.Millisecond, FillBad: *fillBad, Stop: &Stop, Progress: p,
+		Recover: revive, HangTimeout: time.Duration(*hangSecs) * time.Second, MaxCycles: *maxCycles,
 		Log: func(f string, a ...interface{}) { fmt.Println(); ui.Info(f, a...) }})
 	if st != nil {
 		ui.Header("Rettungsergebnis")
@@ -795,4 +833,30 @@ func writeTimeline(tl []tlEntry, bodyfile, csvPath string) error {
 		caseFile("Zeitachse (CSV) erstellt", csvPath, nil)
 	}
 	return nil
+}
+
+// waitForDevice wartet nach einem Stromzyklus, bis das Laufwerk wieder auftaucht –
+// erkannt an Seriennummer und Größe (der Gerätename kann sich ändern, z. B. sdb → sdc).
+func waitForDevice(oldPath, serial string, size int64, max time.Duration) (string, error) {
+	deadline := time.Now().Add(max)
+	for time.Now().Before(deadline) {
+		time.Sleep(2 * time.Second)
+		if list, err := disk.List(); err == nil {
+			for _, d := range list {
+				if serial != "" && d.Serial == serial && d.Size == size {
+					return d.Path, nil
+				}
+			}
+		}
+		if serial == "" {
+			if d, err := disk.Open(oldPath, disk.OpenOptions{}); err == nil {
+				ok := d.Size() == size
+				d.Close()
+				if ok {
+					return oldPath, nil
+				}
+			}
+		}
+	}
+	return "", fmt.Errorf("Laufwerk ist nach %s nicht wieder aufgetaucht", max)
 }
