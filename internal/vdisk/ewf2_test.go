@@ -155,7 +155,6 @@ func TestEx01(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("Ex01: %v", err)
 	}
-	defer d.Close()
 	if d.Size() != int64(len(media)) || d.SectorSize() != 512 {
 		t.Fatalf("Größe %d / Sektor %d", d.Size(), d.SectorSize())
 	}
@@ -166,8 +165,11 @@ func TestEx01(t *testing.T) {
 	if !bytes.Contains([]byte(d.(*Device).Info), []byte("Testplatte")) {
 		t.Fatalf("Info: %s", d.(*Device).Info)
 	}
+	d.Close() // Windows: geöffnete Dateien lassen sich nicht löschen
 	// fehlendes zweites Segment und beschädigter Deskriptor
-	os.Remove(filepath.Join(dir, "beweis.Ex02"))
+	if err := os.Remove(filepath.Join(dir, "beweis.Ex02")); err != nil {
+		t.Fatal(err)
+	}
 	if _, _, err := Open(first); err == nil {
 		t.Fatal("fehlendes Segment nicht bemerkt")
 	}

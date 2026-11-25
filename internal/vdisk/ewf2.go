@@ -166,9 +166,16 @@ func (w *ewf2) values(f io.ReaderAt, s ewf2Section) (map[string]string, error) {
 	return out, nil
 }
 
-func openEWF2(path string, f *os.File, fsize int64) (*Device, error) {
+func openEWF2(path string, f *os.File, fsize int64) (dev *Device, err error) {
 	w := &ewf2{cache: newCache(32)}
 	d := &Device{kind: "Ex01", r: w}
+	defer func() { // bei Fehlern geöffnete Folgesegmente wieder schließen (Windows sperrt sie sonst)
+		if err != nil {
+			for _, c := range d.files {
+				c.Close()
+			}
+		}
+	}()
 	var sectors, bps, spc int64
 	cur, curSize := io.ReaderAt(f), fsize
 	done := false

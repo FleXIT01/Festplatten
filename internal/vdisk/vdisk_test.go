@@ -273,7 +273,9 @@ func TestDMGSegmented(t *testing.T) {
 		}
 		t.Fatal("verschobenes Segment nicht erkannt")
 	}
-	os.Remove(p2)
+	if err := os.Remove(p2); err != nil {
+		t.Fatal(err) // Windows: Datei noch geöffnet → Segmente werden nicht geschlossen
+	}
 	if _, _, err := Open(p1); err == nil {
 		t.Fatal("fehlendes Segment nicht erkannt")
 	}

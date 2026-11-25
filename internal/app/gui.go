@@ -333,6 +333,7 @@ func (s *guiServer) info(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]interface{}{
 		"version": fpt.Version, "admin": isAdmin(), "os": runtime.GOOS, "arch": runtime.GOARCH, "host": host,
 		"home": home, "certDir": certDir, "outDir": outDir, "assets": findAssets(""), "sep": string(filepath.Separator),
+		"beats": atomic.LoadInt32(&s.beats), // Lebenszeichen der geöffneten Oberfläche
 	})
 }
 

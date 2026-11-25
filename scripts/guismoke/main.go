@@ -97,24 +97,32 @@ func main() {
 	token := url[strings.Index(url, "?t=")+3:]
 	fmt.Println("Oberfläche:", base)
 
-	// 1) Das App-Fenster hat die Oberfläche geladen (über das Browser-Debugprotokoll)
-	var pageID string
-	deadline := time.Now().Add(60 * time.Second)
-	for time.Now().Before(deadline) && pageID == "" {
-		var pages []struct{ ID, Type, Title, URL string }
-		if getJSON("http://127.0.0.1:"+debugPort+"/json", "", &pages) == nil {
-			for _, p := range pages {
-				if p.Type == "page" && strings.HasPrefix(p.URL, base) && p.Title == "Festplatten-Toolkit" {
-					pageID = p.ID
-				}
+	// 1) Das App-Fenster hat die Oberfläche geladen: die Seite meldet sich per
+	// Lebenszeichen beim Server (nur wenn HTML und JavaScript wirklich laufen)
+	loaded := false
+	var lastJSON string
+	var lastErr error
+	deadline := time.Now().Add(90 * time.Second)
+	for time.Now().Before(deadline) && !loaded {
+		var inf map[string]interface{}
+		if getJSON(base+"/api/info", token, &inf) == nil {
+			if b, ok := inf["beats"].(float64); ok && b > 0 {
+				loaded = true
 			}
+		}
+		if r, err := http.Get("http://127.0.0.1:" + debugPort + "/json"); err == nil {
+			b, _ := io.ReadAll(r.Body)
+			r.Body.Close()
+			lastJSON = string(b)
+		} else {
+			lastErr = err
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	if pageID == "" {
-		fail("App-Fenster hat die Oberfläche nicht geladen")
+	if !loaded {
+		fail("App-Fenster hat die Oberfläche nicht geladen (keine Lebenszeichen).\nDebug-Protokoll /json: %s\nletzter Fehler: %v", lastJSON, lastErr)
 	}
-	fmt.Println("✔ App-Fenster geöffnet und Oberfläche geladen")
+	fmt.Println("✔ App-Fenster geöffnet, Oberfläche geladen und JavaScript aktiv")
 
 	// 2) Schnittstellen
 	var info map[string]interface{}

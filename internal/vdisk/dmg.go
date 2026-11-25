@@ -120,7 +120,7 @@ func dmgBlkx(x []byte) ([][]byte, []string, error) {
 	return datas, names, nil
 }
 
-func openDMG(path string, f *os.File, fsize int64) (*Device, error) {
+func openDMG(path string, f *os.File, fsize int64) (dev *Device, err error) {
 	t := make([]byte, 512)
 	if err := readFull(f, t, fsize-512); err != nil {
 		return nil, err
@@ -140,13 +140,20 @@ func openDMG(path string, f *os.File, fsize int64) (*Device, error) {
 		if sc > 999 || binary.BigEndian.Uint32(t[56:]) != 1 {
 			return nil, errors.New("mehrteiliges DMG: bitte das erste Segment (.dmg) öffnen")
 		}
-		ms, err := openDMGSegments(path, f, fsize, t, sc)
-		if err != nil {
-			return nil, err
+		ms, serr := openDMGSegments(path, f, fsize, t, sc)
+		if serr != nil {
+			return nil, serr
 		}
 		for _, x := range ms.files {
 			extra = append(extra, x)
 		}
+		defer func() { // bei Fehlern Segmentdateien wieder schließen
+			if err != nil {
+				for _, x := range extra {
+					x.Close()
+				}
+			}
+		}()
 		src, srcSize, segmented = ms, ms.size, true
 		dataFork = 0
 		if ms.xmlF == nil {
@@ -221,7 +228,7 @@ func openDMG(path string, f *os.File, fsize int64) (*Device, error) {
 		ks = append(ks, k)
 	}
 	sort.Strings(ks)
-	dev := &Device{kind: "DMG", size: total * 512, r: d, Info: fmt.Sprintf("Apple-DMG (UDIF), %d Blöcke, %s", len(d.chunks), strings.Join(ks, "/")), files: extra}
+	dev = &Device{kind: "DMG", size: total * 512, r: d, Info: fmt.Sprintf("Apple-DMG (UDIF), %d Blöcke, %s", len(d.chunks), strings.Join(ks, "/")), files: extra}
 	if segmented {
 		dev.Info += fmt.Sprintf(", %d Segmente", len(extra)+1)
 		// Plausibilitätsprüfung: die ersten komprimierten Blöcke müssen sich entpacken lassen
@@ -231,9 +238,6 @@ func openDMG(path string, f *os.File, fsize int64) (*Device, error) {
 				continue
 			}
 			if _, err := d.chunk(i); err != nil {
-				for _, x := range extra {
-					x.Close()
-				}
 				return nil, fmt.Errorf("mehrteiliges DMG: Segmentaufbau nicht erkannt (%v)", err)
 			}
 			if checked++; checked >= 4 {
@@ -379,8 +383,15 @@ type dmgSeg struct {
 	run, off, ln int64 // Position in der Spur, Offset in der Datei, Länge
 }
 
-func openDMGSegments(path string, first *os.File, fsize int64, koly []byte, count int) (*dmgSegments, error) {
+func openDMGSegments(path string, first *os.File, fsize int64, koly []byte, count int) (res *dmgSegments, err error) {
 	ms := &dmgSegments{}
+	defer func() {
+		if err != nil {
+			for _, f := range ms.files {
+				f.Close()
+			}
+		}
+	}()
 	base := strings.TrimSuffix(path, filepath.Ext(path))
 	add := func(f io.ReaderAt, size int64, t []byte, n int) error {
 		if string(t[:4]) != "koly" {
@@ -409,9 +420,6 @@ func openDMGSegments(path string, first *os.File, fsize int64, koly []byte, coun
 		name := fmt.Sprintf("%s.%03d.dmgpart", base, n)
 		sf, err := os.Open(name)
 		if err != nil {
-			for _, f := range ms.files {
-				f.Close()
-			}
 			return nil, fmt.Errorf("Segment %s fehlt: %v", filepath.Base(name), err)
 		}
 		ms.files = append(ms.files, sf)
