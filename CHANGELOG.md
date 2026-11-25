@@ -14,7 +14,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - `undelete --json` (Ergebnisliste) und `--select DATEI` (nur ausgewählte Dateien retten).
 - Maschinenlesbarer Fortschritt aller Befehle (`FPT_PROGRESS=json`).
 - **zstd**-Decoder (RFC 8878): btrfs-Dateien mit zstd-Kompression (Standard bei Fedora/openSUSE).
-- **btrfs über mehrere Laufwerke**: RAID0/1/1C3/1C4/10/5/6, RAID5 auch mit fehlender Platte;
+- **btrfs über mehrere Laufwerke**: RAID0/1/1C3/1C4/10/5/6, RAID5 mit einer und RAID6 mit zwei
+  fehlenden Platten (P/Q-Parität, Daten und Metadaten); Anzeige „x von y Geräten“;
   Mitglieder automatisch gefunden oder per `undelete --member`.
 - **xz/LZMA**-Decoder: LZMA-komprimierte Apple-DMG (ULMO).
 

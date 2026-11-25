@@ -18,7 +18,7 @@ import (
 )
 
 // Btrfs liest ein btrfs-Dateisystem – auch über mehrere Geräte (SINGLE, DUP,
-// RAID0/1/1C3/1C4/10/5/6; RAID5 auch mit einem fehlenden Gerät), z. B. von
+// RAID0/1/1C3/1C4/10/5/6; RAID5 mit einem, RAID6 mit zwei fehlenden Geräten), z. B. von
 // Synology-/Netgear-NAS, openSUSE oder Fedora. Gelöschte Dateien und frühere
 // Versionen werden – wie bei APFS – aus alten Copy-on-Write-Knoten gewonnen.
 type Btrfs struct {
@@ -228,24 +228,8 @@ func (b *Btrfs) readChunk(c *btrfsChunk, p []byte, co uint64) error {
 		if b.readStripe(c.stripes[idx], p, devOff) {
 			return nil
 		}
-		// ein Gerät fehlt: Daten aus den übrigen Daten-Stripes und der Parität P (XOR)
-		tmp := make([]byte, len(p))
-		for i := range p {
-			p[i] = 0
-		}
-		for k := uint64(0); k <= nd; k++ { // nd Daten + P
-			j := (full + k) % n
-			if j == idx {
-				continue
-			}
-			if !b.readStripe(c.stripes[j], tmp, devOff) {
-				return fmt.Errorf("btrfs RAID5/6: mehr als ein Gerät fehlt")
-			}
-			for i := range p {
-				p[i] ^= tmp[i]
-			}
-		}
-		return nil
+		// Gerät fehlt: aus den übrigen Stripes und P (XOR) bzw. Q (Reed-Solomon) rekonstruieren
+		return b.rebuildStripe(c, p, full, devOff, di, nd, np)
 	default: // SINGLE, DUP, RAID1, RAID1C3/C4: erste vorhandene Kopie
 		for _, st := range c.stripes {
 			if b.readStripe(st, p, co) {
@@ -318,10 +302,14 @@ func (b *Btrfs) walk(root uint64, depth int, f func(k btrfsKey, v []byte)) {
 
 // Kind liefert die Bezeichnung.
 func (b *Btrfs) Kind() string {
+	k := "btrfs"
 	if b.label != "" {
-		return "btrfs (" + b.label + ")"
+		k += " (" + b.label + ")"
 	}
-	return "btrfs"
+	if b.ndevs > 1 {
+		k += fmt.Sprintf(" – %d von %d Geräten", len(b.devs), b.ndevs)
+	}
+	return k
 }
 
 // ---------- Dateisystem-Datensätze ----------
@@ -546,7 +534,7 @@ func (b *Btrfs) List(deletedOnly bool, progress func(done, total int64)) ([]*Fil
 				}
 			}
 			sig := extSig(in.size, exts)
-			if seen[sig] || (cur != nil && (in.size == 0 || sig == extSig(cur.size, live.extents[id]))) {
+			if seen[sig] || (in.size == 0 && (cur != nil || vi < len(vers)-1)) || (cur != nil && sig == extSig(cur.size, live.extents[id])) {
 				continue // identisch mit anderer Version bzw. dem aktuellen Stand, oder leer
 			}
 			seen[sig] = true
@@ -815,4 +803,124 @@ func (b *Btrfs) lzoDecomp(d []byte, ram int) ([]byte, error) {
 
 func init() {
 	extraOpeners["btrfs"] = func(r ReaderAt, off int64) (Lister, error) { return OpenBtrfs(r, off) }
+}
+
+// ---------- RAID5/6-Rekonstruktion ----------
+
+// GF(2^8) mit Polynom 0x11D (wie Linux-md und btrfs RAID6), Generator g = 2.
+var gfE, gfL = func() ([512]byte, [256]int) {
+	var e [512]byte
+	var l [256]int
+	x := 1
+	for i := 0; i < 255; i++ {
+		e[i] = byte(x)
+		l[x] = i
+		x <<= 1
+		if x&0x100 != 0 {
+			x ^= 0x11D
+		}
+	}
+	for i := 255; i < 512; i++ {
+		e[i] = e[i-255]
+	}
+	return e, l
+}()
+
+func gfMulB(a, b byte) byte {
+	if a == 0 || b == 0 {
+		return 0
+	}
+	return gfE[gfL[a]+gfL[b]]
+}
+
+// gfPowB liefert g^k (k auch negativ).
+func gfPowB(k int) byte { return gfE[((k%255)+255)%255] }
+
+func gfInvB(a byte) byte { return gfE[(255-gfL[a])%255] }
+
+// rebuildStripe stellt Daten-Stripe di eines vollen Stripes wieder her:
+// eine fehlende Platte über P (oder Q), zwei fehlende (RAID6) über P und Q.
+func (b *Btrfs) rebuildStripe(c *btrfsChunk, p []byte, full, devOff, di, nd, np uint64) error {
+	n := uint64(len(c.stripes))
+	l := len(p)
+	data := make([][]byte, nd)
+	var missing []int
+	for i := uint64(0); i < nd; i++ {
+		buf := make([]byte, l)
+		if b.readStripe(c.stripes[(full+i)%n], buf, devOff) {
+			data[i] = buf
+		} else {
+			missing = append(missing, int(i))
+		}
+	}
+	var P, Q []byte
+	if buf := make([]byte, l); b.readStripe(c.stripes[(full+nd)%n], buf, devOff) {
+		P = buf
+	}
+	if np == 2 {
+		if buf := make([]byte, l); b.readStripe(c.stripes[(full+nd+1)%n], buf, devOff) {
+			Q = buf
+		}
+	}
+	x := int(di)
+	if data[x] != nil {
+		copy(p, data[x])
+		return nil
+	}
+	switch {
+	case len(missing) == 1 && P != nil: // D_x = P ⊕ übrige Daten
+		copy(p, P)
+		for i, d := range data {
+			if i != x {
+				for k := range p {
+					p[k] ^= d[k]
+				}
+			}
+		}
+		return nil
+	case len(missing) == 1 && Q != nil: // D_x = g^-x · (Q ⊕ Σ g^i·D_i)
+		qx := append([]byte(nil), Q...)
+		for i, d := range data {
+			if i == x {
+				continue
+			}
+			gi := gfPowB(i)
+			for k := range qx {
+				qx[k] ^= gfMulB(gi, d[k])
+			}
+		}
+		inv := gfPowB(-x)
+		for k := range p {
+			p[k] = gfMulB(inv, qx[k])
+		}
+		return nil
+	case len(missing) == 2 && P != nil && Q != nil:
+		a, y := missing[0], missing[1]
+		pxy := append([]byte(nil), P...)
+		qxy := append([]byte(nil), Q...)
+		for i, d := range data {
+			if i == a || i == y {
+				continue
+			}
+			gi := gfPowB(i)
+			for k := range pxy {
+				pxy[k] ^= d[k]
+				qxy[k] ^= gfMulB(gi, d[k])
+			}
+		}
+		// D_a = (g^(y-a)·Pxy ⊕ g^-a·Qxy) / (g^(y-a) ⊕ 1),  D_y = Pxy ⊕ D_a
+		gya := gfPowB(y - a)
+		ga := gfPowB(-a)
+		den := gfInvB(gya ^ 1)
+		for k := range p {
+			da := gfMulB(den, gfMulB(gya, pxy[k])^gfMulB(ga, qxy[k]))
+			if x == a {
+				p[k] = da
+			} else {
+				p[k] = pxy[k] ^ da
+			}
+		}
+		return nil
+	}
+	return fmt.Errorf("btrfs RAID%d: zu viele Geräte fehlen (%d von %d vorhanden)", map[uint64]int{1: 5, 2: 6}[np], len(b.devs), b.ndevs)
 }

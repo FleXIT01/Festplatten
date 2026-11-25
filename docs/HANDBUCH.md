@@ -266,7 +266,8 @@ fpt image create "raid:5,64K,ls:a.img,b.img,c.img" raid.img  # zusammengesetztes
 * **btrfs-eigenes RAID** (mehrere Laufwerke in einem btrfs, z. B. `mkfs.btrfs -d raid1 /dev/sdb /dev/sdc`):
   fpt findet die übrigen Mitglieder automatisch unter allen angeschlossenen Laufwerken. Bei Images:
   `fpt undelete platte1.img --member platte2.img,platte3.img --all --out gerettet`.
-  RAID1 und RAID5 verkraften eine fehlende Platte.
+  RAID1 und RAID5 verkraften eine, RAID6 zwei fehlende Platten. Wie viele Geräte gefunden wurden,
+  steht im Dateisystemnamen (z. B. „btrfs – 2 von 4 Geräten“).
 
 ---
 

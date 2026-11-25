@@ -94,7 +94,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 **Virtuelle und forensische Datenträger** werden überall automatisch erkannt: VHD, VHDX, VMDK,
 QCOW2, VDI, EnCase **E01** (auch mehrteilig) und **Apple-DMG** (roh, zlib, bzip2, ADC, LZFSE, xz/LZMA).
 **btrfs über mehrere Laufwerke** (RAID0/1/10/5/6 innerhalb von btrfs) wird automatisch zusammengesetzt –
-auch mit einer fehlenden Platte bei RAID1/5; Mitglieder als Images mit `--member`.
+auch mit fehlenden Platten (RAID1/5: eine, RAID6: zwei – über P/Q-Parität); Mitglieder als Images mit `--member`.
 Quellen lassen sich verschachteln, z. B.
 `fpt undelete "crypt:raid:5,64K,ls:a.vhdx,b.vhdx,missing#2"` – BitLocker-Partition auf einem
 degradierten RAID 5 aus VHDX-Dateien.
@@ -212,7 +212,6 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
   in der VM verifiziert.
 * macOS sperrt direkte Laufwerksbefehle für normale Programme – dafür das Live-System nutzen.
 * APFS: Hardware-Verschlüsselung (T2/Apple Silicon) lässt sich nur auf dem Gerät selbst entsperren.
-  btrfs-RAID6 mit zwei fehlenden Platten wird nicht rekonstruiert (eine fehlende Platte: ja).
 * DMG: mehrteilige Abbilder (`.dmgpart`) werden nicht unterstützt.
   EWF2 (`.Ex01`) wird nicht gelesen – klassische E01 aller EnCase-Versionen schon.
 * Windows-Stick: Solid-komprimierte `install.esd` > 4 GiB lassen sich nicht ohne Neukomprimierung

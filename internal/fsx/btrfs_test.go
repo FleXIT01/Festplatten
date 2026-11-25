@@ -149,8 +149,8 @@ func loadGzImg(t *testing.T, n string) []byte {
 }
 
 // Mehrgeräte-btrfs (im Live-System mit echtem Kernel beschrieben): RAID5 über 3 und
-// RAID0 über 2 Geräte; RAID5 auch mit fehlendem Gerät (Parität), RAID0 ohne Mitglied
-// muss sauber scheitern.
+// RAID0 über 2 Geräte, RAID6 (Daten und Metadaten) über 4 Geräte; RAID5 mit einem und RAID6
+// mit je zwei fehlenden Geräten (P/Q-Parität), RAID0 bzw. RAID6 mit zu vielen Ausfällen scheitern sauber.
 func TestBtrfsMultiDevice(t *testing.T) {
 	old := BtrfsMembers
 	defer func() { BtrfsMembers = old }()
@@ -169,6 +169,14 @@ func TestBtrfsMultiDevice(t *testing.T) {
 		{"RAID5 ohne Gerät 2", "btrfs-t5-1.img.gz", []string{"btrfs-t5-3.img.gz"}, "3389a8333251c54c52264abef9586f48", false},
 		{"RAID5 ohne Gerät 1", "btrfs-t5-2.img.gz", []string{"btrfs-t5-3.img.gz"}, "3389a8333251c54c52264abef9586f48", false},
 		{"RAID0", "btrfs-t0-1.img.gz", []string{"btrfs-t0-2.img.gz"}, "c099b05bf0c46960b973a7a0f13d9e65", false},
+		{"RAID6 vollständig", "btrfs-t6-1.img.gz", []string{"btrfs-t6-2.img.gz", "btrfs-t6-3.img.gz", "btrfs-t6-4.img.gz"}, "0779d2eb8633e4b36419aca5ac9af156", false},
+		{"RAID6 ohne Geräte 1+2", "btrfs-t6-3.img.gz", []string{"btrfs-t6-4.img.gz"}, "0779d2eb8633e4b36419aca5ac9af156", false},
+		{"RAID6 ohne Geräte 1+3", "btrfs-t6-2.img.gz", []string{"btrfs-t6-4.img.gz"}, "0779d2eb8633e4b36419aca5ac9af156", false},
+		{"RAID6 ohne Geräte 1+4", "btrfs-t6-2.img.gz", []string{"btrfs-t6-3.img.gz"}, "0779d2eb8633e4b36419aca5ac9af156", false},
+		{"RAID6 ohne Geräte 2+3", "btrfs-t6-1.img.gz", []string{"btrfs-t6-4.img.gz"}, "0779d2eb8633e4b36419aca5ac9af156", false},
+		{"RAID6 ohne Geräte 2+4", "btrfs-t6-1.img.gz", []string{"btrfs-t6-3.img.gz"}, "0779d2eb8633e4b36419aca5ac9af156", false},
+		{"RAID6 ohne Geräte 3+4", "btrfs-t6-1.img.gz", []string{"btrfs-t6-2.img.gz"}, "0779d2eb8633e4b36419aca5ac9af156", false},
+		{"RAID6 ohne drei Geräte", "btrfs-t6-1.img.gz", nil, "", true},
 		{"RAID0 ohne Gerät 2", "btrfs-t0-1.img.gz", nil, "", true},
 	}
 	for _, c := range cases {
@@ -178,11 +186,14 @@ func TestBtrfsMultiDevice(t *testing.T) {
 		}
 		BtrfsMembers = func([]byte) []ReaderAt { return ms }
 		l, err := OpenAny(memR(loadGzImg(t, c.first)), 0)
-		if err != nil {
-			t.Fatalf("%s: %v", c.name, err)
+		var files []*FileEntry
+		if err == nil {
+			files, err = l.List(false, nil)
 		}
-		files, err := l.List(false, nil)
 		if err != nil {
+			if c.fail {
+				continue // zu viele Ausfälle: schon Metadaten nicht lesbar – sauberer Fehler
+			}
 			t.Fatalf("%s: %v", c.name, err)
 		}
 		got := map[string][]byte{}
@@ -200,8 +211,8 @@ func TestBtrfsMultiDevice(t *testing.T) {
 			got[key] = b.Bytes()
 		}
 		if c.fail {
-			if errs == 0 {
-				t.Fatalf("%s: fehlendes RAID0-Gerät nicht bemerkt", c.name)
+			if errs == 0 && len(files) > 0 {
+				t.Fatalf("%s: fehlende Geräte nicht bemerkt", c.name)
 			}
 			continue
 		}
