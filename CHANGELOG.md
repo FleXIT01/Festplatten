@@ -31,6 +31,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **GUI-Rauchtest in der CI** mit echtem Browser im App-Modus auf Windows (Edge), macOS und Linux.
 
 ### Behoben
+- Oberfläche: Fehler „d.table.parts is not iterable“ in allen Assistenten, sobald ein Laufwerk eine
+  Partitionstabelle ohne Partitionen hat (z. B. neue oder leere Platte).
 - Interaktives Menü: bei geschlossener Eingabe (z. B. Start ohne Terminal) endet fpt, statt das Menü
   endlos neu auszugeben.
 

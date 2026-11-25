@@ -195,7 +195,7 @@ function healthChip(hv, temp) {
   const k = hv === 'GUT' ? 'ok' : hv === 'VORSICHT' ? 'warn' : hv === 'SCHLECHT' ? 'bad' : '';
   return `<span class="chip ${k}">${esc(hv)}</span>` + (temp > 0 ? ` <span class="chip">${temp} °C</span>` : '');
 }
-async function loadDisks(smart) { S.disks = await api('/api/disks' + (smart ? '?smart=1' : '')); if (smart) S.diskSmart = true; return S.disks; }
+async function loadDisks(smart) { S.disks = (await api('/api/disks' + (smart ? '?smart=1' : ''))) || []; if (smart) S.diskSmart = true; return S.disks; }
 async function viewDashboard(v) {
   v.innerHTML = `<h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p><div class="empty">Laufwerke werden gelesen …</div>`;
   if (!S.disks.length || !S.diskSmart) { await loadDisks(false); renderDash(v); loadDisks(true).then(() => { if ((location.hash || '#/') === '#/') renderDash(v); }).catch(() => { }); }
@@ -213,7 +213,7 @@ function renderDash(v) {
     <div class="card stat"><span>Laufende Aufträge</span><b>${running}</b></div></div><div class="grid g2">`;
   if (!S.disks.length) h += `<div class="card empty">Keine Laufwerke gefunden${S.info.admin ? '' : ' – fpt läuft ohne Administrator-/Root-Rechte'}.<br><br><a class="btn" href="#/task/undelete">Mit einer Image-Datei arbeiten</a></div>`;
   for (const d of S.disks) {
-    const parts = d.table ? d.table.parts : [];
+    const parts = (d.table && d.table.parts) || [];
     h += `<div class="card disk-card" onclick="location.hash='#/disk/${encodeURIComponent(d.path)}'">
       <div class="disk-head"><div class="dicon">${ic(mediaIcon(d), 24)}</div><div style="flex:1;min-width:0"><b>${esc(d.model || d.name || d.path)}</b><span class="mut small mono">${esc(d.path)}</span></div>
       <div style="text-align:right"><b style="font-size:17px">${sz(d.size)}</b><div>${healthChip(d.health, d.temp)}</div></div></div>
@@ -227,7 +227,7 @@ function renderDash(v) {
 async function viewDisk(v, path) {
   v.innerHTML = '<div class="empty">Laufwerk wird gelesen …</div>';
   const d = await api('/api/disk?path=' + encodeURIComponent(path));
-  const inf = d.info || {}, parts = d.table ? d.table.parts : [];
+  const inf = d.info || {}, parts = (d.table && d.table.parts) || [];
   const enc = encodeURIComponent(path);
   const act = (id, t, icon, danger) => `<a class="btn ${danger ? '' : ''}" href="#/task/${id}?dev=${enc}">${ic(icon)} ${t}</a>`;
   let h = `<div class="row"><div class="dicon">${ic(mediaIcon({ media: d.media, removable: inf.removable }), 24)}</div><div><h1>${esc(inf.model || base(path))}</h1><div class="mut mono small">${esc(path)}</div></div><span class="spacer"></span><b style="font-size:20px">${sz(d.size)}</b></div>
@@ -294,7 +294,7 @@ function diskOptions(f, cur) {
     if (f.removable && !d.removable && !/USB|SD/i.test(d.transport + d.media)) continue;
     const lock = f.write && d.system;
     o += `<option value="${esc(d.path)}" ${d.path === cur ? 'selected' : ''} ${lock ? 'disabled' : ''}>${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}${lock ? ' (Systemlaufwerk, gesperrt)' : ''}</option>`;
-    if (!f.write && d.table) for (const p of d.table.parts) if (p.path) o += `<option value="${esc(p.path)}">  ↳ ${esc(p.path)}</option>`;
+    if (!f.write && d.table) for (const p of d.table.parts || []) if (p.path) o += `<option value="${esc(p.path)}">  ↳ ${esc(p.path)}</option>`;
   }
   if (cur && !S.disks.find(d => d.path === cur)) o += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
   return o;
@@ -453,7 +453,7 @@ function pickFile(o) {
 
 // ---------- Aufträge ----------
 async function refreshJobs() {
-  try { S.jobs = await api('/api/jobs'); } catch (e) { return; }
+  try { S.jobs = (await api('/api/jobs')) || []; } catch (e) { return; }
   for (const j of S.jobs) {
     if (j.done && S.seenDone[j.id] === false) toast(`${j.code === 0 ? '✔' : '✖'} <b>${esc(j.title)}</b><br><span class="mut small">${j.code === 0 ? 'abgeschlossen' : 'beendet mit Fehler ' + j.code}</span>`, j.code === 0 ? 'ok' : 'bad', () => location.hash = '#/job/' + j.id);
     S.seenDone[j.id] = j.done;
@@ -601,7 +601,7 @@ window.addEventListener('hashchange', route);
 (async () => {
   applyTheme();
   try {
-    [S.info, S.methods] = await Promise.all([api('/api/info'), api('/api/methods')]);
+    [S.info, S.methods] = await Promise.all([api('/api/info'), api('/api/methods')]); S.methods = S.methods || [];
   } catch (e) { $('#view').innerHTML = `<div class="badbox">Verbindung zu fpt fehlgeschlagen: ${esc(e.message)}</div>`; return; }
   post('/api/heartbeat', {}).catch(() => { }); // sofort melden: Fenster ist geladen
   setInterval(() => post('/api/heartbeat', {}).catch(() => { }), 20000);

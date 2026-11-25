@@ -372,7 +372,7 @@ type partRow struct {
 }
 
 func partRows(t *part.Table) []partRow {
-	var out []partRow
+	out := []partRow{} // nie null: die Oberfläche erwartet eine Liste (auch bei leerer Tabelle)
 	if len(t.Partitions) == 0 && t.WholeFS != nil { // Dateisystem direkt auf dem Gerät (ohne Tabelle)
 		size := t.WholeFS.Size
 		if size <= 0 {
