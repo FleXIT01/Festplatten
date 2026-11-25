@@ -12,3 +12,9 @@
 # Skripte immer mit LF (laufen in Linux-Containern und CI)
 *.sh text eol=lf
 *.go text eol=lf
+
+# fertige Programme (Programm/) nie umwandeln – sonst stimmt die Signatur der Mac-App nicht
+Programm/** binary
+Programm/*.txt text eol=crlf
+*.command text eol=lf
+*.cmd text eol=crlf

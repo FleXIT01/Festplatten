@@ -1,0 +1,18 @@
+Festplatten-Toolkit – fertige Programme
+=======================================
+
+Hier liegen die startfertigen Programme. Nichts installieren, nichts bauen:
+
+  Windows:  Windows\Festplatten-Toolkit.exe   doppelklicken
+            (oder im Hauptordner „Starten-Windows.cmd“)
+  Mac:      Mac/Festplatten-Toolkit.app       doppelklicken
+            (oder im Hauptordner „Starten-Mac.command“)
+  Linux:    im Hauptordner „Starten-Linux.sh“ starten
+            (PC: Linux/fpt, Raspberry Pi 64 Bit: Linux/fpt-arm64)
+
+fpt fragt nach dem Administratorkennwort und öffnet sein Programmfenster.
+Anleitung mit Bildern: docs/ANLEITUNG.md
+
+Die Programme werden automatisch erneuert, sobald es eine neue Version gibt
+(Versionsnummer in der Datei VERSION). Für andere Systeme (Windows 7, 32 Bit,
+ältere Linux-Systeme) gibt es Dateien auf der Release-Seite.

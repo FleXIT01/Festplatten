@@ -41,7 +41,8 @@ func relaunchElevated(args []string) bool {
 }
 
 // startedByDoubleClick: fpt ist der einzige Prozess an seiner Konsole – also per
-// Doppelklick im Explorer gestartet (nicht aus cmd/PowerShell).
+// Doppelklick im Explorer gestartet (nicht aus cmd/PowerShell) – oder es hat gar
+// keine Konsole (Fensterprogramm, z. B. Programm\Windows\Festplatten-Toolkit.exe).
 func startedByDoubleClick() bool {
 	proc := syscall.NewLazyDLL("kernel32.dll").NewProc("GetConsoleProcessList")
 	if proc.Find() != nil {
@@ -49,7 +50,7 @@ func startedByDoubleClick() bool {
 	}
 	ids := make([]uint32, 4)
 	n, _, _ := proc.Call(uintptr(unsafe.Pointer(&ids[0])), 4)
-	return n == 1
+	return n <= 1 // 0: keine Konsole, 1: eigene Konsole vom Doppelklick
 }
 
 func applyDesktopEnv(string) {}

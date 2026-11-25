@@ -16,6 +16,18 @@ fpt gui                 # grafische Oberfläche im eigenen Programmfenster
 fpt help                # alle Befehle,  fpt <befehl> --help für Details
 ```
 
+## Sofort starten
+
+1. Oben auf **Code → Download ZIP** klicken (oder `git clone https://github.com/FleXIT01/Festplatten.git`)
+   und die ZIP-Datei entpacken.
+2. Im Ordner doppelklicken:
+   * **Windows:** `Starten-Windows.cmd` (oder `Programm\Windows\Festplatten-Toolkit.exe`)
+   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (oder `Starten-Mac.command`)
+   * **Linux:** `Starten-Linux.sh` (einmalig ins Anwendungsmenü: `./Starten-Linux.sh install-desktop`)
+3. Administratorkennwort bestätigen – das Programmfenster öffnet sich.
+
+Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts installieren, nichts bauen.
+
 🚀 **Neu hier? → [Anleitung: installieren und benutzen](docs/ANLEITUNG.md)** (Schritt für Schritt, mit Bildern)
 
 📖 Alle Einzelheiten: [Handbuch](docs/HANDBUCH.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md)

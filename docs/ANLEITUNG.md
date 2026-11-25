@@ -30,8 +30,23 @@ verschlüsselte Laufwerke öffnen und startfähige USB-Sticks erstellen.
 
 ## 1. Herunterladen
 
-Alle Dateien stehen auf der Seite **[Releases](https://github.com/FleXIT01/Festplatten/releases)**
-unter „Assets“. Sie brauchen nur **eine** Datei:
+**Am einfachsten:** Auf der [Projektseite](https://github.com/FleXIT01/Festplatten) auf den grünen
+Knopf **Code → Download ZIP** klicken und die ZIP-Datei entpacken (oder `git clone` verwenden).
+Der Ordner enthält unter `Programm/` bereits die **fertigen Programme** für Windows, Mac und Linux.
+Starten Sie dann einfach:
+
+| System | Doppelklick auf |
+|---|---|
+| Windows | `Starten-Windows.cmd` (oder `Programm\Windows\Festplatten-Toolkit.exe`) |
+| Mac | `Programm/Mac/Festplatten-Toolkit.app` (oder `Starten-Mac.command`) |
+| Linux (PC und Raspberry Pi 64 Bit) | `Starten-Linux.sh` – im Terminal: `./Starten-Linux.sh` |
+
+Weiter geht es mit den Hinweisen zum ersten Start in [Abschnitt 2](#2-installieren-und-starten)
+(die Windows- und Mac-Warnungen beim ersten Start sind dieselben).
+
+**Einzelne Dateien:** Alternativ stehen alle Programme auf der Seite
+**[Releases](https://github.com/FleXIT01/Festplatten/releases)** unter „Assets“ – auch für ältere
+Systeme. Sie brauchen nur **eine** Datei:
 
 | Ihr System | Datei |
 |---|---|
@@ -43,9 +58,6 @@ unter „Assets“. Sie brauchen nur **eine** Datei:
 | Linux auf Raspberry Pi | `fpt-linux-arm64` (64 Bit) bzw. `fpt-linux-armv7` (32 Bit) |
 | Rechner startet nicht mehr | `fpt-live.iso` (siehe [Live-System](#rechner-startet-nicht-mehr-live-system)) |
 
-Gibt es noch keine veröffentlichte Version, finden Sie die Dateien unter **Actions** → neuester
-erfolgreicher Lauf von „Test und Build“ → Abschnitt „Artifacts“ → **fpt-alle-plattformen**
-(ZIP-Datei; dafür ist eine Anmeldung bei GitHub nötig).
 
 fpt ist **ein einziges Programm** ohne Installation. Es verändert nichts am System, solange Sie
 keine Aufgabe ausführen.

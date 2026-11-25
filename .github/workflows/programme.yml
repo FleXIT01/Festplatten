@@ -1,0 +1,79 @@
+name: Programme im Repository
+
+# Legt die startfertigen Programme in den Ordner Programm/, damit sie nach
+# „Download ZIP“ oder git clone sofort da sind. Nur bei einer neuen
+# Versionsnummer (version.go) – so wächst das Repository nicht bei jeder Änderung.
+on:
+  push:
+    branches: [main]
+    paths: ["version.go", ".github/workflows/programme.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: programme
+  cancel-in-progress: false
+
+env:
+  CGO_ENABLED: "0"
+  GOTOOLCHAIN: local
+
+jobs:
+  programme:
+    # macOS: nur hier lässt sich die Mac-App signieren (ad hoc); alles andere wird kreuzkompiliert
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Neue Version?
+        id: v
+        run: |
+          v=$(sed -n 's/^var Version = "\(.*\)"/\1/p' version.go)
+          [ -n "$v" ] || { echo "Versionsnummer nicht gefunden"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "$(cat Programm/VERSION 2>/dev/null)" = "$v" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "Programm/ ist bereits auf Version $v"; echo "neu=nein" >> "$GITHUB_OUTPUT"
+          else
+            echo "neu=ja" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Testen
+        if: steps.v.outputs.neu == 'ja'
+        run: go vet ./... && go test ./...
+      - name: Bauen
+        if: steps.v.outputs.neu == 'ja'
+        run: |
+          v=${{ steps.v.outputs.version }}
+          L="-s -w -X github.com/flexit01/festplatten.Version=$v"
+          mkdir -p Programm/Windows Programm/Linux tmp
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$L -H=windowsgui" -o Programm/Windows/Festplatten-Toolkit.exe ./cmd/fpt
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$L" -o Programm/Linux/fpt ./cmd/fpt
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$L" -o Programm/Linux/fpt-arm64 ./cmd/fpt
+          for a in amd64 arm64; do GOOS=darwin GOARCH=$a go build -trimpath -ldflags "$L" -o tmp/fpt-macos-$a ./cmd/fpt; done
+          go run ./scripts/macapp tmp "$v"
+          ditto -x -k tmp/fpt-macos-app.zip tmp/app
+          rm -rf Programm/Mac && mkdir -p Programm/Mac
+          mv tmp/app/Festplatten-Toolkit.app Programm/Mac/
+          codesign --force --deep --sign - Programm/Mac/Festplatten-Toolkit.app
+          codesign --verify --deep --strict --verbose=2 Programm/Mac/Festplatten-Toolkit.app
+          Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt version
+          chmod +x Programm/Linux/fpt Programm/Linux/fpt-arm64
+          echo "$v" > Programm/VERSION
+          rm -rf tmp
+          du -sh Programm/*
+      - name: Ins Repository legen
+        if: steps.v.outputs.neu == 'ja'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A Programm
+          if git diff --cached --quiet; then echo "keine Änderung"; exit 0; fi
+          git commit -m "Programme: fpt ${{ steps.v.outputs.version }} [skip ci]"
+          for i in 1 2 3 4; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

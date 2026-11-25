@@ -16,6 +16,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Linux direkt die GUI; Administratorrechte per Systemdialog (UAC, macOS-Administratordialog, polkit),
   das Fenster läuft als angemeldeter Benutzer; `fpt install-desktop` bzw. *Info → Einrichten* legt
   Startmenü-/Desktop-Verknüpfung (Windows) bzw. Anwendungsmenü-Eintrag (Linux) mit Programmsymbol an.
+- **Fertige Programme im Repository** (Ordner `Programm/`): nach „Download ZIP“ oder `git clone` sofort
+  startbar über `Starten-Windows.cmd`, `Programm/Mac/Festplatten-Toolkit.app` bzw. `Starten-Linux.sh`.
+  Die CI erneuert sie nur bei einer neuen Versionsnummer (ca. 20 MB je Version).
+- Windows: das Fensterprogramm öffnet auch ohne „gui“ im Namen direkt die Oberfläche.
 - **Anleitung für Einsteiger** (`docs/ANLEITUNG.md`): Herunterladen, Starten auf allen Systemen, die
   Oberfläche und die häufigsten Aufgaben Schritt für Schritt mit Bildschirmfotos; in der GUI unter
   *Info & Hilfe → Erste Schritte* verlinkt.
