@@ -9,6 +9,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   in der Mac-App und im Release. Das Live-ISO enthält unter `/LIZENZEN` die Paketversionen und
   Lizenztexte aller enthaltenen Fremdprogramme (Linux, BusyBox, GRUB, shim, SYSLINUX).
 
+### Verbessert
+- Stichproben-Verifikation beim Löschen und die Inhaltskontrolle wählen ihre Prüfstellen mit
+  kryptographischem Zufall (`crypto/rand`) – nicht vorhersagbar, auch nicht für manipulierte Firmware.
+
 ## [2.1.0] – 2026-11-25
 
 ### Neu

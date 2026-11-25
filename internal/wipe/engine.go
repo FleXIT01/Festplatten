@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	mrand "math/rand"
+	"math/big"
 	"os"
 	"sort"
 	"sync/atomic"
@@ -482,10 +482,11 @@ func verifyPass(d disk.Device, o Options, gen generator, pr *PassResult, bad map
 		if want < 1 {
 			want = 1
 		}
-		r := mrand.New(mrand.NewSource(time.Now().UnixNano()))
+		// Stichproben mit kryptographischem Zufall: die Prüfstellen dürfen nicht
+		// vorhersagbar sein, sonst könnte manipulierte Firmware gezielt nur sie löschen
 		pick := map[int64]bool{0: true, total - 1: true}
 		for int64(len(pick)) < want && int64(len(pick)) < total {
-			pick[r.Int63n(total)] = true
+			pick[RandIndex(total)] = true
 		}
 		for k := range pick {
 			offsets = append(offsets, o.Start+k*chunk)
@@ -569,4 +570,17 @@ func verifyPass(d disk.Device, o Options, gen generator, pr *PassResult, bad map
 		}
 	}
 	return nil
+}
+
+// RandIndex liefert eine nicht vorhersagbare Zahl in [0, n) aus crypto/rand
+// (für Stichproben-Positionen bei Verifikation und Kontrolle).
+func RandIndex(n int64) int64 {
+	if n <= 1 {
+		return 0
+	}
+	v, err := rand.Int(rand.Reader, big.NewInt(n))
+	if err != nil {
+		panic("Zufallsquelle des Systems nicht verfügbar: " + err.Error())
+	}
+	return v.Int64()
 }

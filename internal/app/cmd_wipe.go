@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/json"
 	"fmt"
-	mrand "math/rand"
 	"os"
 	"strings"
 	"sync"
@@ -502,11 +501,10 @@ func cmdSanitize(args []string) error {
 // sampleContent liest Stichproben und beschreibt den Inhalt.
 func sampleContent(d disk.Device) string {
 	const n, bs = 512, 4096
-	rng := mrand.New(mrand.NewSource(time.Now().UnixNano()))
 	var zero, ff, other, read int64
 	buf := disk.AlignedBuf(bs)
 	for i := 0; i < n; i++ {
-		off := rng.Int63n(d.Size()/bs) * bs
+		off := wipe.RandIndex(d.Size()/bs) * bs // nicht vorhersagbare Prüfstellen
 		if _, err := d.ReadAt(buf, off); err != nil {
 			continue
 		}

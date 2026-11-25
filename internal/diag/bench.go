@@ -3,7 +3,7 @@ package diag
 import (
 	"crypto/rand"
 	"fmt"
-	mrand "math/rand"
+	mrand "math/rand" // nur für Zufallszugriffe beim Geschwindigkeitstest – Vorhersagbarkeit ist hier egal
 	"os"
 	"path/filepath"
 	"time"
