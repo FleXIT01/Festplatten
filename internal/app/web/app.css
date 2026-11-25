@@ -21,7 +21,9 @@ nav a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:8p
 nav a:hover{background:var(--panel2)}nav a.on{background:var(--acc2);color:var(--acc);font-weight:600}
 nav a svg{width:18px;height:18px;flex:none}
 .badge{margin-left:auto;background:var(--acc);color:#fff;border-radius:10px;padding:0 7px;font-size:11px;font-weight:600}
-.side-foot{display:flex;gap:6px;padding:10px;border-top:1px solid var(--line)}
+.side-foot{display:flex;gap:2px;padding:8px 6px;border-top:1px solid var(--line)}
+.side-foot button{flex:1 1 auto;min-width:0;padding:6px 4px;font-size:12.5px;justify-content:center;white-space:nowrap}
+#langBtn{flex:0 0 auto}
 main{overflow:auto;min-width:0}
 #view{padding:22px 28px 60px;max-width:1280px}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:22px 0 10px}h3{font-size:15px;margin:0 0 8px}

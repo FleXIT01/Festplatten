@@ -2,7 +2,7 @@
 package festplatten
 
 // Version wird beim Build über -ldflags überschrieben.
-var Version = "2.1.0"
+var Version = "2.2.0"
 
 // AppName ist der Anzeigename.
 const AppName = "Festplatten-Toolkit (fpt)"

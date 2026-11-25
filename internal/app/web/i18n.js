@@ -232,6 +232,6 @@ if (LANG === 'en') {
   }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   document.addEventListener('DOMContentLoaded', () => trNode(document.body));
 }
-document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('langBtn'); if (b) b.textContent = LANG === 'de' ? '🌐 EN' : '🌐 DE'; });
+document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('langBtn'); if (b) b.textContent = LANG === 'de' ? 'EN' : 'DE'; });
 
 function setLang(l) { localStorage.setItem('fptLang', l); location.reload(); }

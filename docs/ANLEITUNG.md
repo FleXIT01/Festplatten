@@ -159,8 +159,8 @@ Nach dem Start sehen Sie **alle angeschlossenen Laufwerke** als Karten:
   nicht gelöscht oder überschrieben werden – ein Schutz vor Versehen.
 
 Links ist die **Seitenleiste** mit allen Aufgaben, den **Aufträgen** (laufende und fertige
-Vorgänge), den **Zertifikaten** und **Info & Hilfe**. Unten: **Darstellung** (hell/dunkel) und
-**Beenden**.
+Vorgänge), den **Zertifikaten** und **Info & Hilfe**. Unten: **Darstellung** (hell/dunkel),
+**EN/DE** (Sprache der Oberfläche: Englisch/Deutsch) und **Beenden**.
 
 ### Laufwerksansicht
 

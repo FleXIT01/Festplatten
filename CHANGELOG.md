@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.2.0] – 2026-11-25
 
 ### Neu
 - **Lizenz: Apache License 2.0** (`LICENSE`, `NOTICE`); Lizenzangabe in `fpt version`, in der GUI,
