@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- **Lizenz: Apache License 2.0** (`LICENSE`, `NOTICE`); Lizenzangabe in `fpt version`, in der GUI,
+  in der Mac-App und im Release. Das Live-ISO enthält unter `/LIZENZEN` die Paketversionen und
+  Lizenztexte aller enthaltenen Fremdprogramme (Linux, BusyBox, GRUB, shim, SYSLINUX).
+
 ## [2.1.0] – 2026-11-25
 
 ### Neu

@@ -237,6 +237,27 @@ cp /usr/lib/grub/x86_64-efi/*.mod /usr/lib/grub/x86_64-efi/*.lst "$ASSETS/x86_64
 echo "GRUB $(grub-mkimage --version | awk '{print $NF}') – Quellcode: https://www.gnu.org/software/grub/ (GPLv3)" > "$ASSETS/GRUB-LIZENZ.txt"
 mkdir -p "$ISO/fpt-assets" && cp -r "$ASSETS"/* "$ISO/fpt-assets/"
 
+# Lizenzen: fpt (Apache-2.0) und alle enthaltenen Fremdprogramme mit genauer Paketversion
+LZ="$ISO/LIZENZEN"; mkdir -p "$LZ"
+cp LICENSE "$LZ/fpt-LICENSE.txt"; cp NOTICE "$LZ/fpt-NOTICE.txt"
+{
+  echo "Enthaltene Fremdprogramme (Ubuntu-Pakete). Quelltexte: https://launchpad.net/ubuntu/+source/PAKET"
+  echo "bzw. 'apt-get source PAKET=VERSION'; auf Anfrage auch über die Issues des Projekts."
+  echo
+  for p in busybox-static isolinux syslinux-common grub-pc-bin grub-efi-amd64-bin grub-common kbd console-data; do
+    v=$(dpkg-query -W -f='${Version}' "$p" 2>/dev/null) || continue
+    echo "$p $v"
+    [ -f "/usr/share/doc/$p/copyright" ] && cp "/usr/share/doc/$p/copyright" "$LZ/$p.txt"
+  done
+  for d in "$WORK"/deb/*.deb "$WORK"/sb/*.deb; do
+    [ -f "$d" ] && dpkg-deb -f "$d" Package Version | paste -sd' '
+  done
+} > "$LZ/PAKETE.txt"
+for c in "$WORK"/k/usr/share/doc/linux-image-*/copyright "$WORK"/k/usr/share/doc/linux-modules-*/copyright; do
+  [ -f "$c" ] && cp "$c" "$LZ/linux-kernel.txt" && break
+done
+[ -f "$LZ/linux-kernel.txt" ] || cp /usr/share/common-licenses/GPL-2 "$LZ/linux-kernel-GPL-2.txt"
+
 xorriso -as mkisofs -quiet -iso-level 3 -V FPT_LIVE -o "$OUT/fpt-live.iso" \
   -isohybrid-mbr /usr/lib/ISOLINUX/isohdpfx.bin \
   -c isolinux/boot.cat -b isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table \

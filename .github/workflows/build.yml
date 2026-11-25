@@ -105,6 +105,8 @@ jobs:
           go-version: stable
       - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod kbd console-data
       - run: sudo -E env "PATH=$PATH" ./scripts/build-live.sh
+      - name: Lizenzen im ISO
+        run: xorriso -indev dist/fpt-live.iso -ls /LIZENZEN 2>/dev/null | tee /dev/stderr | grep -q PAKETE.txt
       - uses: actions/upload-artifact@v5
         with:
           name: fpt-live-iso

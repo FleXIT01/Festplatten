@@ -322,3 +322,13 @@ internal/vendor/    Hersteller, Firmware
 scripts/            Build- und Live-ISO-Skripte
 docs/               Handbuch
 ```
+
+---
+
+## Lizenz
+
+Copyright 2026 FleXIT01 und Mitwirkende. Lizenziert unter der **Apache License 2.0** – siehe
+[LICENSE](LICENSE) und [NOTICE](NOTICE). Nutzung, Weitergabe und Änderung (auch kommerziell) sind
+erlaubt, solange Lizenz- und Copyright-Hinweise erhalten bleiben. Das Live-System enthält zusätzlich
+Fremdprogramme (u. a. Linux, BusyBox, GRUB) unter eigenen Lizenzen; Liste und Lizenztexte stehen im
+ISO unter `/LIZENZEN`.

@@ -53,6 +53,6 @@ fi
 # macOS: Programmpaket „Festplatten-Toolkit.app“ (Universal: Intel + Apple Silicon)
 echo "  → fpt-macos-app.zip, fpt-macos-universal"
 GOTOOLCHAIN=local go run ./scripts/macapp "$OUT" "$VERSION" >/dev/null
-cp README.md "$OUT/" 2>/dev/null || true
+cp README.md LICENSE NOTICE "$OUT/" 2>/dev/null || true
 (cd "$OUT" && sha256sum fpt-* > SHA256SUMS.txt)
 echo "Fertig:"; ls -la "$OUT"

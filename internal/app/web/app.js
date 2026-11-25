@@ -572,7 +572,7 @@ async function viewCerts(v, dir) {
 // ---------- Info ----------
 function viewAbout(v) {
   const i = S.info;
-  v.innerHTML = `<h1>Info & Hilfe</h1><p class="sub">Festplatten-Toolkit ${esc(i.version)} – sicher löschen, retten, entschlüsseln, klonen, diagnostizieren.</p>
+  v.innerHTML = `<h1>Info & Hilfe</h1><p class="sub">Festplatten-Toolkit ${esc(i.version)} – sicher löschen, retten, entschlüsseln, klonen, diagnostizieren. Freie Software unter der Apache-Lizenz 2.0.</p>
    <div class="grid g2"><div class="card"><h3>Diese Sitzung</h3><div class="kv"><span>Rechner</span><span>${esc(i.host)}</span><span>System</span><span>${esc(i.os)} / ${esc(i.arch)}</span>
     <span>Rechte</span><span>${i.admin ? '<span class="chip ok">Administrator/Root</span>' : '<span class="chip warn">eingeschränkt</span>'}</span><span>Zertifikate</span><span class="mono small">${esc(i.certDir)}</span><span>Rettungsziel</span><span class="mono small">${esc(i.outDir)}</span>
     <span>Bootbausteine</span><span class="mono small">${esc(i.assets || 'nicht gefunden (nur für Multiboot/BIOS-Start nötig)')}</span></div></div>

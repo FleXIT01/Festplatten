@@ -132,6 +132,7 @@ func Run(args []string) int {
 		return 0
 	case "-v", "--version", "version":
 		fmt.Printf("%s %s (%s/%s, %s)\n", fpt.AppName, fpt.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
+		fmt.Println("Lizenz: Apache-2.0 – https://github.com/FleXIT01/Festplatten")
 		return 0
 	}
 	c := find(name)

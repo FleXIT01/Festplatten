@@ -73,6 +73,11 @@ func main() {
 	add(appName+"/Contents/MacOS/fpt", 0o755, fat)
 	add(appName+"/Contents/Resources/fpt.icns", 0o644, icns)
 	add("LIESMICH.txt", 0o644, []byte(readme))
+	for _, n := range []string{"LICENSE", "NOTICE"} { // Apache-2.0: Lizenz und Hinweise beilegen
+		if b, err := os.ReadFile(n); err == nil {
+			add(appName+"/Contents/Resources/"+n, 0o644, b)
+		}
+	}
 	if err := zw.Close(); err != nil {
 		fail("%v", err)
 	}
