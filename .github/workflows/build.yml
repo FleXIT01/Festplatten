@@ -32,6 +32,22 @@ jobs:
       - run: GOARCH=386 go test ./...
       - run: GOOS=linux GOARCH=arm go vet ./...
 
+  gui-smoke:
+    # Grafische Oberfläche mit echtem Browser im App-Modus: Windows (Edge), macOS und Linux (Chrome)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: go build -o fpt-test${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/fpt
+      - run: go run ./scripts/guismoke ./fpt-test${{ runner.os == 'Windows' && '.exe' || '' }}
+
   build:
     needs: test
     runs-on: ubuntu-latest

@@ -1,5 +1,5 @@
 // Package vdisk liest virtuelle und forensische Datenträgerformate
-// (VHD, VHDX, VMDK, QCOW2, VDI, EnCase E01, Apple DMG) als normales Laufwerk.
+// (VHD, VHDX, VMDK, QCOW2, VDI, EnCase E01/Ex01, Apple DMG) als normales Laufwerk.
 // Durch Registrierung in internal/disk funktionieren alle fpt-Befehle
 // (Undelete, Carving, Partitionssuche, Klonen …) direkt auf diesen Dateien.
 package vdisk
@@ -134,6 +134,8 @@ func detect(path string, f *os.File, size int64) (disk.Device, bool, error) {
 		dev, err = openVMDKDescriptor(path, f, size)
 	case n >= 0x48 && head[0x40] == 0x7F && head[0x41] == 0x10 && head[0x42] == 0xDA && head[0x43] == 0xBE:
 		dev, err = openVDI(path, f, size)
+	case n >= 8 && string(head[:8]) == "EVF2\r\n\x81\x00":
+		dev, err = openEWF2(path, f, size)
 	case n >= 8 && string(head[:8]) == "EVF\x09\x0d\x0a\xff\x00":
 		dev, err = openEWF(path, f, size)
 	case n >= 8 && string(head[:8]) == "conectix":

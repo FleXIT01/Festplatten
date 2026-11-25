@@ -66,7 +66,7 @@ func openEWF(path string, f *os.File, fsize int64) (*Device, error) {
 		}
 		hdr := make([]byte, 13)
 		if err := readFull(cur, hdr, 0); err != nil || string(hdr[:8]) != "EVF\x09\x0d\x0a\xff\x00" {
-			return nil, fmt.Errorf("Segment %d: keine EWF-Signatur (EWF2/Ex01 wird nicht unterstützt)", seg)
+			return nil, fmt.Errorf("Segment %d: keine EWF-Signatur", seg)
 		}
 		var secs []ewfSection
 		var tables []int64

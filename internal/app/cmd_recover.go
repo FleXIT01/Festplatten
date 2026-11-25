@@ -36,7 +36,7 @@ func init() {
 		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--force-system]", run: cmdClone})
 	register(&command{name: "image", aliases: []string{"backup"}, group: "Klonen & Images",
 		short: "Images erstellen (parallel gzip), wiederherstellen, prüfen",
-		usage: "image create QUELLE DATEI.img|.img.gz|.vhd [--verify] [--skip-errors] [--fixed] | image restore DATEI ZIEL [--verify] | image verify DATEI\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01 oder Apple-DMG sein (Konvertierung).", run: cmdImage})
+		usage: "image create QUELLE DATEI.img|.img.gz|.vhd [--verify] [--skip-errors] [--fixed] | image restore DATEI ZIEL [--verify] | image verify DATEI\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01, Ex01 oder Apple-DMG sein (Konvertierung).", run: cmdImage})
 }
 
 func cmdRescue(args []string) error {

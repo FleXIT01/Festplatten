@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -127,21 +128,45 @@ func openDMG(path string, f *os.File, fsize int64) (*Device, error) {
 	be64 := func(o int) int64 { return int64(binary.BigEndian.Uint64(t[o:])) }
 	dataFork := be64(24)
 	xmlOff, xmlLen := be64(216), be64(224)
-	if sc := binary.BigEndian.Uint32(t[60:]); sc > 1 {
-		return nil, fmt.Errorf("mehrteiliges DMG (%d Segmente) wird nicht unterstützt", sc)
+	var src io.ReaderAt = f
+	var xmlFile io.ReaderAt = f
+	xmlSize := fsize
+	srcSize := fsize
+	var extra []io.Closer
+	segmented := false
+	if sc := int(binary.BigEndian.Uint32(t[60:])); sc > 1 {
+		// mehrteilig (hdiutil segment): NAME.dmg, NAME.002.dmgpart, …; die Datenbereiche
+		// aller Segmente bilden eine fortlaufende Datenspur (RunningDataForkOffset)
+		if sc > 999 || binary.BigEndian.Uint32(t[56:]) != 1 {
+			return nil, errors.New("mehrteiliges DMG: bitte das erste Segment (.dmg) öffnen")
+		}
+		ms, err := openDMGSegments(path, f, fsize, t, sc)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range ms.files {
+			extra = append(extra, x)
+		}
+		src, srcSize, segmented = ms, ms.size, true
+		dataFork = 0
+		if ms.xmlF == nil {
+			return nil, errors.New("mehrteiliges DMG ohne XML-Tabelle")
+		}
+		xmlFile, xmlOff, xmlLen = ms.xmlF, ms.xmlOff, ms.xmlLen
+		xmlSize = xmlOff + xmlLen
 	}
-	if xmlLen <= 0 || xmlLen > 64<<20 || xmlOff < 0 || xmlOff+xmlLen > fsize {
+	if xmlLen <= 0 || xmlLen > 64<<20 || xmlOff < 0 || xmlOff+xmlLen > xmlSize {
 		return nil, errors.New("DMG ohne gültige XML-Tabelle (sehr alte NDIF-Abbilder werden nicht unterstützt)")
 	}
 	x := make([]byte, xmlLen)
-	if err := readFull(f, x, xmlOff); err != nil {
+	if err := readFull(xmlFile, x, xmlOff); err != nil {
 		return nil, err
 	}
 	blkx, names, err := dmgBlkx(x)
 	if err != nil {
 		return nil, err
 	}
-	d := &dmg{f: f, cache: newCache(16)}
+	d := &dmg{f: src, cache: newCache(16)}
 	var total int64
 	kinds := map[string]bool{}
 	for bi, m := range blkx {
@@ -161,7 +186,7 @@ func openDMG(path string, f *os.File, fsize int64) (*Device, error) {
 			if ch.typ == dmgEnd || ch.typ == dmgCmt || ch.cnt == 0 {
 				continue
 			}
-			if ch.cnt < 0 || ch.cnt > 1<<24 || ch.start < 0 || ch.len < 0 || ch.len > 64<<20 || ch.off+ch.len > fsize {
+			if ch.cnt < 0 || ch.cnt > 1<<24 || ch.start < 0 || ch.len < 0 || ch.len > 64<<20 || ch.off+ch.len > srcSize {
 				return nil, fmt.Errorf("DMG: Block %d unplausibel", i)
 			}
 			switch ch.typ {
@@ -196,7 +221,27 @@ func openDMG(path string, f *os.File, fsize int64) (*Device, error) {
 		ks = append(ks, k)
 	}
 	sort.Strings(ks)
-	return &Device{kind: "DMG", size: total * 512, r: d, Info: fmt.Sprintf("Apple-DMG (UDIF), %d Blöcke, %s", len(d.chunks), strings.Join(ks, "/"))}, nil
+	dev := &Device{kind: "DMG", size: total * 512, r: d, Info: fmt.Sprintf("Apple-DMG (UDIF), %d Blöcke, %s", len(d.chunks), strings.Join(ks, "/")), files: extra}
+	if segmented {
+		dev.Info += fmt.Sprintf(", %d Segmente", len(extra)+1)
+		// Plausibilitätsprüfung: die ersten komprimierten Blöcke müssen sich entpacken lassen
+		checked := 0
+		for i, c := range d.chunks {
+			if c.typ != dmgZlib && c.typ != dmgBzip2 && c.typ != dmgLZFSE && c.typ != dmgLZMA && c.typ != dmgADC {
+				continue
+			}
+			if _, err := d.chunk(i); err != nil {
+				for _, x := range extra {
+					x.Close()
+				}
+				return nil, fmt.Errorf("mehrteiliges DMG: Segmentaufbau nicht erkannt (%v)", err)
+			}
+			if checked++; checked >= 4 {
+				break
+			}
+		}
+	}
+	return dev, nil
 }
 
 func (d *dmg) chunk(i int) ([]byte, error) {
@@ -317,4 +362,90 @@ func adcDecode(in []byte, max int) ([]byte, error) {
 		out = out[:max]
 	}
 	return out, nil
+}
+
+// dmgSegments bildet die Datenbereiche aller Segmente auf eine fortlaufende Spur ab.
+type dmgSegments struct {
+	segs   []dmgSeg
+	files  []*os.File
+	size   int64
+	xmlF   io.ReaderAt // Segment mit der XML-Tabelle
+	xmlOff int64
+	xmlLen int64
+}
+
+type dmgSeg struct {
+	f            io.ReaderAt
+	run, off, ln int64 // Position in der Spur, Offset in der Datei, Länge
+}
+
+func openDMGSegments(path string, first *os.File, fsize int64, koly []byte, count int) (*dmgSegments, error) {
+	ms := &dmgSegments{}
+	base := strings.TrimSuffix(path, filepath.Ext(path))
+	add := func(f io.ReaderAt, size int64, t []byte, n int) error {
+		if string(t[:4]) != "koly" {
+			return fmt.Errorf("Segment %d: kein koly-Trailer", n)
+		}
+		if got := int(binary.BigEndian.Uint32(t[56:])); got != n {
+			return fmt.Errorf("Segment %d meldet Nummer %d", n, got)
+		}
+		s := dmgSeg{f: f, run: int64(binary.BigEndian.Uint64(t[16:])), off: int64(binary.BigEndian.Uint64(t[24:])), ln: int64(binary.BigEndian.Uint64(t[32:]))}
+		if s.run < 0 || s.off < 0 || s.ln < 0 || s.off+s.ln > size {
+			return fmt.Errorf("Segment %d: Datenbereich unplausibel", n)
+		}
+		if xl := int64(binary.BigEndian.Uint64(t[224:])); xl > 0 && ms.xmlF == nil {
+			ms.xmlF, ms.xmlOff, ms.xmlLen = f, int64(binary.BigEndian.Uint64(t[216:])), xl
+		}
+		if e := s.run + s.ln; e > ms.size {
+			ms.size = e
+		}
+		ms.segs = append(ms.segs, s)
+		return nil
+	}
+	if err := add(first, fsize, koly, 1); err != nil {
+		return nil, err
+	}
+	for n := 2; n <= count; n++ {
+		name := fmt.Sprintf("%s.%03d.dmgpart", base, n)
+		sf, err := os.Open(name)
+		if err != nil {
+			for _, f := range ms.files {
+				f.Close()
+			}
+			return nil, fmt.Errorf("Segment %s fehlt: %v", filepath.Base(name), err)
+		}
+		ms.files = append(ms.files, sf)
+		st, _ := sf.Stat()
+		t := make([]byte, 512)
+		if st.Size() < 512 || readFull(sf, t, st.Size()-512) != nil {
+			return nil, fmt.Errorf("Segment %s zu kurz", filepath.Base(name))
+		}
+		if err := add(sf, st.Size(), t, n); err != nil {
+			return nil, err
+		}
+	}
+	sort.Slice(ms.segs, func(i, j int) bool { return ms.segs[i].run < ms.segs[j].run })
+	return ms, nil
+}
+
+func (m *dmgSegments) ReadAt(p []byte, off int64) (int, error) {
+	n := 0
+	for n < len(p) {
+		pos := off + int64(n)
+		i := sort.Search(len(m.segs), func(i int) bool { return m.segs[i].run+m.segs[i].ln > pos })
+		if i >= len(m.segs) || m.segs[i].run > pos {
+			return n, io.EOF
+		}
+		s := m.segs[i]
+		k := int64(len(p) - n)
+		if r := s.run + s.ln - pos; k > r {
+			k = r
+		}
+		got, err := s.f.ReadAt(p[n:n+int(k)], s.off+pos-s.run)
+		n += got
+		if err != nil && int64(got) < k {
+			return n, err
+		}
+	}
+	return n, nil
 }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"os"
 	"os/exec"
@@ -219,5 +220,61 @@ func TestADC(t *testing.T) {
 	}
 	if _, err := adcDecode([]byte{0x00, 0x50}, 100); err == nil {
 		t.Fatal("ungültige Distanz akzeptiert")
+	}
+}
+
+// Mehrteiliges DMG (NAME.dmg + NAME.002.dmgpart): aus dem Test-DMG durch Aufteilen der
+// Datenspur erzeugt; muss dieselben Daten liefern. Vertauschte Segmente werden erkannt.
+func TestDMGSegmented(t *testing.T) {
+	b := loadGz(t, "small.dmg")
+	koly := b[len(b)-512:]
+	forkLen := int(binary.BigEndian.Uint64(koly[32:]))
+	xmlOff, xmlLen := int(binary.BigEndian.Uint64(koly[216:])), int(binary.BigEndian.Uint64(koly[224:]))
+	xml := b[xmlOff : xmlOff+xmlLen]
+	cut := forkLen / 2
+	mk := func(n, run int, data []byte, withXML bool) []byte {
+		k := append([]byte(nil), koly...)
+		binary.BigEndian.PutUint64(k[16:], uint64(run))
+		binary.BigEndian.PutUint64(k[24:], 0)
+		binary.BigEndian.PutUint64(k[32:], uint64(len(data)))
+		binary.BigEndian.PutUint32(k[56:], uint32(n))
+		binary.BigEndian.PutUint32(k[60:], 2)
+		out := append([]byte(nil), data...)
+		if withXML {
+			binary.BigEndian.PutUint64(k[216:], uint64(len(out)))
+			binary.BigEndian.PutUint64(k[224:], uint64(len(xml)))
+			out = append(out, xml...)
+		} else {
+			binary.BigEndian.PutUint64(k[216:], 0)
+			binary.BigEndian.PutUint64(k[224:], 0)
+		}
+		return append(out, k...)
+	}
+	dir := t.TempDir()
+	p1, p2 := filepath.Join(dir, "mac.dmg"), filepath.Join(dir, "mac.002.dmgpart")
+	os.WriteFile(p1, mk(1, 0, b[:cut], true), 0o644)
+	os.WriteFile(p2, mk(2, cut, b[cut:forkLen], false), 0o644)
+	d, ok, err := Open(p1)
+	if err != nil || !ok {
+		t.Fatalf("mehrteiliges DMG: %v", err)
+	}
+	got, _ := hashDev(t, d)
+	d.Close()
+	if hex.EncodeToString(got[:]) != "1ad858af12d22d12430aa755c1f733a6f6db4bfbee1d7d752c489c41df36f9f9" {
+		t.Fatal("Inhalt des mehrteiligen DMG weicht ab")
+	}
+	// falsche Laufpositionen → Plausibilitätsprüfung schlägt an
+	os.WriteFile(p2, mk(2, cut+512, b[cut:forkLen], false), 0o644)
+	if d, _, err := Open(p1); err == nil {
+		h, _ := hashDev(t, d)
+		d.Close()
+		if h == got {
+			t.Fatal("verschobenes Segment unbemerkt, aber gleiche Daten?")
+		}
+		t.Fatal("verschobenes Segment nicht erkannt")
+	}
+	os.Remove(p2)
+	if _, _, err := Open(p1); err == nil {
+		t.Fatal("fehlendes Segment nicht erkannt")
 	}
 }

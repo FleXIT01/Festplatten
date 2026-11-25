@@ -68,6 +68,9 @@ func openAppWindow(url, tmp string) (*exec.Cmd, error) {
 	args := []string{"--app=" + url, "--user-data-dir=" + profile, "--window-size=1320,900",
 		"--no-first-run", "--no-default-browser-check", "--disable-features=Translate,MediaRouter",
 		"--disable-extensions", "--disable-sync", "--class=fpt"}
+	if extra := strings.Fields(os.Getenv("FPT_BROWSER_ARGS")); len(extra) > 0 {
+		args = append(args, extra...) // z. B. --kiosk oder für automatische Tests --headless=new
+	}
 	cmd := asDesktopUser(list[0], args...)
 	if cmd.Path == "sudo" || strings.HasSuffix(cmd.Path, "/sudo") {
 		_ = chownTree(profile) // Profil gehört dem angemeldeten Benutzer

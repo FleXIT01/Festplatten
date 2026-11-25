@@ -92,7 +92,8 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | Hex-Editor | `fpt hex` | Vorher/Nachher-Anzeige, Bestätigung beim Schreiben |
 
 **Virtuelle und forensische Datenträger** werden überall automatisch erkannt: VHD, VHDX, VMDK,
-QCOW2, VDI, EnCase **E01** (auch mehrteilig) und **Apple-DMG** (roh, zlib, bzip2, ADC, LZFSE, xz/LZMA).
+QCOW2, VDI, EnCase **E01** und **Ex01** (EWF2, jeweils auch mehrteilig) und **Apple-DMG** (roh, zlib, bzip2, ADC,
+LZFSE, xz/LZMA, auch mehrteilig `.dmgpart`).
 **btrfs über mehrere Laufwerke** (RAID0/1/10/5/6 innerhalb von btrfs) wird automatisch zusammengesetzt –
 auch mit fehlenden Platten (RAID1/5: eine, RAID6: zwei – über P/Q-Parität); Mitglieder als Images mit `--member`.
 Quellen lassen sich verschachteln, z. B.
@@ -212,8 +213,10 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
   in der VM verifiziert.
 * macOS sperrt direkte Laufwerksbefehle für normale Programme – dafür das Live-System nutzen.
 * APFS: Hardware-Verschlüsselung (T2/Apple Silicon) lässt sich nur auf dem Gerät selbst entsperren.
-* DMG: mehrteilige Abbilder (`.dmgpart`) werden nicht unterstützt.
-  EWF2 (`.Ex01`) wird nicht gelesen – klassische E01 aller EnCase-Versionen schon.
+* Ex01 (EWF2) und mehrteilige DMG (`.dmgpart`) sind nach Formatbeschreibung bzw. libewf-Quelltext
+  umgesetzt und mit spezifikationsgetreu erzeugten Testdateien geprüft, aber nicht mit Originaldateien
+  aus EnCase bzw. Apple `hdiutil` (beide Werkzeuge gibt es nicht unter Linux). Mehrteilige DMG werden
+  beim Öffnen auf Plausibilität geprüft. Verschlüsselte Ex01 (EnCase-Verschlüsselung) werden nicht gelesen.
 * Windows-Stick: Solid-komprimierte `install.esd` > 4 GiB lassen sich nicht ohne Neukomprimierung
   teilen (kommt bei offiziellen ISOs nicht vor). Der BIOS-Start nutzt GRUB `ntldr`; UEFI ist der
   empfohlene Weg.

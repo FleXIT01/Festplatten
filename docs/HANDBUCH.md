@@ -82,7 +82,7 @@ Gerätenamen:
 | Quelle | Beispiel | Bedeutung |
 |---|---|---|
 | Image-Datei | `sicherung.img`, `sicherung.img.gz` | Rohabbild |
-| Container | `vm.vhdx`, `disk.vmdk`, `x.qcow2`, `y.vdi`, `fall.E01`, `mac.dmg` | virtuelle/forensische Formate, automatisch erkannt |
+| Container | `vm.vhdx`, `disk.vmdk`, `x.qcow2`, `y.vdi`, `fall.E01`, `fall.Ex01`, `mac.dmg` | virtuelle/forensische Formate, automatisch erkannt (mehrteilige: erstes Segment angeben) |
 | RAID | `raid:md:a.img,b.img,missing` | Linux-md/Synology/QNAP anhand der Metadaten |
 | RAID manuell | `raid:5,64K,ls:/dev/sdb,/dev/sdc,missing` | Ebene, Chunkgröße, Layout, Mitglieder |
 | Entschlüsselt | `crypt:/dev/sdb#2`, `crypt:bild.img@1048576` | BitLocker/LUKS in Partition 2 bzw. ab Byte-Offset |

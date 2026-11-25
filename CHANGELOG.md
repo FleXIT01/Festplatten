@@ -18,6 +18,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   fehlenden Platten (P/Q-Parität, Daten und Metadaten); Anzeige „x von y Geräten“;
   Mitglieder automatisch gefunden oder per `undelete --member`.
 - **xz/LZMA**-Decoder: LZMA-komprimierte Apple-DMG (ULMO).
+- **Ex01 (EWF2)**: forensische Abbilder von EnCase 7+, auch mehrteilig (zlib/bzip2, Füllmuster-Chunks).
+- **Mehrteilige DMG** (`.dmg` + `.002.dmgpart` …) mit Plausibilitätsprüfung.
+- **GUI-Rauchtest in der CI** mit echtem Browser im App-Modus auf Windows (Edge), macOS und Linux.
 
 ## [2.0.0] – 2026-11-24
 
