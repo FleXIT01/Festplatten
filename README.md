@@ -240,7 +240,8 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
 * **Gegen Referenzwerkzeuge geprüft** (jeweils bitgenau): Containerformate gegen qemu-img (13 Varianten),
   ewfacquire und dmg2img; Dateisysteme gegen mkfs.vfat/ntfs/exfat/ext4/xfs/btrfs, debugfs, xorriso;
   GPT/MBR gegen sgdisk/fdisk; FAT32-Schreiber gegen fsck.vfat; LZFSE/LZVN gegen den Referenz-Encoder,
-  zstd gegen zstd (alle Stufen), xz/LZMA gegen xz-utils,
+  zstd gegen zstd (alle Stufen), xz/LZMA gegen xz-utils, Apple-DMG gegen **hdiutil** (zlib, bzip2, LZFSE,
+  LZMA, HFS+ und APFS, auch mehrteilig per `hdiutil segment`; Workflow „Volltest“, `scripts/dmgcheck.sh`),
   LZO gegen lzop; WIM-Teilung von **wimlib** verifiziert und bitgleich entpackt; UDF gegen genisoimage.
 * Krypto gegen Normvektoren (RFC 7693, RFC 6070, RFC 3394, IEEE 1619, Argon2-Referenz) sowie
   Referenzimages für LUKS (inkl. cryptsetup), BitLocker (12 Varianten) und APFS/FileVault.
