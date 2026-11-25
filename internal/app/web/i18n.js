@@ -180,6 +180,10 @@ const EN = {
   'Firmware-Stand, Slots, passende Hersteller-Werkzeuge.': 'Firmware version, slots, matching vendor tools.', 'Firmware-Update': 'Firmware update',
   'Nur mit offiziellem Image des Herstellers!': 'Only with the vendor’s official image!', 'Firmware-Datei': 'Firmware file', 'Sofort aktivieren': 'Activate immediately',
   'Einrichten (Startmenü/Verknüpfung)': 'Set up (Start menu/shortcut)',
+  'Zentrale für Flottenlöschung': 'Central server for fleet erasure', 'Sammelt Löschzertifikate vieler Rechner (geprüft, Übersicht, CSV) und startet Rechner per Netzwerk zum automatischen Löschen.': 'Collects erase certificates from many computers (verified, overview, CSV) and network-boots computers for automatic erasure.',
+  'Ordner der Zentrale': 'Central server folder', 'fpt-live.iso für den Netzwerkstart (leer = nur Zertifikate sammeln)': 'fpt-live.iso for network boot (empty = only collect certificates)',
+  'Verfahren der automatisch löschenden Rechner': 'Method for automatically erasing computers', 'Countdown vor dem Löschen (s)': 'Countdown before erasing (s)',
+  'Rechner danach ausschalten': 'Power off afterwards', 'An Zentrale melden': 'Report to central server', 'fpts://… (aus „Zentrale für Flottenlöschung“)': 'fpts://… (from “Central server for fleet erasure”)',
 };
 
 // Texte mit eingesetzten Werten

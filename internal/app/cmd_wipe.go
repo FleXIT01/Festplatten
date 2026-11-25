@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/fleet"
 	"os"
 	"path/filepath"
 	"strings"
@@ -40,6 +41,7 @@ func init() {
 
 type certMeta struct {
 	dir, operator, org, customer, asset, notes string
+	report                                     string // Zentrale (fpts://…), an die Zertifikate gemeldet werden
 }
 
 func certFlags(fs interface {
@@ -51,7 +53,8 @@ func certFlags(fs interface {
 	cust := fs.String("customer", "", "Kunde/Auftrag (Zertifikat)")
 	asset := fs.String("asset", "", "Inventarnummer (Zertifikat)")
 	notes := fs.String("notes", "", "Bemerkungen (Zertifikat)")
-	return func() certMeta { return certMeta{*dir, *op, *org, *cust, *asset, *notes} }
+	report := fs.String("report", os.Getenv("FPT_REPORT"), "Zertifikat an die Zentrale melden (fpts://HOST:PORT/TOKEN?fp=…, zeigt „fpt fleet server“ an)")
+	return func() certMeta { return certMeta{*dir, *op, *org, *cust, *asset, *notes, *report} }
 }
 
 func (m certMeta) fill(p *cert.Payload) {
@@ -94,6 +97,14 @@ func writeCert(m certMeta, p *cert.Payload) {
 	for _, f := range files {
 		if strings.HasSuffix(f, ".json") {
 			caseFile("Zertifikat ("+p.Result+"): "+filepath.Base(f), f, map[string]string{"art": p.Kind, "ergebnis": p.Result})
+			if m.report != "" {
+				b, _ := os.ReadFile(f)
+				if err := fleet.Upload(m.report, b); err != nil {
+					ui.Warn("Meldung an die Zentrale fehlgeschlagen (Zertifikat liegt lokal vor): %v", err)
+				} else {
+					ui.OK("Zertifikat an die Zentrale gemeldet")
+				}
+			}
 		}
 	}
 }
@@ -190,8 +201,11 @@ func cmdWipe(args []string) error {
 	var targets []target
 	ui.Header("Zu löschende Ziele")
 	for _, p := range pos {
-		inf, err := disk.CheckWritable(p, *forceSys)
-		if err != nil {
+		var inf *disk.Info
+		var err error
+		if simEnabled(p) { // simuliertes Laufwerk (Tests, Trockenlauf)
+			_, inf = openSim(p)
+		} else if inf, err = disk.CheckWritable(p, *forceSys); err != nil {
 			return err
 		}
 		targets = append(targets, target{inf.Path, inf})
@@ -235,8 +249,11 @@ func cmdWipe(args []string) error {
 		t := targets[i]
 		res := outcome{path: t.path}
 		defer func() { results[i] = res }()
-		d, err := disk.Open(t.path, disk.OpenOptions{Write: true, Direct: true, Exclusive: true, PrepareWrite: true})
-		if err != nil {
+		var d disk.Device
+		var err error
+		if simEnabled(t.path) {
+			d, _ = openSim(t.path)
+		} else if d, err = disk.Open(t.path, disk.OpenOptions{Write: true, Direct: true, Exclusive: true, PrepareWrite: true}); err != nil {
 			res.msg = err.Error()
 			return
 		}

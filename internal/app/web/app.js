@@ -56,8 +56,8 @@ const fsCol = f => { if (!f) return 'var(--p7)'; for (const k in FS_COL) if (f.t
 
 // ---------- Aufgaben (Assistenten) ----------
 const VERIFY = [['last', 'letzter Durchgang'], ['all', 'alle Durchgänge'], ['sample:10', 'Stichprobe 10 %'], ['none', 'keine']];
-const CERT = [{ k: 'operator', type: 'text', label: 'Bearbeiter', opt: 1 }, { k: 'customer', type: 'text', label: 'Kunde / Auftrag', opt: 1 }, { k: 'asset', type: 'text', label: 'Inventarnummer', opt: 1 }];
-const certArgs = v => { const a = ['--cert-dir', v.certdir || S.info.certDir]; if (v.operator) a.push('--operator', v.operator); if (v.customer) a.push('--customer', v.customer); if (v.asset) a.push('--asset', v.asset); return a; };
+const CERT = [{ k: 'operator', type: 'text', label: 'Bearbeiter', opt: 1 }, { k: 'customer', type: 'text', label: 'Kunde / Auftrag', opt: 1 }, { k: 'asset', type: 'text', label: 'Inventarnummer', opt: 1 }, { k: 'report', type: 'text', label: 'An Zentrale melden', ph: 'fpts://… (aus „Zentrale für Flottenlöschung“)', opt: 1 }];
+const certArgs = v => { const a = ['--cert-dir', v.certdir || S.info.certDir]; if (v.operator) a.push('--operator', v.operator); if (v.customer) a.push('--customer', v.customer); if (v.report) a.push('--report', v.report); if (v.asset) a.push('--asset', v.asset); return a; };
 const CATS = [
   ['wipe', 'Sicher löschen', 'trash'], ['rescue', 'Datenrettung', 'life'], ['crypt', 'Verschlüsselung', 'lock'], ['case', 'Fallakte', 'shield'], ['raid', 'RAID & NAS', 'raid'],
   ['image', 'Klonen & Images', 'copy'], ['part', 'Partitionen', 'pie'], ['usb', 'USB & Start', 'boot'], ['diag', 'Diagnose', 'pulse'], ['net', 'Netzwerk', 'net'], ['vendor', 'Hersteller & Firmware', 'chip'],
@@ -85,6 +85,12 @@ const TASKS = [
     args: v => { const a = ['destroy']; if (v.dev) a.push(v.dev); a.push('--method', v.method, '--media', v.media);
       for (const [k, f] of [['model', 'model'], ['serial', 'serial'], ['din', 'din'], ['particle', 'particle'], ['machine', 'machine'], ['provider', 'provider'], ['witness', 'witness'], ['photo', 'photo'], ['wcert', 'wipe-cert']]) if (v[k]) a.push('--' + f, v[k]);
       return a.concat(certArgs(v)); } },
+  { id: 'fleet', cat: 'wipe', icon: 'net', title: 'Zentrale für Flottenlöschung', desc: 'Sammelt Löschzertifikate vieler Rechner (geprüft, Übersicht, CSV) und startet Rechner per Netzwerk zum automatischen Löschen.',
+    fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Zentrale', def: () => S.info.certDir.replace(/fpt-Zertifikate$/, 'fpt-Zentrale') },
+      { k: 'iso', type: 'file', label: 'fpt-live.iso für den Netzwerkstart (leer = nur Zertifikate sammeln)', opt: 1 },
+      { k: 'method', type: 'select', label: 'Verfahren der automatisch löschenden Rechner', def: 'nist-random', options: () => S.methods.map(m => [m.ID, m.Name]) },
+      { k: 'countdown', type: 'number', label: 'Countdown vor dem Löschen (s)', def: 60 }, { k: 'poweroff', type: 'check', label: 'Rechner danach ausschalten', def: true }],
+    args: v => { const a = ['fleet', 'server', '--dir', v.dir, '--method', v.method, '--countdown', String(v.countdown)]; if (v.iso) a.push('--iso', v.iso); if (v.poweroff) a.push('--poweroff'); return a; } },
   { id: 'caps', cat: 'wipe', icon: 'info', title: 'Löschfähigkeiten anzeigen', desc: 'Welche Hardware-Löschverfahren das Laufwerk kann.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }], args: v => ['sanitize', v.dev, '--info'] },
   { id: 'quick', cat: 'wipe', icon: 'x', danger: 1, title: 'Schnell-Löschen', desc: 'Nur Partitionstabellen und Dateisystem-Signaturen entfernen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }], args: v => ['wipe', v.dev, '--quick'] },
   { id: 'hpa', cat: 'wipe', icon: 'search', title: 'Versteckte Bereiche (HPA/DCO)', desc: 'Prüfen und optional entfernen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'rm', type: 'check', label: 'HPA entfernen' }], danger: v => v.rm, args: v => v.rm ? ['hpa', v.dev, '--remove'] : ['hpa', v.dev] },

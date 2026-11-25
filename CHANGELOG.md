@@ -23,6 +23,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Hardware-Prüfung): Identifikation, SMART, Löschverfahren, HPA/DCO, Opal, Direktlesen; mit
   `--destructive` Schreib-/Lesetest, HPA setzen/entfernen und jede Hardware-Löschung mit
   Fingerabdruck-Kontrolle. Prüfprotokoll als JSON/Text zum Einreichen.
+- **Flottenlöschung**: `fpt fleet server` – Zentrale nimmt Löschzertifikate per TLS (fester Fingerabdruck,
+  Zugangsschlüssel) entgegen, prüft jede Signatur, Übersicht im Browser, CSV-Export; mit `--iso` Netzwerkstart
+  (iPXE, dnsmasq-Vorlage) des Live-Systems, das bei `fpt.auto=wipe` nach einem Countdown alle Laufwerke außer
+  Startmedium und eingehängten löscht und meldet (`fpt fleet agent`). `--report` bzw. `FPT_REPORT` für
+  `wipe`, `sanitize`, `destroy`. Ende-zu-Ende in einer VM mit dem echten Live-System geprüft.
 - **Englische Oberfläche**: Umschalter 🌐 in der Seitenleiste (Standard nach Systemsprache); alle
   Rubriken, Assistenten, Felder, Meldungen und Hilfetexte übersetzt. Ausgaben der Befehle im
   Auftragsprotokoll bleiben deutsch.

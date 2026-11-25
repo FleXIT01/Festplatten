@@ -157,6 +157,11 @@ func Verify(path string, trustedPub string) (*Payload, *Envelope, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	return VerifyBytes(b, trustedPub)
+}
+
+// VerifyBytes prüft ein Zertifikat im Speicher (z. B. per Netz empfangen).
+func VerifyBytes(b []byte, trustedPub string) (*Payload, *Envelope, error) {
 	var env Envelope
 	if err := json.Unmarshal(b, &env); err != nil {
 		return nil, nil, fmt.Errorf("keine gültige Zertifikatsdatei: %v", err)

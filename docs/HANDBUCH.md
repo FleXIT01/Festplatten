@@ -147,6 +147,37 @@ fpt destroy --model "Samsung 870 EVO" --serial S5Y1… --media ssd --method shre
 
 In der Oberfläche: *Sicher löschen → Physische Vernichtung dokumentieren*.
 
+### Viele Rechner löschen (Flottenlöschung)
+
+Für IT-Rückläufer, Leasing-Rückgaben oder Schulungsräume: eine **Zentrale** sammelt die Löschzertifikate
+aller Rechner, prüft jede Signatur und zeigt eine Übersicht (mit CSV-Export). Die Rechner starten
+das fpt-Live-System über das Netzwerk und löschen **automatisch alle eingebauten Laufwerke**.
+
+```bash
+fpt fleet server --dir ~/fpt-zentrale --iso fpt-live.iso --method nist-random --countdown 60 --poweroff
+```
+
+Die Ausgabe nennt:
+* die **Übersicht** (`https://IP:8443/?t=…`, im Browser öffnen; Zertifikat ist selbstsigniert),
+* die **Melde-Adresse** `fpts://IP:8443/TOKEN?fp=…` – für einzelne Löschungen:
+  `fpt wipe /dev/sdb --report 'fpts://…'` (oder Feld „An Zentrale melden“ im Assistenten),
+* den **Netzwerkstart** `http://IP:8080/boot.ipxe` und eine fertige **dnsmasq**-Einstellung (Proxy-DHCP
+  neben dem vorhandenen Router; die iPXE-Lader liefert das Paket `ipxe`).
+
+Ablauf auf jedem Rechner: Netzwerkstart → Live-System → Liste der Laufwerke (Startmedium und
+eingehängte Laufwerke bleiben) → **Countdown** (Abbruch mit Eingabetaste) → paralleles Löschen →
+Zertifikate an die Zentrale → Ausschalten. Ohne PXE geht es auch per USB-Stick: im Startmenü des
+Live-Systems mit `e` (UEFI) bzw. `Tab` (BIOS) an die Kernel-Zeile anhängen:
+`fpt.auto=wipe fpt.report=fpts://IP:8443/TOKEN?fp=… fpt.method=nist-random fpt.countdown=60 fpt.poweroff=1`.
+
+> **Achtung:** Jeder Rechner, der so startet, löscht nach dem Countdown alle Laufwerke. Die Zentrale
+> mit `--iso` nur in einem **abgetrennten Netz** betreiben. Außerhalb des Live-Systems verweigert
+> `fpt fleet agent` den Start, solange nicht `--confirm-all` angegeben ist.
+
+Die Verbindung zur Zentrale ist TLS-verschlüsselt und an den Fingerabdruck gebunden; Zertifikate
+mit ungültiger Signatur werden abgewiesen. Geprüft: Live-System in einer VM bootet mit diesen
+Parametern, löscht die virtuelle Platte vollständig und meldet das Zertifikat an die Zentrale.
+
 ### Ablauf mit Zertifikat
 
 ```bash

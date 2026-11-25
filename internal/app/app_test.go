@@ -5,7 +5,10 @@ import (
 	"compress/gzip"
 	"crypto/rand"
 	"encoding/json"
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/fleet"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -399,4 +402,38 @@ func TestDestructionCertificate(t *testing.T) {
 	if !strings.Contains(string(b), "Vorherige Löschung") {
 		t.Fatal("Löschzertifikat nicht verknüpft")
 	}
+}
+
+func TestFleetAgentWipesAllAndReports(t *testing.T) {
+	srv, err := fleet.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, _ := net.Listen("tcp", "127.0.0.1:0")
+	defer ln.Close()
+	go srv.ServeTLS(ln)
+	old := agentDisks
+	defer func() { agentDisks = old }()
+	agentDisks = func() ([]disk.Info, error) { // nur simulierte Laufwerke – nie echte
+		return []disk.Info{{Path: "sim:ata:fl1", Size: 64 << 20, Model: "Sim A"}, {Path: "sim:nvme:fl2", Size: 64 << 20, Model: "Sim B"},
+			{Path: "sim:ata:fl3", Size: 64 << 20, Model: "eingehängt", Mounts: []string{"/daten"}}}, nil
+	}
+	// ohne Bestätigung außerhalb des Live-Systems: Abbruch
+	if code, _ := runFpt(t, "fleet", "agent", "--countdown", "0"); code == 0 {
+		t.Fatal("Agent lief ohne fpt.auto=wipe/--confirm-all")
+	}
+	out := mustOK(t, "fleet", "agent", "--confirm-all", "--countdown", "1", "--method", "zero", "--report", srv.ReportURL(ln.Addr().String()))
+	if !strings.Contains(out, "bleibt (eingehängt") || !strings.Contains(out, "an die Zentrale gemeldet") {
+		t.Fatalf("Ausgabe:\n%s", out)
+	}
+	recs := srv.Records()
+	if len(recs) != 2 {
+		t.Fatalf("%d Meldungen statt 2", len(recs))
+	}
+	for _, r := range recs {
+		if r.Result != "ERFOLGREICH" {
+			t.Errorf("%s: %s", r.Model, r.Result)
+		}
+	}
+	os.RemoveAll("fpt-zertifikate")
 }
