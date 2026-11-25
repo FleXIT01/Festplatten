@@ -118,4 +118,12 @@ jobs:
       - name: Veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$TAG" rel/* --title "Festplatten-Toolkit $TAG" --notes-file notes.md --verify-tag
+        # Release neu anlegen – oder, falls es schon über die GitHub-Webseite angelegt wurde,
+        # Text ergänzen und die Dateien anhängen
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Festplatten-Toolkit $TAG" --notes-file notes.md
+            gh release upload "$TAG" rel/* --clobber
+          else
+            gh release create "$TAG" rel/* --title "Festplatten-Toolkit $TAG" --notes-file notes.md --verify-tag
+          fi

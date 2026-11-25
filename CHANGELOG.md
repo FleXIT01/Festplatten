@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.1.0] – 2026-11-25
 
 ### Neu
 - **Grafische Oberfläche im eigenen Programmfenster** (`fpt gui`): Übersicht mit Laufwerkskarten und
