@@ -65,7 +65,7 @@ const CATS = [
 const TASKS = [
   // Sicher löschen
   { id: 'wipe', cat: 'wipe', icon: 'trash', danger: 1, title: 'Laufwerk sicher löschen', desc: 'Überschreiben nach Standard, Verifikation und signiertes Zertifikat.',
-    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'method', type: 'select', label: 'Verfahren', options: () => S.methods.map(m => [m.ID, /Durchg/.test(m.Name) ? m.Name : `${m.Name} – ${m.Passes} Durchgang${m.Passes > 1 ? 'e' : ''}`]), def: 'nist-random', help: v => (S.methods.find(m => m.ID === v.method) || {}).Description || '' },
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'method', type: 'select', label: 'Verfahren', options: () => S.methods.map(m => [m.ID, /Durchg/.test(m.Name) ? m.Name : `${m.Name} – ${m.Passes} ${m.Passes > 1 ? 'Durchgänge' : 'Durchgang'}`]), def: 'nist-random', help: v => (S.methods.find(m => m.ID === v.method) || {}).Description || '' },
       { k: 'verify', type: 'select', label: 'Verifikation', options: VERIFY, def: 'last' }, { k: 'hpa', type: 'check', label: 'Versteckte Bereiche (HPA) vorher entfernen', def: true },
       { k: 'sanf', type: 'check', label: 'Bei SSD zuerst Hardware-Löschung (Sanitize)', def: false }, ...CERT, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }],
     args: v => { const a = ['wipe', v.dev, '--method', v.method, '--verify', v.verify]; if (v.hpa) a.push('--remove-hpa'); if (v.sanf) a.push('--sanitize-first'); return a.concat(certArgs(v)); } },

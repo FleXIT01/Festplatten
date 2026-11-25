@@ -23,6 +23,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Hardware-Prüfung): Identifikation, SMART, Löschverfahren, HPA/DCO, Opal, Direktlesen; mit
   `--destructive` Schreib-/Lesetest, HPA setzen/entfernen und jede Hardware-Löschung mit
   Fingerabdruck-Kontrolle. Prüfprotokoll als JSON/Text zum Einreichen.
+- **Englische Oberfläche**: Umschalter 🌐 in der Seitenleiste (Standard nach Systemsprache); alle
+  Rubriken, Assistenten, Felder, Meldungen und Hilfetexte übersetzt. Ausgaben der Befehle im
+  Auftragsprotokoll bleiben deutsch.
 - **Vernichtungszertifikat** `fpt destroy` (GUI: Sicher löschen → Physische Vernichtung dokumentieren):
   signiert, mit DIN-66399-Stufe (Prüfung Materialklasse ↔ Medienart, Degausser nur für magnetische
   Medien), Vernichtungsgerät, Dienstleister, Zeuge, Fotos (SHA-256) und Verknüpfung mit dem geprüften
@@ -91,6 +94,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Behoben
 - `image create` scheiterte bei Quelldateien, deren Größe kein Vielfaches von 512 Byte ist
   (Direktmodus jetzt nur noch für Laufwerke).
+- Oberfläche: Anzeige „2 Durchgänge“ statt „2 Durchgange“ bei Löschverfahren.
 - Oberfläche: Fehler „d.table.parts is not iterable“ in allen Assistenten, sobald ein Laufwerk eine
   Partitionstabelle ohne Partitionen hat (z. B. neue oder leere Platte).
 - Interaktives Menü: bei geschlossener Eingabe (z. B. Start ohne Terminal) endet fpt, statt das Menü
