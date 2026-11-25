@@ -18,7 +18,7 @@ func TestCreateE01RoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "quelle.img")
 	data := make([]byte, 5<<20+512*3+100) // weder durch Chunk- noch durch Sektorgröße teilbar
-	rand.Read(data[:3<<20])           // Rest: Nullen (komprimierbar)
+	rand.Read(data[:3<<20])               // Rest: Nullen (komprimierbar)
 	copy(data[4<<20:], "Ende des Datenträgers")
 	os.WriteFile(src, data, 0o644)
 	d, err := disk.Open(src, disk.OpenOptions{})
