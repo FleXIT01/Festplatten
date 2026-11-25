@@ -1,0 +1,67 @@
+package app
+
+import (
+	"crypto/rand"
+	"os"
+	"strings"
+	"sync"
+
+	"github.com/flexit01/festplatten/internal/ata"
+	"github.com/flexit01/festplatten/internal/disk"
+)
+
+// Simulierte Laufwerke für Trockenläufe und Tests – nur mit FPT_SIM=1, damit sie
+// nie versehentlich auftauchen. Pfad: sim:ata oder sim:nvme, Zusätze mit Doppelpunkt:
+//
+//	lie     Firmware meldet Erfolg, löscht aber nicht
+//	hpa     64 Sektoren per HPA versteckt
+//	frozen  ATA-Security „frozen“ (BIOS-Sperre)
+//	nosan   kein Sanitize (nur Security Erase bzw. Format)
+//
+// Beispiel: FPT_SIM=1 fpt sanitize sim:ata:lie --yes
+var (
+	simMu     sync.Mutex
+	simDrives = map[string]*ata.SimDrive{}
+)
+
+type simHandle struct{ *ata.SimDrive }
+
+func (simHandle) Close() error { return nil } // bleibt für weitere Befehle im selben Prozess erhalten
+
+func simEnabled(path string) bool {
+	return strings.HasPrefix(path, "sim:") && os.Getenv("FPT_SIM") != ""
+}
+
+func openSim(path string) (disk.Device, *disk.Info) {
+	simMu.Lock()
+	defer simMu.Unlock()
+	s := simDrives[path]
+	if s == nil {
+		parts := strings.Split(path, ":")
+		kind := "ata"
+		if len(parts) > 1 && parts[1] == "nvme" {
+			kind = "nvme"
+		}
+		s = ata.NewSimDrive(kind, 64<<20)
+		for _, o := range parts[2:] {
+			switch o {
+			case "lie":
+				s.Lie = true
+			case "hpa":
+				s.HPASectors = 64
+			case "frozen":
+				s.Frozen = true
+			case "nosan":
+				s.SanCrypto, s.SanBlock, s.SanOverwrite = false, false, false
+			}
+		}
+		s.Start()
+		old := make([]byte, 64<<20) // „Altdaten“ überall, auch im versteckten Bereich
+		_, _ = rand.Read(old)
+		s.SetRaw(old)
+		simDrives[path] = s
+	}
+	inf := &disk.Info{Path: path, Name: path, Model: s.Model, Serial: "SIM0000001", Size: s.Size(), LogicalSector: 512,
+		PhysicalSector: 4096, Transport: s.Kind, RotationalKnown: true}
+	return simHandle{s}, inf
+}

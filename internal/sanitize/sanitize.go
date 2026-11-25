@@ -219,6 +219,9 @@ type Result struct {
 	Success  bool      `json:"success"`
 	Error    string    `json:"error,omitempty"`
 	Log      []string  `json:"log"`
+	// Fingerabdruck-Kontrolle (RunVerified): geprüfte und unveränderte Stichproben
+	Checked   int `json:"probe_checked,omitempty"`
+	Unchanged int `json:"probe_unchanged,omitempty"`
 }
 
 // Run führt das gewählte Verfahren aus.

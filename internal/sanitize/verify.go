@@ -1,0 +1,88 @@
+package sanitize
+
+import (
+	"crypto/sha256"
+	"fmt"
+
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/wipe"
+)
+
+// Probe hält Fingerabdrücke zufälliger Blöcke vor einer Hardware-Löschung. Nach
+// der Löschung darf kein Block mit echtem Inhalt mehr unverändert sein – sonst
+// hat die Firmware Erfolg gemeldet, ohne zu löschen („lügende Firmware“).
+type Probe struct {
+	Offsets []int64
+	Sums    [][32]byte
+}
+
+const probeBlock = 4096
+
+// TakeProbe liest n zufällige Blöcke (nicht vorhersagbar, crypto/rand). Blöcke,
+// die nur aus einem einzigen Bytewert bestehen (z. B. leer), werden übersprungen,
+// weil sie nach einer Löschung zufällig gleich aussehen können.
+func TakeProbe(d disk.Device, n int) *Probe {
+	p := &Probe{}
+	blocks := d.Size() / probeBlock
+	if blocks <= 0 {
+		return p
+	}
+	buf := disk.AlignedBuf(probeBlock)
+	for tries := 0; len(p.Offsets) < n && tries < n*4; tries++ {
+		off := wipe.RandIndex(blocks) * probeBlock
+		if _, err := d.ReadAt(buf, off); err != nil || uniform(buf) {
+			continue
+		}
+		p.Offsets = append(p.Offsets, off)
+		p.Sums = append(p.Sums, sha256.Sum256(buf))
+	}
+	return p
+}
+
+func uniform(b []byte) bool {
+	for _, c := range b {
+		if c != b[0] {
+			return false
+		}
+	}
+	return true
+}
+
+// Unchanged zählt, wie viele der Stichproben nach der Löschung noch denselben Inhalt haben.
+func (p *Probe) Unchanged(d disk.Device) (unchanged, checked int) {
+	buf := disk.AlignedBuf(probeBlock)
+	for i, off := range p.Offsets {
+		if _, err := d.ReadAt(buf, off); err != nil {
+			continue
+		}
+		checked++
+		if sha256.Sum256(buf) == p.Sums[i] {
+			unchanged++
+		}
+	}
+	return
+}
+
+// RunVerified führt Run aus und prüft danach die Stichproben. Meldet die Firmware
+// Erfolg, obwohl Daten unverändert sind, wird das Ergebnis auf FEHLGESCHLAGEN gesetzt.
+func RunVerified(d disk.Device, c *Caps, method, password string, owPasses int) *Result {
+	probe := TakeProbe(d, 256)
+	r := Run(d, c, method, password, owPasses)
+	if !r.Success {
+		return r
+	}
+	_ = disk.FlushCache(d)
+	unchanged, checked := probe.Unchanged(d)
+	r.Checked, r.Unchanged = checked, unchanged
+	switch {
+	case len(probe.Offsets) == 0:
+		r.Log = append(r.Log, "Fingerabdruck-Kontrolle: Laufwerk war leer – nichts zu vergleichen")
+	case unchanged > 0:
+		r.Success = false
+		r.Error = fmt.Sprintf("Firmware meldete Erfolg, aber %d von %d Stichproben sind unverändert – Daten wurden NICHT gelöscht", unchanged, checked)
+		r.Log = append(r.Log, "FEHLER: "+r.Error)
+	default:
+		r.Log = append(r.Log, fmt.Sprintf("Fingerabdruck-Kontrolle: alle %d Stichproben verändert", checked))
+	}
+	return r
+}

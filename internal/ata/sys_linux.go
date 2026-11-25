@@ -48,7 +48,7 @@ type sgIOHdr struct {
 // Supported meldet, ob Pass-Through grundsätzlich verfügbar ist.
 func Supported() bool { return true }
 
-func scsiCmd(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Duration) ([]byte, byte, error) {
+func scsiCmdOS(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Duration) ([]byte, byte, error) {
 	sense := make([]byte, 64)
 	h := sgIOHdr{InterfaceID: 'S', CmdLen: uint8(len(cdb)), MxSbLen: uint8(len(sense)),
 		Cmdp: uintptr(unsafe.Pointer(&cdb[0])), Sbp: uintptr(unsafe.Pointer(&sense[0])), Timeout: uint32(timeout / time.Millisecond)}
@@ -96,7 +96,7 @@ func SCSI(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Duration) (
 	return sb, nil
 }
 
-func ataCmd(fd uintptr, r *Regs, ext bool, dir Dir, data []byte, timeout time.Duration, ckCond bool) error {
+func ataCmdOS(fd uintptr, r *Regs, ext bool, dir Dir, data []byte, timeout time.Duration, ckCond bool) error {
 	sectors := len(data) / 512
 	if dir != DirNone && r.Count == 0 {
 		r.Count = uint16(sectors)
@@ -223,7 +223,7 @@ func nvmeAdmin(fd uintptr, c *NVMeCmd) (uint32, error) {
 // NVMeAdmin führt einen NVMe-Admin-Befehl aus (Linux).
 func NVMeAdmin(fd uintptr, c *NVMeCmd) (uint32, error) { return nvmeAdmin(fd, c) }
 
-func nvmeNSID(fd uintptr) uint32 {
+func nvmeNSIDOS(fd uintptr) uint32 {
 	r, _, e := syscall.Syscall(syscall.SYS_IOCTL, fd, nvmeIoctlID, 0)
 	if e != 0 || int(r) <= 0 {
 		return 1
@@ -233,20 +233,20 @@ func nvmeNSID(fd uintptr) uint32 {
 
 // NVMe-Primitive (Linux: direkte Admin-Befehle)
 
-func nvmeIdentify(fd uintptr, cns uint32, nsid uint32) ([]byte, error) {
+func nvmeIdentifyOS(fd uintptr, cns uint32, nsid uint32) ([]byte, error) {
 	buf := make([]byte, 4096)
 	_, err := nvmeAdmin(fd, &NVMeCmd{Opcode: 0x06, NSID: nsid, Cdw10: cns, Data: buf, Timeout: shortTimeout})
 	return buf, err
 }
 
-func nvmeGetLog(fd uintptr, lid uint8, nsid uint32, size int) ([]byte, error) {
+func nvmeGetLogOS(fd uintptr, lid uint8, nsid uint32, size int) ([]byte, error) {
 	buf := make([]byte, size)
 	numd := uint32(size/4 - 1)
 	_, err := nvmeAdmin(fd, &NVMeCmd{Opcode: 0x02, NSID: nsid, Cdw10: (numd&0xffff)<<16 | uint32(lid), Cdw11: numd >> 16, Data: buf, Timeout: shortTimeout})
 	return buf, err
 }
 
-func nvmeSanitize(fd uintptr, action uint32, owPasses uint32, pattern uint32, noDealloc bool) error {
+func nvmeSanitizeOS(fd uintptr, action uint32, owPasses uint32, pattern uint32, noDealloc bool) error {
 	cdw10 := action & 0x7
 	if owPasses > 0 {
 		cdw10 |= (owPasses & 0xf) << 4
@@ -258,7 +258,7 @@ func nvmeSanitize(fd uintptr, action uint32, owPasses uint32, pattern uint32, no
 	return err
 }
 
-func nvmeFormat(fd uintptr, nsid uint32, lbaf uint32, ses uint32) error {
+func nvmeFormatOS(fd uintptr, nsid uint32, lbaf uint32, ses uint32) error {
 	_, err := nvmeAdmin(fd, &NVMeCmd{Opcode: 0x80, NSID: nsid, Cdw10: (lbaf & 0xf) | (ses&0x7)<<9, Timeout: longTimeout})
 	return err
 }

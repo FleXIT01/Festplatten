@@ -58,7 +58,7 @@ type scsiPassThrough struct {
 // Supported meldet, ob Pass-Through grundsätzlich verfügbar ist.
 func Supported() bool { return true }
 
-func scsiCmd(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Duration) ([]byte, byte, error) {
+func scsiCmdOS(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Duration) ([]byte, byte, error) {
 	hs := int(unsafe.Sizeof(scsiPassThrough{}))
 	senseOff := hs
 	dataOff := (senseOff + 32 + 7) / 8 * 8
@@ -112,7 +112,7 @@ func SCSI(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Duration) (
 	return sb, nil
 }
 
-func ataCmd(fd uintptr, r *Regs, ext bool, dir Dir, data []byte, timeout time.Duration, ckCond bool) error {
+func ataCmdOS(fd uintptr, r *Regs, ext bool, dir Dir, data []byte, timeout time.Duration, ckCond bool) error {
 	if dir != DirNone && r.Count == 0 {
 		r.Count = uint16(len(data) / 512)
 	}
@@ -228,7 +228,7 @@ type NVMeCmd struct {
 // NVMeAdmin: Windows erlaubt keine beliebigen Admin-Befehle.
 func NVMeAdmin(fd uintptr, c *NVMeCmd) (uint32, error) { return 0, ErrUnsupported }
 
-func nvmeNSID(fd uintptr) uint32 { return 1 }
+func nvmeNSIDOS(fd uintptr) uint32 { return 1 }
 
 func nvmeQuery(fd uintptr, dataType, value, sub uint32, size int) ([]byte, error) {
 	const psdLen = 40
@@ -261,11 +261,11 @@ func nvmeQuery(fd uintptr, dataType, value, sub uint32, size int) ([]byte, error
 	return out, nil
 }
 
-func nvmeIdentify(fd uintptr, cns uint32, nsid uint32) ([]byte, error) {
+func nvmeIdentifyOS(fd uintptr, cns uint32, nsid uint32) ([]byte, error) {
 	return nvmeQuery(fd, 1, cns, nsid, 4096)
 }
 
-func nvmeGetLog(fd uintptr, lid uint8, nsid uint32, size int) ([]byte, error) {
+func nvmeGetLogOS(fd uintptr, lid uint8, nsid uint32, size int) ([]byte, error) {
 	return nvmeQuery(fd, 2, uint32(lid), 0, size)
 }
 
@@ -283,7 +283,7 @@ func reinitMedia(fd uintptr, method int, timeout time.Duration) error {
 	return nil
 }
 
-func nvmeSanitize(fd uintptr, action uint32, owPasses uint32, pattern uint32, noDealloc bool) error {
+func nvmeSanitizeOS(fd uintptr, action uint32, owPasses uint32, pattern uint32, noDealloc bool) error {
 	switch action {
 	case 2:
 		return reinitMedia(fd, 1, 6*time.Hour)
@@ -293,7 +293,7 @@ func nvmeSanitize(fd uintptr, action uint32, owPasses uint32, pattern uint32, no
 	return fmt.Errorf("Sanitize-Overwrite unter Windows: %w", ErrUnsupported)
 }
 
-func nvmeFormat(fd uintptr, nsid uint32, lbaf uint32, ses uint32) error {
+func nvmeFormatOS(fd uintptr, nsid uint32, lbaf uint32, ses uint32) error {
 	m := 0
 	if ses == 2 {
 		m = 2

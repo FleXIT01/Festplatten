@@ -1,0 +1,240 @@
+package app
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/rand"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/flexit01/festplatten/internal/ata"
+)
+
+func init() {
+	ata.SanitizeInitialWait, ata.SanitizePollInterval = time.Millisecond, time.Millisecond
+}
+
+// runFpt führt einen Befehl wie auf der Kommandozeile aus und liefert Exit-Code und Ausgabe.
+func runFpt(t *testing.T, args ...string) (int, string) {
+	t.Helper()
+	t.Setenv("FPT_SIM", "1")
+	r, w, _ := os.Pipe()
+	oldOut, oldErr := os.Stdout, os.Stderr
+	os.Stdout, os.Stderr = w, w
+	done := make(chan string)
+	go func() { b, _ := io.ReadAll(r); done <- string(b) }()
+	code := Run(append([]string{"--yes", "--no-color"}, args...))
+	w.Close()
+	os.Stdout, os.Stderr = oldOut, oldErr
+	out := <-done
+	return code, out
+}
+
+func mustOK(t *testing.T, args ...string) string {
+	t.Helper()
+	code, out := runFpt(t, args...)
+	if code != 0 {
+		t.Fatalf("fpt %s → Exit %d\n%s", strings.Join(args, " "), code, out)
+	}
+	return out
+}
+
+func randomFile(t *testing.T, name string, size int) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	b := make([]byte, size)
+	_, _ = rand.Read(b)
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func certs(t *testing.T, dir string) []map[string]interface{} {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	var out []map[string]interface{}
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		var env map[string]interface{}
+		if json.Unmarshal(b, &env) == nil {
+			env["_file"] = f
+			out = append(out, env)
+		}
+	}
+	return out
+}
+
+func certResult(t *testing.T, dir string) string {
+	t.Helper()
+	cs := certs(t, dir)
+	if len(cs) != 1 {
+		t.Fatalf("%d Zertifikate statt 1", len(cs))
+	}
+	b, _ := json.Marshal(cs[0])
+	for _, r := range []string{"ERFOLGREICH", "FEHLGESCHLAGEN"} {
+		if strings.Contains(string(b), `"result":"`+r+`"`) {
+			return r
+		}
+	}
+	t.Fatalf("kein Ergebnis im Zertifikat: %s", b)
+	return ""
+}
+
+func TestBasics(t *testing.T) {
+	if out := mustOK(t, "version"); !strings.Contains(out, "Apache-2.0") {
+		t.Errorf("Version ohne Lizenzangabe: %s", out)
+	}
+	mustOK(t, "help")
+	mustOK(t, "help", "wipe")
+	if code, _ := runFpt(t, "gibt-es-nicht"); code == 0 {
+		t.Error("unbekannter Befehl mit Exit 0")
+	}
+}
+
+func TestSanitizeSimulated(t *testing.T) {
+	for _, dev := range []string{"sim:ata", "sim:nvme", "sim:ata:nosan"} {
+		dir := t.TempDir()
+		out := mustOK(t, "sanitize", dev+":"+filepath.Base(dir), "--cert-dir", dir)
+		if !strings.Contains(out, "abgeschlossen") {
+			t.Errorf("%s: %s", dev, out)
+		}
+		if r := certResult(t, dir); r != "ERFOLGREICH" {
+			t.Errorf("%s: Zertifikat %s", dev, r)
+		}
+	}
+}
+
+func TestSanitizeLyingFirmwareFails(t *testing.T) {
+	dir := t.TempDir()
+	code, out := runFpt(t, "sanitize", "sim:ata:lie:"+filepath.Base(dir), "--cert-dir", dir)
+	if code == 0 || !strings.Contains(out, "NICHT gelöscht") {
+		t.Fatalf("lügende Firmware nicht erkannt (Exit %d):\n%s", code, out)
+	}
+	if r := certResult(t, dir); r != "FEHLGESCHLAGEN" {
+		t.Fatalf("Zertifikat meldet %s", r)
+	}
+}
+
+func TestSanitizeFrozenRefused(t *testing.T) {
+	dir := t.TempDir()
+	code, out := runFpt(t, "sanitize", "sim:ata:frozen:nosan:"+filepath.Base(dir), "--cert-dir", dir)
+	if code == 0 {
+		t.Fatalf("frozen-Laufwerk gelöscht?\n%s", out)
+	}
+}
+
+func TestHPARemoveSimulated(t *testing.T) {
+	dev := "sim:ata:hpa:" + t.Name()
+	out := mustOK(t, "hpa", dev)
+	if !strings.Contains(out, "AKTIV") {
+		t.Fatalf("HPA nicht angezeigt:\n%s", out)
+	}
+	mustOK(t, "hpa", dev, "--remove")
+	if out := mustOK(t, "hpa", dev); strings.Contains(out, "AKTIV") {
+		t.Fatalf("HPA nach --remove noch aktiv:\n%s", out)
+	}
+}
+
+func TestWipeImageWithCertificate(t *testing.T) {
+	img := randomFile(t, "platte.img", 4<<20)
+	dir := t.TempDir()
+	mustOK(t, "wipe", img, "--method", "zero", "--verify", "all", "--cert-dir", dir)
+	b, _ := os.ReadFile(img)
+	if !bytes.Equal(b, make([]byte, len(b))) {
+		t.Fatal("Image nicht genullt")
+	}
+	if r := certResult(t, dir); r != "ERFOLGREICH" {
+		t.Fatalf("Zertifikat %s", r)
+	}
+	f := certs(t, dir)[0]["_file"].(string)
+	mustOK(t, "cert", "verify", f)
+	// manipuliertes Zertifikat muss abgewiesen werden
+	raw, _ := os.ReadFile(f)
+	bad := bytes.Replace(raw, []byte("ERFOLGREICH"), []byte("ERFOLGREICX"), 1)
+	badF := filepath.Join(t.TempDir(), "manipuliert.json")
+	os.WriteFile(badF, bad, 0o644)
+	if code, out := runFpt(t, "cert", "verify", badF); code == 0 {
+		t.Fatalf("manipuliertes Zertifikat akzeptiert:\n%s", out)
+	}
+}
+
+func TestPartitionAndImageRoundTrip(t *testing.T) {
+	img := filepath.Join(t.TempDir(), "disk.img")
+	if err := os.WriteFile(img, make([]byte, 64<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustOK(t, "part", "create-table", img, "gpt")
+	mustOK(t, "part", "add", img, "--size", "48M", "--format", "fat32", "--label", "TEST")
+	if out := mustOK(t, "part", "show", img); !strings.Contains(out, "TEST") || !strings.Contains(strings.ToUpper(out), "FAT32") {
+		t.Fatalf("Partition fehlt:\n%s", out)
+	}
+	gz := filepath.Join(t.TempDir(), "sicherung.img.gz")
+	mustOK(t, "image", "create", img, gz)
+	mustOK(t, "image", "verify", gz)
+	f, _ := os.Open(gz)
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _ := io.ReadAll(zr)
+	f.Close()
+	want, _ := os.ReadFile(img)
+	if !bytes.Equal(got, want) {
+		t.Fatal("Image weicht vom Original ab")
+	}
+	back := filepath.Join(t.TempDir(), "zurueck.img")
+	os.WriteFile(back, make([]byte, 64<<20), 0o644)
+	mustOK(t, "image", "restore", gz, back)
+	if b, _ := os.ReadFile(back); !bytes.Equal(b, want) {
+		t.Fatal("zurückgespieltes Image weicht ab")
+	}
+}
+
+func TestUndeleteJSONAndRestore(t *testing.T) {
+	gzb, err := os.ReadFile("../fsx/testdata/fat16.img.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, _ := gzip.NewReader(bytes.NewReader(gzb))
+	raw, _ := io.ReadAll(zr)
+	img := filepath.Join(t.TempDir(), "stick.img")
+	os.WriteFile(img, raw, 0o644)
+	out := mustOK(t, "undelete", img, "--json")
+	var entries []map[string]interface{}
+	if err := json.Unmarshal([]byte(out[strings.Index(out, "["):]), &entries); err != nil || len(entries) == 0 {
+		t.Fatalf("keine JSON-Liste (%v):\n%s", err, out)
+	}
+	dst := t.TempDir()
+	mustOK(t, "undelete", img, "--out", dst)
+	n := 0
+	filepath.Walk(dst, func(p string, i os.FileInfo, e error) error {
+		if e == nil && !i.IsDir() {
+			n++
+		}
+		return nil
+	})
+	if n != len(entries) {
+		t.Fatalf("%d Dateien gerettet, %d gefunden", n, len(entries))
+	}
+}
+
+func TestShred(t *testing.T) {
+	f := randomFile(t, "geheim.txt", 100000)
+	mustOK(t, "shred", f, "--cert-dir", "")
+	if _, err := os.Stat(f); !os.IsNotExist(err) {
+		t.Fatal("Datei nach shred noch vorhanden")
+	}
+}
+
+func TestSimRequiresOptIn(t *testing.T) {
+	t.Setenv("FPT_SIM", "")
+	if simEnabled("sim:ata") {
+		t.Fatal("Simulation ohne FPT_SIM aktiv")
+	}
+}

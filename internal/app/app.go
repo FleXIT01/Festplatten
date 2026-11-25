@@ -268,6 +268,10 @@ func stopped() bool { return atomic.LoadInt32(&Stop) != 0 }
 
 // openForWrite prüft Schutzregeln und öffnet ein Ziel zum Schreiben.
 func openForWrite(path string, allowSystem bool, direct bool) (disk.Device, *disk.Info, error) {
+	if simEnabled(path) {
+		d, inf := openSim(path)
+		return d, inf, nil
+	}
 	inf, err := disk.CheckWritable(path, allowSystem)
 	if err != nil {
 		return nil, inf, err
@@ -280,6 +284,10 @@ func openForWrite(path string, allowSystem bool, direct bool) (disk.Device, *dis
 }
 
 func openRead(path string, direct bool) (disk.Device, error) {
+	if simEnabled(path) {
+		d, _ := openSim(path)
+		return d, nil
+	}
 	return disk.Open(path, disk.OpenOptions{Direct: direct})
 }
 

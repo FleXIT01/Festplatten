@@ -298,7 +298,7 @@ func NVMeFirmwareUpdate(d disk.Device, img []byte, slot int, action int, gran in
 // WaitSanitize wartet auf Abschluss und ruft progress regelmäßig auf.
 func WaitSanitize(status func() (SanitizeProgress, error), progress func(SanitizeProgress), max time.Duration) error {
 	deadline := time.Now().Add(max)
-	time.Sleep(2 * time.Second)
+	time.Sleep(SanitizeInitialWait)
 	for time.Now().Before(deadline) {
 		p, err := status()
 		if err != nil {
@@ -313,7 +313,7 @@ func WaitSanitize(status func() (SanitizeProgress, error), progress func(Sanitiz
 		if p.Completed && !p.InProgress {
 			return nil
 		}
-		time.Sleep(3 * time.Second)
+		time.Sleep(SanitizePollInterval)
 	}
 	return fmt.Errorf("Zeitüberschreitung beim Warten auf Sanitize")
 }

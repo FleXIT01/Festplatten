@@ -469,7 +469,12 @@ func cmdSanitize(args []string) error {
 	if !ui.ConfirmDestructive("Hardware-Löschung von "+inf.Path, "LÖSCHEN") {
 		return fmt.Errorf("abgebrochen")
 	}
-	r := sanitize.Run(d, caps, m, *pw, *passes)
+	var r *sanitize.Result
+	if *check { // vorher Fingerabdrücke, nachher Vergleich: entlarvt Firmware, die nur Erfolg meldet
+		r = sanitize.RunVerified(d, caps, m, *pw, *passes)
+	} else {
+		r = sanitize.Run(d, caps, m, *pw, *passes)
+	}
 	_ = disk.RereadPartitions(d)
 	p := cert.NewPayload("sanitize", "Festplatten-Toolkit", fpt.Version)
 	p.Device = dev
@@ -481,6 +486,9 @@ func cmdSanitize(args []string) error {
 	p.Summary = []cert.KV{{K: "Verfahren", V: r.Name}, {K: "Dauer", V: ui.Duration(r.Finished.Sub(r.Started))}}
 	if r.Error != "" {
 		p.Summary = append(p.Summary, cert.KV{K: "Fehler", V: r.Error})
+	}
+	if r.Checked > 0 {
+		p.Summary = append(p.Summary, cert.KV{K: "Fingerabdruck-Kontrolle", V: fmt.Sprintf("%d Stichproben, %d unverändert", r.Checked, r.Unchanged)})
 	}
 	if r.Success && *check {
 		_ = disk.FlushCache(d)

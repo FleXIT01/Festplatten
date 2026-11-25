@@ -9,6 +9,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   in der Mac-App und im Release. Das Live-ISO enthält unter `/LIZENZEN` die Paketversionen und
   Lizenztexte aller enthaltenen Fremdprogramme (Linux, BusyBox, GRUB, shim, SYSLINUX).
 
+### Neu (Sicherheit)
+- **Hardware-Löschung entlarvt lügende Firmware**: `fpt sanitize` nimmt vor der Löschung Fingerabdrücke
+  (SHA-256) von 256 zufälligen Blöcken und vergleicht danach. Meldet die Firmware Erfolg, obwohl Daten
+  unverändert sind, lautet das Zertifikat **FEHLGESCHLAGEN** (bisher nur beschreibende Nachkontrolle).
+- **Simuliertes Laufwerk** (ATA und NVMe, im Arbeitsspeicher): beantwortet IDENTIFY, Security Erase,
+  Sanitize, NVMe Format, HPA/DCO wie echte Hardware; Varianten „lügende Firmware“, HPA, frozen.
+  Nutzbar für Tests und Trockenläufe: `FPT_SIM=1 fpt sanitize sim:ata` (auch `sim:nvme:lie` u. a.).
+- Tests: Hardware-Löschung (vorher 0 %, jetzt 69 % Abdeckung) und Befehle (1 % → 23 %:
+  sanitize, hpa, wipe mit Zertifikatsprüfung und Manipulationserkennung, part, image, undelete, shred).
+
 ### Verbessert
 - Stichproben-Verifikation beim Löschen und die Inhaltskontrolle wählen ihre Prüfstellen mit
   kryptographischem Zufall (`crypto/rand`) – nicht vorhersagbar, auch nicht für manipulierte Firmware.

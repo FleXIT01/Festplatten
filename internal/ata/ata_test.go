@@ -5,15 +5,6 @@ import (
 	"testing"
 )
 
-func putATAString(b []byte, s string) {
-	for len(s) < len(b) {
-		s += " "
-	}
-	for i := 0; i+1 < len(b); i += 2 {
-		b[i], b[i+1] = s[i+1], s[i]
-	}
-}
-
 func TestParseIdentify(t *testing.T) {
 	b := make([]byte, 512)
 	w := func(n int, v uint16) { binary.LittleEndian.PutUint16(b[n*2:], v) }
