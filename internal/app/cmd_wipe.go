@@ -201,7 +201,11 @@ func cmdWipe(args []string) error {
 	if *quick {
 		fmt.Printf("\nModus: SCHNELL (nur Strukturen) – Daten bleiben mit Rettungswerkzeugen auffindbar!\n")
 	} else {
-		fmt.Printf("\nVerfahren: %s – %d Durchgänge (%s), Verifikation: %s\n", ui.Bold(m.Name), len(m.Passes), passList(m), *verify)
+		dg := "Durchgänge"
+		if len(m.Passes) == 1 {
+			dg = "Durchgang"
+		}
+		fmt.Printf("\nVerfahren: %s – %d %s (%s), Verifikation: %s\n", ui.Bold(m.Name), len(m.Passes), dg, passList(m), *verify)
 	}
 	if !ui.ConfirmDestructive(fmt.Sprintf("%d Ziel(e) werden gelöscht", len(targets)), "LÖSCHEN") {
 		return fmt.Errorf("abgebrochen")

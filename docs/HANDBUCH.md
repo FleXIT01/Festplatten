@@ -3,6 +3,9 @@
 Dieses Handbuch beschreibt typische Aufgaben Schritt für Schritt. Eine Übersicht aller Funktionen
 steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `fpt <befehl> --help`.
 
+> Zum ersten Kennenlernen – Herunterladen, Starten auf Windows/macOS/Linux und die wichtigsten
+> Aufgaben mit Bildern – gibt es die kürzere **[Anleitung](ANLEITUNG.md)**.
+
 ## Inhalt
 
 1. [Erste Schritte](#1-erste-schritte)

@@ -16,8 +16,11 @@ fpt gui                 # grafische Oberfläche im eigenen Programmfenster
 fpt help                # alle Befehle,  fpt <befehl> --help für Details
 ```
 
-📖 **Ausführliche Anleitung mit Schritt-für-Schritt-Abläufen: [docs/HANDBUCH.md](docs/HANDBUCH.md)**
-· Änderungen: [CHANGELOG.md](CHANGELOG.md)
+🚀 **Neu hier? → [Anleitung: installieren und benutzen](docs/ANLEITUNG.md)** (Schritt für Schritt, mit Bildern)
+
+📖 Alle Einzelheiten: [Handbuch](docs/HANDBUCH.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md)
+
+![Die Oberfläche von fpt](docs/bilder/01-uebersicht.png)
 
 ---
 
@@ -40,6 +43,8 @@ Fertige Programme gibt es unter **Releases** (bei jedem Versions-Tag automatisch
 Artefakt jedes CI-Laufs.
 
 ### Starten – auf jedem System per Doppelklick
+
+Ausführlich mit Bildern: **[Anleitung](docs/ANLEITUNG.md)**.
 
 | System | Herunterladen | Starten |
 |---|---|---|

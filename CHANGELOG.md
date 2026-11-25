@@ -16,6 +16,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Linux direkt die GUI; Administratorrechte per Systemdialog (UAC, macOS-Administratordialog, polkit),
   das Fenster läuft als angemeldeter Benutzer; `fpt install-desktop` bzw. *Info → Einrichten* legt
   Startmenü-/Desktop-Verknüpfung (Windows) bzw. Anwendungsmenü-Eintrag (Linux) mit Programmsymbol an.
+- **Anleitung für Einsteiger** (`docs/ANLEITUNG.md`): Herunterladen, Starten auf allen Systemen, die
+  Oberfläche und die häufigsten Aufgaben Schritt für Schritt mit Bildschirmfotos; in der GUI unter
+  *Info & Hilfe → Erste Schritte* verlinkt.
 - `undelete --json` (Ergebnisliste) und `--select DATEI` (nur ausgewählte Dateien retten).
 - Maschinenlesbarer Fortschritt aller Befehle (`FPT_PROGRESS=json`).
 - **zstd**-Decoder (RFC 8878): btrfs-Dateien mit zstd-Kompression (Standard bei Fedora/openSUSE).

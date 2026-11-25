@@ -1,0 +1,374 @@
+# Anleitung: Festplatten-Toolkit installieren und benutzen
+
+Diese Anleitung erklärt Schritt für Schritt, wie man das Festplatten-Toolkit (kurz **fpt**) auf
+Windows, macOS oder Linux startet und die wichtigsten Aufgaben erledigt. Vorkenntnisse sind nicht
+nötig. Alle Einzelheiten und Sonderfälle stehen im [Handbuch](HANDBUCH.md).
+
+**Was fpt kann:** Festplatten, SSDs, USB-Sticks und Speicherkarten sicher löschen (mit Zertifikat),
+gelöschte Dateien zurückholen, defekte Laufwerke retten, Laufwerke klonen, prüfen und reparieren,
+verschlüsselte Laufwerke öffnen und startfähige USB-Sticks erstellen.
+
+> **Wichtig:** Löschen, Klonen und Partitionieren überschreiben Daten **unwiderruflich**. fpt fragt
+> vorher nach und verlangt das Eintippen von „LÖSCHEN“. Prüfen Sie trotzdem immer, welches Laufwerk
+> ausgewählt ist (Modell und Größe).
+
+---
+
+## Inhalt
+
+1. [Herunterladen](#1-herunterladen)
+2. [Installieren und starten](#2-installieren-und-starten)
+   – [Windows](#windows) · [macOS](#macos) · [Linux](#linux) · [Rechner startet nicht mehr](#rechner-startet-nicht-mehr-live-system)
+3. [Die Oberfläche](#3-die-oberfläche)
+4. [Laufwerk sicher löschen (vor Verkauf oder Entsorgung)](#4-laufwerk-sicher-löschen)
+5. [Gelöschte Dateien zurückholen](#5-gelöschte-dateien-zurückholen)
+6. [Weitere häufige Aufgaben](#6-weitere-häufige-aufgaben)
+7. [Probleme lösen](#7-probleme-lösen)
+8. [Deinstallieren](#8-deinstallieren)
+
+---
+
+## 1. Herunterladen
+
+Alle Dateien stehen auf der Seite **[Releases](https://github.com/FleXIT01/Festplatten/releases)**
+unter „Assets“. Sie brauchen nur **eine** Datei:
+
+| Ihr System | Datei |
+|---|---|
+| Windows 10 / 11 | `fpt-gui-windows-amd64.exe` |
+| Windows auf ARM (z. B. Surface Pro X) | `fpt-gui-windows-arm64.exe` |
+| Windows 7 / 8 / 8.1 | `fpt-gui-windows-legacy-amd64.exe` |
+| Mac (Intel oder Apple M1/M2/M3/M4), macOS 11 oder neuer | `fpt-macos-app.zip` |
+| Linux (normaler PC) | `fpt-linux-amd64` |
+| Linux auf Raspberry Pi | `fpt-linux-arm64` (64 Bit) bzw. `fpt-linux-armv7` (32 Bit) |
+| Rechner startet nicht mehr | `fpt-live.iso` (siehe [Live-System](#rechner-startet-nicht-mehr-live-system)) |
+
+Gibt es noch keine veröffentlichte Version, finden Sie die Dateien unter **Actions** → neuester
+erfolgreicher Lauf von „Test und Build“ → Abschnitt „Artifacts“ → **fpt-alle-plattformen**
+(ZIP-Datei; dafür ist eine Anmeldung bei GitHub nötig).
+
+fpt ist **ein einziges Programm** ohne Installation. Es verändert nichts am System, solange Sie
+keine Aufgabe ausführen.
+
+---
+
+## 2. Installieren und starten
+
+Für den Zugriff auf Laufwerke braucht fpt **Administratorrechte**. Es fragt beim Start selbst
+danach: mit dem gewohnten Dialog Ihres Systems. Danach öffnet sich das **Programmfenster**.
+Wenn Sie ablehnen, läuft fpt eingeschränkt weiter (Laufwerke sind dann nicht erreichbar,
+Abbilddateien schon).
+
+### Windows
+
+1. `fpt-gui-windows-amd64.exe` herunterladen, z. B. in den Ordner „Downloads“.
+2. **Doppelklick** auf die Datei.
+3. Beim ersten Start erscheint eventuell „**Der Computer wurde durch Windows geschützt**“
+   (SmartScreen, weil das Programm neu und nicht mit einem gekauften Zertifikat signiert ist):
+   auf **Weitere Informationen** klicken, dann auf **Trotzdem ausführen**.
+4. Frage „Möchten Sie zulassen, dass durch diese App Änderungen an Ihrem Gerät vorgenommen
+   werden?“ mit **Ja** beantworten.
+5. Das Programmfenster öffnet sich (es nutzt Microsoft Edge, das bei Windows immer dabei ist).
+
+**Dauerhaft einrichten (empfohlen):** Im Programm links **Info & Hilfe** → Karte **Einrichten** →
+**Einrichten** klicken. Danach gibt es „Festplatten-Toolkit“ im **Startmenü** und auf dem
+**Desktop**, und die heruntergeladene Datei kann gelöscht werden.
+
+### macOS
+
+1. `fpt-macos-app.zip` herunterladen. Safari entpackt die ZIP-Datei meist automatisch; sonst
+   Doppelklick auf die ZIP-Datei.
+2. **„Festplatten-Toolkit.app“** in den Ordner **Programme** ziehen.
+3. **Doppelklick** auf die App. Beim ersten Start meldet macOS, dass die App nicht von Apple
+   geprüft wurde. So öffnen Sie sie trotzdem (nur einmal nötig):
+   * **macOS 15 (Sequoia) und neuer:** Meldung mit **Fertig** schließen → Apple-Menü → **Systemeinstellungen**
+     → **Datenschutz & Sicherheit** → ganz nach unten scrollen → bei „Festplatten-Toolkit wurde
+     blockiert“ auf **Dennoch öffnen** klicken → mit Ihrem Kennwort bestätigen.
+   * **macOS 11 bis 14:** **Rechtsklick** (oder Ctrl-Klick) auf die App → **Öffnen** → **Öffnen**.
+4. fpt fragt nach dem **Administratorkennwort** (Ihr Anmeldekennwort, wenn Sie Administrator sind).
+5. Das Programmfenster öffnet sich. Es nutzt Google Chrome, Microsoft Edge, Chromium oder Brave;
+   ist keiner davon installiert, öffnet sich Safari.
+
+Danach starten Sie fpt wie jede andere App aus dem Launchpad oder dem Ordner Programme.
+
+> Auf dem Mac sind manche Laufwerksfunktionen eingeschränkt, weil macOS den direkten Zugriff auf
+> die Laufwerks-Firmware nicht erlaubt (z. B. SMART bei manchen Laufwerken, Hardware-Löschung).
+> Für alles Weitere eignet sich das [Live-System](#rechner-startet-nicht-mehr-live-system) auf
+> Intel-Macs bzw. einem PC.
+
+### Linux
+
+1. `fpt-linux-amd64` herunterladen.
+2. Ausführbar machen: im Dateimanager Rechtsklick → **Eigenschaften** → **Berechtigungen** →
+   „**Als Programm ausführen**“ anhaken. Oder im Terminal:
+   ```
+   chmod +x ~/Downloads/fpt-linux-amd64
+   ```
+3. **Doppelklick** auf die Datei. Startet Ihr Dateimanager Programme nicht per Doppelklick
+   (z. B. GNOME „Dateien“), einmal im Terminal eingeben:
+   ```
+   ~/Downloads/fpt-linux-amd64 install-desktop
+   ```
+   Dann steht **„Festplatten-Toolkit“ im Anwendungsmenü** und startet per Klick.
+4. Die Kennwortabfrage kommt vom System (polkit): Ihr eigenes Kennwort eingeben.
+5. Das Programmfenster öffnet sich (Chrome, Chromium, Edge oder Brave; sonst der Standardbrowser).
+
+Im Terminal geht auch: `sudo ./fpt-linux-amd64 gui`.
+
+### Rechner startet nicht mehr (Live-System)
+
+Wenn Windows nicht mehr startet oder Sie ein Laufwerk ohne installiertes System bearbeiten möchten,
+starten Sie fpt direkt von einem USB-Stick:
+
+1. Auf einem funktionierenden Rechner `fpt-live.iso` herunterladen und fpt starten.
+2. **USB & Start** → **ISO/Image auf Stick schreiben** → ISO-Datei und USB-Stick wählen →
+   **Ausführen** (der Stick wird dabei gelöscht).
+3. Den Stick in den defekten Rechner stecken und beim Einschalten das **Startmenü** öffnen
+   (je nach Hersteller **F12**, **F11**, **F8**, **Esc** oder **F9**), dann den USB-Stick wählen.
+4. Das Live-System startet mit deutscher Tastatur direkt in fpt (Menü in Textform; die Befehle
+   entsprechen den Aufgaben in der Oberfläche).
+
+---
+
+## 3. Die Oberfläche
+
+### Übersicht
+
+![Übersicht mit allen Laufwerken](bilder/01-uebersicht.png)
+
+Nach dem Start sehen Sie **alle angeschlossenen Laufwerke** als Karten:
+
+* **Name und Größe**, darunter die Gerätebezeichnung (Windows: `\\.\PhysicalDrive1`, Linux: `/dev/sdb`,
+  Mac: `/dev/disk2`).
+* Ein **farbiger Balken** zeigt die Partitionen (Bereiche) des Laufwerks.
+* **Gesundheit:** **GUT**, **VORSICHT** (erste Warnzeichen – Daten sichern!) oder
+  **SCHLECHT** (Ausfall droht – sofort sichern), daneben die Temperatur.
+* Das Laufwerk, auf dem Ihr System läuft, ist als **SYSTEM · gesperrt** markiert. Es kann mit fpt
+  nicht gelöscht oder überschrieben werden – ein Schutz vor Versehen.
+
+Links ist die **Seitenleiste** mit allen Aufgaben, den **Aufträgen** (laufende und fertige
+Vorgänge), den **Zertifikaten** und **Info & Hilfe**. Unten: **Darstellung** (hell/dunkel) und
+**Beenden**.
+
+### Laufwerksansicht
+
+Ein Klick auf eine Laufwerkskarte öffnet die Details:
+
+![Laufwerksansicht mit Partitionen und Aktionen](bilder/02-laufwerk.png)
+
+Oben stehen die **Partitionen**, darunter **alle Aktionen** für dieses Laufwerk, nach Themen
+geordnet. Ganz unten steht die **Gesundheit** mit den Werten der Laufwerks-Selbstüberwachung (SMART):
+
+![Gesundheit des Laufwerks](bilder/02b-gesundheit.png)
+
+Hier im Beispiel hat die Festplatte bereits defekte Stellen ersetzt („neu zugewiesene Sektoren“) –
+ein typisches Warnzeichen. Wichtige Daten sollten jetzt gesichert werden.
+
+### Aufgaben und Assistenten
+
+Jede Aufgabe in der Seitenleiste öffnet eine Liste passender Assistenten:
+
+![Aufgaben im Bereich „Sicher löschen“](bilder/03-aufgaben.png)
+
+Ein **Assistent** fragt alle Einstellungen ab. Rechts steht immer eine **Zusammenfassung**: was
+genau passieren wird – mit dem entsprechenden Befehl für die Kommandozeile. Erst **Ausführen**
+startet den Vorgang. Felder mit „(optional)“ dürfen leer bleiben.
+
+### Aufträge
+
+Jeder gestartete Vorgang ist ein **Auftrag** mit Fortschritt, Geschwindigkeit und Restzeit. Es
+können mehrere Aufträge gleichzeitig laufen. Ist ein Auftrag fertig, erscheint eine Meldung. Wird
+das Fenster geschlossen, während noch etwas läuft, öffnet es sich wieder – fpt bricht nichts
+unbemerkt ab.
+
+---
+
+## 4. Laufwerk sicher löschen
+
+Vor dem Verkauf, Verschenken oder Entsorgen eines Laufwerks reicht normales Löschen oder Formatieren
+**nicht** – die Daten lassen sich leicht wiederherstellen. So löschen Sie richtig:
+
+1. Laufwerk anschließen (USB-Stick, externe Platte) bzw. bei eingebauten Laufwerken das
+   [Live-System](#rechner-startet-nicht-mehr-live-system) verwenden.
+2. Links **Sicher löschen** → **Laufwerk sicher löschen**.
+3. **Laufwerk** auswählen – an **Modell und Größe** erkennen Sie das richtige.
+
+   ![Assistent „Laufwerk sicher löschen“](bilder/04-assistent-loeschen.png)
+
+4. **Verfahren:** Die Vorgabe **NIST SP 800-88 Clear (Zufall) – 1 Durchgang** ist der heutige
+   Standard und reicht für Festplatten, SSDs und Sticks. Verfahren mit mehreren Durchgängen (z. B.
+   „US DoD 5220.22-M (ECE)“ mit 7 Durchgängen) dauern nur länger, sind aber nicht sicherer. Für Behörden oder Kunden ist das passende Verfahren auswählbar.
+5. **Bearbeiter**, **Kunde/Auftrag** und **Inventarnummer** sind optional und erscheinen im
+   Löschzertifikat.
+6. **Ausführen** klicken, die Angaben prüfen und zur Bestätigung **LÖSCHEN** eintippen:
+
+   ![Bestätigung vor dem Löschen](bilder/04b-bestaetigen.png)
+
+7. Der Fortschritt wird angezeigt. Ein USB-Stick braucht wenige Minuten, eine große Festplatte
+   mehrere Stunden.
+
+   ![Laufender Löschvorgang](bilder/05-auftrag-laeuft.png)
+
+8. Danach liegt das **Löschzertifikat** (zum Ausdrucken, mit Prüfsignatur) im Ordner
+   `Dokumente/fpt-Zertifikate` und unter **Zertifikate** in der Seitenleiste.
+
+**Tipps**
+
+* **SSDs und NVMe-Laufwerke:** Gründlicher und viel schneller ist die **Hardware-Löschung**
+  (Sicher löschen → Hardware-Löschung): Das Laufwerk löscht sich selbst, auch Reservebereiche, an die
+  kein Programm herankommt. Alternativ im Assistenten „Bei SSD zuerst Hardware-Löschung“ anhaken.
+* Wird ein Löschvorgang unterbrochen (Abbrechen, Stromausfall), einfach mit denselben Einstellungen
+  erneut starten – er wird **fortgesetzt**.
+* Einzelne Dateien oder Ordner löschen: **Dateien/Ordner sicher löschen**. Reste früher gelöschter
+  Dateien beseitigen: **Freien Speicher überschreiben**.
+
+---
+
+## 5. Gelöschte Dateien zurückholen
+
+Datei versehentlich gelöscht, Papierkorb geleert, Speicherkarte formatiert? Die Chancen stehen gut –
+wenn Sie **sofort aufhören, auf dieses Laufwerk zu schreiben** (nichts speichern, nichts installieren,
+keine Fotos mehr aufnehmen). Jede neue Datei kann gelöschte Daten überschreiben.
+
+1. Links **Datenrettung** → **Gelöschte Dateien suchen** (oder in der Laufwerksansicht
+   „Gelöschte Dateien“ bzw. bei einer Partition „Dateien retten“).
+2. **Laufwerk, Partition oder Image** wählen und **Ausführen**. Die Suche dauert Sekunden bis
+   wenige Minuten und verändert nichts am Laufwerk.
+3. Es erscheint die **Liste der gefundenen Dateien** mit Ordner, Größe, Datum und **Chance**:
+
+   ![Gefundene gelöschte Dateien](bilder/06-geloeschte-dateien.png)
+
+   * **gut:** Die Datei ist sehr wahrscheinlich vollständig.
+   * **teilweise überschrieben:** Teile wurden schon von neuen Daten belegt – trotzdem versuchen,
+     oft sind z. B. Textdokumente noch teilweise lesbar.
+   * **unbekannt:** Das Dateisystem gibt keine sichere Auskunft – einfach versuchen.
+   * **vorhanden:** Die Datei ist gar nicht gelöscht (nur sichtbar, wenn der Filter „alle“ zeigt).
+   * Mit dem **Suchfeld** und dem Filter (nur gelöschte, gute Chance, alle) finden Sie schnell,
+     was Sie suchen. Bei manchen Dateisystemen (FAT, z. B. Speicherkarten) fehlt der erste
+     Buchstabe des Namens – er wird als „_“ angezeigt.
+4. Gewünschte Dateien anhaken → **Wiederherstellen …** → einen Zielordner wählen, der auf einem
+   **anderen Laufwerk** liegt (z. B. auf der internen Platte, wenn Sie von einer Speicherkarte retten).
+   Die Vorgabe ist `Dokumente/fpt-Rettung`.
+
+**Nichts gefunden?**
+
+* **Dateien per Signatur suchen** (Carving) findet Fotos, Videos, Dokumente und Archive auch dann,
+  wenn das Dateisystem zerstört oder neu formatiert ist – allerdings ohne die ursprünglichen Namen.
+* Nach versehentlichem Löschen einer ganzen Partition: **Verlorene Partitionen suchen**.
+* Verschlüsselte Laufwerke (BitLocker, FileVault, LUKS): Kennwort oder Wiederherstellungsschlüssel
+  im Feld „Kennwort“ des Assistenten eintragen.
+
+Unterstützt werden NTFS, FAT, exFAT (Windows, USB-Sticks, Kameras), APFS und HFS+ (Mac),
+ext2/3/4, XFS und btrfs (Linux, NAS).
+
+---
+
+## 6. Weitere häufige Aufgaben
+
+### Laufwerk prüfen
+
+* **Gesundheit** zeigt bereits die Übersicht. Genauer: **Diagnose** → **Gesundheit / SMART** (dort
+  lässt sich auch ein Selbsttest des Laufwerks starten).
+* **Oberflächentest** (Diagnose): liest das ganze Laufwerk und zeigt langsame oder defekte Stellen.
+  Der Modus „Lesen (sicher)“ verändert nichts.
+* **Fälschungstest USB/SD:** prüft, ob ein günstiger Stick wirklich so groß ist wie angegeben
+  (die Daten auf dem Stick bleiben erhalten).
+
+### Defektes Laufwerk retten
+
+Klickt die Festplatte, wird sie sehr langsam oder zeigt **VORSICHT/SCHLECHT**? Dann zuerst eine
+Kopie erstellen und erst danach an der Kopie arbeiten – jeder weitere Zugriff kann das Laufwerk
+weiter schädigen.
+
+1. **Datenrettung** → **Defektes Laufwerk sichern**.
+2. Quelle wählen und als Ziel eine **Image-Datei auf einem anderen, ausreichend großen Laufwerk**.
+3. fpt liest zuerst alle gut lesbaren Bereiche und versucht die schwierigen Stellen zuletzt.
+   Abbrechen und später Fortsetzen ist jederzeit möglich.
+4. Danach in **Gelöschte Dateien suchen** statt des Laufwerks die **Image-Datei** wählen.
+
+### Auf eine neue Festplatte oder SSD umziehen (Klonen)
+
+1. Neues Laufwerk anschließen (gleich groß oder größer).
+2. **Klonen & Images** → **Laufwerk klonen** → Quelle (alt) und Ziel (neu) wählen.
+3. Alles auf dem Ziel wird überschrieben; nach dem Kopieren prüft fpt die Kopie (SHA-256).
+4. Zusätzlichen Platz eines größeren Ziels können Sie anschließend mit der Datenträgerverwaltung
+   (Windows), dem Festplattendienstprogramm (Mac) oder GParted (Linux) der Partition zuschlagen.
+
+Zum Sichern ohne zweites Laufwerk: **Image erstellen** speichert das ganze Laufwerk als Datei
+(auf Wunsch komprimiert als `.img.gz` oder als VHD für virtuelle Maschinen/Hyper-V).
+
+### Startfähige USB-Sticks
+
+* **Windows-Installationsstick:** Windows-ISO von Microsoft herunterladen → **USB & Start** →
+  **Windows-Installationsstick**.
+* **Linux oder andere Systeme:** **ISO/Image auf Stick schreiben**.
+* **Mehrere Systeme auf einem Stick:** **Multiboot-Stick**.
+
+### Verschlüsselte Laufwerke
+
+**Verschlüsselung** → **Entschlüsseln** öffnet BitLocker (Windows), FileVault (Mac) und LUKS (Linux)
+mit Kennwort oder Wiederherstellungsschlüssel – z. B. um Daten von der Platte eines defekten Laptops
+zu retten. Den BitLocker-Wiederherstellungsschlüssel finden Sie meist unter
+`account.microsoft.com/devices/recoverykey`.
+
+### Kommandozeile
+
+Alles geht auch ohne Oberfläche, z. B. für Skripte. Jeder Assistent zeigt den passenden Befehl.
+`fpt` ohne Angaben öffnet ein Textmenü, `fpt help` listet alle Befehle, `fpt BEFEHL --help` erklärt
+einen Befehl. Siehe [Handbuch](HANDBUCH.md).
+
+---
+
+## 7. Probleme lösen
+
+**Es öffnet sich kein Fenster.**
+fpt braucht für das Programmfenster Edge, Chrome, Chromium oder Brave und nimmt sonst den
+Standardbrowser. Unter Linux ohne grafische Oberfläche (Server) im Terminal `sudo fpt gui --no-window`
+starten und die angezeigte Adresse (per SSH-Tunnel) im Browser öffnen.
+
+**„fpt läuft ohne Administrator-/Root-Rechte“ / keine Laufwerke zu sehen.**
+Die Rechteabfrage wurde abgelehnt. fpt beenden und neu starten, die Abfrage bestätigen. Unter
+Windows alternativ Rechtsklick → „Als Administrator ausführen“, unter Linux/macOS im Terminal
+`sudo fpt gui`.
+
+**Mein Laufwerk fehlt in der Liste.**
+Auf **Aktualisieren** klicken (Übersicht). USB-Laufwerke direkt am Rechner anschließen, nicht über
+einen passiven Hub. Defekte Laufwerke melden sich manchmal erst nach einer Minute.
+
+**Ein Laufwerk kann nicht ausgewählt werden.**
+Das Systemlaufwerk ist absichtlich gesperrt. Zum Löschen das
+[Live-System](#rechner-startet-nicht-mehr-live-system) verwenden.
+
+**macOS: „Festplatten-Toolkit ist beschädigt und kann nicht geöffnet werden.“**
+Im Terminal einmal eingeben (entfernt die Download-Markierung):
+`xattr -dr com.apple.quarantine "/Applications/Festplatten-Toolkit.app"`
+
+**Linux: Doppelklick tut nichts.**
+Datei ausführbar machen (siehe [Linux](#linux)) oder `fpt install-desktop` verwenden.
+
+**Der Virenscanner meldet das Programm.**
+Neue, unsignierte Programme mit Laufwerkszugriff werden manchmal vorsorglich gemeldet. Die
+Prüfsummen aller Dateien stehen in `SHA256SUMS.txt` beim Release; der Quellcode ist vollständig
+einsehbar.
+
+**Ein Vorgang wurde unterbrochen.**
+Sicheres Löschen und „Defektes Laufwerk sichern“ setzen beim erneuten Start mit denselben
+Einstellungen dort fort, wo sie aufgehört haben.
+
+**Wo landen Zertifikate und gerettete Dateien?**
+In `Dokumente/fpt-Zertifikate` und `Dokumente/fpt-Rettung` (in jedem Assistenten änderbar). Den
+genauen Pfad zeigt **Info & Hilfe**.
+
+---
+
+## 8. Deinstallieren
+
+fpt hinterlässt außer den Ordnern `Dokumente/fpt-Zertifikate` und `Dokumente/fpt-Rettung` nichts
+auf dem Rechner.
+
+* **Windows:** Wurde „Einrichten“ benutzt, im Terminal (Eingabeaufforderung) eingeben:
+  `"%LOCALAPPDATA%\Programs\fpt\fpt.exe" install-desktop --remove` – sonst einfach die
+  heruntergeladene Datei löschen.
+* **macOS:** „Festplatten-Toolkit.app“ aus dem Ordner Programme in den Papierkorb ziehen.
+* **Linux:** `~/.local/bin/fpt install-desktop --remove` (bzw. mit `sudo … --system --remove`
+  für alle Benutzer) – sonst einfach die Datei löschen.

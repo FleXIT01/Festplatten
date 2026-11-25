@@ -114,6 +114,7 @@ jobs:
           v="${TAG#v}"
           awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Festplatten-Toolkit $TAG" > notes.md
+          { echo "**Installieren und benutzen:** [Anleitung mit Bildern](https://github.com/${{ github.repository }}/blob/$TAG/docs/ANLEITUNG.md) – Windows: \`fpt-gui-windows-amd64.exe\`, macOS: \`fpt-macos-app.zip\`, Linux: \`fpt-linux-amd64\`"; echo; cat notes.md; } > notes2.md && mv notes2.md notes.md
       - name: Veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}

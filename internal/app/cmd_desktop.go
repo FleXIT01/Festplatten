@@ -186,6 +186,16 @@ func installWindows(exe string, icon []byte, remove bool) error {
 				ui.OK("entfernt: %s", p)
 			}
 		}
+		if strings.EqualFold(exe, bin) { // läuft gerade von dort: nach dem Beenden löschen
+			q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+			cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
+				"Start-Sleep -Seconds 3; Remove-Item -Force -LiteralPath "+q(bin)+"; Remove-Item -LiteralPath "+q(dir))
+			hideWindow(cmd)
+			if cmd.Start() == nil {
+				ui.OK("entfernt: %s (nach dem Beenden)", bin)
+			}
+			return nil
+		}
 		_ = os.Remove(dir)
 		return nil
 	}
