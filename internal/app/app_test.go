@@ -15,8 +15,14 @@ import (
 	"github.com/flexit01/festplatten/internal/ata"
 )
 
-func init() {
+func TestMain(m *testing.M) {
 	ata.SanitizeInitialWait, ata.SanitizePollInterval = time.Millisecond, time.Millisecond
+	// Signaturschlüssel der Tests nicht im echten Benutzerordner ablegen
+	dir, _ := os.MkdirTemp("", "fpt-testkey-")
+	os.Setenv("FPT_KEY_DIR", dir)
+	code := m.Run()
+	os.RemoveAll(dir)
+	os.Exit(code)
 }
 
 // runFpt führt einen Befehl wie auf der Kommandozeile aus und liefert Exit-Code und Ausgabe.
@@ -284,6 +290,46 @@ func TestE01CreateVerifyTamper(t *testing.T) {
 	f.WriteAt([]byte{0x42}, 400000)
 	f.Close()
 	if code, o := runFpt(t, "image", "verify", e01); code == 0 {
+		t.Fatalf("Manipulation nicht erkannt:\n%s", o)
+	}
+}
+
+func TestCaseFileChainOfCustody(t *testing.T) {
+	akte := filepath.Join(t.TempDir(), "akte")
+	mustOK(t, "fall", "neu", akte, "--az", "AZ 99/26", "--titel", "Test", "--bearbeiter", "Prüfer")
+	mustOK(t, "fall", "beweis", akte, "--nr", "B-01", "--beschreibung", "USB-Stick", "--zustand", "versiegelt")
+	mustOK(t, "fall", "uebergabe", akte, "--nr", "B-01", "--von", "Polizei", "--an", "Labor")
+	// Befehle mit aktiver Fallakte werden protokolliert, Ergebnisse mit Hashwerten
+	src := randomFile(t, "b01.raw", 2<<20)
+	e01 := filepath.Join(t.TempDir(), "b01.E01")
+	mustOK(t, "--fall", akte, "image", "create", src, e01, "--case", "AZ 99/26")
+	gzb, _ := os.ReadFile("../fsx/testdata/fat16.img.gz")
+	zr, _ := gzip.NewReader(bytes.NewReader(gzb))
+	raw, _ := io.ReadAll(zr)
+	img := filepath.Join(t.TempDir(), "stick.img")
+	os.WriteFile(img, raw, 0o644)
+	mustOK(t, "--fall", akte, "undelete", img, "--out", t.TempDir())
+	mustOK(t, "fall", "notiz", akte, "Sichtprüfung", "ohne", "Befund")
+	out := mustOK(t, "fall", "zeigen", akte)
+	for _, w := range []string{"E01-Abbild erstellt", "Hashliste", "Befehl beendet: fpt image", "übergeben von Polizei an Labor", "unversehrt"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("Protokoll ohne %q:\n%s", w, out)
+		}
+	}
+	mustOK(t, "fall", "bericht", akte)
+	if b, _ := os.ReadFile(filepath.Join(akte, "bericht.html")); !strings.Contains(string(b), "UNVERSEHRT") {
+		t.Fatal("Bericht ohne Prüfergebnis")
+	}
+	mustOK(t, "fall", "abschliessen", akte)
+	if code, _ := runFpt(t, "fall", "notiz", akte, "zu spät"); code == 0 {
+		t.Fatal("Eintrag nach Abschluss möglich")
+	}
+	mustOK(t, "fall", "pruefen", akte)
+	// Manipulation: einen Eintrag ändern
+	p := filepath.Join(akte, "protokoll.jsonl")
+	b, _ := os.ReadFile(p)
+	os.WriteFile(p, bytes.Replace(b, []byte("Polizei"), []byte("Polizey"), 1), 0o644)
+	if code, o := runFpt(t, "fall", "pruefen", akte); code == 0 || !strings.Contains(o, "verändert") {
 		t.Fatalf("Manipulation nicht erkannt:\n%s", o)
 	}
 }

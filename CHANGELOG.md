@@ -23,6 +23,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Hardware-Prüfung): Identifikation, SMART, Löschverfahren, HPA/DCO, Opal, Direktlesen; mit
   `--destructive` Schreib-/Lesetest, HPA setzen/entfernen und jede Hardware-Löschung mit
   Fingerabdruck-Kontrolle. Prüfprotokoll als JSON/Text zum Einreichen.
+- **Fallakte mit lückenlosem Protokoll** (Chain of Custody): `fpt fall neu|beweis|uebergabe|notiz|datei|
+  zeigen|pruefen|bericht|abschliessen`; Protokoll als SHA-256-Hash-Kette (Ändern, Löschen, Einfügen wird
+  erkannt), Abschluss mit Ed25519-Signatur, HTML-Bericht. Mit `--fall ORDNER`/`FPT_FALL` werden alle
+  Befehle samt Ergebnis-Hashwerten (E01, Images, Zertifikate, Prüfprotokolle, Hashliste geretteter
+  Dateien) vermerkt. GUI: Rubrik „Fallakte“, aktive Akte gilt für alle Aufträge.
 - **E01 schreiben** (forensische Sicherung, EnCase-6-kompatibel): `fpt image create QUELLE beweis.E01
   --case … --evidence … --examiner … --description … --notes …`, Segmente (`--segment-size`), MD5 und
   SHA-1 im Abbild, unlesbare Bereiche vermerkt (`--skip-errors`); `fpt image verify beweis.E01` prüft

@@ -383,6 +383,30 @@ fpt image verify /mnt/sicherung/beweis.E01            # Hashwerte im Abbild gege
 * Die Quelle wird nur gelesen; zusätzlich empfiehlt sich ein Hardware-Schreibschutz (Write-Blocker).
 * Geprüft gegen libewf: `ewfverify` bestätigt fpt-E01-Abbilder, `ewfinfo` zeigt alle Fallangaben.
 
+### Fallakte und lückenloses Protokoll (Chain of Custody)
+
+Eine Fallakte ist ein Ordner mit den Fallangaben und einem Protokoll, in dem jeder Eintrag den SHA-256
+des vorherigen enthält (Hash-Kette). Nachträgliches Ändern, Löschen, Umsortieren oder Einfügen fällt
+beim Prüfen auf; beim Abschluss wird der Endstand mit dem fpt-Schlüssel (Ed25519) signiert.
+In der Oberfläche: Rubrik **Fallakte** – ist eine Akte aktiv, wird jeder Auftrag automatisch vermerkt.
+
+```bash
+fpt fall neu ~/Fälle/AZ-4711 --az "AZ 4711/26" --titel "Laptop Firma X" --bearbeiter "A. Muster"
+fpt fall beweis ~/Fälle/AZ-4711 --nr B-01 --beschreibung "SSD 512 GB" --seriennr S3Z9… --zustand versiegelt
+fpt fall uebergabe ~/Fälle/AZ-4711 --nr B-01 --von "Kunde" --an "Labor" --grund "Datensicherung"
+sudo fpt --fall ~/Fälle/AZ-4711 image create /dev/sdb /mnt/sicherung/B-01.E01 --case "AZ 4711/26"
+sudo fpt --fall ~/Fälle/AZ-4711 undelete /mnt/sicherung/B-01.E01 --out /mnt/gerettet
+fpt fall notiz ~/Fälle/AZ-4711 "Kunde telefonisch informiert"
+fpt fall pruefen ~/Fälle/AZ-4711          # Hash-Kette und ggf. Signatur prüfen
+fpt fall bericht ~/Fälle/AZ-4711          # bericht.html zum Drucken
+fpt fall abschliessen ~/Fälle/AZ-4711     # signieren – danach keine Einträge mehr
+```
+
+Mit aktiver Akte (`--fall ORDNER` oder `FPT_FALL=ORDNER`) werden Beginn, Ende und Ergebnis jedes
+Befehls vermerkt, dazu MD5/SHA-1/SHA-256 erzeugter Abbilder, die Prüfsummen von Löschzertifikaten
+und Prüfprotokollen sowie eine Hashliste aller geretteten Dateien (`fpt-hashliste-….txt` im Zielordner).
+Kennwörter erscheinen nie im Protokoll.
+
 ---
 
 ## 11. Diagnose

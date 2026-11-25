@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/fall"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -93,7 +94,14 @@ func usage() {
 // Run führt das Programm mit den Argumenten aus und liefert den Exit-Code.
 func Run(args []string) int {
 	var rest []string
-	for _, a := range args {
+	activeCase = os.Getenv("FPT_FALL")
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--fall" && i+1 < len(args) { // aktive Fallakte für diesen Aufruf
+			activeCase = args[i+1]
+			i++
+			continue
+		}
 		switch a {
 		case "--yes", "-y", "--ja":
 			ui.AssumeYes = true
@@ -142,6 +150,23 @@ func Run(args []string) int {
 	if c == nil {
 		ui.Err("unbekannter Befehl %q – 'fpt help' zeigt alle Befehle", name)
 		return 2
+	}
+	if activeCase != "" && c.name != "fall" && c.name != "gui" && c.name != "menu" {
+		if _, err := fall.Load(activeCase); err != nil {
+			ui.Err("Fallakte %s: %v", activeCase, err)
+			return 1
+		}
+		t0 := caseCommandStart(c.name, rest[1:])
+		err := safeRun(c, rest[1:])
+		if err == flag.ErrHelp {
+			return 0
+		}
+		caseCommandEnd(c.name, t0, err)
+		if err != nil {
+			ui.Err("%v", err)
+			return 1
+		}
+		return 0
 	}
 	if err := safeRun(c, rest[1:]); err != nil {
 		if err == flag.ErrHelp {

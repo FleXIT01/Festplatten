@@ -585,7 +585,7 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 	cmd.Env = append(os.Environ(), "FPT_PROGRESS=json", "FPT_NO_ELEVATE=1")
 	for k, v := range req.Env {
 		switch k {
-		case "FPT_KEY", "FPT_KEYFILE", "FPT_TOKEN", "FPT_OPAL_PASSWORD":
+		case "FPT_KEY", "FPT_KEYFILE", "FPT_TOKEN", "FPT_OPAL_PASSWORD", "FPT_FALL":
 			if v != "" {
 				cmd.Env = append(cmd.Env, k+"="+v)
 			}

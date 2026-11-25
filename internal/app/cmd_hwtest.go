@@ -282,6 +282,7 @@ func cmdHWTest(args []string) error {
 	_ = os.WriteFile(tp, []byte(tb.String()), 0o644)
 	fmt.Println()
 	ui.OK("Prüfprotokoll: %s, %s", jp, tp)
+	caseFile("Hardware-Prüfprotokoll", jp, map[string]string{"fehler": fmt.Sprint(failed)})
 	ui.Info("Bitte gern als GitHub-Issue einreichen – so wird fpt auf weiterer Hardware bestätigt.")
 	if failed > 0 {
 		return fmt.Errorf("%d Prüfschritt(e) fehlgeschlagen", failed)

@@ -88,6 +88,9 @@ pre.log{background:#0d1117;color:#d6dee8;border-radius:8px;padding:12px;max-heig
 .warnbox{background:var(--warnbg);color:var(--warn);border-radius:8px;padding:10px 14px;margin:0 0 14px}
 .badbox{background:var(--badbg);color:var(--bad);border-radius:8px;padding:10px 14px;margin:0 0 14px}
 #banner .warnbox{margin:12px 28px 0}
+.infobox{background:var(--acc2);color:var(--fg);border-radius:8px;padding:8px 14px;margin:0 0 14px}
+#banner .infobox{margin:12px 28px 0}
+.infobox svg{color:var(--acc)}
 .kv{display:grid;grid-template-columns:minmax(120px,38%) 1fr;gap:4px 16px;word-break:break-word}.kv span:nth-child(odd){color:var(--mut)}
 .empty{text-align:center;color:var(--mut);padding:40px 10px}
 .health{font-size:28px;font-weight:700}

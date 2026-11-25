@@ -3,7 +3,7 @@
 
 const T = new URLSearchParams(location.search).get('t') || sessionStorage.getItem('fptT') || '';
 sessionStorage.setItem('fptT', T);
-const S = { info: {}, disks: [], diskSmart: false, methods: [], jobs: [], seenDone: {}, results: {}, jobEnv: {}, theme: localStorage.getItem('fptTheme') || '' };
+const S = { fall: localStorage.getItem('fptFall') || '', info: {}, disks: [], diskSmart: false, methods: [], jobs: [], seenDone: {}, results: {}, jobEnv: {}, theme: localStorage.getItem('fptTheme') || '' };
 
 // ---------- Hilfen ----------
 async function api(path, opts = {}) {
@@ -59,7 +59,7 @@ const VERIFY = [['last', 'letzter Durchgang'], ['all', 'alle Durchgänge'], ['sa
 const CERT = [{ k: 'operator', type: 'text', label: 'Bearbeiter', opt: 1 }, { k: 'customer', type: 'text', label: 'Kunde / Auftrag', opt: 1 }, { k: 'asset', type: 'text', label: 'Inventarnummer', opt: 1 }];
 const certArgs = v => { const a = ['--cert-dir', v.certdir || S.info.certDir]; if (v.operator) a.push('--operator', v.operator); if (v.customer) a.push('--customer', v.customer); if (v.asset) a.push('--asset', v.asset); return a; };
 const CATS = [
-  ['wipe', 'Sicher löschen', 'trash'], ['rescue', 'Datenrettung', 'life'], ['crypt', 'Verschlüsselung', 'lock'], ['raid', 'RAID & NAS', 'raid'],
+  ['wipe', 'Sicher löschen', 'trash'], ['rescue', 'Datenrettung', 'life'], ['crypt', 'Verschlüsselung', 'lock'], ['case', 'Fallakte', 'shield'], ['raid', 'RAID & NAS', 'raid'],
   ['image', 'Klonen & Images', 'copy'], ['part', 'Partitionen', 'pie'], ['usb', 'USB & Start', 'boot'], ['diag', 'Diagnose', 'pulse'], ['net', 'Netzwerk', 'net'], ['vendor', 'Hersteller & Firmware', 'chip'],
 ];
 const TASKS = [
@@ -119,6 +119,26 @@ const TASKS = [
       { k: 'seg', type: 'select', label: 'Segmentgröße', def: '1.4G', options: [['1.4G', '1,4 GiB (Standard)'], ['4G', '4 GiB'], ['640M', '640 MiB (CD)'], ['4000G', 'eine Datei']] },
       { k: 'skip', type: 'check', label: 'Lesefehler überspringen (unlesbare Bereiche werden im Abbild vermerkt)' }],
     args: v => { const a = ['image', 'create', v.src, v.dst, '--segment-size', v.seg]; for (const [k, f] of [['case', 'case'], ['evidence', 'evidence'], ['examiner', 'examiner'], ['descr', 'description'], ['notes', 'notes']]) if (v[k]) a.push('--' + f, v[k]); if (v.skip) a.push('--skip-errors'); return a; } },
+  { id: 'fneu', cat: 'case', icon: 'shield', title: 'Fallakte anlegen', desc: 'Ordner mit fälschungssicherem Protokoll (Hash-Kette) – danach werden alle Aufträge darin vermerkt.',
+    fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Fallakte', def: () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Fallakten') + S.info.sep + 'Fall-' + new Date().toISOString().slice(0, 10) },
+      { k: 'az', type: 'text', label: 'Aktenzeichen / Fallnummer' }, { k: 'titel', type: 'text', label: 'Titel', opt: 1 }, { k: 'bearb', type: 'text', label: 'Bearbeiter', opt: 1 },
+      { k: 'org', type: 'text', label: 'Organisation', opt: 1 }, { k: 'beschr', type: 'text', label: 'Beschreibung', opt: 1 }],
+    args: v => { const a = ['fall', 'neu', v.dir, '--az', v.az]; for (const [k, f] of [['titel', 'titel'], ['bearb', 'bearbeiter'], ['org', 'org'], ['beschr', 'beschreibung']]) if (v[k]) a.push('--' + f, v[k]); return a; },
+    after: v => setCase(v.dir) },
+  { id: 'foffen', cat: 'case', icon: 'folder', title: 'Fallakte öffnen', desc: 'Vorhandene Fallakte prüfen und aktivieren.', fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Fallakte', def: () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Fallakten') }],
+    args: v => ['fall', 'zeigen', v.dir], after: v => setCase(v.dir) },
+  { id: 'fbeweis', cat: 'case', icon: 'file', title: 'Beweismittel erfassen', desc: 'Nummer, Beschreibung, Seriennummer, Zustand.', needCase: 1,
+    fields: [{ k: 'nr', type: 'text', label: 'Beweismittelnummer', ph: 'B-01' }, { k: 'beschr', type: 'text', label: 'Beschreibung', ph: 'USB-Stick, blau, 32 GB' },
+      { k: 'sn', type: 'text', label: 'Seriennummer', opt: 1 }, { k: 'zust', type: 'text', label: 'Zustand', ph: 'versiegelt, unbeschädigt', opt: 1 }],
+    args: v => { const a = ['fall', 'beweis', S.fall, '--nr', v.nr, '--beschreibung', v.beschr]; if (v.sn) a.push('--seriennr', v.sn); if (v.zust) a.push('--zustand', v.zust); return a; } },
+  { id: 'fuebergabe', cat: 'case', icon: 'copy', title: 'Übergabe protokollieren', desc: 'Wer hat das Beweismittel wann an wen gegeben (Chain of Custody).', needCase: 1,
+    fields: [{ k: 'nr', type: 'text', label: 'Beweismittelnummer', ph: 'B-01' }, { k: 'von', type: 'text', label: 'Übergeben von' }, { k: 'an', type: 'text', label: 'Übergeben an' },
+      { k: 'grund', type: 'text', label: 'Anlass', opt: 1 }, { k: 'zust', type: 'text', label: 'Zustand', opt: 1 }],
+    args: v => { const a = ['fall', 'uebergabe', S.fall, '--nr', v.nr, '--von', v.von, '--an', v.an]; if (v.grund) a.push('--grund', v.grund); if (v.zust) a.push('--zustand', v.zust); return a; } },
+  { id: 'fnotiz', cat: 'case', icon: 'file', title: 'Vermerk', desc: 'Freier Eintrag ins Protokoll.', needCase: 1, fields: [{ k: 'text', type: 'text', label: 'Text' }], args: v => ['fall', 'notiz', S.fall, v.text] },
+  { id: 'fbericht', cat: 'case', icon: 'cert', title: 'Prüfen und Bericht', desc: 'Hash-Kette prüfen und druckbaren Bericht (bericht.html) erzeugen.', needCase: 1, fields: [], args: v => ['fall', 'bericht', S.fall] },
+  { id: 'fende', cat: 'case', icon: 'lock', danger: 1, title: 'Fallakte abschließen', desc: 'Letzter Eintrag und digitale Signatur – danach unveränderlich.', needCase: 1, fields: [], target: 'fall',
+    args: v => ['fall', 'abschliessen', S.fall], after: () => setCase('') },
   { id: 'imgr', cat: 'image', icon: 'copy', danger: 1, title: 'Image zurückspielen', desc: 'Image auf ein Laufwerk schreiben, mit Verifikation.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }, { k: 'dev', type: 'disk', label: 'Ziel-Laufwerk', write: 1 }], args: v => ['image', 'restore', v.file, v.dev, '--verify'] },
   { id: 'imgv', cat: 'image', icon: 'check', title: 'Image prüfen', desc: 'Prüfsumme gegen die Metadaten bzw. die im E01 gespeicherten Hashwerte kontrollieren.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }], args: v => ['image', 'verify', v.file] },
   // Partitionen
@@ -382,7 +402,7 @@ async function startTask() {
   }
   const danger = typeof t.danger === 'function' ? t.danger(v) : !!t.danger;
   if (danger) {
-    const target = v[t.target || 'dev'] || v.dev || v.path || '';
+    const target = t.cat === 'case' ? S.fall : v[t.target || 'dev'] || v.dev || v.path || '';
     const d = S.disks.find(d => d.path === target);
     if (d && d.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
     const ok = await confirmDanger(t.title, target, d);
@@ -390,9 +410,12 @@ async function startTask() {
   }
   const env = {};
   for (const f of t.fields) if (f.env && v[f.k]) env[f.env] = v[f.k];
+  if (t.needCase && !S.fall) { toast('Keine Fallakte aktiv – zuerst „Fallakte anlegen“ oder „Fallakte öffnen“.', 'bad'); return; }
+  if (S.fall && t.cat !== 'case') env.FPT_FALL = S.fall; // aktive Fallakte protokolliert den Auftrag
   try {
     const r = await post('/api/run', { args: taskArgs(), env, title: t.title + (v.dev ? ' – ' + base(v.dev) : v.src ? ' – ' + base(v.src) : ''), json: !!t.json, kind: t.kind || '', meta: t.meta ? t.meta(v) : {} });
     S.jobEnv[r.id] = env; // nur im Speicher dieser Seite (z. B. Kennwort für die spätere Wiederherstellung)
+    if (t.after) t.after(v);
     refreshJobs();
     location.hash = '#/job/' + r.id;
   } catch (e) { toast('Start fehlgeschlagen: ' + esc(e.message), 'bad'); }
@@ -603,6 +626,19 @@ function viewAbout(v) {
   };
 }
 
+// ---------- Fallakte ----------
+function setCase(dir) {
+  S.fall = dir || '';
+  if (S.fall) localStorage.setItem('fptFall', S.fall); else localStorage.removeItem('fptFall');
+  renderBanner();
+}
+function renderBanner() {
+  let h = '';
+  if (!S.info.admin) h += '<div class="warnbox">fpt läuft ohne Administrator-/Root-Rechte – Laufwerke können nicht gelesen oder geschrieben werden. Unter Windows „Als Administrator ausführen“, sonst mit <span class="mono">sudo fpt gui</span> starten.</div>';
+  if (S.fall) h += `<div class="infobox" style="display:flex;gap:10px;align-items:center">${ic('shield')}<span>Aktive Fallakte: <b class="mono">${esc(S.fall)}</b> – alle Aufträge werden dort protokolliert.</span><span class="spacer"></span><button class="sm ghost" onclick="setCase('')">Schließen</button></div>`;
+  $('#banner').innerHTML = h;
+}
+
 // ---------- Start ----------
 function applyTheme() { const t = S.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.theme = t; }
 $('#themeBtn').onclick = () => { S.theme = (document.documentElement.dataset.theme === 'dark') ? 'light' : 'dark'; localStorage.setItem('fptTheme', S.theme); applyTheme(); };
@@ -616,7 +652,7 @@ window.addEventListener('hashchange', route);
   } catch (e) { $('#view').innerHTML = `<div class="badbox">Verbindung zu fpt fehlgeschlagen: ${esc(e.message)}</div>`; return; }
   post('/api/heartbeat', {}).catch(() => { }); // sofort melden: Fenster ist geladen
   setInterval(() => post('/api/heartbeat', {}).catch(() => { }), 20000);
-  if (!S.info.admin) $('#banner').innerHTML = '<div class="warnbox">fpt läuft ohne Administrator-/Root-Rechte – Laufwerke können nicht gelesen oder geschrieben werden. Unter Windows „Als Administrator ausführen“, sonst mit <span class="mono">sudo fpt gui</span> starten.</div>';
+  renderBanner();
   await refreshJobs();
   await loadDisks(false).catch(() => { });
   route();

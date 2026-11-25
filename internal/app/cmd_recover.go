@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	fpt "github.com/flexit01/festplatten"
+	"github.com/flexit01/festplatten/internal/fall"
 	"os"
 	"path"
 	"path/filepath"
@@ -281,6 +282,7 @@ func cmdUndelete(args []string) error {
 		offsets = []int64{0}
 	}
 	var total, recovered, failed int
+	var rescued [][2]string // bei aktiver Fallakte: gerettete Datei, Originalpfad
 	var lastErr error
 	opened, listed := 0, 0
 	for _, off := range offsets {
@@ -349,12 +351,15 @@ func cmdUndelete(args []string) error {
 			}
 			rows = append(rows, []string{trunc(f.Path, 70), ui.SI(f.Size), mt, ch})
 			if *out != "" {
-				dst := filepath.Join(*out, filepath.FromSlash(strings.TrimPrefix(cleanPath(f.Path), "/")))
-				if err := f.RecoverTo(uniquePath(dst)); err != nil {
+				dst := uniquePath(filepath.Join(*out, filepath.FromSlash(strings.TrimPrefix(cleanPath(f.Path), "/"))))
+				if err := f.RecoverTo(dst); err != nil {
 					failed++
 					ui.Err("%s: %v", f.Path, err)
 				} else {
 					recovered++
+					if activeCase != "" {
+						rescued = append(rescued, [2]string{dst, f.Path})
+					}
 				}
 				ui.EmitProgress("Wiederherstellen", int64(recovered+failed), -1)
 			}
@@ -381,6 +386,22 @@ func cmdUndelete(args []string) error {
 	fmt.Printf("\n%d Dateien gefunden", total)
 	if *out != "" {
 		fmt.Printf(", %d wiederhergestellt nach %s, %d Fehler", recovered, *out, failed)
+		if len(rescued) > 0 { // Fallakte: Hashliste aller geretteten Dateien
+			var hl strings.Builder
+			hl.WriteString("# SHA-256  gerettete Datei  (Originalpfad)\n")
+			for _, r := range rescued {
+				h, _, err := fall.FileHash(r[0])
+				if err != nil {
+					h = "FEHLER:" + err.Error()
+				}
+				rel, _ := filepath.Rel(*out, r[0])
+				fmt.Fprintf(&hl, "%s  %s  (%s)\n", h, filepath.ToSlash(rel), r[1])
+			}
+			lp := filepath.Join(*out, "fpt-hashliste-"+time.Now().Format("20060102-150405")+".txt")
+			if err := os.WriteFile(lp, []byte(hl.String()), 0o644); err == nil {
+				caseFile(fmt.Sprintf("Hashliste der %d geretteten Dateien", len(rescued)), lp, map[string]string{"quelle": pos[0], "ziel": *out})
+			}
+		}
 	} else {
 		fmt.Printf(" – zum Wiederherstellen --out ORDNER angeben (nicht auf dem Quelllaufwerk!)")
 	}
@@ -533,6 +554,9 @@ func cmdImage(args []string) error {
 				return err
 			}
 			ui.OK("E01-Abbild erstellt: %d Segment(e), %s in %s", len(res.Segments), ui.SI(res.Bytes), ui.Duration(res.Elapsed))
+			caseLog("ergebnis", "E01-Abbild erstellt: "+pos[2], map[string]string{"quelle": pos[1], "modell": inf.Model, "seriennr": inf.Serial,
+				"md5": res.MD5, "sha1": res.SHA1, "sha256": res.SHA256, "segmente": strings.Join(res.Segments, ", "),
+				"lesefehler": fmt.Sprint(len(res.ReadErrors))})
 			fmt.Printf("  MD5:     %s\n  SHA-1:   %s\n  SHA-256: %s\n", res.MD5, res.SHA1, res.SHA256)
 			if len(res.ReadErrors) > 0 {
 				ui.Warn("%d unlesbare Bereiche (im Abbild vermerkt, mit Nullen gefüllt)", len(res.ReadErrors))
@@ -567,6 +591,8 @@ func cmdImage(args []string) error {
 		}
 		ui.OK("Image erstellt: %s (%s → %s) in %s", pos[2], ui.SI(res.Bytes), ui.SI(isz), ui.Duration(res.Elapsed))
 		fmt.Printf("  SHA-256: %s\n  Metadaten: %s.json\n", res.SHA256, pos[2])
+		caseLog("ergebnis", "Image erstellt: "+pos[2], map[string]string{"quelle": pos[1], "modell": inf.Model, "seriennr": inf.Serial,
+			"sha256_inhalt": res.SHA256, "lesefehler": fmt.Sprint(res.ReadErrors)})
 	case "restore", "zurueck", "zurück":
 		if err := need(pos, 3, c); err != nil {
 			return err

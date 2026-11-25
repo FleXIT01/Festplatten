@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -90,6 +91,11 @@ func writeCert(m certMeta, p *cert.Payload) {
 		return
 	}
 	ui.OK("Zertifikat: %s", strings.Join(files, ", "))
+	for _, f := range files {
+		if strings.HasSuffix(f, ".json") {
+			caseFile("Zertifikat ("+p.Result+"): "+filepath.Base(f), f, map[string]string{"art": p.Kind, "ergebnis": p.Result})
+		}
+	}
 }
 
 func parseVerify(s string) (wipe.VerifyMode, float64, error) {
