@@ -23,15 +23,22 @@ steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `f
 
 ## 1. Erste Schritte
 
-1. Passende Datei aus den Releases laden (siehe README), z. B. `fpt-windows-amd64.exe` oder `fpt-linux-amd64`.
-   Unter Linux/macOS ausführbar machen: `chmod +x fpt-linux-amd64`.
-2. Mit Administrator-/Root-Rechten starten:
+1. Passende Datei aus den Releases laden (siehe README):
+   * Windows: `fpt-gui-windows-amd64.exe` – **Doppelklick**, UAC-Abfrage bestätigen, das Programmfenster öffnet sich.
+   * macOS: `fpt-macos-app.zip` – entpacken, „Festplatten-Toolkit.app“ in „Programme“ ziehen, **Doppelklick**,
+     Administratorkennwort eingeben. Beim ersten Start: macOS 15+ *Systemeinstellungen → Datenschutz &
+     Sicherheit → „Dennoch öffnen“*, macOS 11–14 Rechtsklick → *Öffnen*.
+   * Linux: `fpt-linux-amd64` – ausführbar machen (`chmod +x fpt-linux-amd64` oder Dateimanager →
+     Eigenschaften → „Als Programm ausführen“), dann Doppelklick bzw. `./fpt-linux-amd64 gui`;
+     die Kennwortabfrage kommt von polkit.
+   * Dauerhaft ins Startmenü/Anwendungsmenü (mit Symbol): GUI → *Info → Einrichten* oder `fpt install-desktop`.
+2. Für die Kommandozeile mit Administrator-/Root-Rechten starten:
    * Windows: Rechtsklick → „Als Administrator ausführen“ (Eingabeaufforderung oder PowerShell als Administrator).
    * Linux: `sudo ./fpt-linux-amd64`
    * macOS: `sudo ./fpt-macos-arm64` – macOS erlaubt keine direkten Laufwerksbefehle (SMART, Sanitize …);
      für volle Funktion das [Live-System](#91-live-system) verwenden.
 3. Ohne Parameter erscheint das **Menü**; `fpt gui` öffnet die **grafische Oberfläche** (siehe Abschnitt 1.1).
-   Unter Windows genügt ein Doppelklick auf `fpt.exe` oder `fpt-gui-windows-amd64.exe`.
+   Per Doppelklick (ohne Terminal) startet fpt immer gleich die grafische Oberfläche.
 4. `fpt list --smart` zeigt alle Laufwerke mit Größe, Typ, Seriennummer und Gesundheitszustand.
    Das Systemlaufwerk ist mit `SYSTEM` markiert und gegen Schreiben gesperrt.
 
@@ -57,9 +64,11 @@ schließen beendet fpt; laufen dann noch Aufträge, öffnet sich das Fenster ern
 * Ablageorte: Zertifikate in `Dokumente/fpt-Zertifikate`, gerettete Dateien in `Dokumente/fpt-Rettung`
   (änderbar in jedem Assistenten).
 
-Rechte: Unter Windows fragt die GUI per Benutzerkontensteuerung nach Administratorrechten. Unter
-Linux `sudo fpt gui` (das Fenster läuft dann in der Sitzung des angemeldeten Benutzers), unter macOS
-`sudo ./fpt-macos-arm64 gui`. Optionen: `--browser` (Standardbrowser statt eigenem Fenster),
+Rechte: Die GUI fragt beim Start selbst mit dem Dialog des Systems nach Administratorrechten –
+Windows per Benutzerkontensteuerung, macOS per Administratordialog, Linux per polkit (`pkexec`).
+Das Fenster läuft dabei weiter als angemeldeter Benutzer. Wird abgelehnt, läuft fpt eingeschränkt
+(Images und Dateien gehen, Laufwerke nicht). Alternativ im Terminal `sudo fpt gui`; die automatische
+Abfrage schaltet `FPT_NO_ELEVATE=1` ab. Optionen: `--browser` (Standardbrowser statt eigenem Fenster),
 `--no-window` (nur Adresse ausgeben, z. B. für den Zugriff per SSH-Tunnel).
 
 Gerätenamen:

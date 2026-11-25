@@ -98,7 +98,7 @@ func runMenu() error {
 		ch := ui.ReadLine("\nAuswahl: ")
 		switch ch {
 		case "0", "q", "exit", "":
-			if ch == "" {
+			if ch == "" && !ui.InputClosed {
 				continue
 			}
 			return nil

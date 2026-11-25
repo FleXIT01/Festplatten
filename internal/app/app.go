@@ -102,6 +102,9 @@ func Run(args []string) int {
 		case "--quiet":
 			ui.Quiet = true
 		default:
+			if strings.HasPrefix(a, "-psn_") { // ältere macOS-Fassungen beim Start aus dem Finder
+				continue
+			}
 			rest = append(rest, a)
 		}
 	}

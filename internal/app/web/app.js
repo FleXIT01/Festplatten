@@ -578,7 +578,16 @@ function viewAbout(v) {
     <span>Bootbausteine</span><span class="mono small">${esc(i.assets || 'nicht gefunden (nur für Multiboot/BIOS-Start nötig)')}</span></div></div>
    <div class="card"><h3>Sicherheit</h3><ul style="margin:0;padding-left:18px"><li>Das Systemlaufwerk ist gegen Schreiben gesperrt.</li><li>Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“.</li><li>Rettungsfunktionen lesen nur von der Quelle.</li><li>Kennwörter werden nicht in Befehlszeilen übergeben.</li><li>Die Oberfläche ist nur von diesem Rechner aus erreichbar.</li></ul></div>
    <div class="card"><h3>Tipps</h3><ul style="margin:0;padding-left:18px"><li>Gelöschte Dateien nie auf dasselbe Laufwerk retten.</li><li>Defekte Platten zuerst als Image sichern („Defektes Laufwerk sichern“), dann am Image arbeiten.</li><li>SSDs: Hardware-Löschung (Sanitize) ist schneller und gründlicher als Überschreiben.</li><li>Ausführliche Anleitung: docs/HANDBUCH.md</li></ul></div>
-   <div class="card"><h3>Kommandozeile</h3><p class="mut">Jeder Assistent zeigt den entsprechenden Befehl – für Skripte und Wiederholung. Alle Befehle: <span class="mono">fpt help</span></p></div></div>`;
+   <div class="card"><h3>Kommandozeile</h3><p class="mut">Jeder Assistent zeigt den entsprechenden Befehl – für Skripte und Wiederholung. Alle Befehle: <span class="mono">fpt help</span></p></div>
+   <div class="card"><h3>Einrichten</h3>${i.os === 'darwin'
+      ? '<p class="mut">„Festplatten-Toolkit.app“ in den Ordner „Programme“ ziehen – dann startet fpt per Klick aus dem Launchpad.</p>'
+      : `<p class="mut">${i.os === 'windows' ? 'Verknüpfung im Startmenü und auf dem Desktop anlegen' : 'Eintrag „Festplatten-Toolkit“ im Anwendungsmenü anlegen'} – danach startet fpt per Klick, ohne Terminal.</p><button class="btn" id="instBtn">Einrichten</button>`}</div></div>`;
+  const ib = $('#instBtn');
+  if (ib) ib.onclick = async () => {
+    const r = await post('/api/run', { args: ['install-desktop'], title: 'Einrichten (Startmenü/Verknüpfung)' });
+    refreshJobs();
+    location.hash = '#/job/' + r.id;
+  };
 }
 
 // ---------- Start ----------

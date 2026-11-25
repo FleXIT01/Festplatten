@@ -74,10 +74,16 @@ func Header(title string) {
 	Printf("\n%s\n%s\n%s\n", Blue(line), Bold("  "+title), Blue(line))
 }
 
+// InputClosed: die Standardeingabe ist zu Ende (z. B. /dev/null, Pipe geschlossen).
+var InputClosed bool
+
 // ReadLine liest eine Zeile von stdin.
 func ReadLine(prompt string) string {
 	Printf("%s", prompt)
-	s, _ := stdin.ReadString('\n')
+	s, err := stdin.ReadString('\n')
+	if err != nil && s == "" {
+		InputClosed = true
+	}
 	return strings.TrimSpace(s)
 }
 

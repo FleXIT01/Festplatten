@@ -115,10 +115,16 @@ func cmdGUI(args []string) error {
 	noWindow := fl.Bool("no-window", false, "kein Fenster öffnen, nur Adresse ausgeben")
 	noBrowser := fl.Bool("no-browser", false, "veraltet: wie --no-window")
 	useBrowser := fl.Bool("browser", false, "im normalen Standardbrowser statt im eigenen Fenster öffnen")
+	deskEnv := fl.String("desktop-env", "", "intern: Sitzungsumgebung nach Rechteanforderung")
 	if _, err := parse(fl, args); err != nil {
 		return err
 	}
-	if runtime.GOOS == "windows" && !isAdmin() && !*noWindow && os.Getenv("FPT_NO_ELEVATE") == "" {
+	if *deskEnv != "" && isAdmin() {
+		applyDesktopEnv(*deskEnv)
+	}
+	// ohne Administratorrechte: mit der Passwortabfrage des Systems neu starten
+	// (Windows: UAC, macOS: Administratordialog, Linux: pkexec); abgelehnt → eingeschränkt weiter
+	if !isAdmin() && !*noWindow && !*noBrowser && os.Getenv("FPT_NO_ELEVATE") == "" {
 		if relaunchElevated(append([]string{"gui"}, args...)) {
 			return nil // erhöhte Instanz übernimmt
 		}
@@ -223,7 +229,7 @@ func openBrowser(url string) {
 	case "windows":
 		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
 	case "darwin":
-		cmd = exec.Command("open", url)
+		cmd = asDesktopUser("open", url)
 	default:
 		cmd = asDesktopUser("xdg-open", url)
 	}
@@ -301,10 +307,8 @@ func (s *guiServer) index(w http.ResponseWriter, r *http.Request) {
 
 func defaultDirs() (home, certDir, outDir string) {
 	home, _ = os.UserHomeDir()
-	if u := os.Getenv("SUDO_USER"); u != "" && runtime.GOOS != "windows" {
-		if h := userHome(u); h != "" {
-			home = h
-		}
+	if u := desktopUser(); u != nil && u.home != "" { // mit erhöhten Rechten für den angemeldeten Benutzer
+		home = u.home
 	}
 	docs := home
 	if d := filepath.Join(home, "Documents"); dirExists(d) {
@@ -318,20 +322,6 @@ func defaultDirs() (home, certDir, outDir string) {
 func dirExists(p string) bool {
 	st, err := os.Stat(p)
 	return err == nil && st.IsDir()
-}
-
-func userHome(u string) string {
-	b, err := os.ReadFile("/etc/passwd")
-	if err != nil {
-		return ""
-	}
-	for _, l := range strings.Split(string(b), "\n") {
-		f := strings.Split(l, ":")
-		if len(f) >= 6 && f[0] == u {
-			return f[5]
-		}
-	}
-	return ""
 }
 
 func (s *guiServer) info(w http.ResponseWriter, r *http.Request) {

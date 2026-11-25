@@ -39,6 +39,37 @@ fpt help                # alle Befehle,  fpt <befehl> --help für Details
 Fertige Programme gibt es unter **Releases** (bei jedem Versions-Tag automatisch gebaut) bzw. als
 Artefakt jedes CI-Laufs.
 
+### Starten – auf jedem System per Doppelklick
+
+| System | Herunterladen | Starten |
+|---|---|---|
+| **Windows** | `fpt-gui-windows-amd64.exe` (ARM: `-arm64`, Windows 7/8: `-legacy-amd64`) | Doppelklick → Windows fragt nach Administratorrechten (UAC) → Programmfenster öffnet sich |
+| **macOS** | `fpt-macos-app.zip` (Intel und Apple Silicon) | entpacken, „Festplatten-Toolkit.app“ in „Programme“ ziehen, Doppelklick → Kennwortabfrage → Programmfenster |
+| **Linux** | `fpt-linux-amd64` (bzw. `-arm64`, …) | ausführbar machen und starten, z. B. Doppelklick im Dateimanager oder `./fpt-linux-amd64 gui` → Kennwortabfrage (polkit) → Programmfenster |
+
+Dauerhaft einrichten (Startmenü, Desktop bzw. Anwendungsmenü, mit Symbol): in der Oberfläche unter
+**Info → Einrichten** oder mit `fpt install-desktop` (Linux für alle Benutzer: `sudo fpt install-desktop --system`).
+Danach startet fpt wie jedes andere Programm per Klick, ohne Terminal.
+
+Gut zu wissen:
+
+* **Rechte:** Für den Zugriff auf Laufwerke fragt fpt beim Start selbst mit dem Dialog des Systems
+  nach dem Administratorkennwort. Wird abgelehnt, läuft es eingeschränkt weiter (Images und Dateien
+  gehen trotzdem). Im Terminal geht weiterhin `sudo fpt gui`.
+* **Fenster:** fpt öffnet ein eigenes Programmfenster mit Edge, Chrome, Chromium oder Brave (unter
+  Windows ist Edge immer vorhanden); fehlt ein solcher Browser, öffnet sich der Standardbrowser.
+  Schließen des Fensters beendet fpt.
+* **macOS, erster Start:** Die App ist nicht von Apple beglaubigt. macOS 15+: *Systemeinstellungen →
+  Datenschutz & Sicherheit → „Dennoch öffnen“*; macOS 11–14: Rechtsklick auf die App → *Öffnen*.
+  Details stehen in der beiliegenden `LIESMICH.txt`.
+* **Windows SmartScreen:** Bei neu heruntergeladenen Programmen ohne Herausgeber-Zertifikat erscheint
+  „Der Computer wurde durch Windows geschützt“ → *Weitere Informationen → Trotzdem ausführen*.
+* **Linux, Doppelklick:** Manche Dateimanager (z. B. GNOME Dateien) starten Programmdateien nicht per
+  Doppelklick – dann einmal im Terminal `./fpt-linux-amd64 install-desktop` ausführen; danach steht
+  „Festplatten-Toolkit“ im Anwendungsmenü.
+
+### Alle Dateien
+
 | Datei | System |
 |---|---|
 | `fpt-windows-amd64.exe` / `-arm64.exe` / `-386.exe` | Windows 10/11, Server 2016+ (Doppelklick öffnet die GUI) |
@@ -46,7 +77,8 @@ Artefakt jedes CI-Laufs.
 | `fpt-windows-legacy-amd64.exe` / `-legacy-386.exe` | **Windows 7, 8, 8.1, Server 2008 R2/2012** (gebaut mit Go 1.20) |
 | `fpt-linux-amd64` / `-arm64` / `-386` / `-armv7` | Linux ab Kernel 3.2 (PC, Server, Raspberry Pi) |
 | `fpt-linux-legacy-amd64` / `-legacy-386` | sehr alte Linux-Systeme ab Kernel 2.6.32 (z. B. CentOS 6) |
-| `fpt-macos-arm64` / `fpt-macos-amd64` | macOS 11+ (Apple Silicon / Intel) |
+| `fpt-macos-app.zip` | **macOS-Programm „Festplatten-Toolkit.app“** (Intel + Apple Silicon, Doppelklick startet die GUI) |
+| `fpt-macos-universal` / `fpt-macos-arm64` / `fpt-macos-amd64` | macOS 11+ für das Terminal (Universal / Apple Silicon / Intel) |
 | `fpt-macos-legacy-amd64` | macOS 10.13 – 10.15 |
 | `fpt-live.iso` | **bootfähiges Rettungssystem** (CD/DVD/USB, BIOS + UEFI + Secure Boot) |
 | `boot-assets/` | Bootbausteine für Multiboot- und Windows-Sticks (liegen auch im Live-ISO unter `/fpt-assets`) |
@@ -130,13 +162,14 @@ degradierten RAID 5 aus VHDX-Dateien.
 * **Kommandozeile** mit deutschen Befehlen und Aliasen (`fpt loeschen`, `fpt retten`, `fpt entsperren` …),
   JSON-Ausgabe für Skripte (`--json`), `--yes` für unbeaufsichtigte Abläufe.
 * **Interaktives Menü** (`fpt` ohne Parameter) mit allen Funktionen.
-* **Grafische Oberfläche** (`fpt gui`, unter Windows auch Doppelklick auf `fpt.exe` bzw. `fpt-gui-*.exe`):
+* **Grafische Oberfläche** (`fpt gui`; per Doppelklick: Windows `fpt-gui-*.exe`/`fpt.exe`, macOS
+  „Festplatten-Toolkit.app“, Linux aus dem Dateimanager bzw. Anwendungsmenü nach `fpt install-desktop`):
   eigenes Programmfenster (Edge, Chrome, Chromium oder Brave im App-Modus, sonst Standardbrowser) –
   Fenster schließen beendet fpt. Übersicht aller Laufwerke mit Partitionsgrafik und Gesundheit,
   Laufwerksansicht mit SMART-Details, Assistenten für alle Aufgaben (mit Anzeige des entsprechenden
   Befehls), Dateiauswahl, mehrere Aufträge gleichzeitig mit Fortschritt, Restzeit und Benachrichtigung,
   Ergebnisliste gelöschter Dateien mit Suche und Auswahl, Zertifikatsübersicht, Hell/Dunkel-Modus.
-  Unter Windows fordert die GUI Administratorrechte selbst an. Sicherheit: nur lokal erreichbar,
+  Die GUI fordert Administratorrechte selbst an (Windows: UAC, macOS: Administratordialog, Linux: polkit). Sicherheit: nur lokal erreichbar,
   Zugangsschlüssel, Schutz vor DNS-Rebinding; Kennwörter werden nie in Befehlszeilen übergeben.
 * Geheimnisse für Skripte: `FPT_KEY` (Kennwort/Wiederherstellungsschlüssel), `FPT_KEYFILE` (.BEK),
   `FPT_TOKEN` (Netzwerkfreigabe), `FPT_OPAL_PASSWORD`.

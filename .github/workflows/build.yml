@@ -46,7 +46,33 @@ jobs:
         with:
           go-version: stable
       - run: go build -o fpt-test${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/fpt
-      - run: go run ./scripts/guismoke ./fpt-test${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: fpt gui
+        run: go run ./scripts/guismoke ./fpt-test${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: "Windows: Fensterprogramm (fpt-gui, ohne Konsole) per Doppelklick"
+        if: runner.os == 'Windows'
+        run: |
+          go build -ldflags "-H=windowsgui" -o fpt-gui-test.exe ./cmd/fpt
+          $env:GUISMOKE_MODE = "noargs"
+          go run ./scripts/guismoke ./fpt-gui-test.exe
+      - name: "Linux: Doppelklick im Dateimanager (ohne Terminal)"
+        if: runner.os == 'Linux'
+        run: GUISMOKE_MODE=noargs DISPLAY=:99 go run ./scripts/guismoke ./fpt-test
+      - name: "Linux/macOS: als root nach der Rechteanforderung, Fenster als Benutzer"
+        if: runner.os != 'Windows'
+        run: GUISMOKE_MODE=root go run ./scripts/guismoke ./fpt-test
+      - name: "macOS: App-Paket bauen, signieren (ad hoc) und per Doppelklick-Start prüfen"
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist-test
+          for a in amd64 arm64; do GOOS=darwin GOARCH=$a CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist-test/fpt-macos-$a ./cmd/fpt; done
+          go run ./scripts/macapp dist-test test
+          cd dist-test && ditto -x -k fpt-macos-app.zip app && cd app
+          codesign --force --deep --sign - Festplatten-Toolkit.app
+          codesign --verify --deep --strict --verbose=2 Festplatten-Toolkit.app
+          lipo -info Festplatten-Toolkit.app/Contents/MacOS/fpt
+          plutil -lint Festplatten-Toolkit.app/Contents/Info.plist
+          Festplatten-Toolkit.app/Contents/MacOS/fpt version
+          cd ../.. && GUISMOKE_MODE=noargs go run ./scripts/guismoke dist-test/app/Festplatten-Toolkit.app/Contents/MacOS/fpt
 
   build:
     needs: test

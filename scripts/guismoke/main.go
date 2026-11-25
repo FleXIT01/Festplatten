@@ -6,6 +6,11 @@
 // fpt muss sich daraufhin selbst beenden.
 //
 // Aufruf: go run ./scripts/guismoke PFAD/ZU/fpt
+//
+// GUISMOKE_MODE=noargs: fpt ohne Argumente und ohne Terminal starten (wie per
+// Doppelklick bzw. als macOS-App) – die Oberfläche muss von selbst kommen.
+// GUISMOKE_MODE=root: fpt als root starten, wie nach der Rechteanforderung
+// (macOS-Administratordialog/pkexec) – das Fenster muss als Benutzer laufen.
 package main
 
 import (
@@ -66,8 +71,29 @@ func main() {
 	if runtime.GOOS == "linux" {
 		bargs += " --no-sandbox" // CI-Container/AppArmor erlauben die Chrome-Sandbox oft nicht
 	}
-	cmd := exec.Command(exe, "gui", "--no-color")
-	cmd.Env = append(os.Environ(), "FPT_BROWSER_ARGS="+bargs, "FPT_NO_ELEVATE=1", "FPT_GUI_DEBUG=1", "HOME="+tmp, "USERPROFILE="+tmp)
+	env := []string{"FPT_BROWSER_ARGS=" + bargs, "FPT_NO_ELEVATE=1", "FPT_GUI_DEBUG=1", "HOME=" + tmp, "USERPROFILE=" + tmp}
+	var cmd *exec.Cmd
+	switch mode := os.Getenv("GUISMOKE_MODE"); mode {
+	case "":
+		cmd = exec.Command(exe, "gui", "--no-color")
+		cmd.Env = append(os.Environ(), env...)
+	case "noargs":
+		fmt.Println("Modus: Start ohne Argumente (Doppelklick)")
+		cmd = exec.Command(exe) // Standardeingabe: /dev/null bzw. NUL – kein Terminal
+		cmd.Env = append(os.Environ(), env...)
+	case "root":
+		fmt.Println("Modus: als root wie nach der Rechteanforderung, Fenster als", os.Getenv("USER"))
+		a := []string{"env", "-u", "SUDO_USER", "-u", "SUDO_UID", "-u", "SUDO_GID",
+			"FPT_DESKTOP_USER=" + os.Getenv("USER"), fmt.Sprint("FPT_DESKTOP_UID=", os.Getuid()),
+			fmt.Sprint("FPT_DESKTOP_GID=", os.Getgid()), "FPT_DESKTOP_HOME=" + tmp, "TMPDIR=/tmp", "PATH=" + os.Getenv("PATH")}
+		if runtime.GOOS == "linux" {
+			a = append(a, fmt.Sprint("PKEXEC_UID=", os.Getuid()))
+		}
+		a = append(append(a, env...), exe, "gui", "--no-color")
+		cmd = exec.Command("sudo", append([]string{"-n"}, a...)...)
+	default:
+		fail("unbekannter GUISMOKE_MODE %q", mode)
+	}
 	out, _ := cmd.StdoutPipe()
 	cmd.Stderr = os.Stderr
 	if err := cmd.Start(); err != nil {

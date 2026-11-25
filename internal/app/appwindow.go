@@ -72,7 +72,7 @@ func openAppWindow(url, tmp string) (*exec.Cmd, error) {
 		args = append(args, extra...) // z. B. --kiosk oder für automatische Tests --headless=new
 	}
 	cmd := asDesktopUser(list[0], args...)
-	if cmd.Path == "sudo" || strings.HasSuffix(cmd.Path, "/sudo") {
+	if desktopUser() != nil {
 		_ = chownTree(profile) // Profil gehört dem angemeldeten Benutzer
 	} else if runtime.GOOS == "linux" && os.Geteuid() == 0 {
 		cmd.Args = append(cmd.Args, "--no-sandbox") // Chromium startet als root nur ohne Sandbox

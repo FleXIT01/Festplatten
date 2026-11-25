@@ -11,6 +11,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Auswahl, Zertifikatsübersicht, Hell/Dunkel-Modus. Fenster schließen beendet fpt.
 - Windows: Doppelklick auf `fpt.exe` öffnet die GUI; zusätzlich `fpt-gui-*.exe` ohne Konsolenfenster;
   Administratorrechte werden per UAC angefordert.
+- **Einfacher Start auf allen Systemen**: macOS-Programm „Festplatten-Toolkit.app“ (Universal: Intel und
+  Apple Silicon, `fpt-macos-app.zip`); Start ohne Terminal (Doppelklick) öffnet auf Windows, macOS und
+  Linux direkt die GUI; Administratorrechte per Systemdialog (UAC, macOS-Administratordialog, polkit),
+  das Fenster läuft als angemeldeter Benutzer; `fpt install-desktop` bzw. *Info → Einrichten* legt
+  Startmenü-/Desktop-Verknüpfung (Windows) bzw. Anwendungsmenü-Eintrag (Linux) mit Programmsymbol an.
 - `undelete --json` (Ergebnisliste) und `--select DATEI` (nur ausgewählte Dateien retten).
 - Maschinenlesbarer Fortschritt aller Befehle (`FPT_PROGRESS=json`).
 - **zstd**-Decoder (RFC 8878): btrfs-Dateien mit zstd-Kompression (Standard bei Fedora/openSUSE).
@@ -21,6 +26,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Ex01 (EWF2)**: forensische Abbilder von EnCase 7+, auch mehrteilig (zlib/bzip2, Füllmuster-Chunks).
 - **Mehrteilige DMG** (`.dmg` + `.002.dmgpart` …) mit Plausibilitätsprüfung.
 - **GUI-Rauchtest in der CI** mit echtem Browser im App-Modus auf Windows (Edge), macOS und Linux.
+
+### Behoben
+- Interaktives Menü: bei geschlossener Eingabe (z. B. Start ohne Terminal) endet fpt, statt das Menü
+  endlos neu auszugeben.
 
 ## [2.0.0] – 2026-11-24
 

@@ -51,3 +51,13 @@ func startedByDoubleClick() bool {
 	n, _, _ := proc.Call(uintptr(unsafe.Pointer(&ids[0])), 4)
 	return n == 1
 }
+
+func applyDesktopEnv(string) {}
+
+type deskUser struct {
+	name     string
+	uid, gid int
+	home     string
+}
+
+func desktopUser() *deskUser { return nil }

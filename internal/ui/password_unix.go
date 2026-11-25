@@ -29,3 +29,10 @@ func ReadPassword(prompt string) string {
 	}
 	return s
 }
+
+// IsTerminal meldet, ob f ein Terminal ist (z. B. nicht bei Start per Doppelklick).
+func IsTerminal(f *os.File) bool {
+	var t syscall.Termios
+	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), ioctlGetTermios, uintptr(unsafe.Pointer(&t)))
+	return e == 0
+}
