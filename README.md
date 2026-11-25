@@ -235,7 +235,8 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
 
 * `go test ./...` – Unit- und Integrationstests mit simulierten Laufwerken (defekte Sektoren, „lügende“
   Firmware, gefälschte Sticks, Abbruch/Fortsetzen, Zertifikatsmanipulation, simuliertes Opal-Laufwerk).
-  Die Suite läuft in der CI auf Windows, Linux und macOS sowie **zusätzlich als 32-Bit-Programm**.
+  Die Suite läuft bei jeder Änderung unter Linux (auch **als 32-Bit-Programm**) inklusive GUI-Test mit
+  echtem Browser; Windows und macOS prüft der Workflow **„Volltest“** (manuell und vor jeder Version).
 * **Gegen Referenzwerkzeuge geprüft** (jeweils bitgenau): Containerformate gegen qemu-img (13 Varianten),
   ewfacquire und dmg2img; Dateisysteme gegen mkfs.vfat/ntfs/exfat/ext4/xfs/btrfs, debugfs, xorriso;
   GPT/MBR gegen sgdisk/fdisk; FAT32-Schreiber gegen fsck.vfat; LZFSE/LZVN gegen den Referenz-Encoder,
@@ -251,7 +252,8 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
   Schlüssel); Multiboot-Stick startet das Live-ISO aus dem `iso`-Ordner (BIOS, UEFI, Secure Boot);
   Windows-Stick startet per UEFI und erreicht im BIOS-Modus den Windows-Bootmanager-Aufruf.
 * **Fuzzing** aller Parser (Dateisysteme, Partitionstabellen, Container, UDF, WIM, LZFSE/LZVN/LZO,
-  BitLocker-Metadaten, Carving, Mapdateien, SMART) ohne Abstürze.
+  zstd, xz, BitLocker-Metadaten, Carving, Mapdateien, SMART) ohne Abstürze – 14 Fuzz-Ziele, jederzeit
+  wiederholbar über den Workflow **„Fuzzing“** (Actions → Fuzzing → Run workflow, Dauer wählbar).
 
 ## Grenzen
 

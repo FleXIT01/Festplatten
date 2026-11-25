@@ -12,6 +12,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Verbessert
 - Stichproben-Verifikation beim Löschen und die Inhaltskontrolle wählen ihre Prüfstellen mit
   kryptographischem Zufall (`crypto/rand`) – nicht vorhersagbar, auch nicht für manipulierte Firmware.
+- CI sparsam für private Repositories: bei jeder Änderung nur Linux (inkl. 32 Bit und GUI-Test);
+  Windows/macOS im neuen Workflow „Volltest“ (manuell und bei neuer Versionsnummer); Doku-Änderungen
+  lösen keinen Lauf aus. Neuer Workflow „Fuzzing“ für alle 14 Fuzz-Ziele mit wählbarer Dauer.
 
 ## [2.1.0] – 2026-11-25
 
