@@ -23,6 +23,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Hardware-Prüfung): Identifikation, SMART, Löschverfahren, HPA/DCO, Opal, Direktlesen; mit
   `--destructive` Schreib-/Lesetest, HPA setzen/entfernen und jede Hardware-Löschung mit
   Fingerabdruck-Kontrolle. Prüfprotokoll als JSON/Text zum Einreichen.
+- **Vernichtungszertifikat** `fpt destroy` (GUI: Sicher löschen → Physische Vernichtung dokumentieren):
+  signiert, mit DIN-66399-Stufe (Prüfung Materialklasse ↔ Medienart, Degausser nur für magnetische
+  Medien), Vernichtungsgerät, Dienstleister, Zeuge, Fotos (SHA-256) und Verknüpfung mit dem geprüften
+  Löschzertifikat. Handbuch: Entscheidungstabelle „Löschen oder vernichten?“ inkl. ehrlicher Grenze bei
+  Verschlusssachen.
 - **Hängende Laufwerke automatisch wiederbeleben**: `fpt rescue … --power-cycle auto|usb-port:HUB:PORT|
   scsi-reattach|cmd:BEFEHL` erkennt Hänger (Zeitlimit) und verschwundene Laufwerke, sichert die
   Mapdatei, schaltet aus/ein (USB-Hub-Port, SCSI-Neuerkennung oder Relais/smarte Steckdose), erkennt das

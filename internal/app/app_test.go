@@ -356,3 +356,47 @@ func TestTimelineExport(t *testing.T) {
 		t.Fatalf("Zeitachse:\n%s", c)
 	}
 }
+
+func TestDestructionCertificate(t *testing.T) {
+	dir := t.TempDir()
+	photo := randomFile(t, "foto.jpg", 5000)
+	out := mustOK(t, "destroy", "--method", "shred", "--din", "H-5", "--model", "WDC WD20EZAZ", "--serial", "WD-123",
+		"--media", "hdd", "--capacity", "2T", "--machine", "Intimus 1000", "--witness", "B. Zeuge", "--photo", photo, "--cert-dir", dir)
+	if !strings.Contains(out, "DIN 66399") {
+		t.Fatalf("Ausgabe:\n%s", out)
+	}
+	cs := certs(t, dir)
+	if len(cs) != 1 {
+		t.Fatalf("%d Zertifikate", len(cs))
+	}
+	f := cs[0]["_file"].(string)
+	mustOK(t, "cert", "verify", f)
+	html, _ := os.ReadFile(strings.TrimSuffix(f, ".json") + ".html")
+	for _, w := range []string{"Physische Vernichtung", "H-5", "Partikel ≤ 320 mm²", "Intimus 1000", "foto.jpg"} {
+		if !strings.Contains(string(html), w) {
+			t.Errorf("Zertifikat ohne %q", w)
+		}
+	}
+	// unsinnige Kombinationen werden abgewiesen
+	for _, bad := range [][]string{
+		{"--method", "degauss", "--media", "ssd", "--model", "X", "--serial", "1"},               // Degausser wirkt nicht auf Flash
+		{"--method", "shred", "--din", "E-4", "--media", "hdd", "--model", "X", "--serial", "1"}, // falsche Klasse
+		{"--method", "shred", "--din", "H-9", "--model", "X", "--serial", "1"},
+		{"--method", "zaubern", "--model", "X", "--serial", "1"},
+	} {
+		if code, o := runFpt(t, append([]string{"destroy", "--cert-dir", t.TempDir()}, bad...)...); code == 0 {
+			t.Errorf("akzeptiert: %v\n%s", bad, o)
+		}
+	}
+	// Verknüpfung mit Löschzertifikat
+	img := randomFile(t, "p.img", 1<<20)
+	wd := t.TempDir()
+	mustOK(t, "wipe", img, "--method", "zero", "--cert-dir", wd)
+	wc := certs(t, wd)[0]["_file"].(string)
+	dd := t.TempDir()
+	mustOK(t, "destroy", "--method", "drill", "--model", "Stick", "--serial", "", "--media", "usb", "--wipe-cert", wc, "--cert-dir", dd)
+	b, _ := os.ReadFile(certs(t, dd)[0]["_file"].(string))
+	if !strings.Contains(string(b), "Vorherige Löschung") {
+		t.Fatal("Löschzertifikat nicht verknüpft")
+	}
+}

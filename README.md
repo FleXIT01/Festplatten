@@ -124,6 +124,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Selbstverschlüsselnde Laufwerke** | `fpt opal` | TCG Opal/Opalite/Pyrite/Ruby/Enterprise: Status, **Entsperren/Sperren mit Kennwort** (sedutil-kompatibel oder Klartext, Sperrbereiche, Shadow-MBR), **PSID-Werksreset** |
 | **Löschzertifikate** | automatisch | JSON + HTML (→ PDF) + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify` |
 | Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
+| Physische Vernichtung dokumentieren | `fpt destroy [GERÄT] --method shred --din H-5 …` | signiertes Zertifikat nach DIN 66399, mit Fotos, Zeugen und Verknüpfung zum Löschzertifikat |
 
 ### Datenrettung
 

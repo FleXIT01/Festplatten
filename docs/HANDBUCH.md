@@ -119,6 +119,34 @@ Quellen lassen sich verschachteln: `crypt:raid:md:a.img,b.img,c.img#1`.
 Mehrfaches Überschreiben bringt bei modernen Platten keine zusätzliche Sicherheit, wird aber von
 manchen Vorgaben verlangt – fpt bietet daher alle gängigen Standards an.
 
+### Löschen oder vernichten?
+
+| Situation | Ausreichend | Hinweis |
+|---|---|---|
+| Weiterverkauf, Rückgabe, Spende (normaler Schutzbedarf) | Löschen nach NIST 800-88 *Clear* (Überschreiben + Verifikation) | Standardfall, Zertifikat von fpt |
+| SSD/NVMe, auch Reservebereiche erfassen | *Purge*: Hardware-Löschung (Sanitize / Krypto-Löschung) | Krypto-Löschung macht alle Daten in Sekunden unlesbar, sofern die Firmware korrekt arbeitet – fpt prüft das mit Fingerabdrücken |
+| Laufwerk defekt (nicht mehr beschreibbar) | **Vernichtung** | Löschen ist nicht möglich |
+| Hoher/sehr hoher Schutzbedarf (DSGVO Art. 9-Daten, Geschäftsgeheimnisse) | Löschen **und** Vernichtung nach DIN 66399 (Schutzklasse 2: Stufe 3–5, Schutzklasse 3: Stufe 4–7) | interne Richtlinie bzw. Datenschutzbeauftragte entscheiden |
+| Eingestufte Verschlusssachen (VS-NfD und höher) | nur nach Verschlusssachenanweisung (VSA) und BSI-Vorgaben | fpt ist **kein** vom BSI zugelassenes Löschprodukt; dort gelten zugelassene Verfahren bzw. Vernichtung in vorgegebener Stufe |
+
+DIN 66399 unterscheidet Materialklassen – **H** Festplatten, **E** elektronische Speicher (SSD, USB-Stick,
+Karten), **T** magnetische Bänder/Disketten, **O** optische Medien – und Stufen 1–7 (z. B. H-5: Partikel
+≤ 320 mm², E-5: ≤ 10 mm²). **Entmagnetisieren (Degaussen) wirkt nur bei magnetischen Medien**, nicht bei
+SSDs oder USB-Sticks – fpt lehnt diese Kombination ab.
+
+### Physische Vernichtung dokumentieren
+
+fpt vernichtet nichts selbst, stellt aber ein signiertes Vernichtungszertifikat aus – auf Wunsch
+verknüpft mit dem vorherigen Löschzertifikat und mit Fotos (SHA-256 im Zertifikat):
+
+```bash
+fpt destroy /dev/sdb --method shred --din H-5 --particle "≤ 320 mm²" --machine "Intimus 1000" \
+    --witness "B. Zeuge" --photo vorher.jpg --photo nachher.jpg --wipe-cert zertifikate/fpt-zertifikat-….json
+fpt destroy --model "Samsung 870 EVO" --serial S5Y1… --media ssd --method shred --din E-4 --provider "Akten-Vernichtung GmbH"
+```
+
+In der Oberfläche: *Sicher löschen → Physische Vernichtung dokumentieren*.
+
 ### Ablauf mit Zertifikat
 
 ```bash

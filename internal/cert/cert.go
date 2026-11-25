@@ -259,9 +259,21 @@ func rows(p *Payload) [][2]string {
 		}
 	}
 	if d := p.Device; d != nil {
-		r = append(r, [2]string{"Gerät", d.Path}, [2]string{"Modell", d.Model}, [2]string{"Seriennummer", d.Serial},
-			[2]string{"Kapazität", humanSize(d.Size)}, [2]string{"Medientyp / Bus", d.MediaType + " / " + d.Transport},
-			[2]string{"Sektorgröße", fmt.Sprintf("%d Bytes", d.SectorSize)})
+		if d.Path != "" {
+			r = append(r, [2]string{"Gerät", d.Path})
+		}
+		r = append(r, [2]string{"Modell", d.Model}, [2]string{"Seriennummer", d.Serial})
+		if d.Size > 0 {
+			r = append(r, [2]string{"Kapazität", humanSize(d.Size)})
+		}
+		mt := d.MediaType
+		if d.Transport != "" {
+			mt += " / " + d.Transport
+		}
+		r = append(r, [2]string{"Medientyp / Bus", mt})
+		if d.SectorSize > 0 {
+			r = append(r, [2]string{"Sektorgröße", fmt.Sprintf("%d Bytes", d.SectorSize)})
+		}
 		if d.Firmware != "" {
 			r = append(r, [2]string{"Firmware", d.Firmware})
 		}
@@ -295,6 +307,8 @@ func kindName(k string) string {
 		return "Sicheres Löschen von Dateien"
 	case "freespace-wipe":
 		return "Überschreiben des freien Speichers"
+	case "destruction":
+		return "Physische Vernichtung des Datenträgers"
 	}
 	return k
 }
