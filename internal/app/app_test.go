@@ -266,3 +266,24 @@ func TestHWTestSimulated(t *testing.T) {
 		t.Fatalf("lügende Firmware nicht erkannt (Exit %d):\n%s", code, o)
 	}
 }
+
+func TestE01CreateVerifyTamper(t *testing.T) {
+	src := randomFile(t, "beweis.raw", 3<<20)
+	e01 := filepath.Join(t.TempDir(), "fall.E01")
+	out := mustOK(t, "image", "create", src, e01, "--case", "AZ 1/26", "--examiner", "Test", "--segment-size", "1M")
+	if !strings.Contains(out, "MD5:") || !strings.Contains(out, "unversehrt") {
+		t.Fatalf("Ausgabe:\n%s", out)
+	}
+	segs, _ := filepath.Glob(strings.TrimSuffix(e01, ".E01") + ".E0*")
+	if len(segs) < 3 {
+		t.Fatalf("erwartet mehrere Segmente: %v", segs)
+	}
+	mustOK(t, "image", "verify", e01)
+	// ein Byte im zweiten Segment verändern → Prüfung muss scheitern
+	f, _ := os.OpenFile(segs[1], os.O_RDWR, 0)
+	f.WriteAt([]byte{0x42}, 400000)
+	f.Close()
+	if code, o := runFpt(t, "image", "verify", e01); code == 0 {
+		t.Fatalf("Manipulation nicht erkannt:\n%s", o)
+	}
+}

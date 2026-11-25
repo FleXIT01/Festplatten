@@ -23,6 +23,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Hardware-Prüfung): Identifikation, SMART, Löschverfahren, HPA/DCO, Opal, Direktlesen; mit
   `--destructive` Schreib-/Lesetest, HPA setzen/entfernen und jede Hardware-Löschung mit
   Fingerabdruck-Kontrolle. Prüfprotokoll als JSON/Text zum Einreichen.
+- **E01 schreiben** (forensische Sicherung, EnCase-6-kompatibel): `fpt image create QUELLE beweis.E01
+  --case … --evidence … --examiner … --description … --notes …`, Segmente (`--segment-size`), MD5 und
+  SHA-1 im Abbild, unlesbare Bereiche vermerkt (`--skip-errors`); `fpt image verify beweis.E01` prüft
+  gegen die gespeicherten Hashwerte. Gegen libewf geprüft (ewfverify, ewfinfo). GUI: *Klonen & Images →
+  Forensische Sicherung (E01)*.
 - **Reproduzierbare Builds**: jede Ausgabe (Release, `Programm/`) enthält `BUILDINFO.txt`;
   `go run ./scripts/reproduce ORDNER` baut alle Dateien aus dem angegebenen Commit nach und vergleicht
   bitgenau. `fpt version` zeigt den Quellcode-Stand (Commit).
@@ -67,6 +72,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **GUI-Rauchtest in der CI** mit echtem Browser im App-Modus auf Windows (Edge), macOS und Linux.
 
 ### Behoben
+- `image create` scheiterte bei Quelldateien, deren Größe kein Vielfaches von 512 Byte ist
+  (Direktmodus jetzt nur noch für Laufwerke).
 - Oberfläche: Fehler „d.table.parts is not iterable“ in allen Assistenten, sobald ein Laufwerk eine
   Partitionstabelle ohne Partitionen hat (z. B. neue oder leere Platte).
 - Interaktives Menü: bei geschlossener Eingabe (z. B. Start ohne Terminal) endet fpt, statt das Menü

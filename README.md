@@ -155,6 +155,8 @@ degradierten RAID 5 aus VHDX-Dateien.
 |---|---|---|
 | 1:1-Klon | `fpt clone` | SHA‑256-Verifikation, Lesefehler überspringen |
 | Images | `fpt image create/restore/verify` | **parallele gzip-Kompression**, Export als **VHD**, Konvertierung aus allen Containerformaten |
+| Forensische Sicherung | `fpt image create QUELLE beweis.E01 --case …` | **E01 (EnCase)** mit Fallangaben, MD5/SHA-1, Segmenten und vermerkten Lesefehlern; gegen libewf geprüft |
+| Hardware-Prüfung | `fpt hwtest GERÄT [--destructive]` | testet alle Laufwerksfunktionen und schreibt ein Prüfprotokoll |
 | Partitionieren | `fpt part …` | MBR/GPT selbst geschrieben, eigener FAT32-Formatierer, Sicherung/Wiederherstellung der Tabelle |
 | SMART | `fpt smart` | ATA und NVMe, Bewertung GUT/VORSICHT/SCHLECHT, Selbsttests |
 | Oberflächentest | `fpt surface` | Latenz-Histogramm, Geschwindigkeitskurve, refresh/remap/write, Direktmodus |

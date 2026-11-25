@@ -364,6 +364,25 @@ sudo fpt part add /dev/sdb --size 100G --format ntfs --name Daten
 sudo fpt part backup /dev/sdb tabelle.json            # vor Experimenten sichern
 ```
 
+### Forensische Sicherung (E01)
+
+Für Gerichtsverfahren, Versicherungen oder die Polizei sichert man Beweismittel im **E01-Format**
+(EnCase): das Abbild enthält Fallangaben, MD5 und SHA-1 und lässt sich in EnCase, X-Ways, FTK, Autopsy
+und mit libewf öffnen und prüfen. In der Oberfläche: *Klonen & Images → Forensische Sicherung (E01)*.
+
+```bash
+sudo fpt image create /dev/sdb /mnt/sicherung/beweis.E01 --case "AZ 4711/26" --evidence B-01 \
+     --examiner "A. Muster" --description "USB-Stick, blau" --skip-errors
+fpt image verify /mnt/sicherung/beweis.E01            # Hashwerte im Abbild gegen den Inhalt prüfen
+```
+
+* Große Abbilder werden in Segmente geteilt (`.E01`, `.E02` …, Standard 1,4 GiB, `--segment-size`).
+* `--skip-errors`: unlesbare Sektoren werden mit Nullen gefüllt und im Abbild vermerkt (in EnCase/ewfinfo
+  als „Read errors during acquiry“ sichtbar). Bei schwer beschädigten Laufwerken zuerst
+  `fpt rescue` und danach aus dem geretteten Abbild ein E01 erzeugen.
+* Die Quelle wird nur gelesen; zusätzlich empfiehlt sich ein Hardware-Schreibschutz (Write-Blocker).
+* Geprüft gegen libewf: `ewfverify` bestätigt fpt-E01-Abbilder, `ewfinfo` zeigt alle Fallangaben.
+
 ---
 
 ## 11. Diagnose

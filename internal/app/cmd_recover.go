@@ -1,8 +1,12 @@
 package app
 
 import (
+	"crypto/md5"
+	"crypto/sha1"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	fpt "github.com/flexit01/festplatten"
 	"os"
 	"path"
 	"path/filepath"
@@ -36,7 +40,8 @@ func init() {
 		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--force-system]", run: cmdClone})
 	register(&command{name: "image", aliases: []string{"backup"}, group: "Klonen & Images",
 		short: "Images erstellen (parallel gzip), wiederherstellen, prüfen",
-		usage: "image create QUELLE DATEI.img|.img.gz|.vhd [--verify] [--skip-errors] [--fixed] | image restore DATEI ZIEL [--verify] | image verify DATEI\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01, Ex01 oder Apple-DMG sein (Konvertierung).", run: cmdImage})
+		usage: "image create QUELLE DATEI.img|.img.gz|.vhd|.E01 [--verify] [--skip-errors] [--fixed] | image restore DATEI ZIEL [--verify] | image verify DATEI\n" +
+			"       E01 (forensisch, EnCase-kompatibel, MD5+SHA-1 im Abbild): --case --evidence --examiner --description --notes --segment-size 1.4G\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01, Ex01 oder Apple-DMG sein (Konvertierung).", run: cmdImage})
 }
 
 func cmdRescue(args []string) error {
@@ -486,6 +491,13 @@ func cmdImage(args []string) error {
 	level := fs.Int("level", 6, "gzip-Kompression 1 (schnell) – 9 (klein)")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
 	fixed := fs.Bool("fixed", false, "VHD mit fester Größe statt dynamisch")
+	// forensisches E01-Abbild: Fallangaben
+	caseNo := fs.String("case", "", "E01: Aktenzeichen / Fallnummer")
+	evidence := fs.String("evidence", "", "E01: Beweismittelnummer")
+	examiner := fs.String("examiner", os.Getenv("FPT_OPERATOR"), "E01: Bearbeiter")
+	descr := fs.String("description", "", "E01: Beschreibung")
+	notes := fs.String("notes", "", "E01: Notizen")
+	segSize := fs.String("segment-size", "1.4G", "E01: Größe je Segmentdatei (.E01, .E02 …)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -498,12 +510,38 @@ func cmdImage(args []string) error {
 		if err := need(pos, 3, c); err != nil {
 			return err
 		}
-		src, err := disk.Open(pos[1], disk.OpenOptions{Direct: true})
+		// Direktmodus (ohne Seitencache) nur für Laufwerke – bei Dateien beliebiger Größe
+		// würde er am nicht sektorausgerichteten Ende scheitern
+		srcSt, _ := os.Stat(pos[1])
+		src, err := disk.Open(pos[1], disk.OpenOptions{Direct: srcSt == nil || !srcSt.Mode().IsRegular()})
 		if err != nil {
 			return err
 		}
 		defer src.Close()
 		inf := disk.InfoFor(pos[1])
+		if lower := strings.ToLower(pos[2]); strings.HasSuffix(lower, ".e01") {
+			ss, err := ui.ParseSize(*segSize)
+			if err != nil {
+				return err
+			}
+			p := ui.NewProgress("E01-Abbild", src.Size())
+			res, err := vdisk.CreateE01(src, pos[2], vdisk.E01Options{SegmentSize: ss, Level: *level, SkipErrors: *skip, Progress: p, Stop: &Stop,
+				Meta: vdisk.E01Meta{Case: *caseNo, Evidence: *evidence, Description: *descr, Examiner: *examiner, Notes: *notes,
+					Model: inf.Model, Serial: inf.Serial, Physical: !src.IsFile(), Removable: inf.Removable, Tool: fpt.AppName + " " + fpt.Version}})
+			p.Finish()
+			if err != nil {
+				return err
+			}
+			ui.OK("E01-Abbild erstellt: %d Segment(e), %s in %s", len(res.Segments), ui.SI(res.Bytes), ui.Duration(res.Elapsed))
+			fmt.Printf("  MD5:     %s\n  SHA-1:   %s\n  SHA-256: %s\n", res.MD5, res.SHA1, res.SHA256)
+			if len(res.ReadErrors) > 0 {
+				ui.Warn("%d unlesbare Bereiche (im Abbild vermerkt, mit Nullen gefüllt)", len(res.ReadErrors))
+			}
+			if *verify {
+				return verifyE01(pos[2])
+			}
+			return nil
+		}
 		if lower := strings.ToLower(pos[2]); strings.HasSuffix(lower, ".vhd") {
 			p := ui.NewProgress("VHD-Image", src.Size())
 			h, err := vdisk.CreateVHD(src, pos[2], !*fixed, p)
@@ -561,6 +599,9 @@ func cmdImage(args []string) error {
 		}
 		ui.OK("Wiederhergestellt: %s in %s, SHA-256 %s", ui.SI(res.Bytes), ui.Duration(res.Elapsed), res.SHA256)
 	case "verify", "pruefen", "prüfen":
+		if strings.HasSuffix(strings.ToLower(pos[1]), ".e01") {
+			return verifyE01(pos[1])
+		}
 		m := imaging.ReadMeta(pos[1])
 		p := ui.NewProgress("Prüfe Image", 0)
 		if m != nil {
@@ -583,5 +624,49 @@ func cmdImage(args []string) error {
 	default:
 		return fmt.Errorf("unbekannter Unterbefehl %q (create, restore, verify)", pos[0])
 	}
+	return nil
+}
+
+// verifyE01 liest das ganze Abbild und vergleicht mit den darin gespeicherten Hashwerten.
+func verifyE01(path string) error {
+	wantMD5, wantSHA1, errs, err := vdisk.E01StoredHashes(path)
+	if err != nil {
+		return err
+	}
+	d, _, err := vdisk.Open(path)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	hm, hs := md5.New(), sha1.New()
+	p := ui.NewProgress("Prüfe E01", d.Size())
+	buf := make([]byte, 4<<20)
+	for off := int64(0); off < d.Size(); {
+		n := int64(len(buf))
+		if d.Size()-off < n {
+			n = d.Size() - off
+		}
+		if err := disk.ReadFull(d, buf[:n], off); err != nil {
+			p.Finish()
+			return fmt.Errorf("Abbild nicht lesbar bei %d: %v", off, err)
+		}
+		hm.Write(buf[:n])
+		hs.Write(buf[:n])
+		off += n
+		p.Add(n)
+	}
+	p.Finish()
+	gotMD5, gotSHA1 := hex.EncodeToString(hm.Sum(nil)), hex.EncodeToString(hs.Sum(nil))
+	fmt.Printf("  MD5   gespeichert %s, berechnet %s\n", wantMD5, gotMD5)
+	if wantSHA1 != "" {
+		fmt.Printf("  SHA-1 gespeichert %s, berechnet %s\n", wantSHA1, gotSHA1)
+	}
+	if len(errs) > 0 {
+		ui.Warn("bei der Sicherung vermerkte unlesbare Bereiche: %d", len(errs))
+	}
+	if gotMD5 != wantMD5 || (wantSHA1 != "" && gotSHA1 != wantSHA1) {
+		return fmt.Errorf("E01-Abbild BESCHÄDIGT oder verändert – Hashwerte stimmen nicht")
+	}
+	ui.OK("E01-Abbild unversehrt – Hashwerte stimmen überein")
 	return nil
 }
