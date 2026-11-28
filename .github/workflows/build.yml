@@ -1,14 +1,8 @@
 name: Test und Build
 
-# Sparsam (privates Repository: 2000 Actions-Minuten im Monat, Windows zählt doppelt,
-# macOS zehnfach): bei jeder Änderung auf main nur die Linux-Prüfungen. Windows und macOS
-# prüft der Workflow „Volltest“ – manuell oder automatisch bei einer neuen Versionsnummer.
-# Reine Doku-Änderungen lösen keinen Lauf aus.
+# Nur noch auf Knopfdruck (Actions → „Test und Build“ → Run workflow): bei jedem Push
+# prüft vorher scripts/check.sh lokal – das kostet keine GitHub-Actions-Minuten.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ["**.md", "docs/**", "Programm/**", "**.txt"]
-  pull_request:
   workflow_dispatch:
 
 jobs:

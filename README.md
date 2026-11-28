@@ -242,8 +242,9 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
 
 * `go test ./...` – Unit- und Integrationstests mit simulierten Laufwerken (defekte Sektoren, „lügende“
   Firmware, gefälschte Sticks, Abbruch/Fortsetzen, Zertifikatsmanipulation, simuliertes Opal-Laufwerk).
-  Die Suite läuft bei jeder Änderung unter Linux (auch **als 32-Bit-Programm**) inklusive GUI-Test mit
-  echtem Browser; Windows und macOS prüft der Workflow **„Volltest“** (manuell und vor jeder Version).
+  Vor jedem Hochladen läuft `scripts/check.sh` (Format, `go vet` für 9 Zielsysteme, alle Tests auch als
+  32-Bit-Programm, Kreuzkompilieren, GUI-Test mit echtem Browser); Windows und macOS prüft der
+  Workflow **„Volltest“** auf Knopfdruck.
 * **Gegen Referenzwerkzeuge geprüft** (jeweils bitgenau): Containerformate gegen qemu-img (13 Varianten),
   ewfacquire und dmg2img; Dateisysteme gegen mkfs.vfat/ntfs/exfat/ext4/xfs/btrfs, debugfs, xorriso;
   GPT/MBR gegen sgdisk/fdisk; FAT32-Schreiber gegen fsck.vfat; LZFSE/LZVN gegen den Referenz-Encoder,
@@ -309,13 +310,21 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
 ## Bauen und Mitarbeit
 
 ```bash
-go test ./...                     # Tests
+scripts/check.sh                  # alle Prüfungen lokal (wie früher die CI) – vor jedem Push
+scripts/check.sh --voll           # zusätzlich Fuzzing und Live-ISO
+go test ./...                     # nur Tests
 ./scripts/build.sh                # alle Programme nach dist/ (Legacy-Builds, wenn GO120 gesetzt ist)
 sudo ./scripts/build-live.sh      # Live-ISO + Bootbausteine (Debian/Ubuntu, siehe Kopf des Skripts)
 ```
 
-Releases: Ein Tag `vX.Y.Z` startet `.github/workflows/release.yml` – Tests, alle Programme, Live-ISO
-und Prüfsummen landen automatisch in einem GitHub-Release.
+Releases: Ein Tag `vX.Y.Z` startet `.github/workflows/release.yml` – alle Programme, Live-ISO und
+Prüfsummen landen automatisch in einem GitHub-Release.
+
+**GitHub-Actions sparsam** (privates Repository: 2000 Minuten im Monat, Windows zählt doppelt, macOS
+zehnfach): Pushes starten **keinen** Workflow – geprüft wird lokal mit `scripts/check.sh`. Automatisch
+läuft nur „Programme im Repository“ bei einer neuen Versionsnummer (Linux baut alles, macOS signiert
+nur die Mac-App, zusammen etwa 13 abgerechnete Minuten) und „Release“ bei einem Tag. „Test und Build“,
+„Volltest Windows und macOS“ und „Fuzzing“ gibt es auf Knopfdruck (Actions → Run workflow).
 
 Optionale Referenztests mit externen Daten: `FPT_APFS_DATA`, `FPT_FVE_DATA` (Testdaten des
 dissect-Projekts, nicht im Repository). Tests mit Werkzeugen wie qemu-img, wimlib-imagex,

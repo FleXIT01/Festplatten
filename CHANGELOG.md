@@ -2,6 +2,15 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Verbessert
+- **GitHub-Actions-Minuten drastisch reduziert**: Pushes starten keine Workflows mehr; `scripts/check.sh`
+  prüft lokal alles, was die CI geprüft hat (Format, vet für 9 Zielsysteme, Tests 64/32 Bit,
+  Kreuzkompilieren, GUI-Test; `--voll` mit Fuzzing und Live-ISO). „Programme im Repository“ baut auf
+  Linux und nutzt macOS nur noch ~30 s zum Signieren; Release ohne teuren 3-System-Testjob;
+  „Test und Build“ und „Volltest“ nur noch auf Knopfdruck.
+
 ## [2.2.0] – 2026-11-25
 
 ### Neu

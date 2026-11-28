@@ -17,24 +17,9 @@ env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
-  test:
-    strategy:
-      fail-fast: true
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          ref: ${{ env.TAG }}
-      - uses: actions/setup-go@v6
-        with:
-          go-version: stable
-      - run: go vet ./...
-      - run: go test ./...
-
+  # Kein Test-Job mehr (Windows/macOS zählen doppelt/zehnfach): vor dem Release lokal
+  # scripts/check.sh und bei Bedarf den Workflow „Volltest“ manuell starten.
   binaries:
-    needs: test
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -56,7 +41,6 @@ jobs:
           path: dist/
 
   live-iso:
-    needs: test
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

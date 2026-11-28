@@ -1,12 +1,9 @@
 name: Volltest Windows und macOS
 
 # Teure Läufe (Windows zählt doppelt, macOS zehnfach): nur manuell
-# (Actions → „Volltest Windows und macOS“ → Run workflow) oder bei neuer Versionsnummer.
+# (Actions → „Volltest Windows und macOS“ → Run workflow), z. B. vor einem Release.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: ["version.go"]
 
 jobs:
   test:
