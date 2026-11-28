@@ -114,6 +114,10 @@ jobs:
       - name: Ins Repository legen
         run: |
           rm -rf Programm/Mac && tar xzf programm-signiert.tgz && rm programm-signiert.tgz
+          # vorübergehende Hinweise „Mac-App noch alte Version“ entfernen – jetzt sind alle Programme aktuell
+          sed -i '/MAC-HINWEIS-START/,/MAC-HINWEIS-ENDE/d' README.md docs/ANLEITUNG.md
+          sed -i '/VORERST noch Version/,+1d' Programm/LIESMICH.txt
+          git add README.md docs/ANLEITUNG.md
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A Programm
