@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Netzwerkstart mit Secure Boot** für die Flottenlöschung: `fpt fleet server --iso` liefert den signierten
+  shim und den signierten Netz-GRUB aus dem Live-ISO über einen **eingebauten TFTP-Server** (nur lesend,
+  blksize/tsize) und per HTTP (UEFI-HTTP-Boot). Secure Boot muss nicht mehr abgeschaltet werden.
+  In einer VM mit erzwungenem Secure Boot Ende zu Ende geprüft (Start, Löschen, Zertifikat, Ausschalten).
+
 ### Hinweis
 - `Programm/`: Windows und Linux sind Version 2.2.0 (lokal mit offiziellem Go 1.27.4 gebaut,
   per `scripts/reproduce` bitgleich nachgebaut); die **Mac-App bleibt vorerst 2.1.0**, bis der Mac-Bauschritt

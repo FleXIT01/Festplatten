@@ -12,7 +12,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -120,13 +119,7 @@ func (c *Cycler) Cycle() error {
 }
 
 func runCmd(s string) error {
-	var cmd *exec.Cmd
-	if runtime.GOOS == "windows" {
-		cmd = exec.Command("cmd", "/c", s)
-	} else {
-		cmd = exec.Command("sh", "-c", s)
-	}
-	out, err := cmd.CombinedOutput()
+	out, err := shellCmd(s).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%v %s", err, strings.TrimSpace(string(out)))
 	}

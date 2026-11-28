@@ -218,6 +218,14 @@ if [ "$SB" = 1 ]; then
   cp "$GCD" "$ISO/EFI/BOOT/grubx64.efi"
   [ -f "$MM" ] && cp "$MM" "$ISO/EFI/BOOT/mmx64.efi"
   mkdir -p "$ISO/.disk" && echo "Festplatten-Toolkit Live" > "$ISO/.disk/info"
+  # Netzwerkstart mit Secure Boot: shim + signierter Netz-GRUB (liefert „fpt fleet server --iso“ per TFTP/HTTP)
+  NET="$WORK/sb/x/usr/lib/grub/x86_64-efi-signed/grubnetx64.efi.signed"
+  if [ -f "$NET" ]; then
+    mkdir -p "$ISO/boot/net"
+    cp "$SHIM" "$ISO/boot/net/bootx64.efi"
+    cp "$NET" "$ISO/boot/net/grubx64.efi"
+    [ -f "$MM" ] && cp "$MM" "$ISO/boot/net/mmx64.efi"
+  fi
 else
   echo "Warnung: shim-signed/grub-efi-amd64-signed nicht verfügbar – ISO startet nur ohne Secure Boot"
 fi

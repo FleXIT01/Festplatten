@@ -268,7 +268,9 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
   NVMe Format, Überschreiben mit Verifikation und Zertifikat.
 * **Startwege in QEMU**: Live-ISO per BIOS, UEFI und **UEFI mit erzwungenem Secure Boot** (Microsoft-
   Schlüssel); Multiboot-Stick startet das Live-ISO aus dem `iso`-Ordner (BIOS, UEFI, Secure Boot);
-  Windows-Stick startet per UEFI und erreicht im BIOS-Modus den Windows-Bootmanager-Aufruf.
+  Windows-Stick startet per UEFI und erreicht im BIOS-Modus den Windows-Bootmanager-Aufruf;
+  **Flottenlöschung per Netzwerkstart mit erzwungenem Secure Boot** (shim → GRUB → Kernel über fpt-TFTP,
+  Router-DHCP + dnsmasq-Proxy-DHCP): Platte gelöscht, Zertifikat gemeldet.
 * **Fuzzing** aller Parser (Dateisysteme, Partitionstabellen, Container, UDF, WIM, LZFSE/LZVN/LZO,
   zstd, xz, BitLocker-Metadaten, Carving, Mapdateien, SMART) ohne Abstürze – 14 Fuzz-Ziele, jederzeit
   wiederholbar über den Workflow **„Fuzzing“** (Actions → Fuzzing → Run workflow, Dauer wählbar).

@@ -161,8 +161,28 @@ Die Ausgabe nennt:
 * die **Übersicht** (`https://IP:8443/?t=…`, im Browser öffnen; Zertifikat ist selbstsigniert),
 * die **Melde-Adresse** `fpts://IP:8443/TOKEN?fp=…` – für einzelne Löschungen:
   `fpt wipe /dev/sdb --report 'fpts://…'` (oder Feld „An Zentrale melden“ im Assistenten),
-* den **Netzwerkstart** `http://IP:8080/boot.ipxe` und eine fertige **dnsmasq**-Einstellung (Proxy-DHCP
-  neben dem vorhandenen Router; die iPXE-Lader liefert das Paket `ipxe`).
+* den **Netzwerkstart** und eine fertige **dnsmasq**-Einstellung (Proxy-DHCP neben dem vorhandenen
+  Router – dnsmasq vergibt keine Adressen, es nennt den Rechnern nur den Startserver).
+
+**Netzwerkstart mit Secure Boot:** UEFI-Rechner starten über den von Microsoft signierten **shim** und den
+signierten **Netz-GRUB** aus dem Live-ISO, die fpt selbst per **TFTP** (Port 69) ausliefert. Secure Boot
+kann also **eingeschaltet bleiben**; im BIOS muss nur der Netzwerkstart (PXE) aktiviert sein. Die
+dnsmasq-Einstellung dazu, wie `fpt fleet server` sie ausgibt:
+
+```
+port=0
+dhcp-range=192.168.1.10,proxy          # IP des fpt-Rechners
+dhcp-match=set:ipxe,175
+pxe-service=tag:!ipxe,X86-64_EFI,"fpt",bootx64.efi,192.168.1.10
+pxe-service=tag:!ipxe,BC_EFI,"fpt",bootx64.efi,192.168.1.10
+pxe-service=tag:!ipxe,x86PC,"fpt",undionly.kpxe,192.168.1.10   # nur mit Paket „ipxe“
+dhcp-boot=tag:ipxe,http://192.168.1.10:8080/boot.ipxe
+```
+
+Ältere Rechner mit klassischem BIOS starten über iPXE (`undionly.kpxe` aus dem Paket `ipxe`, ebenfalls
+per fpt-TFTP). UEFI-HTTP-Boot ohne TFTP geht mit der Adresse `http://IP:8080/bootx64.efi`. Den
+TFTP-Port ändert `--tftp-listen` (leer = aus); ohne die signierten Lader im ISO (ältere `fpt-live.iso`)
+bleibt nur iPXE, das bei aktivem Secure Boot nicht startet.
 
 Ablauf auf jedem Rechner: Netzwerkstart → Live-System → Liste der Laufwerke (Startmedium und
 eingehängte Laufwerke bleiben) → **Countdown** (Abbruch mit Eingabetaste) → paralleles Löschen →
@@ -175,8 +195,11 @@ Live-Systems mit `e` (UEFI) bzw. `Tab` (BIOS) an die Kernel-Zeile anhängen:
 > `fpt fleet agent` den Start, solange nicht `--confirm-all` angegeben ist.
 
 Die Verbindung zur Zentrale ist TLS-verschlüsselt und an den Fingerabdruck gebunden; Zertifikate
-mit ungültiger Signatur werden abgewiesen. Geprüft: Live-System in einer VM bootet mit diesen
-Parametern, löscht die virtuelle Platte vollständig und meldet das Zertifikat an die Zentrale.
+mit ungültiger Signatur werden abgewiesen. Geprüft in einer VM mit **erzwungenem Secure Boot**
+(UEFI-Firmware mit Microsoft-Schlüsseln) in einem Testnetz mit eigenem Router-DHCP und dnsmasq als
+Proxy-DHCP: Netzwerkstart über shim → GRUB → Kernel per fpt-TFTP, die virtuelle Platte wird vollständig
+gelöscht, das Zertifikat bei der Zentrale gemeldet, der Rechner schaltet sich aus. Gegenprobe: ein
+unsignierter GRUB wird von der Firmware abgewiesen.
 
 ### Ablauf mit Zertifikat
 

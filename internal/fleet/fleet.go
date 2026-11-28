@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -66,6 +67,8 @@ type Server struct {
 	mu          sync.Mutex
 	kernel      []byte
 	initrd      []byte
+	netboot     map[string][]byte // bootx64.efi, grubx64.efi, … für den Start mit Secure Boot
+	grubCfg     []byte
 }
 
 // Open lädt bzw. erzeugt Zentrale-Ordner, TLS-Schlüssel und Zugangsschlüssel (bleiben
@@ -139,6 +142,48 @@ func (s *Server) ReportURL(hostport string) string {
 
 // SetBootFiles legt Kernel und Initrd des Live-Systems für den Netzwerkstart fest.
 func (s *Server) SetBootFiles(kernel, initrd []byte) { s.kernel, s.initrd = kernel, initrd }
+
+// SetNetBoot legt die signierten Lader für den UEFI-Netzwerkstart mit Secure Boot fest
+// (bootx64.efi = shim, grubx64.efi = Netz-GRUB, optional mmx64.efi) und die Startparameter.
+func (s *Server) SetNetBoot(loaders map[string][]byte, cmdline string) {
+	s.netboot = loaders
+	s.grubCfg = []byte(GrubConfig(cmdline))
+}
+
+// HasNetBoot meldet, ob signierte Lader für den Secure-Boot-Netzwerkstart vorliegen.
+func (s *Server) HasNetBoot() bool {
+	return len(s.netboot["bootx64.efi"]) > 0 && len(s.netboot["grubx64.efi"]) > 0
+}
+
+// GrubConfig erzeugt die grub.cfg für den Netzwerkstart. Kernel und Initrd werden relativ
+// zum Startgerät geladen – per TFTP oder bei UEFI-HTTP-Boot per HTTP. Jeder Parameter steht
+// in einfachen Anführungszeichen, damit GRUB „?“ und „=“ nicht als Muster deutet.
+func GrubConfig(cmdline string) string {
+	var args []string
+	for _, a := range strings.Fields(cmdline) {
+		args = append(args, "'"+strings.ReplaceAll(a, "'", "")+"'")
+	}
+	return "set timeout=5\nset default=0\n" +
+		"menuentry \"Festplatten-Toolkit: automatisches Loeschen ALLER Laufwerke\" {\n" +
+		"  echo \"Lade Festplatten-Toolkit ...\"\n" +
+		"  linux /vmlinuz " + strings.Join(args, " ") + "\n" +
+		"  initrd /initrd.img\n}\n"
+}
+
+// BootFile liefert eine Startdatei für TFTP/HTTP (vmlinuz, initrd.img, grub.cfg, Lader).
+func (s *Server) BootFile(name string) ([]byte, bool) {
+	name = strings.TrimPrefix(name, "/")
+	switch {
+	case name == "vmlinuz":
+		return s.kernel, len(s.kernel) > 0
+	case name == "initrd.img":
+		return s.initrd, len(s.initrd) > 0
+	case path.Base(name) == "grub.cfg" && len(s.grubCfg) > 0:
+		return s.grubCfg, true // Netz-GRUB sucht unter seinem Präfix, z. B. /grub/grub.cfg
+	}
+	b, ok := s.netboot[strings.ToLower(path.Base(name))] // shim lädt GRUB aus seinem eigenen Ordner
+	return b, ok && len(b) > 0
+}
 
 func (s *Server) logf(f string, a ...interface{}) {
 	if s.Log != nil {
@@ -375,6 +420,16 @@ func (s *Server) BootHandler(baseURL, cmdline string) http.Handler {
 	}
 	mux.HandleFunc("/vmlinuz", serve(&s.kernel, "vmlinuz"))
 	mux.HandleFunc("/initrd.img", serve(&s.initrd, "initrd.img"))
+	// UEFI-HTTP-Boot mit Secure Boot: shim, GRUB und grub.cfg auch per HTTP
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		b, ok := s.BootFile(r.URL.Path)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		s.logf("Netzwerkstart: %s holt %s", r.RemoteAddr, r.URL.Path)
+		http.ServeContent(w, r, path.Base(r.URL.Path), time.Time{}, bytes.NewReader(b))
+	})
 	return mux
 }
 

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -20,12 +21,13 @@ import (
 func init() {
 	register(&command{name: "fleet", aliases: []string{"flotte", "zentrale"}, group: "Sicher löschen",
 		short: "Zentrale Flottenlöschung: Zertifikats-Zentrale mit Übersicht, Netzwerkstart, automatisches Löschen",
-		usage: `fleet server --dir ORDNER [--listen :8443] [--boot-listen :8080] [--iso fpt-live.iso] [--host IP]
+		usage: `fleet server --dir ORDNER [--listen :8443] [--boot-listen :8080] [--tftp-listen :69] [--iso fpt-live.iso] [--host IP]
                     [--method nist-random] [--countdown 60] [--poweroff] [--operator NAME] [--customer K]
        fleet agent [--report fpts://…] [--method nist-random] [--countdown 60] [--poweroff] [--exclude GERÄT …]
        server: nimmt Löschzertifikate entgegen (HTTPS, fester Fingerabdruck + Zugangsschlüssel), prüft jede
-               Signatur, Übersicht im Browser, CSV-Export; mit --iso zusätzlich Netzwerkstart (iPXE) des
-               Live-Systems, das alle Laufwerke automatisch löscht und die Zertifikate meldet.
+               Signatur, Übersicht im Browser, CSV-Export; mit --iso zusätzlich Netzwerkstart des Live-Systems
+               (UEFI auch mit Secure Boot: signierter shim + GRUB per TFTP/HTTP; ältere Rechner per iPXE),
+               das alle Laufwerke automatisch löscht und die Zertifikate meldet.
        agent:  löscht nach einem Countdown ALLE Laufwerke dieses Rechners außer dem Startmedium und meldet
                die Zertifikate (wird vom Live-System bei fpt.auto=wipe gestartet).
        Einzelne Löschungen melden: fpt wipe … --report fpts://HOST:PORT/TOKEN?fp=…  (oder FPT_REPORT)`, run: cmdFleet})
@@ -51,6 +53,8 @@ func fleetServer(c *command, args []string) error {
 	dir := fs.String("dir", "fpt-zentrale", "Ordner für Zertifikate und Schlüssel der Zentrale")
 	listen := fs.String("listen", ":8443", "Adresse der Zentrale (HTTPS)")
 	bootListen := fs.String("boot-listen", ":8080", "Adresse für den Netzwerkstart (HTTP, nur mit --iso)")
+	tftpListen := fs.String("tftp-listen", ":69", "TFTP für den Netzwerkstart mit Secure Boot (nur mit --iso, leer = aus)")
+	ipxeDir := fs.String("ipxe-dir", "/usr/lib/ipxe", "Ordner mit undionly.kpxe/ipxe.efi für ältere BIOS-Rechner (per TFTP)")
 	iso := fs.String("iso", "", "fpt-live.iso – liefert Kernel und Initrd für den Netzwerkstart")
 	host := fs.String("host", "", "IP-Adresse dieses Rechners im Netz (Standard: automatisch)")
 	method := fs.String("method", "nist-random", "Löschverfahren der automatisch startenden Rechner")
@@ -101,6 +105,19 @@ func fleetServer(c *command, args []string) error {
 				cmdline += " " + k + "=" + strings.ReplaceAll(v, " ", "_")
 			}
 		}
+		// Secure Boot: signierter shim + Netz-GRUB aus dem ISO (boot/net/…)
+		loaders := map[string][]byte{}
+		for _, n := range []string{"bootx64.efi", "grubx64.efi", "mmx64.efi"} {
+			if b, err := fleet.ReadISOFile(*iso, "boot/net/"+n); err == nil {
+				loaders[n] = b
+			}
+		}
+		for _, n := range []string{"undionly.kpxe", "ipxe.efi"} { // ältere Rechner ohne Secure Boot
+			if b, err := os.ReadFile(filepath.Join(*ipxeDir, n)); err == nil {
+				loaders[n] = b
+			}
+		}
+		srv.SetNetBoot(loaders, cmdline)
 		bln, err := net.Listen("tcp", *bootListen)
 		if err != nil {
 			return err
@@ -108,26 +125,54 @@ func fleetServer(c *command, args []string) error {
 		go func() {
 			_ = (&http.Server{Handler: srv.BootHandler(base, cmdline), ReadHeaderTimeout: 20 * time.Second}).Serve(bln)
 		}()
+		tftpOK := false
+		if *tftpListen != "" {
+			if pc, err := net.ListenPacket("udp", *tftpListen); err != nil {
+				ui.Warn("TFTP (%s) nicht möglich: %v – Netzwerkstart dann nur per iPXE/HTTP", *tftpListen, err)
+			} else {
+				tftpOK = true
+				go func() { _ = fleet.ServeTFTP(pc, srv.BootFile, func(f string, a ...interface{}) { ui.Info(f, a...) }) }()
+			}
+		}
 		ui.Info("Netzwerkstart (iPXE):  %s/boot.ipxe", base)
-		fmt.Printf(`
-  Für PXE z. B. dnsmasq als Proxy-DHCP neben dem vorhandenen Router (Paket „ipxe“ liefert die Lader):
-
-    port=0
-    dhcp-range=%s,proxy
-    enable-tftp
-    tftp-root=/usr/lib/ipxe
-    dhcp-match=set:ipxe,175
-    pxe-service=tag:!ipxe,x86PC,"fpt",undionly.kpxe
-    pxe-service=tag:!ipxe,X86-64_EFI,"fpt",ipxe.efi
-    dhcp-boot=tag:ipxe,%s/boot.ipxe
-
-  ACHTUNG: Jeder Rechner, der so per Netzwerk startet, löscht nach %d s Countdown ALLE seine
-  Laufwerke. Nur in einem abgetrennten Netz für die Löschung verwenden.
-
-`, ip, base, *countdown)
+		if srv.HasNetBoot() {
+			ui.OK("Netzwerkstart mit Secure Boot: signierter shim + GRUB aus dem ISO (bootx64.efi)")
+		} else {
+			ui.Warn("ISO ohne boot/net/bootx64.efi – Netzwerkstart nur ohne Secure Boot (iPXE); ISO mit aktuellem scripts/build-live.sh bauen")
+		}
+		fmt.Print(netbootHelp(ip, base, *countdown, tftpOK, srv.HasNetBoot(), loaders["undionly.kpxe"] != nil))
 	}
 	ui.Info("Beenden mit Strg+C")
 	return srv.ServeTLS(ln)
+}
+
+// netbootHelp beschreibt die dnsmasq-Einstellungen (Proxy-DHCP neben dem vorhandenen Router).
+func netbootHelp(ip, base string, countdown int, tftp, sb, undi bool) string {
+	var b strings.Builder
+	b.WriteString("\n  PXE mit dnsmasq als Proxy-DHCP neben dem vorhandenen Router (/etc/dnsmasq.d/fpt.conf):\n\n")
+	b.WriteString("    port=0\n    dhcp-range=" + ip + ",proxy\n    dhcp-match=set:ipxe,175\n")
+	if tftp && sb {
+		b.WriteString("    # UEFI (auch mit Secure Boot): signierter shim per TFTP von fpt\n")
+		b.WriteString("    pxe-service=tag:!ipxe,X86-64_EFI,\"fpt\",bootx64.efi," + ip + "\n")
+		b.WriteString("    pxe-service=tag:!ipxe,BC_EFI,\"fpt\",bootx64.efi," + ip + "\n")
+	} else {
+		b.WriteString("    enable-tftp\n    tftp-root=/usr/lib/ipxe\n")
+		b.WriteString("    # UEFI nur OHNE Secure Boot (iPXE ist nicht signiert)\n")
+		b.WriteString("    pxe-service=tag:!ipxe,X86-64_EFI,\"fpt\",ipxe.efi\n")
+	}
+	if tftp && undi {
+		b.WriteString("    pxe-service=tag:!ipxe,x86PC,\"fpt\",undionly.kpxe," + ip + "\n")
+	} else if !tftp || !sb {
+		b.WriteString("    pxe-service=tag:!ipxe,x86PC,\"fpt\",undionly.kpxe\n")
+	} else {
+		b.WriteString("    # ältere BIOS-Rechner: Paket „ipxe“ installieren (liefert undionly.kpxe), dann fpt neu starten\n")
+	}
+	b.WriteString("    dhcp-boot=tag:ipxe," + base + "/boot.ipxe\n")
+	if sb {
+		b.WriteString("\n  UEFI-HTTP-Boot (ohne TFTP) geht ebenfalls: Start-Adresse " + base + "/bootx64.efi\n")
+	}
+	fmt.Fprintf(&b, "\n  ACHTUNG: Jeder Rechner, der so per Netzwerk startet, löscht nach %d s Countdown ALLE seine\n  Laufwerke. Nur in einem abgetrennten Netz für die Löschung verwenden.\n\n", countdown)
+	return b.String()
 }
 
 func localIP() string {
