@@ -4,6 +4,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Hinweis
+- `Programm/`: Windows und Linux sind Version 2.2.0 (lokal mit offiziellem Go 1.27.4 gebaut,
+  per `scripts/reproduce` bitgleich nachgebaut); die **Mac-App bleibt vorerst 2.1.0**, bis der Mac-Bauschritt
+  wieder läuft (Signatur nur auf einem Mac möglich).
+
 ### Verbessert
 - **GitHub-Actions-Minuten drastisch reduziert**: Pushes starten keine Workflows mehr; `scripts/check.sh`
   prüft lokal alles, was die CI geprüft hat (Format, vet für 9 Zielsysteme, Tests 64/32 Bit,

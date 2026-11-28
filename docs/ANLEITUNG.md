@@ -88,6 +88,15 @@ Abbilddateien schon).
 
 ### macOS
 
+<!-- MAC-HINWEIS-START -->
+> **Vorübergehend (Mac):** Die Mac-App im Ordner `Programm/` ist noch **Version 2.1.0**; Windows und
+> Linux sind schon 2.2.0. Grund: Die Mac-App lässt sich nur auf einem Mac signieren, und die
+> GitHub-Actions-Minuten für den Mac-Bauschritt sind für diesen Monat aufgebraucht. Ihr fehlen die
+> Neuerungen von 2.2.0 (u. a. englische Oberfläche, Fallakte, E01 schreiben, Flottenlöschung,
+> Erkennung lügender Firmware). Wer sie auf dem Mac sofort braucht: mit installiertem Go
+> (go.dev/dl) im Projektordner `go build -o fpt ./cmd/fpt` und dann `sudo ./fpt gui`.
+<!-- MAC-HINWEIS-ENDE -->
+
 1. `fpt-macos-app.zip` herunterladen. Safari entpackt die ZIP-Datei meist automatisch; sonst
    Doppelklick auf die ZIP-Datei.
 2. **„Festplatten-Toolkit.app“** in den Ordner **Programme** ziehen.

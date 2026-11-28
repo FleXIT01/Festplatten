@@ -1,0 +1,8 @@
+# Festplatten-Toolkit – Bauinformationen. Nachbauen und vergleichen: go run ./scripts/reproduce Programm
+# Windows und Linux: Version 2.2.0. Die Mac-App ist vorerst noch Version 2.1.0 (sie lässt sich nur auf
+# einem Mac signieren; der Workflow „Programme im Repository“ erneuert sie, sobald er wieder läuft).
+version 2.2.0
+commit 28a2f45f452060792390ccc0e2c46977ea4e739d
+file Windows/Festplatten-Toolkit.exe windows amd64 - go1.27.4 -H=windowsgui 95fe0bd0c320cab2462967623e4ed9fe5accf4e89a20f6607968ee815e945b1a
+file Linux/fpt linux amd64 - go1.27.4 - 0bac75bd4b51d8ab5b096f91928ca38fdea23c3118e08f25c5d2371ff3e98cbc
+file Linux/fpt-arm64 linux arm64 - go1.27.4 - 3c895a645359971fb8d756b792445f12e3c2c4a5ab80623ea81456128e4032ca
