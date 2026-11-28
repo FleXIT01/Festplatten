@@ -201,7 +201,7 @@ degradierten RAID 5 aus VHDX-Dateien.
   Laufwerksansicht mit SMART-Details, Assistenten für alle Aufgaben (mit Anzeige des entsprechenden
   Befehls), Dateiauswahl, mehrere Aufträge gleichzeitig mit Fortschritt, Restzeit und Benachrichtigung,
   Ergebnisliste gelöschter Dateien mit Suche und Auswahl, Zertifikatsübersicht, Hell/Dunkel-Modus,
-  **Deutsch/Englisch** umschaltbar.
+  **Deutsch/Englisch** umschaltbar (Standard Deutsch; Befehlsausgaben auf Englisch mit `--lang en` bzw. `FPT_LANG=en`).
   Die GUI fordert Administratorrechte selbst an (Windows: UAC, macOS: Administratordialog, Linux: polkit). Sicherheit: nur lokal erreichbar,
   Zugangsschlüssel, Schutz vor DNS-Rebinding; Kennwörter werden nie in Befehlszeilen übergeben.
 * Geheimnisse für Skripte: `FPT_KEY` (Kennwort/Wiederherstellungsschlüssel), `FPT_KEYFILE` (.BEK),

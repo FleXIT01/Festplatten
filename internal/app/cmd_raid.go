@@ -82,9 +82,9 @@ func cmdRaid(args []string) error {
 			if i == 0 {
 				mark = ui.Green(" ← beste")
 			}
-			fmt.Printf("\n%d) Punkte %d: %s%s\n   %s\n   %s\n", i+1, cd.Score, cd.Config, mark, ui.Cyan(spec), ui.Dim(strings.Join(cd.Why, ", ")))
+			ui.Printf("\n%d) Punkte %d: %s%s\n   %s\n   %s\n", i+1, cd.Score, cd.Config, mark, ui.Cyan(spec), ui.Dim(strings.Join(cd.Why, ", ")))
 		}
-		fmt.Printf("\nVerwenden mit z. B.: fpt part show \"%s\"\n", specOf(cands[0].Config))
+		ui.Printf("\nVerwenden mit z. B.: fpt part show \"%s\"\n", specOf(cands[0].Config))
 	case "show", "anzeigen":
 		d, err := disk.Open(pos[1], disk.OpenOptions{})
 		if err != nil {
@@ -95,9 +95,9 @@ func cmdRaid(args []string) error {
 		if !ok {
 			return fmt.Errorf("keine RAID-Angabe")
 		}
-		fmt.Printf("  %s\n  Kapazität: %s\n", rd.Config(), ui.SI(rd.Size()))
+		ui.Printf("  %s\n  Kapazität: %s\n", rd.Config(), ui.SI(rd.Size()))
 		s, why := raid.Score(rd)
-		fmt.Printf("  Plausibilität: %d (%s)\n", s, strings.Join(why, ", "))
+		ui.Printf("  Plausibilität: %d (%s)\n", s, strings.Join(why, ", "))
 		return cmdPart([]string{"show", pos[1]})
 	default:
 		return fmt.Errorf("unbekannter Unterbefehl %q (detect, show)", pos[0])

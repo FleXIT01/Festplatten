@@ -173,9 +173,10 @@ func installWindows(exe string, icon []byte, remove bool) error {
 	dir := filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "fpt")
 	bin := filepath.Join(dir, "fpt.exe")
 	ico := filepath.Join(dir, "fpt.ico")
+	startMenu, desktopDir := windowsShellFolders()
 	links := []string{
-		filepath.Join(os.Getenv("APPDATA"), `Microsoft\Windows\Start Menu\Programs\Festplatten-Toolkit.lnk`),
-		filepath.Join(os.Getenv("USERPROFILE"), `Desktop\Festplatten-Toolkit.lnk`),
+		filepath.Join(startMenu, "Festplatten-Toolkit.lnk"),
+		filepath.Join(desktopDir, "Festplatten-Toolkit.lnk"),
 	}
 	if os.Getenv("LOCALAPPDATA") == "" || os.Getenv("APPDATA") == "" {
 		return errors.New("Benutzerordner unbekannt (LOCALAPPDATA/APPDATA)")
@@ -226,6 +227,23 @@ func installWindows(exe string, icon []byte, remove bool) error {
 	}
 	ui.Info("„Festplatten-Toolkit“ steht jetzt im Startmenü und auf dem Desktop.")
 	return nil
+}
+
+// windowsShellFolders liefert Startmenü- und Desktop-Ordner so, wie Windows sie kennt – auch wenn
+// der Desktop umgeleitet ist (OneDrive, Firmen-Richtlinie) oder anders heißt.
+func windowsShellFolders() (startMenu, desktop string) {
+	startMenu = filepath.Join(os.Getenv("APPDATA"), `Microsoft\Windows\Start Menu\Programs`)
+	desktop = filepath.Join(os.Getenv("USERPROFILE"), "Desktop")
+	cmd := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command",
+		"[Environment]::GetFolderPath('Programs'); [Environment]::GetFolderPath('Desktop')")
+	hideWindow(cmd)
+	if out, err := cmd.Output(); err == nil {
+		l := strings.Split(strings.TrimSpace(strings.ReplaceAll(string(out), "\r", "")), "\n")
+		if len(l) == 2 && strings.TrimSpace(l[0]) != "" && strings.TrimSpace(l[1]) != "" {
+			startMenu, desktop = strings.TrimSpace(l[0]), strings.TrimSpace(l[1])
+		}
+	}
+	return startMenu, desktop
 }
 
 // pngToICO verpackt das Symbol (verkleinert auf 256×256) als ICO-Datei;

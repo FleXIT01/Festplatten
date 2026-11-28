@@ -155,11 +155,11 @@ func cmdRescue(args []string) error {
 		BlockSize: int(bs), Retries: *retries, Reverse: *reverse, NoScrape: *noScrape, NoTrim: *noTrim,
 		SlowRead: time.Duration(*slow) * time.Millisecond, FillBad: *fillBad, Stop: &Stop, Progress: p,
 		Recover: revive, HangTimeout: time.Duration(*hangSecs) * time.Second, MaxCycles: *maxCycles,
-		Log: func(f string, a ...interface{}) { fmt.Println(); ui.Info(f, a...) }})
+		Log: func(f string, a ...interface{}) { ui.Println(); ui.Info(f, a...) }})
 	if st != nil {
 		ui.Header("Rettungsergebnis")
 		pct := float64(st.Rescued) * 100 / float64(src.Size())
-		fmt.Printf("  Gerettet:      %s (%.4f %%)\n  Defekt:        %s\n  Offen:         %s\n  Fehlerbereiche: %d\n  Lesefehler:    %d\n  Dauer:         %s\n",
+		ui.Printf("  Gerettet:      %s (%.4f %%)\n  Defekt:        %s\n  Offen:         %s\n  Fehlerbereiche: %d\n  Lesefehler:    %d\n  Dauer:         %s\n",
 			ui.SI(st.Rescued), pct, ui.SI(st.Bad), ui.SI(st.Pending), st.ErrAreas, st.ReadErrs, ui.Duration(st.Elapsed))
 		if st.Completed && st.Bad == 0 {
 			ui.OK("Vollständig gerettet.")
@@ -190,9 +190,9 @@ func cmdCarve(args []string) error {
 	}
 	if *list {
 		for _, l := range carve.FormatList() {
-			fmt.Println("  " + l)
+			ui.Println("  " + l)
 		}
-		fmt.Println("\n  Gruppen: bilder, video, audio, dokumente, office, raw, heic, mov")
+		ui.Println("\n  Gruppen: bilder, video, audio, dokumente, office, raw, heic, mov")
 		return nil
 	}
 	if err := need(pos, 1, c); err != nil {
@@ -231,9 +231,9 @@ func cmdCarve(args []string) error {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			fmt.Printf("  %-8s %d\n", k, st.PerType[k])
+			ui.Printf("  %-8s %d\n", k, st.PerType[k])
 		}
-		fmt.Printf("  Gesamt: %d Dateien, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
+		ui.Printf("  Gesamt: %d Dateien, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
 		if !*dry {
 			ui.OK("Bericht: %s", filepath.Join(out, "fpt-carve-bericht.csv"))
 		}
@@ -340,11 +340,11 @@ func cmdUndelete(args []string) error {
 		files, err := fsys.List(!*all, func(done, tot int64) {
 			ui.EmitProgress("Metadaten lesen", done, tot)
 			if !ui.Quiet && !ui.JSONProgress {
-				fmt.Printf("\r  Metadaten lesen: %d / %d", done, tot)
+				ui.Printf("\r  Metadaten lesen: %d / %d", done, tot)
 			}
 		})
 		if !ui.Quiet {
-			fmt.Println()
+			ui.Println()
 		}
 		if err != nil {
 			ui.Err("%v", err)
@@ -430,9 +430,9 @@ func cmdUndelete(args []string) error {
 		}
 		return nil
 	}
-	fmt.Printf("\n%d Dateien gefunden", total)
+	ui.Printf("\n%d Dateien gefunden", total)
 	if *out != "" {
-		fmt.Printf(", %d wiederhergestellt nach %s, %d Fehler", recovered, *out, failed)
+		ui.Printf(", %d wiederhergestellt nach %s, %d Fehler", recovered, *out, failed)
 		if len(rescued) > 0 { // Fallakte: Hashliste aller geretteten Dateien
 			var hl strings.Builder
 			hl.WriteString("# SHA-256  gerettete Datei  (Originalpfad)\n")
@@ -450,9 +450,9 @@ func cmdUndelete(args []string) error {
 			}
 		}
 	} else {
-		fmt.Printf(" – zum Wiederherstellen --out ORDNER angeben (nicht auf dem Quelllaufwerk!)")
+		ui.Printf(" – zum Wiederherstellen --out ORDNER angeben (nicht auf dem Quelllaufwerk!)")
 	}
-	fmt.Println()
+	ui.Println()
 	if listed == 0 && lastErr != nil {
 		if opened > 0 {
 			return fmt.Errorf("Dateisystem nicht lesbar")
@@ -523,7 +523,7 @@ func cmdClone(args []string) error {
 		return err
 	}
 	defer dst.Close()
-	fmt.Printf("  Quelle: %s\n  Ziel:   %s\n", describe(disk.InfoFor(pos[0])), describe(inf))
+	ui.Printf("  Quelle: %s\n  Ziel:   %s\n", describe(disk.InfoFor(pos[0])), describe(inf))
 	if isDev(dstPath) && !ui.ConfirmDestructive("Ziel "+dstPath+" wird vollständig überschrieben", "KLONEN") {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -538,7 +538,7 @@ func cmdClone(args []string) error {
 		return err
 	}
 	ui.OK("Geklont: %s in %s (%.0f MB/s)", ui.SI(res.Bytes), ui.Duration(res.Elapsed), float64(res.Bytes)/res.Elapsed.Seconds()/1e6)
-	fmt.Printf("  SHA-256: %s\n", res.SHA256)
+	ui.Printf("  SHA-256: %s\n", res.SHA256)
 	if res.Verified {
 		ui.OK("Verifikation erfolgreich")
 	}
@@ -604,7 +604,7 @@ func cmdImage(args []string) error {
 			caseLog("ergebnis", "E01-Abbild erstellt: "+pos[2], map[string]string{"quelle": pos[1], "modell": inf.Model, "seriennr": inf.Serial,
 				"md5": res.MD5, "sha1": res.SHA1, "sha256": res.SHA256, "segmente": strings.Join(res.Segments, ", "),
 				"lesefehler": fmt.Sprint(len(res.ReadErrors))})
-			fmt.Printf("  MD5:     %s\n  SHA-1:   %s\n  SHA-256: %s\n", res.MD5, res.SHA1, res.SHA256)
+			ui.Printf("  MD5:     %s\n  SHA-1:   %s\n  SHA-256: %s\n", res.MD5, res.SHA1, res.SHA256)
 			if len(res.ReadErrors) > 0 {
 				ui.Warn("%d unlesbare Bereiche (im Abbild vermerkt, mit Nullen gefüllt)", len(res.ReadErrors))
 			}
@@ -621,7 +621,7 @@ func cmdImage(args []string) error {
 				return err
 			}
 			ui.OK("VHD erstellt: %s (in Windows per Datenträgerverwaltung einbindbar, Hyper-V/VirtualBox-kompatibel)", pos[2])
-			fmt.Printf("  SHA-256 des Inhalts: %s\n", h)
+			ui.Printf("  SHA-256 des Inhalts: %s\n", h)
 			return nil
 		}
 		compress := strings.HasSuffix(strings.ToLower(pos[2]), ".gz")
@@ -637,7 +637,7 @@ func cmdImage(args []string) error {
 			isz = st.Size()
 		}
 		ui.OK("Image erstellt: %s (%s → %s) in %s", pos[2], ui.SI(res.Bytes), ui.SI(isz), ui.Duration(res.Elapsed))
-		fmt.Printf("  SHA-256: %s\n  Metadaten: %s.json\n", res.SHA256, pos[2])
+		ui.Printf("  SHA-256: %s\n  Metadaten: %s.json\n", res.SHA256, pos[2])
 		caseLog("ergebnis", "Image erstellt: "+pos[2], map[string]string{"quelle": pos[1], "modell": inf.Model, "seriennr": inf.Serial,
 			"sha256_inhalt": res.SHA256, "lesefehler": fmt.Sprint(res.ReadErrors)})
 	case "restore", "zurueck", "zurück":
@@ -684,7 +684,7 @@ func cmdImage(args []string) error {
 		if err != nil {
 			return err
 		}
-		fmt.Printf("  Inhalt: %s, SHA-256 %s\n", ui.SI(n), h)
+		ui.Printf("  Inhalt: %s, SHA-256 %s\n", ui.SI(n), h)
 		if m == nil {
 			ui.Info("keine Metadaten (.json) – keine Referenzprüfsumme")
 			return nil
@@ -730,9 +730,9 @@ func verifyE01(path string) error {
 	}
 	p.Finish()
 	gotMD5, gotSHA1 := hex.EncodeToString(hm.Sum(nil)), hex.EncodeToString(hs.Sum(nil))
-	fmt.Printf("  MD5   gespeichert %s, berechnet %s\n", wantMD5, gotMD5)
+	ui.Printf("  MD5   gespeichert %s, berechnet %s\n", wantMD5, gotMD5)
 	if wantSHA1 != "" {
-		fmt.Printf("  SHA-1 gespeichert %s, berechnet %s\n", wantSHA1, gotSHA1)
+		ui.Printf("  SHA-1 gespeichert %s, berechnet %s\n", wantSHA1, gotSHA1)
 	}
 	if len(errs) > 0 {
 		ui.Warn("bei der Sicherung vermerkte unlesbare Bereiche: %d", len(errs))

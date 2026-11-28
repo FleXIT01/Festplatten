@@ -51,11 +51,11 @@ func cmdPart(args []string) error {
 		return err
 	}
 	if len(pos) >= 1 && pos[0] == "types" {
-		fmt.Println("GPT-Typen (--type):")
+		ui.Println("GPT-Typen (--type):")
 		for _, t := range part.GPTTypeAliases() {
-			fmt.Println("  " + t)
+			ui.Println("  " + t)
 		}
-		fmt.Println("\nMBR-Typen: linux, ntfs, exfat, fat32, fat16, swap, lvm, raid, efi, hfs oder Hex (0x83)")
+		ui.Println("\nMBR-Typen: linux, ntfs, exfat, fat32, fat16, swap, lvm, raid, efi, hfs oder Hex (0x83)")
 		return nil
 	}
 	if err := need(pos, 2, c); err != nil {
@@ -82,7 +82,7 @@ func cmdPart(args []string) error {
 			printJSON(t)
 			return nil
 		}
-		fmt.Println("  " + describe(disk.InfoFor(dev)))
+		ui.Println("  " + describe(disk.InfoFor(dev)))
 		printTable(t)
 	case "create-table", "mklabel":
 		if err := need(pos, 3, c); err != nil {
@@ -147,7 +147,7 @@ func cmdPart(args []string) error {
 			return err
 		}
 		ss := int64(t.SectorSize)
-		fmt.Printf("  Neue Partition %d: LBA %d–%d (%s), %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*ss), p.TypeName)
+		ui.Printf("  Neue Partition %d: LBA %d–%d (%s), %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*ss), p.TypeName)
 		if !ui.Confirm("Partitionstabelle von " + inf.Path + " schreiben?") {
 			return fmt.Errorf("abgebrochen")
 		}
@@ -217,7 +217,7 @@ func cmdPart(args []string) error {
 		}
 		old := p.EndLBA
 		p.EndLBA = newEnd
-		fmt.Printf("  Partition %d: %s → %s\n", n, ui.SI(int64(old-p.StartLBA+1)*int64(t.SectorSize)), ui.SI(int64(p.Sectors())*int64(t.SectorSize)))
+		ui.Printf("  Partition %d: %s → %s\n", n, ui.SI(int64(old-p.StartLBA+1)*int64(t.SectorSize)), ui.SI(int64(p.Sectors())*int64(t.SectorSize)))
 		if !ui.Confirm("Partitionseintrag auf " + inf.Path + " vergrößern?") {
 			return fmt.Errorf("abgebrochen")
 		}
@@ -225,7 +225,7 @@ func cmdPart(args []string) error {
 			return err
 		}
 		ui.OK("Partition vergrößert. Jetzt das Dateisystem anpassen:")
-		fmt.Println("  Linux: resize2fs / xfs_growfs / ntfsresize · Windows: Datenträgerverwaltung → Volume erweitern · macOS: diskutil apfs resizeContainer")
+		ui.Println("  Linux: resize2fs / xfs_growfs / ntfsresize · Windows: Datenträgerverwaltung → Volume erweitern · macOS: diskutil apfs resizeContainer")
 	case "format":
 		if err := need(pos, 3, c); err != nil {
 			return err
@@ -280,7 +280,7 @@ func cmdPart(args []string) error {
 		chosen := part.SelectNonOverlapping(cands)
 		ui.Header("Vorschlag für neue Partitionstabelle")
 		for i, c := range chosen {
-			fmt.Printf("  %d: Start %s, %s, %s\n", i+1, ui.SI(c.Start), ui.SI(c.Size), c.FS.String())
+			ui.Printf("  %d: Start %s, %s, %s\n", i+1, ui.SI(c.Start), ui.SI(c.Size), c.FS.String())
 		}
 		if *writeKind == "" {
 			ui.Info("Zum Schreiben: fpt part scan %s --write gpt|mbr (vorher 'fpt part backup' empfohlen)", dev)

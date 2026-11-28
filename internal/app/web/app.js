@@ -12,13 +12,17 @@ async function api(path, opts = {}) {
   if (!r.ok) throw new Error((await r.text()) || r.statusText);
   return (r.headers.get('content-type') || '').includes('json') ? r.json() : r.text();
 }
-const post = (p, body) => api(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const post = (p, body) => {
+  // Aufträge laufen in der Sprache der Oberfläche (Standard Deutsch)
+  if (p === '/api/run' && typeof LANG !== 'undefined' && LANG === 'en' && body && typeof body === 'object') body = { ...body, env: { ...(body.env || {}), FPT_LANG: 'en' } };
+  return api(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+};
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function sz(n) { if (n == null || n < 0) return '–'; const u = ['B', 'kB', 'MB', 'GB', 'TB', 'PB']; let i = 0; n = +n; while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; } return (i ? n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) : n) + ' ' + u[i]; }
 function dur(s) { s = Math.max(0, Math.round(s)); if (s < 60) return s + ' s'; if (s < 3600) return Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; return Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min'; }
-const fmtDate = d => { if (!d || d.startsWith('0001')) return ''; const x = new Date(d); return x.toLocaleDateString('de-DE') + ' ' + x.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); };
+const fmtDate = d => { if (!d || d.startsWith('0001')) return ''; const x = new Date(d); return x.toLocaleDateString('de-AT') + ' ' + x.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }); };
 const base = p => String(p || '').split(/[\\/]/).filter(Boolean).pop() || p;
 const qs = h => Object.fromEntries(new URLSearchParams((h.split('?')[1]) || ''));
 function toast(msg, kind = '', onclick) { const t = document.createElement('div'); t.className = 'toast ' + kind; t.innerHTML = msg; t.onclick = () => { t.remove(); onclick && onclick(); }; $('#toasts').append(t); setTimeout(() => t.remove(), 9000); }
@@ -313,7 +317,7 @@ function renderSmart(box, x) {
   if (!s) { box.innerHTML = `<span class="mut">Keine SMART-Daten: ${esc(x.smartError || 'nicht verfügbar')}</span>`; return; }
   const col = s.health === 'GUT' ? 'var(--ok)' : s.health === 'VORSICHT' ? 'var(--warn)' : s.health === 'SCHLECHT' ? 'var(--bad)' : 'var(--mut)';
   let h = `<div class="row" style="align-items:flex-start;gap:28px"><div><div class="health" style="color:${col}">${esc(s.health || '?')}</div>${s.health_percent ? `<div class="mut">Lebensdauer ${s.health_percent} %</div>` : ''}</div>
-   <div class="kv">${s.temperature_c > 0 ? `<span>Temperatur</span><span>${s.temperature_c} °C</span>` : ''}${s.power_on_hours ? `<span>Betriebsstunden</span><span>${s.power_on_hours.toLocaleString('de-DE')} h</span>` : ''}${s.power_cycles ? `<span>Einschaltvorgänge</span><span>${s.power_cycles.toLocaleString('de-DE')}</span>` : ''}${s.bytes_written ? `<span>Geschrieben</span><span>${sz(s.bytes_written)}</span>` : ''}
+   <div class="kv">${s.temperature_c > 0 ? `<span>Temperatur</span><span>${s.temperature_c} °C</span>` : ''}${s.power_on_hours ? `<span>Betriebsstunden</span><span>${s.power_on_hours.toLocaleString('de-AT')} h</span>` : ''}${s.power_cycles ? `<span>Einschaltvorgänge</span><span>${s.power_cycles.toLocaleString('de-AT')}</span>` : ''}${s.bytes_written ? `<span>Geschrieben</span><span>${sz(s.bytes_written)}</span>` : ''}
     <span>Neu zugewiesen</span><span>${s.reallocated_sectors || 0}</span><span>Schwebend</span><span>${s.pending_sectors || 0}</span><span>Unkorrigierbar</span><span>${s.uncorrectable_sectors || 0}</span></div>
    <div style="flex:1">${(s.reasons || []).map(r => `<div class="warnbox" style="margin:0 0 6px">${esc(r)}</div>`).join('')}${s.note ? `<div class="mut small">${esc(s.note)}</div>` : ''}</div></div>`;
   if (s.attributes && s.attributes.length) {

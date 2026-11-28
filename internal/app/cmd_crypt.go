@@ -81,9 +81,9 @@ func cmdUnlock(args []string) error {
 			if err != nil {
 				return err
 			}
-			fmt.Printf("  BitLocker v%d\n  Verfahren: %s\n  Beschreibung: %s\n  Schutzarten: %s\n", inf.Version, fde.MethodName(inf.Method), inf.Description, strings.Join(inf.Protectors, ", "))
+			ui.Printf("  BitLocker v%d\n  Verfahren: %s\n  Beschreibung: %s\n  Schutzarten: %s\n", inf.Version, fde.MethodName(inf.Method), inf.Description, strings.Join(inf.Protectors, ", "))
 		case fde.IsLUKS(d, off):
-			fmt.Println("  LUKS-Container (Details nach Entsperren)")
+			ui.Println("  LUKS-Container (Details nach Entsperren)")
 		default:
 			return fmt.Errorf("keine Verschlüsselung bei Offset %d gefunden", off)
 		}
@@ -136,7 +136,7 @@ func findFileVault(d disk.Device, off int64) (*fsx.APFS, int64) {
 }
 
 func unlockAPFS(a *fsx.APFS, off int64, src string, infoOnly bool) error {
-	fmt.Printf("  APFS-Volume %q mit FileVault (Software-Verschlüsselung) bei Offset %d\n", a.VolumeName(), off)
+	ui.Printf("  APFS-Volume %q mit FileVault (Software-Verschlüsselung) bei Offset %d\n", a.VolumeName(), off)
 	if infoOnly {
 		return nil
 	}

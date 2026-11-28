@@ -136,8 +136,8 @@ func printMethods() {
 		rows = append(rows, []string{id, m.Name, fmt.Sprint(len(m.Passes)), m.Description})
 	}
 	ui.Table(os.Stdout, []string{"ID", "Verfahren", "Durchg.", "Beschreibung"}, rows)
-	fmt.Println("\nEigene Folge: --method custom:00,FF,R,C  (Hex-Muster, R=Zufall, C=Komplement)")
-	fmt.Println("Hardware-Verfahren (SSD/NVMe, NIST 'Purge'): fpt sanitize GERÄT --info")
+	ui.Println("\nEigene Folge: --method custom:00,FF,R,C  (Hex-Muster, R=Zufall, C=Komplement)")
+	ui.Println("Hardware-Verfahren (SSD/NVMe, NIST 'Purge'): fpt sanitize GERÄT --info")
 }
 
 func cmdWipe(args []string) error {
@@ -209,7 +209,7 @@ func cmdWipe(args []string) error {
 			return err
 		}
 		targets = append(targets, target{inf.Path, inf})
-		fmt.Println("  " + describe(inf))
+		ui.Println("  " + describe(inf))
 		if len(inf.Mounts) > 0 {
 			ui.Warn("    eingehängt: %s (wird ausgehängt)", strings.Join(inf.Mounts, ", "))
 		}
@@ -218,13 +218,13 @@ func cmdWipe(args []string) error {
 		}
 	}
 	if *quick {
-		fmt.Printf("\nModus: SCHNELL (nur Strukturen) – Daten bleiben mit Rettungswerkzeugen auffindbar!\n")
+		ui.Printf("\nModus: SCHNELL (nur Strukturen) – Daten bleiben mit Rettungswerkzeugen auffindbar!\n")
 	} else {
 		dg := "Durchgänge"
 		if len(m.Passes) == 1 {
 			dg = "Durchgang"
 		}
-		fmt.Printf("\nVerfahren: %s – %d %s (%s), Verifikation: %s\n", ui.Bold(m.Name), len(m.Passes), dg, passList(m), *verify)
+		ui.Printf("\nVerfahren: %s – %d %s (%s), Verifikation: %s\n", ui.Bold(m.Name), len(m.Passes), dg, passList(m), *verify)
 	}
 	if !ui.ConfirmDestructive(fmt.Sprintf("%d Ziel(e) werden gelöscht", len(targets)), "LÖSCHEN") {
 		return fmt.Errorf("abgebrochen")
@@ -487,8 +487,8 @@ func cmdSanitize(args []string) error {
 		ui.Warn("HPA aktiv: Security Erase löscht nur den sichtbaren Bereich. Vorher 'fpt hpa %s --remove'.", inf.Path)
 	}
 	dev := deviceSection(d, inf)
-	fmt.Println("\n  Ziel: " + describe(inf))
-	fmt.Printf("  Verfahren: %s\n", ui.Bold(m))
+	ui.Println("\n  Ziel: " + describe(inf))
+	ui.Printf("  Verfahren: %s\n", ui.Bold(m))
 	if !ui.ConfirmDestructive("Hardware-Löschung von "+inf.Path, "LÖSCHEN") {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -597,16 +597,16 @@ func cmdHPA(args []string) error {
 	h := sanitize.CheckHPA(d, id)
 	hpa, dco := h.Describe()
 	ui.Header("Versteckte Bereiche: " + id.Model)
-	fmt.Printf("  Sichtbar:  %d Sektoren (%s)\n", h.UserSectors, ui.SI(int64(h.UserSectors)*int64(id.LogicalSector)))
+	ui.Printf("  Sichtbar:  %d Sektoren (%s)\n", h.UserSectors, ui.SI(int64(h.UserSectors)*int64(id.LogicalSector)))
 	if h.NativeSectors > 0 {
-		fmt.Printf("  Nativ:     %d Sektoren (%s)\n", h.NativeSectors, ui.SI(int64(h.NativeSectors)*int64(id.LogicalSector)))
+		ui.Printf("  Nativ:     %d Sektoren (%s)\n", h.NativeSectors, ui.SI(int64(h.NativeSectors)*int64(id.LogicalSector)))
 	}
 	if h.DCOSectors > 0 {
-		fmt.Printf("  DCO-Max:   %d Sektoren (%s)\n", h.DCOSectors, ui.SI(int64(h.DCOSectors)*int64(id.LogicalSector)))
+		ui.Printf("  DCO-Max:   %d Sektoren (%s)\n", h.DCOSectors, ui.SI(int64(h.DCOSectors)*int64(id.LogicalSector)))
 	}
-	fmt.Printf("  HPA:       %s\n", hpa)
+	ui.Printf("  HPA:       %s\n", hpa)
 	if dco != "" {
-		fmt.Printf("  DCO:       %s\n", dco)
+		ui.Printf("  DCO:       %s\n", dco)
 	}
 	if *remove && h.HPAActive {
 		if !ui.Confirm("HPA entfernen? (Daten im versteckten Bereich werden sichtbar)") {
@@ -646,9 +646,9 @@ func cmdShred(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("Ziele:")
+	ui.Println("Ziele:")
 	for _, p := range pos {
-		fmt.Println("  " + p)
+		ui.Println("  " + p)
 	}
 	ui.Warn("Auf SSDs, Copy-on-Write-Dateisystemen (btrfs, APFS, ZFS) und mit Schattenkopien kann es Altkopien geben – zusätzlich 'fpt wipe-free' nutzen.")
 	if !ui.ConfirmDestructive("Dateien werden unwiderruflich vernichtet", "LÖSCHEN") {
@@ -733,7 +733,7 @@ func cmdCert(args []string) error {
 		}
 		pk := k.Public()
 		raw := fmt.Sprintf("%x", pk)
-		fmt.Printf("Schlüsselordner:  %s\nÖffentlich (Hex): %s\nFingerabdruck:    %s\n", cert.KeyDir(), raw, cert.Fingerprint([]byte(k[32:])))
+		ui.Printf("Schlüsselordner:  %s\nÖffentlich (Hex): %s\nFingerabdruck:    %s\n", cert.KeyDir(), raw, cert.Fingerprint([]byte(k[32:])))
 		return nil
 	case "verify", "pruefen", "prüfen":
 		if err := need(pos, 2, c); err != nil {
@@ -742,14 +742,14 @@ func cmdCert(args []string) error {
 		p, env, err := cert.Verify(pos[1], *pub)
 		if err != nil {
 			if env != nil {
-				fmt.Printf("Schlüssel-Fingerabdruck: %s\n", env.Fingerprint)
+				ui.Printf("Schlüssel-Fingerabdruck: %s\n", env.Fingerprint)
 			}
 			return err
 		}
 		ui.OK("Signatur GÜLTIG – Zertifikat %s ist unverändert", p.CertificateID)
-		fmt.Printf("  Fingerabdruck: %s\n  Ergebnis:      %s\n  Erstellt:      %s\n", env.Fingerprint, p.Result, p.Created.Format("02.01.2006 15:04"))
+		ui.Printf("  Fingerabdruck: %s\n  Ergebnis:      %s\n  Erstellt:      %s\n", env.Fingerprint, p.Result, p.Created.Format("02.01.2006 15:04"))
 		if p.Device != nil {
-			fmt.Printf("  Gerät:         %s  SN %s  %s\n", p.Device.Model, p.Device.Serial, ui.SI(p.Device.Size))
+			ui.Printf("  Gerät:         %s  SN %s  %s\n", p.Device.Model, p.Device.Serial, ui.SI(p.Device.Size))
 		}
 		if *pub == "" {
 			ui.Info("Tipp: mit --pubkey prüfen, ob der Schlüssel Ihrer Organisation verwendet wurde.")

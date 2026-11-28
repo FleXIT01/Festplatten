@@ -169,7 +169,7 @@ Nach dem Start sehen Sie **alle angeschlossenen Laufwerke** als Karten:
 
 Links ist die **Seitenleiste** mit allen Aufgaben, den **Aufträgen** (laufende und fertige
 Vorgänge), den **Zertifikaten** und **Info & Hilfe**. Unten: **Darstellung** (hell/dunkel),
-**EN/DE** (Sprache der Oberfläche: Englisch/Deutsch) und **Beenden**.
+**EN/DE** (Sprache: Standard Deutsch, auf Wunsch Englisch – auch für die Meldungen der Aufträge) und **Beenden**.
 
 ### Laufwerksansicht
 

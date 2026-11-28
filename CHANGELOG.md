@@ -9,6 +9,15 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   shim und den signierten Netz-GRUB aus dem Live-ISO über einen **eingebauten TFTP-Server** (nur lesend,
   blksize/tsize) und per HTTP (UEFI-HTTP-Boot). Secure Boot muss nicht mehr abgeschaltet werden.
   In einer VM mit erzwungenem Secure Boot Ende zu Ende geprüft (Start, Löschen, Zertifikat, Ausschalten).
+- **Englische Befehlsausgaben**: `fpt --lang en …` bzw. `FPT_LANG=en` übersetzt Hilfe, Optionen, Meldungen,
+  Fortschritt und Fehlermeldungen (rund 1 150 Einträge, eingebettete Teilmeldungen werden mitübersetzt).
+  Die GUI startet ihre Aufträge in der gewählten Sprache.
+
+### Geändert
+- **Standardsprache ist immer Deutsch** (österreichische Schreibweise, Datumsformat de-AT) – auch die GUI
+  richtet sich nicht mehr nach der Browsersprache; Englisch nur auf ausdrücklichen Wunsch.
+- Windows: Verknüpfungen landen im tatsächlichen Desktop-/Startmenü-Ordner (auch bei OneDrive-Umleitung);
+  der Relais-Befehl (`--power-cycle cmd:`) wird unverändert an cmd.exe übergeben (Anführungszeichen, Leerzeichen).
 
 ### Hinweis
 - `Programm/`: Windows und Linux sind Version 2.2.0 (lokal mit offiziellem Go 1.27.4 gebaut,

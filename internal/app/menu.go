@@ -19,13 +19,13 @@ func init() {
 
 func pickDevice(prompt string) string {
 	list, _ := disk.List()
-	fmt.Println()
+	ui.Println()
 	for i, d := range list {
 		sys := ""
 		if d.System {
 			sys = ui.Red(" [SYSTEM]")
 		}
-		fmt.Printf("  %2d) %-22s %10s  %-8s %s%s\n", i+1, d.Path, ui.SI(d.Size), d.MediaType(), trunc(d.Model, 30), sys)
+		ui.Printf("  %2d) %-22s %10s  %-8s %s%s\n", i+1, d.Path, ui.SI(d.Size), d.MediaType(), trunc(d.Model, 30), sys)
 	}
 	s := ui.Ask(prompt+" (Nummer, Gerätepfad oder Image-Datei)", "")
 	if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= len(list) {
@@ -66,7 +66,7 @@ func yesNo(q string, def bool) bool {
 func runMenu() error {
 	for {
 		fmt.Print("\x1b[2J\x1b[H")
-		fmt.Printf("%s\n", ui.Bold(fmt.Sprintf("═══ %s %s ═══", fpt.AppName, fpt.Version)))
+		ui.Printf("%s\n", ui.Bold(fmt.Sprintf("═══ %s %s ═══", fpt.AppName, fpt.Version)))
 		if !isAdmin() {
 			ui.Warn("Ohne Administrator-/Root-Rechte sind keine Laufwerksoperationen möglich.")
 		}
@@ -92,9 +92,9 @@ func runMenu() error {
 			"Laufwerke im Netzwerk freigeben (Rettung von einem anderen Rechner)",
 		}
 		for i, it := range items {
-			fmt.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
+			ui.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
 		}
-		fmt.Printf("  %s Beenden\n", ui.Cyan(" 0)"))
+		ui.Printf("  %s Beenden\n", ui.Cyan(" 0)"))
 		ch := ui.ReadLine("\nAuswahl: ")
 		switch ch {
 		case "0", "q", "exit", "":
@@ -257,7 +257,7 @@ func runMenu() error {
 				runSub("opal", pickDevice("Laufwerk"), "--psid-revert", ui.Ask("PSID vom Etikett", ""))
 			}
 		case "18":
-			fmt.Println("  Mitglieder mit Leerzeichen trennen, fehlende Platte als 'missing'.")
+			ui.Println("  Mitglieder mit Leerzeichen trennen, fehlende Platte als 'missing'.")
 			runSub(append([]string{"raid", "detect"}, strings.Fields(ui.Ask("RAID-Mitglieder (Geräte oder Images)", ""))...)...)
 		case "19":
 			if yesNo("Alle Laufwerke freigeben?", true) {

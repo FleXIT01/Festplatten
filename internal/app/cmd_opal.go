@@ -57,7 +57,7 @@ func cmdOpal(args []string) error {
 			return err
 		}
 		ui.Header("TCG-Sicherheitsprofil")
-		fmt.Printf("  Profil:          %s (über %s)\n  ComID:           0x%04X\n  Sperrfunktion:   %s\n  Sperre aktiv:    %s\n  Gesperrt:        %s\n  Verschlüsselung: %s\n  Shadow-MBR:      %s\n",
+		ui.Printf("  Profil:          %s (über %s)\n  ComID:           0x%04X\n  Sperrfunktion:   %s\n  Sperre aktiv:    %s\n  Gesperrt:        %s\n  Verschlüsselung: %s\n  Shadow-MBR:      %s\n",
 			strings.Join(inf.SSC, ", "), strings.ToUpper(inf.Transport), inf.BaseComID, jaNein(inf.LockingSupport), jaNein(inf.LockingEnabled),
 			map[bool]string{true: ui.Red("JA"), false: "nein"}[inf.Locked], jaNein(inf.MediaEncrypt), jaNein(inf.MBREnabled))
 		if inf.Locked {
@@ -70,7 +70,7 @@ func cmdOpal(args []string) error {
 		return err
 	}
 	defer d.Close()
-	fmt.Println("  Ziel: " + describe(inf))
+	ui.Println("  Ziel: " + describe(inf))
 	if !ui.ConfirmDestructive("PSID-Werksreset: Laufwerksschlüssel wird vernichtet, alle Daten sind unwiederbringlich weg", "LÖSCHEN") {
 		return fmt.Errorf("abgebrochen")
 	}

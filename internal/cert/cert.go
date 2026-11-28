@@ -356,7 +356,7 @@ func RenderHTML(p *Payload, env *Envelope) string {
 		}
 	}
 	return `<!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><title>Löschzertifikat ` + html.EscapeString(p.CertificateID) + `</title>
+<html lang="de-AT"><head><meta charset="utf-8"><title>Löschzertifikat ` + html.EscapeString(p.CertificateID) + `</title>
 <style>
 body{font-family:Segoe UI,Helvetica,Arial,sans-serif;max-width:860px;margin:2em auto;color:#1f2328;padding:0 1em}
 h1{margin:0;font-size:1.7em}.sub{color:#57606a}

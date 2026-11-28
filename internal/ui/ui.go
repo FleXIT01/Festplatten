@@ -53,25 +53,32 @@ func Bold(s string) string   { return wrap("1", s) }
 func Dim(s string) string    { return wrap("2", s) }
 
 // Printf schreibt threadsicher auf stdout.
-func Printf(format string, a ...interface{}) {
+// Vorlage und feste Texte werden bei --lang en übersetzt.
+func Printf(format string, a ...interface{}) { printRaw(T(format), targs(a)...) }
+
+func printRaw(format string, a ...interface{}) {
 	outMu.Lock()
 	defer outMu.Unlock()
 	fmt.Printf(format, a...)
 }
 
-func Info(format string, a ...interface{}) { Printf(Cyan("» ")+format+"\n", a...) }
-func OK(format string, a ...interface{})   { Printf(Green("✔ ")+format+"\n", a...) }
-func Warn(format string, a ...interface{}) { Printf(Yellow("⚠ ")+format+"\n", a...) }
+// Println gibt Texte (übersetzt) mit Zeilenumbruch aus.
+func Println(a ...interface{}) { printRaw("%s", fmt.Sprintln(targs(a)...)) }
+
+func Info(format string, a ...interface{}) { printRaw(Cyan("» ")+T(format)+"\n", targs(a)...) }
+func OK(format string, a ...interface{})   { printRaw(Green("✔ ")+T(format)+"\n", targs(a)...) }
+func Warn(format string, a ...interface{}) { printRaw(Yellow("⚠ ")+T(format)+"\n", targs(a)...) }
 func Err(format string, a ...interface{}) {
 	outMu.Lock()
 	defer outMu.Unlock()
-	fmt.Fprintf(os.Stderr, Red("✖ ")+format+"\n", a...)
+	fmt.Fprintf(os.Stderr, Red("✖ ")+T(format)+"\n", targs(a)...)
 }
 
 // Header gibt eine Abschnittsüberschrift aus.
 func Header(title string) {
+	title = T(title)
 	line := strings.Repeat("─", len([]rune(title))+4)
-	Printf("\n%s\n%s\n%s\n", Blue(line), Bold("  "+title), Blue(line))
+	printRaw("\n%s\n%s\n%s\n", Blue(line), Bold("  "+title), Blue(line))
 }
 
 // InputClosed: die Standardeingabe ist zu Ende (z. B. /dev/null, Pipe geschlossen).
@@ -79,7 +86,7 @@ var InputClosed bool
 
 // ReadLine liest eine Zeile von stdin.
 func ReadLine(prompt string) string {
-	Printf("%s", prompt)
+	printRaw("%s", T(prompt))
 	s, err := stdin.ReadString('\n')
 	if err != nil && s == "" {
 		InputClosed = true
@@ -89,7 +96,7 @@ func ReadLine(prompt string) string {
 
 // Ask fragt mit Vorgabewert.
 func Ask(prompt, def string) string {
-	p := prompt
+	p := T(prompt)
 	if def != "" {
 		p += " [" + def + "]"
 	}
@@ -105,19 +112,23 @@ func Confirm(prompt string) bool {
 	if AssumeYes {
 		return true
 	}
-	s := strings.ToLower(ReadLine(prompt + " [j/N]: "))
+	yn := " [j/N]: "
+	if English {
+		yn = " [y/N]: "
+	}
+	s := strings.ToLower(ReadLine(T(prompt) + yn))
 	return s == "j" || s == "ja" || s == "y" || s == "yes"
 }
 
 // ConfirmDestructive verlangt die Eingabe eines Bestätigungswortes.
 func ConfirmDestructive(what, token string) bool {
-	Printf("\n%s\n", Red("ACHTUNG: "+what))
-	Printf("%s\n", Red("Alle Daten auf dem Ziel gehen unwiderruflich verloren!"))
+	printRaw("\n%s\n", Red(T("ACHTUNG: ")+TE(what)))
+	printRaw("%s\n", Red(T("Alle Daten auf dem Ziel gehen unwiderruflich verloren!")))
 	if AssumeYes {
-		Printf("%s\n", Yellow("(--yes gesetzt, Bestätigung übersprungen)"))
+		printRaw("%s\n", Yellow(T("(--yes gesetzt, Bestätigung übersprungen)")))
 		return true
 	}
-	s := ReadLine(fmt.Sprintf("Zum Fortfahren %s eintippen: ", Bold(token)))
+	s := ReadLine(fmt.Sprintf(T("Zum Fortfahren %s eintippen: "), Bold(token)))
 	return s == token
 }
 
@@ -213,6 +224,21 @@ func Duration(d time.Duration) string {
 
 // Table druckt eine einfache ausgerichtete Tabelle.
 func Table(w io.Writer, header []string, rows [][]string) {
+	if English {
+		h := make([]string, len(header))
+		for i, c := range header {
+			h[i] = T(c)
+		}
+		header = h
+		tr := make([][]string, len(rows))
+		for i, r := range rows {
+			tr[i] = make([]string, len(r))
+			for j, c := range r {
+				tr[i][j] = T(c)
+			}
+		}
+		rows = tr
+	}
 	widths := make([]int, len(header))
 	for i, h := range header {
 		widths[i] = len([]rune(h))

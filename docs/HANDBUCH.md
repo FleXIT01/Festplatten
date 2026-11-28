@@ -44,6 +44,9 @@ steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `f
    Per Doppelklick (ohne Terminal) startet fpt immer gleich die grafische Oberfläche.
 4. `fpt list --smart` zeigt alle Laufwerke mit Größe, Typ, Seriennummer und Gesundheitszustand.
    Das Systemlaufwerk ist mit `SYSTEM` markiert und gegen Schreiben gesperrt.
+5. **Sprache:** Standard ist Deutsch (österreichische Schreibweise). Englisch für Oberfläche *und*
+   Befehlsausgaben: in der GUI unten links **EN/DE**, auf der Kommandozeile `fpt --lang en BEFEHL …`
+   oder dauerhaft die Umgebungsvariable `FPT_LANG=en`. Zertifikate und Fallakten bleiben deutsch.
 
 ### 1.1 Grafische Oberfläche
 
@@ -112,7 +115,7 @@ Quellen lassen sich verschachteln: `crypt:raid:md:a.img,b.img,c.img#1`.
 |---|---|---|
 | Magnetische Festplatte (HDD) | 1 Durchgang Zufall + Verifikation (NIST 800‑88 Clear) | `fpt wipe /dev/sdb --method nist-random` |
 | SSD / NVMe | Hardware-Löschung (Purge), danach Überschreiben + Verifikation | `fpt wipe /dev/nvme0n1 --sanitize-first` |
-| Selbstverschlüsselnd (Opal), Kennwort unbekannt | PSID-Werksreset (Aufkleber) | `fpt opal /dev/sdb --psid-revert PSID` |
+| Selbstverschlüsselnd (Opal), Kennwort unbekannt | PSID-Werksreset (Etikett) | `fpt opal /dev/sdb --psid-revert PSID` |
 | USB-Stick/SD-Karte | Überschreiben + Verifikation | `fpt wipe /dev/sdd --method nist-random` |
 | Vorgabe verlangt Standard X | `fpt wipe --list-methods` zeigt alle 25 Verfahren | `--method bsi-vsitr`, `--method dod-3` … |
 

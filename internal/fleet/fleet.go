@@ -353,7 +353,7 @@ func (s *Server) dashboard() string {
 	}
 	e := html.EscapeString
 	var b strings.Builder
-	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>fpt Zentrale</title><meta http-equiv="refresh" content="30">
+	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="de-AT"><head><meta charset="utf-8"><title>fpt Zentrale</title><meta http-equiv="refresh" content="30">
 <style>body{font:14px/1.4 system-ui,sans-serif;margin:24px;color:#1f2328;background:#f6f8fa}h1{margin:0}.k{display:inline-block;background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:10px 16px;margin:12px 10px 12px 0}
 .k b{font-size:22px;display:block}table{border-collapse:collapse;width:100%%;background:#fff}td,th{border-bottom:1px solid #d0d7de;padding:6px 8px;text-align:left}th{background:#f6f8fa}
 .ok{color:#1a7f37;font-weight:600}.bad{color:#cf222e;font-weight:600}input{padding:6px 10px;width:320px;border:1px solid #d0d7de;border-radius:6px}.m{font-family:ui-monospace,monospace;font-size:12px}</style></head><body>

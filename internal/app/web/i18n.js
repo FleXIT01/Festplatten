@@ -2,7 +2,7 @@
 // Sprachumschaltung der Oberfläche (Deutsch/Englisch) ohne Eingriff in die Darstellung:
 // angezeigte Texte werden beim Einfügen ins Dokument anhand des Wörterbuchs ersetzt.
 // Ausgaben der Befehle (Protokoll eines Auftrags) bleiben deutsch.
-const LANG = localStorage.getItem('fptLang') || ((navigator.language || 'de').toLowerCase().startsWith('de') ? 'de' : 'en');
+const LANG = localStorage.getItem('fptLang') || 'de'; // Standard: Deutsch (Österreich), Englisch nur auf Wunsch
 document.documentElement.lang = LANG;
 
 const EN = {

@@ -112,19 +112,19 @@ func cmdSurface(args []string) error {
 		case i >= 4:
 			col = ui.Yellow
 		}
-		fmt.Printf("  %-9s %10d  %s\n", name, v, col(bar))
+		ui.Printf("  %-9s %10d  %s\n", name, v, col(bar))
 	}
-	fmt.Printf("\n  Durchsatz: min %.0f / Ø %.0f / max %.0f MB/s, Dauer %s\n", r.MinRate, r.AvgRate, r.MaxRate, ui.Duration(r.Elapsed))
+	ui.Printf("\n  Durchsatz: min %.0f / Ø %.0f / max %.0f MB/s, Dauer %s\n", r.MinRate, r.AvgRate, r.MaxRate, ui.Duration(r.Elapsed))
 	if len(r.RatePoints) > 4 {
-		fmt.Println("  Geschwindigkeitsverlauf (Anfang → Ende):")
-		fmt.Println("  " + sparkline(r.RatePoints, 70))
+		ui.Println("  Geschwindigkeitsverlauf (Anfang → Ende):")
+		ui.Println("  " + sparkline(r.RatePoints, 70))
 	}
 	for i, b := range r.BadBlocks {
 		if i >= 20 {
-			fmt.Printf("  ... und %d weitere\n", len(r.BadBlocks)-20)
+			ui.Printf("  ... und %d weitere\n", len(r.BadBlocks)-20)
 			break
 		}
-		fmt.Printf("  %s defekt bei Byte %d (LBA %d)\n", ui.Red("✖"), b, b/int64(d.SectorSize()))
+		ui.Printf("  %s defekt bei Byte %d (LBA %d)\n", ui.Red("✖"), b, b/int64(d.SectorSize()))
 	}
 	verdictColor := ui.Green
 	if strings.HasPrefix(r.Verdict, "DEFEKT") {
@@ -132,7 +132,7 @@ func cmdSurface(args []string) error {
 	} else if !strings.HasPrefix(r.Verdict, "GUT") {
 		verdictColor = ui.Yellow
 	}
-	fmt.Println("\n  " + verdictColor(r.Verdict))
+	ui.Println("\n  " + verdictColor(r.Verdict))
 	return nil
 }
 
@@ -213,15 +213,15 @@ func cmdBench(args []string) error {
 		return nil
 	}
 	ui.Header("Benchmark: " + r.Target)
-	fmt.Printf("  %-26s %10.1f MB/s\n", "Sequentiell lesen (1 MiB)", r.SeqReadMB)
+	ui.Printf("  %-26s %10.1f MB/s\n", "Sequentiell lesen (1 MiB)", r.SeqReadMB)
 	if r.SeqWriteMB > 0 {
-		fmt.Printf("  %-26s %10.1f MB/s\n", "Sequentiell schreiben", r.SeqWriteMB)
+		ui.Printf("  %-26s %10.1f MB/s\n", "Sequentiell schreiben", r.SeqWriteMB)
 	}
-	fmt.Printf("  %-26s %10.1f MB/s  (%0.f IOPS)\n", "4K zufällig lesen (QD1)", r.Rnd4kRMB, r.Rnd4kRIOPS)
+	ui.Printf("  %-26s %10.1f MB/s  (%0.f IOPS)\n", "4K zufällig lesen (QD1)", r.Rnd4kRMB, r.Rnd4kRIOPS)
 	if r.Rnd4kWIOPS > 0 {
-		fmt.Printf("  %-26s %10.1f MB/s  (%0.f IOPS)\n", "4K zufällig schreiben", r.Rnd4kWMB, r.Rnd4kWIOPS)
+		ui.Printf("  %-26s %10.1f MB/s  (%0.f IOPS)\n", "4K zufällig schreiben", r.Rnd4kWMB, r.Rnd4kWIOPS)
 	}
-	fmt.Printf("  %-26s %10.2f ms\n", "Mittlere Zugriffszeit", r.AccessMs)
+	ui.Printf("  %-26s %10.2f ms\n", "Mittlere Zugriffszeit", r.AccessMs)
 	if r.Cached {
 		ui.Warn("Messung ohne Cache-Umgehung möglich – Werte können zu hoch sein")
 	}
@@ -263,14 +263,14 @@ func cmdFake(args []string) error {
 		}
 	}
 	ui.Header("Echtheitsprüfung")
-	fmt.Printf("  Angegeben: %s\n  Echt:      %s\n", ui.SI(r.Claimed), ui.SI(r.Real))
+	ui.Printf("  Angegeben: %s\n  Echt:      %s\n", ui.SI(r.Claimed), ui.SI(r.Real))
 	if r.WriteMBs > 0 {
-		fmt.Printf("  Schreiben: %.1f MB/s   Lesen: %.1f MB/s\n", r.WriteMBs, r.ReadMBs)
+		ui.Printf("  Schreiben: %.1f MB/s   Lesen: %.1f MB/s\n", r.WriteMBs, r.ReadMBs)
 	}
 	if r.Fake {
-		fmt.Println("  " + ui.Red("FÄLSCHUNG/DEFEKT: "+r.Detail))
+		ui.Println("  " + ui.Red("FÄLSCHUNG/DEFEKT: "+r.Detail))
 	} else {
-		fmt.Println("  " + ui.Green("ECHT: "+r.Detail))
+		ui.Println("  " + ui.Green("ECHT: "+r.Detail))
 	}
 	return nil
 }
@@ -405,11 +405,11 @@ func usbWindows(iso, dev, assets, label string, splitMB int) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("  Medium: %s – %d Dateien, %s\n", inf.Label, inf.Files, ui.SI(inf.Bytes))
+	ui.Printf("  Medium: %s – %d Dateien, %s\n", inf.Label, inf.Files, ui.SI(inf.Bytes))
 	if inf.Image != "" {
-		fmt.Printf("  Abbild: %s (%s)%s\n", inf.Image, ui.SI(inf.ImageSize), map[bool]string{true: " – wird für FAT32 geteilt (.swm)", false: ""}[inf.NeedsSplit])
+		ui.Printf("  Abbild: %s (%s)%s\n", inf.Image, ui.SI(inf.ImageSize), map[bool]string{true: " – wird für FAT32 geteilt (.swm)", false: ""}[inf.NeedsSplit])
 	}
-	fmt.Printf("  Start:  UEFI %s, BIOS %s\n", jaNein(inf.UEFI), jaNein(inf.BIOS && assets != ""))
+	ui.Printf("  Start:  UEFI %s, BIOS %s\n", jaNein(inf.UEFI), jaNein(inf.BIOS && assets != ""))
 	if inf.BIOS && assets == "" {
 		ui.Warn("GRUB-Bootbausteine nicht gefunden (--assets) – Stick startet nur per UEFI.")
 	}

@@ -128,19 +128,19 @@ func cmdFall(args []string) error {
 			if err := fall.Append(dir, "datei", "Datei aufgenommen: "+filepath.Base(p), map[string]string{"datei": abs, "sha256": h, "groesse": fmt.Sprint(n)}); err != nil {
 				return err
 			}
-			fmt.Printf("  %s  %s\n", h, p)
+			ui.Printf("  %s  %s\n", h, p)
 		}
 	case "zeigen", "show", "pruefen", "prüfen", "verify":
 		r, err := fall.Verify(dir)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("Fallakte %s – %s (%d Einträge)\n\n", r.Case.ID, r.Case.Title, len(r.Entries))
+		ui.Printf("Fallakte %s – %s (%d Einträge)\n\n", r.Case.ID, r.Case.Title, len(r.Entries))
 		if pos[0] == "zeigen" || pos[0] == "show" {
 			for _, e := range r.Entries {
-				fmt.Printf("%3d  %s  %-9s %s\n", e.Seq, e.Time.Local().Format("02.01.2006 15:04:05"), e.Type, e.Text)
+				ui.Printf("%3d  %s  %-9s %s\n", e.Seq, e.Time.Local().Format("02.01.2006 15:04:05"), e.Type, e.Text)
 			}
-			fmt.Println()
+			ui.Println()
 		}
 		if !r.OK() {
 			for _, p := range r.Problems {

@@ -82,7 +82,7 @@ func fleetServer(c *command, args []string) error {
 	}
 	ui.Header("fpt Zentrale")
 	ui.OK("Übersicht im Browser: https://%s/?t=%s", net.JoinHostPort(ip, port), srv.Token)
-	fmt.Printf("  (selbstsigniertes Zertifikat, Fingerabdruck %s)\n\n", srv.Fingerprint)
+	ui.Printf("  (selbstsigniertes Zertifikat, Fingerabdruck %s)\n\n", srv.Fingerprint)
 	ui.Info("Löschungen melden:  fpt wipe GERÄT --report '%s'", reportURL)
 	if *iso != "" {
 		k, err := fleet.ReadISOFile(*iso, "boot/vmlinuz")
@@ -241,10 +241,10 @@ func fleetAgent(c *command, args []string) error {
 			}
 		}
 		if reason != "" {
-			fmt.Printf("  %-14s %10s  %-28s – bleibt (%s)\n", d.Path, ui.SI(d.Size), trunc(d.Model, 28), reason)
+			ui.Printf("  %-14s %10s  %-28s – bleibt (%s)\n", d.Path, ui.SI(d.Size), trunc(d.Model, 28), reason)
 			continue
 		}
-		fmt.Printf("  %-14s %10s  %-28s %s\n", d.Path, ui.SI(d.Size), trunc(d.Model, 28), ui.Red("WIRD GELÖSCHT"))
+		ui.Printf("  %-14s %10s  %-28s %s\n", d.Path, ui.SI(d.Size), trunc(d.Model, 28), ui.Red("WIRD GELÖSCHT"))
 		targets = append(targets, d.Path)
 	}
 	if len(targets) == 0 {
@@ -254,7 +254,7 @@ func fleetAgent(c *command, args []string) error {
 	if *report == "" {
 		ui.Warn("keine Zentrale angegeben (--report) – Zertifikate nur lokal")
 	}
-	fmt.Println()
+	ui.Println()
 	cancel := make(chan struct{}, 1)
 	go func() { // nur eine echte Eingabe bricht ab (geschlossene Eingabe ohne Terminal nicht)
 		if _, err := bufio.NewReader(os.Stdin).ReadString('\n'); err == nil {
@@ -262,19 +262,19 @@ func fleetAgent(c *command, args []string) error {
 		}
 	}()
 	for i := *countdown; i > 0; i-- {
-		fmt.Printf("\r  %s in %3d s – Abbrechen mit Eingabetaste oder Strg+C ", ui.Bold(fmt.Sprintf("Löschen von %d Laufwerk(en) beginnt", len(targets))), i)
+		ui.Printf("\r  %s in %3d s – Abbrechen mit Eingabetaste oder Strg+C ", ui.Bold(fmt.Sprintf("Löschen von %d Laufwerk(en) beginnt", len(targets))), i)
 		select {
 		case <-cancel:
-			fmt.Println()
+			ui.Println()
 			return fmt.Errorf("vom Benutzer abgebrochen – nichts gelöscht")
 		case <-time.After(time.Second):
 		}
 		if atomic.LoadInt32(&Stop) != 0 {
-			fmt.Println()
+			ui.Println()
 			return fmt.Errorf("abgebrochen – nichts gelöscht")
 		}
 	}
-	fmt.Println()
+	ui.Println()
 	ui.AssumeYes = true
 	wargs := append([]string{}, targets...)
 	wargs = append(wargs, "--method", *method, "--parallel", "--cert-dir", "fpt-zertifikate")
