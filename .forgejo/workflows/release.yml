@@ -1,0 +1,113 @@
+name: Release
+
+# Ein Tag wie v2.0.0 baut alle Programme und das Live-ISO und veröffentlicht sie als GitHub-Release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Vorhandener Tag, z. B. v2.0.0"
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+jobs:
+  # Kein Test-Job mehr (Windows/macOS zählen doppelt/zehnfach): vor dem Release lokal
+  # scripts/check.sh und bei Bedarf den Workflow „Volltest“ manuell starten.
+  binaries:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+      # Go 1.20 für Windows 7/8, macOS 10.13+ und Linux 2.6.32+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.20.14"
+      - run: echo "GO120=$(go env GOROOT)/bin/go" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: VERSION="${TAG#v}" ./scripts/build.sh
+      - uses: actions/upload-artifact@v5
+        with:
+          name: binaries
+          path: dist/
+
+  live-iso:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod kbd console-data
+      - run: sudo -E env "PATH=$PATH" VERSION="${TAG#v}" ./scripts/build-live.sh
+      - run: cd dist && tar czf boot-assets.tar.gz boot-assets
+      - uses: actions/upload-artifact@v5
+        with:
+          name: live
+          path: |
+            dist/fpt-live.iso
+            dist/boot-assets.tar.gz
+
+  # macOS-App ad hoc signieren (Apple Silicon verlangt eine gültige Signatur des Pakets)
+  macapp:
+    needs: binaries
+    runs-on: macos-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: binaries
+          path: dist
+      - run: |
+          cd dist && ditto -x -k fpt-macos-app.zip app && cd app
+          codesign --force --deep --sign - Festplatten-Toolkit.app
+          codesign --verify --deep --strict --verbose=2 Festplatten-Toolkit.app
+          Festplatten-Toolkit.app/Contents/MacOS/fpt version
+          rm ../fpt-macos-app.zip && zip -qry ../fpt-macos-app.zip Festplatten-Toolkit.app LIESMICH.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: macapp
+          path: dist/fpt-macos-app.zip
+
+  publish:
+    needs: [binaries, live-iso, macapp]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/download-artifact@v5
+        with:
+          path: out
+      - name: Prüfsummen
+        run: |
+          mkdir rel && cp out/binaries/* out/live/* rel/ && cp out/macapp/* rel/
+          cd rel && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Release-Text aus CHANGELOG
+        run: |
+          v="${TAG#v}"
+          awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Festplatten-Toolkit $TAG" > notes.md
+          { echo "**Installieren und benutzen:** [Anleitung mit Bildern](https://github.com/${{ github.repository }}/blob/$TAG/docs/ANLEITUNG.md) – Windows: \`fpt-gui-windows-amd64.exe\`, macOS: \`fpt-macos-app.zip\`, Linux: \`fpt-linux-amd64\`"; echo; cat notes.md; } > notes2.md && mv notes2.md notes.md
+      - name: Veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # Release neu anlegen – oder, falls es schon über die GitHub-Webseite angelegt wurde,
+        # Text ergänzen und die Dateien anhängen
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Festplatten-Toolkit $TAG" --notes-file notes.md
+            gh release upload "$TAG" rel/* --clobber
+          else
+            gh release create "$TAG" rel/* --title "Festplatten-Toolkit $TAG" --notes-file notes.md --verify-tag
+          fi

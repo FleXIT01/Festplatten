@@ -1,0 +1,130 @@
+name: Programme im Repository
+
+# Legt die startfertigen Programme in den Ordner Programm/ – nur bei einer neuen
+# Versionsnummer (version.go). Sparsam: gebaut wird alles auf Linux; macOS (zählt
+# zehnfach) signiert nur die fertige Mac-App, ohne Checkout und ohne Go (~30 s).
+# Getestet wird vorher lokal mit scripts/check.sh.
+on:
+  push:
+    branches: [main]
+    paths: ["version.go"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: programme
+  cancel-in-progress: true
+
+env:
+  CGO_ENABLED: "0"
+  GOTOOLCHAIN: local
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    outputs:
+      neu: ${{ steps.v.outputs.neu }}
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Neue Version?
+        id: v
+        run: |
+          v=$(sed -n 's/^var Version = "\(.*\)"/\1/p' version.go)
+          [ -n "$v" ] || { echo "Versionsnummer nicht gefunden"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "$(cat Programm/VERSION 2>/dev/null)" = "$v" ] && [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
+            echo "Programm/ ist bereits auf Version $v"; echo "neu=nein" >> "$GITHUB_OUTPUT"
+          else
+            echo "neu=ja" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-go@v6
+        if: steps.v.outputs.neu == 'ja'
+        with:
+          go-version: stable
+          cache: false
+      - name: Bauen (alle Systeme, Mac-App noch unsigniert)
+        if: steps.v.outputs.neu == 'ja'
+        run: |
+          v=${{ steps.v.outputs.version }}
+          L="-s -w -X github.com/flexit01/festplatten.Version=$v"
+          mkdir -p Programm/Windows Programm/Linux tmp
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$L -H=windowsgui" -o Programm/Windows/Festplatten-Toolkit.exe ./cmd/fpt
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$L" -o Programm/Linux/fpt ./cmd/fpt
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$L" -o Programm/Linux/fpt-arm64 ./cmd/fpt
+          for a in amd64 arm64; do GOOS=darwin GOARCH=$a go build -trimpath -ldflags "$L" -o tmp/fpt-macos-$a ./cmd/fpt; done
+          go run ./scripts/macapp tmp "$v"
+          rm -rf Programm/Mac && mkdir -p Programm/Mac
+          unzip -q tmp/fpt-macos-app.zip 'Festplatten-Toolkit.app/*' -d Programm/Mac
+          chmod +x Programm/Linux/fpt Programm/Linux/fpt-arm64 Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt
+          echo "$v" > Programm/VERSION
+          gv=$(go env GOVERSION)
+          sha() { sha256sum "$1" | cut -d' ' -f1; }
+          {
+            echo "# Festplatten-Toolkit – Bauinformationen. Nachbauen und vergleichen: go run ./scripts/reproduce Programm"
+            echo "version $v"
+            echo "commit $(git rev-parse HEAD)"
+            echo "file Windows/Festplatten-Toolkit.exe windows amd64 - $gv -H=windowsgui $(sha Programm/Windows/Festplatten-Toolkit.exe)"
+            echo "file Linux/fpt linux amd64 - $gv - $(sha Programm/Linux/fpt)"
+            echo "file Linux/fpt-arm64 linux arm64 - $gv - $(sha Programm/Linux/fpt-arm64)"
+            echo "# Mac-App (Universal aus beiden Teilen, ad hoc signiert): Teile vor dem Zusammenfügen"
+            echo "file tmp/fpt-macos-amd64 darwin amd64 - $gv - $(sha tmp/fpt-macos-amd64)"
+            echo "file tmp/fpt-macos-arm64 darwin arm64 - $gv - $(sha tmp/fpt-macos-arm64)"
+          } > Programm/BUILDINFO.txt
+          tar czf programm.tgz Programm
+      - uses: actions/upload-artifact@v5
+        if: steps.v.outputs.neu == 'ja'
+        with:
+          name: programm
+          path: programm.tgz
+          retention-days: 1
+
+  mac-signieren:
+    # nur codesign – kein Checkout, kein Go: hält die teuren macOS-Minuten minimal
+    needs: bauen
+    if: needs.bauen.outputs.neu == 'ja'
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: programm
+      - run: |
+          tar xzf programm.tgz
+          codesign --force --deep --sign - Programm/Mac/Festplatten-Toolkit.app
+          codesign --verify --deep --strict --verbose=2 Programm/Mac/Festplatten-Toolkit.app
+          Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt version
+          tar czf programm-signiert.tgz Programm
+      - uses: actions/upload-artifact@v5
+        with:
+          name: programm-signiert
+          path: programm-signiert.tgz
+          retention-days: 1
+
+  ablegen:
+    needs: [bauen, mac-signieren]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: programm-signiert
+      - name: Ins Repository legen
+        run: |
+          rm -rf Programm/Mac && tar xzf programm-signiert.tgz && rm programm-signiert.tgz
+          # vorübergehende Hinweise „Mac-App noch alte Version“ entfernen – jetzt sind alle Programme aktuell
+          sed -i '/MAC-HINWEIS-START/,/MAC-HINWEIS-ENDE/d' README.md docs/ANLEITUNG.md
+          sed -i '/VORERST noch Version/,+1d' Programm/LIESMICH.txt
+          git add README.md docs/ANLEITUNG.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A Programm
+          if git diff --cached --quiet; then echo "keine Änderung"; exit 0; fi
+          git commit -m "Programme: fpt ${{ needs.bauen.outputs.version }} [skip ci]"
+          for i in 1 2 3 4; do
+            git pull --rebase origin main && git push origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
