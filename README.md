@@ -41,7 +41,7 @@ Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts inst
 
 🚀 **Neu hier? → [Anleitung: installieren und benutzen](docs/ANLEITUNG.md)** (Schritt für Schritt, mit Bildern)
 
-📖 Alle Einzelheiten: [Handbuch](docs/HANDBUCH.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md)
+📖 Alle Einzelheiten: [Handbuch](docs/HANDBUCH.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md) · Was noch fehlt: [Vergleich mit Profi-Software](docs/VERGLEICH.md)
 
 ![Die Oberfläche von fpt](docs/bilder/01-uebersicht.png)
 
