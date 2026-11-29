@@ -327,6 +327,10 @@ sudo fpt rescue /dev/sdc /mnt/gross/defekt.img
   Ideal im Live-System.
 * `--fill-bad` füllt unlesbare Sektoren im Image mit einer Markierung, damit beschädigte Dateien
   erkennbar sind.
+* **`--fs-first`** (Profi-Vorgehen, in der Oberfläche voreingestellt): liest **zuerst die
+  Dateisystem-Metadaten** (Bootsektor, MFT, Inode-Tabellen, FAT), **dann alle belegten Daten** und den
+  freien Platz zuletzt. Fällt die Platte unterwegs aus, sind Verzeichnisse und Dateien schon gesichert,
+  statt zufälliger Bereiche. Für NTFS, ext2/3/4, FAT und exFAT; andere Partitionen in normaler Reihenfolge.
 
 Danach: `fpt undelete /mnt/gross/defekt.img --all --out …` bzw. `fpt carve …`.
 
@@ -523,6 +527,22 @@ sudo fpt part create-table /dev/sdb gpt
 sudo fpt part add /dev/sdb --size 100G --format ntfs --name Daten
 sudo fpt part backup /dev/sdb tabelle.json            # vor Experimenten sichern
 ```
+
+### Nur belegte Bereiche klonen oder sichern
+
+`--used-only` bei `fpt clone` und `fpt image create` liest nur, was die Dateisysteme tatsächlich belegen
+(NTFS, ext2/3/4, FAT, exFAT) – bei einer halb leeren 1-TB-Platte ein Bruchteil der Zeit. Partitionstabelle,
+Lücken zwischen Partitionen und Partitionen mit anderen Dateisystemen werden vollständig kopiert.
+Im Ziel bleibt freier Platz unverändert (Image: Nullen); Prüfsumme und Verifikation werten ihn als Nullen.
+Für Datenrettung und Forensik ist die vollständige Kopie richtig (gelöschte Dateien liegen im freien Platz).
+
+```bash
+sudo fpt clone /dev/sda /dev/sdb --used-only
+sudo fpt image create /dev/sda sicherung.img.gz --used-only
+```
+
+Geprüft: Die freien Bereiche wurden auf ext4, FAT32, NTFS und exFAT überschrieben – fsck meldet keine
+Fehler, jede Datei ist unverändert, die freien Blöcke stimmen mit e2fsprogs überein.
 
 ### MBR ↔ GPT ohne Datenverlust
 

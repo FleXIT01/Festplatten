@@ -31,7 +31,7 @@ import (
 func init() {
 	register(&command{name: "rescue", aliases: []string{"retten", "ddrescue"}, group: "Datenrettung",
 		short: "Defekte Laufwerke sichern: mehrphasig, Fehler umgehen, fortsetzbar (ddrescue-kompatibel)",
-		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad] [--direct]\n" +
+		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad] [--direct] [--fs-first]\n" +
 			"       [--power-cycle auto|usb-port:HUB:PORT|scsi-reattach|cmd:BEFEHL] [--power-off-secs 5] [--hang-secs 30] [--max-cycles 20]\n" +
 			"       --power-cycle: hängt oder verschwindet das Laufwerk, wird es aus-/eingeschaltet, wiedererkannt und die Rettung fortgesetzt", run: cmdRescue})
 	register(&command{name: "carve", aliases: []string{"photorec"}, group: "Datenrettung",
@@ -42,10 +42,10 @@ func init() {
 		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good] [--member b.img,c.img]", run: cmdUndelete})
 	register(&command{name: "clone", aliases: []string{"klonen"}, group: "Klonen & Images",
 		short: "Laufwerk 1:1 klonen mit SHA-256-Verifikation",
-		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--force-system]", run: cmdClone})
+		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--used-only] [--force-system]", run: cmdClone})
 	register(&command{name: "image", aliases: []string{"backup"}, group: "Klonen & Images",
 		short: "Images erstellen (parallel gzip), wiederherstellen, prüfen",
-		usage: "image create QUELLE DATEI.img|.img.gz|.vhd|.E01 [--verify] [--skip-errors] [--fixed] | image restore DATEI ZIEL [--verify] | image verify DATEI\n" +
+		usage: "image create QUELLE DATEI.img|.img.gz|.vhd|.E01 [--verify] [--skip-errors] [--fixed] [--used-only] | image restore DATEI ZIEL [--verify] | image verify DATEI\n" +
 			"       E01 (forensisch, EnCase-kompatibel, MD5+SHA-1 im Abbild): --case --evidence --examiner --description --notes --segment-size 1.4G\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01, Ex01 oder Apple-DMG sein (Konvertierung).", run: cmdImage})
 }
 
@@ -58,6 +58,7 @@ func cmdRescue(args []string) error {
 	reverse := fs.Bool("reverse", false, "Phase 1 rückwärts lesen")
 	noScrape := fs.Bool("no-scrape", false, "Scrape-Phase auslassen (schneller)")
 	noTrim := fs.Bool("no-trim", false, "Trim-Phase auslassen")
+	fsFirst := fs.Bool("fs-first", false, "zuerst Dateisystem-Metadaten, dann belegte Daten, freien Platz zuletzt (NTFS, ext, FAT, exFAT)")
 	slow := fs.Int("slow-ms", 0, "Blöcke langsamer als N ms zunächst überspringen (schont sterbende Platten)")
 	fillBad := fs.Bool("fill-bad", false, "unlesbare Sektoren im Ziel mit 'FPT-BADSECTOR' markieren")
 	direct := fs.Bool("direct", false, "direkter Laufwerksbefehl (ATA/NVMe/SCSI) mit kurzem Timeout statt Betriebssystem-Lesen – schont sterbende Platten")
@@ -151,8 +152,12 @@ func cmdRescue(args []string) error {
 	}
 	ui.Info("Quelle: %s (%s)  →  Ziel: %s", src.Path(), ui.SI(src.Size()), dstPath)
 	ui.Info("Mapdatei: %s (Abbruch mit Strg+C, später mit gleichem Befehl fortsetzen)", *mapf)
+	var prio []rescue.PriorityArea
+	if *fsFirst {
+		prio = fsPriority(src)
+	}
 	p := ui.NewProgress("Rettung", src.Size())
-	st, err := rescue.Run(src, dst, rescue.Options{MapFile: *mapf, Cmdline: "fpt " + strings.Join(append([]string{"rescue"}, args...), " "),
+	st, err := rescue.Run(src, dst, rescue.Options{Priority: prio, MapFile: *mapf, Cmdline: "fpt " + strings.Join(append([]string{"rescue"}, args...), " "),
 		BlockSize: int(bs), Retries: *retries, Reverse: *reverse, NoScrape: *noScrape, NoTrim: *noTrim,
 		SlowRead: time.Duration(*slow) * time.Millisecond, FillBad: *fillBad, Stop: &Stop, Progress: p,
 		Recover: revive, HangTimeout: time.Duration(*hangSecs) * time.Second, MaxCycles: *maxCycles,
@@ -499,6 +504,7 @@ func cmdClone(args []string) error {
 	skip := fs.Bool("skip-errors", false, "Lesefehler mit Nullen füllen (für defekte Quellen besser: fpt rescue)")
 	sizeS := fs.String("size", "", "nur die ersten N Bytes klonen (z. B. auf kleineres Ziel)")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
+	usedOnlyF := fs.Bool("used-only", false, "nur belegte Bereiche der Dateisysteme kopieren (NTFS, ext, FAT, exFAT) – viel schneller; freier Platz im Ziel bleibt unverändert")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -542,13 +548,20 @@ func cmdClone(args []string) error {
 	if size > 0 {
 		total = size
 	}
+	var unused [][2]int64
+	if *usedOnlyF {
+		unused = usedOnly(src)
+	}
 	p := ui.NewProgress("Klonen", total)
-	res, err := imaging.Clone(src, dst, imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Progress: p, Stop: &Stop})
+	res, err := imaging.Clone(src, dst, imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Progress: p, Stop: &Stop, Unused: unused})
 	_ = disk.RereadPartitions(dst)
 	if err != nil {
 		return err
 	}
 	ui.OK("Geklont: %s in %s (%.0f MB/s)", ui.SI(res.Bytes), ui.Duration(res.Elapsed), float64(res.Bytes)/res.Elapsed.Seconds()/1e6)
+	if res.Skipped > 0 {
+		ui.Info("%s freier Platz übersprungen (nicht gelesen, nicht geschrieben)", ui.SI(res.Skipped))
+	}
 	ui.Printf("  SHA-256: %s\n", res.SHA256)
 	if res.Verified {
 		ui.OK("Verifikation erfolgreich")
@@ -570,6 +583,7 @@ func cmdImage(args []string) error {
 	level := fs.Int("level", 6, "gzip-Kompression 1 (schnell) – 9 (klein)")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
 	fixed := fs.Bool("fixed", false, "VHD mit fester Größe statt dynamisch")
+	usedOnlyI := fs.Bool("used-only", false, "nur belegte Bereiche sichern (NTFS, ext, FAT, exFAT); freier Platz wird als Nullen gespeichert")
 	// forensisches E01-Abbild: Fallangaben
 	caseNo := fs.String("case", "", "E01: Aktenzeichen / Fallnummer")
 	evidence := fs.String("evidence", "", "E01: Beweismittelnummer")
@@ -638,7 +652,11 @@ func cmdImage(args []string) error {
 		compress := strings.HasSuffix(strings.ToLower(pos[2]), ".gz")
 		meta := &imaging.Meta{Tool: "fpt", Created: time.Now(), Source: src.Path(), Model: inf.Model, Serial: inf.Serial, SectorSize: src.SectorSize()}
 		p := ui.NewProgress("Image", src.Size())
-		res, err := imaging.CreateImage(src, pos[2], imaging.Options{Compress: compress, Level: *level, Verify: *verify, SkipErrors: *skip, Progress: p, Stop: &Stop}, meta)
+		var unused [][2]int64
+		if *usedOnlyI {
+			unused = usedOnly(src)
+		}
+		res, err := imaging.CreateImage(src, pos[2], imaging.Options{Compress: compress, Level: *level, Verify: *verify, SkipErrors: *skip, Progress: p, Stop: &Stop, Unused: unused}, meta)
 		if err != nil {
 			return err
 		}

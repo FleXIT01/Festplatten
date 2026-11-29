@@ -92,3 +92,38 @@ func TestDeviceLostSavesMapAndResumes(t *testing.T) {
 		t.Fatalf("Fortsetzen: %v %+v", err, st)
 	}
 }
+
+type recordingDisk struct {
+	*testutil.MemDisk
+	reads []int64
+}
+
+func (r *recordingDisk) ReadAt(p []byte, off int64) (int, error) {
+	r.reads = append(r.reads, off)
+	return r.MemDisk.ReadAt(p, off)
+}
+
+// Vorrangbereiche werden vor allem anderen gelesen, in der angegebenen Reihenfolge.
+func TestPriorityAreasFirst(t *testing.T) {
+	src := &recordingDisk{MemDisk: testutil.NewMemDisk(8 << 20)}
+	for i := range src.Data {
+		src.Data[i] = byte(i * 7)
+	}
+	dst := testutil.NewMemDisk(8 << 20)
+	st, err := Run(src, dst, Options{BlockSize: 64 << 10, Priority: []PriorityArea{
+		{Name: "Metadaten", Ranges: [][2]int64{{6 << 20, 128 << 10}}},
+		{Name: "Daten", Ranges: [][2]int64{{2 << 20, 64 << 10}, {7 << 20, 64 << 10}}},
+	}})
+	if err != nil || !st.Completed {
+		t.Fatalf("%v %+v", err, st)
+	}
+	want := []int64{6 << 20, 6<<20 + 64<<10, 2 << 20, 7 << 20, 0}
+	for i, w := range want {
+		if src.reads[i] != w {
+			t.Fatalf("Lesereihenfolge %v, erwartet Beginn %v", src.reads[:len(want)], want)
+		}
+	}
+	if !bytes.Equal(src.Data, dst.Data) {
+		t.Fatal("Ziel weicht ab")
+	}
+}

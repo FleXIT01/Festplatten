@@ -14,6 +14,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -48,6 +49,16 @@ type Options struct {
 	Size       int64
 	Progress   *ui.Progress
 	Stop       *int32
+	// Unused: freie Bereiche der Dateisysteme (absolut, sortiert, zusammengefasst) – werden nicht
+	// gelesen; im Ziel bleiben sie frei (Image: Nullen, Laufwerk: alter Inhalt). Prüfsumme und
+	// Verifikation werten sie als Nullen.
+	Unused [][2]int64
+}
+
+// covered meldet, ob [off, off+n) vollständig in einem freien Bereich liegt.
+func covered(rs [][2]int64, off, n int64) bool {
+	i := sort.Search(len(rs), func(i int) bool { return rs[i][0]+rs[i][1] > off })
+	return i < len(rs) && rs[i][0] <= off && off+n <= rs[i][0]+rs[i][1]
 }
 
 // Result eines Kopiervorgangs.
@@ -57,6 +68,7 @@ type Result struct {
 	Verified   bool          `json:"verified"`
 	VerifyHash string        `json:"verify_sha256,omitempty"`
 	ReadErrors int64         `json:"read_errors"`
+	Skipped    int64         `json:"skipped_free_bytes,omitempty"`
 	Elapsed    time.Duration `json:"elapsed"`
 }
 
@@ -121,9 +133,10 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 	h := sha256.New()
 	// Doppelpufferung: Lesen und Schreiben überlappen
 	type blk struct {
-		off int64
-		b   []byte
-		err error
+		off  int64
+		b    []byte
+		err  error
+		skip bool // freier Bereich: nicht gelesen, nicht geschrieben
 	}
 	free := make(chan []byte, 3)
 	for i := 0; i < 3; i++ {
@@ -143,6 +156,14 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 				n = size - off
 			}
 			b := (<-free)[:n]
+			if covered(o.Unused, off, n) {
+				for i := range b {
+					b[i] = 0
+				}
+				ch <- blk{off: off, b: b, skip: true}
+				off += n
+				continue
+			}
 			if err := readBlock(src, b, off, o.SkipErrors, &errs); err != nil {
 				ch <- blk{err: fmt.Errorf("Lesefehler bei %d: %v (Tipp: 'fpt rescue' für defekte Laufwerke oder --skip-errors)", off, err)}
 				return
@@ -156,7 +177,9 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 			return nil, k.err
 		}
 		h.Write(k.b)
-		if !(o.Sparse && dst.IsFile() && isZero(k.b)) {
+		if k.skip {
+			res.Skipped += int64(len(k.b))
+		} else if !(o.Sparse && dst.IsFile() && isZero(k.b)) {
 			if _, err := dst.WriteAt(k.b, k.off); err != nil {
 				return nil, fmt.Errorf("Schreibfehler bei %d: %v", k.off, err)
 			}
@@ -180,7 +203,7 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 		if o.Progress != nil {
 			o.Progress.Reset("Verifikation", size)
 		}
-		vh, err := HashDevice(dst, size, o.BlockSize, o.Progress)
+		vh, err := hashDevice(dst, size, o.BlockSize, o.Progress, o.Unused)
 		if err != nil {
 			return res, fmt.Errorf("Verifikation: %v", err)
 		}
@@ -196,6 +219,11 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 
 // HashDevice berechnet SHA-256 über die ersten size Bytes.
 func HashDevice(d disk.Device, size int64, bs int, p *ui.Progress) (string, error) {
+	return hashDevice(d, size, bs, p, nil)
+}
+
+// hashDevice wie HashDevice; Blöcke ganz in freien Bereichen zählen als Nullen.
+func hashDevice(d disk.Device, size int64, bs int, p *ui.Progress, unused [][2]int64) (string, error) {
 	if bs <= 0 {
 		bs = 4 << 20
 	}
@@ -206,7 +234,11 @@ func HashDevice(d disk.Device, size int64, bs int, p *ui.Progress) (string, erro
 		if size-off < n {
 			n = size - off
 		}
-		if err := disk.ReadFull(d, b[:n], off); err != nil {
+		if covered(unused, off, n) {
+			for i := range b[:n] {
+				b[i] = 0
+			}
+		} else if err := disk.ReadFull(d, b[:n], off); err != nil {
 			return "", err
 		}
 		h.Write(b[:n])
@@ -284,7 +316,7 @@ func CreateImage(src disk.Device, path string, o Options, meta *Meta) (*Result, 
 		}()
 	}
 	h := sha256.New()
-	var errs int64
+	var errs, skipped int64
 	var readErr error
 	go func() {
 		defer close(order)
@@ -299,7 +331,9 @@ func CreateImage(src disk.Device, path string, o Options, meta *Meta) (*Result, 
 				n = size - off
 			}
 			b := disk.AlignedBuf(int(n))
-			if err := readBlock(src, b, off, o.SkipErrors, &errs); err != nil {
+			if covered(o.Unused, off, n) {
+				skipped += n // freier Bereich: Nullen statt Lesen
+			} else if err := readBlock(src, b, off, o.SkipErrors, &errs); err != nil {
 				readErr = fmt.Errorf("Lesefehler bei %d: %v", off, err)
 				return
 			}
@@ -343,6 +377,7 @@ func CreateImage(src disk.Device, path string, o Options, meta *Meta) (*Result, 
 	res.Bytes = size
 	res.SHA256 = hex.EncodeToString(h.Sum(nil))
 	res.ReadErrors = errs
+	res.Skipped = skipped
 	res.Elapsed = time.Since(t0)
 	if meta != nil {
 		meta.SHA256, meta.ReadErrors, meta.Size, meta.Compressed = res.SHA256, errs, size, true

@@ -17,6 +17,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **LVM2 lesen** (Synology SHR, QNAP, Linux): `fpt lvm show`, Quelle `lvm:PV1+PV2#VOLUME` in allen
   Befehlen, auch verschachtelt (`lvm:raid:md:…#volume_1`); linear, gestreift, Spiegel; Hinweis, wenn ein
   PV direkt angegeben wird. Testdaten mit echtem lvm2 erzeugt (`scripts/mklvmtest.sh`).
+- **Rettung mit Vorrang** (`fpt rescue --fs-first`, in der Oberfläche voreingestellt): zuerst
+  Dateisystem-Metadaten, dann belegte Daten, freier Platz zuletzt – wie DeepSpar/HDDSuperClone.
+- **Nur belegte Bereiche klonen/sichern** (`--used-only` bei `clone` und `image create`): Belegungskarten
+  für NTFS, ext2/3/4, FAT, exFAT; gegen fsck und e2fsprogs geprüft (freier Platz genullt → keine Fehler).
 
 ### Neu
 - **Netzwerkstart mit Secure Boot** für die Flottenlöschung: `fpt fleet server --iso` liefert den signierten
