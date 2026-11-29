@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -30,6 +31,11 @@ func init() {
                das alle Laufwerke automatisch löscht und die Zertifikate meldet.
        agent:  löscht nach einem Countdown ALLE Laufwerke dieses Rechners außer dem Startmedium und meldet
                die Zertifikate (wird vom Live-System bei fpt.auto=wipe gestartet).
+       fleet zugang --dir ORDNER [NAME [--entfernen]] [--host IP] [--port 8443]
+       zugang: eigener Zugangsschlüssel je Mitarbeiter/Standort (gilt sofort, einzeln widerrufbar);
+               ohne NAME werden alle Zugänge aufgelistet. Die Übersicht zeigt, über welchen Zugang gemeldet wurde.
+       Übersicht: Filter nach Kunde, Zeitraum und Suchtext; CSV-Export und Sammelbericht (Löschnachweis
+               je Kunde zum Drucken/PDF) mit denselben Filtern.
        Einzelne Löschungen melden: fpt wipe … --report fpts://HOST:PORT/TOKEN?fp=…  (oder FPT_REPORT)`, run: cmdFleet})
 }
 
@@ -37,13 +43,15 @@ func cmdFleet(args []string) error {
 	c := find("fleet")
 	if len(args) == 0 {
 		printUsage(c)
-		return fmt.Errorf("Unterbefehl fehlt (server oder agent)")
+		return fmt.Errorf("Unterbefehl fehlt (server, agent oder zugang)")
 	}
 	switch args[0] {
 	case "server", "zentrale":
 		return fleetServer(c, args[1:])
 	case "agent":
 		return fleetAgent(c, args[1:])
+	case "zugang", "access":
+		return fleetAccess(c, args[1:])
 	}
 	return fmt.Errorf("unbekannter Unterbefehl %q", args[0])
 }
@@ -173,6 +181,57 @@ func netbootHelp(ip, base string, countdown int, tftp, sb, undi bool) string {
 	}
 	fmt.Fprintf(&b, "\n  ACHTUNG: Jeder Rechner, der so per Netzwerk startet, löscht nach %d s Countdown ALLE seine\n  Laufwerke. Nur in einem abgetrennten Netz für die Löschung verwenden.\n\n", countdown)
 	return b.String()
+}
+
+func fleetAccess(c *command, args []string) error {
+	fs := flags(c)
+	dir := fs.String("dir", "fpt-zentrale", "Ordner der Zentrale")
+	remove := fs.Bool("entfernen", false, "Zugang widerrufen")
+	host := fs.String("host", "", "IP-Adresse der Zentrale für die Melde-Adresse (Standard: automatisch)")
+	port := fs.Int("port", 8443, "Port der Zentrale")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	srv, err := fleet.Open(*dir)
+	if err != nil {
+		return err
+	}
+	ip := *host
+	if ip == "" {
+		ip = localIP()
+	}
+	hp := net.JoinHostPort(ip, fmt.Sprint(*port))
+	if len(pos) == 0 {
+		ui.Header("Zugänge der Zentrale")
+		ui.Printf("  %-20s %s\n", "zentrale", srv.ReportURL(hp))
+		acc := srv.Accesses()
+		var names []string
+		for n := range acc {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		for _, n := range names {
+			ui.Printf("  %-20s fpts://%s/%s?fp=%s\n", n, hp, acc[n], srv.Fingerprint)
+		}
+		return nil
+	}
+	name := strings.Join(pos, " ")
+	if *remove {
+		if err := srv.RemoveAccess(name); err != nil {
+			return err
+		}
+		ui.OK("Zugang %q widerrufen – Meldungen damit werden ab sofort abgewiesen", name)
+		return nil
+	}
+	tok, err := srv.AddAccess(name)
+	if err != nil {
+		return err
+	}
+	ui.OK("Zugang %q angelegt", name)
+	ui.Info("Melde-Adresse:  fpt wipe GERÄT --report 'fpts://%s/%s?fp=%s'", hp, tok, srv.Fingerprint)
+	ui.Info("Übersicht:      https://%s/?t=%s", hp, tok)
+	return nil
 }
 
 func localIP() string {

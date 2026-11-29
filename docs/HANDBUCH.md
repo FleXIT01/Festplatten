@@ -188,6 +188,20 @@ per fpt-TFTP). UEFI-HTTP-Boot ohne TFTP geht mit der Adresse `http://IP:8080/boo
 TFTP-Port ändert `--tftp-listen` (leer = aus); ohne die signierten Lader im ISO (ältere `fpt-live.iso`)
 bleibt nur iPXE, das bei aktivem Secure Boot nicht startet.
 
+**Mehrere Mitarbeiter oder Standorte:** Jeder bekommt einen eigenen Zugang, der sofort gilt und
+einzeln widerrufen werden kann; die Übersicht zeigt, über welchen Zugang gemeldet wurde:
+
+```bash
+fpt fleet zugang --dir ~/fpt-zentrale "Lager Wien"            # anlegen, zeigt Melde-Adresse und Übersicht
+fpt fleet zugang --dir ~/fpt-zentrale                         # alle Zugänge auflisten
+fpt fleet zugang --dir ~/fpt-zentrale "Lager Wien" --entfernen # widerrufen
+```
+
+**Übersicht, Export, Sammelbericht:** Die Übersicht filtert nach **Kunde/Auftrag**, **Zeitraum** und
+Suchtext (Seriennummer, Modell, Rechner …). Mit denselben Filtern gibt es den **CSV-Export** und den
+**Sammelbericht** – einen druckbaren **Löschnachweis je Kunde** mit allen Laufwerken, Zertifikat-IDs
+und Unterschriftsfeldern (im Browser *Drucken → Als PDF speichern*).
+
 Ablauf auf jedem Rechner: Netzwerkstart → Live-System → Liste der Laufwerke (Startmedium und
 eingehängte Laufwerke bleiben) → **Countdown** (Abbruch mit Eingabetaste) → paralleles Löschen →
 Zertifikate an die Zentrale → Ausschalten. Ohne PXE geht es auch per USB-Stick: im Startmenü des

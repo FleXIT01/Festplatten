@@ -12,6 +12,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Englische Befehlsausgaben**: `fpt --lang en …` bzw. `FPT_LANG=en` übersetzt Hilfe, Optionen, Meldungen,
   Fortschritt und Fehlermeldungen (rund 1 150 Einträge, eingebettete Teilmeldungen werden mitübersetzt).
   Die GUI startet ihre Aufträge in der gewählten Sprache.
+- **Zentrale ausgebaut**: benannte Zugänge je Mitarbeiter/Standort (`fpt fleet zugang`, sofort gültig und
+  widerrufbar, in der Übersicht vermerkt); Filter nach Kunde, Zeitraum und Suchtext für Übersicht und
+  CSV-Export; **Sammelbericht** (druckbarer Löschnachweis je Kunde).
+- Mehr Tests auf Befehlsebene (rescue, clone, carve, hex, bench, surface, info/smart/vendor am Simulator,
+  Zentrale-Zugänge) – Abdeckung der Befehle von 23 % auf 41 %.
 - **Englische Dokumentation**: [README.en.md](README.en.md) und [docs/GUIDE.md](docs/GUIDE.md).
 - Live-System: Startmenüeintrag „English, US keyboard“ (`kbd=us fpt.lang=en`).
 
