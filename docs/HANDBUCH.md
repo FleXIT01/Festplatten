@@ -422,6 +422,25 @@ fpt image create "raid:5,64K,ls:a.img,b.img,c.img" raid.img  # zusammengesetztes
   RAID1 und RAID5 verkraften eine, RAID6 zwei fehlende Platten. Wie viele Geräte gefunden wurden,
   steht im Dateisystemnamen (z. B. „btrfs – 2 von 4 Geräten“).
 
+### LVM (Synology SHR, QNAP, Linux-Server)
+
+Viele NAS legen über dem RAID noch **LVM2** an (Synology **SHR** besteht aus md-RAID + LVM, QNAP
+ebenso). fpt setzt die logischen Volumes selbst zusammen – ohne Linux-Kernel, auch unter Windows/macOS:
+
+```bash
+fpt lvm show /dev/sdb5 /dev/sdc5                                   # Volumegruppe und Volumes anzeigen
+fpt undelete "lvm:/dev/sdb5+/dev/sdc5#volume_1" --all --out nas-daten
+fpt undelete "lvm:raid:md:a.img,b.img,c.img#volume_1" --all --out nas-daten   # SHR: LVM auf md-RAID
+fpt image create "lvm:pv1.img+pv2.img#daten" daten.img             # Volume als Image sichern
+```
+
+Mehrere PVs werden mit `+` verbunden, das Volume mit `#NAME` gewählt (ohne Namen das einzige).
+Unterstützt: lineare Volumes (auch in mehreren Stücken über mehrere PVs), gestreifte Volumes und
+Spiegel (raid1/mirror, gelesen über die erste Kopie). Nicht unterstützt: Thin-Volumes und RAID 5/6
+innerhalb von LVM. Fehlt ein PV, sagt `fpt lvm show`, welche Volumes betroffen sind.
+Geprüft mit Metadaten aus echtem lvm2 (`scripts/mklvmtest.sh`): lineares Volume in zwei Segmenten über
+zwei PVs und gestreiftes Volume werden bitgenau gelesen, auch auf einem RAID-1.
+
 ---
 
 ## 8. Rettung über das Netzwerk

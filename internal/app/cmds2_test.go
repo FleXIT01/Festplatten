@@ -207,3 +207,45 @@ func TestUndeleteLimit(t *testing.T) {
 		t.Fatal("keine Dateien wiederhergestellt")
 	}
 }
+
+// LVM2 (mit echtem lvm2 erzeugte PVs): anzeigen, Dateien aus dem Volume lesen, Hinweis beim PV.
+func TestLVMCommands(t *testing.T) {
+	unpack := func(name string) string {
+		gz, err := os.ReadFile("../lvm/testdata/" + name + ".gz")
+		if err != nil {
+			t.Fatal(err)
+		}
+		zr, _ := gzip.NewReader(bytes.NewReader(gz))
+		b, _ := io.ReadAll(zr)
+		p := filepath.Join(t.TempDir(), name)
+		os.WriteFile(p, b, 0o644)
+		return p
+	}
+	pv1, pv2 := unpack("pv1.img"), unpack("pv2.img")
+	if out := mustOK(t, "lvm", "show", pv1, pv2); !strings.Contains(out, "fptlvmtest") || !strings.Contains(out, "eins") || !strings.Contains(out, "striped") {
+		t.Fatalf("lvm show:\n%s", out)
+	}
+	if out := mustOK(t, "lvm", "show", pv1); !strings.Contains(out, "fehlende PVs") {
+		t.Fatalf("fehlendes PV nicht gemeldet:\n%s", out)
+	}
+	if out := mustOK(t, "undelete", "lvm:"+pv1+"+"+pv2+"#eins", "--all"); !strings.Contains(out, "brief.txt") {
+		t.Fatalf("undelete im LV:\n%s", out)
+	}
+	dst := t.TempDir()
+	mustOK(t, "undelete", "lvm:"+pv1+"+"+pv2+"#zwei", "--all", "--out", dst)
+	if b, _ := os.ReadFile(filepath.Join(dst, "NOTIZ.TXT")); !strings.Contains(string(b), "Gestreiftes Volume") {
+		if b2, _ := os.ReadFile(filepath.Join(dst, "notiz.txt")); !strings.Contains(string(b2), "Gestreiftes Volume") {
+			t.Fatal("Datei aus gestreiftem Volume nicht gerettet")
+		}
+	}
+	// Synology-SHR-Prinzip: LVM auf einem RAID-1 (hier ein Spiegel aus zwei Kopien von PV 1)
+	pv1b := filepath.Join(t.TempDir(), "pv1-spiegel.img")
+	b1, _ := os.ReadFile(pv1)
+	os.WriteFile(pv1b, b1, 0o644)
+	if out := mustOK(t, "undelete", "lvm:raid:1,64K:"+pv1+","+pv1b+"+"+pv2+"#eins", "--all"); !strings.Contains(out, "brief.txt") {
+		t.Fatalf("LVM auf RAID:\n%s", out)
+	}
+	if code, out := runFpt(t, "undelete", pv1); code == 0 || !strings.Contains(out, "lvm show") {
+		t.Fatalf("Hinweis beim PV fehlt (Exit %d):\n%s", code, out)
+	}
+}

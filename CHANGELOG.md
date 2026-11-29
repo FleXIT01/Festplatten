@@ -14,6 +14,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   oder Etikettendrucker 62 × 29 mm; eigener QR-Erzeuger (Versionen 1–10, UTF-8), gegen zbar geprüft.
 - **Dateivorschau** in der Liste gefundener Dateien: Bilder, Video, Audio, PDF, Text, sonst Hex – vor dem
   Wiederherstellen, ohne das Laufwerk zu verändern (`fpt undelete … --limit 20M` holt nur den Anfang).
+- **LVM2 lesen** (Synology SHR, QNAP, Linux): `fpt lvm show`, Quelle `lvm:PV1+PV2#VOLUME` in allen
+  Befehlen, auch verschachtelt (`lvm:raid:md:…#volume_1`); linear, gestreift, Spiegel; Hinweis, wenn ein
+  PV direkt angegeben wird. Testdaten mit echtem lvm2 erzeugt (`scripts/mklvmtest.sh`).
 
 ### Neu
 - **Netzwerkstart mit Secure Boot** für die Flottenlöschung: `fpt fleet server --iso` liefert den signierten

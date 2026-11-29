@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/fall"
@@ -463,6 +464,9 @@ func cmdUndelete(args []string) error {
 	if listed == 0 && lastErr != nil {
 		if opened > 0 {
 			return fmt.Errorf("Dateisystem nicht lesbar")
+		}
+		if h := lvmHint(src, pos[0]); h != "" {
+			return errors.New(h)
 		}
 		return fmt.Errorf("kein unterstütztes Dateisystem gefunden")
 	}
