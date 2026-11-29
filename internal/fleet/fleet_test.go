@@ -131,6 +131,7 @@ func signedCertFor(t *testing.T, serial, customer string) []byte {
 	p := cert.NewPayload("disk-wipe", "fpt", "test")
 	p.Device = &cert.DeviceSection{Model: "Testplatte", Serial: serial, Size: 5e11}
 	p.Standard, p.Result, p.Customer, p.AssetTag = "NIST", "ERFOLGREICH", customer, "INV-"+serial
+	p.Computer = &cert.ComputerSection{Vendor: "LENOVO", Model: "ThinkPad T14", Serial: "PC-" + serial}
 	files, err := cert.Write(t.TempDir(), p)
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +163,7 @@ func TestAccessesFilterAndReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	recs := s.Records()
-	if len(recs) != 3 || recs[0].Via != "Lager Wien" || recs[1].Via != "zentrale" {
+	if len(recs) != 3 || recs[0].Via != "Lager Wien" || recs[1].Via != "zentrale" || recs[0].PC() != "LENOVO ThinkPad T14 SN PC-A-2" {
 		t.Fatalf("Zugang nicht vermerkt: %+v", recs)
 	}
 	// Filter
@@ -190,6 +191,9 @@ func TestAccessesFilterAndReport(t *testing.T) {
 	c, b := get("/bericht.html?t=" + tokA + "&kunde=Firma+Huber")
 	if c != 200 || !strings.Contains(b, "Löschnachweis") || !strings.Contains(b, "A-1") || !strings.Contains(b, "A-2") || strings.Contains(b, "B-1") {
 		t.Fatalf("Sammelbericht %d:\n%s", c, b)
+	}
+	if _, b := get("/etiketten.html?t=" + s.Token + "&kunde=Firma+Huber&format=62x29"); strings.Count(b, "<svg") != 2 || !strings.Contains(b, "A-2") {
+		t.Fatalf("Etiketten:\n%s", b)
 	}
 	if _, b := get("/export.csv?t=" + s.Token + "&kunde=Gemeinde+Linz"); !strings.Contains(b, "B-1") || strings.Contains(b, "A-1") {
 		t.Fatalf("CSV gefiltert:\n%s", b)

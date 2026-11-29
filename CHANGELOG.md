@@ -7,6 +7,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Neu (Vergleich mit Profi-Software, Punkte 1–10)
 - **MBR ↔ GPT ohne Datenverlust** (`fpt part convert GERÄT gpt|mbr [--dry-run]`, Assistent „MBR ↔ GPT
   umwandeln“): Typen werden übersetzt, alte Tabelle automatisch gesichert; gegen sfdisk/sgdisk/fsck geprüft.
+- **Rechner-Inventar** (`fpt inventory`, `--computer` beim Löschen, automatisch bei der Flottenlöschung):
+  Hersteller, Modell, Seriennummer, Typ, CPU, Arbeitsspeicher (SMBIOS), Akku-Zustand – Linux (DMI/SMBIOS),
+  Windows (CIM), macOS (system_profiler); im signierten Zertifikat und in der Zentrale.
+- **Etiketten mit QR-Code** (`--label`, `fpt cert label`, Zentrale, Assistent „Etiketten drucken“): A4-Bogen
+  oder Etikettendrucker 62 × 29 mm; eigener QR-Erzeuger (Versionen 1–10, UTF-8), gegen zbar geprüft.
 
 ### Neu
 - **Netzwerkstart mit Secure Boot** für die Flottenlöschung: `fpt fleet server --iso` liefert den signierten

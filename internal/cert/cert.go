@@ -36,25 +36,44 @@ type DeviceSection struct {
 	NativeCapacity int64  `json:"native_capacity_bytes,omitempty"`
 }
 
+// ComputerSection beschreibt den Rechner, in dem das Laufwerk eingebaut war (für Wiederverkauf/ITAD).
+type ComputerSection struct {
+	Vendor       string  `json:"vendor,omitempty"`
+	Model        string  `json:"model,omitempty"`
+	Serial       string  `json:"serial,omitempty"`
+	SKU          string  `json:"sku,omitempty"`
+	UUID         string  `json:"uuid,omitempty"`
+	BoardVendor  string  `json:"board_vendor,omitempty"`
+	BoardModel   string  `json:"board_model,omitempty"`
+	BIOS         string  `json:"bios,omitempty"`
+	CPU          string  `json:"cpu,omitempty"`
+	CPUCores     int     `json:"cpu_cores,omitempty"`
+	RAMBytes     int64   `json:"ram_bytes,omitempty"`
+	BatteryPct   float64 `json:"battery_health_pct,omitempty"` // volle Kapazität in % der Nennkapazität
+	BatteryCycle int     `json:"battery_cycles,omitempty"`
+	ChassisType  string  `json:"chassis,omitempty"`
+}
+
 // Payload ist der signierte Inhalt.
 type Payload struct {
-	CertificateID string          `json:"certificate_id"`
-	Kind          string          `json:"kind"` // disk-wipe, sanitize, file-shred, freespace-wipe
-	Tool          string          `json:"tool"`
-	ToolVersion   string          `json:"tool_version"`
-	Created       time.Time       `json:"created"`
-	Operator      string          `json:"operator,omitempty"`
-	Organization  string          `json:"organization,omitempty"`
-	Customer      string          `json:"customer,omitempty"`
-	AssetTag      string          `json:"asset_tag,omitempty"`
-	Notes         string          `json:"notes,omitempty"`
-	Host          string          `json:"host"`
-	OS            string          `json:"os"`
-	Device        *DeviceSection  `json:"device,omitempty"`
-	Standard      string          `json:"standard"`
-	Result        string          `json:"result"` // ERFOLGREICH / FEHLGESCHLAGEN
-	Details       json.RawMessage `json:"details,omitempty"`
-	Summary       []KV            `json:"summary,omitempty"`
+	CertificateID string           `json:"certificate_id"`
+	Kind          string           `json:"kind"` // disk-wipe, sanitize, file-shred, freespace-wipe
+	Tool          string           `json:"tool"`
+	ToolVersion   string           `json:"tool_version"`
+	Created       time.Time        `json:"created"`
+	Operator      string           `json:"operator,omitempty"`
+	Organization  string           `json:"organization,omitempty"`
+	Customer      string           `json:"customer,omitempty"`
+	AssetTag      string           `json:"asset_tag,omitempty"`
+	Notes         string           `json:"notes,omitempty"`
+	Host          string           `json:"host"`
+	OS            string           `json:"os"`
+	Device        *DeviceSection   `json:"device,omitempty"`
+	Computer      *ComputerSection `json:"computer,omitempty"`
+	Standard      string           `json:"standard"`
+	Result        string           `json:"result"` // ERFOLGREICH / FEHLGESCHLAGEN
+	Details       json.RawMessage  `json:"details,omitempty"`
+	Summary       []KV             `json:"summary,omitempty"`
 }
 
 // KV ist ein Schlüssel-Wert-Paar für die Darstellung.
@@ -290,6 +309,24 @@ func rows(p *Payload) [][2]string {
 		}
 		if d.SmartHealth != "" {
 			r = append(r, [2]string{"SMART-Zustand", d.SmartHealth})
+		}
+	}
+	if c := p.Computer; c != nil {
+		r = append(r, [2]string{"Rechner (Hersteller / Modell)", strings.TrimSpace(c.Vendor + " " + c.Model)})
+		for _, kv := range [][2]string{{"Rechner-Seriennummer", c.Serial}, {"Rechner-Typ", c.ChassisType}, {"Prozessor", c.CPU}, {"BIOS/Firmware", c.BIOS}} {
+			if kv[1] != "" {
+				r = append(r, kv)
+			}
+		}
+		if c.RAMBytes > 0 {
+			r = append(r, [2]string{"Arbeitsspeicher", fmt.Sprintf("%.0f GB", float64(c.RAMBytes)/(1<<30))})
+		}
+		if c.BatteryPct > 0 {
+			b := fmt.Sprintf("%.0f %% der Nennkapazität", c.BatteryPct)
+			if c.BatteryCycle > 0 {
+				b += fmt.Sprintf(", %d Ladezyklen", c.BatteryCycle)
+			}
+			r = append(r, [2]string{"Akku", b})
 		}
 	}
 	r = append(r, [2]string{"Verfahren / Standard", p.Standard})

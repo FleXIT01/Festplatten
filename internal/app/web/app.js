@@ -60,8 +60,9 @@ const fsCol = f => { if (!f) return 'var(--p7)'; for (const k in FS_COL) if (f.t
 
 // ---------- Aufgaben (Assistenten) ----------
 const VERIFY = [['last', 'letzter Durchgang'], ['all', 'alle Durchgänge'], ['sample:10', 'Stichprobe 10 %'], ['none', 'keine']];
-const CERT = [{ k: 'operator', type: 'text', label: 'Bearbeiter', opt: 1 }, { k: 'customer', type: 'text', label: 'Kunde / Auftrag', opt: 1 }, { k: 'asset', type: 'text', label: 'Inventarnummer', opt: 1 }, { k: 'report', type: 'text', label: 'An Zentrale melden', ph: 'fpts://… (aus „Zentrale für Flottenlöschung“)', opt: 1 }];
-const certArgs = v => { const a = ['--cert-dir', v.certdir || S.info.certDir]; if (v.operator) a.push('--operator', v.operator); if (v.customer) a.push('--customer', v.customer); if (v.report) a.push('--report', v.report); if (v.asset) a.push('--asset', v.asset); return a; };
+const CERT = [{ k: 'operator', type: 'text', label: 'Bearbeiter', opt: 1 }, { k: 'customer', type: 'text', label: 'Kunde / Auftrag', opt: 1 }, { k: 'asset', type: 'text', label: 'Inventarnummer', opt: 1 }, { k: 'report', type: 'text', label: 'An Zentrale melden', ph: 'fpts://… (aus „Zentrale für Flottenlöschung“)', opt: 1 },
+  { k: 'computer', type: 'check', label: 'Rechnerdaten ins Zertifikat (Laufwerk ist in diesem Rechner eingebaut)' }, { k: 'label', type: 'check', label: 'Etikett mit QR-Code erzeugen' }];
+const certArgs = v => { const a = ['--cert-dir', v.certdir || S.info.certDir]; if (v.operator) a.push('--operator', v.operator); if (v.customer) a.push('--customer', v.customer); if (v.report) a.push('--report', v.report); if (v.asset) a.push('--asset', v.asset); if (v.computer) a.push('--computer'); if (v.label) a.push('--label'); return a; };
 const CATS = [
   ['wipe', 'Sicher löschen', 'trash'], ['rescue', 'Datenrettung', 'life'], ['crypt', 'Verschlüsselung', 'lock'], ['case', 'Fallakte', 'shield'], ['raid', 'RAID & NAS', 'raid'],
   ['image', 'Klonen & Images', 'copy'], ['part', 'Partitionen', 'pie'], ['usb', 'USB & Start', 'boot'], ['diag', 'Diagnose', 'pulse'], ['net', 'Netzwerk', 'net'], ['vendor', 'Hersteller & Firmware', 'chip'],
@@ -95,6 +96,10 @@ const TASKS = [
       { k: 'method', type: 'select', label: 'Verfahren der automatisch löschenden Rechner', def: 'nist-random', options: () => S.methods.map(m => [m.ID, m.Name]) },
       { k: 'countdown', type: 'number', label: 'Countdown vor dem Löschen (s)', def: 60 }, { k: 'poweroff', type: 'check', label: 'Rechner danach ausschalten', def: true }],
     args: v => { const a = ['fleet', 'server', '--dir', v.dir, '--method', v.method, '--countdown', String(v.countdown)]; if (v.iso) a.push('--iso', v.iso); if (v.poweroff) a.push('--poweroff'); return a; } },
+  { id: 'labels', cat: 'wipe', icon: 'cert', title: 'Etiketten drucken', desc: 'Etiketten mit QR-Code für gelöschte Laufwerke – aus den Löschzertifikaten (A4-Bogen oder Etikettendrucker).',
+    fields: [{ k: 'files', type: 'files', label: 'Löschzertifikate (.json)', ext: ['.json'] }, { k: 'format', type: 'select', label: 'Format', options: [['a4', 'A4-Bogen, 3 × 8 Etiketten 70 × 37 mm'], ['62x29', 'Etikettendrucker 62 × 29 mm']], def: 'a4' },
+      { k: 'out', type: 'save', label: 'Etikettendatei', def: () => S.info.certDir + S.info.sep + 'fpt-etiketten.html' }],
+    args: v => ['cert', 'label', ...v.files, '--format', v.format, '--out', v.out] },
   { id: 'fzugang', cat: 'wipe', icon: 'net', title: 'Zugänge der Zentrale', desc: 'Eigener Zugangsschlüssel je Mitarbeiter oder Standort – gilt sofort, einzeln widerrufbar. Ohne Namen: alle Zugänge anzeigen. Sammelbericht je Kunde: in der Übersicht der Zentrale.',
     fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Zentrale', def: () => S.info.certDir.replace(/fpt-Zertifikate$/, 'fpt-Zentrale') },
       { k: 'name', type: 'text', label: 'Name des Zugangs (leer = alle anzeigen)', ph: 'z. B. Lager Wien', opt: 1 },
@@ -206,6 +211,7 @@ const TASKS = [
       { k: 'all', type: 'check', label: 'Mit schreibenden Tests: jedes Hardware-Löschverfahren prüfen', def: false }, { k: 'out', type: 'dir', label: 'Ordner für das Protokoll', def: () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Hardwaretest') }],
     args: v => { const a = ['hwtest', v.dev, '--out', v.out]; if (v.destr) a.push('--destructive'); if (v.destr && v.all) a.push('--all-methods'); return a; } },
   { id: 'fake', cat: 'diag', icon: 'usb', title: 'Fälschungstest USB/SD', desc: 'Echte Kapazität prüfen (schnell und datenerhaltend).', fields: [{ k: 'dev', type: 'disk', label: 'Stick/Karte', removable: 1 }], args: v => ['fakecheck', v.dev] },
+  { id: 'inventory', cat: 'diag', icon: 'chip', title: 'Rechner-Inventar', desc: 'Hersteller, Modell, Seriennummer, Prozessor, Arbeitsspeicher und Akku-Zustand dieses Rechners.', fields: [], args: () => ['inventory'] },
   { id: 'info', cat: 'diag', icon: 'info', title: 'Laufwerksdetails', desc: 'Identify, HPA/DCO, Löschfähigkeiten, Partitionen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', allowFile: 1 }], args: v => ['info', v.dev] },
   // Netzwerk
   { id: 'serve', cat: 'net', icon: 'net', title: 'Laufwerke im Netz freigeben', desc: 'Nur lesend, TLS-verschlüsselt – Rettung von einem anderen Rechner. Läuft bis „Abbrechen“.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk (leer = alle)', opt: 1 }, { k: 'listen', type: 'text', label: 'Adresse:Port', def: ':7777' }],

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/flexit01/festplatten/internal/fleet"
+	"github.com/flexit01/festplatten/internal/inventory"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,17 +36,19 @@ func init() {
 		usage: "shred DATEI|ORDNER ... [--method zero] [--verify] [--cert-dir DIR]", run: cmdShred})
 	register(&command{name: "wipe-free", aliases: []string{"freespace"}, group: "Sicher löschen", short: "Freien Speicher überschreiben (Reste gelöschter Dateien)",
 		usage: "wipe-free ORDNER [--random] [--passes N] [--cert-dir DIR]", run: cmdWipeFree})
-	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify) oder Signaturschlüssel anzeigen (key)",
-		usage: "cert verify DATEI.json [--pubkey HEX] | cert key", run: cmdCert})
+	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key)",
+		usage: "cert verify DATEI.json [--pubkey HEX] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert key", run: cmdCert})
 }
 
 type certMeta struct {
 	dir, operator, org, customer, asset, notes string
 	report                                     string // Zentrale (fpts://…), an die Zertifikate gemeldet werden
+	computer, label                            bool   // Rechner-Inventar ins Zertifikat, Etikett erzeugen
 }
 
 func certFlags(fs interface {
 	String(string, string, string) *string
+	Bool(string, bool, string) *bool
 }) func() certMeta {
 	dir := fs.String("cert-dir", "zertifikate", "Ordner für Zertifikate (leer = keine)")
 	op := fs.String("operator", os.Getenv("FPT_OPERATOR"), "Bearbeiter (Zertifikat)")
@@ -54,11 +57,16 @@ func certFlags(fs interface {
 	asset := fs.String("asset", "", "Inventarnummer (Zertifikat)")
 	notes := fs.String("notes", "", "Bemerkungen (Zertifikat)")
 	report := fs.String("report", os.Getenv("FPT_REPORT"), "Zertifikat an die Zentrale melden (fpts://HOST:PORT/TOKEN?fp=…, zeigt „fpt fleet server“ an)")
-	return func() certMeta { return certMeta{*dir, *op, *org, *cust, *asset, *notes, *report} }
+	comp := fs.Bool("computer", false, "Rechnerdaten (Hersteller, Modell, Seriennummer, CPU, RAM, Akku) ins Zertifikat – wenn das Laufwerk in diesem Rechner eingebaut ist")
+	label := fs.Bool("label", false, "Etikett mit QR-Code zum Ausdrucken neben das Zertifikat legen")
+	return func() certMeta { return certMeta{*dir, *op, *org, *cust, *asset, *notes, *report, *comp, *label} }
 }
 
 func (m certMeta) fill(p *cert.Payload) {
 	p.Operator, p.Organization, p.Customer, p.AssetTag, p.Notes = m.operator, m.org, m.customer, m.asset, m.notes
+	if m.computer && p.Computer == nil {
+		p.Computer = inventory.Collect()
+	}
 }
 
 func deviceSection(d disk.Device, inf *disk.Info) *cert.DeviceSection {
@@ -94,6 +102,12 @@ func writeCert(m certMeta, p *cert.Payload) {
 		return
 	}
 	ui.OK("Zertifikat: %s", strings.Join(files, ", "))
+	if m.label {
+		lp := filepath.Join(m.dir, "fpt-etikett-"+p.CertificateID+".html")
+		if err := os.WriteFile(lp, []byte(cert.RenderLabels([]*cert.Payload{p}, labelFormat())), 0o644); err == nil {
+			ui.OK("Etikett: %s", lp)
+		}
+	}
 	for _, f := range files {
 		if strings.HasSuffix(f, ".json") {
 			caseFile("Zertifikat ("+p.Result+"): "+filepath.Base(f), f, map[string]string{"art": p.Kind, "ergebnis": p.Result})
@@ -714,10 +728,20 @@ func cmdWipeFree(args []string) error {
 	return nil
 }
 
+// labelFormat: Etikettenformat aus FPT_LABEL_FORMAT (a4 oder 62x29), Standard a4.
+func labelFormat() string {
+	if f := os.Getenv("FPT_LABEL_FORMAT"); f == "62x29" {
+		return f
+	}
+	return "a4"
+}
+
 func cmdCert(args []string) error {
 	c := find("cert")
 	fs := flags(c)
 	pub := fs.String("pubkey", "", "erwarteter öffentlicher Schlüssel (Hex)")
+	out := fs.String("out", "", "label: Ausgabedatei (Standard: fpt-etiketten.html)")
+	format := fs.String("format", labelFormat(), "label: a4 (3 × 8 Etiketten 70 × 37 mm) oder 62x29 (Etikettendrucker)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -755,6 +779,26 @@ func cmdCert(args []string) error {
 			ui.Info("Tipp: mit --pubkey prüfen, ob der Schlüssel Ihrer Organisation verwendet wurde.")
 		}
 		return nil
+	case "label", "etikett", "etiketten":
+		if err := need(pos, 2, c); err != nil {
+			return err
+		}
+		var ps []*cert.Payload
+		for _, f := range pos[1:] {
+			p, _, err := cert.Verify(f, *pub)
+			if err != nil {
+				return fmt.Errorf("%s: %v", f, err)
+			}
+			ps = append(ps, p)
+		}
+		if *out == "" {
+			*out = "fpt-etiketten.html"
+		}
+		if err := os.WriteFile(*out, []byte(cert.RenderLabels(ps, *format)), 0o644); err != nil {
+			return err
+		}
+		ui.OK("%d Etikett(en) mit QR-Code: %s (im Browser öffnen und drucken)", len(ps), *out)
+		return nil
 	}
-	return fmt.Errorf("unbekannter Unterbefehl %q (verify, key)", pos[0])
+	return fmt.Errorf("unbekannter Unterbefehl %q (verify, key, label)", pos[0])
 }

@@ -138,3 +138,39 @@ func TestUSBWriteAndKit(t *testing.T) {
 		t.Fatalf("usb kit:\n%s", out)
 	}
 }
+
+// Löschen mit Rechnerdaten und Etikett; Etikettenbogen aus mehreren Zertifikaten; QR lesbar.
+func TestWipeWithComputerAndLabels(t *testing.T) {
+	dir := t.TempDir()
+	out := mustOK(t, "wipe", "sim:ata:etikett1", "--method", "zero", "--cert-dir", dir, "--computer", "--label", "--asset", "INV-7")
+	if !strings.Contains(out, "Etikett:") {
+		t.Fatalf("kein Etikett:\n%s", out)
+	}
+	mustOK(t, "wipe", "sim:nvme:etikett2", "--method", "zero", "--cert-dir", dir)
+	certs, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	if len(certs) != 2 {
+		t.Fatalf("%d Zertifikate", len(certs))
+	}
+	b, _ := os.ReadFile(certs[0])
+	b2, _ := os.ReadFile(certs[1])
+	if !strings.Contains(string(b)+string(b2), `"computer"`) {
+		t.Fatal("Rechnerdaten fehlen im Zertifikat")
+	}
+	sheet := filepath.Join(dir, "bogen.html")
+	if out := mustOK(t, "cert", "label", certs[0], certs[1], "--out", sheet, "--format", "62x29"); !strings.Contains(out, "2 Etikett(en)") {
+		t.Fatalf("cert label:\n%s", out)
+	}
+	h, _ := os.ReadFile(sheet)
+	if strings.Count(string(h), "<svg") != 2 || !strings.Contains(string(h), "GELÖSCHT") || !strings.Contains(string(h), "62mm 29mm") {
+		t.Fatal("Etikettenbogen unvollständig")
+	}
+	// manipuliertes Zertifikat wird nicht etikettiert
+	bad := filepath.Join(dir, "falsch.json")
+	os.WriteFile(bad, bytes.Replace(b, []byte("zero"), []byte("ZERO"), 1), 0o644)
+	if code, _ := runFpt(t, "cert", "label", bad); code == 0 {
+		t.Fatal("manipuliertes Zertifikat etikettiert")
+	}
+	if out := mustOK(t, "inventory", "--json"); !strings.Contains(out, "{") {
+		t.Fatalf("inventory:\n%s", out)
+	}
+}

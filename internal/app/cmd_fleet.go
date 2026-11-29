@@ -336,7 +336,7 @@ func fleetAgent(c *command, args []string) error {
 	ui.Println()
 	ui.AssumeYes = true
 	wargs := append([]string{}, targets...)
-	wargs = append(wargs, "--method", *method, "--parallel", "--cert-dir", "fpt-zertifikate")
+	wargs = append(wargs, "--method", *method, "--parallel", "--cert-dir", "fpt-zertifikate", "--computer") // eingebaute Laufwerke: Rechnerdaten ins Zertifikat
 	if *report != "" {
 		wargs = append(wargs, "--report", *report)
 	}

@@ -56,6 +56,18 @@ type Record struct {
 	Asset    string    `json:"inventarnr,omitempty"`
 	KeyFP    string    `json:"schluessel"`
 	Via      string    `json:"zugang,omitempty"` // Name des Zugangs, über den gemeldet wurde
+	PCVendor string    `json:"rechner_hersteller,omitempty"`
+	PCModel  string    `json:"rechner_modell,omitempty"`
+	PCSerial string    `json:"rechner_seriennr,omitempty"`
+}
+
+// PC liefert die Rechnerangaben in einer Zeile.
+func (r Record) PC() string {
+	s := strings.TrimSpace(r.PCVendor + " " + r.PCModel)
+	if r.PCSerial != "" {
+		s = strings.TrimSpace(s + " SN " + r.PCSerial)
+	}
+	return s
 }
 
 // Server ist die Zentrale.
@@ -301,6 +313,13 @@ func (f Filter) Match(r Record) bool {
 	return true
 }
 
+func withParam(q, p string) string {
+	if q == "" {
+		return "?" + p
+	}
+	return q + "&" + p
+}
+
 func (f Filter) query() string {
 	v := url.Values{}
 	if f.Customer != "" {
@@ -372,11 +391,31 @@ func (s *Server) Handler() http.Handler {
 		w.Write([]byte("\xef\xbb\xbf")) // BOM für Excel
 		cw := csv.NewWriter(w)
 		cw.Comma = ';'
-		cw.Write([]string{"Empfangen", "Zertifikat", "Art", "Modell", "Seriennummer", "Größe (Byte)", "Ergebnis", "Verfahren", "Rechner", "Bearbeiter", "Kunde", "Inventarnr.", "Absender", "Zugang"})
+		cw.Write([]string{"Empfangen", "Zertifikat", "Art", "Modell", "Seriennummer", "Größe (Byte)", "Ergebnis", "Verfahren", "Rechnername", "Bearbeiter", "Kunde", "Inventarnr.", "Absender", "Zugang", "Rechner-Hersteller", "Rechner-Modell", "Rechner-Seriennr."})
 		for _, x := range s.Filtered(parseFilter(r)) {
-			cw.Write([]string{x.Received.Local().Format("2006-01-02 15:04:05"), x.ID, x.Kind, x.Model, x.Serial, fmt.Sprint(x.Size), x.Result, x.Standard, x.Host, x.Operator, x.Customer, x.Asset, x.From, x.Via})
+			cw.Write([]string{x.Received.Local().Format("2006-01-02 15:04:05"), x.ID, x.Kind, x.Model, x.Serial, fmt.Sprint(x.Size), x.Result, x.Standard, x.Host, x.Operator, x.Customer, x.Asset, x.From, x.Via, x.PCVendor, x.PCModel, x.PCSerial})
 		}
 		cw.Flush()
+	})
+	mux.HandleFunc("/etiketten.html", func(w http.ResponseWriter, r *http.Request) {
+		if !s.authOK(r) {
+			http.Error(w, "Zugangsschlüssel fehlt", 401)
+			return
+		}
+		var ps []*cert.Payload
+		for _, x := range s.Filtered(parseFilter(r)) {
+			if b, err := os.ReadFile(filepath.Join(s.Dir, "zertifikate", x.ID+".json")); err == nil {
+				if p, _, err := cert.VerifyBytes(b, ""); err == nil {
+					ps = append(ps, p)
+				}
+			}
+		}
+		format := "a4"
+		if r.URL.Query().Get("format") == "62x29" {
+			format = "62x29"
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(cert.RenderLabels(ps, format)))
 	})
 	mux.HandleFunc("/bericht.html", func(w http.ResponseWriter, r *http.Request) {
 		if !s.authOK(r) {
@@ -433,6 +472,9 @@ func (s *Server) Store(b []byte, from, via string) (*Record, error) {
 		Host: p.Host, Operator: p.Operator, Customer: p.Customer, Asset: p.AssetTag, KeyFP: cert.Fingerprint(mustHex(env.PublicKey)), Via: via}
 	if d := p.Device; d != nil {
 		rec.Model, rec.Serial, rec.Size = d.Model, d.Serial, d.Size
+	}
+	if c := p.Computer; c != nil {
+		rec.PCVendor, rec.PCModel, rec.PCSerial = c.Vendor, c.Model, c.Serial
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -534,17 +576,17 @@ func (s *Server) dashboard(f Filter) string {
 	}
 	fmt.Fprintf(&b, `</select></label><label>von <input type="date" name="von" value="%s"></label><label>bis <input type="date" name="bis" value="%s"></label>
 <label><input name="q" value="%s" placeholder="Seriennummer, Modell, Rechner …" style="width:240px"></label> <button>Anzeigen</button> <a href="/">zurücksetzen</a></form>
-<p><a href="/export.csv%s">CSV-Export</a> · <a href="/bericht.html%s" target="_blank">Sammelbericht (drucken/PDF)</a> · aktualisiert sich jede Minute</p>
+<p><a href="/export.csv%s">CSV-Export</a> · <a href="/bericht.html%s" target="_blank">Sammelbericht (drucken/PDF)</a> · Etiketten: <a href="/etiketten.html%s" target="_blank">A4-Bogen</a>, <a href="/etiketten.html%s" target="_blank">62 × 29 mm</a> · aktualisiert sich jede Minute</p>
 <table><tr><th>Empfangen</th><th>Modell</th><th>Seriennummer</th><th>Größe</th><th>Ergebnis</th><th>Verfahren</th><th>Rechner</th><th>Kunde / Inventar</th><th>Zugang</th><th>Zertifikat</th></tr>`,
-		day(f.From, 0), day(f.To, -1), e(f.Q), e(f.query()), e(f.query()))
+		day(f.From, 0), day(f.To, -1), e(f.Q), e(f.query()), e(f.query()), e(f.query()), e(withParam(f.query(), "format=62x29")))
 	for _, r := range recs {
 		cls := "ok"
 		if r.Result != "ERFOLGREICH" {
 			cls = "bad"
 		}
 		fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td class="m">%s</td><td>%s</td><td class="%s">%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><a href="/zertifikat/%s.html">anzeigen</a> · <a href="/zertifikat/%s.json">JSON</a></td></tr>`,
-			r.Received.Local().Format("02.01.2006 15:04"), e(r.Model), e(r.Serial), human(r.Size), cls, e(r.Result), e(r.Standard), e(r.Host),
-			e(strings.Trim(r.Customer+" / "+r.Asset, " /")), e(r.Via), r.ID, r.ID)
+			r.Received.Local().Format("02.01.2006 15:04"), e(r.Model), e(r.Serial), human(r.Size), cls, e(r.Result), e(r.Standard),
+			e(strings.Trim(r.Host+" · "+r.PC(), " ·")), e(strings.Trim(r.Customer+" / "+r.Asset, " /")), e(r.Via), r.ID, r.ID)
 	}
 	b.WriteString(`</table></body></html>`)
 	return b.String()
@@ -583,7 +625,7 @@ body{background:#fff}@media print{a{color:inherit;text-decoration:none}.np{displ
 <table style="width:auto;margin:12px 0"><tr><th>Kunde/Auftrag</th><td>%s</td></tr><tr><th>Zeitraum</th><td>%s</td></tr>
 <tr><th>Erstellt</th><td>%s</td></tr><tr><th>Zentrale</th><td class="m">TLS-Fingerabdruck %s</td></tr>%s</table>
 <div class="k"><b>%d</b>Laufwerke</div><div class="k"><b class="ok">%d</b>erfolgreich gelöscht</div><div class="k"><b class="bad">%d</b>nicht erfolgreich</div><div class="k"><b>%s</b>Kapazität gesamt</div>
-<table><tr><th>#</th><th>Datum</th><th>Modell</th><th>Seriennummer</th><th>Größe</th><th>Verfahren</th><th>Ergebnis</th><th>Inventarnr.</th><th>Zertifikat-ID</th></tr>`,
+<table><tr><th>#</th><th>Datum</th><th>Modell</th><th>Seriennummer</th><th>Größe</th><th>Verfahren</th><th>Ergebnis</th><th>Inventarnr. / Rechner</th><th>Zertifikat-ID</th></tr>`,
 		e(cust), pageCSS, e(cust), e(period), time.Now().Format("02.01.2006 15:04"), s.Fingerprint,
 		func() string {
 			if f.Q == "" {
@@ -597,7 +639,7 @@ body{background:#fff}@media print{a{color:inherit;text-decoration:none}.np{displ
 			cls = "bad"
 		}
 		fmt.Fprintf(&b, `<tr><td>%d</td><td>%s</td><td>%s</td><td class="m">%s</td><td>%s</td><td>%s</td><td class="%s">%s</td><td>%s</td><td class="m"><a href="/zertifikat/%s.html">%s</a></td></tr>`,
-			i+1, r.Received.Local().Format("02.01.2006"), e(r.Model), e(r.Serial), human(r.Size), e(r.Standard), cls, e(r.Result), e(r.Asset), r.ID, r.ID)
+			i+1, r.Received.Local().Format("02.01.2006"), e(r.Model), e(r.Serial), human(r.Size), e(r.Standard), cls, e(r.Result), e(strings.Trim(r.Asset+" · "+r.PC(), " ·")), r.ID, r.ID)
 	}
 	b.WriteString(`</table>
 <p style="margin-top:16px">Jedes aufgeführte Laufwerk hat ein eigenes, mit Ed25519 signiertes Löschzertifikat (Zertifikat-ID), das die

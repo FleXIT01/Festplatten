@@ -117,4 +117,4 @@ func TestAllTextsTranslated(t *testing.T) {
 }
 
 // typische deutsche Wörter ohne Umlaut – erkennt deutsche Texte, die nur ASCII enthalten
-var germanWord = regexp.MustCompile(`(?i)\b(der|die|das|und|oder|nicht|kein|keine|mit|ohne|nur|bei|fehlt|ist|wird|werden|auf|von|zum|zur|ein|eine|als|unbekannt\w*|ungültig\w*|Laufwerk\w*|Datei\w*|Ordner|Fehler\w*|Abbild\w*|Zertifikat\w*|Schlüssel\w*|beschädigt|unplausib\w*|unterstützt|Partition\w*|Gerät\w*|Quelle|Ziel)\b`)
+var germanWord = regexp.MustCompile(`(?i)\b(der|die|das|und|oder|nicht|kein|keine|mit|ohne|nur|bei|fehlt|ist|wird|werden|auf|von|zum|zur|ein|eine|als|unbekannt\w*|ungültig\w*|Laufwerk\w*|Datei\w*|Ordner|Fehler\w*|Abbild\w*|Zertifikat\w*|Schlüssel\w*|beschädigt|unplausib\w*|unterstützt|Partition\w*|Gerät\w*|Quelle|Ziel|Rechner\w*|Hersteller|Modell|Seriennummer|Ausgabedatei|Standard|Ergebnis|Inventar\w*|Etikett\w*|drucken|Zentrale|Verfahren|anzeigen|Zugang|Vorschau|belegt\w*|Bereich\w*|Abbild|Sicherung|Station|Kennwort)\b`)

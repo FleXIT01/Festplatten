@@ -219,6 +219,25 @@ Proxy-DHCP: Netzwerkstart über shim → GRUB → Kernel per fpt-TFTP, die virtu
 gelöscht, das Zertifikat bei der Zentrale gemeldet, der Rechner schaltet sich aus. Gegenprobe: ein
 unsignierter GRUB wird von der Firmware abgewiesen.
 
+### Rechner-Inventar und Etiketten
+
+Für Wiederverkauf und Rücknahme (ITAD) hält `--computer` die Daten des **Rechners**, in dem das Laufwerk
+eingebaut ist, im signierten Zertifikat fest: Hersteller, Modell, Seriennummer, Typ (Notebook, Desktop …),
+Prozessor, eingebauter Arbeitsspeicher (aus der SMBIOS-Tabelle) und Akku-Zustand (Kapazität in % der
+Nennkapazität, Ladezyklen). Bei der Flottenlöschung geschieht das automatisch; die Zentrale zeigt die
+Rechnerdaten in Übersicht, CSV und Sammelbericht. Nur anzeigen: `fpt inventory`.
+
+**Etiketten mit QR-Code** zum Aufkleben auf Laufwerk oder Gerät: `--label` legt beim Löschen ein Etikett
+neben das Zertifikat, `fpt cert label *.json` erzeugt einen Bogen aus beliebig vielen (geprüften)
+Zertifikaten – A4 mit 3 × 8 Etiketten 70 × 37 mm (z. B. Zweckform 3475) oder `--format 62x29` für
+Etikettendrucker (z. B. Brother DK-11209). In der Zentrale gibt es den Bogen für die aktuelle Auswahl.
+Der QR-Code enthält Zertifikat-ID, Seriennummer, Ergebnis und Datum und ist mit jedem Handy lesbar.
+
+```bash
+sudo fpt wipe /dev/sda --method nist-random --computer --label --asset INV-4711
+fpt cert label zertifikate/*.json --out etiketten.html
+```
+
 ### Ablauf mit Zertifikat
 
 ```bash
