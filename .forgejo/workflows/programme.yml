@@ -2,8 +2,8 @@ name: Programme im Repository
 
 # Legt die startfertigen Programme in den Ordner Programm/ – nur bei einer neuen
 # Versionsnummer (version.go). Sparsam: gebaut wird alles auf Linux.
-# Die Mac-App wird vorerst nicht ausgeliefert (Signatur nur auf einem Mac möglich) –
-# zum Reaktivieren: Mac-Bau + mac-signieren-Job wieder einfügen.
+# Die Mac-App wird unsigniert mitgebaut (Go-Cross-Compile); die Signatur
+# (macOS-Runner) macht der GitHub-Workflow, sobald das Actions-Budget wieder da ist.
 # Getestet wird vorher lokal mit scripts/check.sh.
 on:
   push:
@@ -46,7 +46,7 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - name: Bauen (Windows und Linux)
+      - name: Bauen (Windows, Linux, Mac unsigniert)
         if: steps.v.outputs.neu == 'ja'
         run: |
           v=${{ steps.v.outputs.version }}
@@ -55,7 +55,11 @@ jobs:
           GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$L -H=windowsgui" -o Programm/Windows/Festplatten-Toolkit.exe ./cmd/fpt
           GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$L" -o Programm/Linux/fpt ./cmd/fpt
           GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$L" -o Programm/Linux/fpt-arm64 ./cmd/fpt
-          chmod +x Programm/Linux/fpt Programm/Linux/fpt-arm64
+          for a in amd64 arm64; do GOOS=darwin GOARCH=$a go build -trimpath -ldflags "$L" -o tmp/fpt-macos-$a ./cmd/fpt; done
+          go run ./scripts/macapp tmp "$v"
+          rm -rf Programm/Mac && mkdir -p Programm/Mac
+          unzip -q tmp/fpt-macos-app.zip 'Festplatten-Toolkit.app/*' -d Programm/Mac
+          chmod +x Programm/Linux/fpt Programm/Linux/fpt-arm64 Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt
           echo "$v" > Programm/VERSION
           gv=$(go env GOVERSION)
           sha() { sha256sum "$1" | cut -d' ' -f1; }
@@ -66,9 +70,12 @@ jobs:
             echo "file Windows/Festplatten-Toolkit.exe windows amd64 - $gv -H=windowsgui $(sha Programm/Windows/Festplatten-Toolkit.exe)"
             echo "file Linux/fpt linux amd64 - $gv - $(sha Programm/Linux/fpt)"
             echo "file Linux/fpt-arm64 linux arm64 - $gv - $(sha Programm/Linux/fpt-arm64)"
+            echo "# Mac-App (Universal aus beiden Teilen, unsigniert): Teile vor dem Zusammenfügen"
+            echo "file tmp/fpt-macos-amd64 darwin amd64 - $gv - $(sha tmp/fpt-macos-amd64)"
+            echo "file tmp/fpt-macos-arm64 darwin arm64 - $gv - $(sha tmp/fpt-macos-arm64)"
           } > Programm/BUILDINFO.txt
           tar czf programm.tgz Programm
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v3
         if: steps.v.outputs.neu == 'ja'
         with:
           name: programm
@@ -80,7 +87,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v3
         with:
           name: programm
       - name: Ins Repository legen

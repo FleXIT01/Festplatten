@@ -26,6 +26,7 @@ fpt --lang en help            # all commands;  fpt --lang en <command> --help fo
 2. Double-click in the folder:
    * **Windows:** `Starten-Windows.cmd` (or `Programm\Windows\Festplatten-Toolkit.exe`)
    * **Linux:** `Starten-Linux.sh` (once into the application menu: `./Starten-Linux.sh install-desktop`)
+   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`)
 3. Confirm the administrator password – the program window opens. Switch the language with **EN/DE**
    at the bottom left.
 

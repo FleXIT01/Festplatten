@@ -1,0 +1,13 @@
+Festplatten-Toolkit (fpt)
+Copyright 2026 FleXIT01 und Mitwirkende
+
+Lizenziert unter der Apache License, Version 2.0 (siehe LICENSE).
+
+Das Programm fpt besteht ausschließlich aus eigenem Code und der Go-Standardbibliothek
+(BSD-Lizenz, Copyright The Go Authors).
+
+Das bootfähige Live-System (fpt-live.iso) enthält zusätzlich fremde Programme unter
+eigenen Lizenzen – u. a. Linux-Kernel, BusyBox, GRUB, shim, SYSLINUX (GPL) aus den
+Ubuntu-Paketen. Die genauen Paketversionen und Lizenztexte liegen im ISO im Ordner
+/LIZENZEN; die Quelltexte gibt es im Ubuntu-Archiv (https://launchpad.net/ubuntu)
+bzw. auf Anfrage über die Issues dieses Projekts.

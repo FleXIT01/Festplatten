@@ -41,6 +41,7 @@ Starten Sie dann einfach:
 |---|---|
 | Windows | `Starten-Windows.cmd` (oder `Programm\Windows\Festplatten-Toolkit.exe`) |
 | Linux (PC und Raspberry Pi 64 Bit) | `Starten-Linux.sh` – im Terminal: `./Starten-Linux.sh` |
+| Mac | `Programm/Mac/Festplatten-Toolkit.app` (oder `Starten-Mac.command`) |
 
 Weiter geht es mit den Hinweisen zum ersten Start in [Abschnitt 2](#2-installieren-und-starten)
 (die Warnungen beim ersten Start sind auf allen Systemen dieselben).

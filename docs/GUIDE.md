@@ -23,12 +23,13 @@ The screenshots below show the German interface; the layout is identical in Engl
 
 **Easiest:** on the [project page](https://github.com/FleXIT01/Festplatten) click the green button
 **Code → Download ZIP** and extract it (or use `git clone`). The folder already contains the
-**ready-to-run programs** for Windows and Linux under `Programm/`:
+**ready-to-run programs** for Windows, Mac and Linux under `Programm/`:
 
 | System | Double-click |
 |---|---|
 | Windows | `Starten-Windows.cmd` (or `Programm\Windows\Festplatten-Toolkit.exe`) |
 | Linux (PC and 64-bit Raspberry Pi) | `Starten-Linux.sh` – in a terminal: `./Starten-Linux.sh` |
+| Mac (Intel or Apple silicon) | `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`) |
 
 **Single files:** all programs are also available on the **Releases** page under "Assets" (when a
 release has been published). You only need **one** file:

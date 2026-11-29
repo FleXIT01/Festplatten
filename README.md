@@ -25,6 +25,7 @@ fpt help                # alle Befehle,  fpt <befehl> --help für Details
 2. Im Ordner doppelklicken:
    * **Windows:** `Starten-Windows.cmd` (oder `Programm\Windows\Festplatten-Toolkit.exe`)
    * **Linux:** `Starten-Linux.sh` (einmalig ins Anwendungsmenü: `./Starten-Linux.sh install-desktop`)
+   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (oder `Starten-Mac.command`)
 3. Administratorkennwort bestätigen – das Programmfenster öffnet sich.
 
 Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts installieren, nichts bauen.
