@@ -39,7 +39,7 @@ func init() {
 		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--list-types] [--dry-run]", run: cmdCarve})
 	register(&command{name: "undelete", aliases: []string{"wiederherstellen"}, group: "Datenrettung",
 		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS)",
-		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good] [--member b.img,c.img]", run: cmdUndelete})
+		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good] [--deep] [--member b.img,c.img]", run: cmdUndelete})
 	register(&command{name: "clone", aliases: []string{"klonen"}, group: "Klonen & Images",
 		short: "Laufwerk 1:1 klonen mit SHA-256-Verifikation",
 		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--used-only] [--force-system]", run: cmdClone})
@@ -266,6 +266,7 @@ func cmdUndelete(args []string) error {
 	asJSON := fs.Bool("json", false, "Ergebnisliste als JSON (für Skripte und die GUI)")
 	selFile := fs.String("select", "", "nur diese Dateien retten: Textdatei mit je einem Pfad (oder Pfad#ID) pro Zeile")
 	limitS := fs.String("limit", "", "höchstens so viele Bytes je Datei wiederherstellen (Vorschau), z. B. 20M")
+	deep := fs.Bool("deep", false, "Tiefensuche: ganzes Laufwerk nach verlorenen/formatierten Dateisystemen durchsuchen (langsam)")
 	bodyOut := fs.String("bodyfile", "", "Zeitstempel aller Einträge als Bodyfile (The Sleuth Kit: mactime, Autopsy, Plaso) – mit --all vollständig")
 	timeOut := fs.String("timeline", "", "Zeitachse als CSV (Excel/LibreOffice): jede Änderung, jeder Zugriff, jede Erstellung")
 	pos, err := parse(fs, args)
@@ -327,7 +328,7 @@ func cmdUndelete(args []string) error {
 			return err
 		}
 		targets = []udTarget{{r: r, off: o, key: o}}
-	} else if targets, err = undeleteTargets(src, r, *partN); err != nil {
+	} else if targets, err = undeleteTargets(src, r, *partN, *deep); err != nil {
 		return err
 	}
 	var total, recovered, failed int

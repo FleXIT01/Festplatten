@@ -67,7 +67,7 @@ func TestUndeleteGPTCases(t *testing.T) {
 		t.Fatalf("sfdisk --delete: %v %s", err, out)
 	}
 	out := mustOK(t, "undelete", del, "--all")
-	if !strings.Contains(out, "verlorene Partitionen") || !strings.Contains(strings.ToLower(out), "brief.txt") {
+	if (!strings.Contains(out, "verlorene") && !strings.Contains(out, "Gefunden")) || !strings.Contains(strings.ToLower(out), "brief.txt") {
 		t.Fatalf("gelöschte Partition nicht wiedergefunden:\n%s", out)
 	}
 	if strings.Contains(out, "GPT-Laufwerk nicht unterstützt") {

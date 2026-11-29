@@ -123,8 +123,12 @@ const TASKS = [
   // Datenrettung
   { id: 'undelete', cat: 'rescue', icon: 'search', title: 'Gelöschte Dateien suchen', desc: 'NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS – Ergebnisse auswählen und retten.', kind: 'undelete-scan', json: 1,
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk, Partition oder Image', allowFile: 1 }, { k: 'all', type: 'check', label: 'Auch vorhandene Dateien anzeigen (komplette Kopie möglich)' }, { k: 'filter', type: 'text', label: 'Namensfilter', ph: 'z. B. *.jpg' , opt: 1 },
-      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }, { k: 'member', type: 'text', label: 'Weitere Mitglieder (btrfs-RAID, optional)', ph: 'b.img, c.img', opt: 1 }],
-    args: v => { const a = ['undelete', v.dev, '--json']; if (v.all) a.push('--all'); if (v.filter) a.push('--filter', v.filter); if (v.member) a.push('--member', v.member); return a; }, meta: v => ({ dev: v.dev, all: v.all ? '1' : '', filter: v.filter || '', member: v.member || '' }) },
+      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }, { k: 'member', type: 'text', label: 'Weitere Mitglieder (btrfs-RAID, optional)', ph: 'b.img, c.img', opt: 1 },
+      { k: 'deep', type: 'check', label: 'Tiefensuche: formatierte/verlorene Dateisysteme im ganzen Laufwerk finden (langsam)' }],
+    args: v => { const a = ['undelete', v.dev, '--json']; if (v.all) a.push('--all'); if (v.filter) a.push('--filter', v.filter); if (v.member) a.push('--member', v.member); if (v.deep) a.push('--deep'); return a; }, meta: v => ({ dev: v.dev, all: v.all ? '1' : '', filter: v.filter || '', member: v.member || '' }) },
+  { id: 'repair', cat: 'rescue', icon: 'refresh', title: 'Bilder/Videos reparieren', desc: 'Abgeschnittene oder beschädigte Aufnahmen wieder öffenbar machen (JPEG, PNG, MP4) – häufig nach Datenrettung.',
+    fields: [{ k: 'src', type: 'file', label: 'Datei oder Ordner mit geretteten Medien' }, { k: 'out', type: 'dir', label: 'Zielordner für reparierte Dateien', def: () => S.info.outDir + S.info.sep + 'repariert' }],
+    args: v => ['repair', v.src, '--out', v.out] },
   { id: 'vss', cat: 'rescue', icon: 'refresh', title: 'Frühere Versionen (Schattenkopien)', desc: 'Windows-Schattenkopien eines NTFS-Laufwerks auflisten. Danach als Quelle „vss:LAUFWERK#Nr“ in „Gelöschte Dateien suchen“ verwenden (Feld „Datei…“ bzw. eintippen).',
     fields: [{ k: 'dev', type: 'disk', label: 'NTFS-Laufwerk, Partition oder Image', allowFile: 1 }], args: v => ['vss', 'list', v.dev] },
   { id: 'carve', cat: 'rescue', icon: 'file', title: 'Dateien per Signatur suchen', desc: 'Fotos, Videos, Dokumente ohne Dateisystem finden (Carving).', fields: [{ k: 'dev', type: 'disk', label: 'Quelle', allowFile: 1 }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'carving' },
@@ -650,12 +654,36 @@ async function previewFile(j, e) {
 }
 
 // ---------- Undelete-Ergebnisse ----------
+async function loadThumb(j, el, e) {
+  if (!e) return;
+  try {
+    const m = j.meta || {};
+    const r = await fetch('/api/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Dev: m.dev, Member: m.member, Key: e.key, Env: S.jobEnv[j.id] || {} }) });
+    if (!r.ok) { el.innerHTML = '<span class="mut small">—</span>'; return; }
+    const blob = await r.blob();
+    if (!/^image\//.test((r.headers.get('content-type') || ''))) { el.innerHTML = '<span class="mut small">—</span>'; return; }
+    const url = URL.createObjectURL(blob);
+    el.innerHTML = `<img src="${url}" alt="" style="max-width:100%;max-height:110px;object-fit:cover">`;
+  } catch (_) { el.innerHTML = '<span class="mut small">—</span>'; }
+}
+function fileKind(p) {
+  const e = (p.split('.').pop() || '').toLowerCase();
+  if (/^(jpg|jpeg|png|gif|bmp|tif|tiff|heic|webp|raw|nef|cr2|cr3|arw|dng|psd)$/.test(e)) return 'Bilder';
+  if (/^(mp4|mov|mkv|avi|wmv|flv|m4v|3gp|webm)$/.test(e)) return 'Video';
+  if (/^(mp3|flac|wav|ogg|aac|m4a|wma|aif|aiff)$/.test(e)) return 'Audio';
+  if (/^(doc|docx|xls|xlsx|ppt|pptx|pdf|odt|ods|rtf|txt|csv)$/.test(e)) return 'Dokumente';
+  if (/^(zip|rar|7z|tar|gz|bz2|xz|cab)$/.test(e)) return 'Archive';
+  return 'Sonstige';
+}
+function isImg(p) { return /\.(jpg|jpeg|png|gif|bmp)$/i.test(p); }
 function renderUndelete(box, j) {
   const list = Array.isArray(j.result) ? j.result : [];
-  const st = { q: '', mode: 'del', sort: 'path', dir: 1, sel: new Set(), limit: 500 };
+  const st = { q: '', mode: 'del', sort: 'path', dir: 1, sel: new Set(), limit: 500, kind: '', minsz: 0, gallery: false };
   S.results[j.id] = st;
+  const kinds = [...new Set(list.map(e => fileKind(e.path)))].sort();
   const draw = () => {
-    let rows = list.filter(e => (st.mode === 'all' || (st.mode === 'del' ? e.deleted : st.mode === 'good' ? e.deleted && /^gut/.test(e.chance) : !e.deleted)) && (!st.q || e.path.toLowerCase().includes(st.q)));
+    let rows = list.filter(e => (st.mode === 'all' || (st.mode === 'del' ? e.deleted : st.mode === 'good' ? e.deleted && /^gut/.test(e.chance) : !e.deleted)) && (!st.q || e.path.toLowerCase().includes(st.q))
+      && (!st.kind || fileKind(e.path) === st.kind) && (!st.minsz || e.size >= st.minsz));
     rows.sort((a, b) => { const x = a[st.sort], y = b[st.sort]; return (x > y ? 1 : x < y ? -1 : 0) * st.dir; });
     const selSize = list.filter(e => st.sel.has(e.key)).reduce((a, e) => a + e.size, 0);
     const shown = rows.slice(0, st.limit);
@@ -663,22 +691,38 @@ function renderUndelete(box, j) {
     box.innerHTML = `<h2>Gefundene Dateien <span class="chip">${list.length}</span> <span class="chip">${list.filter(e => e.deleted).length} gelöscht</span></h2>
      <div class="card" style="padding:12px"><div class="row" style="margin-bottom:10px"><input id="uq" placeholder="Suchen (Pfad oder Name) …" value="${esc(st.q)}" style="max-width:320px">
       <select id="um" style="max-width:220px"><option value="del">nur gelöschte</option><option value="good">gelöscht, gute Chance</option><option value="live">nur vorhandene</option><option value="all">alle</option></select>
-      <button class="sm" id="uall">Alle sichtbaren wählen</button><button class="sm ghost" id="unone">Auswahl leeren</button><span class="spacer"></span>
+      <select id="uk" style="max-width:160px"><option value="">alle Typen</option>${kinds.map(k => `<option value="${k}">${k}</option>`).join('')}</select>
+      <select id="usz" style="max-width:160px"><option value="0">jede Größe</option><option value="10240">ab 10 KB</option><option value="102400">ab 100 KB</option><option value="1048576">ab 1 MB</option><option value="10485760">ab 10 MB</option></select>
+      <button class="sm" id="uall">Alle sichtbaren wählen</button><button class="sm ghost" id="unone">Auswahl leeren</button><button class="sm" id="ugood" title="Alle gelöschten mit guter Chance">Gute Chance wählen</button>
+      <button class="sm ghost" id="ugal">${st.gallery ? 'Liste' : 'Miniaturen'}</button><span class="spacer"></span>
       <span class="mut">${st.sel.size} ausgewählt · ${sz(selSize)}</span><button class="primary" id="urec" ${st.sel.size ? '' : 'disabled'}>${ic('life')} Wiederherstellen …</button></div>
-      <div style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table><thead><tr><th></th>${th('path', 'Pfad')}${th('size', 'Größe')}${th('modified', 'Geändert')}${th('chance', 'Chance')}<th></th></tr></thead><tbody>
+      <div style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table><thead><tr><th></th>${th('path', 'Pfad')}${th('size', 'Größe')}${th('modified', 'Geändert')}${th('chance', 'Chance')}<th></th></tr></thead><tbody id="utbody">
       ${shown.map(e => `<tr><td><input type="checkbox" data-key="${esc(e.key)}" ${st.sel.has(e.key) ? 'checked' : ''}></td><td class="mono small" style="word-break:break-all">${esc(e.path)}${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}</td><td>${sz(e.size)}</td><td class="small">${fmtDate(e.modified)}</td>
         <td><span class="chip ${/^gut|^vorhanden/.test(e.chance) ? 'ok' : /^teil/.test(e.chance) ? 'warn' : /überschr|verloren/.test(e.chance) ? 'bad' : ''}">${esc(e.chance)}</span></td>
         <td>${e.size > 0 ? `<button class="sm ghost" data-pv="${esc(e.key)}" title="Vorschau">${ic('eye')}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Keine Treffer</td></tr>'}
       </tbody></table>${rows.length > shown.length ? `<div class="empty"><button id="umore">${rows.length - shown.length} weitere anzeigen</button></div>` : ''}</div></div>`;
+    if (st.gallery) {
+      const imgs = shown.filter(e => isImg(e.path));
+      const tb = $('#utbody');
+      if (tb) tb.closest('table').outerHTML = `<div id="ugrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px">${
+        imgs.map(e => `<div class="card" style="padding:6px;text-align:center"><div class="thumb" data-pv="${esc(e.key)}" style="height:110px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:var(--bg2);border-radius:6px;overflow:hidden" title="${esc(e.path)}"><span class="mut small">${ic('eye')}</span></div>
+        <label class="small" style="display:flex;gap:4px;align-items:center;justify-content:center;margin-top:4px"><input type="checkbox" data-key="${esc(e.key)}" ${st.sel.has(e.key) ? 'checked' : ''}>${esc(base(e.path))}</label></div>`).join('') || '<div class="empty">Keine Bilder unter den Treffern</div>'}</div>`;
+      const io = new IntersectionObserver((ents, obs) => { for (const en of ents) if (en.isIntersecting) { obs.unobserve(en.target); loadThumb(j, en.target, imgs.find(x => x.key === en.target.dataset.pv)); } }, { rootMargin: '200px' });
+      for (const t of $$('#ugrid .thumb')) io.observe(t);
+    }
     $('#um').value = st.mode;
     $('#uq').oninput = e => { st.q = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); const q = $('#uq'); q.focus(); q.setSelectionRange(pos, pos); };
     $('#um').onchange = e => { st.mode = e.target.value; draw(); };
+    if ($('#uk')) { $('#uk').value = st.kind; $('#uk').onchange = e => { st.kind = e.target.value; draw(); }; }
+    if ($('#usz')) { $('#usz').value = String(st.minsz); $('#usz').onchange = e => { st.minsz = +e.target.value; draw(); }; }
+    $('#ugal').onclick = () => { st.gallery = !st.gallery; draw(); };
+    $('#ugood').onclick = () => { list.forEach(e => { if (e.deleted && /^gut/.test(e.chance)) st.sel.add(e.key); }); draw(); };
     $('#uall').onclick = () => { rows.forEach(e => st.sel.add(e.key)); draw(); };
     $('#unone').onclick = () => { st.sel.clear(); draw(); };
     if ($('#umore')) $('#umore').onclick = () => { st.limit += 2000; draw(); };
     for (const c of $$('th.sort', box)) c.onclick = () => { const k = c.dataset.s; st.dir = st.sort === k ? -st.dir : 1; st.sort = k; draw(); };
     for (const c of $$('input[data-key]', box)) c.onchange = () => { c.checked ? st.sel.add(c.dataset.key) : st.sel.delete(c.dataset.key); draw(); };
-    for (const b of $$('button[data-pv]', box)) b.onclick = () => previewFile(j, list.find(e => e.key === b.dataset.pv));
+    for (const b of $$('[data-pv]', box)) b.onclick = () => previewFile(j, list.find(e => e.key === b.dataset.pv));
     $('#urec').onclick = async () => {
       const out = await pickFile({ mode: 'dir', start: S.info.outDir + (S.info.sep || '/') + base(j.meta && j.meta.dev).replace(/\.[^.]*$/, '') });
       if (!out) return;

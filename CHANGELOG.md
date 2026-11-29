@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu: Wiederherstellung deutlich besser
+- **Über 100 Carving-Formate** (vorher ~20): zusätzlich RAR, 7z-Varianten, tar, xz, zstd, lz4, bzip2, CAB,
+  PSD, ICO/CUR, JPEG 2000, Fujifilm/Sigma-RAW, ASF/WMV/WMA, FLV, AIFF, AMR, pcap, Outlook-PST/OST, RTF,
+  PEM, ELF, TrueType/OpenType/WOFF. Jede gefundene Datei wird auf Unversehrtheit geprüft (**heil/
+  teilweise/beschädigt**, Spalte „zustand“ im CSV).
+- **`fpt repair`** (Assistent „Bilder/Videos reparieren“): abgeschnittene JPEG/PNG bekommen ihre
+  Abschlussmarke, Müll vor dem Bildanfang wird entfernt, MP4-Atomlänge korrigiert.
+- **`fpt undelete --deep`** (Schalter „Tiefensuche“): durchsucht das ganze Laufwerk nach verlorenen oder
+  formatierten Dateisystemen, nicht nur die ersten 2 GiB.
+- **Trefferansicht in der Oberfläche**: Filter nach Typ und Größe, „Gute Chance wählen“ mit einem Klick,
+  Miniaturansicht (Galerie) für Bilder.
+
 ### Neu: Löschen passend zur Laufwerksart
 - **`fpt wipe` wählt selbst** (`--method auto`, Standard auch für Löschstation, Flottenlöschung, Textmenü
   und Oberfläche): Festplatte überschreiben; SSD/NVMe/SSD am USB-Adapter per **Firmware-Löschung** (erfasst

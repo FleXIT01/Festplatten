@@ -40,7 +40,7 @@ func haveKey() bool { return os.Getenv("FPT_KEY") != "" || os.Getenv("FPT_KEYFIL
 // undeleteTargets bestimmt die Dateisysteme eines Laufwerks oder Images. Statt das ganze Laufwerk
 // blind als Dateisystem zu öffnen, werden Partitionen ausgewertet, verschlüsselte entsperrt und –
 // wenn nichts Lesbares übrig bleibt – verlorene Partitionen am Laufwerksanfang gesucht.
-func undeleteTargets(src disk.Device, r fsx.ReaderAt, partN int) ([]udTarget, error) {
+func undeleteTargets(src disk.Device, r fsx.ReaderAt, partN int, deep bool) ([]udTarget, error) {
 	whole := []udTarget{{r: r, off: 0, key: 0, label: "ganzes Laufwerk"}}
 	t, err := part.Read(src)
 	if err != nil {
@@ -89,8 +89,16 @@ func undeleteTargets(src disk.Device, r fsx.ReaderAt, partN int) ([]udTarget, er
 	}
 	if len(out) == 0 && partN == 0 {
 		// nichts Lesbares in der Tabelle: verlorene Partitionen am Laufwerksanfang suchen
-		ui.Info("Keine lesbare Partition in der Tabelle – suche verlorene Partitionen in den ersten %s …", ui.SI(quickScanBytes))
-		cs, err := part.Scan(src, part.ScanOptions{End: quickScanBytes, Stop: &Stop})
+		scanEnd := int64(quickScanBytes)
+		if deep || src.Size() <= quickScanBytes {
+			scanEnd = src.Size()
+			ui.Info("Tiefensuche nach verlorenen Partitionen über das ganze Laufwerk (%s) – das kann dauern …", ui.SI(src.Size()))
+		} else {
+			ui.Info("Keine lesbare Partition in der Tabelle – suche verlorene Partitionen in den ersten %s (mehr mit --deep) …", ui.SI(quickScanBytes))
+		}
+		p := ui.NewProgress("Partitionssuche", scanEnd)
+		cs, err := part.Scan(src, part.ScanOptions{End: scanEnd, Deep: deep, Progress: p, Stop: &Stop})
+		p.Finish()
 		if err == nil {
 			for _, c := range part.SelectNonOverlapping(cs) {
 				if c.FS == nil || c.FS.Type == "GPT-Laufwerk" {

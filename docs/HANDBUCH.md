@@ -367,6 +367,26 @@ fpt carve /dev/sdb /mnt/ziel/carving --types bilder,office   # Dateien anhand ih
 ```
 
 Carving findet Dateien ohne Namen und Ordner; `fpt carve --list-types` zeigt Formate und Gruppen.
+fpt erkennt über 100 Ausgabetypen (Fotos inkl. HEIC und aller RAW-Formate, Video, Audio, Office, PDF, RTF,
+Archive wie RAR/7z/zip/tar/xz/zstd, Datenbanken, Outlook-PST, Schriften, Programme). Jede gefundene Datei
+wird geprüft und als **heil**, **teilweise** oder **beschädigt** vermerkt (Spalte „zustand“ im CSV-Bericht).
+
+Ist das Dateisystem ganz zerstört, findet `fpt undelete GERÄT --deep` verlorene oder überschriebene
+Dateisysteme im ganzen Laufwerk (langsamer, aber gründlich) – in der Oberfläche der Schalter „Tiefensuche“.
+
+### Abgeschnittene Fotos und Videos reparieren
+
+Gerettete Aufnahmen sind oft am Ende abgeschnitten und lassen sich dann nicht öffnen. `fpt repair` ergänzt
+die fehlende Abschlussmarke (JPEG, PNG), entfernt Müll vor dem Bildanfang und korrigiert bei MP4 die
+Atom-Länge – danach zeigen die üblichen Betrachter wenigstens den heilen Teil.
+
+```bash
+fpt repair /mnt/rettung/fotos            # ganzen Ordner, reparierte Dateien daneben (…-repariert.jpg)
+fpt repair bild.jpg --out repariert/     # einzeln, in einen Zielordner
+```
+
+In der Oberfläche: *Daten retten → Bilder/Videos reparieren*. Grenze: Ein völlig fehlender MP4-Kopf (moov)
+lässt sich nur mit einer heilen Referenzaufnahme desselben Geräts rekonstruieren.
 
 ---
 
