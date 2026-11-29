@@ -5,10 +5,7 @@ Hier liegen die startfertigen Programme. Nichts installieren, nichts bauen:
 
   Windows:  Windows\Festplatten-Toolkit.exe   doppelklicken
             (oder im Hauptordner „Starten-Windows.cmd“)
-  Mac:      Mac/Festplatten-Toolkit.app       doppelklicken
-            (VORERST noch Version 2.1.0 – Windows/Linux sind 2.2.0; die Mac-App
             wird erneuert, sobald der Mac-Bauschritt bei GitHub wieder läuft)
-            (oder im Hauptordner „Starten-Mac.command“)
   Linux:    im Hauptordner „Starten-Linux.sh“ starten
             (PC: Linux/fpt, Raspberry Pi 64 Bit: Linux/fpt-arm64)
 

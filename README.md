@@ -24,20 +24,11 @@ fpt help                # alle Befehle,  fpt <befehl> --help für Details
    und die ZIP-Datei entpacken.
 2. Im Ordner doppelklicken:
    * **Windows:** `Starten-Windows.cmd` (oder `Programm\Windows\Festplatten-Toolkit.exe`)
-   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (oder `Starten-Mac.command`)
    * **Linux:** `Starten-Linux.sh` (einmalig ins Anwendungsmenü: `./Starten-Linux.sh install-desktop`)
 3. Administratorkennwort bestätigen – das Programmfenster öffnet sich.
 
 Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts installieren, nichts bauen.
 
-<!-- MAC-HINWEIS-START: entfernen, sobald Programm/VERSION wieder nur „2.2.0“ (oder höher) enthält -->
-> **Vorübergehend (Mac):** Die Mac-App im Ordner `Programm/` ist noch **Version 2.1.0**; Windows und
-> Linux sind schon 2.2.0. Grund: Die Mac-App lässt sich nur auf einem Mac signieren, und die
-> GitHub-Actions-Minuten für den Mac-Bauschritt sind für diesen Monat aufgebraucht. Ihr fehlen die
-> Neuerungen von 2.2.0 (u. a. englische Oberfläche, Fallakte, E01 schreiben, Flottenlöschung,
-> Erkennung lügender Firmware). Wer sie auf dem Mac sofort braucht: mit installiertem Go
-> (go.dev/dl) im Projektordner `go build -o fpt ./cmd/fpt` und dann `sudo ./fpt gui`.
-<!-- MAC-HINWEIS-ENDE -->
 
 🚀 **Neu hier? → [Anleitung: installieren und benutzen](docs/ANLEITUNG.md)** (Schritt für Schritt, mit Bildern)
 

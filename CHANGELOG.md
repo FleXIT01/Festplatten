@@ -2,7 +2,10 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.3.0] – 2026-11-29
+
+### Programm
+- **`Programm/`**: Version **2.3.0**; die **Mac-App wird vorerst nicht mehr ausgeliefert** (Signatur nur auf einem Mac möglich; der Workflow „Programme im Repository“ baut Windows und Linux neu).
 
 ### Neu: Verschlüsselung entfernen (nur eigene Laufwerke)
 - **`fpt crack`** (Assistent „Vergessenes Kennwort suchen“): LUKS/BitLocker mit Wortliste, Regeln oder
