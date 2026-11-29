@@ -145,6 +145,12 @@ if [ "$AUTO" = wipe ]; then
   setsid cttyhack /bin/fpt fleet agent ${REPORT:+--report "$REPORT"} --method "$METHOD" --countdown "$COUNT" $POFF ${OP:+--operator "$OP"} ${CUST:+--customer "$CUST"}
   echo; echo "Automatisches Löschen beendet – weiter mit dem Menü."
 fi
+# Fernbedienung: fpt.remote=1 startet die Oberfläche im Netz (QR-Code für Handy/Laptop)
+if grep -q "fpt.remote=1" /proc/cmdline; then
+  echo "Warte auf Netzwerk ..."
+  i=0; while [ $i -lt 30 ] && ! ip route | grep -q default; do sleep 1; i=$((i+1)); done
+  setsid cttyhack /bin/fpt gui --remote
+fi
 while true; do
   setsid cttyhack /bin/fpt menu
   echo; echo "Shell (zurück zum Menü mit 'exit'; ausschalten mit 'poweroff -f')"
@@ -175,6 +181,9 @@ LABEL fpt
 LABEL us
   KERNEL /boot/vmlinuz
   APPEND initrd=/boot/initrd.img $CMDLINE kbd=us fpt.lang=en
+LABEL remote
+  KERNEL /boot/vmlinuz
+  APPEND initrd=/boot/initrd.img $CMDLINE fpt.remote=1
 EOF
 cat > "$ISO/boot/grub/grub.cfg" <<EOF
 set timeout=3
@@ -189,6 +198,10 @@ menuentry "Festplatten-Toolkit (fpt) Live - English, US keyboard" {
   linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=en
   initrd /boot/initrd.img
 }
+menuentry "Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-Code)" {
+  linux /boot/vmlinuz $CMDLINE fpt.remote=1
+  initrd /boot/initrd.img
+}
 EOF
 # loopback.cfg: Start des ISO direkt aus einer Datei (Multiboot-Sticks, GRUB-Loopback)
 cat > "$ISO/boot/grub/loopback.cfg" <<EOF
@@ -200,6 +213,10 @@ menuentry "Festplatten-Toolkit (fpt) Live" {
 }
 menuentry "Festplatten-Toolkit (fpt) Live - English, US keyboard" {
   linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=en
+  initrd /boot/initrd.img
+}
+menuentry "Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-Code)" {
+  linux /boot/vmlinuz $CMDLINE fpt.remote=1
   initrd /boot/initrd.img
 }
 EOF

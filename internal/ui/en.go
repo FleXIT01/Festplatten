@@ -4,6 +4,17 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"gui [--browser] [--no-window] [--port 0]\n       Öffnet ein eigenes Fenster (Edge, Chrome, Chromium oder Brave im App-Modus); Schließen beendet fpt.\n       --browser: im normalen Standardbrowser öffnen, --no-window: nur Adresse ausgeben\n       --remote [--listen :8444]: Fernbedienung über das Netz (HTTPS, QR-Code für Handy/Laptop) – z. B. im Live-System": "gui [--browser] [--no-window] [--port 0]\n       Opens its own window (Edge, Chrome, Chromium or Brave in app mode); closing it quits fpt.\n       --browser: open in the normal default browser, --no-window: only print the address\n       --remote [--listen :8444]: remote control over the network (HTTPS, QR code for phone/laptop) – e.g. in the live system",
+	"Beenden mit Strg+C oder „Beenden“ in der Oberfläche.":              "Quit with Ctrl+C or \"Quit\" in the interface.",
+	"Jedes ab jetzt angeschlossene Laufwerk wird gelöscht – starten?":   "Every drive connected from now on will be erased – start?",
+	"Löschstation (neu angeschlossene Laufwerke automatisch löschen)":   "Erase station (erase newly connected drives automatically)",
+	"Oberfläche am Handy oder Laptop bedienen (Fernbedienung, QR-Code)": "Use the interface on a phone or laptop (remote control, QR code)",
+	"Oberfläche: %s": "Interface: %s",
+	"QR-Code mit dem Handy scannen. Der Browser warnt einmal vor dem eigenen Zertifikat (Fingerabdruck %s…) – „Trotzdem fortfahren“.": "Scan the QR code with your phone. The browser warns once about the own certificate (fingerprint %s…) – \"proceed anyway\".",
+	"Wer diesen Link kennt, kann alle Laufwerke dieses Rechners bedienen – nur in vertrauenswürdigen Netzen verwenden.":               "Anyone who knows this link can operate all drives of this computer – use only in trusted networks.",
+	"Fernbedienung": "Remote control",
+	"Fernbedienung: im Netz per HTTPS erreichbar, QR-Code für Handy/Laptop (z. B. im Live-System)": "remote control: reachable on the network via HTTPS, QR code for phone/laptop (e.g. in the live system)",
+	"mit --remote: Adresse und Port": "with --remote: address and port",
 	"Dateien eines früheren Stands: fpt undelete \"vss:%s#%d\" --all --out ZIELORDNER":       "Files of an earlier state: fpt undelete \"vss:%s#%d\" --all --out TARGETFOLDER",
 	"Schattenkopie %d gibt es nicht (vorhanden: %d)":                                         "shadow copy %d does not exist (available: %d)",
 	"Schattenkopie %s ohne Blockliste":                                                       "shadow copy %s without block list",
@@ -1117,8 +1128,7 @@ var en = map[string]string{
 	"gelöscht":                         "deleted",
 	"genau ein Gerät angeben":          "specify exactly one device",
 	"gpt oder mbr":                     "gpt or mbr",
-	"gui [--browser] [--no-window] [--port 0]\n       Öffnet ein eigenes Fenster (Edge, Chrome, Chromium oder Brave im App-Modus); Schließen beendet fpt.\n       --browser: im normalen Standardbrowser öffnen, --no-window: nur Adresse ausgeben": "gui [--browser] [--no-window] [--port 0]\n       Opens its own window (Edge, Chrome, Chromium or Brave in app mode); closing it quits fpt.\n       --browser: open in the normal default browser, --no-window: only print the address",
-	"gut": "good",
+	"gut":                              "good",
 	"gzip-Kompression 1 (schnell) – 9 (klein)":                                    "gzip compression 1 (fast) – 9 (small)",
 	"hex GERÄT|DATEI [--offset N|--lba N] [--length N] [--write HEX --at OFFSET]": "hex DEVICE|FILE [--offset N|--lba N] [--length N] [--write HEX --at OFFSET]",
 	"hinter Ende":            "beyond the end",

@@ -42,7 +42,8 @@ func init() {
 		short: "Grafische Oberfläche im eigenen Programmfenster (lokal, mit Zugangsschlüssel)",
 		usage: "gui [--browser] [--no-window] [--port 0]\n" +
 			"       Öffnet ein eigenes Fenster (Edge, Chrome, Chromium oder Brave im App-Modus); Schließen beendet fpt.\n" +
-			"       --browser: im normalen Standardbrowser öffnen, --no-window: nur Adresse ausgeben", run: cmdGUI})
+			"       --browser: im normalen Standardbrowser öffnen, --no-window: nur Adresse ausgeben\n" +
+			"       --remote [--listen :8444]: Fernbedienung über das Netz (HTTPS, QR-Code für Handy/Laptop) – z. B. im Live-System", run: cmdGUI})
 }
 
 // ---------- Aufträge ----------
@@ -95,6 +96,7 @@ type guiServer struct {
 	beats    int32
 	quit     chan struct{}
 	tmp      string
+	allowed  map[string]bool // Fernbedienung: erlaubte Host-Angaben (eigene Adressen)
 }
 
 func (s *guiServer) activeJobs() int {
@@ -119,8 +121,13 @@ func cmdGUI(args []string) error {
 	noBrowser := fl.Bool("no-browser", false, "veraltet: wie --no-window")
 	useBrowser := fl.Bool("browser", false, "im normalen Standardbrowser statt im eigenen Fenster öffnen")
 	deskEnv := fl.String("desktop-env", "", "intern: Sitzungsumgebung nach Rechteanforderung")
+	remote := fl.Bool("remote", false, "Fernbedienung: im Netz per HTTPS erreichbar, QR-Code für Handy/Laptop (z. B. im Live-System)")
+	listen := fl.String("listen", ":8444", "mit --remote: Adresse und Port")
 	if _, err := parse(fl, args); err != nil {
 		return err
+	}
+	if *remote {
+		*noWindow = true
 	}
 	if *deskEnv != "" && isAdmin() {
 		applyDesktopEnv(*deskEnv)
@@ -137,11 +144,21 @@ func cmdGUI(args []string) error {
 	tmp, _ := os.MkdirTemp("", "fpt-gui-")
 	s := &guiServer{token: hex.EncodeToString(b), jobs: map[string]*job{}, quit: make(chan struct{}), tmp: tmp}
 	defer os.RemoveAll(tmp)
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	addr := fmt.Sprintf("127.0.0.1:%d", *port)
+	if *remote {
+		addr = *listen
+	}
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
 	s.host = ln.Addr().String()
+	var remoteURL string
+	if *remote {
+		if ln, remoteURL, err = s.startRemote(ln); err != nil {
+			return err
+		}
+	}
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFiles, "web")
 	mux.HandleFunc("/", s.hostOnly(s.index))
@@ -155,6 +172,9 @@ func cmdGUI(args []string) error {
 		mux.HandleFunc(p, s.auth(h))
 	}
 	url := fmt.Sprintf("http://%s/?t=%s", s.host, s.token)
+	if remoteURL != "" {
+		url = remoteURL
+	}
 	var handler http.Handler = mux
 	if os.Getenv("FPT_GUI_DEBUG") != "" { // Fehlersuche: jede Anfrage protokollieren (ohne Zugangsschlüssel)
 		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -166,9 +186,12 @@ func cmdGUI(args []string) error {
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
 
-	ui.OK("Oberfläche läuft: %s", url)
+	if !*remote {
+		ui.OK("Oberfläche läuft: %s", url)
+	}
 	var win *exec.Cmd
 	switch {
+	case *remote:
 	case *noWindow || *noBrowser:
 		ui.Info("Nur von diesem Rechner erreichbar. Beenden mit Strg+C.")
 	case *useBrowser:
@@ -242,6 +265,9 @@ func openBrowser(url string) {
 // ---------- Zugriffsschutz ----------
 
 func (s *guiServer) hostOK(r *http.Request) bool {
+	if s.allowed != nil {
+		return s.remoteHostOK(r.Host)
+	}
 	return r.Host == s.host || strings.HasPrefix(r.Host, "localhost:") // Schutz vor DNS-Rebinding
 }
 

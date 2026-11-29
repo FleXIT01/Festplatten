@@ -516,6 +516,20 @@ Die Freigabe ist **nur lesend**, TLS-verschlüsselt und an den Zertifikats-Finge
 
 Selbst bauen: `sudo ./scripts/build-live.sh` (Debian/Ubuntu; benötigte Pakete im Kopf des Skripts).
 
+### Live-System per Handy oder Laptop bedienen
+
+Das Live-System hat nur ein Textmenü. Bequemer: im Startmenü **„Fernbedienung per Handy/Laptop“** wählen
+(BIOS-Startprompt: `remote`, Kernelparameter `fpt.remote=1`) oder im Menü den Punkt **Oberfläche am Handy
+oder Laptop bedienen**. Dann erscheint ein **QR-Code**: mit dem Handy scannen – die vollständige
+grafische Oberfläche öffnet sich im Browser des Handys bzw. Laptops im selben Netz.
+
+* Verbindung über **HTTPS** mit eigenem Zertifikat (der Browser warnt einmal – „Trotzdem fortfahren“),
+  geschützt durch einen zufälligen Zugangsschlüssel im Link; fremde Adressen werden abgewiesen.
+* Wer den Link kennt, kann alle Laufwerke bedienen: nur in vertrauenswürdigen Netzen verwenden.
+* Auch auf jedem anderen Rechner möglich: `sudo fpt gui --remote [--listen :8444]`.
+* Geprüft: Live-System in einer VM mit `fpt.remote=1` gestartet, Oberfläche von außen über HTTPS geöffnet,
+  Laufwerke der VM angezeigt, Beenden über die Oberfläche.
+
 ### 9.2 Multiboot-Stick
 
 ```bash

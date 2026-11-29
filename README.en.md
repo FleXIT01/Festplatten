@@ -137,7 +137,7 @@ RAID 5 made of VHDX files.
 | ISO/IMG to stick | `fpt usb write` | verified; detects Windows ISOs |
 | **Windows installation stick** | `fpt usb windows ISO DEVICE` | own **UDF reader**; UEFI with Secure Boot, BIOS via GRUB; `install.wim` > 4 GiB is split losslessly |
 | **Multiboot stick** | `fpt usb multiboot DEVICE` | copy ISOs into the `iso` folder; BIOS, UEFI, **Secure Boot** |
-| **Live system** | `fpt-live.iso` | boots straight into fpt, mounts nothing; German keyboard (switchable: `kbd=us`) |
+| **Live system** | `fpt-live.iso` | boots straight into fpt, mounts nothing; German keyboard (switchable: `kbd=us`) | · **remote control from a phone** (QR code, `fpt gui --remote`)
 
 ---
 

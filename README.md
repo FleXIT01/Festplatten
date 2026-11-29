@@ -189,7 +189,7 @@ degradierten RAID 5 aus VHDX-Dateien.
 | **Windows-Installationsstick** | `fpt usb windows ISO GERÄT` | eigener **UDF-Leser**; FAT32 → UEFI mit Secure Boot, BIOS über GRUB; `install.wim` > 4 GiB wird **verlustfrei in .swm-Teile geteilt** |
 | **Multiboot-Stick** (Ventoy-Ersatz) | `fpt usb multiboot GERÄT` | ISOs in den Ordner `iso` kopieren – erscheinen automatisch im Menü; BIOS, UEFI, **Secure Boot** |
 | Werkzeugstick | `fpt usb kit` | fpt für alle Systeme auf einem Stick |
-| **Live-System** | `fpt-live.iso` | startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt; SATA/NVMe/USB/RAID-Controller/Netzwerk-Treiber; **deutsche Tastatur** (umschaltbar) |
+| **Live-System** | `fpt-live.iso` | startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt; SATA/NVMe/USB/RAID-Controller/Netzwerk-Treiber; **deutsche Tastatur** (umschaltbar) | · **per Handy fernbedienbar** (QR-Code, `fpt gui --remote`)
 | Hersteller & Firmware | `fpt vendor`, `fpt firmware` | Samsung, WD/SanDisk, Crucial, Kingston, Seagate, Kioxia, Intel/Solidigm, SK hynix …; NVMe/ATA-Firmware-Update mit Hersteller-Image |
 
 ---

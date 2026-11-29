@@ -93,6 +93,8 @@ func runMenu() error {
 			"Verschlüsselung: BitLocker / LUKS / FileVault entschlüsseln · Opal-Laufwerke",
 			"RAID rekonstruieren (auch ohne Metadaten, mit fehlenden Platten)",
 			"Laufwerke im Netzwerk freigeben (Rettung von einem anderen Rechner)",
+			"Oberfläche am Handy oder Laptop bedienen (Fernbedienung, QR-Code)",
+			"Löschstation (neu angeschlossene Laufwerke automatisch löschen)",
 		}
 		for i, it := range items {
 			ui.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
@@ -267,6 +269,13 @@ func runMenu() error {
 				runSub("serve", "--all")
 			} else {
 				runSub("serve", pickDevice("Laufwerk"))
+			}
+		case "20":
+			runSub("gui", "--remote")
+		case "21":
+			m := ui.Ask("Verfahren", "nist-random")
+			if yesNo("Jedes ab jetzt angeschlossene Laufwerk wird gelöscht – starten?", false) {
+				runSub("station", "--confirm-station", "--method", m)
 			}
 		}
 	}

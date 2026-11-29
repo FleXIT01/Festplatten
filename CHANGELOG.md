@@ -19,6 +19,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   PV direkt angegeben wird. Testdaten mit echtem lvm2 erzeugt (`scripts/mklvmtest.sh`).
 - **Rettung mit Vorrang** (`fpt rescue --fs-first`, in der Oberfläche voreingestellt): zuerst
   Dateisystem-Metadaten, dann belegte Daten, freier Platz zuletzt – wie DeepSpar/HDDSuperClone.
+- **Fernbedienung per Handy/Laptop** (`fpt gui --remote`, Live-Starteintrag „Fernbedienung“, Menüpunkt):
+  grafische Oberfläche über HTTPS mit eigenem Zertifikat und Zugangsschlüssel, QR-Code im Terminal;
+  in der VM Ende zu Ende geprüft. Live-Menü zusätzlich mit Löschstation.
 - **Windows-Schattenkopien** (`fpt vss list`, Quelle `vss:QUELLE#N`, Assistent „Frühere Versionen“): frühere
   Dateistände aus Schattenkopien lesen – nach libvshadow umgesetzt, mit nachgebildeten Schattenkopien
   auf echtem NTFS geprüft; noch nicht mit Schattenkopien eines echten Windows.
