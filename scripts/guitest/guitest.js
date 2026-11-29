@@ -52,11 +52,11 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
           case 'disk': W.val[f.k] = f.allowFile ? img : sim; if (f.save) W.val[f.k] = tmp + '/ziel-' + id + '.img'; break;
           case 'disks': W.val[f.k] = [img, img, 'missing']; break;
           case 'files': W.val[f.k] = [img]; break;
-          case 'file': W.val[f.k] = img; break;
+          case 'file': if (!f.opt) W.val[f.k] = img; break;
           case 'save': W.val[f.k] = tmp + '/aus-' + id + '-' + f.k + (/E01/.test(f.label) ? '.E01' : '.img'); break;
           case 'dir': W.val[f.k] = tmp + '/ordner-' + id + '-' + f.k; break;
           case 'password': W.val[f.k] = 'geheim'; break;
-          case 'number': if (W.val[f.k] === '' || W.val[f.k] == null) W.val[f.k] = 1; break;
+          case 'number': if ((W.val[f.k] === '' || W.val[f.k] == null) && !f.opt) W.val[f.k] = 1; break;
           case 'check': case 'select': break;
           default: if (!W.val[f.k] && !f.opt) W.val[f.k] = 'Test';
         }

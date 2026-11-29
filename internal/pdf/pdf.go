@@ -7,6 +7,10 @@ import (
 	"bytes"
 	"compress/zlib"
 	"fmt"
+	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"strings"
 )
 
@@ -25,9 +29,41 @@ const (
 
 // Doc ist ein PDF-Dokument im Aufbau.
 type Doc struct {
-	pages []*bytes.Buffer
-	cur   *bytes.Buffer
-	Title string
+	pages  []*bytes.Buffer
+	cur    *bytes.Buffer
+	Title  string
+	images []pdfImage
+}
+
+type pdfImage struct {
+	w, h int
+	data []byte // zlib-komprimierte RGB-Daten
+}
+
+// Image bettet ein PNG/JPEG/GIF (als RGB) an Position x,y (obere linke Ecke) mit Breite/Höhe w,h ein.
+func (d *Doc) Image(imgBytes []byte, x, y, w, h float64) error {
+	m, _, err := image.Decode(bytes.NewReader(imgBytes))
+	if err != nil {
+		return err
+	}
+	b := m.Bounds()
+	iw, ih := b.Dx(), b.Dy()
+	rgb := make([]byte, 0, iw*ih*3)
+	for yy := b.Min.Y; yy < b.Max.Y; yy++ {
+		for xx := b.Min.X; xx < b.Max.X; xx++ {
+			r, g, bl, _ := m.At(xx, yy).RGBA()
+			rgb = append(rgb, byte(r>>8), byte(g>>8), byte(bl>>8))
+		}
+	}
+	var z bytes.Buffer
+	zw := zlib.NewWriter(&z)
+	zw.Write(rgb)
+	zw.Close()
+	idx := len(d.images)
+	d.images = append(d.images, pdfImage{iw, ih, z.Bytes()})
+	// Bild platzieren (PDF-Ursprung unten links)
+	fmt.Fprintf(d.cur, "q %.2f 0 0 %.2f %.2f %.2f cm /Im%d Do Q\n", w, h, x, Height-y-h, idx)
+	return nil
 }
 
 // New beginnt ein Dokument mit der ersten Seite.
@@ -154,8 +190,20 @@ func (d *Doc) Bytes() []byte {
 		obj("<< /Type /Font /Subtype /Type1 /BaseFont /" + f + " /Encoding /WinAnsiEncoding >>")
 	}
 	obj("<< /Title (" + string(winAnsi(d.Title)) + ") /Producer (Festplatten-Toolkit) >>")
+	// Bild-XObjects liegen hinter allen Seitenobjekten: Objektnummer = 7 + 2*n + idx
+	imgBase := 7 + 2*n
+	var xobj string
+	if len(d.images) > 0 {
+		var sb strings.Builder
+		sb.WriteString(" /XObject <<")
+		for idx := range d.images {
+			fmt.Fprintf(&sb, " /Im%d %d 0 R", idx, imgBase+idx)
+		}
+		sb.WriteString(" >>")
+		xobj = sb.String()
+	}
 	for i, p := range d.pages {
-		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents %d 0 R >>", Width, Height, 8+2*i))
+		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >>%s >> /Contents %d 0 R >>", Width, Height, xobj, 8+2*i))
 		var z bytes.Buffer
 		zw := zlib.NewWriter(&z)
 		zw.Write(p.Bytes())
@@ -163,6 +211,12 @@ func (d *Doc) Bytes() []byte {
 		offs = append(offs, b.Len())
 		fmt.Fprintf(&b, "%d 0 obj\n<< /Length %d /Filter /FlateDecode >>\nstream\n", len(offs), z.Len())
 		b.Write(z.Bytes())
+		b.WriteString("\nendstream\nendobj\n")
+	}
+	for _, im := range d.images {
+		offs = append(offs, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /Length %d >>\nstream\n", len(offs), im.w, im.h, len(im.data))
+		b.Write(im.data)
 		b.WriteString("\nendstream\nendobj\n")
 	}
 	xref := b.Len()

@@ -148,6 +148,20 @@ Bei Löschstation und Flottenlöschung gilt ein ausdrücklich gewähltes Verfahr
 schreibt vor der Firmware-Löschung 64 Zufallsmarker und prüft danach zusätzlich 256 Stichproben – ist
 auch nur einer davon unverändert, gilt die Firmware-Löschung als gescheitert und fpt nimmt den Ersatzweg.
 
+### Nur eine Partition, Gegenprobe, Sammelbericht
+
+```bash
+sudo fpt wipe /dev/sdb --part 2          # nur Partition 2 löschen, Rest bleibt
+sudo fpt wipe /dev/sdb --proof           # nach dem Löschen Carving-Gegenprobe (0 Treffer = bewiesen)
+fpt cert report zertifikate --out loeschbericht.pdf   # viele Zertifikate → ein PDF-Nachweis (mit Logo)
+```
+
+Die Gegenprobe durchsucht den gelöschten Bereich anschließend wie ein Rettungswerkzeug und schreibt
+„bestanden – keine Datei mehr auffindbar“ ins Zertifikat. Der Sammelbericht fasst alle Zertifikate eines
+Ordners mit Firmenlogo (`fpt config logo`), Summen und Unterschriftenfeldern zusammen – praktisch für
+Wiederverkauf/ITAD. Automatisch beim Anschließen löscht die **Löschstation** (`fpt station`);
+zeitgesteuert über die Aufgabenplanung des Betriebssystems (cron, Aufgabenplanung, launchd).
+
 ### Löschen oder vernichten?
 
 | Situation | Ausreichend | Hinweis |
@@ -731,6 +745,34 @@ reinen Datenlaufwerken ist nichts weiter zu tun. MBR erlaubt höchstens 2 TiB un
 Partitionen (weitere werden zu logischen, wenn davor ein Sektor frei ist).
 Geprüft mit sfdisk, sgdisk, fsck.vfat und e2fsck: MBR → GPT → MBR ergibt wieder exakt die Ausgangstabelle,
 die Dateisysteme bleiben fehlerfrei.
+
+### Auf eine kleinere SSD klonen
+
+Ist die Ziel-SSD kleiner als die Quelle, verkleinert man zuerst das letzte Dateisystem so weit, dass der
+belegte Teil passt, und klont dann nur die belegten Bereiche (Linux):
+
+```bash
+sudo fpt part shrink /dev/sda 3 180G       # Partition 3 (ext4/NTFS) auf 180 GB verkleinern
+sudo fpt clone /dev/sda /dev/sdb --used-only   # auf die kleinere SSD klonen
+sudo fpt bootrepair /dev/sdb               # bei Windows: EFI-Start wiederherstellen
+```
+
+`part shrink` nutzt die Systemwerkzeuge resize2fs (ext2/3/4) bzw. ntfsresize (NTFS) über ein Loop-Gerät –
+**vorher sichern**. In der Oberfläche: *Partitionen → Partition verkleinern*.
+
+### Windows-Startreparatur
+
+Nach dem Klonen oder nach MBR→GPT startet Windows manchmal nicht mehr. `fpt bootrepair GERÄT` findet die
+EFI-Systempartition und die Windows-Partition, liest `bootmgfw.efi` direkt aus dem NTFS (ohne Windows) und
+stellt es mit `--apply` auf der ESP wieder her (Standard- und Ausweichpfad). Den BCD-Speicher baut nur
+Windows selbst neu auf – in der Wiederherstellung: `bcdboot C:\Windows /s S: /f UEFI`.
+
+### Fotos sortieren und Duplikate finden
+
+```bash
+fpt photos sort /mnt/rettung/fotos ~/Bilder-sortiert   # nach EXIF-Datum in Jahr/Monat, Duplikate weg
+fpt photos dups ~/Downloads --delete                   # doppelte Dateien finden und bereinigen
+```
 
 ### Forensische Sicherung (E01)
 

@@ -4,6 +4,28 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu: Löschung – mehr Möglichkeiten
+- **Teillöschung**: `fpt wipe GERÄT --part N` löscht nur eine Partition, der Rest bleibt erhalten
+  (Schalter in der Oberfläche).
+- **Wiederherstellungs-Gegenprobe**: `fpt wipe … --proof` durchsucht den gelöschten Bereich danach per
+  Carving und vermerkt im Zertifikat, dass nichts mehr auffindbar ist.
+- **Sammel-Löschbericht als PDF**: `fpt cert report ORDNER` fasst viele Zertifikate zu einem Nachweis
+  zusammen – mit Firmenlogo (`fpt config logo`), Summen und Unterschriften-Feldern (Assistent in der GUI).
+- **Zweitunterschrift/Zeuge** auf jedem Zertifikat (HTML und Text); die erreichte NIST-Stufe und das
+  Verfahren stehen ausgewiesen im Zertifikat.
+- Automatische Löschung beim Anschließen bleibt die **Löschstation** (`fpt station`); zeitgesteuert über
+  die Aufgabenplanung des Betriebssystems.
+
+### Neu: Praktische Extras
+- **`fpt photos sort`** (Assistent „Fotos nach Datum sortieren“): gerettete Fotos nach EXIF-Aufnahmedatum
+  in Jahr/Monat-Ordner einsortieren, Duplikate überspringen.
+- **`fpt photos dups`** (Assistent „Doppelte Dateien finden“): inhaltsgleiche Dateien finden, optional löschen.
+- **`fpt part shrink`** (Assistent „Partition verkleinern“, Linux): Dateisystem und Partition verkleinern
+  (ext2/3/4 via resize2fs, NTFS via ntfsresize) als Vorstufe zum Klonen auf eine kleinere SSD (dann
+  `clone --used-only`).
+- **`fpt bootrepair`** (Assistent „Windows-Startreparatur“): EFI-Bootdateien (bootmgfw.efi) auf der ESP
+  wiederherstellen, z. B. nach Klonen oder MBR→GPT; liest die Datei direkt aus dem NTFS, ohne Windows.
+
 ### Neu: Für den Profi-Einsatz
 - **`fpt config`**: dauerhafte Einstellungen (Bearbeiter, Organisation, **Firmenlogo**, Zertifikatsordner,
   Zentrale) – Vorgaben für alle Befehle. Das Logo erscheint oben auf jedem Zertifikat.

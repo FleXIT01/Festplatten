@@ -189,6 +189,8 @@ func cmdWipe(args []string) error {
 	resume := fs.Bool("resume", true, "unterbrochene Vorgänge fortsetzen (Statusdatei im Zertifikatsordner)")
 	chunk := fs.String("block", "4M", "Blockgröße")
 	rangeS := fs.String("range", "", "nur Bereich START:ENDE löschen (Bytes, z. B. 0:10G)")
+	partWipe := fs.Int("part", 0, "nur diese Partition löschen (Teillöschung), Rest bleibt erhalten")
+	proof := fs.Bool("proof", false, "nach dem Löschen eine Gegenprobe (Carving) durchführen und ins Zertifikat schreiben")
 	getCert := certFlags(fs)
 	pos, err := parse(fs, args)
 	if err != nil {
@@ -228,6 +230,18 @@ func cmdWipe(args []string) error {
 		if rEnd, err = ui.ParseSize(parts[1]); err != nil {
 			return err
 		}
+	}
+	// --part N: nur diese Partition löschen (Teillöschung) – auf Byte-Bereich abbilden
+	if *partWipe > 0 {
+		if len(pos) != 1 {
+			return fmt.Errorf("--part NR nur mit genau einem Laufwerk")
+		}
+		rs, re, err := partitionRange(pos[0], *partWipe)
+		if err != nil {
+			return err
+		}
+		rStart, rEnd = rs, re
+		ui.Info("Teillöschung: nur Partition %d (Byte %d–%d, %s)", *partWipe, rStart, rEnd, ui.SI(rEnd-rStart))
 	}
 	cm := getCert()
 	adminHint()
@@ -433,6 +447,15 @@ func cmdWipe(args []string) error {
 			p.Result = "FEHLGESCHLAGEN"
 		}
 		p.Summary = append(planSummary(orig, plan, hw, hwOK, dev, level, trimNote, sample), summarizeWipe(r, hw)...)
+		if *proof && ok {
+			found, note := recoveryProof(d, rStart, rEnd)
+			p.Summary = append(p.Summary, cert.KV{K: "Gegenprobe (Carving)", V: note})
+			if found == 0 {
+				logf("Gegenprobe bestanden: keine Datei mehr auffindbar")
+			} else {
+				logf("Gegenprobe: %d Reste gefunden", found)
+			}
+		}
 		details := map[string]interface{}{"plan": map[string]interface{}{"class": orig.Class.ID, "steps": plan.describeDE(), "nist": level}}
 		if r != nil {
 			details["wipe"] = r
@@ -908,6 +931,11 @@ func cmdCert(args []string) error {
 		}
 		ui.OK("%d Etikett(en) mit QR-Code: %s (im Browser öffnen und drucken)", len(ps), *out)
 		return nil
+	case "report", "bericht", "sammelbericht":
+		if err := need(pos, 2, c); err != nil {
+			return err
+		}
+		return certReport(pos[1:], *pub, *out)
 	}
-	return fmt.Errorf("unbekannter Unterbefehl %q (verify, key, label)", pos[0])
+	return fmt.Errorf("unbekannter Unterbefehl %q (verify, key, label, report)", pos[0])
 }

@@ -380,7 +380,8 @@ func RenderText(p *Payload, env *Envelope) string {
 	b.WriteString("Schlüssel-Fingerabdruck: " + env.Fingerprint + "\n")
 	b.WriteString("Signatur: " + env.Signature + "\n")
 	b.WriteString("Prüfen mit: fpt cert verify <datei>.json\n\n\n")
-	b.WriteString("Unterschrift Bearbeiter: ______________________   Datum: __________\n")
+	b.WriteString("Unterschrift Bearbeiter:  ______________________   Datum: __________\n")
+	b.WriteString("Zeuge / Zweitprüfung:     ______________________   Datum: __________\n")
 	return b.String()
 }
 

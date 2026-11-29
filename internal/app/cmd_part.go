@@ -23,6 +23,7 @@ func init() {
        part add GERÄT [--size 10G] [--start BYTES] [--type linux|windows|efi|swap|fat32|...] [--name NAME] [--format fat32|ntfs|ext4|exfat|xfs|btrfs] [--label L]
        part delete GERÄT NR
        part grow GERÄT NR                       (in angrenzenden freien Platz erweitern)
+       part shrink GERÄT NR GRÖSSE              (Dateisystem+Partition verkleinern, z. B. 200G – Linux, für Klonen auf kleinere SSD)
        part format GERÄT NR --fs fat32|ntfs|ext4|exfat|xfs|btrfs|hfs+|apfs [--label L]
        part scan GERÄT [--deep] [--write gpt|mbr] (verlorene Partitionen finden & Tabelle neu schreiben)
        part fix GERÄT                           (GPT aus Sicherung reparieren / Sicherung ans Ende)
@@ -185,6 +186,11 @@ func cmdPart(args []string) error {
 			return err
 		}
 		ui.OK("Partition %d entfernt. Rückgängig: 'fpt part scan %s --write %s'", n, inf.Path, t.Kind)
+	case "shrink", "verkleinern":
+		if err := need(pos, 4, c); err != nil {
+			return err
+		}
+		return cmdPartShrink(c, pos, wr)
 	case "grow", "resize", "vergroessern":
 		if err := need(pos, 3, c); err != nil {
 			return err

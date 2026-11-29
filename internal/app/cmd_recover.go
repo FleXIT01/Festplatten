@@ -196,6 +196,7 @@ func cmdCarve(args []string) error {
 	list := fs.Bool("list-types", false, "unterstützte Typen anzeigen")
 	dry := fs.Bool("dry-run", false, "nur zählen, nichts schreiben")
 	minS := fs.String("min-size", "0", "Mindestgröße")
+	sigFile := fs.String("signatures", "", "eigene Signaturen aus einer Datei laden (endung:name:hex[:offset[:maxMB[:endsignatur]]])")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -224,6 +225,19 @@ func cmdCarve(args []string) error {
 	}
 	defer src.Close()
 	fm := carve.FormatByExt(listFlag(*types))
+	if *sigFile != "" {
+		sf, err := os.Open(*sigFile)
+		if err != nil {
+			return err
+		}
+		custom, err := carve.ParseCustom(sf)
+		sf.Close()
+		if err != nil {
+			return err
+		}
+		fm = append(fm, custom...)
+		ui.Info("%d eigene Signatur(en) geladen", len(custom))
+	}
 	if len(fm) == 0 {
 		return fmt.Errorf("keine passenden Typen für %q", *types)
 	}
