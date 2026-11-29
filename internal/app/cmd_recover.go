@@ -23,7 +23,6 @@ import (
 	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/imaging"
-	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/rescue"
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/vdisk"
@@ -321,35 +320,30 @@ func cmdUndelete(args []string) error {
 	}
 	defer src.Close()
 	r := disk.NewAlignedReader(src)
-	var offsets []int64
+	var targets []udTarget
 	if *offS != "" {
 		o, err := ui.ParseSize(*offS)
 		if err != nil {
 			return err
 		}
-		offsets = []int64{o}
-	} else if t, err := part.Read(src); err == nil && len(t.Partitions) > 0 {
-		for _, p := range t.Partitions {
-			if *partN != 0 && p.Index != *partN {
-				continue
-			}
-			if p.FS != nil {
-				offsets = append(offsets, int64(p.StartLBA)*int64(t.SectorSize))
-			}
-		}
-	}
-	if len(offsets) == 0 {
-		offsets = []int64{0}
+		targets = []udTarget{{r: r, off: o, key: o}}
+	} else if targets, err = undeleteTargets(src, r, *partN); err != nil {
+		return err
 	}
 	var total, recovered, failed int
 	var tl []tlEntry        // für --bodyfile / --timeline
 	var rescued [][2]string // bei aktiver Fallakte: gerettete Datei, Originalpfad
 	var lastErr error
 	opened, listed := 0, 0
-	for _, off := range offsets {
-		fsys, err := fsx.OpenAny(r, off)
+	for _, tg := range targets {
+		off := tg.key
+		fsys, err := fsx.OpenAny(tg.r, tg.off)
 		if err != nil {
-			ui.Warn("Offset %d: %v", off, err)
+			if tg.label != "" {
+				ui.Warn("%s (Offset %d): %v", tg.label, off, err)
+			} else {
+				ui.Warn("Offset %d: %v", off, err)
+			}
 			lastErr = err
 			continue
 		}

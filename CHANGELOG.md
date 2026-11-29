@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Behoben
+- **„Wiederherstellung für GPT-Laufwerk nicht unterstützt“** bei „Gelöschte Dateien suchen“: Fand sich in der
+  GPT keine Partition mit erkanntem Dateisystem, wurde das ganze Laufwerk als Dateisystem geöffnet. Jetzt:
+  gelöschte Partitionen werden in den ersten 2 GiB automatisch wiedergefunden, BitLocker-/LUKS-Partitionen
+  mit dem angegebenen Kennwort entsperrt, überschriebene Dateisysteme und falsche Partitionsnummern klar
+  gemeldet – mit dem Hinweis auf „Verlorene Partitionen suchen“ und „Dateien nach Signatur suchen“.
+
 ### Neu (Vergleich mit Profi-Software, Punkte 1–10)
 - **MBR ↔ GPT ohne Datenverlust** (`fpt part convert GERÄT gpt|mbr [--dry-run]`, Assistent „MBR ↔ GPT
   umwandeln“): Typen werden übersetzt, alte Tabelle automatisch gesichert; gegen sfdisk/sgdisk/fsck geprüft.
