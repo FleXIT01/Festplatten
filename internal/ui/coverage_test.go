@@ -1,0 +1,120 @@
+package ui
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"testing"
+)
+
+// Aufrufe, deren Text bei --lang en übersetzt wird (Index des Textarguments).
+var translatedCalls = map[string]int{
+	"ui.Info": 0, "ui.OK": 0, "ui.Warn": 0, "ui.Err": 0, "ui.Header": 0, "ui.Printf": 0, "ui.Println": 0,
+	"ui.Ask": 0, "ui.Confirm": 0, "ui.ConfirmDestructive": 0, "ui.ReadLine": 0, "ui.NewProgress": 0,
+	"errors.New": 0, "fmt.Errorf": 0, "ui.T": 0, "ui.Tf": 0,
+	"fs.String": 2, "fs.Bool": 2, "fs.Int": 2, "fs.Int64": 2, "fs.Duration": 2, "fs.Float64": 2, "fs.Uint": 2, "fs.Var": 2,
+}
+
+var hasWords = regexp.MustCompile(`[A-Za-zÄÖÜäöüß]{3,}`)
+
+// sourceTexts sammelt alle deutschen Texte aus dem Quellcode, die übersetzt werden sollen.
+func sourceTexts(t *testing.T) map[string]string {
+	texts := map[string]string{}
+	root := ".."
+	_ = filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
+		if err != nil || fi.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || strings.HasSuffix(p, "en.go") {
+			return nil
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), p, nil, 0)
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		add := func(e ast.Expr) {
+			bl, ok := e.(*ast.BasicLit)
+			if !ok || bl.Kind != token.STRING {
+				return
+			}
+			s, _ := strconv.Unquote(bl.Value)
+			if (strings.ContainsAny(s, "äöüÄÖÜß") || strings.Contains(strings.TrimSpace(s), " ")) && hasWords.MatchString(s) {
+				texts[s] = p
+			}
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch x := n.(type) {
+			case *ast.KeyValueExpr:
+				if id, ok := x.Key.(*ast.Ident); ok && (id.Name == "short" || id.Name == "usage" || id.Name == "group") {
+					add(x.Value)
+				}
+			case *ast.CompositeLit:
+				if strings.HasSuffix(p, "menu.go") { // Menüpunkte
+					for _, el := range x.Elts {
+						add(el)
+					}
+				}
+			case *ast.CallExpr:
+				if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "pickDevice" || id.Name == "yesNo") && len(x.Args) > 0 {
+					add(x.Args[0])
+					return true
+				}
+				sel, ok := x.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				recv, _ := sel.X.(*ast.Ident)
+				if recv == nil {
+					return true
+				}
+				name := recv.Name + "." + sel.Sel.Name
+				if strings.HasSuffix(p, filepath.Join("ui", "ui.go")) || strings.HasSuffix(p, filepath.Join("ui", "progress.go")) {
+					name = strings.Replace(name, recv.Name+".", "ui.", 1) // Aufrufe innerhalb von ui
+				}
+				if i, ok := translatedCalls[name]; ok && i < len(x.Args) {
+					add(x.Args[i])
+				}
+			}
+			return true
+		})
+		return nil
+	})
+	return texts
+}
+
+// Jeder Text, den fpt ausgibt, hat eine englische Fassung. Schlägt der Test fehl, zeigt er die
+// fehlenden Einträge zum Einfügen in en.go (englischen Text ergänzen).
+func TestAllTextsTranslated(t *testing.T) {
+	texts := sourceTexts(t)
+	var missing []string
+	for s, file := range texts {
+		if _, ok := en[s]; ok {
+			continue
+		}
+		if _, ok := en[strings.TrimSpace(s)]; ok {
+			continue
+		}
+		if !strings.ContainsAny(s, "äöüÄÖÜß") && !germanWord.MatchString(s) {
+			continue // technischer bzw. sprachneutraler Text (z. B. „%s: %v“, Aufrufzeile ohne Wörter)
+		}
+		missing = append(missing, "\t"+strconv.Quote(s)+": \"\", // "+filepath.ToSlash(file))
+	}
+	sort.Strings(missing)
+	if len(missing) > 0 {
+		t.Errorf("%d Texte ohne englische Fassung – in internal/ui/en.go ergänzen:\n%s", len(missing), strings.Join(missing, "\n"))
+	}
+	// veraltete Einträge (Text kommt im Code nicht mehr vor) nur melden
+	stale := 0
+	for k := range en {
+		if _, ok := texts[k]; !ok {
+			stale++
+		}
+	}
+	t.Logf("%d Texte im Code, %d Übersetzungen, %d davon für Teiltexte/Tabellen/Fortschritt", len(texts), len(en), stale)
+}
+
+// typische deutsche Wörter ohne Umlaut – erkennt deutsche Texte, die nur ASCII enthalten
+var germanWord = regexp.MustCompile(`(?i)\b(der|die|das|und|oder|nicht|kein|keine|mit|ohne|nur|bei|fehlt|ist|wird|werden|auf|von|zum|zur|ein|eine|als|unbekannt\w*|ungültig\w*|Laufwerk\w*|Datei\w*|Ordner|Fehler\w*|Abbild\w*|Zertifikat\w*|Schlüssel\w*|beschädigt|unplausib\w*|unterstützt|Partition\w*|Gerät\w*|Quelle|Ziel)\b`)

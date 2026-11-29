@@ -107,6 +107,18 @@ ip link set lo up
 hostname fpt-live
 export FPT_OPERATOR=""
 clear
+if [ "${FPT_LANG:-}" = en ]; then
+cat <<'BANNER'
+ ______________________________________________________________
+|                                                              |
+|   Festplatten-Toolkit (fpt) – live system                    |
+|   Drives of this computer are NOT mounted.                   |
+|   Quit menu: 0   ·   shell: Ctrl+D or 'exit'                 |
+|   Network share for recovery from outside: fpt serve         |
+|   Keyboard (shell): tastatur de|at|ch|fr|uk|us               |
+|______________________________________________________________|
+BANNER
+else
 cat <<'BANNER'
  ______________________________________________________________
 |                                                              |
@@ -117,6 +129,7 @@ cat <<'BANNER'
 |   Tastatur (Shell): tastatur de|at|ch|fr|uk|us               |
 |______________________________________________________________|
 BANNER
+fi
 cd /root
 # Flottenlöschung: fpt.auto=wipe (z. B. per Netzwerkstart von „fpt fleet server“) löscht nach einem
 # Countdown alle Laufwerke außer dem Startmedium und meldet die Zertifikate an die Zentrale

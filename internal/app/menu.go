@@ -27,7 +27,7 @@ func pickDevice(prompt string) string {
 		}
 		ui.Printf("  %2d) %-22s %10s  %-8s %s%s\n", i+1, d.Path, ui.SI(d.Size), d.MediaType(), trunc(d.Model, 30), sys)
 	}
-	s := ui.Ask(prompt+" (Nummer, Gerätepfad oder Image-Datei)", "")
+	s := ui.Ask(ui.T(prompt)+ui.T(" (Nummer, Gerätepfad oder Image-Datei)"), "")
 	if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= len(list) {
 		return list[n-1].Path
 	}
@@ -49,7 +49,7 @@ func runSub(args ...string) {
 	if err := safeRun(c, clean[1:]); err != nil {
 		ui.Err("%v", err)
 	}
-	ui.ReadLine(ui.Dim("\n[Eingabe] weiter ..."))
+	ui.ReadLine(ui.Dim(ui.T("\n[Eingabe] weiter ...")))
 }
 
 func atomicReset() { Stop = 0 }
@@ -59,8 +59,11 @@ func yesNo(q string, def bool) bool {
 	if def {
 		d = "j"
 	}
-	s := strings.ToLower(ui.Ask(q+" (j/n)", d))
-	return s == "j" || s == "ja" || s == "y"
+	if ui.English {
+		d = map[string]string{"j": "y", "n": "n"}[d]
+	}
+	s := strings.ToLower(ui.Ask(ui.T(q)+ui.T(" (j/n)"), d))
+	return s == "j" || s == "ja" || s == "y" || s == "yes"
 }
 
 func runMenu() error {
@@ -94,7 +97,7 @@ func runMenu() error {
 		for i, it := range items {
 			ui.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
 		}
-		ui.Printf("  %s Beenden\n", ui.Cyan(" 0)"))
+		ui.Printf("  %s %s\n", ui.Cyan(" 0)"), ui.T("Beenden"))
 		ch := ui.ReadLine("\nAuswahl: ")
 		switch ch {
 		case "0", "q", "exit", "":
