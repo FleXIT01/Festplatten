@@ -19,6 +19,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   PV direkt angegeben wird. Testdaten mit echtem lvm2 erzeugt (`scripts/mklvmtest.sh`).
 - **Rettung mit Vorrang** (`fpt rescue --fs-first`, in der Oberfläche voreingestellt): zuerst
   Dateisystem-Metadaten, dann belegte Daten, freier Platz zuletzt – wie DeepSpar/HDDSuperClone.
+- **Windows-Schattenkopien** (`fpt vss list`, Quelle `vss:QUELLE#N`, Assistent „Frühere Versionen“): frühere
+  Dateistände aus Schattenkopien lesen – nach libvshadow umgesetzt, mit nachgebildeten Schattenkopien
+  auf echtem NTFS geprüft; noch nicht mit Schattenkopien eines echten Windows.
 - **Löschstation** (`fpt station --confirm-station`, Assistent „Löschstation“): neu angeschlossene Laufwerke
   automatisch erkennen und parallel löschen, mit Zertifikat, Etikett und Meldung an die Zentrale;
   Wartezeit, in der Herausziehen abbricht; vorhandene Laufwerke bleiben unberührt.

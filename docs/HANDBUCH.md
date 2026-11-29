@@ -323,6 +323,29 @@ Carving findet Dateien ohne Namen und Ordner; `fpt carve --list-types` zeigt For
 
 ---
 
+### Frühere Versionen aus Windows-Schattenkopien
+
+Windows legt auf NTFS-Laufwerken regelmäßig **Schattenkopien** an (Systemwiederherstellung,
+„Vorherige Versionen“). Sie enthalten den Stand von Dateien zu einem früheren Zeitpunkt – auch von
+Dateien, die inzwischen überschrieben, verschlüsselt (Erpressungssoftware) oder gelöscht wurden.
+
+```bash
+fpt vss list /dev/sdb2                                   # Schattenkopien mit Datum auflisten
+fpt undelete "vss:/dev/sdb2#1" --all --out frueherer-stand   # 1 = älteste
+fpt image create "vss:laptop.img#2" stand-2.img            # einen Stand als Image sichern
+```
+
+`QUELLE` darf eine NTFS-Partition, ein Image davon oder ein ganzes Laufwerk sein (dann wird die
+Partition mit Schattenkopien gesucht). In der Oberfläche: *Datenrettung → Frühere Versionen*.
+
+> **Prüfstand:** umgesetzt nach der Lese-Logik der Referenzbibliothek libvshadow (Katalog, Stores,
+> Blocklisten mit Weiterleitungen und Sektor-Überlagerungen) und geprüft mit nachgebildeten
+> Schattenkopien auf einem echten NTFS-Volume – **noch nicht mit Schattenkopien eines echten
+> Windows**. Wer helfen will: unter Windows eine kleine VHD anlegen (Datenträgerverwaltung → Aktion →
+> Virtuelle Festplatte erstellen, 200 MB, NTFS), eine Textdatei speichern, als Administrator
+> `wmic shadowcopy call create Volume=X:\` ausführen, die Datei ändern, VHD trennen und mit dem
+> Ergebnis von `fpt vss list` zur Verfügung stellen.
+
 ## 5. Defektes Laufwerk retten
 
 Ein Laufwerk mit Lesefehlern, Klickgeräuschen oder sehr langsamen Bereichen sollte **nur einmal**

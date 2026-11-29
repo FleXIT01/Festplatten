@@ -107,6 +107,7 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 | Lost partitions, repair | `fpt part scan`, `fpt part fix`, `fpt part bootfix` | backup boot sectors/superblocks, GPT backup |
 | **Decryption** | `fpt unlock`, source `crypt:DEVICE#PART` | **BitLocker** Vista–Windows 11, **LUKS1/2** (PBKDF2, Argon2), **APFS FileVault** |
 | **RAID reconstruction** | `fpt raid detect`, source `raid:…` | RAID 0/1/4/5/6/10/JBOD, md metadata (mdadm, Synology, QNAP), **missing disks**, **parameter search without metadata** |
+| **Windows shadow copies** | `fpt vss list`, source `vss:SOURCE#N` | earlier file states ("previous versions"), e.g. after ransomware |
 | **LVM2** (Synology SHR, QNAP) | `fpt lvm show`, source `lvm:PV1+PV2#VOLUME` | linear, striped and mirrored volumes across several PVs, also on RAID; checked against real lvm2 |
 | **Network recovery** | `fpt serve`, source `fpt://…` | share drives read-only, TLS with certificate pinning |
 | Hex editor | `fpt hex` | before/after view, confirmation on write |

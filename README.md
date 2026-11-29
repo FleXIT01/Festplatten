@@ -151,6 +151,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | Reparatur | `fpt part fix`, `fpt part bootfix` | GPT aus Sicherung, NTFS/FAT32/exFAT-Bootsektoren |
 | **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
 | **RAID-Rekonstruktion** | `fpt raid detect`, Quelle `raid:…` | RAID 0/1/4/5/6/10/JBOD, md-Metadaten (mdadm, Synology, QNAP), **fehlende Platten**, **Parametersuche ohne Metadaten** |
+| **Windows-Schattenkopien** | `fpt vss list`, Quelle `vss:QUELLE#N` | frühere Dateistände („Vorherige Versionen“), z. B. nach Erpressungssoftware |
 | **LVM2** (Synology SHR, QNAP) | `fpt lvm show`, Quelle `lvm:PV1+PV2#VOLUME` | lineare, gestreifte und gespiegelte Volumes über mehrere PVs, auch auf RAID; gegen echtes lvm2 geprüft |
 | **Netzwerk-Rettung** | `fpt serve`, Quelle `fpt://…` | Laufwerke TLS-verschlüsselt mit Zertifikats-Pinning und Zugangsschlüssel nur lesend freigeben |
 | Hex-Editor | `fpt hex` | Vorher/Nachher-Anzeige, Bestätigung beim Schreiben |

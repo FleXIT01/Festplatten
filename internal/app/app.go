@@ -25,6 +25,7 @@ import (
 	_ "github.com/flexit01/festplatten/internal/raid" // raid:
 	"github.com/flexit01/festplatten/internal/ui"
 	_ "github.com/flexit01/festplatten/internal/vdisk" // VHD, VHDX, VMDK, QCOW2, VDI, E01
+	_ "github.com/flexit01/festplatten/internal/vss"   // vss: Windows-Schattenkopien
 )
 
 func init() {
