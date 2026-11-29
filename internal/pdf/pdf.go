@@ -1,0 +1,175 @@
+// Package pdf erzeugt einfache PDF-Dokumente (A4, Text in Helvetica/Courier, Linien, Flächen) ohne
+// Fremdbibliotheken – für Zertifikate, die ohne Browser als PDF vorliegen sollen. Text wird in
+// WinAnsi (Windows-1252) kodiert, deutsche Umlaute und ß sind damit darstellbar.
+package pdf
+
+import (
+	"bytes"
+	"compress/zlib"
+	"fmt"
+	"strings"
+)
+
+// Schriften
+const (
+	Helvetica     = "F1"
+	HelveticaBold = "F2"
+	Courier       = "F3"
+)
+
+// A4 in Punkt
+const (
+	Width  = 595.28
+	Height = 841.89
+)
+
+// Doc ist ein PDF-Dokument im Aufbau.
+type Doc struct {
+	pages []*bytes.Buffer
+	cur   *bytes.Buffer
+	Title string
+}
+
+// New beginnt ein Dokument mit der ersten Seite.
+func New(title string) *Doc {
+	d := &Doc{Title: title}
+	d.AddPage()
+	return d
+}
+
+// AddPage beginnt eine neue Seite.
+func (d *Doc) AddPage() {
+	d.cur = &bytes.Buffer{}
+	d.pages = append(d.pages, d.cur)
+}
+
+// Pages liefert die Anzahl der Seiten.
+func (d *Doc) Pages() int { return len(d.pages) }
+
+// winAnsi kodiert Text für die Standardschriften (nicht darstellbare Zeichen werden zu „?“).
+func winAnsi(s string) []byte {
+	special := map[rune]byte{'€': 0x80, '‚': 0x82, '„': 0x84, '…': 0x85, '‰': 0x89, '‹': 0x8B, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94,
+		'•': 0x95, '–': 0x96, '—': 0x97, '™': 0x99, '›': 0x9B, '✔': 0, '✖': 0, '·': 0xB7, '→': 0, '≤': 0, '≥': 0}
+	var b []byte
+	for _, r := range s {
+		if v, ok := special[r]; ok {
+			if v == 0 {
+				switch r {
+				case '✔':
+					b = append(b, []byte("OK")...)
+				case '✖':
+					b = append(b, 'X')
+				case '→':
+					b = append(b, []byte("->")...)
+				case '≤':
+					b = append(b, []byte("<=")...)
+				case '≥':
+					b = append(b, []byte(">=")...)
+				}
+				continue
+			}
+			b = append(b, v)
+			continue
+		}
+		switch {
+		case r < 0x80 && r >= 0x20:
+			b = append(b, byte(r))
+		case r >= 0xA0 && r <= 0xFF:
+			b = append(b, byte(r))
+		case r == '\t':
+			b = append(b, ' ')
+		default:
+			b = append(b, '?')
+		}
+	}
+	var out []byte
+	for _, c := range b {
+		if c == '(' || c == ')' || c == '\\' {
+			out = append(out, '\\')
+		}
+		out = append(out, c)
+	}
+	return out
+}
+
+// Text schreibt eine Zeile; y von oben gemessen.
+func (d *Doc) Text(x, y float64, font string, size float64, s string) {
+	fmt.Fprintf(d.cur, "BT /%s %.2f Tf %.2f %.2f Td (", font, size, x, Height-y)
+	d.cur.Write(winAnsi(s))
+	d.cur.WriteString(") Tj ET\n")
+}
+
+// Color setzt die Füll- und Textfarbe (0–1).
+func (d *Doc) Color(r, g, b float64) { fmt.Fprintf(d.cur, "%.3f %.3f %.3f rg\n", r, g, b) }
+
+// Line zeichnet eine Linie (Graustufe gray, Stärke w).
+func (d *Doc) Line(x1, y1, x2, y2, w, gray float64) {
+	fmt.Fprintf(d.cur, "%.3f G %.2f w %.2f %.2f m %.2f %.2f l S\n", gray, w, x1, Height-y1, x2, Height-y2)
+}
+
+// Rect füllt ein Rechteck in der aktuellen Farbe (x, y = linke obere Ecke).
+func (d *Doc) Rect(x, y, w, h float64) {
+	fmt.Fprintf(d.cur, "%.2f %.2f %.2f %.2f re f\n", x, Height-y-h, w, h)
+}
+
+// Wrap bricht Text nach höchstens n Zeichen je Zeile um (an Leerzeichen, sonst hart).
+func Wrap(s string, n int) []string {
+	var out []string
+	for _, para := range strings.Split(s, "\n") {
+		r := []rune(para)
+		for len(r) > n {
+			cut := n
+			for i := n; i > n/2; i-- {
+				if r[i] == ' ' {
+					cut = i
+					break
+				}
+			}
+			out = append(out, strings.TrimSpace(string(r[:cut])))
+			r = []rune(strings.TrimLeft(string(r[cut:]), " "))
+		}
+		out = append(out, string(r))
+	}
+	return out
+}
+
+// Bytes liefert das fertige PDF.
+func (d *Doc) Bytes() []byte {
+	var b bytes.Buffer
+	var offs []int
+	obj := func(body string) {
+		offs = append(offs, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n%s\nendobj\n", len(offs), body)
+	}
+	b.WriteString("%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+	n := len(d.pages)
+	// 1 Katalog, 2 Seitenbaum, 3–5 Schriften, 6 Info, dann je Seite: Seite + Inhalt
+	obj("<< /Type /Catalog /Pages 2 0 R >>")
+	var kids []string
+	for i := 0; i < n; i++ {
+		kids = append(kids, fmt.Sprintf("%d 0 R", 7+2*i))
+	}
+	obj(fmt.Sprintf("<< /Type /Pages /Count %d /Kids [%s] >>", n, strings.Join(kids, " ")))
+	for _, f := range []string{"Helvetica", "Helvetica-Bold", "Courier"} {
+		obj("<< /Type /Font /Subtype /Type1 /BaseFont /" + f + " /Encoding /WinAnsiEncoding >>")
+	}
+	obj("<< /Title (" + string(winAnsi(d.Title)) + ") /Producer (Festplatten-Toolkit) >>")
+	for i, p := range d.pages {
+		obj(fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents %d 0 R >>", Width, Height, 8+2*i))
+		var z bytes.Buffer
+		zw := zlib.NewWriter(&z)
+		zw.Write(p.Bytes())
+		zw.Close()
+		offs = append(offs, b.Len())
+		fmt.Fprintf(&b, "%d 0 obj\n<< /Length %d /Filter /FlateDecode >>\nstream\n", len(offs), z.Len())
+		b.Write(z.Bytes())
+		b.WriteString("\nendstream\nendobj\n")
+	}
+	xref := b.Len()
+	fmt.Fprintf(&b, "xref\n0 %d\n0000000000 65535 f \n", len(offs)+1)
+	for _, o := range offs {
+		fmt.Fprintf(&b, "%010d 00000 n \n", o)
+	}
+	fmt.Fprintf(&b, "trailer\n<< /Size %d /Root 1 0 R /Info 6 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(offs)+1, xref)
+	return b.Bytes()
+}

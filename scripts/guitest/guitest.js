@@ -25,7 +25,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'guitest-'));
   const img = path.join(tmp, 'fat16.img');
   fs.writeFileSync(img, zlib.gunzipSync(fs.readFileSync('internal/fsx/testdata/fat16.img.gz')));
-  const env = { ...process.env, FPT_SIM: '1', FPT_NO_ELEVATE: '1', HOME: tmp, USERPROFILE: tmp, FPT_KEY_DIR: path.join(tmp, 'schluessel'), FPT_LANG: '' };
+  const env = { ...process.env, FPT_SIM: '1', FPT_NO_ELEVATE: '1', HOME: tmp, USERPROFILE: tmp, FPT_KEY_DIR: path.join(tmp, 'schluessel'), FPT_HISTORY: path.join(tmp, 'verlauf.jsonl'), FPT_LANG: '' };
   proc = spawn(exe, ['gui', '--no-window', '--no-color'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   const url = await new Promise((res, rej) => {
     let buf = '';

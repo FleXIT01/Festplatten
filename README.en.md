@@ -91,7 +91,7 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 | HPA/DCO (hidden areas) | `fpt hpa`, `fpt wipe --remove-hpa` | own ATA commands |
 | **Hardware erase** (NIST 800-88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize, NVMe Format, TRIM; **detects firmware that reports success without erasing** |
 | **Self-encrypting drives** | `fpt opal` | TCG Opal/Pyrite/Enterprise: status, **unlock/lock with password**, **PSID factory reset** |
-| **Wipe certificates** | automatic | JSON + HTML (→ PDF) + TXT, **Ed25519-signed**, verifiable with `fpt cert verify` |
+| **Wipe certificates** | automatic | JSON + **PDF** + HTML + TXT, **Ed25519-signed**, verifiable with `fpt cert verify` |
 | Files/folders, free space, quick wipe | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | including names and cluster slack |
 | **Fleet wipe** | `fpt fleet server --iso fpt-live.iso` | central server collects and verifies certificates; computers boot over the network – **also with Secure Boot** (signed shim + GRUB via fpt's own TFTP) – and wipe automatically |
 | **Erase station** | `fpt station --confirm-station` | erase newly connected drives automatically and in parallel, with certificate and label (QR code) |
@@ -122,7 +122,8 @@ RAID 5 made of VHDX files.
 | Function | Command | Notes |
 |---|---|---|
 | 1:1 clone | `fpt clone` | SHA-256 verification |
-| Images | `fpt image create/restore/verify` | parallel gzip, VHD export, conversion from all container formats |
+| Images | `fpt image create/restore/verify` | parallel gzip, **encrypted (LUKS2, AES-256)**, VHD export, conversion from all container formats |
+| Write protection | `fpt writeblock DEVICE`, `--write-block` | set a drive read-only in the operating system (Linux, Windows), recorded in the case file |
 | Forensic image | `fpt image create SOURCE evidence.E01 --case …` | **E01 (EnCase)** with case data, MD5/SHA-1, segments; verified against libewf |
 | Timeline | `fpt undelete SOURCE --all --timeline timeline.csv [--bodyfile body.txt]` | all MACB timestamps, bodyfile for mactime/Autopsy/Plaso |
 | Case file | `fpt fall …`, `fpt --fall FOLDER …` | **chain of custody** as a hash chain, signed closing, printable report |

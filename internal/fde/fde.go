@@ -24,6 +24,7 @@ type Volume struct {
 	kind      string
 	key       []byte
 	Info      string
+	rw        bool // selbst angelegter Container (CreateLUKS2): beschreibbar
 	mu        sync.Mutex
 	buf       []byte
 }
@@ -87,17 +88,92 @@ func (v *Volume) ReadAt(p []byte, off int64) (int, error) {
 }
 
 func (v *Volume) WriteAt(p []byte, off int64) (int, error) {
-	return 0, fmt.Errorf("entschlüsselte Volumes sind nur lesbar – Inhalt mit 'fpt image create' sichern")
+	if !v.rw {
+		return 0, fmt.Errorf("entschlüsselte Volumes sind nur lesbar – Inhalt mit 'fpt image create' sichern")
+	}
+	if off < 0 || off+int64(len(p)) > v.size {
+		return 0, fmt.Errorf("Schreiben außerhalb des Containers (%d+%d > %d)", off, len(p), v.size)
+	}
+	if len(p) == 0 {
+		return 0, nil
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	ss := v.sectorSize
+	const batch = 256
+	done := 0
+	for done < len(p) {
+		pos := off + int64(done)
+		s := pos / ss
+		cnt := (pos+int64(len(p)-done)-1)/ss - s + 1
+		if cnt > batch {
+			cnt = batch
+		}
+		need := int(cnt * ss)
+		if cap(v.buf) < need {
+			v.buf = make([]byte, need)
+		}
+		b := v.buf[:need]
+		from := int(pos - s*ss)
+		n := copy(b[from:], p[done:])
+		// angeschnittene Sektoren am Rand: bisherigen Inhalt einlesen
+		for _, k := range []int64{0, cnt - 1} {
+			lo, hi := int(k*ss), int((k+1)*ss)
+			if from > lo || from+n < hi {
+				sec := make([]byte, ss)
+				if err := disk.ReadFull(v.src, sec, v.off+(s+k)*ss); err != nil {
+					return done, err
+				}
+				v.c.DecryptSector(sec, v.ivOffset+uint64(s+k))
+				if k == 0 {
+					copy(b[lo:from], sec[:from-lo])
+				}
+				if e := from + n; e < hi && e >= lo {
+					copy(b[e:hi], sec[e-lo:])
+				}
+			}
+		}
+		for k := int64(0); k < cnt; k++ {
+			v.c.EncryptSector(b[k*ss:(k+1)*ss], v.ivOffset+uint64(s+k))
+		}
+		if _, err := v.src.WriteAt(b, v.off+s*ss); err != nil {
+			return done, err
+		}
+		done += n
+	}
+	return done, nil
 }
+
+// Grow vergrößert einen beschreibbaren Container (für disk.Grow).
+func (v *Volume) Grow(size int64) error {
+	if !v.rw {
+		return fmt.Errorf("Volume ist nur lesbar")
+	}
+	size = (size + v.sectorSize - 1) / v.sectorSize * v.sectorSize
+	if size <= v.size {
+		return nil
+	}
+	if err := disk.Grow(v.src, v.off+size); err != nil {
+		return err
+	}
+	v.size = size
+	return nil
+}
+
 func (v *Volume) Size() int64             { return v.size }
 func (v *Volume) SectorSize() int         { return int(v.sectorSize) }
 func (v *Volume) PhysicalSectorSize() int { return int(v.sectorSize) }
-func (v *Volume) Sync() error             { return nil }
-func (v *Volume) Path() string            { return v.kind + ":" + v.src.Path() }
-func (v *Volume) IsFile() bool            { return true }
-func (v *Volume) Direct() bool            { return false }
-func (v *Volume) Fd() uintptr             { return 0 }
-func (v *Volume) Close() error            { return v.src.Close() }
+func (v *Volume) Sync() error {
+	if v.rw {
+		return v.src.Sync()
+	}
+	return nil
+}
+func (v *Volume) Path() string { return v.kind + ":" + v.src.Path() }
+func (v *Volume) IsFile() bool { return true }
+func (v *Volume) Direct() bool { return false }
+func (v *Volume) Fd() uintptr  { return 0 }
+func (v *Volume) Close() error { return v.src.Close() }
 
 // Kind liefert "LUKS1", "LUKS2" oder "BitLocker".
 func (v *Volume) Kind() string { return v.kind }

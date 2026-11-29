@@ -143,6 +143,7 @@ func cmdGUI(args []string) error {
 	_, _ = rand.Read(b)
 	tmp, _ := os.MkdirTemp("", "fpt-gui-")
 	s := &guiServer{token: hex.EncodeToString(b), jobs: map[string]*job{}, quit: make(chan struct{}), tmp: tmp}
+	s.restoreHistory()
 	defer os.RemoveAll(tmp)
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	if *remote {
@@ -673,6 +674,8 @@ func lastLine(s string) string {
 	return l[len(l)-1]
 }
 
+var historyMu sync.Mutex
+
 // ---------- Aufträge ausführen ----------
 
 func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
@@ -781,6 +784,7 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		j.notify()
+		s.remember(j)
 		j.mu.Unlock()
 	}()
 	writeJSON(w, map[string]string{"id": j.ID})
@@ -906,6 +910,7 @@ func (s *guiServer) forget(w http.ResponseWriter, r *http.Request) {
 		done := j.Done
 		j.mu.Unlock()
 		if done {
+			go forgetHistory(id)
 			delete(s.jobs, id)
 			for i, x := range s.order {
 				if x == id {

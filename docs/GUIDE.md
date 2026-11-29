@@ -130,7 +130,8 @@ On the left is the **sidebar** with all tasks, the **Jobs** (running and finishe
 * **Wizards:** every task opens a wizard. On the right a **summary** shows exactly what will happen,
   including the matching command line. Only **Run** starts it.
 * **Jobs:** every started operation shows progress, speed and remaining time; several can run at once.
-  Messages of the jobs appear in the language of the interface.
+  Messages of the jobs appear in the language of the interface. Finished jobs stay in the list after a
+  restart (the last 200, marked with their start time); passwords are never stored.
 
 ---
 
@@ -146,8 +147,9 @@ Before selling, giving away or disposing of a drive, normal deleting or formatti
    for hard disks, SSDs and sticks. Methods with more passes only take longer.
 5. **Operator**, **customer/order** and **asset number** are optional and appear in the certificate.
 6. Click **Run**, check the details and type the confirmation word.
-7. Afterwards the **wipe certificate** (printable, with signature) is in `Documents/fpt-Zertifikate` and
-   under **Certificates** in the sidebar. Certificates are always written in German.
+7. Afterwards the **wipe certificate** (signed JSON plus **PDF**, HTML and text) is in
+   `Documents/fpt-Zertifikate` and under **Certificates** in the sidebar. Certificates are always written
+   in German.
 
 **Tips:** for SSDs and NVMe drives the **Hardware erase** is more thorough and much faster (the drive
 erases itself, including spare areas). An interrupted wipe simply continues when started again with the
@@ -186,7 +188,12 @@ Supported: NTFS, FAT, exFAT, APFS, HFS+, ext2/3/4, XFS and btrfs.
   another drive. Good areas are read first, difficult spots last; can be cancelled and resumed. Then
   search the **image file** for deleted files.
 * **Move to a new disk/SSD:** **Clone & images** → **Clone drive** (the target is overwritten; the copy is
-  verified with SHA-256). Or **Create image** to save the whole drive as a file.
+  verified with SHA-256). Or **Create image** to save the whole drive as a file – tick **Encrypt** for a
+  password-protected image (LUKS2, AES-256; also opens with `cryptsetup` on Linux). Without the password
+  the image cannot be restored.
+* **Forensic work:** **Clone & images** → **Write protection** sets a drive to read-only in the operating
+  system (Linux, Windows) before you examine or image it; the E01 and rescue wizards have the same switch.
+  A hardware write blocker is still the safest choice.
 * **Bootable USB sticks:** **Windows install stick**, **Write ISO/image to stick**, **Multiboot stick**.
 * **Encrypted drives:** **Encryption** → **Decrypt** opens BitLocker, FileVault and LUKS with password or
   recovery key (BitLocker keys: `account.microsoft.com/devices/recoverykey`).

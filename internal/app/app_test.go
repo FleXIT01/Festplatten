@@ -26,6 +26,10 @@ func TestMain(m *testing.M) {
 	// Signaturschlüssel der Tests nicht im echten Benutzerordner ablegen
 	dir, _ := os.MkdirTemp("", "fpt-testkey-")
 	os.Setenv("FPT_KEY_DIR", dir)
+	// Auftragsverlauf der Oberfläche in Tests nicht im Benutzerprofil speichern
+	if _, ok := os.LookupEnv("FPT_HISTORY"); !ok {
+		os.Setenv("FPT_HISTORY", "")
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

@@ -30,6 +30,15 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Wartezeit, in der Herausziehen abbricht; vorhandene Laufwerke bleiben unberührt.
 - **Nur belegte Bereiche klonen/sichern** (`--used-only` bei `clone` und `image create`): Belegungskarten
   für NTFS, ext2/3/4, FAT, exFAT; gegen fsck und e2fsprogs geprüft (freier Platz genullt → keine Fehler).
+- **Software-Schreibschutz** (`fpt writeblock GERÄT [--off] [--status]`, `--write-block` bei `image create`
+  und `rescue`, Assistent „Schreibschutz“): Linux per Kernel (BLKROSET, samt Partitionen), Windows per
+  Datenträgerattribut; in der Fallakte vermerkt. Unter Linux am Loop-Gerät geprüft.
+- **PDF-Zertifikate**: jedes Lösch-/Prüfzertifikat zusätzlich als PDF (eigener PDF-Erzeuger, Umlaute,
+  QR-Code), gegen pdfinfo/pdftotext und zbar geprüft.
+- **Auftragsverlauf**: abgeschlossene Aufträge der Oberfläche bleiben über Neustarts erhalten (letzte 200).
+- **Verschlüsselte Images** (`fpt image create … --encrypt` bzw. Endung `.luks`): LUKS2-Container mit
+  AES-256-XTS und Argon2id, mit `cryptsetup open` und als `crypt:DATEI` lesbar; `image verify` und
+  `image restore` entschlüsseln selbst. Gegen cryptsetup und eine unabhängige AES-XTS-Implementierung geprüft.
 
 ### Neu
 - **Netzwerkstart mit Secure Boot** für die Flottenlöschung: `fpt fleet server --iso` liefert den signierten

@@ -1,0 +1,99 @@
+package cert
+
+import (
+	"github.com/flexit01/festplatten/internal/pdf"
+	"github.com/flexit01/festplatten/internal/qr"
+)
+
+// RenderPDF erzeugt das Zertifikat als PDF (A4) – druckfertig ohne Browser, mit QR-Code der
+// Zertifikat-ID. Inhalt wie HTML/TXT; maßgeblich für die Echtheit bleibt die signierte JSON-Datei.
+func RenderPDF(p *Payload, env *Envelope) []byte {
+	title := "Löschzertifikat"
+	if p.Kind == "destruction" {
+		title = "Vernichtungszertifikat"
+	}
+	d := pdf.New(title + " " + p.CertificateID)
+	const left, right = 50.0, 545.0
+	y := 70.0
+	d.Color(0.04, 0.41, 0.85)
+	d.Rect(left, 40, right-left, 3)
+	d.Color(0, 0, 0)
+	d.Text(left, y, pdf.HelveticaBold, 22, title)
+	d.Text(left, y+18, pdf.Helvetica, 10, kindName(p.Kind))
+	// Ergebnis als farbiges Feld rechts
+	if p.Result == "ERFOLGREICH" {
+		d.Color(0.10, 0.50, 0.22)
+	} else {
+		d.Color(0.81, 0.13, 0.18)
+	}
+	d.Rect(right-150, y-20, 150, 28)
+	d.Color(1, 1, 1)
+	d.Text(right-140, y-1, pdf.HelveticaBold, 13, p.Result)
+	d.Color(0, 0, 0)
+	// QR-Code der Zertifikat-ID
+	if c, err := qr.Encode(LabelText(p)); err == nil {
+		m := 2.0
+		ox, oy := right-float64(c.Size)*m, y+18.0
+		for yy := 0; yy < c.Size; yy++ {
+			for xx := 0; xx < c.Size; xx++ {
+				if c.Black(xx, yy) {
+					d.Rect(ox+float64(xx)*m, oy+float64(yy)*m, m, m)
+				}
+			}
+		}
+		y = oy + float64(c.Size)*m + 10
+	} else {
+		y += 40
+	}
+	newPage := func() {
+		d.AddPage()
+		y = 60
+	}
+	for _, r := range rows(p) {
+		lines := pdf.Wrap(r[1], 62)
+		h := float64(len(lines))*12 + 6
+		if y+h > 760 {
+			newPage()
+		}
+		d.Color(0.34, 0.38, 0.42)
+		d.Text(left, y+9, pdf.HelveticaBold, 9, r[0])
+		d.Color(0, 0, 0)
+		for i, l := range lines {
+			d.Text(left+165, y+9+float64(i)*12, pdf.Helvetica, 10, l)
+		}
+		y += h
+		d.Line(left, y, right, y, 0.4, 0.82)
+	}
+	y += 22
+	if y > 640 {
+		newPage()
+	}
+	d.Text(left, y, pdf.HelveticaBold, 12, "Digitale Signatur")
+	y += 16
+	for _, kv := range [][2]string{{"Algorithmus", "Ed25519"}, {"Schlüssel-Fingerabdruck", env.Fingerprint}, {"Öffentlicher Schlüssel", env.PublicKey}, {"Signatur", env.Signature}} {
+		d.Text(left, y, pdf.HelveticaBold, 8, kv[0]+":")
+		y += 10
+		for _, l := range pdf.Wrap(kv[1], 88) {
+			d.Text(left, y, pdf.Courier, 7.5, l)
+			y += 9.5
+		}
+		y += 3
+	}
+	y += 6
+	for _, l := range pdf.Wrap("Die Echtheit lässt sich mit „fpt cert verify“ und der zugehörigen JSON-Datei prüfen. Jede nachträgliche Änderung macht die Signatur ungültig.", 100) {
+		d.Color(0.34, 0.38, 0.42)
+		d.Text(left, y, pdf.Helvetica, 8.5, l)
+		y += 11
+	}
+	d.Color(0, 0, 0)
+	if y > 760 {
+		newPage()
+	}
+	sy := 800.0
+	for i, s := range []string{"Ort, Datum", "Unterschrift Bearbeiter", "Unterschrift Prüfer"} {
+		x := left + float64(i)*170
+		d.Line(x, sy, x+150, sy, 0.6, 0)
+		d.Text(x, sy+11, pdf.Helvetica, 8, s)
+	}
+	return d.Bytes()
+}

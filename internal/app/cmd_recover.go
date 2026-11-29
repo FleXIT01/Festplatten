@@ -20,6 +20,7 @@ import (
 	"github.com/flexit01/festplatten/internal/ata"
 	"github.com/flexit01/festplatten/internal/carve"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/imaging"
 	"github.com/flexit01/festplatten/internal/part"
@@ -31,7 +32,7 @@ import (
 func init() {
 	register(&command{name: "rescue", aliases: []string{"retten", "ddrescue"}, group: "Datenrettung",
 		short: "Defekte Laufwerke sichern: mehrphasig, Fehler umgehen, fortsetzbar (ddrescue-kompatibel)",
-		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad] [--direct] [--fs-first]\n" +
+		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad] [--direct] [--fs-first] [--write-block]\n" +
 			"       [--power-cycle auto|usb-port:HUB:PORT|scsi-reattach|cmd:BEFEHL] [--power-off-secs 5] [--hang-secs 30] [--max-cycles 20]\n" +
 			"       --power-cycle: hängt oder verschwindet das Laufwerk, wird es aus-/eingeschaltet, wiedererkannt und die Rettung fortgesetzt", run: cmdRescue})
 	register(&command{name: "carve", aliases: []string{"photorec"}, group: "Datenrettung",
@@ -45,8 +46,8 @@ func init() {
 		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--used-only] [--force-system]", run: cmdClone})
 	register(&command{name: "image", aliases: []string{"backup"}, group: "Klonen & Images",
 		short: "Images erstellen (parallel gzip), wiederherstellen, prüfen",
-		usage: "image create QUELLE DATEI.img|.img.gz|.vhd|.E01 [--verify] [--skip-errors] [--fixed] [--used-only] | image restore DATEI ZIEL [--verify] | image verify DATEI\n" +
-			"       E01 (forensisch, EnCase-kompatibel, MD5+SHA-1 im Abbild): --case --evidence --examiner --description --notes --segment-size 1.4G\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01, Ex01 oder Apple-DMG sein (Konvertierung).", run: cmdImage})
+		usage: "image create QUELLE DATEI.img|.img.gz|.luks|.vhd|.E01 [--verify] [--skip-errors] [--fixed] [--used-only] [--write-block] [--encrypt] | image restore DATEI ZIEL [--verify] | image verify DATEI\n" +
+			"       E01 (forensisch, EnCase-kompatibel, MD5+SHA-1 im Abbild): --case --evidence --examiner --description --notes --segment-size 1.4G\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01, Ex01 oder Apple-DMG sein (Konvertierung).\n       --encrypt bzw. Endung .luks: verschlüsseltes Image (LUKS2, mit cryptsetup und als crypt:DATEI lesbar).", run: cmdImage})
 }
 
 func cmdRescue(args []string) error {
@@ -59,6 +60,7 @@ func cmdRescue(args []string) error {
 	noScrape := fs.Bool("no-scrape", false, "Scrape-Phase auslassen (schneller)")
 	noTrim := fs.Bool("no-trim", false, "Trim-Phase auslassen")
 	fsFirst := fs.Bool("fs-first", false, "zuerst Dateisystem-Metadaten, dann belegte Daten, freien Platz zuletzt (NTFS, ext, FAT, exFAT)")
+	wblock := fs.Bool("write-block", false, "Quelle vorher per Software schreibschützen (forensisch)")
 	slow := fs.Int("slow-ms", 0, "Blöcke langsamer als N ms zunächst überspringen (schont sterbende Platten)")
 	fillBad := fs.Bool("fill-bad", false, "unlesbare Sektoren im Ziel mit 'FPT-BADSECTOR' markieren")
 	direct := fs.Bool("direct", false, "direkter Laufwerksbefehl (ATA/NVMe/SCSI) mit kurzem Timeout statt Betriebssystem-Lesen – schont sterbende Platten")
@@ -152,6 +154,11 @@ func cmdRescue(args []string) error {
 	}
 	ui.Info("Quelle: %s (%s)  →  Ziel: %s", src.Path(), ui.SI(src.Size()), dstPath)
 	ui.Info("Mapdatei: %s (Abbruch mit Strg+C, später mit gleichem Befehl fortsetzen)", *mapf)
+	if *wblock {
+		if err := writeBlock(pos[0], true); err != nil {
+			return err
+		}
+	}
 	var prio []rescue.PriorityArea
 	if *fsFirst {
 		prio = fsPriority(src)
@@ -584,6 +591,8 @@ func cmdImage(args []string) error {
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
 	fixed := fs.Bool("fixed", false, "VHD mit fester Größe statt dynamisch")
 	usedOnlyI := fs.Bool("used-only", false, "nur belegte Bereiche sichern (NTFS, ext, FAT, exFAT); freier Platz wird als Nullen gespeichert")
+	wblockI := fs.Bool("write-block", false, "Quelle vorher per Software schreibschützen (forensisch)")
+	encrypt := fs.Bool("encrypt", false, "Image verschlüsseln (LUKS2, AES-256-XTS, Argon2id; Kennwort per Eingabe oder FPT_KEY)")
 	// forensisches E01-Abbild: Fallangaben
 	caseNo := fs.String("case", "", "E01: Aktenzeichen / Fallnummer")
 	evidence := fs.String("evidence", "", "E01: Beweismittelnummer")
@@ -602,6 +611,11 @@ func cmdImage(args []string) error {
 	case "create", "erstellen":
 		if err := need(pos, 3, c); err != nil {
 			return err
+		}
+		if *wblockI {
+			if err := writeBlock(pos[1], true); err != nil {
+				return err
+			}
 		}
 		// Direktmodus (ohne Seitencache) nur für Laufwerke – bei Dateien beliebiger Größe
 		// würde er am nicht sektorausgerichteten Ende scheitern
@@ -649,6 +663,16 @@ func cmdImage(args []string) error {
 			ui.Printf("  SHA-256 des Inhalts: %s\n", h)
 			return nil
 		}
+		if *encrypt || strings.HasSuffix(strings.ToLower(pos[2]), ".luks") {
+			if strings.HasSuffix(strings.ToLower(pos[2]), ".gz") {
+				return fmt.Errorf("verschlüsselte Images werden nicht komprimiert – Endung .luks verwenden")
+			}
+			var unused [][2]int64
+			if *usedOnlyI {
+				unused = usedOnly(src)
+			}
+			return createEncryptedImage(src, pos[1], pos[2], inf, unused, *verify, *skip)
+		}
 		compress := strings.HasSuffix(strings.ToLower(pos[2]), ".gz")
 		meta := &imaging.Meta{Tool: "fpt", Created: time.Now(), Source: src.Path(), Model: inf.Model, Serial: inf.Serial, SectorSize: src.SectorSize()}
 		p := ui.NewProgress("Image", src.Size())
@@ -694,6 +718,20 @@ func cmdImage(args []string) error {
 		}
 		defer dst.Close()
 		p := ui.NewProgress("Wiederherstellung", 0)
+		var res *imaging.Result
+		if enc, err := openEncryptedImage(pos[1]); err != nil {
+			return err
+		} else if enc != nil {
+			defer enc.Close()
+			p.Reset("Wiederherstellung", enc.Size())
+			res, err = imaging.Clone(enc, dst, imaging.Options{Verify: *verify, Progress: p, Stop: &Stop})
+			_ = disk.RereadPartitions(dst)
+			if err != nil {
+				return err
+			}
+			ui.OK("Wiederhergestellt: %s in %s, SHA-256 %s", ui.SI(res.Bytes), ui.Duration(res.Elapsed), res.SHA256)
+			return nil
+		}
 		res, err := imaging.Restore(pos[1], dst, imaging.Options{Verify: *verify, Progress: p, Stop: &Stop})
 		_ = disk.RereadPartitions(dst)
 		if err != nil {
@@ -709,8 +747,23 @@ func cmdImage(args []string) error {
 		if m != nil {
 			p.Reset("Prüfe Image", m.Size)
 		}
-		h, n, err := imaging.HashImage(pos[1], p)
-		if err != nil {
+		var h string
+		var n int64
+		if enc, err := openEncryptedImage(pos[1]); err != nil {
+			return err
+		} else if enc != nil {
+			n = enc.Size()
+			if m != nil && m.Size > 0 && m.Size <= n {
+				n = m.Size // Container ist auf ganze Sektoren aufgerundet
+			}
+			p.Reset("Prüfe Image", n)
+			h, err = imaging.HashDevice(enc, n, 4<<20, p)
+			enc.Close()
+			p.Finish()
+			if err != nil {
+				return err
+			}
+		} else if h, n, err = imaging.HashImage(pos[1], p); err != nil {
 			return err
 		}
 		ui.Printf("  Inhalt: %s, SHA-256 %s\n", ui.SI(n), h)
@@ -888,4 +941,61 @@ func waitForDevice(oldPath, serial string, size int64, max time.Duration) (strin
 		}
 	}
 	return "", fmt.Errorf("Laufwerk ist nach %s nicht wieder aufgetaucht", max)
+}
+
+// newImagePassword liefert das Kennwort für ein neues verschlüsseltes Image (FPT_KEY oder zweimalige Eingabe).
+func newImagePassword() (string, error) {
+	pw := os.Getenv("FPT_KEY")
+	if pw == "" {
+		pw = ui.ReadPassword("Kennwort für das Image: ")
+		if pw != "" && ui.ReadPassword("Kennwort wiederholen: ") != pw {
+			return "", fmt.Errorf("die Kennwörter stimmen nicht überein")
+		}
+	}
+	if len([]rune(pw)) < 8 {
+		return "", fmt.Errorf("Kennwort zu kurz – mindestens 8 Zeichen")
+	}
+	return pw, nil
+}
+
+// createEncryptedImage sichert src in einen LUKS2-Container (lesbar mit cryptsetup und als crypt:DATEI).
+func createEncryptedImage(src disk.Device, srcName, path string, inf *disk.Info, unused [][2]int64, verify, skip bool) error {
+	pw, err := newImagePassword()
+	if err != nil {
+		return err
+	}
+	ui.Info("Schlüssel wird abgeleitet (Argon2id, 256 MiB) …")
+	v, err := fde.CreateLUKS2(path, []byte(pw), fde.CreateOptions{Label: "fpt-image", MinSize: src.Size()})
+	if err != nil {
+		return err
+	}
+	p := ui.NewProgress("Verschlüsseltes Image", src.Size())
+	res, err := imaging.Clone(src, v, imaging.Options{Verify: verify, SkipErrors: skip, Progress: p, Stop: &Stop, Unused: unused, ZeroFill: true})
+	v.Close()
+	if err != nil {
+		return err
+	}
+	imaging.WriteMeta(path, &imaging.Meta{Tool: "fpt", Created: time.Now(), Source: src.Path(), Model: inf.Model, Serial: inf.Serial, Size: res.Bytes,
+		SectorSize: src.SectorSize(), SHA256: res.SHA256, ReadErrors: res.ReadErrors, Encrypted: true})
+	ui.OK("Verschlüsseltes Image erstellt: %s (%s, LUKS2 AES-256-XTS) in %s", path, ui.SI(res.Bytes), ui.Duration(res.Elapsed))
+	ui.Printf("  SHA-256 des Inhalts: %s\n  Metadaten: %s.json\n", res.SHA256, path)
+	ui.Info("Öffnen: fpt … crypt:%s  ·  Linux: cryptsetup open %s sicherung", path, path)
+	ui.Warn("Ohne Kennwort ist das Image nicht wiederherstellbar – Kennwort sicher aufbewahren.")
+	caseLog("ergebnis", "Verschlüsseltes Image erstellt: "+path, map[string]string{"quelle": srcName, "modell": inf.Model, "seriennr": inf.Serial,
+		"sha256_inhalt": res.SHA256, "lesefehler": fmt.Sprint(res.ReadErrors), "verschluesselung": "LUKS2 aes-xts-plain64"})
+	return nil
+}
+
+// openEncryptedImage öffnet ein LUKS-Image (nil, nil wenn die Datei nicht verschlüsselt ist).
+func openEncryptedImage(path string) (disk.Device, error) {
+	d, err := disk.Open(path, disk.OpenOptions{})
+	if err != nil {
+		return nil, nil
+	}
+	if !fde.IsLUKS(d, 0) {
+		d.Close()
+		return nil, nil
+	}
+	d.Close()
+	return disk.Open("crypt:"+path, disk.OpenOptions{})
 }

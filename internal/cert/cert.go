@@ -242,6 +242,9 @@ func Write(dir string, p *Payload) ([]string, error) {
 	if err := os.WriteFile(files[2], []byte(RenderText(p, env)), 0o644); err != nil {
 		return nil, err
 	}
+	if err := os.WriteFile(base+".pdf", RenderPDF(p, env), 0o644); err == nil {
+		files = append(files, base+".pdf")
+	}
 	return files, nil
 }
 
@@ -312,7 +315,9 @@ func rows(p *Payload) [][2]string {
 		}
 	}
 	if c := p.Computer; c != nil {
-		r = append(r, [2]string{"Rechner (Hersteller / Modell)", strings.TrimSpace(c.Vendor + " " + c.Model)})
+		if vm := strings.TrimSpace(c.Vendor + " " + c.Model); vm != "" {
+			r = append(r, [2]string{"Rechner (Hersteller / Modell)", vm})
+		}
 		for _, kv := range [][2]string{{"Rechner-Seriennummer", c.Serial}, {"Rechner-Typ", c.ChassisType}, {"Prozessor", c.CPU}, {"BIOS/Firmware", c.BIOS}} {
 			if kv[1] != "" {
 				r = append(r, kv)

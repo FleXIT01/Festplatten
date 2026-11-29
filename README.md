@@ -133,7 +133,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | HPA/DCO (versteckte Bereiche) | `fpt hpa`, `fpt wipe --remove-hpa` | eigene ATA-Befehle |
 | **Hardware-Löschung** (NIST 800‑88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize (Crypto/Block/Overwrite), NVMe Format, TRIM; Frozen-Aufhebung |
 | **Selbstverschlüsselnde Laufwerke** | `fpt opal` | TCG Opal/Opalite/Pyrite/Ruby/Enterprise: Status, **Entsperren/Sperren mit Kennwort** (sedutil-kompatibel oder Klartext, Sperrbereiche, Shadow-MBR), **PSID-Werksreset** |
-| **Löschzertifikate** | automatisch | JSON + HTML (→ PDF) + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify` |
+| **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify` |
 | Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
 | **Flottenlöschung** | `fpt fleet server --iso fpt-live.iso`, `fpt wipe … --report fpts://…` | Zentrale sammelt und prüft Zertifikate (Übersicht, CSV), Rechner starten per Netzwerk und löschen automatisch |
 | **Löschstation** | `fpt station --confirm-station` | neu angeschlossene Laufwerke automatisch und parallel löschen, mit Zertifikat und Etikett (QR-Code) |
@@ -170,7 +170,8 @@ degradierten RAID 5 aus VHDX-Dateien.
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
 | 1:1-Klon | `fpt clone` | SHA‑256-Verifikation, Lesefehler überspringen |
-| Images | `fpt image create/restore/verify` | **parallele gzip-Kompression**, Export als **VHD**, Konvertierung aus allen Containerformaten |
+| Images | `fpt image create/restore/verify` | **parallele gzip-Kompression**, **verschlüsselt (LUKS2, AES-256)**, Export als **VHD**, Konvertierung aus allen Containerformaten |
+| Schreibschutz | `fpt writeblock GERÄT`, `--write-block` | Laufwerk im Betriebssystem auf „nur lesen“ (Linux, Windows), in der Fallakte vermerkt |
 | Forensische Sicherung | `fpt image create QUELLE beweis.E01 --case …` | **E01 (EnCase)** mit Fallangaben, MD5/SHA-1, Segmenten und vermerkten Lesefehlern; gegen libewf geprüft |
 | Zeitachse | `fpt undelete QUELLE --all --timeline zeitachse.csv [--bodyfile body.txt]` | alle Zeitstempel (MACB) auch gelöschter Dateien; Bodyfile für mactime/Autopsy/Plaso |
 | Fallakte | `fpt fall neu/beweis/uebergabe/pruefen/bericht/abschliessen`, `fpt --fall ORDNER …` | **Chain of Custody**: Protokoll als Hash-Kette, alle Befehle und Hashwerte automatisch vermerkt, signierter Abschluss, druckbarer Bericht |

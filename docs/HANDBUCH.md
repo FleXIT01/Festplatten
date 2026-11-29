@@ -67,6 +67,10 @@ schließen beendet fpt; laufen dann noch Aufträge, öffnet sich das Fenster ern
 * **Gelöschte Dateien suchen**: Nach der Suche erscheint eine Liste mit Suche, Filter (nur gelöschte,
   gute Chance, alle) und Sortierung; ausgewählte Dateien werden in einen Ordner auf einem anderen
   Laufwerk wiederhergestellt.
+* **Aufträge bleiben erhalten**: abgeschlossene Aufträge (Befehl, Zeiten, Ergebnis, letzte 200 Ausgabezeilen)
+  stehen auch nach einem Neustart in der Liste, markiert mit dem Startzeitpunkt – die letzten 200, gespeichert
+  im Benutzerprofil (`…/fpt/auftragsverlauf.jsonl`, Linux `~/.config`, Windows `%AppData%`, macOS
+  `~/Library/Application Support`). „Aus Liste entfernen“ löscht auch dort. Kennwörter stehen nie darin.
 * **Zertifikate**: Übersicht der Löschzertifikate mit Signaturprüfung, Anzeigen/Drucken als HTML.
 * Ablageorte: Zertifikate in `Dokumente/fpt-Zertifikate`, gerettete Dateien in `Dokumente/fpt-Rettung`
   (änderbar in jedem Assistenten).
@@ -266,7 +270,9 @@ sudo fpt wipe /dev/sdb --method nist-random --remove-hpa \
 * Bricht der Vorgang ab (Stromausfall, Strg+C), setzt `fpt wipe … --resume` an derselben Stelle fort.
 * Mehrere Laufwerke gleichzeitig: `fpt wipe /dev/sdb /dev/sdc /dev/sdd --parallel`.
 
-Das Zertifikat entsteht als JSON (maschinenlesbar, signiert), HTML (druckbar/PDF) und TXT.
+Das Zertifikat entsteht als JSON (maschinenlesbar, signiert), **PDF** (direkt, ohne Browser; mit QR-Code
+der Zertifikatsnummer), HTML (druckbar) und TXT. Verbindlich ist die signierte JSON-Datei – PDF, HTML
+und TXT sind ihre lesbaren Fassungen.
 Prüfen: `fpt cert verify zertifikate/fpt-zertifikat-….json`. Den öffentlichen Schlüssel zeigt
 `fpt cert key`; mit `--pubkey` lässt sich gegen einen bekannten Schlüssel prüfen.
 
@@ -570,6 +576,7 @@ sudo fpt part fix /dev/sdb                            # nach Klon auf größere 
 sudo fpt part grow /dev/sdb 3                         # Partition in freien Platz erweitern
 
 sudo fpt image create /dev/sda sicherung.img.gz       # komprimiert (alle CPU-Kerne)
+sudo fpt image create /dev/sda sicherung.luks         # verschlüsselt (LUKS2, fragt nach dem Kennwort)
 fpt image create vm.vmdk vm.vhd                       # Konvertierung, z. B. für Hyper-V/Windows
 fpt image verify sicherung.img.gz
 sudo fpt image restore sicherung.img.gz /dev/sdb
@@ -595,6 +602,28 @@ sudo fpt image create /dev/sda sicherung.img.gz --used-only
 
 Geprüft: Die freien Bereiche wurden auf ext4, FAT32, NTFS und exFAT überschrieben – fsck meldet keine
 Fehler, jede Datei ist unverändert, die freien Blöcke stimmen mit e2fsprogs überein.
+
+### Verschlüsselte Images
+
+Mit `--encrypt` (oder der Endung `.luks`) entsteht das Image als **LUKS2-Container** – derselbe Standard,
+den Linux für verschlüsselte Laufwerke verwendet: AES-256-XTS, Schlüsselableitung Argon2id (256 MiB),
+Kennwort mindestens 8 Zeichen. Das Kennwort wird zweimal abgefragt oder aus `FPT_KEY` genommen.
+
+```bash
+sudo fpt image create /dev/sda /mnt/usb/sicherung.luks           # bzw. … sicherung.img --encrypt
+fpt image verify /mnt/usb/sicherung.luks                          # entschlüsselt prüfen
+sudo fpt image restore /mnt/usb/sicherung.luks /dev/sdb           # zurückspielen
+fpt undelete crypt:/mnt/usb/sicherung.luks                        # wie jedes andere Laufwerk verwenden
+sudo cryptsetup open /mnt/usb/sicherung.luks sicherung            # Linux, ohne fpt: /dev/mapper/sicherung
+```
+
+* Verschlüsselte Images werden nicht komprimiert (verschlüsselte Daten lassen sich nicht packen);
+  `--used-only` funktioniert und spart Zeit, aber keinen Platz.
+* Die Prüfsumme in `DATEI.json` gilt für den entschlüsselten Inhalt; die `.json` selbst enthält keine
+  Geheimnisse.
+* **Ohne Kennwort gibt es keine Wiederherstellung** – auch nicht durch uns.
+* Geprüft: `cryptsetup` erkennt Container und Kennwort und liefert denselben Volume-Schlüssel; eine
+  unabhängige AES-XTS-Implementierung (Python `cryptography`) entschlüsselt die Daten identisch.
 
 ### MBR ↔ GPT ohne Datenverlust
 
@@ -633,8 +662,31 @@ fpt image verify /mnt/sicherung/beweis.E01            # Hashwerte im Abbild gege
 * `--skip-errors`: unlesbare Sektoren werden mit Nullen gefüllt und im Abbild vermerkt (in EnCase/ewfinfo
   als „Read errors during acquiry“ sichtbar). Bei schwer beschädigten Laufwerken zuerst
   `fpt rescue` und danach aus dem geretteten Abbild ein E01 erzeugen.
-* Die Quelle wird nur gelesen; zusätzlich empfiehlt sich ein Hardware-Schreibschutz (Write-Blocker).
+* Die Quelle wird nur gelesen; `--write-block` setzt vorher zusätzlich den Software-Schreibschutz (siehe
+  unten). Am sichersten bleibt ein Hardware-Schreibblocker (Write-Blocker).
 * Geprüft gegen libewf: `ewfverify` bestätigt fpt-E01-Abbilder, `ewfinfo` zeigt alle Fallangaben.
+
+### Software-Schreibschutz
+
+`fpt writeblock GERÄT` setzt das Laufwerk samt aller Partitionen im Betriebssystem auf „nur lesen“ –
+danach kann weder fpt noch ein anderes Programm (auch kein automatisches Einbinden) darauf schreiben.
+Linux: Kernel-Schreibschutz (wie `blockdev --setro`); Windows: Datenträgerattribut „Schreibgeschützt“
+(wie `diskpart attributes disk set readonly`). Der Schutz gilt bis `--off` bzw. bis das Laufwerk neu
+angeschlossen wird und wird in der Fallakte vermerkt. Bei `fpt image create` und `fpt rescue` erledigt
+`--write-block` das gleich mit; in der Oberfläche: *Klonen & Images → Schreibschutz* bzw. Schalter in
+den Assistenten „Forensische Sicherung“ und „Defektes Laufwerk sichern“.
+
+```bash
+sudo fpt writeblock /dev/sdb             # setzen
+sudo fpt writeblock /dev/sdb --status    # anzeigen
+sudo fpt image create /dev/sdb beweis.E01 --write-block --case "AZ 4711/26"
+sudo fpt writeblock /dev/sdb --off       # aufheben
+```
+
+Unter macOS gibt es keinen Software-Schreibschutz – dort das fpt-Live-System oder einen
+Hardware-Schreibblocker verwenden. Geprüft unter Linux an einem Loop-Gerät (Schreiben scheitert,
+`blockdev --getro` bestätigt); die Windows-Fassung ist nach Microsoft-Dokumentation umgesetzt, aber
+noch nicht an einem echten Windows geprüft.
 
 ### Fallakte und lückenloses Protokoll (Chain of Custody)
 

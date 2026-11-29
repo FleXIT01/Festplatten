@@ -35,6 +35,7 @@ type Meta struct {
 	SectorSize int       `json:"sector_size"`
 	SHA256     string    `json:"sha256"`
 	Compressed bool      `json:"compressed"`
+	Encrypted  bool      `json:"encrypted,omitempty"` // LUKS2-Container; SHA-256 gilt für den entschlüsselten Inhalt
 	ReadErrors int64     `json:"read_errors"`
 }
 
@@ -53,6 +54,9 @@ type Options struct {
 	// gelesen; im Ziel bleiben sie frei (Image: Nullen, Laufwerk: alter Inhalt). Prüfsumme und
 	// Verifikation werten sie als Nullen.
 	Unused [][2]int64
+	// ZeroFill: freie Bereiche trotzdem als Nullen schreiben – für Ziele, deren ungeschriebene
+	// Bereiche keine Nullen liefern (verschlüsselte Container)
+	ZeroFill bool
 }
 
 // covered meldet, ob [off, off+n) vollständig in einem freien Bereich liegt.
@@ -177,8 +181,13 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 			return nil, k.err
 		}
 		h.Write(k.b)
-		if k.skip {
+		if k.skip && !o.ZeroFill {
 			res.Skipped += int64(len(k.b))
+		} else if k.skip {
+			res.Skipped += int64(len(k.b))
+			if _, err := dst.WriteAt(k.b, k.off); err != nil {
+				return nil, fmt.Errorf("Schreibfehler bei %d: %v", k.off, err)
+			}
 		} else if !(o.Sparse && dst.IsFile() && isZero(k.b)) {
 			if _, err := dst.WriteAt(k.b, k.off); err != nil {
 				return nil, fmt.Errorf("Schreibfehler bei %d: %v", k.off, err)
@@ -406,6 +415,9 @@ func fileSize(f *os.File) int64 {
 	}
 	return st.Size()
 }
+
+// WriteMeta speichert die Metadaten neben dem Image (DATEI.json).
+func WriteMeta(path string, m *Meta) { writeMeta(path, m) }
 
 func writeMeta(path string, m *Meta) {
 	b, _ := json.MarshalIndent(m, "", "  ")
