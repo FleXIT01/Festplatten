@@ -28,6 +28,7 @@ func init() {
        part fix GERÄT                           (GPT aus Sicherung reparieren / Sicherung ans Ende)
        part bootfix GERÄT NR                    (NTFS/FAT32/exFAT-Bootsektor aus Sicherung)
        part backup GERÄT DATEI.json | part restore GERÄT DATEI.json [--force]
+       part convert GERÄT gpt|mbr [--dry-run]   (MBR ↔ GPT ohne Datenverlust, vorher automatische Sicherung)
        part types`, run: cmdPart})
 }
 
@@ -46,6 +47,7 @@ func cmdPart(args []string) error {
 	force := fs.Bool("force", false, "restore: trotz abweichender Größe")
 	asJSON := fs.Bool("json", false, "JSON-Ausgabe")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben")
+	dryRun := fs.Bool("dry-run", false, "convert: nur prüfen und anzeigen, nichts schreiben")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -309,6 +311,56 @@ func cmdPart(args []string) error {
 			return err
 		}
 		ui.OK("Partitionstabelle rekonstruiert (%d Partitionen). Rückgängig: fpt part restore %s %s --force", len(chosen), dev, bk)
+	case "convert", "umwandeln":
+		if err := need(pos, 3, c); err != nil {
+			return err
+		}
+		to := strings.ToLower(pos[2])
+		var d disk.Device
+		var inf *disk.Info
+		if *dryRun {
+			if d, err = openRead(dev, false); err != nil {
+				return err
+			}
+		} else if d, inf, err = wr(); err != nil {
+			return err
+		}
+		defer d.Close()
+		nt, notes, err := part.Convert(d, to)
+		if err != nil {
+			return err
+		}
+		ui.Header(fmt.Sprintf("Umwandlung in %s", strings.ToUpper(to)))
+		for _, p := range nt.Partitions {
+			typ := part.MBRTypeName(p.Type)
+			if to == "gpt" {
+				typ = part.GPTTypeName(p.TypeGUID)
+			}
+			ui.Printf("  %d: LBA %d–%d  %10s  %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*int64(nt.SectorSize)), typ)
+		}
+		for _, n := range notes {
+			ui.Warn("%s", n)
+		}
+		if *dryRun {
+			ui.OK("Umwandlung möglich – Daten bleiben unverändert (ohne --dry-run ausführen)")
+			return nil
+		}
+		bk := fmt.Sprintf("fpt-tabelle-vorher-%s.json", time.Now().Format("20060102-150405"))
+		if _, err := part.SaveBackup(d, bk); err != nil {
+			return fmt.Errorf("Sicherung der bisherigen Tabelle: %v", err)
+		}
+		ui.Info("Bisherige Tabellensektoren gesichert: %s", bk)
+		if !ui.ConfirmDestructive(fmt.Sprintf("Partitionstabelle von %s in %s umwandeln (Partitionen und Daten bleiben erhalten)", describe(inf), strings.ToUpper(to)), "JA") {
+			return fmt.Errorf("abgebrochen")
+		}
+		if err := part.Write(d, nt); err != nil {
+			return err
+		}
+		if to == "mbr" {
+			_ = part.ClearBackupGPT(d)
+		}
+		_ = d.Sync()
+		ui.OK("In %s umgewandelt (%d Partitionen). Rückgängig: fpt part restore %s %s --force", strings.ToUpper(to), len(nt.Partitions), dev, bk)
 	case "fix", "reparieren":
 		d, inf, err := wr()
 		if err != nil {

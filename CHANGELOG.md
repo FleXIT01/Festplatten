@@ -4,6 +4,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu (Vergleich mit Profi-Software, Punkte 1–10)
+- **MBR ↔ GPT ohne Datenverlust** (`fpt part convert GERÄT gpt|mbr [--dry-run]`, Assistent „MBR ↔ GPT
+  umwandeln“): Typen werden übersetzt, alte Tabelle automatisch gesichert; gegen sfdisk/sgdisk/fsck geprüft.
+
 ### Neu
 - **Netzwerkstart mit Secure Boot** für die Flottenlöschung: `fpt fleet server --iso` liefert den signierten
   shim und den signierten Netz-GRUB aus dem Live-ISO über einen **eingebauten TFTP-Server** (nur lesend,

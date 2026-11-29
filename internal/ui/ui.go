@@ -76,7 +76,7 @@ func Err(format string, a ...interface{}) {
 
 // Header gibt eine Abschnittsüberschrift aus.
 func Header(title string) {
-	title = T(title)
+	title = TE(title)
 	line := strings.Repeat("─", len([]rune(title))+4)
 	printRaw("\n%s\n%s\n%s\n", Blue(line), Bold("  "+title), Blue(line))
 }

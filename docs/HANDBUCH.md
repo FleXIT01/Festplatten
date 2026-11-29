@@ -486,6 +486,27 @@ sudo fpt part add /dev/sdb --size 100G --format ntfs --name Daten
 sudo fpt part backup /dev/sdb tabelle.json            # vor Experimenten sichern
 ```
 
+### MBR ↔ GPT ohne Datenverlust
+
+`fpt part convert GERÄT gpt|mbr` wechselt die Art der Partitionstabelle, ohne Partitionen oder Daten
+anzufassen – z. B. für Windows 11 (braucht GPT/UEFI) oder Laufwerke über 2 TB. Lage und Größe jeder
+Partition bleiben gleich, die Typen werden übersetzt (FAT/NTFS → „Basisdaten“, Linux, Swap, LVM, RAID,
+EFI …). Vorher wird die alte Tabelle automatisch gesichert (`fpt-tabelle-vorher-….json`, Rückgängig mit
+`fpt part restore … --force`). Mit `--dry-run` wird nur geprüft.
+
+```bash
+sudo fpt part convert /dev/sdb gpt --dry-run     # geht das? welche Folgen?
+sudo fpt part convert /dev/sdb gpt
+```
+
+Grenzen: Die GPT braucht am Anfang und am Ende je 33 Sektoren – reicht eine Partition bis an den
+letzten Sektor, muss sie vorher verkleinert werden. Nach GPT startet ein **Systemlaufwerk** nur noch
+per UEFI (EFI-Systempartition und Bootloader nötig, Windows: `bcdboot C:\Windows /f UEFI`); bei
+reinen Datenlaufwerken ist nichts weiter zu tun. MBR erlaubt höchstens 2 TiB und vier primäre
+Partitionen (weitere werden zu logischen, wenn davor ein Sektor frei ist).
+Geprüft mit sfdisk, sgdisk, fsck.vfat und e2fsck: MBR → GPT → MBR ergibt wieder exakt die Ausgangstabelle,
+die Dateisysteme bleiben fehlerfrei.
+
 ### Forensische Sicherung (E01)
 
 Für Gerichtsverfahren, Versicherungen oder die Polizei sichert man Beweismittel im **E01-Format**
