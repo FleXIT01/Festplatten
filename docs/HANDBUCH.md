@@ -114,18 +114,39 @@ Quellen lassen sich verschachteln: `crypt:raid:md:a.img,b.img,c.img#1`.
 
 ## 3. Laufwerk sicher löschen
 
-### Welches Verfahren?
+### Welches Verfahren? – fpt wählt selbst
 
-| Laufwerk | Empfehlung | Befehl |
+`fpt wipe GERÄT` (bzw. in der Oberfläche „Automatisch – passend zur Laufwerksart“) erkennt die Art des
+Laufwerks und löscht so, wie es für diese Art richtig ist. `fpt wipe GERÄT --plan` zeigt das Vorgehen
+vorher an, ohne etwas zu ändern.
+
+| Laufwerksart | Was fpt macht | Erreicht (NIST 800-88) |
 |---|---|---|
-| Magnetische Festplatte (HDD) | 1 Durchgang Zufall + Verifikation (NIST 800‑88 Clear) | `fpt wipe /dev/sdb --method nist-random` |
-| SSD / NVMe | Hardware-Löschung (Purge), danach Überschreiben + Verifikation | `fpt wipe /dev/nvme0n1 --sanitize-first` |
-| Selbstverschlüsselnd (Opal), Kennwort unbekannt | PSID-Werksreset (Etikett) | `fpt opal /dev/sdb --psid-revert PSID` |
-| USB-Stick/SD-Karte | Überschreiben + Verifikation | `fpt wipe /dev/sdd --method nist-random` |
-| Vorgabe verlangt Standard X | `fpt wipe --list-methods` zeigt alle 25 Verfahren | `--method bsi-vsitr`, `--method dod-3` … |
+| **Festplatte (HDD)** | versteckten Bereich (HPA) freilegen, Zufall + Nullen, beides vollständig geprüft | Clear – für die Weitergabe ausreichend |
+| **SSD (SATA), NVMe-SSD, SSD am USB-Adapter** | **Firmware-Löschung** (Sanitize Crypto/Block, Enhanced Secure Erase, NVMe Format) – erfasst auch Reserve- und Over-Provisioning-Bereiche; vorher geschriebene Zufallsmarker beweisen danach, dass wirklich gelöscht wurde | **Purge** |
+| SSD ohne nutzbare Firmware-Löschung („frozen“, USB-Adapter blockiert, Firmware lügt) | Ersatzweg: einmal Zufall, vollständig geprüft, danach TRIM – mit Tipp, wie die Firmware-Löschung doch klappt | Clear – im Zertifikat steht „Reservebereiche: NEIN“ |
+| **Hybridfestplatte (SSHD)** | Firmware-Löschung (leert auch den Flash-Cache), danach einmal überschreiben und prüfen | Purge |
+| **USB-Stick, Speicherkarte, eMMC** | einmal Zufall, vollständig geprüft, TRIM (diese Medien haben keinen Löschbefehl) | Clear – bei hohem Schutzbedarf vernichten (DIN 66399 E) |
+| USB-Laufwerk, dessen Art sich nicht feststellen lässt | wie USB-Stick (einmal Überschreiben genügt auch einer Festplatte) | Clear |
+| Verschlüsselt mit LUKS oder BitLocker | zusätzlich möglich: **Krypto-Löschung** in Sekunden (siehe unten) | – |
+| Selbstverschlüsselnd (Opal), Kennwort unbekannt | PSID-Werksreset (Etikett): `fpt opal GERÄT --psid-revert PSID` | Purge |
 
-Mehrfaches Überschreiben bringt bei modernen Platten keine zusätzliche Sicherheit, wird aber von
-manchen Vorgaben verlangt – fpt bietet daher alle gängigen Standards an.
+**Warum nicht 7 oder 35 Durchgänge?** Auf Flash-Speicher (SSD, Stick, Karte) landet jeder Schreibvorgang
+über den Flash Translation Layer auf irgendwelchen freien Speicherzellen – die Reserve- und
+Over-Provisioning-Bereiche erreicht **kein** Überschreiben, egal wie oft. Mehr Durchgänge verbrauchen nur
+Lebensdauer (TBW) und Zeit. fpt verlangt deshalb für Mehrfachverfahren auf Flash-Speicher eine
+ausdrückliche Bestätigung (`--flash-passes` bzw. Schalter in der Oberfläche) und zeigt die Schreibmenge an.
+Bei Festplatten reicht seit Jahren ein Durchgang; wer eine Vorgabe erfüllen muss, wählt sie trotzdem:
+`fpt wipe --list-methods` zeigt alle 25 Standards (`--method bsi-vsitr`, `--method dod-3` …).
+Bei Löschstation und Flottenlöschung gilt ein ausdrücklich gewähltes Verfahren als bestätigt.
+
+**Das Zertifikat sagt ehrlich, was erfasst wurde**: Laufwerksart, Vorgehen, erreichte NIST-Stufe,
+„Erfasst: Nutzbereich · versteckte Bereiche · Reserve-/Over-Provisioning-Bereiche ja/NEIN“, umgeleitete
+(defekte) Sektoren laut SMART, das Ergebnis der Markerkontrolle und eine Stichprobe des Inhalts danach.
+
+**Lügende Firmware**: Untersuchungen haben SSDs gefunden, die „gelöscht“ melden, ohne zu löschen. fpt
+schreibt vor der Firmware-Löschung 64 Zufallsmarker und prüft danach zusätzlich 256 Stichproben – ist
+auch nur einer davon unverändert, gilt die Firmware-Löschung als gescheitert und fpt nimmt den Ersatzweg.
 
 ### Löschen oder vernichten?
 
@@ -276,7 +297,9 @@ und TXT sind ihre lesbaren Fassungen.
 Prüfen: `fpt cert verify zertifikate/fpt-zertifikat-….json`. Den öffentlichen Schlüssel zeigt
 `fpt cert key`; mit `--pubkey` lässt sich gegen einen bekannten Schlüssel prüfen.
 
-### Hardware-Löschung (SSD)
+### Hardware-Löschung (SSD) einzeln
+
+`fpt wipe` erledigt das automatisch; einzeln geht es so:
 
 ```bash
 sudo fpt sanitize /dev/nvme0n1 --info       # verfügbare Verfahren
@@ -286,6 +309,24 @@ sudo fpt sanitize /dev/sda --unfreeze       # SATA-SSD „frozen“: Standby-Tri
 
 Ist eine SATA-SSD dauerhaft „frozen“, hilft oft: Rechner in den Standby und wieder aufwecken,
 oder das Laufwerk im laufenden Betrieb kurz abziehen (nur bei Hot-Plug-fähigen Anschlüssen).
+
+### Krypto-Löschung (LUKS, BitLocker)
+
+Ist ein Laufwerk oder eine Partition mit LUKS (Linux) oder BitLocker (Windows) verschlüsselt, reicht es,
+das Schlüsselmaterial zu vernichten: bei LUKS Header und Schlüsselplätze (beide Kopien), bei BitLocker die
+drei FVE-Metadatenblöcke. Der Rest bleibt verschlüsselt liegen und ist danach nur noch Zufall – auch mit
+Kennwort oder Wiederherstellungsschlüssel. Das dauert Sekunden statt Stunden.
+
+```bash
+sudo fpt crypto-erase /dev/sdb#3           # Partition 3 (z. B. BitLocker-Laufwerk C:)
+sudo fpt crypto-erase /dev/sdc             # ganzes LUKS-Laufwerk
+```
+
+fpt prüft danach, dass die Verschlüsselung nicht mehr erkennbar ist, und schreibt ein Zertifikat
+(„Kryptografisches Löschen, NIST SP 800-88“). **Grenze auf Flash-Speicher:** Alte Kopien der
+Schlüsselbereiche können in Reserveblöcken bleiben; dann schützt nur noch das Kennwort. Für NIST „Purge“
+anschließend `fpt wipe` (automatisch: Firmware-Löschung). Geprüft mit cryptsetup (LUKS1, LUKS2) und echten
+BitLocker-Abbildern (danach nicht mehr zu entsperren).
 
 ### Einzelne Dateien und freier Speicher
 

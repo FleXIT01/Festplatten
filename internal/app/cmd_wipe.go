@@ -25,8 +25,11 @@ import (
 func init() {
 	register(&command{name: "wipe", aliases: []string{"loeschen", "löschen", "erase"}, group: "Sicher löschen",
 		short: "Laufwerke nach 25+ Standards überschreiben, verifizieren, Zertifikat",
-		usage: "wipe GERÄT [GERÄT ...] [--method dod-3] [--verify last|all|sample:10|none] [--parallel] [--remove-hpa] [--sanitize-first] [--quick] [--cert-dir DIR] [--operator NAME] [--customer K] [--asset NR] [--list-methods]",
-		run:   cmdWipe})
+		usage: "wipe GERÄT [GERÄT ...] [--method auto|dod-3|…] [--plan] [--verify last|all|sample:10|none] [--parallel] [--remove-hpa] [--sanitize-first] [--flash-passes] [--quick] [--cert-dir DIR] [--operator NAME] [--customer K] [--asset NR] [--list-methods]\n" +
+			"       --method auto (Standard): passend zur Laufwerksart – Festplatte überschreiben; SSD/NVMe/Hybridplatte per Firmware\n" +
+			"       löschen (inkl. Reservebereiche) mit Markerkontrolle, sonst einmal überschreiben + TRIM; USB-Stick/Karte einmal\n" +
+			"       überschreiben, vollständig prüfen, TRIM. --plan zeigt das Vorgehen, ohne etwas zu ändern.",
+		run: cmdWipe})
 	register(&command{name: "sanitize", aliases: []string{"secure-erase"}, group: "Sicher löschen",
 		short: "Firmware-Löschbefehle: ATA Secure Erase, NVMe/ATA/SCSI Sanitize, Crypto Erase",
 		usage: "sanitize GERÄT [--method auto|ID] [--info] [--unfreeze] [--password PW] [--passes N] [--cert-dir DIR]", run: cmdSanitize})
@@ -157,7 +160,9 @@ func printMethods() {
 func cmdWipe(args []string) error {
 	c := find("wipe")
 	fs := flags(c)
-	method := fs.String("method", "fpt-secure", "Löschverfahren (--list-methods)")
+	method := fs.String("method", "auto", "Löschverfahren: auto (passend zur Laufwerksart) oder eines aus --list-methods")
+	planOnly := fs.Bool("plan", false, "nur anzeigen, wie jedes Laufwerk gelöscht würde (ändert nichts)")
+	flashPasses := fs.Bool("flash-passes", false, "Mehrfachdurchgänge auf Flash-Speicher (SSD, Stick) ausdrücklich erlauben")
 	verify := fs.String("verify", "last", "Verifikation: last, all, sample:PROZENT, none")
 	parallel := fs.Bool("parallel", false, "mehrere Laufwerke gleichzeitig löschen")
 	removeHPA := fs.Bool("remove-hpa", false, "versteckte HPA vor dem Löschen entfernen (empfohlen)")
@@ -180,9 +185,12 @@ func cmdWipe(args []string) error {
 	if err := need(pos, 1, c); err != nil {
 		return err
 	}
-	m, err := wipe.Get(*method)
-	if err != nil {
-		return err
+	auto := *method == "auto" || *method == "automatisch"
+	var m wipe.Method
+	if !auto {
+		if m, err = wipe.Get(*method); err != nil {
+			return err
+		}
 	}
 	vm, pct, err := parseVerify(*verify)
 	if err != nil {
@@ -227,12 +235,42 @@ func cmdWipe(args []string) error {
 		if len(inf.Mounts) > 0 {
 			ui.Warn("    eingehängt: %s (wird ausgehängt)", strings.Join(inf.Mounts, ", "))
 		}
-		if inf.IsSSD() && !*sanFirst && !*quick {
-			ui.Warn("    SSD/Flash: Überschreiben erreicht keine Reserve-/Over-Provisioning-Bereiche. Für NIST 'Purge' --sanitize-first oder 'fpt sanitize' nutzen.")
+		if *quick {
+			continue
 		}
+		if pd, err := openRead(inf.Path, false); err == nil {
+			var pl *wipePlan
+			if auto {
+				pl = makeAutoPlan(pd, inf, vm)
+			} else {
+				pl = manualPlan(pd, inf, m, vm, *sanFirst, *removeHPA)
+			}
+			pd.Close()
+			ui.Printf("    Laufwerksart: %s\n    Vorgehen:     %s\n", pl.Class.Name, pl.describe())
+			if pl.Fallback != nil {
+				ui.Printf("    falls nicht möglich: %s\n", pl.Fallback.describe())
+			}
+			for _, n := range pl.Notes {
+				ui.Info("    %s", n)
+			}
+			if msg, warn := flashWear(pl, inf.Size); warn {
+				ui.Warn("    %s", msg)
+				if !*flashPasses && !*planOnly {
+					if ui.AssumeYes || !ui.Confirm("Trotzdem alle Durchgänge schreiben?") {
+						return fmt.Errorf("abgebrochen – für Flash-Speicher --method auto verwenden oder Mehrfachdurchgänge mit --flash-passes ausdrücklich erlauben")
+					}
+				}
+			}
+		}
+	}
+	if *planOnly {
+		ui.Info("Nur Vorschau (--plan) – nichts wurde verändert.")
+		return nil
 	}
 	if *quick {
 		ui.Printf("\nModus: SCHNELL (nur Strukturen) – Daten bleiben mit Rettungswerkzeugen auffindbar!\n")
+	} else if auto {
+		ui.Printf("\nVerfahren: %s\n", ui.Bold("automatisch passend zur Laufwerksart"))
 	} else {
 		dg := "Durchgänge"
 		if len(m.Passes) == 1 {
@@ -278,11 +316,19 @@ func cmdWipe(args []string) error {
 				ui.Info("%s: %s", t.inf.Name, fmt.Sprintf(f, a...))
 			}
 		}
+		var plan *wipePlan
+		if !*quick {
+			if auto {
+				plan = makeAutoPlan(d, t.inf, vm)
+			} else {
+				plan = manualPlan(d, t.inf, m, vm, *sanFirst, *removeHPA)
+			}
+		}
 		if !d.IsFile() {
 			if id, err := ata.IdentifyATA(d); err == nil {
 				h := sanitize.CheckHPA(d, id)
 				if h.HPAActive {
-					if *removeHPA {
+					if *removeHPA || plan != nil && plan.RemoveHPA {
 						if err := sanitize.RemoveHPA(d, id, h, true); err != nil {
 							logf("HPA entfernen fehlgeschlagen: %v", err)
 						} else {
@@ -310,47 +356,88 @@ func cmdWipe(args []string) error {
 			res.ok, res.msg = true, "Strukturen gelöscht"
 			return
 		}
+		orig := plan
 		var hw *sanitize.Result
-		if *sanFirst && !d.IsFile() {
-			if caps, err := sanitize.Detect(d); err == nil && caps.Recommend != "" {
-				logf("Hardware-Sanitize: %s", caps.Recommend)
-				hw = sanitize.Run(d, caps, "auto", "", 1)
-				if !hw.Success {
-					logf("Sanitize fehlgeschlagen (%s) – fahre mit Überschreiben fort", hw.Error)
-				}
+		hwOK := false
+		if plan.Hardware != "" {
+			logf("Firmware-Löschung: %s (vorher Marker zur Kontrolle)", plan.HardwareN)
+			hw = sanitize.RunVerified(d, plan.caps, plan.Hardware, "", 1)
+			if hw.Success {
+				hwOK = true
 			} else {
-				logf("kein Hardware-Sanitize verfügbar – nur Überschreiben")
+				logf("Firmware-Löschung fehlgeschlagen: %s", hw.Error)
+				if plan.Fallback != nil {
+					plan = plan.Fallback
+					logf("Ersatzweg: %s", plan.describe())
+				}
 			}
+		} else if *sanFirst && !auto {
+			logf("kein Hardware-Sanitize verfügbar – nur Überschreiben")
 		}
-		stateFile := ""
-		if *resume && cm.dir != "" {
-			_ = os.MkdirAll(cm.dir, 0o755)
-			stateFile = fmt.Sprintf("%s/.fpt-wipe-%s.state", cm.dir, safeName(dev.Serial+"-"+t.inf.Name))
+		var r *wipe.Result
+		if plan.Overwrite != nil && !stopped() {
+			stateFile := ""
+			if *resume && cm.dir != "" {
+				_ = os.MkdirAll(cm.dir, 0o755)
+				stateFile = fmt.Sprintf("%s/.fpt-wipe-%s.state", cm.dir, safeName(dev.Serial+"-"+t.inf.Name))
+			}
+			r = wipe.Run(d, wipe.Options{Method: *plan.Overwrite, Verify: plan.Verify, SamplePct: pct, ChunkSize: int(cs), Start: rStart, End: rEnd,
+				StateFile: stateFile, Progress: progs[i], Log: logf, Stop: &Stop})
 		}
-		r := wipe.Run(d, wipe.Options{Method: m, Verify: vm, SamplePct: pct, ChunkSize: int(cs), Start: rStart, End: rEnd,
-			StateFile: stateFile, Progress: progs[i], Log: logf, Stop: &Stop})
+		trimNote := ""
+		if plan.Trim && r != nil && r.Success {
+			trimNote = trimAll(d)
+			logf("TRIM: %s", trimNote)
+		}
+		sample := ""
+		if hwOK && plan.Overwrite == nil {
+			_ = disk.FlushCache(d)
+			sample = sampleContent(d)
+		}
 		_ = disk.RereadPartitions(d)
-		p := cert.NewPayload("disk-wipe", "Festplatten-Toolkit", fpt.Version)
+		ok := (r != nil && r.Success) || (r == nil && hwOK)
+		if r != nil && r.Error == wipe.ErrAborted.Error() || r == nil && !hwOK && stopped() {
+			res.msg = wipe.ErrAborted.Error()
+			return
+		}
+		kind := "disk-wipe"
+		if r == nil {
+			kind = "sanitize" // nur Firmware-Löschung
+		}
+		p := cert.NewPayload(kind, "Festplatten-Toolkit", fpt.Version)
 		p.Device = dev
-		p.Standard = fmt.Sprintf("%s (%s)", m.Name, m.ID)
+		level := orig.nist(hwOK)
+		if auto {
+			p.Standard = fmt.Sprintf("fpt Automatik – %s (NIST SP 800-88 %s)", orig.Class.Name, strings.SplitN(level, " ", 2)[0])
+		} else {
+			p.Standard = fmt.Sprintf("%s (%s), NIST SP 800-88 %s", m.Name, m.ID, strings.SplitN(level, " ", 2)[0])
+		}
 		p.Result = "ERFOLGREICH"
-		if !r.Success {
+		if !ok {
 			p.Result = "FEHLGESCHLAGEN"
 		}
-		p.Summary = summarizeWipe(r, hw)
-		details := map[string]interface{}{"wipe": r}
+		p.Summary = append(planSummary(orig, plan, hw, hwOK, dev, level, trimNote, sample), summarizeWipe(r, hw)...)
+		details := map[string]interface{}{"plan": map[string]interface{}{"class": orig.Class.ID, "steps": plan.describeDE(), "nist": level}}
+		if r != nil {
+			details["wipe"] = r
+		}
 		if hw != nil {
 			details["sanitize"] = hw
 		}
 		p.Details, _ = json.Marshal(details)
-		if r.Error != wipe.ErrAborted.Error() {
-			writeCert(cm, p)
-		}
-		res.ok = r.Success
-		if r.Success {
+		writeCert(cm, p)
+		res.ok = ok
+		switch {
+		case ok && r != nil:
 			res.msg = fmt.Sprintf("%s in %s", ui.SI(r.End-r.Start), ui.Duration(r.Finished.Sub(r.Started)))
-		} else {
+		case ok:
+			res.msg = fmt.Sprintf("Firmware-Löschung (%s) in %s, Markerkontrolle bestanden", hw.Name, ui.Duration(hw.Finished.Sub(hw.Started)))
+		case r != nil:
 			res.msg = r.Error
+		case hw != nil:
+			res.msg = hw.Error
+		default:
+			res.msg = "nichts ausgeführt"
 		}
 	}
 	if *parallel && len(targets) > 1 {
@@ -412,6 +499,12 @@ func passList(m wipe.Method) string {
 
 func summarizeWipe(r *wipe.Result, hw *sanitize.Result) []cert.KV {
 	var kv []cert.KV
+	if r == nil {
+		if hw != nil {
+			kv = append(kv, cert.KV{K: "Beginn / Ende", V: hw.Started.Format("02.01.2006 15:04:05") + " – " + hw.Finished.Format("02.01.2006 15:04:05")})
+		}
+		return kv
+	}
 	if hw != nil {
 		st := "erfolgreich"
 		if !hw.Success {

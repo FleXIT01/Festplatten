@@ -133,7 +133,7 @@ fi
 cd /root
 # Flottenlöschung: fpt.auto=wipe (z. B. per Netzwerkstart von „fpt fleet server“) löscht nach einem
 # Countdown alle Laufwerke außer dem Startmedium und meldet die Zertifikate an die Zentrale
-AUTO=; REPORT=; METHOD=nist-random; COUNT=60; POFF=; OP=; CUST=
+AUTO=; REPORT=; METHOD=auto; COUNT=60; POFF=; OP=; CUST=
 for a in $(cat /proc/cmdline); do case "$a" in
   fpt.auto=*) AUTO=${a#fpt.auto=} ;; fpt.report=*) REPORT=${a#fpt.report=} ;; fpt.method=*) METHOD=${a#fpt.method=} ;;
   fpt.countdown=*) COUNT=${a#fpt.countdown=} ;; fpt.poweroff=1) POFF=--poweroff ;;

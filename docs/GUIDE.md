@@ -143,16 +143,20 @@ Before selling, giving away or disposing of a drive, normal deleting or formatti
    [live system](#computer-no-longer-boots-live-system).
 2. **Secure erase** → **Securely erase drive**.
 3. Choose the **drive** – recognise the right one by **model and size**.
-4. **Method:** the default **NIST SP 800-88 Clear (random) – 1 pass** is today's standard and is enough
-   for hard disks, SSDs and sticks. Methods with more passes only take longer.
+4. **Method:** keep **Automatic – suited to the drive type**. fpt recognises the drive: hard disks are
+   overwritten; SSDs and NVMe drives are erased by their own firmware (this also reaches the spare areas
+   that no overwrite can reach) and checked with markers written beforehand; USB sticks and memory cards
+   are overwritten once, fully verified and trimmed. More passes bring nothing on flash memory and only wear
+   it out, so fpt asks for an explicit confirmation there.
 5. **Operator**, **customer/order** and **asset number** are optional and appear in the certificate.
 6. Click **Run**, check the details and type the confirmation word.
 7. Afterwards the **wipe certificate** (signed JSON plus **PDF**, HTML and text) is in
    `Documents/fpt-Zertifikate` and under **Certificates** in the sidebar. Certificates are always written
    in German.
 
-**Tips:** for SSDs and NVMe drives the **Hardware erase** is more thorough and much faster (the drive
-erases itself, including spare areas). An interrupted wipe simply continues when started again with the
+**Tips:** the certificate states honestly what was covered (NIST Clear or Purge, spare areas yes/no).
+Drives encrypted with BitLocker or LUKS can be erased in seconds with **Crypto erase** (the key areas are
+destroyed). An interrupted wipe simply continues when started again with the
 same settings. Many computers at once: see "Fleet wipe" in the [Handbuch](HANDBUCH.md#viele-rechner-löschen-flottenlöschung)
 – also works with **Secure Boot switched on**.
 

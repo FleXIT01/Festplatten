@@ -350,6 +350,8 @@ func kindName(k string) string {
 		return "Laufwerkslöschung (Überschreiben)"
 	case "sanitize":
 		return "Hardware-Sanitize (Firmware-Löschbefehl)"
+	case "crypto-erase":
+		return "Krypto-Löschung (Schlüssel vernichtet)"
 	case "file-shred":
 		return "Sicheres Löschen von Dateien"
 	case "freespace-wipe":

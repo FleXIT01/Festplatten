@@ -369,7 +369,7 @@ func (s *guiServer) methods(w http.ResponseWriter, r *http.Request) {
 		ID, Name, Description string
 		Passes                int
 	}
-	var out []m
+	out := []m{{"auto", "Automatisch – passend zur Laufwerksart (empfohlen)", "Festplatte: überschreiben. SSD, NVMe, Hybridplatte: Firmware-Löschung inkl. Reservebereiche mit Markerkontrolle, sonst einmal überschreiben + TRIM. USB-Stick/Speicherkarte: einmal überschreiben, vollständig prüfen, TRIM.", 0}}
 	for id, x := range wipe.Methods {
 		out = append(out, m{id, x.Name, x.Description, len(x.Passes)})
 	}

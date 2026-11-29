@@ -222,6 +222,7 @@ type Result struct {
 	// Fingerabdruck-Kontrolle (RunVerified): geprüfte und unveränderte Stichproben
 	Checked   int `json:"probe_checked,omitempty"`
 	Unchanged int `json:"probe_unchanged,omitempty"`
+	Markers   int `json:"probe_markers,omitempty"` // davon vorher geschriebene Zufallsmarker
 }
 
 // Run führt das gewählte Verfahren aus.

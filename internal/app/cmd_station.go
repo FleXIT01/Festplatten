@@ -20,7 +20,7 @@ import (
 func init() {
 	register(&command{name: "station", aliases: []string{"loeschstation"}, group: "Sicher löschen",
 		short: "Löschstation: neu angeschlossene Laufwerke automatisch erkennen, löschen, Zertifikat und Etikett",
-		usage: `station --confirm-station [--method nist-random] [--cert-dir DIR] [--settle 10] [--label] [--report fpts://…]
+		usage: `station --confirm-station [--method auto] [--cert-dir DIR] [--settle 10] [--label] [--report fpts://…]
                 [--operator NAME] [--customer K] [--exclude GERÄT …] [--count N]
        Alle beim Start vorhandenen Laufwerke bleiben unberührt. Jedes danach angeschlossene Laufwerk
        (Wechselrahmen, Docking-Station, USB) wird nach --settle Sekunden gelöscht – vorher entfernen bricht ab.
@@ -46,7 +46,7 @@ func stationKey(d disk.Info) string { return d.Path + "|" + d.Serial }
 func cmdStation(args []string) error {
 	c := find("station")
 	fs := flags(c)
-	method := fs.String("method", "nist-random", "Löschverfahren")
+	method := fs.String("method", "auto", "Löschverfahren (auto = passend zur Laufwerksart)")
 	verify := fs.String("verify", "last", "Verifikation (last/all/sample:10/none)")
 	certDir := fs.String("cert-dir", "zertifikate", "Ordner für Zertifikate")
 	settle := fs.Int("settle", 10, "Sekunden Wartezeit nach dem Anschließen (Entfernen bricht ab)")
@@ -99,6 +99,9 @@ func cmdStation(args []string) error {
 	start := func(s *stationSlot) {
 		defer wg.Done()
 		wargs := []string{"--yes", "--no-color", "wipe", s.info.Path, "--method", *method, "--verify", *verify, "--cert-dir", *certDir}
+		if *method != "auto" {
+			wargs = append(wargs, "--flash-passes") // für die Station ausdrücklich gewähltes Verfahren gilt als bestätigt
+		}
 		if *label {
 			wargs = append(wargs, "--label")
 		}

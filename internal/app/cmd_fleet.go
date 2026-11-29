@@ -23,8 +23,8 @@ func init() {
 	register(&command{name: "fleet", aliases: []string{"flotte", "zentrale"}, group: "Sicher löschen",
 		short: "Zentrale Flottenlöschung: Zertifikats-Zentrale mit Übersicht, Netzwerkstart, automatisches Löschen",
 		usage: `fleet server --dir ORDNER [--listen :8443] [--boot-listen :8080] [--tftp-listen :69] [--iso fpt-live.iso] [--host IP]
-                    [--method nist-random] [--countdown 60] [--poweroff] [--operator NAME] [--customer K]
-       fleet agent [--report fpts://…] [--method nist-random] [--countdown 60] [--poweroff] [--exclude GERÄT …]
+                    [--method auto] [--countdown 60] [--poweroff] [--operator NAME] [--customer K]
+       fleet agent [--report fpts://…] [--method auto] [--countdown 60] [--poweroff] [--exclude GERÄT …]
        server: nimmt Löschzertifikate entgegen (HTTPS, fester Fingerabdruck + Zugangsschlüssel), prüft jede
                Signatur, Übersicht im Browser, CSV-Export; mit --iso zusätzlich Netzwerkstart des Live-Systems
                (UEFI auch mit Secure Boot: signierter shim + GRUB per TFTP/HTTP; ältere Rechner per iPXE),
@@ -65,7 +65,7 @@ func fleetServer(c *command, args []string) error {
 	ipxeDir := fs.String("ipxe-dir", "/usr/lib/ipxe", "Ordner mit undionly.kpxe/ipxe.efi für ältere BIOS-Rechner (per TFTP)")
 	iso := fs.String("iso", "", "fpt-live.iso – liefert Kernel und Initrd für den Netzwerkstart")
 	host := fs.String("host", "", "IP-Adresse dieses Rechners im Netz (Standard: automatisch)")
-	method := fs.String("method", "nist-random", "Löschverfahren der automatisch startenden Rechner")
+	method := fs.String("method", "auto", "Löschverfahren der automatisch startenden Rechner (auto = passend zur Laufwerksart)")
 	countdown := fs.Int("countdown", 60, "Sekunden Countdown vor dem automatischen Löschen")
 	poweroff := fs.Bool("poweroff", false, "Rechner nach dem Löschen ausschalten")
 	operator := fs.String("operator", os.Getenv("FPT_OPERATOR"), "Bearbeiter in den Zertifikaten")
@@ -260,7 +260,7 @@ func isLiveMedium(path string) bool {
 func fleetAgent(c *command, args []string) error {
 	fs := flags(c)
 	report := fs.String("report", os.Getenv("FPT_REPORT"), "Adresse der Zentrale (fpts://…)")
-	method := fs.String("method", "nist-random", "Löschverfahren")
+	method := fs.String("method", "auto", "Löschverfahren (auto = passend zur Laufwerksart)")
 	countdown := fs.Int("countdown", 60, "Sekunden Countdown (Abbruch mit Eingabetaste oder Strg+C)")
 	poweroff := fs.Bool("poweroff", false, "danach ausschalten")
 	operator := fs.String("operator", os.Getenv("FPT_OPERATOR"), "Bearbeiter")
@@ -337,6 +337,9 @@ func fleetAgent(c *command, args []string) error {
 	ui.AssumeYes = true
 	wargs := append([]string{}, targets...)
 	wargs = append(wargs, "--method", *method, "--parallel", "--cert-dir", "fpt-zertifikate", "--computer") // eingebaute Laufwerke: Rechnerdaten ins Zertifikat
+	if *method != "auto" {
+		wargs = append(wargs, "--flash-passes") // zentral ausdrücklich gewähltes Verfahren gilt als bestätigt
+	}
 	if *report != "" {
 		wargs = append(wargs, "--report", *report)
 	}

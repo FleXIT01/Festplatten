@@ -114,8 +114,8 @@ func runMenu() error {
 		case "3":
 			dev := pickDevice("Zu löschendes Laufwerk (mehrere mit Leerzeichen)")
 			printMethods()
-			m := ui.Ask("Verfahren", "fpt-secure")
-			if _, err := wipe.Get(m); err != nil {
+			m := ui.Ask("Verfahren (auto = passend zur Laufwerksart)", "auto")
+			if _, err := wipe.Get(m); err != nil && m != "auto" {
 				ui.Err("%v", err)
 				ui.ReadLine("")
 				continue
@@ -273,7 +273,7 @@ func runMenu() error {
 		case "20":
 			runSub("gui", "--remote")
 		case "21":
-			m := ui.Ask("Verfahren", "nist-random")
+			m := ui.Ask("Verfahren (auto = passend zur Laufwerksart)", "auto")
 			if yesNo("Jedes ab jetzt angeschlossene Laufwerk wird gelöscht – starten?", false) {
 				runSub("station", "--confirm-station", "--method", m)
 			}

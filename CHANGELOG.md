@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu: Löschen passend zur Laufwerksart
+- **`fpt wipe` wählt selbst** (`--method auto`, Standard auch für Löschstation, Flottenlöschung, Textmenü
+  und Oberfläche): Festplatte überschreiben; SSD/NVMe/SSD am USB-Adapter per **Firmware-Löschung** (erfasst
+  Reserve- und Over-Provisioning-Bereiche); Hybridfestplatte Firmware-Löschung + Überschreiben;
+  USB-Stick/Speicherkarte einmal überschreiben, vollständig prüfen, TRIM. `--plan` zeigt das Vorgehen vorher.
+- **Markerkontrolle**: vor jeder Firmware-Löschung 64 Zufallsmarker – entlarvt Firmware, die „gelöscht“
+  meldet, ohne zu löschen, auch auf leeren Laufwerken; dann automatisch Ersatzweg (Überschreiben + TRIM).
+- **Mehrfachdurchgänge auf Flash** nur noch mit ausdrücklicher Bestätigung (`--flash-passes`), mit Anzeige
+  der Schreibmenge und der bisher geschriebenen Datenmenge.
+- **Ehrliches Zertifikat**: Laufwerksart, Vorgehen, erreichte NIST-Stufe (Clear/Purge), was erfasst wurde
+  (Reservebereiche ja/NEIN), umgeleitete Sektoren, Markerkontrolle, Stichprobe danach.
+- **Krypto-Löschung** (`fpt crypto-erase GERÄT[#PARTITION]`, Assistent): LUKS1/LUKS2 und BitLocker in
+  Sekunden – Schlüsselbereiche vernichten, Kontrolle, Zertifikat. Geprüft mit cryptsetup und echten
+  BitLocker-Abbildern.
+- Simulator um Festplatte, Hybridplatte, USB-Stick und USB-Adapter erweitert (Tests aller Laufwerksarten).
+
 ### Behoben
 - **„Wiederherstellung für GPT-Laufwerk nicht unterstützt“** bei „Gelöschte Dateien suchen“: Fand sich in der
   GPT keine Partition mit erkanntem Dateisystem, wurde das ganze Laufwerk als Dateisystem geöffnet. Jetzt:

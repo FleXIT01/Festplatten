@@ -1,6 +1,7 @@
 package sanitize
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
 
@@ -14,6 +15,7 @@ import (
 type Probe struct {
 	Offsets []int64
 	Sums    [][32]byte
+	Markers int // davon selbst geschriebene Marker
 }
 
 const probeBlock = 4096
@@ -48,6 +50,42 @@ func uniform(b []byte) bool {
 	return true
 }
 
+// AddMarkers schreibt n Blöcke mit Zufallsinhalt an zufällige Stellen und nimmt sie in die
+// Kontrolle auf. So lässt sich die Löschung auch auf leeren Laufwerken nachweisen: Nach einer
+// echten Firmware-Löschung darf kein Marker mehr lesbar sein.
+func (p *Probe) AddMarkers(d disk.Device, n int) int {
+	blocks := d.Size() / probeBlock
+	if blocks <= 0 {
+		return 0
+	}
+	buf := disk.AlignedBuf(probeBlock)
+	added := 0
+	used := map[int64]bool{}
+	for _, o := range p.Offsets {
+		used[o] = true
+	}
+	for tries := 0; added < n && tries < n*4; tries++ {
+		off := wipe.RandIndex(blocks) * probeBlock
+		if used[off] {
+			continue
+		}
+		if _, err := rand.Read(buf); err != nil {
+			break
+		}
+		if _, err := d.WriteAt(buf, off); err != nil {
+			continue
+		}
+		used[off] = true
+		p.Offsets = append(p.Offsets, off)
+		p.Sums = append(p.Sums, sha256.Sum256(buf))
+		added++
+	}
+	_ = d.Sync()
+	_ = disk.FlushCache(d)
+	p.Markers += added
+	return added
+}
+
 // Unchanged zählt, wie viele der Stichproben nach der Löschung noch denselben Inhalt haben.
 func (p *Probe) Unchanged(d disk.Device) (unchanged, checked int) {
 	buf := disk.AlignedBuf(probeBlock)
@@ -67,7 +105,9 @@ func (p *Probe) Unchanged(d disk.Device) (unchanged, checked int) {
 // Erfolg, obwohl Daten unverändert sind, wird das Ergebnis auf FEHLGESCHLAGEN gesetzt.
 func RunVerified(d disk.Device, c *Caps, method, password string, owPasses int) *Result {
 	probe := TakeProbe(d, 256)
+	probe.AddMarkers(d, 64)
 	r := Run(d, c, method, password, owPasses)
+	r.Markers = probe.Markers
 	if !r.Success {
 		return r
 	}
@@ -76,13 +116,13 @@ func RunVerified(d disk.Device, c *Caps, method, password string, owPasses int) 
 	r.Checked, r.Unchanged = checked, unchanged
 	switch {
 	case len(probe.Offsets) == 0:
-		r.Log = append(r.Log, "Fingerabdruck-Kontrolle: Laufwerk war leer – nichts zu vergleichen")
+		r.Log = append(r.Log, "Fingerabdruck-Kontrolle: keine Stichproben möglich")
 	case unchanged > 0:
 		r.Success = false
 		r.Error = fmt.Sprintf("Firmware meldete Erfolg, aber %d von %d Stichproben sind unverändert – Daten wurden NICHT gelöscht", unchanged, checked)
 		r.Log = append(r.Log, "FEHLER: "+r.Error)
 	default:
-		r.Log = append(r.Log, fmt.Sprintf("Fingerabdruck-Kontrolle: alle %d Stichproben verändert", checked))
+		r.Log = append(r.Log, fmt.Sprintf("Fingerabdruck-Kontrolle: alle %d Stichproben verändert (davon %d vorher geschriebene Marker)", checked, probe.Markers))
 	}
 	return r
 }
