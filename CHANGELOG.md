@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu: Wiederherstellung – mehr Möglichkeiten
+- **`fpt raid auto`** (Assistent „RAID/NAS automatisch zusammensetzen“): Mitglieder anhand ihrer
+  md-/Synology-/QNAP-Metadaten gruppieren, Reihenfolge und fehlende Platten bestimmen, fertige
+  `raid:md:…`-Angabe ausgeben und beurteilen, ob der Verbund (degradiert) lesbar ist.
+- **`fpt carve --signatures DATEI`**: eigene Formatsignaturen (`endung:name:hex[:offset[:maxMB[:ende]]]`).
+- **`fpt dbrecover`** (Assistent „Datenbank retten“): beschädigte **SQLite**-Datenbanken seitenweise
+  auslesen (auch bei zerstörtem Schema) – rettet Datensätze, die ein Treiber ablehnt. PST/OST/EDB als
+  ganze Datei per Carving/undelete retten und im Programm öffnen.
+- **`fpt undelete --timeline-html`**: Zeitachse als **durchsuchbare, sortierbare HTML-Seite**.
+- Vorschau liest schon bisher direkt vom (defekten) Laufwerk, ohne alles vorher zu kopieren.
+
 ### Neu: Löschung – mehr Möglichkeiten
 - **Teillöschung**: `fpt wipe GERÄT --part N` löscht nur eine Partition, der Rest bleibt erhalten
   (Schalter in der Oberfläche).

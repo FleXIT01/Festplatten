@@ -13,7 +13,8 @@ import (
 func init() {
 	register(&command{name: "raid", group: "Datenrettung",
 		short: "RAID 0/1/4/5/6/10/JBOD rekonstruieren – auch ohne Metadaten und mit fehlenden Platten",
-		usage: `raid detect GERÄT|IMAGE ... [missing]    (Parameter automatisch ermitteln)
+		usage: `raid auto MITGLIED ...                     (per md-Metadaten gruppieren und zusammensetzen)
+       raid detect GERÄT|IMAGE ... [missing]    (Parameter automatisch ermitteln, auch ohne Metadaten)
        raid show SPEZ                            (zusammengesetztes RAID prüfen)
        SPEZ = raid:LEVEL,CHUNK,LAYOUT[,off=OFFSET]:MITGLIED1,MITGLIED2,…   (fehlendes Mitglied: missing)
               raid:md:MITGLIED1,…  (Linux-md/Synology/QNAP-Metadaten verwenden)
@@ -85,6 +86,8 @@ func cmdRaid(args []string) error {
 			ui.Printf("\n%d) Punkte %d: %s%s\n   %s\n   %s\n", i+1, cd.Score, cd.Config, mark, ui.Cyan(spec), ui.Dim(strings.Join(cd.Why, ", ")))
 		}
 		ui.Printf("\nVerwenden mit z. B.: fpt part show \"%s\"\n", specOf(cands[0].Config))
+	case "auto", "automatisch":
+		return raidAuto(pos[1:])
 	case "show", "anzeigen":
 		d, err := disk.Open(pos[1], disk.OpenOptions{})
 		if err != nil {
@@ -100,7 +103,7 @@ func cmdRaid(args []string) error {
 		ui.Printf("  Plausibilität: %d (%s)\n", s, strings.Join(why, ", "))
 		return cmdPart([]string{"show", pos[1]})
 	default:
-		return fmt.Errorf("unbekannter Unterbefehl %q (detect, show)", pos[0])
+		return fmt.Errorf("unbekannter Unterbefehl %q (auto, detect, show)", pos[0])
 	}
 	return nil
 }

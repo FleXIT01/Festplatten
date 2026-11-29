@@ -406,6 +406,20 @@ fpt carve /dev/sdb /mnt/ziel/carving --types bilder,office   # Dateien anhand ih
 ```
 
 Carving findet Dateien ohne Namen und Ordner; `fpt carve --list-types` zeigt Formate und Gruppen.
+Eigene Formate lassen sich in einer Textdatei beschreiben (`endung:name:hex[:offset[:maxMB[:endsignatur]]]`)
+und mit `fpt carve … --signatures meine.txt` hinzufügen.
+
+**Beschädigte Datenbanken:** `fpt dbrecover datei.sqlite --out tabelle.csv` liest Datensätze aus einer
+defekten SQLite-Datenbank (Browserverlauf, Handy-Apps, Mediatheken) seitenweise aus – auch wenn ein
+normales Programm sie ablehnt. Outlook-PST/OST und Exchange-EDB rettet man als ganze Datei (Carving bzw.
+undelete) und öffnet sie im jeweiligen Programm.
+
+**RAID/NAS automatisch:** `fpt raid auto /dev/sdb3 /dev/sdc3 /dev/sdd3` liest die Metadaten der Mitglieder,
+bestimmt Reihenfolge und fehlende Platten und nennt die fertige `raid:md:…`-Angabe zum Retten – auch wenn
+eine Platte fehlt (RAID 5: eine, RAID 6: zwei).
+
+**Zeitachse:** `fpt undelete GERÄT --all --timeline-html zeitachse.html` erzeugt eine im Browser
+durchsuch- und sortierbare Übersicht aller Datei-Ereignisse (erstellt/geändert/gelöscht).
 fpt erkennt über 100 Ausgabetypen (Fotos inkl. HEIC und aller RAW-Formate, Video, Audio, Office, PDF, RTF,
 Archive wie RAR/7z/zip/tar/xz/zstd, Datenbanken, Outlook-PST, Schriften, Programme). Jede gefundene Datei
 wird geprüft und als **heil**, **teilweise** oder **beschädigt** vermerkt (Spalte „zustand“ im CSV-Bericht).

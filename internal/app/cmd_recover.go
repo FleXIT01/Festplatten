@@ -283,6 +283,7 @@ func cmdUndelete(args []string) error {
 	deep := fs.Bool("deep", false, "Tiefensuche: ganzes Laufwerk nach verlorenen/formatierten Dateisystemen durchsuchen (langsam)")
 	bodyOut := fs.String("bodyfile", "", "Zeitstempel aller Einträge als Bodyfile (The Sleuth Kit: mactime, Autopsy, Plaso) – mit --all vollständig")
 	timeOut := fs.String("timeline", "", "Zeitachse als CSV (Excel/LibreOffice): jede Änderung, jeder Zugriff, jede Erstellung")
+	htmlOut := fs.String("timeline-html", "", "Zeitachse als durchsuchbare HTML-Seite (im Browser öffnen)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -403,7 +404,7 @@ func cmdUndelete(args []string) error {
 				continue
 			}
 			total++
-			if *bodyOut != "" || *timeOut != "" {
+			if *bodyOut != "" || *timeOut != "" || *htmlOut != "" {
 				tl = append(tl, tlEntry{f: f, off: off, fs: fsys.Kind()})
 			}
 			if *asJSON {
@@ -445,7 +446,7 @@ func cmdUndelete(args []string) error {
 			ui.Table(os.Stdout, []string{"Pfad", "Größe", "Geändert", "Chance"}, rows)
 		}
 	}
-	if err := writeTimeline(tl, *bodyOut, *timeOut); err != nil {
+	if err := writeTimeline(tl, *bodyOut, *timeOut, *htmlOut); err != nil {
 		return err
 	}
 	if *asJSON {
@@ -849,7 +850,7 @@ func epoch(t time.Time) int64 {
 }
 
 // writeTimeline schreibt Bodyfile (TSK 3.x) und/oder eine CSV-Zeitachse.
-func writeTimeline(tl []tlEntry, bodyfile, csvPath string) error {
+func writeTimeline(tl []tlEntry, bodyfile, csvPath, htmlPath string) error {
 	name := func(e tlEntry) string {
 		n := strings.ReplaceAll(e.f.Path, "|", "?")
 		if !strings.HasPrefix(n, "/") {
@@ -880,7 +881,7 @@ func writeTimeline(tl []tlEntry, bodyfile, csvPath string) error {
 		ui.OK("Bodyfile mit %d Einträgen: %s (z. B. mactime -b %s -d > zeitachse.csv)", len(tl), bodyfile, bodyfile)
 		caseFile("Bodyfile (Zeitstempel) erstellt", bodyfile, nil)
 	}
-	if csvPath != "" {
+	if csvPath != "" || htmlPath != "" {
 		type ev struct {
 			t    time.Time
 			macb []byte
@@ -906,25 +907,65 @@ func writeTimeline(tl []tlEntry, bodyfile, csvPath string) error {
 			}
 		}
 		sort.SliceStable(evs, func(i, j int) bool { return evs[i].t.Before(evs[j].t) })
-		var b strings.Builder
-		b.WriteString("\ufeffZeit;MACB;Größe;Gelöscht;Pfad;Dateisystem;Inode\n")
-		q := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
-		for _, x := range evs {
-			del := "nein"
-			if x.e.f.Deleted {
-				del = "ja"
+		if csvPath != "" {
+			var b strings.Builder
+			b.WriteString("\ufeffZeit;MACB;Gr\u00f6\u00dfe;Gel\u00f6scht;Pfad;Dateisystem;Inode\n")
+			q := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+			for _, x := range evs {
+				del := "nein"
+				if x.e.f.Deleted {
+					del = "ja"
+				}
+				fmt.Fprintf(&b, "%s;%s;%d;%s;%s;%s;%d\n", x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, del,
+					q(x.e.f.Path), x.e.fs, x.e.f.ID)
 			}
-			fmt.Fprintf(&b, "%s;%s;%d;%s;%s;%s;%d\n", x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, del,
-				q(x.e.f.Path), x.e.fs, x.e.f.ID)
+			if err := os.WriteFile(csvPath, []byte(b.String()), 0o644); err != nil {
+				return err
+			}
+			ui.OK("Zeitachse mit %d Ereignissen: %s (m = ge\u00e4ndert, a = Zugriff, c = Metadaten, b = erstellt)", len(evs), csvPath)
+			caseFile("Zeitachse (CSV) erstellt", csvPath, nil)
 		}
-		if err := os.WriteFile(csvPath, []byte(b.String()), 0o644); err != nil {
-			return err
+		if htmlPath != "" {
+			var rows strings.Builder
+			esc := func(s string) string {
+				s = strings.ReplaceAll(s, "&", "&amp;")
+				s = strings.ReplaceAll(s, "<", "&lt;")
+				return strings.ReplaceAll(s, ">", "&gt;")
+			}
+			for _, x := range evs {
+				del := ""
+				if x.e.f.Deleted {
+					del = " class=\"del\""
+				}
+				fmt.Fprintf(&rows, "<tr%s><td>%s</td><td class=\"macb\">%s</td><td class=\"r\">%d</td><td>%s</td><td>%s</td></tr>\n",
+					del, x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, esc(x.e.f.Path), esc(x.e.fs))
+			}
+			html := timelineHTMLHead + rows.String() + timelineHTMLTail
+			if err := os.WriteFile(htmlPath, []byte(html), 0o644); err != nil {
+				return err
+			}
+			ui.OK("Durchsuchbare Zeitachse mit %d Ereignissen: %s (im Browser \u00f6ffnen)", len(evs), htmlPath)
+			caseFile("Zeitachse (HTML) erstellt", htmlPath, nil)
 		}
-		ui.OK("Zeitachse mit %d Ereignissen: %s (m = geändert, a = Zugriff, c = Metadaten, b = erstellt)", len(evs), csvPath)
-		caseFile("Zeitachse (CSV) erstellt", csvPath, nil)
 	}
 	return nil
 }
+
+const timelineHTMLHead = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Zeitachse \u2013 fpt</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;margin:1em;color:#1f2328}h1{font-size:1.3em}
+input{padding:.5em;width:min(420px,90%);font-size:1em;margin-bottom:.5em}
+table{border-collapse:collapse;width:100%;font-size:.86em}th,td{padding:.3em .5em;border-bottom:1px solid #d0d7de;text-align:left}
+th{position:sticky;top:0;background:#f6f8fa;cursor:pointer}.r{text-align:right}.macb{font-family:monospace}
+tr.del{background:#fff5f5}.mut{color:#57606a}</style></head><body>
+<h1>Zeitachse der Dateien</h1><p class="mut">m = ge\u00e4ndert \u00b7 a = Zugriff \u00b7 c = Metadaten \u00b7 b = erstellt \u00b7 rot = gel\u00f6scht. Spaltenkopf klicken sortiert; Suchfeld filtert.</p>
+<input id="q" placeholder="Filtern nach Pfad, Datum, Dateisystem \u2026" oninput="flt()">
+<table id="t"><thead><tr><th onclick="srt(0)">Zeit</th><th onclick="srt(1)">MACB</th><th onclick="srt(2)">Gr\u00f6\u00dfe</th><th onclick="srt(3)">Pfad</th><th onclick="srt(4)">Dateisystem</th></tr></thead><tbody>
+`
+const timelineHTMLTail = `</tbody></table>
+<script>
+function flt(){var q=document.getElementById('q').value.toLowerCase();for(var r of document.querySelectorAll('#t tbody tr'))r.style.display=r.textContent.toLowerCase().includes(q)?'':'none';}
+function srt(n){var tb=document.querySelector('#t tbody'),rs=[...tb.rows],asc=tb.dataset.s!=n+'a';rs.sort(function(a,b){var x=a.cells[n].textContent,y=b.cells[n].textContent;if(n==2){x=+x;y=+y;}return (x>y?1:x<y?-1:0)*(asc?1:-1);});tb.dataset.s=asc?n+'a':n+'d';for(var r of rs)tb.appendChild(r);}
+</script></body></html>`
 
 // waitForDevice wartet nach einem Stromzyklus, bis das Laufwerk wieder auftaucht –
 // erkannt an Seriennummer und Größe (der Gerätename kann sich ändern, z. B. sdb → sdc).
