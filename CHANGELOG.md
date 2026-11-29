@@ -10,6 +10,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **`fpt support`**: Support-Paket (Version, Betriebssystem, Laufwerksliste, Einstellungen ohne Geheimnisse)
   als ZIP für Fehlerberichte.
 - **`fpt update --check`**: zeigt die Version und prüft gegen eine einstellbare Update-Quelle.
+- **`fpt monitor`** (Assistent „Dauerüberwachung“): Temperatur, defekte/schwebende Sektoren und Zustand
+  fortlaufend überwachen, Verlauf als JSONL, Warnung bei Schwellwerten; `--once` für Cron/Zeitpläne.
+- **`fpt search`** (Assistent „Stichwortsuche im Laufwerk“): Text, Hex-Folge oder UTF-16 in den Rohdaten
+  eines Laufwerks/Images suchen – auch in freiem Speicher und gelöschten Bereichen.
 
 ### Neu: Smartphones
 - **`fpt mobile`** (Assistenten „Smartphone: Infos / sichern / löschen“): Android über adb, iPhone/iPad über

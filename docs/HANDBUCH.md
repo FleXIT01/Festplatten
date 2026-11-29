@@ -829,6 +829,32 @@ sudo fpt vendor /dev/nvme0n1                          # Hersteller, Firmware, pa
 Bewertung: **GUT** – keine Auffälligkeiten; **VORSICHT** – z. B. umgelagerte Sektoren, Daten sichern;
 **SCHLECHT** – Laufwerk ersetzen, sofort sichern (bei Lesefehlern mit `fpt rescue`).
 
+### Dauerüberwachung (`fpt monitor`)
+
+```bash
+fpt monitor                              # alle Laufwerke, alle 60 s, Verlauf im Zertifikatsordner
+fpt monitor /dev/sda --interval 300 --max-temp 50
+fpt monitor /dev/sda --once              # einmal messen (z. B. aus einem Cron-Job/Zeitplan)
+```
+
+Schreibt je Messung eine Zeile (JSONL: Zeit, Temperatur, Zustand, neu zugewiesene/schwebende Sektoren) und
+warnt, sobald ein Schwellwert überschritten wird oder sich defekte Sektoren vermehren. In der Oberfläche:
+*Diagnose → Dauerüberwachung* (läuft als Auftrag, bis man ihn abbricht).
+
+### Stichwortsuche und Einstellungen
+
+`fpt search` durchsucht ein Laufwerk oder Image nach Text, einer Hex-Folge (`--hex`) oder Windows-Text
+(`--utf16`) – auch im freien Speicher:
+
+```bash
+fpt search /dev/sdb "Rechnung 2026"          # Text
+fpt search beweis.img 504b0304 --hex         # Bytefolge (hier: ZIP-Signatur)
+```
+
+`fpt config` speichert Vorgaben (Bearbeiter, Organisation, **Firmenlogo**, Zertifikatsordner, Zentrale), die
+für alle Befehle gelten; `fpt support` schnürt ein Support-Paket, `fpt update --check` prüft auf neue
+Versionen. Für Sektor-Ansicht und Bearbeitung auf Byte-Ebene gibt es `fpt hex`.
+
 ### Hardware-Prüfung mit Protokoll (`fpt hwtest`)
 
 Prüft, ob ein Laufwerk alle Hardware-Funktionen von fpt beherrscht, und schreibt ein Prüfprotokoll
