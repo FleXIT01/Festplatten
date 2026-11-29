@@ -337,6 +337,31 @@ fpt wipe-free D:                            # Reste bereits gelöschter Dateien 
 
 ---
 
+### Smartphones (Android, iPhone)
+
+fpt kann angeschlossene Handys erkennen, sichern und löschen. **Android** über die Android Debug Bridge
+(`adb`, Paket *android-tools-adb*/*platform-tools*; am Handy USB-Debugging einschalten). **iPhone/iPad**
+über *libimobiledevice* (`idevice_id`, `ideviceinfo`, `idevicebackup2`; am iPhone „Vertrauen“ bestätigen).
+
+```bash
+fpt mobile list                       # angeschlossene Geräte
+fpt mobile info                       # Modell, IMEI, Android-/iOS-Version, Verschlüsselung, Konten
+fpt mobile backup --out handy-sicherung   # Fotos, Videos, Dokumente auf den Rechner
+fpt mobile wipe --cert-dir zertifikate     # Werksreset mit Zertifikat
+```
+
+Ohne Root bzw. Jailbreak kommt kein Programm an den rohen Flash-Speicher – fpt sichert daher auf
+Dateiebene und löscht über den **Werksreset** des Geräts. Weil Android (ab 6/10) und iOS den Speicher
+immer verschlüsseln, ist der Werksreset eine **kryptografische Löschung** (NIST „Purge“): Der Schlüssel
+wird verworfen, alle Daten sind sofort unlesbar. **Vor dem Löschen aus dem Google- bzw. Apple-Konto
+abmelden**, sonst sperrt die Aktivierungssperre (FRP bei Android, „Wo ist?“ bei Apple) das Gerät.
+
+Einschränkungen: Den iOS-Reset kann fpt nicht fernauslösen (nur Apple Configurator/MDV); fpt führt durch
+den Ablauf am Gerät und prüft danach den Zustand. Bei Android gelingt das automatische Auslösen nur, wenn
+das Gerät es erlaubt – sonst bestätigt man am Gerät (Einstellungen → Zurücksetzen). In der Oberfläche unter
+*Sicher löschen*: „Smartphone: Infos / sichern / löschen“. Getestet mit einem nachgebildeten `adb`; an einem
+echten Handy noch nicht erprobt.
+
 ## 4. Gelöschte Dateien wiederherstellen
 
 **Wichtig:** Nach einem Datenverlust nichts mehr auf das betroffene Laufwerk schreiben. Gerettete

@@ -70,6 +70,14 @@ const CATS = [
 ];
 const TASKS = [
   // Sicher löschen
+  { id: 'mobinfo', cat: 'wipe', icon: 'chip', title: 'Smartphone: Infos', desc: 'Angeschlossene Handys erkennen (Android per USB-Debugging, iPhone per „Vertrauen“) und Gerätedaten anzeigen.',
+    fields: [{ k: 'id', type: 'text', label: 'Geräte-ID (leer = einziges Gerät)', opt: 1 }], target: 'none', args: v => ['mobile', 'info'].concat(v.id ? [v.id] : []) },
+  { id: 'mobbackup', cat: 'wipe', icon: 'copy', title: 'Smartphone sichern', desc: 'Fotos, Videos und Dokumente vom Handy auf den Rechner holen (Dateiebene).',
+    fields: [{ k: 'id', type: 'text', label: 'Geräte-ID (leer = einziges Gerät)', opt: 1 }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'handy-sicherung' }],
+    target: 'none', args: v => ['mobile', 'backup'].concat(v.id ? [v.id] : []).concat(['--out', v.out]) },
+  { id: 'mobwipe', cat: 'wipe', icon: 'trash', danger: 1, title: 'Smartphone löschen (Werksreset)', desc: 'Android/iPhone zurücksetzen – bei verschlüsselten Geräten (heute die Regel) eine Krypto-Löschung – mit Zertifikat. Vorher aus Google-/Apple-Konto abmelden!',
+    fields: [{ k: 'id', type: 'text', label: 'Geräte-ID (leer = einziges Gerät)', opt: 1 }, ...CERT, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }],
+    target: 'none', args: v => ['mobile', 'wipe'].concat(v.id ? [v.id] : []).concat(certArgs(v)) },
   { id: 'wipe', cat: 'wipe', icon: 'trash', danger: 1, title: 'Laufwerk sicher löschen', desc: 'Überschreiben nach Standard, Verifikation und signiertes Zertifikat.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'method', type: 'select', label: 'Verfahren', options: () => S.methods.map(m => [m.ID, !m.Passes || /Durchg/.test(m.Name) ? m.Name : `${m.Name} – ${m.Passes} ${m.Passes > 1 ? 'Durchgänge' : 'Durchgang'}`]), def: 'auto', help: v => (S.methods.find(m => m.ID === v.method) || {}).Description || '' },
       { k: 'verify', type: 'select', label: 'Verifikation', options: VERIFY, def: 'last' }, { k: 'hpa', type: 'check', label: 'Versteckte Bereiche (HPA) vorher entfernen', def: true },

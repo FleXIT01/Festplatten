@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu: Für den Profi-Einsatz
+- **`fpt config`**: dauerhafte Einstellungen (Bearbeiter, Organisation, **Firmenlogo**, Zertifikatsordner,
+  Zentrale) – Vorgaben für alle Befehle. Das Logo erscheint oben auf jedem Zertifikat.
+- **`fpt support`**: Support-Paket (Version, Betriebssystem, Laufwerksliste, Einstellungen ohne Geheimnisse)
+  als ZIP für Fehlerberichte.
+- **`fpt update --check`**: zeigt die Version und prüft gegen eine einstellbare Update-Quelle.
+
+### Neu: Smartphones
+- **`fpt mobile`** (Assistenten „Smartphone: Infos / sichern / löschen“): Android über adb, iPhone/iPad über
+  libimobiledevice. `list`/`info` (Modell, IMEI, OS, Verschlüsselung, Konten), `backup` (Fotos, Videos,
+  Dokumente auf Dateiebene), `wipe` (Werksreset = Krypto-Löschung bei verschlüsselten Geräten, mit
+  Zertifikat). Warnt vor der Aktivierungssperre. Mit nachgebildetem adb getestet.
+
 ### Neu: Wiederherstellung deutlich besser
 - **Über 100 Carving-Formate** (vorher ~20): zusätzlich RAR, 7z-Varianten, tar, xz, zstd, lz4, bzip2, CAB,
   PSD, ICO/CUR, JPEG 2000, Fujifilm/Sigma-RAW, ASF/WMV/WMA, FLV, AIFF, AMR, pcap, Outlook-PST/OST, RTF,

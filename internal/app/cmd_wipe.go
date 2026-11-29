@@ -14,6 +14,7 @@ import (
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/ata"
 	"github.com/flexit01/festplatten/internal/cert"
+	"github.com/flexit01/festplatten/internal/config"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/sanitize"
@@ -47,26 +48,41 @@ type certMeta struct {
 	dir, operator, org, customer, asset, notes string
 	report                                     string // Zentrale (fpts://…), an die Zertifikate gemeldet werden
 	computer, label                            bool   // Rechner-Inventar ins Zertifikat, Etikett erzeugen
+	logo                                       string // eingebettetes Firmenlogo (data-URI)
 }
 
 func certFlags(fs interface {
 	String(string, string, string) *string
 	Bool(string, bool, string) *bool
 }) func() certMeta {
-	dir := fs.String("cert-dir", "zertifikate", "Ordner für Zertifikate (leer = keine)")
-	op := fs.String("operator", os.Getenv("FPT_OPERATOR"), "Bearbeiter (Zertifikat)")
-	org := fs.String("org", os.Getenv("FPT_ORG"), "Organisation (Zertifikat)")
+	cfg := config.Load()
+	def := func(env, c string) string {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
+		return c
+	}
+	certDirDef := cfg.CertDir
+	if certDirDef == "" {
+		certDirDef = "zertifikate"
+	}
+	dir := fs.String("cert-dir", certDirDef, "Ordner für Zertifikate (leer = keine)")
+	op := fs.String("operator", def("FPT_OPERATOR", cfg.Operator), "Bearbeiter (Zertifikat)")
+	org := fs.String("org", def("FPT_ORG", cfg.Organization), "Organisation (Zertifikat)")
 	cust := fs.String("customer", "", "Kunde/Auftrag (Zertifikat)")
 	asset := fs.String("asset", "", "Inventarnummer (Zertifikat)")
 	notes := fs.String("notes", "", "Bemerkungen (Zertifikat)")
-	report := fs.String("report", os.Getenv("FPT_REPORT"), "Zertifikat an die Zentrale melden (fpts://HOST:PORT/TOKEN?fp=…, zeigt „fpt fleet server“ an)")
+	report := fs.String("report", def("FPT_REPORT", cfg.Report), "Zertifikat an die Zentrale melden (fpts://HOST:PORT/TOKEN?fp=…, zeigt „fpt fleet server“ an)")
 	comp := fs.Bool("computer", false, "Rechnerdaten (Hersteller, Modell, Seriennummer, CPU, RAM, Akku) ins Zertifikat – wenn das Laufwerk in diesem Rechner eingebaut ist")
 	label := fs.Bool("label", false, "Etikett mit QR-Code zum Ausdrucken neben das Zertifikat legen")
-	return func() certMeta { return certMeta{*dir, *op, *org, *cust, *asset, *notes, *report, *comp, *label} }
+	return func() certMeta {
+		return certMeta{*dir, *op, *org, *cust, *asset, *notes, *report, *comp, *label, cfg.LogoDataURI}
+	}
 }
 
 func (m certMeta) fill(p *cert.Payload) {
 	p.Operator, p.Organization, p.Customer, p.AssetTag, p.Notes = m.operator, m.org, m.customer, m.asset, m.notes
+	p.Logo = m.logo
 	if m.computer && p.Computer == nil {
 		p.Computer = inventory.Collect()
 	}

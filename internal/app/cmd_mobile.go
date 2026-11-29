@@ -1,0 +1,202 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	fpt "github.com/flexit01/festplatten"
+	"github.com/flexit01/festplatten/internal/cert"
+	"github.com/flexit01/festplatten/internal/mobile"
+	"github.com/flexit01/festplatten/internal/ui"
+)
+
+func init() {
+	register(&command{name: "mobile", aliases: []string{"handy", "phone"}, group: "Sicher löschen",
+		short: "Smartphones (Android/iPhone): erkennen, sichern, löschen mit Zertifikat",
+		usage: `mobile list | mobile info [ID] | mobile backup [ID] --out ORDNER | mobile wipe [ID] [--cert-dir DIR]
+       Android über adb (USB-Debugging), iPhone/iPad über libimobiledevice. Ohne Root/Jailbreak arbeitet fpt
+       auf Dateiebene (Sichern) bzw. über den Werksreset (Löschen). Verschlüsselte Geräte (heute die Regel)
+       werden beim Werksreset kryptografisch gelöscht (NIST „Purge“).`,
+		run: cmdMobile})
+}
+
+func cmdMobile(args []string) error {
+	c := find("mobile")
+	fs := flags(c)
+	out := fs.String("out", "", "Zielordner für die Sicherung")
+	asJSON := fs.Bool("json", false, "Ausgabe als JSON")
+	getCert := certFlags(fs)
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	sub := pos[0]
+	// Gerät wählen
+	pick := func() (*mobile.Phone, error) {
+		phones, _ := mobile.Detect()
+		if len(pos) > 1 {
+			for i := range phones {
+				if phones[i].ID == pos[1] {
+					return &phones[i], nil
+				}
+			}
+			return nil, fmt.Errorf("Gerät %q nicht gefunden", pos[1])
+		}
+		if len(phones) == 0 {
+			return nil, noPhonesErr()
+		}
+		if len(phones) > 1 {
+			var ids []string
+			for _, p := range phones {
+				ids = append(ids, p.ID)
+			}
+			return nil, fmt.Errorf("mehrere Geräte – ID angeben: %s", strings.Join(ids, ", "))
+		}
+		return &phones[0], nil
+	}
+
+	switch sub {
+	case "list", "liste":
+		phones, _ := mobile.Detect()
+		if *asJSON {
+			b, _ := json.Marshal(phones)
+			ui.Printf("%s\n", b)
+			return nil
+		}
+		if len(phones) == 0 {
+			return noPhonesErr()
+		}
+		ui.Header("Angeschlossene Smartphones")
+		var rows [][]string
+		for _, p := range phones {
+			rows = append(rows, []string{p.ID, p.Platform, p.Model, p.State})
+		}
+		ui.Table(nil, []string{"ID", "Plattform", "Modell", "Zustand"}, rows)
+		return nil
+
+	case "info":
+		p, err := pick()
+		if err != nil {
+			return err
+		}
+		if err := mobile.Info(p); err != nil {
+			return err
+		}
+		if *asJSON {
+			b, _ := json.Marshal(p)
+			ui.Printf("%s\n", b)
+			return nil
+		}
+		ui.Header(p.Vendor + " " + p.Model)
+		ui.Printf("  Plattform:       %s\n  ID/Seriennummer: %s\n  Betriebssystem:  %s\n", p.Platform, firstNonEmptyS(p.Serial, p.ID), p.OSVersion)
+		if p.IMEI != "" {
+			ui.Printf("  IMEI:            %s\n", p.IMEI)
+		}
+		ui.Printf("  Verschlüsselt:   %s\n", firstNonEmptyS(p.Encrypted, "unbekannt"))
+		if len(p.Accounts) > 0 {
+			ui.Printf("  Konten:          %s\n", strings.Join(p.Accounts, ", "))
+			ui.Warn("Vor dem Löschen abmelden (Google-/Apple-Konto), sonst Aktivierungs-/FRP-Sperre.")
+		}
+		return nil
+
+	case "backup", "sichern":
+		if *out == "" {
+			return fmt.Errorf("--out ORDNER angeben")
+		}
+		p, err := pick()
+		if err != nil {
+			return err
+		}
+		_ = mobile.Info(p)
+		ui.Header("Sicherung " + p.Model)
+		ui.Info("Sichere Nutzerdaten nach %s … (am Telefon den Dateizugriff erlauben)", *out)
+		res, err := mobile.Backup(p, *out)
+		if err != nil {
+			return err
+		}
+		for _, l := range res.Log {
+			ui.Info("%s", l)
+		}
+		ui.OK("Sicherung fertig: %d Dateien, %s in %s", res.Files, ui.SI(res.Bytes), res.Dir)
+		return nil
+
+	case "wipe", "loeschen", "löschen":
+		p, err := pick()
+		if err != nil {
+			return err
+		}
+		_ = mobile.Info(p)
+		ui.Header("Smartphone löschen")
+		ui.Printf("  %s %s (%s, %s)\n", p.Vendor, p.Model, p.OSVersion, p.Platform)
+		if len(p.Accounts) > 0 {
+			ui.Warn("Angemeldete Konten: %s – vorher abmelden (Aktivierungssperre)!", strings.Join(p.Accounts, ", "))
+		}
+		if !ui.ConfirmDestructive("ALLE Daten auf "+p.Model+" werden gelöscht", "LÖSCHEN") {
+			return fmt.Errorf("abgebrochen")
+		}
+		res, err := mobile.Wipe(p)
+		if err != nil {
+			return err
+		}
+		for _, l := range res.Log {
+			ui.Info("%s", l)
+		}
+		writeMobileCert(getCert(), p, res)
+		if res.Manual {
+			ui.Warn("Am Gerät bestätigen/abschließen. Danach: fpt mobile info %s prüft den Zustand.", p.ID)
+		} else {
+			ui.OK("Werksreset ausgelöst – das Gerät startet neu und ist danach leer.")
+		}
+		return nil
+	}
+	return fmt.Errorf("unbekannter Unterbefehl %q (list, info, backup, wipe)", sub)
+}
+
+func noPhonesErr() error {
+	var miss []string
+	miss = append(miss, mobile.MissingTools("android")...)
+	miss = append(miss, mobile.MissingTools("ios")...)
+	if len(miss) > 0 {
+		return fmt.Errorf("kein Smartphone gefunden. Fehlende Werkzeuge: %s. Android: USB-Debugging einschalten; iPhone: entsperren und „Vertrauen“ bestätigen", strings.Join(miss, "; "))
+	}
+	return fmt.Errorf("kein Smartphone gefunden – anschließen, entsperren, bei Android USB-Debugging einschalten, bei iPhone „Vertrauen“ bestätigen")
+}
+
+func writeMobileCert(m certMeta, p *mobile.Phone, res *mobile.WipeResult) {
+	pl := cert.NewPayload("mobile-wipe", "Festplatten-Toolkit", fpt.Version)
+	pl.Device = &cert.DeviceSection{Path: p.ID, Model: p.Model, Serial: firstNonEmptyS(p.Serial, p.ID), MediaType: "Smartphone (" + p.Platform + ")", Transport: p.Platform}
+	nist := "Clear"
+	if res.Encrypted {
+		nist = "Purge (kryptografisch – Datenschlüssel verworfen)"
+	}
+	pl.Standard = res.Method + ", NIST SP 800-88 " + nist
+	pl.Result = "ERFOLGREICH"
+	status := "Werksreset ausgelöst"
+	if res.Manual {
+		pl.Result = "EINGELEITET"
+		status = "am Gerät zu bestätigen/abzuschließen"
+	}
+	pl.Summary = []cert.KV{
+		{K: "Gerät", V: fmt.Sprintf("%s %s (%s)", p.Vendor, p.Model, p.OSVersion)},
+		{K: "IMEI", V: firstNonEmptyS(p.IMEI, "–")},
+		{K: "Verschlüsselt", V: firstNonEmptyS(p.Encrypted, "unbekannt")},
+		{K: "Verfahren", V: res.Method},
+		{K: "Status", V: status},
+		{K: "Hinweis", V: "Ohne Root/Jailbreak kein Zugriff auf den rohen Flash-Speicher; Löschung erfolgt über den geräteeigenen Werksreset."},
+	}
+	pl.Details, _ = json.Marshal(map[string]interface{}{"phone": p, "log": res.Log})
+	writeCert(m, pl)
+}
+
+func firstNonEmptyS(a ...string) string {
+	for _, s := range a {
+		if s != "" {
+			return s
+		}
+	}
+	return ""
+}

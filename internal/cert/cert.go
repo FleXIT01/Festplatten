@@ -66,6 +66,7 @@ type Payload struct {
 	Customer      string           `json:"customer,omitempty"`
 	AssetTag      string           `json:"asset_tag,omitempty"`
 	Notes         string           `json:"notes,omitempty"`
+	Logo          string           `json:"-"` // eingebettetes Firmenlogo (data-URI), nicht signiert/gespeichert
 	Host          string           `json:"host"`
 	OS            string           `json:"os"`
 	Device        *DeviceSection   `json:"device,omitempty"`
@@ -358,6 +359,8 @@ func kindName(k string) string {
 		return "Überschreiben des freien Speichers"
 	case "destruction":
 		return "Physische Vernichtung des Datenträgers"
+	case "mobile-wipe":
+		return "Smartphone-Löschung (Werksreset)"
 	}
 	return k
 }
@@ -382,6 +385,14 @@ func RenderText(p *Payload, env *Envelope) string {
 }
 
 // RenderHTML erzeugt ein druckbares HTML-Zertifikat.
+// logoHTML bettet das Firmenlogo ein, falls gesetzt (nur data:-URIs, kein externer Abruf).
+func logoHTML(p *Payload) string {
+	if strings.HasPrefix(p.Logo, "data:image/") {
+		return `<img src="` + p.Logo + `" alt="" style="max-height:64px;max-width:240px;margin-bottom:.5em;display:block">`
+	}
+	return ""
+}
+
 func RenderHTML(p *Payload, env *Envelope) string {
 	ok := p.Result == "ERFOLGREICH"
 	badge := "#1a7f37"
@@ -413,7 +424,7 @@ th{width:34%;color:#57606a;font-weight:600}
 pre{font-size:.75em;background:#f6f8fa;padding:1em;overflow:auto}
 @media print{details{display:none}body{margin:0}}
 </style></head><body>
-<div class="head"><div><h1>Löschzertifikat</h1><div class="sub">` + html.EscapeString(kindName(p.Kind)) + `</div></div>
+<div class="head"><div>` + logoHTML(p) + `<h1>Löschzertifikat</h1><div class="sub">` + html.EscapeString(kindName(p.Kind)) + `</div></div>
 <div class="badge">` + html.EscapeString(p.Result) + `</div></div>
 <table>` + tr.String() + `</table>
 <h3>Digitale Signatur</h3>
