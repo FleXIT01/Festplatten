@@ -4,6 +4,9 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"Variable nicht erlaubt: %s": "variable not allowed: %s",
+	"höchstens so viele Bytes je Datei wiederherstellen (Vorschau), z. B. 20M": "recover at most this many bytes per file (preview), e.g. 20M",
+	"Grenze erreicht": "limit reached",
 	"%d Etikett(en) mit QR-Code: %s (im Browser öffnen und drucken)": "%d label(s) with QR code: %s (open in a browser and print)",
 	"Etikett mit QR-Code zum Ausdrucken neben das Zertifikat legen":  "put a printable label with QR code next to the certificate",
 	"Etikett: %s": "Label: %s",

@@ -12,6 +12,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Windows (CIM), macOS (system_profiler); im signierten Zertifikat und in der Zentrale.
 - **Etiketten mit QR-Code** (`--label`, `fpt cert label`, Zentrale, Assistent „Etiketten drucken“): A4-Bogen
   oder Etikettendrucker 62 × 29 mm; eigener QR-Erzeuger (Versionen 1–10, UTF-8), gegen zbar geprüft.
+- **Dateivorschau** in der Liste gefundener Dateien: Bilder, Video, Audio, PDF, Text, sonst Hex – vor dem
+  Wiederherstellen, ohne das Laufwerk zu verändern (`fpt undelete … --limit 20M` holt nur den Anfang).
 
 ### Neu
 - **Netzwerkstart mit Secure Boot** für die Flottenlöschung: `fpt fleet server --iso` liefert den signierten

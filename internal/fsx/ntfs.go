@@ -1,6 +1,7 @@
 package fsx
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -65,6 +66,56 @@ func (f *FileEntry) RecoverTo(dst string) error {
 	}
 	if !f.Modified.IsZero() {
 		_ = os.Chtimes(dst, f.Modified, f.Modified)
+	}
+	return nil
+}
+
+// errLimit beendet eine begrenzte Wiederherstellung (Vorschau) ohne Fehler.
+var errLimit = fmt.Errorf("Grenze erreicht")
+
+type limitWriter struct {
+	w io.Writer
+	n int64
+}
+
+func (l *limitWriter) Write(b []byte) (int, error) {
+	if l.n <= 0 {
+		return 0, errLimit
+	}
+	if int64(len(b)) > l.n {
+		k, err := l.w.Write(b[:l.n])
+		l.n -= int64(k)
+		if err == nil {
+			err = errLimit
+		}
+		return k, err
+	}
+	k, err := l.w.Write(b)
+	l.n -= int64(k)
+	return k, err
+}
+
+// RecoverLimited schreibt höchstens limit Bytes der Datei nach dst (z. B. für eine Vorschau).
+func (f *FileEntry) RecoverLimited(dst string, limit int64) error {
+	if limit <= 0 {
+		return f.RecoverTo(dst)
+	}
+	if f.fs == nil {
+		return fmt.Errorf("kein Dateisystem zugeordnet")
+	}
+	if err := os.MkdirAll(path.Dir(toSlash(dst)), 0o755); err != nil {
+		return err
+	}
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	err = f.fs.Recover(f, &limitWriter{w: out, n: limit})
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil && !errors.Is(err, errLimit) && !strings.Contains(err.Error(), errLimit.Error()) {
+		return err
 	}
 	return nil
 }

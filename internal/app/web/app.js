@@ -49,6 +49,7 @@ const P = {
   cert: 'M4 3h16v12H4zM8 7h8M8 11h5M9 15l-2 6 3-2 2 2 2-6',
   info: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M12 16v-4M12 8h.01',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14M21 21l-4.3-4.3',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   play: 'M6 4l14 8-14 8z', stop: 'M6 6h12v12H6z', check: 'M4 12l5 5L20 6', x: 'M6 6l12 12M18 6L6 18',
   refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', key: 'M15 7a4 4 0 1 0 0 .01M12.5 9.5L3 19v2h3l1-1v-2h2v-2h2l1.5-1.5',
@@ -588,6 +589,49 @@ function onJobDone(j) {
   else if (j.kind === 'undelete-scan') $('#jresult').innerHTML = '<div class="badbox" style="margin-top:12px">Die Suche ist fehlgeschlagen – Details in der Ausgabe (z. B. falsches Kennwort oder kein unterstütztes Dateisystem).</div>';
 }
 
+// ---------- Vorschau gefundener Dateien ----------
+async function previewFile(j, e) {
+  if (!e) return;
+  const m = j.meta || {};
+  openModal(`<header>${ic('eye')}<b style="word-break:break-all">${esc(e.path)}</b></header><div class="mb" id="pv"><div class="empty">Vorschau wird geladen …</div></div><footer><button onclick="closeModal()">Schließen</button></footer>`);
+  let r;
+  try {
+    r = await fetch('/api/preview', { method: 'POST', headers: { 'X-FPT-Token': T, 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: m.dev, member: m.member || '', key: e.key, env: S.jobEnv[j.id] || {} }) });
+  } catch (err) { r = null; }
+  const box = $('#pv');
+  if (!box) return;
+  if (!r || !r.ok) { box.innerHTML = `<div class="badbox">${esc(r ? await r.text() : 'Vorschau nicht möglich')}</div>`; return; }
+  const ct = (r.headers.get('content-type') || '').split(';')[0];
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const note = `<p class="mut small" style="margin-top:8px">${esc(ct)} · ${sz(blob.size)}${e.size > blob.size ? ` – nur der Anfang (${sz(blob.size)} von ${sz(e.size)})` : ''} · Original bleibt unverändert</p>`;
+  if (/^image\//.test(ct)) box.innerHTML = `<img src="${url}" alt="" style="max-width:100%;max-height:64vh;display:block;margin:auto;background:#fff">` + note;
+  else if (/^video\//.test(ct)) box.innerHTML = `<video controls src="${url}" style="max-width:100%;max-height:64vh;display:block;margin:auto"></video>` + note;
+  else if (/^audio\//.test(ct)) box.innerHTML = `<audio controls src="${url}" style="width:100%"></audio>` + note;
+  else if (/pdf/.test(ct)) box.innerHTML = `<iframe src="${url}" style="width:100%;height:64vh;border:0"></iframe>` + note;
+  else {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let ctrl = 0;
+    for (const b of buf.slice(0, 4096)) if (b < 9 || (b > 13 && b < 32)) ctrl++;
+    if (ctrl <= 4) {
+      let txt;
+      try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf.slice(0, 200000)); } catch (_) { txt = new TextDecoder('windows-1252').decode(buf.slice(0, 200000)); }
+      box.innerHTML = `<pre class="log" style="max-height:62vh;white-space:pre-wrap">${esc(txt)}</pre>` + note;
+    } else {
+      let h = '';
+      const n = Math.min(buf.length, 4096);
+      for (let o = 0; o < n; o += 16) {
+        const row = buf.slice(o, Math.min(o + 16, n));
+        h += o.toString(16).padStart(8, '0') + '  ' + [...row].map(b => b.toString(16).padStart(2, '0')).join(' ').padEnd(48) + '  ' + [...row].map(b => b >= 32 && b < 127 ? String.fromCharCode(b) : '.').join('') + '\n';
+      }
+      box.innerHTML = `<p class="small mut">Keine Bild-, Text- oder Medienvorschau möglich – Anfang der Datei (Hex):</p><pre class="log" style="max-height:58vh">${esc(h)}</pre>` + note;
+    }
+  }
+  const md = $('#modal');
+  const prev = md.onclose;
+  md.onclose = () => { URL.revokeObjectURL(url); prev && prev(); };
+}
+
 // ---------- Undelete-Ergebnisse ----------
 function renderUndelete(box, j) {
   const list = Array.isArray(j.result) ? j.result : [];
@@ -604,9 +648,10 @@ function renderUndelete(box, j) {
       <select id="um" style="max-width:220px"><option value="del">nur gelöschte</option><option value="good">gelöscht, gute Chance</option><option value="live">nur vorhandene</option><option value="all">alle</option></select>
       <button class="sm" id="uall">Alle sichtbaren wählen</button><button class="sm ghost" id="unone">Auswahl leeren</button><span class="spacer"></span>
       <span class="mut">${st.sel.size} ausgewählt · ${sz(selSize)}</span><button class="primary" id="urec" ${st.sel.size ? '' : 'disabled'}>${ic('life')} Wiederherstellen …</button></div>
-      <div style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table><thead><tr><th></th>${th('path', 'Pfad')}${th('size', 'Größe')}${th('modified', 'Geändert')}${th('chance', 'Chance')}</tr></thead><tbody>
+      <div style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table><thead><tr><th></th>${th('path', 'Pfad')}${th('size', 'Größe')}${th('modified', 'Geändert')}${th('chance', 'Chance')}<th></th></tr></thead><tbody>
       ${shown.map(e => `<tr><td><input type="checkbox" data-key="${esc(e.key)}" ${st.sel.has(e.key) ? 'checked' : ''}></td><td class="mono small" style="word-break:break-all">${esc(e.path)}${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}</td><td>${sz(e.size)}</td><td class="small">${fmtDate(e.modified)}</td>
-        <td><span class="chip ${/^gut|^vorhanden/.test(e.chance) ? 'ok' : /^teil/.test(e.chance) ? 'warn' : /überschr|verloren/.test(e.chance) ? 'bad' : ''}">${esc(e.chance)}</span></td></tr>`).join('') || '<tr><td colspan="5" class="empty">Keine Treffer</td></tr>'}
+        <td><span class="chip ${/^gut|^vorhanden/.test(e.chance) ? 'ok' : /^teil/.test(e.chance) ? 'warn' : /überschr|verloren/.test(e.chance) ? 'bad' : ''}">${esc(e.chance)}</span></td>
+        <td>${e.size > 0 ? `<button class="sm ghost" data-pv="${esc(e.key)}" title="Vorschau">${ic('eye')}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Keine Treffer</td></tr>'}
       </tbody></table>${rows.length > shown.length ? `<div class="empty"><button id="umore">${rows.length - shown.length} weitere anzeigen</button></div>` : ''}</div></div>`;
     $('#um').value = st.mode;
     $('#uq').oninput = e => { st.q = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); const q = $('#uq'); q.focus(); q.setSelectionRange(pos, pos); };
@@ -616,6 +661,7 @@ function renderUndelete(box, j) {
     if ($('#umore')) $('#umore').onclick = () => { st.limit += 2000; draw(); };
     for (const c of $$('th.sort', box)) c.onclick = () => { const k = c.dataset.s; st.dir = st.sort === k ? -st.dir : 1; st.sort = k; draw(); };
     for (const c of $$('input[data-key]', box)) c.onchange = () => { c.checked ? st.sel.add(c.dataset.key) : st.sel.delete(c.dataset.key); draw(); };
+    for (const b of $$('button[data-pv]', box)) b.onclick = () => previewFile(j, list.find(e => e.key === b.dataset.pv));
     $('#urec').onclick = async () => {
       const out = await pickFile({ mode: 'dir', start: S.info.outDir + (S.info.sep || '/') + base(j.meta && j.meta.dev).replace(/\.[^.]*$/, '') });
       if (!out) return;

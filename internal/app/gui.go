@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
@@ -10,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -146,7 +149,7 @@ func cmdGUI(args []string) error {
 	for p, h := range map[string]http.HandlerFunc{
 		"/api/info": s.info, "/api/disks": s.disks, "/api/disk": s.diskDetail, "/api/methods": s.methods,
 		"/api/browse": s.browse, "/api/run": s.run, "/api/jobs": s.listJobs, "/api/job": s.getJob,
-		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile,
+		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/quit": s.quitH,
 	} {
 		mux.HandleFunc(p, s.auth(h))
@@ -552,6 +555,98 @@ func (s *guiServer) tempFile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"path": f.Name()})
 }
 
+// jobEnvVars lässt nur bekannte Variablen für Aufträge zu (Geheimnisse nie in der Befehlszeile).
+func jobEnvVars(env map[string]string) ([]string, error) {
+	var out []string
+	for k, v := range env {
+		switch k {
+		case "FPT_KEY", "FPT_KEYFILE", "FPT_TOKEN", "FPT_OPAL_PASSWORD", "FPT_FALL", "FPT_LANG":
+			if v != "" {
+				out = append(out, k+"="+v)
+			}
+		default:
+			return nil, fmt.Errorf("Variable nicht erlaubt: %s", k)
+		}
+	}
+	return out, nil
+}
+
+// preview stellt eine gefundene Datei (höchstens 20 MB) in einen Zwischenordner wieder her und
+// liefert sie zur Ansicht – ohne etwas am Quelllaufwerk zu verändern.
+func (s *guiServer) preview(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST erwartet", 405)
+		return
+	}
+	var req struct {
+		Dev, Member, Key string
+		Env              map[string]string
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil || req.Dev == "" || req.Key == "" {
+		http.Error(w, "ungültige Anfrage", 400)
+		return
+	}
+	extra, err := jobEnvVars(req.Env)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	dir, err := os.MkdirTemp(s.tmp, "vorschau-")
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	defer os.RemoveAll(dir)
+	sel := filepath.Join(dir, "auswahl.txt")
+	_ = os.WriteFile(sel, []byte(req.Key), 0o600)
+	out := filepath.Join(dir, "datei")
+	exe, _ := os.Executable()
+	args := []string{"--no-color", "--yes", "undelete", req.Dev, "--all", "--select", sel, "--out", out, "--limit", "20M"}
+	if req.Member != "" {
+		args = append(args, "--member", req.Member)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Env = append(append(os.Environ(), "FPT_NO_ELEVATE=1"), extra...)
+	hideWindow(cmd)
+	msg, runErr := cmd.CombinedOutput()
+	var file string
+	_ = filepath.Walk(out, func(p string, fi os.FileInfo, err error) error {
+		if err == nil && !fi.IsDir() && file == "" {
+			file = p
+		}
+		return nil
+	})
+	if file == "" {
+		m := strings.TrimSpace(string(msg))
+		if runErr != nil && m == "" {
+			m = runErr.Error()
+		}
+		http.Error(w, "Vorschau nicht möglich: "+lastLine(m), 422)
+		return
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(file)))
+	if ct == "" || strings.HasPrefix(ct, "application/octet") {
+		ct = http.DetectContentType(b)
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox") // Vorschau darf nichts ausführen
+	w.Header().Set("X-FPT-Name", url.PathEscape(filepath.Base(file)))
+	w.Write(b)
+}
+
+func lastLine(s string) string {
+	l := strings.Split(strings.TrimSpace(s), "\n")
+	return l[len(l)-1]
+}
+
 // ---------- Aufträge ausführen ----------
 
 func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
@@ -583,17 +678,12 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 	args := append([]string{"--no-color", "--yes"}, req.Args...)
 	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), "FPT_PROGRESS=json", "FPT_NO_ELEVATE=1")
-	for k, v := range req.Env {
-		switch k {
-		case "FPT_KEY", "FPT_KEYFILE", "FPT_TOKEN", "FPT_OPAL_PASSWORD", "FPT_FALL", "FPT_LANG":
-			if v != "" {
-				cmd.Env = append(cmd.Env, k+"="+v)
-			}
-		default:
-			http.Error(w, "Variable nicht erlaubt: "+k, 400)
-			return
-		}
+	extra, err := jobEnvVars(req.Env)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
 	}
+	cmd.Env = append(cmd.Env, extra...)
 	hideWindow(cmd)
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)

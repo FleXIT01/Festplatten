@@ -269,6 +269,9 @@ keine Fotos mehr aufnehmen). Jede neue Datei kann gelöschte Daten überschreibe
    * Mit dem **Suchfeld** und dem Filter (nur gelöschte, gute Chance, alle) finden Sie schnell,
      was Sie suchen. Bei manchen Dateisystemen (FAT, z. B. Speicherkarten) fehlt der erste
      Buchstabe des Namens – er wird als „_“ angezeigt.
+   * Mit dem **Auge** neben einer Datei öffnet sich eine **Vorschau** (Bilder, Videos, Musik, PDF, Text;
+     sonst der Anfang der Datei als Hex). So sieht man vor dem Retten, ob die Datei noch in Ordnung ist –
+     das Laufwerk wird dabei nicht verändert.
 4. Gewünschte Dateien anhaken → **Wiederherstellen …** → einen Zielordner wählen, der auf einem
    **anderen Laufwerk** liegt (z. B. auf der internen Platte, wenn Sie von einer Speicherkarte retten).
    Die Vorgabe ist `Dokumente/fpt-Rettung`.

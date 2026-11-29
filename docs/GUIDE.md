@@ -164,6 +164,8 @@ Stop writing to the drive **immediately** (do not save or install anything on it
 2. Choose the **drive, partition or image** and **Run**. The search only reads.
 3. The **list of files found** shows folder, size, date and **chance**: *good* (very likely complete),
    *partly overwritten*, *unknown* or *present* (not deleted).
+   The **eye** next to a file opens a **preview** (images, videos, music, PDF, text; otherwise the start of
+   the file in hex) – the drive is not changed.
 4. Tick the files → **Recover …** → choose a target folder on **another drive** (default
    `Documents/fpt-Rettung`).
 

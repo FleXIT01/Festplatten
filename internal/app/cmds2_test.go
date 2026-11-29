@@ -174,3 +174,36 @@ func TestWipeWithComputerAndLabels(t *testing.T) {
 		t.Fatalf("inventory:\n%s", out)
 	}
 }
+
+// --limit stellt höchstens N Bytes je Datei wieder her (für die Vorschau der Oberfläche).
+func TestUndeleteLimit(t *testing.T) {
+	img, _ := fat16Image(t)
+	full, lim := t.TempDir(), t.TempDir()
+	mustOK(t, "undelete", img, "--all", "--out", full)
+	mustOK(t, "undelete", img, "--all", "--out", lim, "--limit", "100")
+	n := 0
+	filepath.Walk(full, func(p string, fi os.FileInfo, err error) error {
+		if err != nil || fi.IsDir() {
+			return nil
+		}
+		rel, _ := filepath.Rel(full, p)
+		a, _ := os.ReadFile(p)
+		b, err := os.ReadFile(filepath.Join(lim, rel))
+		if err != nil {
+			t.Errorf("%s fehlt in der begrenzten Wiederherstellung", rel)
+			return nil
+		}
+		want := a
+		if len(want) > 100 {
+			want = a[:100]
+		}
+		if !bytes.Equal(b, want) {
+			t.Errorf("%s: %d Bytes statt %d", rel, len(b), len(want))
+		}
+		n++
+		return nil
+	})
+	if n == 0 {
+		t.Fatal("keine Dateien wiederhergestellt")
+	}
+}

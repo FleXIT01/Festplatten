@@ -253,11 +253,18 @@ func cmdUndelete(args []string) error {
 	good := fs.Bool("only-good", false, "nur Dateien mit guter Wiederherstellungschance")
 	asJSON := fs.Bool("json", false, "Ergebnisliste als JSON (für Skripte und die GUI)")
 	selFile := fs.String("select", "", "nur diese Dateien retten: Textdatei mit je einem Pfad (oder Pfad#ID) pro Zeile")
+	limitS := fs.String("limit", "", "höchstens so viele Bytes je Datei wiederherstellen (Vorschau), z. B. 20M")
 	bodyOut := fs.String("bodyfile", "", "Zeitstempel aller Einträge als Bodyfile (The Sleuth Kit: mactime, Autopsy, Plaso) – mit --all vollständig")
 	timeOut := fs.String("timeline", "", "Zeitachse als CSV (Excel/LibreOffice): jede Änderung, jeder Zugriff, jede Erstellung")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	var limitBytes int64
+	if *limitS != "" {
+		if limitBytes, err = ui.ParseSize(*limitS); err != nil {
+			return err
+		}
 	}
 	for _, m := range strings.Split(*members, ",") {
 		if m = strings.TrimSpace(m); m != "" {
@@ -396,7 +403,7 @@ func cmdUndelete(args []string) error {
 			rows = append(rows, []string{trunc(f.Path, 70), ui.SI(f.Size), mt, ch})
 			if *out != "" {
 				dst := uniquePath(filepath.Join(*out, filepath.FromSlash(strings.TrimPrefix(cleanPath(f.Path), "/"))))
-				if err := f.RecoverTo(dst); err != nil {
+				if err := f.RecoverLimited(dst, limitBytes); err != nil {
 					failed++
 					ui.Err("%s: %v", f.Path, err)
 				} else {

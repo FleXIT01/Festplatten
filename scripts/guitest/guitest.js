@@ -158,6 +158,17 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       if (!j.done || j.code !== 0) { fail(`[${lang}] ${id}: Auftrag endete mit ${j.code}\n` + lines.split('\n').slice(-8).join('\n')); continue; }
       if (lang === 'en' && /[äöüß]/.test(lines.replace(/\/\S+/g, ''))) fail(`[en] ${id}: deutsche Meldungen im Auftrag:\n` + lines.split('\n').filter(l => /[äöüß]/.test(l)).slice(0, 8).join('\n'));
       ok(`[${lang}] Auftrag ${id} erfolgreich`);
+      if (id === 'undelete') { // Vorschau der ersten gefundenen Datei
+        await page.waitForSelector('button[data-pv]', { timeout: 10000 }).catch(() => {});
+        const pv = page.locator('button[data-pv]').first();
+        if (!(await pv.count())) { fail(`[${lang}] undelete: kein Vorschau-Knopf`); continue; }
+        await pv.click();
+        await page.waitForFunction(() => { const b = document.querySelector('#pv'); return b && !/wird geladen|Loading preview/.test(b.textContent); }, null, { timeout: 30000 }).catch(() => {});
+        const res = await page.evaluate(() => { const b = document.querySelector('#pv'); return b ? { bad: !!b.querySelector('.badbox'), html: b.innerHTML.slice(0, 300) } : null; });
+        if (!res || res.bad || !/<pre|<img|<video|<audio|<iframe/.test(res.html)) fail(`[${lang}] Vorschau: ${res && res.html}`);
+        else ok(`[${lang}] Vorschau einer gefundenen Datei`);
+        await page.evaluate(() => closeModal());
+      }
     }
   }
   if (errors.length) fail('JavaScript-Fehler insgesamt: ' + errors.length + '\n     ' + [...new Set(errors)].join('\n     '));
