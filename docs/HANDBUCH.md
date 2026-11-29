@@ -560,6 +560,53 @@ sudo fpt opal /dev/nvme0n1 --psid-revert ABCD…   # Werksreset, ALLE Daten weg
 
 ---
 
+### Selbst verschlüsseln (Laufwerk, Container, Tresor)
+
+```bash
+sudo fpt encrypt /dev/sdb                 # Laufwerk/USB-Stick in LUKS2 umwandeln (leert es!)
+fpt encrypt geheim.luks --size 2G         # neue verschlüsselte Containerdatei
+fpt vault create tresor.luks ~/Belege     # Ordner verschlüsselt einpacken
+fpt vault open tresor.luks ~/wieder-da    # entpacken
+```
+
+Alles nutzt LUKS2 (AES-256-XTS, Argon2id) und lässt sich mit `crypt:…` bzw. unter Linux mit `cryptsetup`
+öffnen. Ein **verborgener Tresor** (zweites Kennwort, eigener Ordner) entsteht mit
+`fpt vault create … --hidden ~/Streng-geheim`; beim Öffnen entscheidet das Kennwort, welcher Inhalt
+erscheint. Das ist eine einfache Abstreitbarkeit – für Fachleute sind zwei LUKS-Köpfe erkennbar, also kein
+vollwertiges verstecktes Volume wie bei VeraCrypt.
+
+**Schlüssel sicher aufbewahren:** `fpt keyshare split -n 5 -k 3 --qr` teilt ein Kennwort in fünf Teile
+(z. B. als QR-Code zum Ausdrucken); drei beliebige davon stellen es wieder her, weniger verraten nichts.
+`fpt keyshare combine` fügt sie wieder zusammen.
+
+### Vergessenes Kennwort / dauerhaft entschlüsseln (nur eigene Laufwerke)
+
+fpt umgeht keine Verschlüsselung – ohne Kennwort oder Schlüssel gibt es keine Hintertür. Für **eigene**
+Laufwerke mit vergessenem oder schwachem Kennwort hilft gezieltes Durchprobieren:
+
+```bash
+fpt crack /dev/sdb --wordlist woerter.txt --rules     # Wörterbuch + Regeln (Jahr anhängen, l33t …)
+fpt crack beweis.img --mask '?d?d?d?d?d?d'            # alle 6-stelligen PINs
+fpt crack /dev/sdb --hash > hash.txt                 # BitLocker-Hash für Hashcat/John (GPU)
+```
+
+Starke Zufallskennwörter bleiben praktisch unknackbar – das ist beabsichtigt. Den
+Wiederherstellungsschlüssel (BitLocker) bzw. eine Schlüsseldatei nutzt `fpt unlock` direkt
+(`FPT_KEYFILE=…`, 48-stelliger Schlüssel als Kennwort). Aus einem RAM-Abbild oder einer
+Ruhezustandsdatei eines **laufenden** Systems lassen sich die Schlüssel finden:
+
+```bash
+fpt findkey ram.dump --256      # AES-Schlüssel (BitLocker/dm-crypt) im Speicherabbild
+```
+
+Ein verschlüsseltes Laufwerk dauerhaft in ein offenes umwandeln:
+
+```bash
+FPT_KEY=… fpt decrypt /dev/sdb entschluesselt.img    # oder direkt auf ein Ziel-Laufwerk
+```
+
+Alle diese Funktionen sind nur für eigene Datenträger bzw. mit Erlaubnis des Besitzers gedacht.
+
 ## 7. NAS und RAID
 
 Platten aus dem NAS (Synology, QNAP, Netgear, Linux-Server) einzeln anschließen oder zuerst je ein

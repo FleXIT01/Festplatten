@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu: Verschlüsselung entfernen (nur eigene Laufwerke)
+- **`fpt crack`** (Assistent „Vergessenes Kennwort suchen“): LUKS/BitLocker mit Wortliste, Regeln oder
+  Maske durchprobieren (parallel). `--hash` gibt für BitLocker einen Hashcat/John-Hash aus. Keine
+  Hintertür – starke Zufallskennwörter bleiben unknackbar.
+- **`fpt findkey`** (Assistent „Schlüssel im Speicherabbild suchen“): AES-Schlüssel in RAM-Abbildern/
+  hiberfil.sys finden (aeskeyfind-Verfahren, gegen FIPS-197 geprüft).
+- **`fpt decrypt`** (Assistent „Dauerhaft entschlüsseln“): verschlüsseltes Laufwerk mit Kennwort in ein
+  offenes Image/Laufwerk umwandeln.
+- Wiederherstellungsschlüssel/.BEK-Datei öffnet weiterhin `fpt unlock` direkt.
+
+### Neu: Verschlüsseln
+- **`fpt encrypt`** (Assistenten „Container anlegen“, „Laufwerk/USB-Stick verschlüsseln“): Laufwerk,
+  Partition oder neue Containerdatei als LUKS2 (AES-256-XTS, Argon2id) verschlüsseln – überall mit `crypt:`
+  und unter Linux mit cryptsetup zu öffnen.
+- **`fpt vault`** (Assistenten „Datei-Tresor anlegen/öffnen“): einen Ordner verschlüsselt in eine
+  Tresordatei packen; optional ein **verborgener zweiter Tresor** mit eigenem Kennwort (einfache
+  Abstreitbarkeit – kein vollwertiges verstecktes Volume wie VeraCrypt).
+- **`fpt keyshare`** (Assistent „Schlüssel aufteilen“): ein Kennwort nach **Shamir** in n Teile aufteilen,
+  von denen k genügen; je Teil optional ein QR-Code. Weniger als k Teile verraten nichts.
+
 ### Neu: Wiederherstellung – mehr Möglichkeiten
 - **`fpt raid auto`** (Assistent „RAID/NAS automatisch zusammensetzen“): Mitglieder anhand ihrer
   md-/Synology-/QNAP-Metadaten gruppieren, Reihenfolge und fehlende Platten bestimmen, fertige

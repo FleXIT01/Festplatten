@@ -97,9 +97,11 @@ func luksHeader(js []byte, secondary bool, uuid, label string) ([]byte, error) {
 }
 
 // CreateLUKS2 legt in path einen neuen LUKS2-Container an und liefert ihn beschreibbar geöffnet.
-func CreateLUKS2(path string, password []byte, o CreateOptions) (*Volume, error) {
+// luks2Artifacts erzeugt Volume-Schlüssel, Header (beide Kopien) und den verschlüsselten
+// Schlüsselbereich für einen neuen LUKS2-Container.
+func luks2Artifacts(password []byte, o *CreateOptions) (mk, h1, h2, area []byte, err error) {
 	if len(password) == 0 {
-		return nil, fmt.Errorf("kein Kennwort angegeben")
+		return nil, nil, nil, nil, fmt.Errorf("kein Kennwort angegeben")
 	}
 	if o.Time == 0 {
 		o.Time = 4
@@ -116,29 +118,27 @@ func CreateLUKS2(path string, password []byte, o CreateOptions) (*Volume, error)
 	if o.Sector == 0 {
 		o.Sector = 512
 	}
-	mk := randB(luksKeyBytes)
-	// Digest des Volume-Schlüssels
+	mk = randB(luksKeyBytes)
 	dsalt := randB(32)
 	digest := crypt.PBKDF2(sha256.New, mk, dsalt, o.PBKDF2, 32)
-	// Schlüsselplatz 0: Argon2id → Schlüssel für den Schlüsselbereich, darin der aufgeteilte Volume-Schlüssel
 	ksalt := randB(32)
 	dk, err := crypt.Argon2(crypt.Argon2id, password, ksalt, o.Time, o.Memory, o.CPUs, luksKeyBytes)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, nil, err
 	}
 	split, err := afSplit(mk, luksStripes)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, nil, err
 	}
 	areaSize := (len(split) + 4095) / 4096 * 4096
-	area := make([]byte, areaSize)
+	area = make([]byte, areaSize)
 	copy(area, split)
 	ac, err := crypt.NewDMCrypt("aes", "xts-plain64", dk)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, nil, err
 	}
-	for s := 0; s < areaSize/512; s++ {
-		ac.EncryptSector(area[s*512:(s+1)*512], uint64(s))
+	for sct := 0; sct < areaSize/512; sct++ {
+		ac.EncryptSector(area[sct*512:(sct+1)*512], uint64(sct))
 	}
 	b64 := base64.StdEncoding.EncodeToString
 	str := func(v int64) string { return strconv.FormatInt(v, 10) }
@@ -161,14 +161,54 @@ func CreateLUKS2(path string, password []byte, o CreateOptions) (*Volume, error)
 	}
 	js, err := json.Marshal(meta)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, nil, err
 	}
 	uuid := newUUID()
-	h1, err := luksHeader(js, false, uuid, o.Label)
+	h1, err = luksHeader(js, false, uuid, o.Label)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	h2, _ = luksHeader(js, true, uuid, o.Label)
+	return mk, h1, h2, area, nil
+}
+
+// FormatLUKS2Device legt einen LUKS2-Container direkt auf einem geöffneten, beschreibbaren Laufwerk
+// (oder einer Partition) an und liefert ihn beschreibbar zurück. Das Laufwerk wird NICHT abgeschnitten.
+func FormatLUKS2Device(d disk.Device, password []byte, o CreateOptions) (*Volume, error) {
+	if d.Size() <= luksDataOffset {
+		return nil, fmt.Errorf("Ziel zu klein für LUKS2 (mindestens %d MiB)", (luksDataOffset>>20)+1)
+	}
+	mk, h1, h2, area, err := luks2Artifacts(password, &o)
 	if err != nil {
 		return nil, err
 	}
-	h2, _ := luksHeader(js, true, uuid, o.Label)
+	if _, err := d.WriteAt(h1, 0); err != nil {
+		return nil, err
+	}
+	if _, err := d.WriteAt(h2, luksHdrSize); err != nil {
+		return nil, err
+	}
+	if _, err := d.WriteAt(area, luksKeyArea); err != nil {
+		return nil, err
+	}
+	if err := d.Sync(); err != nil {
+		return nil, err
+	}
+	c, err := crypt.NewDMCrypt("aes", "xts-plain64", mk)
+	if err != nil {
+		return nil, err
+	}
+	return &Volume{key: mk, src: d, off: luksDataOffset, size: d.Size() - luksDataOffset, sectorSize: o.Sector, c: c, kind: "LUKS2", rw: true,
+		Info: fmt.Sprintf("LUKS2, aes-xts-plain64, 512-Bit, Argon2id (%d MiB, %d Durchläufe)", o.Memory>>10, o.Time)}, nil
+}
+
+func CreateLUKS2(path string, password []byte, o CreateOptions) (*Volume, error) {
+	o2 := o
+	mk, h1, h2, area, err := luks2Artifacts(password, &o2)
+	if err != nil {
+		return nil, err
+	}
+	o = o2
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, err
