@@ -94,6 +94,7 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 | **Wipe certificates** | automatic | JSON + HTML (→ PDF) + TXT, **Ed25519-signed**, verifiable with `fpt cert verify` |
 | Files/folders, free space, quick wipe | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | including names and cluster slack |
 | **Fleet wipe** | `fpt fleet server --iso fpt-live.iso` | central server collects and verifies certificates; computers boot over the network – **also with Secure Boot** (signed shim + GRUB via fpt's own TFTP) – and wipe automatically |
+| **Erase station** | `fpt station --confirm-station` | erase newly connected drives automatically and in parallel, with certificate and label (QR code) |
 | Document physical destruction | `fpt destroy [DEVICE] --method shred --din H-5 …` | signed certificate per DIN 66399 with photos, witness and link to the wipe certificate |
 
 ### Data recovery

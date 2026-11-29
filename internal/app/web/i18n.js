@@ -193,6 +193,8 @@ const EN = {
   'Physische Volumes (Partitionen, Images oder raid:…-Angabe)': 'Physical volumes (partitions, images or raid:… spec)',
   'Zuerst Dateisystem-Metadaten und belegte Daten retten (empfohlen)': 'Rescue file system metadata and used data first (recommended)',
   'Nur belegte Bereiche (viel schneller; NTFS, ext, FAT, exFAT)': 'Used areas only (much faster; NTFS, ext, FAT, exFAT)',
+  'Löschstation': 'Erase station', 'Jedes neu angeschlossene Laufwerk (Wechselrahmen, Dock, USB) wird automatisch gelöscht – mit Zertifikat und Etikett. Vorhandene Laufwerke bleiben unberührt; läuft, bis der Auftrag abgebrochen wird.': 'Every newly connected drive (hot-swap bay, dock, USB) is erased automatically – with certificate and label. Existing drives are left alone; runs until the job is cancelled.',
+  'Wartezeit nach dem Anschließen (s) – entfernen bricht ab': 'Wait after connecting (s) – removing cancels',
   'Starten': 'Start', 'Laufwerke neu einlesen': 'Rescan drives',
   'Zugänge der Zentrale': 'Central server accesses', 'Eigener Zugangsschlüssel je Mitarbeiter oder Standort – gilt sofort, einzeln widerrufbar. Ohne Namen: alle Zugänge anzeigen. Sammelbericht je Kunde: in der Übersicht der Zentrale.': 'Own access token per employee or site – effective immediately, revocable individually. Without a name: list all accesses. Collective report per customer: in the central server overview.',
   'Name des Zugangs (leer = alle anzeigen)': 'Access name (empty = list all)', 'z. B. Lager Wien': 'e.g. Vienna warehouse', 'Zugang widerrufen': 'Revoke access', 'IP-Adresse der Zentrale (leer = automatisch)': 'IP address of the central server (empty = automatic)',

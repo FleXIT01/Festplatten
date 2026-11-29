@@ -136,6 +136,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Löschzertifikate** | automatisch | JSON + HTML (→ PDF) + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify` |
 | Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
 | **Flottenlöschung** | `fpt fleet server --iso fpt-live.iso`, `fpt wipe … --report fpts://…` | Zentrale sammelt und prüft Zertifikate (Übersicht, CSV), Rechner starten per Netzwerk und löschen automatisch |
+| **Löschstation** | `fpt station --confirm-station` | neu angeschlossene Laufwerke automatisch und parallel löschen, mit Zertifikat und Etikett (QR-Code) |
 | Physische Vernichtung dokumentieren | `fpt destroy [GERÄT] --method shred --din H-5 …` | signiertes Zertifikat nach DIN 66399, mit Fotos, Zeugen und Verknüpfung zum Löschzertifikat |
 
 ### Datenrettung

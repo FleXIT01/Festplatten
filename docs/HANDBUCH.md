@@ -219,6 +219,21 @@ Proxy-DHCP: Netzwerkstart über shim → GRUB → Kernel per fpt-TFTP, die virtu
 gelöscht, das Zertifikat bei der Zentrale gemeldet, der Rechner schaltet sich aus. Gegenprobe: ein
 unsignierter GRUB wird von der Firmware abgewiesen.
 
+### Löschstation (viele Einzellaufwerke)
+
+Für Löschbetriebe mit Wechselrahmen, Docking-Stationen oder USB-Adaptern: `fpt station` wartet auf neu
+angeschlossene Laufwerke und löscht jedes automatisch – mehrere gleichzeitig, mit Zertifikat, Etikett mit
+QR-Code und optional Meldung an die Zentrale. Laufwerke, die beim Start schon da sind (z. B. das
+Systemlaufwerk), bleiben unberührt. Nach dem Anschließen bleiben `--settle` Sekunden (Standard 10), in
+denen Herausziehen den Vorgang abbricht. Die Anzeige zeigt je Laufwerk Modell, Seriennummer, Fortschritt
+und „fertig – entnehmen“.
+
+```bash
+sudo fpt station --confirm-station --method nist-random --operator "M. Muster" --customer "Leasing Huber"
+```
+
+In der Oberfläche: *Sicher löschen → Löschstation* (läuft, bis der Auftrag abgebrochen wird).
+
 ### Rechner-Inventar und Etiketten
 
 Für Wiederverkauf und Rücknahme (ITAD) hält `--computer` die Daten des **Rechners**, in dem das Laufwerk

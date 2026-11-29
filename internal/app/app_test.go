@@ -19,6 +19,9 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv("FPT_TEST_MAIN") == "1" { // Testprogramm als fpt (für Unteraufträge, z. B. Löschstation)
+		os.Exit(Run(os.Args[1:]))
+	}
 	ata.SanitizeInitialWait, ata.SanitizePollInterval = time.Millisecond, time.Millisecond
 	// Signaturschlüssel der Tests nicht im echten Benutzerordner ablegen
 	dir, _ := os.MkdirTemp("", "fpt-testkey-")

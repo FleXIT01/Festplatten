@@ -19,6 +19,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   PV direkt angegeben wird. Testdaten mit echtem lvm2 erzeugt (`scripts/mklvmtest.sh`).
 - **Rettung mit Vorrang** (`fpt rescue --fs-first`, in der Oberfläche voreingestellt): zuerst
   Dateisystem-Metadaten, dann belegte Daten, freier Platz zuletzt – wie DeepSpar/HDDSuperClone.
+- **Löschstation** (`fpt station --confirm-station`, Assistent „Löschstation“): neu angeschlossene Laufwerke
+  automatisch erkennen und parallel löschen, mit Zertifikat, Etikett und Meldung an die Zentrale;
+  Wartezeit, in der Herausziehen abbricht; vorhandene Laufwerke bleiben unberührt.
 - **Nur belegte Bereiche klonen/sichern** (`--used-only` bei `clone` und `image create`): Belegungskarten
   für NTFS, ext2/3/4, FAT, exFAT; gegen fsck und e2fsprogs geprüft (freier Platz genullt → keine Fehler).
 
