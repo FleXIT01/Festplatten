@@ -13,7 +13,7 @@ func (m memR) ReadAt(p []byte, off int64) (int, error) {
 
 func FuzzFormats(f *testing.F) {
 	for _, fm := range Formats {
-		seed := make([]byte, 64)
+		seed := make([]byte, fm.MagicAt+len(fm.Magic)+32)
 		copy(seed[fm.MagicAt:], fm.Magic)
 		f.Add(seed)
 	}

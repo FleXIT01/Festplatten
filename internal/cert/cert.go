@@ -36,25 +36,45 @@ type DeviceSection struct {
 	NativeCapacity int64  `json:"native_capacity_bytes,omitempty"`
 }
 
+// ComputerSection beschreibt den Rechner, in dem das Laufwerk eingebaut war (für Wiederverkauf/ITAD).
+type ComputerSection struct {
+	Vendor       string  `json:"vendor,omitempty"`
+	Model        string  `json:"model,omitempty"`
+	Serial       string  `json:"serial,omitempty"`
+	SKU          string  `json:"sku,omitempty"`
+	UUID         string  `json:"uuid,omitempty"`
+	BoardVendor  string  `json:"board_vendor,omitempty"`
+	BoardModel   string  `json:"board_model,omitempty"`
+	BIOS         string  `json:"bios,omitempty"`
+	CPU          string  `json:"cpu,omitempty"`
+	CPUCores     int     `json:"cpu_cores,omitempty"`
+	RAMBytes     int64   `json:"ram_bytes,omitempty"`
+	BatteryPct   float64 `json:"battery_health_pct,omitempty"` // volle Kapazität in % der Nennkapazität
+	BatteryCycle int     `json:"battery_cycles,omitempty"`
+	ChassisType  string  `json:"chassis,omitempty"`
+}
+
 // Payload ist der signierte Inhalt.
 type Payload struct {
-	CertificateID string          `json:"certificate_id"`
-	Kind          string          `json:"kind"` // disk-wipe, sanitize, file-shred, freespace-wipe
-	Tool          string          `json:"tool"`
-	ToolVersion   string          `json:"tool_version"`
-	Created       time.Time       `json:"created"`
-	Operator      string          `json:"operator,omitempty"`
-	Organization  string          `json:"organization,omitempty"`
-	Customer      string          `json:"customer,omitempty"`
-	AssetTag      string          `json:"asset_tag,omitempty"`
-	Notes         string          `json:"notes,omitempty"`
-	Host          string          `json:"host"`
-	OS            string          `json:"os"`
-	Device        *DeviceSection  `json:"device,omitempty"`
-	Standard      string          `json:"standard"`
-	Result        string          `json:"result"` // ERFOLGREICH / FEHLGESCHLAGEN
-	Details       json.RawMessage `json:"details,omitempty"`
-	Summary       []KV            `json:"summary,omitempty"`
+	CertificateID string           `json:"certificate_id"`
+	Kind          string           `json:"kind"` // disk-wipe, sanitize, file-shred, freespace-wipe
+	Tool          string           `json:"tool"`
+	ToolVersion   string           `json:"tool_version"`
+	Created       time.Time        `json:"created"`
+	Operator      string           `json:"operator,omitempty"`
+	Organization  string           `json:"organization,omitempty"`
+	Customer      string           `json:"customer,omitempty"`
+	AssetTag      string           `json:"asset_tag,omitempty"`
+	Notes         string           `json:"notes,omitempty"`
+	Logo          string           `json:"-"` // eingebettetes Firmenlogo (data-URI), nicht signiert/gespeichert
+	Host          string           `json:"host"`
+	OS            string           `json:"os"`
+	Device        *DeviceSection   `json:"device,omitempty"`
+	Computer      *ComputerSection `json:"computer,omitempty"`
+	Standard      string           `json:"standard"`
+	Result        string           `json:"result"` // ERFOLGREICH / FEHLGESCHLAGEN
+	Details       json.RawMessage  `json:"details,omitempty"`
+	Summary       []KV             `json:"summary,omitempty"`
 }
 
 // KV ist ein Schlüssel-Wert-Paar für die Darstellung.
@@ -223,6 +243,9 @@ func Write(dir string, p *Payload) ([]string, error) {
 	if err := os.WriteFile(files[2], []byte(RenderText(p, env)), 0o644); err != nil {
 		return nil, err
 	}
+	if err := os.WriteFile(base+".pdf", RenderPDF(p, env), 0o644); err == nil {
+		files = append(files, base+".pdf")
+	}
 	return files, nil
 }
 
@@ -292,6 +315,26 @@ func rows(p *Payload) [][2]string {
 			r = append(r, [2]string{"SMART-Zustand", d.SmartHealth})
 		}
 	}
+	if c := p.Computer; c != nil {
+		if vm := strings.TrimSpace(c.Vendor + " " + c.Model); vm != "" {
+			r = append(r, [2]string{"Rechner (Hersteller / Modell)", vm})
+		}
+		for _, kv := range [][2]string{{"Rechner-Seriennummer", c.Serial}, {"Rechner-Typ", c.ChassisType}, {"Prozessor", c.CPU}, {"BIOS/Firmware", c.BIOS}} {
+			if kv[1] != "" {
+				r = append(r, kv)
+			}
+		}
+		if c.RAMBytes > 0 {
+			r = append(r, [2]string{"Arbeitsspeicher", fmt.Sprintf("%.0f GB", float64(c.RAMBytes)/(1<<30))})
+		}
+		if c.BatteryPct > 0 {
+			b := fmt.Sprintf("%.0f %% der Nennkapazität", c.BatteryPct)
+			if c.BatteryCycle > 0 {
+				b += fmt.Sprintf(", %d Ladezyklen", c.BatteryCycle)
+			}
+			r = append(r, [2]string{"Akku", b})
+		}
+	}
 	r = append(r, [2]string{"Verfahren / Standard", p.Standard})
 	for _, kv := range p.Summary {
 		r = append(r, [2]string{kv.K, kv.V})
@@ -308,12 +351,16 @@ func kindName(k string) string {
 		return "Laufwerkslöschung (Überschreiben)"
 	case "sanitize":
 		return "Hardware-Sanitize (Firmware-Löschbefehl)"
+	case "crypto-erase":
+		return "Krypto-Löschung (Schlüssel vernichtet)"
 	case "file-shred":
 		return "Sicheres Löschen von Dateien"
 	case "freespace-wipe":
 		return "Überschreiben des freien Speichers"
 	case "destruction":
 		return "Physische Vernichtung des Datenträgers"
+	case "mobile-wipe":
+		return "Smartphone-Löschung (Werksreset)"
 	}
 	return k
 }
@@ -333,11 +380,20 @@ func RenderText(p *Payload, env *Envelope) string {
 	b.WriteString("Schlüssel-Fingerabdruck: " + env.Fingerprint + "\n")
 	b.WriteString("Signatur: " + env.Signature + "\n")
 	b.WriteString("Prüfen mit: fpt cert verify <datei>.json\n\n\n")
-	b.WriteString("Unterschrift Bearbeiter: ______________________   Datum: __________\n")
+	b.WriteString("Unterschrift Bearbeiter:  ______________________   Datum: __________\n")
+	b.WriteString("Zeuge / Zweitprüfung:     ______________________   Datum: __________\n")
 	return b.String()
 }
 
 // RenderHTML erzeugt ein druckbares HTML-Zertifikat.
+// logoHTML bettet das Firmenlogo ein, falls gesetzt (nur data:-URIs, kein externer Abruf).
+func logoHTML(p *Payload) string {
+	if strings.HasPrefix(p.Logo, "data:image/") {
+		return `<img src="` + p.Logo + `" alt="" style="max-height:64px;max-width:240px;margin-bottom:.5em;display:block">`
+	}
+	return ""
+}
+
 func RenderHTML(p *Payload, env *Envelope) string {
 	ok := p.Result == "ERFOLGREICH"
 	badge := "#1a7f37"
@@ -356,7 +412,7 @@ func RenderHTML(p *Payload, env *Envelope) string {
 		}
 	}
 	return `<!DOCTYPE html>
-<html lang="de"><head><meta charset="utf-8"><title>Löschzertifikat ` + html.EscapeString(p.CertificateID) + `</title>
+<html lang="de-AT"><head><meta charset="utf-8"><title>Löschzertifikat ` + html.EscapeString(p.CertificateID) + `</title>
 <style>
 body{font-family:Segoe UI,Helvetica,Arial,sans-serif;max-width:860px;margin:2em auto;color:#1f2328;padding:0 1em}
 h1{margin:0;font-size:1.7em}.sub{color:#57606a}
@@ -369,7 +425,7 @@ th{width:34%;color:#57606a;font-weight:600}
 pre{font-size:.75em;background:#f6f8fa;padding:1em;overflow:auto}
 @media print{details{display:none}body{margin:0}}
 </style></head><body>
-<div class="head"><div><h1>Löschzertifikat</h1><div class="sub">` + html.EscapeString(kindName(p.Kind)) + `</div></div>
+<div class="head"><div>` + logoHTML(p) + `<h1>Löschzertifikat</h1><div class="sub">` + html.EscapeString(kindName(p.Kind)) + `</div></div>
 <div class="badge">` + html.EscapeString(p.Result) + `</div></div>
 <table>` + tr.String() + `</table>
 <h3>Digitale Signatur</h3>

@@ -17,6 +17,11 @@ import (
 //	hpa     64 Sektoren per HPA versteckt
 //	frozen  ATA-Security „frozen“ (BIOS-Sperre)
 //	nosan   kein Sanitize (nur Security Erase bzw. Format)
+//	nohw    gar keine Hardware-Löschung (weder Sanitize noch Security Erase)
+//	hdd     Festplatte (drehend)
+//	sshd    Hybridfestplatte (drehend mit Flash-Cache)
+//	stick   USB-Stick (kein ATA-Befehlsweg)
+//	usb     am USB-Adapter angeschlossen
 //
 // Beispiel: FPT_SIM=1 fpt sanitize sim:ata:lie --yes
 var (
@@ -53,6 +58,14 @@ func openSim(path string) (disk.Device, *disk.Info) {
 				s.Frozen = true
 			case "nosan":
 				s.SanCrypto, s.SanBlock, s.SanOverwrite = false, false, false
+			case "nohw":
+				s.SanCrypto, s.SanBlock, s.SanOverwrite, s.SecuritySupported, s.Enhanced, s.FormatCrypto = false, false, false, false, false, false
+			case "hdd":
+				s.Model, s.RPM = "FPT Simulated HDD", 7200
+			case "sshd":
+				s.Model, s.RPM = "ST1000LX015-1U7172 SSHD", 5400
+			case "stick":
+				s.NoATA, s.Model = true, "FPT Simulated Stick"
 			}
 		}
 		s.Start()
@@ -63,5 +76,15 @@ func openSim(path string) (disk.Device, *disk.Info) {
 	}
 	inf := &disk.Info{Path: path, Name: path, Model: s.Model, Serial: "SIM0000001", Size: s.Size(), LogicalSector: 512,
 		PhysicalSector: 4096, Transport: s.Kind, RotationalKnown: true}
+	for _, o := range strings.Split(path, ":") {
+		switch o {
+		case "hdd", "sshd":
+			inf.Rotational = true
+		case "stick":
+			inf.Transport, inf.Removable = "usb", true
+		case "usb":
+			inf.Transport = "usb"
+		}
+	}
 	return simHandle{s}, inf
 }

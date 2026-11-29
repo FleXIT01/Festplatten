@@ -4,6 +4,183 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu: Verschlüsselung entfernen (nur eigene Laufwerke)
+- **`fpt crack`** (Assistent „Vergessenes Kennwort suchen“): LUKS/BitLocker mit Wortliste, Regeln oder
+  Maske durchprobieren (parallel). `--hash` gibt für BitLocker einen Hashcat/John-Hash aus. Keine
+  Hintertür – starke Zufallskennwörter bleiben unknackbar.
+- **`fpt findkey`** (Assistent „Schlüssel im Speicherabbild suchen“): AES-Schlüssel in RAM-Abbildern/
+  hiberfil.sys finden (aeskeyfind-Verfahren, gegen FIPS-197 geprüft).
+- **`fpt decrypt`** (Assistent „Dauerhaft entschlüsseln“): verschlüsseltes Laufwerk mit Kennwort in ein
+  offenes Image/Laufwerk umwandeln.
+- Wiederherstellungsschlüssel/.BEK-Datei öffnet weiterhin `fpt unlock` direkt.
+
+### Neu: Verschlüsseln
+- **`fpt encrypt`** (Assistenten „Container anlegen“, „Laufwerk/USB-Stick verschlüsseln“): Laufwerk,
+  Partition oder neue Containerdatei als LUKS2 (AES-256-XTS, Argon2id) verschlüsseln – überall mit `crypt:`
+  und unter Linux mit cryptsetup zu öffnen.
+- **`fpt vault`** (Assistenten „Datei-Tresor anlegen/öffnen“): einen Ordner verschlüsselt in eine
+  Tresordatei packen; optional ein **verborgener zweiter Tresor** mit eigenem Kennwort (einfache
+  Abstreitbarkeit – kein vollwertiges verstecktes Volume wie VeraCrypt).
+- **`fpt keyshare`** (Assistent „Schlüssel aufteilen“): ein Kennwort nach **Shamir** in n Teile aufteilen,
+  von denen k genügen; je Teil optional ein QR-Code. Weniger als k Teile verraten nichts.
+
+### Neu: Wiederherstellung – mehr Möglichkeiten
+- **`fpt raid auto`** (Assistent „RAID/NAS automatisch zusammensetzen“): Mitglieder anhand ihrer
+  md-/Synology-/QNAP-Metadaten gruppieren, Reihenfolge und fehlende Platten bestimmen, fertige
+  `raid:md:…`-Angabe ausgeben und beurteilen, ob der Verbund (degradiert) lesbar ist.
+- **`fpt carve --signatures DATEI`**: eigene Formatsignaturen (`endung:name:hex[:offset[:maxMB[:ende]]]`).
+- **`fpt dbrecover`** (Assistent „Datenbank retten“): beschädigte **SQLite**-Datenbanken seitenweise
+  auslesen (auch bei zerstörtem Schema) – rettet Datensätze, die ein Treiber ablehnt. PST/OST/EDB als
+  ganze Datei per Carving/undelete retten und im Programm öffnen.
+- **`fpt undelete --timeline-html`**: Zeitachse als **durchsuchbare, sortierbare HTML-Seite**.
+- Vorschau liest schon bisher direkt vom (defekten) Laufwerk, ohne alles vorher zu kopieren.
+
+### Neu: Löschung – mehr Möglichkeiten
+- **Teillöschung**: `fpt wipe GERÄT --part N` löscht nur eine Partition, der Rest bleibt erhalten
+  (Schalter in der Oberfläche).
+- **Wiederherstellungs-Gegenprobe**: `fpt wipe … --proof` durchsucht den gelöschten Bereich danach per
+  Carving und vermerkt im Zertifikat, dass nichts mehr auffindbar ist.
+- **Sammel-Löschbericht als PDF**: `fpt cert report ORDNER` fasst viele Zertifikate zu einem Nachweis
+  zusammen – mit Firmenlogo (`fpt config logo`), Summen und Unterschriften-Feldern (Assistent in der GUI).
+- **Zweitunterschrift/Zeuge** auf jedem Zertifikat (HTML und Text); die erreichte NIST-Stufe und das
+  Verfahren stehen ausgewiesen im Zertifikat.
+- Automatische Löschung beim Anschließen bleibt die **Löschstation** (`fpt station`); zeitgesteuert über
+  die Aufgabenplanung des Betriebssystems.
+
+### Neu: Praktische Extras
+- **`fpt photos sort`** (Assistent „Fotos nach Datum sortieren“): gerettete Fotos nach EXIF-Aufnahmedatum
+  in Jahr/Monat-Ordner einsortieren, Duplikate überspringen.
+- **`fpt photos dups`** (Assistent „Doppelte Dateien finden“): inhaltsgleiche Dateien finden, optional löschen.
+- **`fpt part shrink`** (Assistent „Partition verkleinern“, Linux): Dateisystem und Partition verkleinern
+  (ext2/3/4 via resize2fs, NTFS via ntfsresize) als Vorstufe zum Klonen auf eine kleinere SSD (dann
+  `clone --used-only`).
+- **`fpt bootrepair`** (Assistent „Windows-Startreparatur“): EFI-Bootdateien (bootmgfw.efi) auf der ESP
+  wiederherstellen, z. B. nach Klonen oder MBR→GPT; liest die Datei direkt aus dem NTFS, ohne Windows.
+
+### Neu: Für den Profi-Einsatz
+- **`fpt config`**: dauerhafte Einstellungen (Bearbeiter, Organisation, **Firmenlogo**, Zertifikatsordner,
+  Zentrale) – Vorgaben für alle Befehle. Das Logo erscheint oben auf jedem Zertifikat.
+- **`fpt support`**: Support-Paket (Version, Betriebssystem, Laufwerksliste, Einstellungen ohne Geheimnisse)
+  als ZIP für Fehlerberichte.
+- **`fpt update --check`**: zeigt die Version und prüft gegen eine einstellbare Update-Quelle.
+- **`fpt monitor`** (Assistent „Dauerüberwachung“): Temperatur, defekte/schwebende Sektoren und Zustand
+  fortlaufend überwachen, Verlauf als JSONL, Warnung bei Schwellwerten; `--once` für Cron/Zeitpläne.
+- **`fpt search`** (Assistent „Stichwortsuche im Laufwerk“): Text, Hex-Folge oder UTF-16 in den Rohdaten
+  eines Laufwerks/Images suchen – auch in freiem Speicher und gelöschten Bereichen.
+
+### Neu: Smartphones
+- **`fpt mobile`** (Assistenten „Smartphone: Infos / sichern / löschen“): Android über adb, iPhone/iPad über
+  libimobiledevice. `list`/`info` (Modell, IMEI, OS, Verschlüsselung, Konten), `backup` (Fotos, Videos,
+  Dokumente auf Dateiebene), `wipe` (Werksreset = Krypto-Löschung bei verschlüsselten Geräten, mit
+  Zertifikat). Warnt vor der Aktivierungssperre. Mit nachgebildetem adb getestet.
+
+### Neu: Wiederherstellung deutlich besser
+- **Über 100 Carving-Formate** (vorher ~20): zusätzlich RAR, 7z-Varianten, tar, xz, zstd, lz4, bzip2, CAB,
+  PSD, ICO/CUR, JPEG 2000, Fujifilm/Sigma-RAW, ASF/WMV/WMA, FLV, AIFF, AMR, pcap, Outlook-PST/OST, RTF,
+  PEM, ELF, TrueType/OpenType/WOFF. Jede gefundene Datei wird auf Unversehrtheit geprüft (**heil/
+  teilweise/beschädigt**, Spalte „zustand“ im CSV).
+- **`fpt repair`** (Assistent „Bilder/Videos reparieren“): abgeschnittene JPEG/PNG bekommen ihre
+  Abschlussmarke, Müll vor dem Bildanfang wird entfernt, MP4-Atomlänge korrigiert.
+- **`fpt undelete --deep`** (Schalter „Tiefensuche“): durchsucht das ganze Laufwerk nach verlorenen oder
+  formatierten Dateisystemen, nicht nur die ersten 2 GiB.
+- **Trefferansicht in der Oberfläche**: Filter nach Typ und Größe, „Gute Chance wählen“ mit einem Klick,
+  Miniaturansicht (Galerie) für Bilder.
+
+### Neu: Löschen passend zur Laufwerksart
+- **`fpt wipe` wählt selbst** (`--method auto`, Standard auch für Löschstation, Flottenlöschung, Textmenü
+  und Oberfläche): Festplatte überschreiben; SSD/NVMe/SSD am USB-Adapter per **Firmware-Löschung** (erfasst
+  Reserve- und Over-Provisioning-Bereiche); Hybridfestplatte Firmware-Löschung + Überschreiben;
+  USB-Stick/Speicherkarte einmal überschreiben, vollständig prüfen, TRIM. `--plan` zeigt das Vorgehen vorher.
+- **Markerkontrolle**: vor jeder Firmware-Löschung 64 Zufallsmarker – entlarvt Firmware, die „gelöscht“
+  meldet, ohne zu löschen, auch auf leeren Laufwerken; dann automatisch Ersatzweg (Überschreiben + TRIM).
+- **Mehrfachdurchgänge auf Flash** nur noch mit ausdrücklicher Bestätigung (`--flash-passes`), mit Anzeige
+  der Schreibmenge und der bisher geschriebenen Datenmenge.
+- **Ehrliches Zertifikat**: Laufwerksart, Vorgehen, erreichte NIST-Stufe (Clear/Purge), was erfasst wurde
+  (Reservebereiche ja/NEIN), umgeleitete Sektoren, Markerkontrolle, Stichprobe danach.
+- **Krypto-Löschung** (`fpt crypto-erase GERÄT[#PARTITION]`, Assistent): LUKS1/LUKS2 und BitLocker in
+  Sekunden – Schlüsselbereiche vernichten, Kontrolle, Zertifikat. Geprüft mit cryptsetup und echten
+  BitLocker-Abbildern.
+- Simulator um Festplatte, Hybridplatte, USB-Stick und USB-Adapter erweitert (Tests aller Laufwerksarten).
+
+### Behoben
+- **„Wiederherstellung für GPT-Laufwerk nicht unterstützt“** bei „Gelöschte Dateien suchen“: Fand sich in der
+  GPT keine Partition mit erkanntem Dateisystem, wurde das ganze Laufwerk als Dateisystem geöffnet. Jetzt:
+  gelöschte Partitionen werden in den ersten 2 GiB automatisch wiedergefunden, BitLocker-/LUKS-Partitionen
+  mit dem angegebenen Kennwort entsperrt, überschriebene Dateisysteme und falsche Partitionsnummern klar
+  gemeldet – mit dem Hinweis auf „Verlorene Partitionen suchen“ und „Dateien nach Signatur suchen“.
+
+### Neu (Vergleich mit Profi-Software, Punkte 1–10)
+- **MBR ↔ GPT ohne Datenverlust** (`fpt part convert GERÄT gpt|mbr [--dry-run]`, Assistent „MBR ↔ GPT
+  umwandeln“): Typen werden übersetzt, alte Tabelle automatisch gesichert; gegen sfdisk/sgdisk/fsck geprüft.
+- **Rechner-Inventar** (`fpt inventory`, `--computer` beim Löschen, automatisch bei der Flottenlöschung):
+  Hersteller, Modell, Seriennummer, Typ, CPU, Arbeitsspeicher (SMBIOS), Akku-Zustand – Linux (DMI/SMBIOS),
+  Windows (CIM), macOS (system_profiler); im signierten Zertifikat und in der Zentrale.
+- **Etiketten mit QR-Code** (`--label`, `fpt cert label`, Zentrale, Assistent „Etiketten drucken“): A4-Bogen
+  oder Etikettendrucker 62 × 29 mm; eigener QR-Erzeuger (Versionen 1–10, UTF-8), gegen zbar geprüft.
+- **Dateivorschau** in der Liste gefundener Dateien: Bilder, Video, Audio, PDF, Text, sonst Hex – vor dem
+  Wiederherstellen, ohne das Laufwerk zu verändern (`fpt undelete … --limit 20M` holt nur den Anfang).
+- **LVM2 lesen** (Synology SHR, QNAP, Linux): `fpt lvm show`, Quelle `lvm:PV1+PV2#VOLUME` in allen
+  Befehlen, auch verschachtelt (`lvm:raid:md:…#volume_1`); linear, gestreift, Spiegel; Hinweis, wenn ein
+  PV direkt angegeben wird. Testdaten mit echtem lvm2 erzeugt (`scripts/mklvmtest.sh`).
+- **Rettung mit Vorrang** (`fpt rescue --fs-first`, in der Oberfläche voreingestellt): zuerst
+  Dateisystem-Metadaten, dann belegte Daten, freier Platz zuletzt – wie DeepSpar/HDDSuperClone.
+- **Fernbedienung per Handy/Laptop** (`fpt gui --remote`, Live-Starteintrag „Fernbedienung“, Menüpunkt):
+  grafische Oberfläche über HTTPS mit eigenem Zertifikat und Zugangsschlüssel, QR-Code im Terminal;
+  in der VM Ende zu Ende geprüft. Live-Menü zusätzlich mit Löschstation.
+- **Windows-Schattenkopien** (`fpt vss list`, Quelle `vss:QUELLE#N`, Assistent „Frühere Versionen“): frühere
+  Dateistände aus Schattenkopien lesen – nach libvshadow umgesetzt, mit nachgebildeten Schattenkopien
+  auf echtem NTFS geprüft; noch nicht mit Schattenkopien eines echten Windows.
+- **Löschstation** (`fpt station --confirm-station`, Assistent „Löschstation“): neu angeschlossene Laufwerke
+  automatisch erkennen und parallel löschen, mit Zertifikat, Etikett und Meldung an die Zentrale;
+  Wartezeit, in der Herausziehen abbricht; vorhandene Laufwerke bleiben unberührt.
+- **Nur belegte Bereiche klonen/sichern** (`--used-only` bei `clone` und `image create`): Belegungskarten
+  für NTFS, ext2/3/4, FAT, exFAT; gegen fsck und e2fsprogs geprüft (freier Platz genullt → keine Fehler).
+- **Software-Schreibschutz** (`fpt writeblock GERÄT [--off] [--status]`, `--write-block` bei `image create`
+  und `rescue`, Assistent „Schreibschutz“): Linux per Kernel (BLKROSET, samt Partitionen), Windows per
+  Datenträgerattribut; in der Fallakte vermerkt. Unter Linux am Loop-Gerät geprüft.
+- **PDF-Zertifikate**: jedes Lösch-/Prüfzertifikat zusätzlich als PDF (eigener PDF-Erzeuger, Umlaute,
+  QR-Code), gegen pdfinfo/pdftotext und zbar geprüft.
+- **Auftragsverlauf**: abgeschlossene Aufträge der Oberfläche bleiben über Neustarts erhalten (letzte 200).
+- **Verschlüsselte Images** (`fpt image create … --encrypt` bzw. Endung `.luks`): LUKS2-Container mit
+  AES-256-XTS und Argon2id, mit `cryptsetup open` und als `crypt:DATEI` lesbar; `image verify` und
+  `image restore` entschlüsseln selbst. Gegen cryptsetup und eine unabhängige AES-XTS-Implementierung geprüft.
+
+### Neu
+- **Netzwerkstart mit Secure Boot** für die Flottenlöschung: `fpt fleet server --iso` liefert den signierten
+  shim und den signierten Netz-GRUB aus dem Live-ISO über einen **eingebauten TFTP-Server** (nur lesend,
+  blksize/tsize) und per HTTP (UEFI-HTTP-Boot). Secure Boot muss nicht mehr abgeschaltet werden.
+  In einer VM mit erzwungenem Secure Boot Ende zu Ende geprüft (Start, Löschen, Zertifikat, Ausschalten).
+- **Englische Befehlsausgaben**: `fpt --lang en …` bzw. `FPT_LANG=en` übersetzt Hilfe, Optionen, Meldungen,
+  Fortschritt und Fehlermeldungen (rund 1 150 Einträge, eingebettete Teilmeldungen werden mitübersetzt).
+  Die GUI startet ihre Aufträge in der gewählten Sprache.
+- **Zentrale ausgebaut**: benannte Zugänge je Mitarbeiter/Standort (`fpt fleet zugang`, sofort gültig und
+  widerrufbar, in der Übersicht vermerkt); Filter nach Kunde, Zeitraum und Suchtext für Übersicht und
+  CSV-Export; **Sammelbericht** (druckbarer Löschnachweis je Kunde).
+- Mehr Tests auf Befehlsebene (rescue, clone, carve, hex, bench, surface, info/smart/vendor am Simulator,
+  Zentrale-Zugänge) – Abdeckung der Befehle von 23 % auf 41 %.
+- **Englische Dokumentation**: [README.en.md](README.en.md) und [docs/GUIDE.md](docs/GUIDE.md).
+- Live-System: Startmenüeintrag „English, US keyboard“ (`kbd=us fpt.lang=en`).
+
+- **Oberflächentest aller Assistenten** (`scripts/guitest`, Playwright): alle 56 Assistenten auf Deutsch und Englisch,
+  Prüfung auf JavaScript-Fehler und vergessene deutsche Texte, 17 Aufträge per Klick gegen Image-Dateien und
+  den Laufwerkssimulator (inkl. Bestätigungsdialog); läuft in `scripts/check.sh`, wenn Node.js + Playwright da sind.
+- Übersetzungsprüfung als Test (`TestAllTextsTranslated`), Zugänge der Zentrale in der Oberfläche,
+  weitere Befehlstests (Partitionieren, RAID, LUKS mit cryptsetup, USB) – Befehlsabdeckung 45 %.
+
+### Behoben
+- Oberfläche: „Dateien per Signatur suchen“, „Verlorene Partitionen suchen“, „Gesundheit/SMART“ und
+  „Defektes Laufwerk sichern“ ließen sich mit der Standardauswahl („alle“, „kein Selbsttest“, „nur anzeigen“)
+  nicht starten („Bitte … angeben“).
+- Oberfläche: JavaScript-Fehler, wenn die Auftragsansicht verlassen wurde, während der Auftrag noch lief.
+- Englische Oberfläche: Knopf „Starten“ und Tooltip „Laufwerke neu einlesen“ waren nicht übersetzt; Live-System
+  zeigt bei `fpt.lang=en` auch Menü und Begrüßung auf Englisch.
+
+### Geändert
+- **Standardsprache ist immer Deutsch** (österreichische Schreibweise, Datumsformat de-AT) – auch die GUI
+  richtet sich nicht mehr nach der Browsersprache; Englisch nur auf ausdrücklichen Wunsch.
+- Windows: Verknüpfungen landen im tatsächlichen Desktop-/Startmenü-Ordner (auch bei OneDrive-Umleitung);
+  der Relais-Befehl (`--power-cycle cmd:`) wird unverändert an cmd.exe übergeben (Anführungszeichen, Leerzeichen).
+
 ### Hinweis
 - `Programm/`: Windows und Linux sind Version 2.2.0 (lokal mit offiziellem Go 1.27.4 gebaut,
   per `scripts/reproduce` bitgleich nachgebaut); die **Mac-App bleibt vorerst 2.1.0**, bis der Mac-Bauschritt

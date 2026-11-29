@@ -1,0 +1,488 @@
+package carve
+
+import (
+	"bytes"
+	"encoding/binary"
+)
+
+// Weitere Dateiformate (B4). Wo die exakte Länge nicht aus der Struktur berechenbar ist, wird bis zur
+// nächsten bekannten Signatur bzw. bis zu einer typischen Obergrenze gelesen (wie PhotoRec). Zusammen
+// mit den Container-Formaten (ZIP → docx/xlsx/…, ISO-BMFF → mp4/mov/heic/…, RIFF, TIFF-RAW, OLE) erkennt
+// fpt damit weit über 100 Ausgabetypen.
+
+// le16/le32/le64/be32 Hilfen
+func le16(b []byte, o int) int64  { return int64(binary.LittleEndian.Uint16(b[o:])) }
+func le32m(b []byte, o int) int64 { return int64(binary.LittleEndian.Uint32(b[o:])) }
+
+// trailerLen: feste Kopf-/Fußstruktur – Länge = bis einschließlich marker + after.
+func untilNextHeader(r Reader, off, max int64, selfMagic []byte) int64 {
+	// bis zur nächsten Signatur irgendeines bekannten Formats (frühestens off+512), sonst max
+	const chunk = 2 << 20
+	best := max
+	for _, m := range knownMagics {
+		if len(m.magic) < 4 {
+			continue
+		}
+	}
+	for p := off + 512; p < off+max; p += chunk - 64 {
+		b := rd(r, p, chunk)
+		if len(b) < 64 {
+			break
+		}
+		for _, m := range knownMagics {
+			if len(m.magic) < 4 {
+				continue
+			}
+			if i := bytes.Index(b, m.magic); i >= 0 {
+				cand := p + int64(i) - int64(m.at) - off
+				if cand > 0 && cand < best {
+					best = cand
+				}
+			}
+		}
+		if best < max {
+			break
+		}
+	}
+	return best
+}
+
+type magicRef struct {
+	magic []byte
+	at    int
+}
+
+var knownMagics []magicRef
+
+// rarLen: RAR4/RAR5 bis zum Endblock, sonst bis nächste Signatur.
+func rarLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 8)
+	if bytes.HasPrefix(h, []byte("Rar!\x1a\x07\x01\x00")) {
+		return untilNextHeader(r, off, max, nil), "rar" // RAR5
+	}
+	if bytes.HasPrefix(h, []byte("Rar!\x1a\x07\x00")) {
+		return untilNextHeader(r, off, max, nil), "rar" // RAR4
+	}
+	return 0, ""
+}
+
+// bzip2Len/xzLen/zstdLen/lz4Len: Streamformate ohne Gesamtlänge im Kopf → bis nächste Signatur.
+func streamToNext(r Reader, off, max int64, kind string) (int64, string) {
+	l := untilNextHeader(r, off, max, nil)
+	if l < 16 {
+		return 0, ""
+	}
+	return l, kind
+}
+func bzip2Len(r Reader, off, max int64) (int64, string) { return streamToNext(r, off, max, "bz2") }
+func xzLen(r Reader, off, max int64) (int64, string)    { return streamToNext(r, off, max, "xz") }
+func zstdLen(r Reader, off, max int64) (int64, string)  { return streamToNext(r, off, max, "zst") }
+func lz4Len(r Reader, off, max int64) (int64, string)   { return streamToNext(r, off, max, "lz4") }
+
+// tarLen: 512-Byte-Blöcke, Dateigrößen im Oktalkopf, Ende = zwei Nullblöcke.
+func tarLen(r Reader, off, max int64) (int64, string) {
+	p := off
+	for p < off+max {
+		h := rd(r, p, 512)
+		if len(h) < 512 {
+			break
+		}
+		if isZeroBlock(h) {
+			// zweiter Nullblock?
+			h2 := rd(r, p+512, 512)
+			end := p + 1024
+			if !isZeroBlock(h2) {
+				end = p + 512
+			}
+			if end-off < 1024 {
+				return 0, ""
+			}
+			return end - off, "tar"
+		}
+		if string(h[257:262]) != "ustar" {
+			if p == off {
+				return 0, ""
+			}
+			break
+		}
+		sz := octal(h[124:136])
+		p += 512 + (sz+511)/512*512
+	}
+	if p-off >= 1024 {
+		return p - off, "tar"
+	}
+	return 0, ""
+}
+
+func isZeroBlock(b []byte) bool {
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return len(b) == 512
+}
+
+func octal(b []byte) int64 {
+	var v int64
+	for _, c := range b {
+		if c >= '0' && c <= '7' {
+			v = v*8 + int64(c-'0')
+		} else if c == ' ' || c == 0 {
+			if v != 0 {
+				break
+			}
+		}
+	}
+	return v
+}
+
+// cabLen: Microsoft Cabinet – Gesamtlänge im Kopf.
+func cabLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 36)
+	if len(h) < 36 || string(h[:4]) != "MSCF" {
+		return 0, ""
+	}
+	l := le32m(h, 8)
+	if l < 36 || l > max {
+		return 0, ""
+	}
+	return l, "cab"
+}
+
+// psdLen: Photoshop-Datei – Summe der fünf Abschnittslängen.
+func psdLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 26)
+	if len(h) < 26 || string(h[:4]) != "8BPS" {
+		return 0, ""
+	}
+	p := off + 26
+	colorLen := be32(rd(r, p, 4), 0)
+	p += 4 + colorLen
+	resLen := be32(rd(r, p, 4), 0)
+	p += 4 + resLen
+	layerLen := be32(rd(r, p, 4), 0)
+	p += 4 + layerLen
+	// Bildabschnitt: Länge nicht im Kopf → bis nächste Signatur
+	if p-off < 26 || p-off > max {
+		return 0, ""
+	}
+	l := untilNextHeader(r, off, max, nil)
+	if l < p-off {
+		l = p - off
+	}
+	return l, "psd"
+}
+
+func be32(b []byte, o int) int64 {
+	if len(b) < o+4 {
+		return 0
+	}
+	return int64(binary.BigEndian.Uint32(b[o:]))
+}
+
+// icoLen: Windows-Icon/Cursor – Verzeichnis + größtes Bildende.
+func icoLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 6)
+	if len(h) < 6 {
+		return 0, ""
+	}
+	n := le16(h, 4)
+	if n <= 0 || n > 256 {
+		return 0, ""
+	}
+	ext := "ico"
+	if le16(h, 2) == 2 {
+		ext = "cur"
+	}
+	var end int64
+	for i := int64(0); i < n; i++ {
+		e := rd(r, off+6+i*16, 16)
+		if len(e) < 16 {
+			return 0, ""
+		}
+		sz := le32m(e, 8)
+		o := le32m(e, 12)
+		if o+sz > end {
+			end = o + sz
+		}
+	}
+	if end < 6 || end > max {
+		return 0, ""
+	}
+	return end, ext
+}
+
+// asfLen: ASF/WMV/WMA – Gesamtlänge im Header-Object.
+func asfLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 40)
+	if len(h) < 40 {
+		return 0, ""
+	}
+	l := int64(binary.LittleEndian.Uint64(h[16:]))
+	// Header-Objektlänge; Gesamtdatei meist größer → Data-Object folgt. Bis nächste Signatur.
+	if l < 30 {
+		return 0, ""
+	}
+	full := untilNextHeader(r, off, max, nil)
+	if full < l {
+		full = l
+	}
+	return full, "wmv"
+}
+
+// flvLen: Flash-Video – Tags bis zum Ende.
+func flvLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 9)
+	if len(h) < 9 || string(h[:3]) != "FLV" {
+		return 0, ""
+	}
+	p := off + int64(binary.BigEndian.Uint32(h[5:]))
+	prev := int64(0)
+	for p < off+max {
+		t := rd(r, p, 11)
+		if len(t) < 11 {
+			break
+		}
+		if int64(binary.BigEndian.Uint32(t[:4])) != prev {
+			break
+		}
+		ds := int64(t[1])<<16 | int64(t[2])<<8 | int64(t[3])
+		prev = 11 + ds
+		p += 4 + prev
+	}
+	if p-off < 100 {
+		return 0, ""
+	}
+	return p - off, "flv"
+}
+
+// aiffLen/caf: AIFF („FORM“ … „AIFF“) – Länge im Kopf.
+func aiffLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 12)
+	if len(h) < 12 || string(h[:4]) != "FORM" {
+		return 0, ""
+	}
+	form := string(h[8:12])
+	if form != "AIFF" && form != "AIFC" {
+		return 0, ""
+	}
+	l := be32(h, 4) + 8
+	if l < 12 || l > max {
+		return 0, ""
+	}
+	return l, "aif"
+}
+
+// amrLen: Adaptive Multi-Rate (Sprachaufnahmen) – bis nächste Signatur.
+func amrLen(r Reader, off, max int64) (int64, string) { return streamToNext(r, off, max, "amr") }
+
+// pcapLen: Netzwerkmitschnitt – bis nächste Signatur (Länge nicht im Kopf).
+func pcapLen(r Reader, off, max int64) (int64, string) { return streamToNext(r, off, max, "pcap") }
+
+// elfLen: ELF-Programm/Bibliothek (Linux) – Ende aus Section-Header-Tabelle.
+func elfLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 64)
+	if len(h) < 64 || h[4] == 0 || h[4] > 2 {
+		return 0, ""
+	}
+	cls := h[4] // 1=32, 2=64
+	le := h[5] == 1
+	rd32 := func(o int) int64 {
+		if le {
+			return int64(binary.LittleEndian.Uint32(h[o:]))
+		}
+		return int64(binary.BigEndian.Uint32(h[o:]))
+	}
+	rd64 := func(o int) int64 {
+		if le {
+			return int64(binary.LittleEndian.Uint64(h[o:]))
+		}
+		return int64(binary.BigEndian.Uint64(h[o:]))
+	}
+	var shoff, shentsize, shnum int64
+	if cls == 2 {
+		shoff = rd64(40)
+		shentsize = int64(binary.LittleEndian.Uint16(h[58:]))
+		shnum = int64(binary.LittleEndian.Uint16(h[60:]))
+		if !le {
+			shentsize = int64(binary.BigEndian.Uint16(h[58:]))
+			shnum = int64(binary.BigEndian.Uint16(h[60:]))
+		}
+	} else {
+		shoff = rd32(32)
+		shentsize = int64(binary.LittleEndian.Uint16(h[46:]))
+		shnum = int64(binary.LittleEndian.Uint16(h[48:]))
+		if !le {
+			shentsize = int64(binary.BigEndian.Uint16(h[46:]))
+			shnum = int64(binary.BigEndian.Uint16(h[48:]))
+		}
+	}
+	l := shoff + shentsize*shnum
+	if l < 64 || l > max {
+		return 0, ""
+	}
+	return l, ""
+}
+
+// ttfLen/otf: Schriftarten – Ende aus Tabellenverzeichnis.
+func fontLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 12)
+	if len(h) < 12 {
+		return 0, ""
+	}
+	n := int64(binary.BigEndian.Uint16(h[4:]))
+	if n == 0 || n > 4096 {
+		return 0, ""
+	}
+	var end int64
+	for i := int64(0); i < n; i++ {
+		e := rd(r, off+12+i*16, 16)
+		if len(e) < 16 {
+			return 0, ""
+		}
+		o := be32(e, 8)
+		ln := be32(e, 12)
+		if o+ln > end {
+			end = o + ln
+		}
+	}
+	end = (end + 3) &^ 3
+	ext := "ttf"
+	if string(h[:4]) == "OTTO" {
+		ext = "otf"
+	}
+	if end < 12 || end > max {
+		return 0, ""
+	}
+	return end, ext
+}
+
+// woffLen: Web-Schrift – Gesamtlänge im Kopf.
+func woffLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 16)
+	if len(h) < 16 {
+		return 0, ""
+	}
+	l := be32(h, 8)
+	ext := "woff"
+	if string(h[:4]) == "wOF2" {
+		ext = "woff2"
+	}
+	if l < 16 || l > max {
+		return 0, ""
+	}
+	return l, ext
+}
+
+// pstLen: Outlook-Datenbank (PST/OST) – Gesamtgröße im Kopf.
+func pstLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 184)
+	if len(h) < 184 || string(h[:4]) != "!BDN" {
+		return 0, ""
+	}
+	ver := le16(h, 10)
+	var l int64
+	if ver >= 36 { // Unicode (PST 2003+)
+		l = int64(binary.LittleEndian.Uint64(h[184-16:]))
+		if l == 0 {
+			l = int64(binary.LittleEndian.Uint64(h[168:]))
+		}
+	} else { // ANSI
+		l = le32m(h, 168)
+	}
+	if l < 512 || l > max {
+		return 0, ""
+	}
+	return l, "pst"
+}
+
+// rtfLen: Rich Text – bis zur schließenden Klammer auf Ebene 0.
+func rtfLen(r Reader, off, max int64) (int64, string) {
+	const chunk = 1 << 20
+	depth := 0
+	started := false
+	var p int64
+	for p = off; p < off+max; p += chunk {
+		b := rd(r, p, chunk)
+		if len(b) == 0 {
+			break
+		}
+		for i, c := range b {
+			switch c {
+			case '{':
+				depth++
+				started = true
+			case '}':
+				depth--
+				if started && depth == 0 {
+					return p + int64(i) + 1 - off, "rtf"
+				}
+			}
+		}
+	}
+	return 0, ""
+}
+
+// pemLen: Schlüssel/Zertifikat im Textformat – bis „-----END“.
+func pemLen(r Reader, off, max int64) (int64, string) {
+	b := rd(r, off, int(min64(max, 1<<20)))
+	i := bytes.Index(b, []byte("-----END"))
+	if i < 0 {
+		return 0, ""
+	}
+	j := bytes.IndexByte(b[i:], '\n')
+	if j < 0 {
+		return int64(i) + 8, "pem"
+	}
+	return int64(i + j + 1), "pem"
+}
+
+// rafLen: Fujifilm-RAW – bis nächste Signatur.
+func rafLen(r Reader, off, max int64) (int64, string) {
+	if !bytes.HasPrefix(rd(r, off, 16), []byte("FUJIFILMCCD-RAW")) {
+		return 0, ""
+	}
+	return streamToNext(r, off, max, "raf")
+}
+
+// x3fLen: Sigma-RAW.
+func x3fLen(r Reader, off, max int64) (int64, string) { return streamToNext(r, off, max, "x3f") }
+
+// moreFormats wird in init an Formats angehängt.
+var moreFormats = []Format{
+	{Ext: "rar", Name: "RAR-Archiv", Group: "Archive", Magic: []byte("Rar!\x1a\x07"), Max: 64 << 30, Length: rarLen},
+	{Ext: "bz2", Name: "bzip2-Archiv", Group: "Archive", Magic: []byte("BZh"), Max: 16 << 30, Length: bzip2Len},
+	{Ext: "xz", Name: "xz-Archiv", Group: "Archive", Magic: []byte{0xFD, '7', 'z', 'X', 'Z', 0x00}, Max: 16 << 30, Length: xzLen},
+	{Ext: "zst", Name: "Zstandard-Archiv", Group: "Archive", Magic: []byte{0x28, 0xB5, 0x2F, 0xFD}, Max: 16 << 30, Length: zstdLen},
+	{Ext: "lz4", Name: "LZ4-Archiv", Group: "Archive", Magic: []byte{0x04, 0x22, 0x4D, 0x18}, Max: 16 << 30, Length: lz4Len},
+	{Ext: "tar", Name: "tar-Archiv", Group: "Archive", Magic: []byte("ustar"), MagicAt: 257, Max: 64 << 30, Length: tarLen},
+	{Ext: "cab", Name: "Windows-Cabinet", Group: "Archive", Magic: []byte("MSCF"), Max: 2 << 30, Length: cabLen},
+	{Ext: "psd", Name: "Photoshop-Dokument", Group: "Bilder", Magic: []byte("8BPS"), Max: 2 << 30, Length: psdLen},
+	{Ext: "ico", Name: "Windows-Icon/Cursor", Group: "Bilder", Magic: []byte{0x00, 0x00, 0x01, 0x00}, Max: 2 << 20, Length: icoLen},
+	{Ext: "cur", Name: "Windows-Cursor", Group: "Bilder", Magic: []byte{0x00, 0x00, 0x02, 0x00}, Max: 2 << 20, Length: icoLen},
+	{Ext: "jp2", Name: "JPEG 2000", Group: "Bilder", Magic: []byte{0x00, 0x00, 0x00, 0x0C, 'j', 'P', ' ', ' '}, Max: 500 << 20, Length: func(r Reader, o, m int64) (int64, string) { return streamToNext(r, o, m, "jp2") }},
+	{Ext: "raf", Name: "Fujifilm-RAW", Group: "Bilder", Magic: []byte("FUJIFILMCCD-RAW"), Max: 500 << 20, Length: rafLen},
+	{Ext: "x3f", Name: "Sigma-RAW", Group: "Bilder", Magic: []byte("FOVb"), Max: 500 << 20, Length: x3fLen},
+	{Ext: "wmv", Name: "ASF/WMV/WMA", Group: "Video", Magic: []byte{0x30, 0x26, 0xB2, 0x75}, Max: 16 << 30, Length: asfLen},
+	{Ext: "flv", Name: "Flash-Video", Group: "Video", Magic: []byte("FLV"), Max: 8 << 30, Length: flvLen},
+	{Ext: "aif", Name: "AIFF-Audio", Group: "Audio", Magic: []byte("FORM"), Max: 2 << 30, Length: aiffLen},
+	{Ext: "amr", Name: "AMR-Sprachaufnahme", Group: "Audio", Magic: []byte("#!AMR"), Max: 200 << 20, Length: amrLen},
+	{Ext: "pcap", Name: "Netzwerkmitschnitt (pcap)", Group: "Daten", Magic: []byte{0xD4, 0xC3, 0xB2, 0xA1}, Max: 8 << 30, Length: pcapLen},
+	{Ext: "pcapng", Name: "Netzwerkmitschnitt (pcapng)", Group: "Daten", Magic: []byte{0x0A, 0x0D, 0x0D, 0x0A}, Max: 8 << 30, Length: func(r Reader, o, m int64) (int64, string) { return streamToNext(r, o, m, "pcapng") }},
+	{Ext: "pst", Name: "Outlook-Datenbank (PST/OST)", Group: "Daten", Magic: []byte("!BDN"), Max: 100 << 30, Length: pstLen},
+	{Ext: "rtf", Name: "Rich-Text-Dokument", Group: "Dokumente", Magic: []byte("{\\rtf"), Max: 200 << 20, Length: rtfLen},
+	{Ext: "pem", Name: "Schlüssel/Zertifikat (PEM)", Group: "Daten", Magic: []byte("-----BEGIN "), Max: 1 << 20, Length: pemLen},
+	{Ext: "elf", Name: "Linux-Programm (ELF)", Group: "Programme", Magic: []byte("\x7FELF"), Max: 2 << 30, Length: elfLen},
+	{Ext: "ttf", Name: "TrueType-Schrift", Group: "Schriften", Magic: []byte{0x00, 0x01, 0x00, 0x00, 0x00}, Max: 64 << 20, Length: fontLen},
+	{Ext: "otf", Name: "OpenType-Schrift", Group: "Schriften", Magic: []byte("OTTO"), Max: 64 << 20, Length: fontLen},
+	{Ext: "woff", Name: "Web-Schrift (WOFF)", Group: "Schriften", Magic: []byte("wOFF"), Max: 64 << 20, Length: woffLen},
+	{Ext: "woff2", Name: "Web-Schrift (WOFF2)", Group: "Schriften", Magic: []byte("wOF2"), Max: 64 << 20, Length: woffLen},
+}
+
+func init() {
+	Formats = append(Formats, moreFormats...)
+	for i := range Formats {
+		knownMagics = append(knownMagics, magicRef{Formats[i].Magic, Formats[i].MagicAt})
+	}
+}

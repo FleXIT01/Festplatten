@@ -50,11 +50,12 @@ func TestAutoFindsHubPort(t *testing.T) {
 }
 
 func TestCommand(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("sh-Syntax")
+	log := filepath.Join(t.TempDir(), "log mit Leerzeichen")
+	spec := "cmd:echo {state} >> '" + log + "'"
+	if runtime.GOOS == "windows" { // cmd.exe: Anführungszeichen, kein Leerzeichen vor >>
+		spec = `cmd:echo {state}>> "` + log + `"`
 	}
-	log := filepath.Join(t.TempDir(), "log")
-	c, err := New("cmd:echo {state} >> "+log, "", time.Millisecond)
+	c, err := New(spec, "", time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}

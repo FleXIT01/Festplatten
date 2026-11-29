@@ -1,5 +1,7 @@
 # Anleitung: Festplatten-Toolkit installieren und benutzen
 
+🇬🇧 **English: [GUIDE.md](GUIDE.md)**
+
 Diese Anleitung erklärt Schritt für Schritt, wie man das Festplatten-Toolkit (kurz **fpt**) auf
 Windows, macOS oder Linux startet und die wichtigsten Aufgaben erledigt. Vorkenntnisse sind nicht
 nötig. Alle Einzelheiten und Sonderfälle stehen im [Handbuch](HANDBUCH.md).
@@ -169,7 +171,7 @@ Nach dem Start sehen Sie **alle angeschlossenen Laufwerke** als Karten:
 
 Links ist die **Seitenleiste** mit allen Aufgaben, den **Aufträgen** (laufende und fertige
 Vorgänge), den **Zertifikaten** und **Info & Hilfe**. Unten: **Darstellung** (hell/dunkel),
-**EN/DE** (Sprache der Oberfläche: Englisch/Deutsch) und **Beenden**.
+**EN/DE** (Sprache: Standard Deutsch, auf Wunsch Englisch – auch für die Meldungen der Aufträge) und **Beenden**.
 
 ### Laufwerksansicht
 
@@ -267,6 +269,9 @@ keine Fotos mehr aufnehmen). Jede neue Datei kann gelöschte Daten überschreibe
    * Mit dem **Suchfeld** und dem Filter (nur gelöschte, gute Chance, alle) finden Sie schnell,
      was Sie suchen. Bei manchen Dateisystemen (FAT, z. B. Speicherkarten) fehlt der erste
      Buchstabe des Namens – er wird als „_“ angezeigt.
+   * Mit dem **Auge** neben einer Datei öffnet sich eine **Vorschau** (Bilder, Videos, Musik, PDF, Text;
+     sonst der Anfang der Datei als Hex). So sieht man vor dem Retten, ob die Datei noch in Ordnung ist –
+     das Laufwerk wird dabei nicht verändert.
 4. Gewünschte Dateien anhaken → **Wiederherstellen …** → einen Zielordner wählen, der auf einem
    **anderen Laufwerk** liegt (z. B. auf der internen Platte, wenn Sie von einer Speicherkarte retten).
    Die Vorgabe ist `Dokumente/fpt-Rettung`.

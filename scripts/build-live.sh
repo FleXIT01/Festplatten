@@ -98,7 +98,7 @@ mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
 mkdir -p /dev/pts; mount -t devpts devpts /dev/pts; mount -t tmpfs tmp /tmp
 echo 0 > /proc/sys/kernel/printk
 KBD=de
-for a in $(cat /proc/cmdline); do case "$a" in kbd=*) KBD=${a#kbd=} ;; esac; done
+for a in $(cat /proc/cmdline); do case "$a" in kbd=*) KBD=${a#kbd=} ;; fpt.lang=*) export FPT_LANG=${a#fpt.lang=} ;; esac; done
 [ -f "/usr/share/kmap/$KBD.bmap" ] && loadkmap < "/usr/share/kmap/$KBD.bmap"
 for m in $(cat /lib/modules/order); do insmod /lib/modules/$m 2>/dev/null; done
 sleep 2
@@ -107,6 +107,18 @@ ip link set lo up
 hostname fpt-live
 export FPT_OPERATOR=""
 clear
+if [ "${FPT_LANG:-}" = en ]; then
+cat <<'BANNER'
+ ______________________________________________________________
+|                                                              |
+|   Festplatten-Toolkit (fpt) – live system                    |
+|   Drives of this computer are NOT mounted.                   |
+|   Quit menu: 0   ·   shell: Ctrl+D or 'exit'                 |
+|   Network share for recovery from outside: fpt serve         |
+|   Keyboard (shell): tastatur de|at|ch|fr|uk|us               |
+|______________________________________________________________|
+BANNER
+else
 cat <<'BANNER'
  ______________________________________________________________
 |                                                              |
@@ -117,10 +129,11 @@ cat <<'BANNER'
 |   Tastatur (Shell): tastatur de|at|ch|fr|uk|us               |
 |______________________________________________________________|
 BANNER
+fi
 cd /root
 # Flottenlöschung: fpt.auto=wipe (z. B. per Netzwerkstart von „fpt fleet server“) löscht nach einem
 # Countdown alle Laufwerke außer dem Startmedium und meldet die Zertifikate an die Zentrale
-AUTO=; REPORT=; METHOD=nist-random; COUNT=60; POFF=; OP=; CUST=
+AUTO=; REPORT=; METHOD=auto; COUNT=60; POFF=; OP=; CUST=
 for a in $(cat /proc/cmdline); do case "$a" in
   fpt.auto=*) AUTO=${a#fpt.auto=} ;; fpt.report=*) REPORT=${a#fpt.report=} ;; fpt.method=*) METHOD=${a#fpt.method=} ;;
   fpt.countdown=*) COUNT=${a#fpt.countdown=} ;; fpt.poweroff=1) POFF=--poweroff ;;
@@ -131,6 +144,12 @@ if [ "$AUTO" = wipe ]; then
   i=0; while [ $i -lt 30 ] && ! ip route | grep -q default; do sleep 1; i=$((i+1)); done
   setsid cttyhack /bin/fpt fleet agent ${REPORT:+--report "$REPORT"} --method "$METHOD" --countdown "$COUNT" $POFF ${OP:+--operator "$OP"} ${CUST:+--customer "$CUST"}
   echo; echo "Automatisches Löschen beendet – weiter mit dem Menü."
+fi
+# Fernbedienung: fpt.remote=1 startet die Oberfläche im Netz (QR-Code für Handy/Laptop)
+if grep -q "fpt.remote=1" /proc/cmdline; then
+  echo "Warte auf Netzwerk ..."
+  i=0; while [ $i -lt 30 ] && ! ip route | grep -q default; do sleep 1; i=$((i+1)); done
+  setsid cttyhack /bin/fpt gui --remote
 fi
 while true; do
   setsid cttyhack /bin/fpt menu
@@ -161,7 +180,10 @@ LABEL fpt
   APPEND initrd=/boot/initrd.img $CMDLINE
 LABEL us
   KERNEL /boot/vmlinuz
-  APPEND initrd=/boot/initrd.img $CMDLINE kbd=us
+  APPEND initrd=/boot/initrd.img $CMDLINE kbd=us fpt.lang=en
+LABEL remote
+  KERNEL /boot/vmlinuz
+  APPEND initrd=/boot/initrd.img $CMDLINE fpt.remote=1
 EOF
 cat > "$ISO/boot/grub/grub.cfg" <<EOF
 set timeout=3
@@ -172,8 +194,12 @@ menuentry "Festplatten-Toolkit (fpt) Live" {
   linux /boot/vmlinuz $CMDLINE
   initrd /boot/initrd.img
 }
-menuentry "Festplatten-Toolkit (fpt) Live - US keyboard" {
-  linux /boot/vmlinuz $CMDLINE kbd=us
+menuentry "Festplatten-Toolkit (fpt) Live - English, US keyboard" {
+  linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=en
+  initrd /boot/initrd.img
+}
+menuentry "Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-Code)" {
+  linux /boot/vmlinuz $CMDLINE fpt.remote=1
   initrd /boot/initrd.img
 }
 EOF
@@ -185,8 +211,12 @@ menuentry "Festplatten-Toolkit (fpt) Live" {
   linux /boot/vmlinuz $CMDLINE
   initrd /boot/initrd.img
 }
-menuentry "Festplatten-Toolkit (fpt) Live - US keyboard" {
-  linux /boot/vmlinuz $CMDLINE kbd=us
+menuentry "Festplatten-Toolkit (fpt) Live - English, US keyboard" {
+  linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=en
+  initrd /boot/initrd.img
+}
+menuentry "Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-Code)" {
+  linux /boot/vmlinuz $CMDLINE fpt.remote=1
   initrd /boot/initrd.img
 }
 EOF
@@ -218,6 +248,14 @@ if [ "$SB" = 1 ]; then
   cp "$GCD" "$ISO/EFI/BOOT/grubx64.efi"
   [ -f "$MM" ] && cp "$MM" "$ISO/EFI/BOOT/mmx64.efi"
   mkdir -p "$ISO/.disk" && echo "Festplatten-Toolkit Live" > "$ISO/.disk/info"
+  # Netzwerkstart mit Secure Boot: shim + signierter Netz-GRUB (liefert „fpt fleet server --iso“ per TFTP/HTTP)
+  NET="$WORK/sb/x/usr/lib/grub/x86_64-efi-signed/grubnetx64.efi.signed"
+  if [ -f "$NET" ]; then
+    mkdir -p "$ISO/boot/net"
+    cp "$SHIM" "$ISO/boot/net/bootx64.efi"
+    cp "$NET" "$ISO/boot/net/grubx64.efi"
+    [ -f "$MM" ] && cp "$MM" "$ISO/boot/net/mmx64.efi"
+  fi
 else
   echo "Warnung: shim-signed/grub-efi-amd64-signed nicht verfügbar – ISO startet nur ohne Secure Boot"
 fi

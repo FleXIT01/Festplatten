@@ -23,11 +23,13 @@ func init() {
        part add GERÄT [--size 10G] [--start BYTES] [--type linux|windows|efi|swap|fat32|...] [--name NAME] [--format fat32|ntfs|ext4|exfat|xfs|btrfs] [--label L]
        part delete GERÄT NR
        part grow GERÄT NR                       (in angrenzenden freien Platz erweitern)
+       part shrink GERÄT NR GRÖSSE              (Dateisystem+Partition verkleinern, z. B. 200G – Linux, für Klonen auf kleinere SSD)
        part format GERÄT NR --fs fat32|ntfs|ext4|exfat|xfs|btrfs|hfs+|apfs [--label L]
        part scan GERÄT [--deep] [--write gpt|mbr] (verlorene Partitionen finden & Tabelle neu schreiben)
        part fix GERÄT                           (GPT aus Sicherung reparieren / Sicherung ans Ende)
        part bootfix GERÄT NR                    (NTFS/FAT32/exFAT-Bootsektor aus Sicherung)
        part backup GERÄT DATEI.json | part restore GERÄT DATEI.json [--force]
+       part convert GERÄT gpt|mbr [--dry-run]   (MBR ↔ GPT ohne Datenverlust, vorher automatische Sicherung)
        part types`, run: cmdPart})
 }
 
@@ -46,16 +48,17 @@ func cmdPart(args []string) error {
 	force := fs.Bool("force", false, "restore: trotz abweichender Größe")
 	asJSON := fs.Bool("json", false, "JSON-Ausgabe")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben")
+	dryRun := fs.Bool("dry-run", false, "convert: nur prüfen und anzeigen, nichts schreiben")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) >= 1 && pos[0] == "types" {
-		fmt.Println("GPT-Typen (--type):")
+		ui.Println("GPT-Typen (--type):")
 		for _, t := range part.GPTTypeAliases() {
-			fmt.Println("  " + t)
+			ui.Println("  " + t)
 		}
-		fmt.Println("\nMBR-Typen: linux, ntfs, exfat, fat32, fat16, swap, lvm, raid, efi, hfs oder Hex (0x83)")
+		ui.Println("\nMBR-Typen: linux, ntfs, exfat, fat32, fat16, swap, lvm, raid, efi, hfs oder Hex (0x83)")
 		return nil
 	}
 	if err := need(pos, 2, c); err != nil {
@@ -82,7 +85,7 @@ func cmdPart(args []string) error {
 			printJSON(t)
 			return nil
 		}
-		fmt.Println("  " + describe(disk.InfoFor(dev)))
+		ui.Println("  " + describe(disk.InfoFor(dev)))
 		printTable(t)
 	case "create-table", "mklabel":
 		if err := need(pos, 3, c); err != nil {
@@ -147,7 +150,7 @@ func cmdPart(args []string) error {
 			return err
 		}
 		ss := int64(t.SectorSize)
-		fmt.Printf("  Neue Partition %d: LBA %d–%d (%s), %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*ss), p.TypeName)
+		ui.Printf("  Neue Partition %d: LBA %d–%d (%s), %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*ss), p.TypeName)
 		if !ui.Confirm("Partitionstabelle von " + inf.Path + " schreiben?") {
 			return fmt.Errorf("abgebrochen")
 		}
@@ -183,6 +186,11 @@ func cmdPart(args []string) error {
 			return err
 		}
 		ui.OK("Partition %d entfernt. Rückgängig: 'fpt part scan %s --write %s'", n, inf.Path, t.Kind)
+	case "shrink", "verkleinern":
+		if err := need(pos, 4, c); err != nil {
+			return err
+		}
+		return cmdPartShrink(c, pos, wr)
 	case "grow", "resize", "vergroessern":
 		if err := need(pos, 3, c); err != nil {
 			return err
@@ -217,7 +225,7 @@ func cmdPart(args []string) error {
 		}
 		old := p.EndLBA
 		p.EndLBA = newEnd
-		fmt.Printf("  Partition %d: %s → %s\n", n, ui.SI(int64(old-p.StartLBA+1)*int64(t.SectorSize)), ui.SI(int64(p.Sectors())*int64(t.SectorSize)))
+		ui.Printf("  Partition %d: %s → %s\n", n, ui.SI(int64(old-p.StartLBA+1)*int64(t.SectorSize)), ui.SI(int64(p.Sectors())*int64(t.SectorSize)))
 		if !ui.Confirm("Partitionseintrag auf " + inf.Path + " vergrößern?") {
 			return fmt.Errorf("abgebrochen")
 		}
@@ -225,7 +233,7 @@ func cmdPart(args []string) error {
 			return err
 		}
 		ui.OK("Partition vergrößert. Jetzt das Dateisystem anpassen:")
-		fmt.Println("  Linux: resize2fs / xfs_growfs / ntfsresize · Windows: Datenträgerverwaltung → Volume erweitern · macOS: diskutil apfs resizeContainer")
+		ui.Println("  Linux: resize2fs / xfs_growfs / ntfsresize · Windows: Datenträgerverwaltung → Volume erweitern · macOS: diskutil apfs resizeContainer")
 	case "format":
 		if err := need(pos, 3, c); err != nil {
 			return err
@@ -280,7 +288,7 @@ func cmdPart(args []string) error {
 		chosen := part.SelectNonOverlapping(cands)
 		ui.Header("Vorschlag für neue Partitionstabelle")
 		for i, c := range chosen {
-			fmt.Printf("  %d: Start %s, %s, %s\n", i+1, ui.SI(c.Start), ui.SI(c.Size), c.FS.String())
+			ui.Printf("  %d: Start %s, %s, %s\n", i+1, ui.SI(c.Start), ui.SI(c.Size), c.FS.String())
 		}
 		if *writeKind == "" {
 			ui.Info("Zum Schreiben: fpt part scan %s --write gpt|mbr (vorher 'fpt part backup' empfohlen)", dev)
@@ -309,6 +317,56 @@ func cmdPart(args []string) error {
 			return err
 		}
 		ui.OK("Partitionstabelle rekonstruiert (%d Partitionen). Rückgängig: fpt part restore %s %s --force", len(chosen), dev, bk)
+	case "convert", "umwandeln":
+		if err := need(pos, 3, c); err != nil {
+			return err
+		}
+		to := strings.ToLower(pos[2])
+		var d disk.Device
+		var inf *disk.Info
+		if *dryRun {
+			if d, err = openRead(dev, false); err != nil {
+				return err
+			}
+		} else if d, inf, err = wr(); err != nil {
+			return err
+		}
+		defer d.Close()
+		nt, notes, err := part.Convert(d, to)
+		if err != nil {
+			return err
+		}
+		ui.Header(fmt.Sprintf("Umwandlung in %s", strings.ToUpper(to)))
+		for _, p := range nt.Partitions {
+			typ := part.MBRTypeName(p.Type)
+			if to == "gpt" {
+				typ = part.GPTTypeName(p.TypeGUID)
+			}
+			ui.Printf("  %d: LBA %d–%d  %10s  %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*int64(nt.SectorSize)), typ)
+		}
+		for _, n := range notes {
+			ui.Warn("%s", n)
+		}
+		if *dryRun {
+			ui.OK("Umwandlung möglich – Daten bleiben unverändert (ohne --dry-run ausführen)")
+			return nil
+		}
+		bk := fmt.Sprintf("fpt-tabelle-vorher-%s.json", time.Now().Format("20060102-150405"))
+		if _, err := part.SaveBackup(d, bk); err != nil {
+			return fmt.Errorf("Sicherung der bisherigen Tabelle: %v", err)
+		}
+		ui.Info("Bisherige Tabellensektoren gesichert: %s", bk)
+		if !ui.ConfirmDestructive(fmt.Sprintf("Partitionstabelle von %s in %s umwandeln (Partitionen und Daten bleiben erhalten)", describe(inf), strings.ToUpper(to)), "JA") {
+			return fmt.Errorf("abgebrochen")
+		}
+		if err := part.Write(d, nt); err != nil {
+			return err
+		}
+		if to == "mbr" {
+			_ = part.ClearBackupGPT(d)
+		}
+		_ = d.Sync()
+		ui.OK("In %s umgewandelt (%d Partitionen). Rückgängig: fpt part restore %s %s --force", strings.ToUpper(to), len(nt.Partitions), dev, bk)
 	case "fix", "reparieren":
 		d, inf, err := wr()
 		if err != nil {

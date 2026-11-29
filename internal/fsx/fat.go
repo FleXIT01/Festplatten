@@ -502,6 +502,16 @@ func OpenAny(r ReaderAt, off int64) (Lister, error) {
 	if o, ok := extraOpeners[inf.Type]; ok {
 		return o(r, off)
 	}
+	switch {
+	case inf.Type == "GPT-Laufwerk":
+		return nil, fmt.Errorf("hier beginnt eine Partitionstabelle, kein Dateisystem – Partition wählen (--part N) oder „Verlorene Partitionen suchen“")
+	case inf.Type == "LVM2-PV":
+		return nil, fmt.Errorf("LVM-Mitglied – als Quelle lvm:GERÄT verwenden (fpt lvm show zeigt die Volumes)")
+	case inf.Type == "Linux-RAID":
+		return nil, fmt.Errorf("RAID-Mitglied – als Quelle raid:md:MITGLIED1,MITGLIED2,… verwenden")
+	case inf.Encrypted:
+		return nil, fmt.Errorf("%s-verschlüsselt – Kennwort angeben bzw. als Quelle crypt:GERÄT verwenden", inf.Type)
+	}
 	return nil, fmt.Errorf("Wiederherstellung für %s nicht unterstützt", inf.Type)
 }
 

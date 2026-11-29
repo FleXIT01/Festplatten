@@ -98,7 +98,7 @@ func cmdHWTest(args []string) error {
 		if mark == "" {
 			mark = ui.Dim("–")
 		}
-		fmt.Printf("%s %-48s %s %s\n", mark, name, ui.Bold(st), det)
+		ui.Printf("%s %-48s %s %s\n", mark, name, ui.Bold(st), det)
 	}
 	ui.Header("Hardware-Prüfung: " + pos[0])
 
@@ -184,7 +184,7 @@ func cmdHWTest(args []string) error {
 
 	// ---------- schreibende Prüfungen ----------
 	if *destructive {
-		fmt.Println("\n  Ziel: " + describe(inf))
+		ui.Println("\n  Ziel: " + describe(inf))
 		if !ui.ConfirmDestructive("Hardware-Prüfung mit Löschen von "+pos[0], "LÖSCHEN") {
 			return fmt.Errorf("abgebrochen")
 		}
@@ -280,7 +280,7 @@ func cmdHWTest(args []string) error {
 	}
 	tp := filepath.Join(*outDir, name+".txt")
 	_ = os.WriteFile(tp, []byte(tb.String()), 0o644)
-	fmt.Println()
+	ui.Println()
 	ui.OK("Prüfprotokoll: %s, %s", jp, tp)
 	caseFile("Hardware-Prüfprotokoll", jp, map[string]string{"fehler": fmt.Sprint(failed)})
 	ui.Info("Bitte gern als GitHub-Issue einreichen – so wird fpt auf weiterer Hardware bestätigt.")

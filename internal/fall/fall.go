@@ -329,7 +329,7 @@ func RenderHTML(r *Result) string {
 		seal = fmt.Sprintf("abgeschlossen am %s, Signatur %s (Schlüssel %s…)", r.Seal.Time.Local().Format("02.01.2006 15:04:05"),
 			map[bool]string{true: "gültig", false: "UNGÜLTIG"}[r.SealOK], esc(r.Seal.PublicKey[:16]))
 	}
-	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Fallakte %s</title>
+	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="de-AT"><head><meta charset="utf-8"><title>Fallakte %s</title>
 <style>body{font:14px/1.45 system-ui,sans-serif;margin:32px;color:#1f2328}h1{margin:0 0 4px}table{border-collapse:collapse;width:100%%;margin-top:14px}
 td,th{border-bottom:1px solid #d0d7de;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f6f8fa}.m{font-family:ui-monospace,monospace;font-size:12px;word-break:break-all}
 .kv td:first-child{width:180px;color:#57606a}@media print{body{margin:10mm}}</style></head><body>

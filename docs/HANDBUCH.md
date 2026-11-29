@@ -44,6 +44,10 @@ steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `f
    Per Doppelklick (ohne Terminal) startet fpt immer gleich die grafische Oberfläche.
 4. `fpt list --smart` zeigt alle Laufwerke mit Größe, Typ, Seriennummer und Gesundheitszustand.
    Das Systemlaufwerk ist mit `SYSTEM` markiert und gegen Schreiben gesperrt.
+5. **Sprache:** Standard ist Deutsch (österreichische Schreibweise). Englisch für Oberfläche *und*
+   Befehlsausgaben: in der GUI unten links **EN/DE**, auf der Kommandozeile `fpt --lang en BEFEHL …`
+   oder dauerhaft die Umgebungsvariable `FPT_LANG=en`; im Live-System der Startmenüeintrag
+   „English, US keyboard“ (Kernelparameter `fpt.lang=en`). Zertifikate und Fallakten bleiben deutsch.
 
 ### 1.1 Grafische Oberfläche
 
@@ -63,6 +67,10 @@ schließen beendet fpt; laufen dann noch Aufträge, öffnet sich das Fenster ern
 * **Gelöschte Dateien suchen**: Nach der Suche erscheint eine Liste mit Suche, Filter (nur gelöschte,
   gute Chance, alle) und Sortierung; ausgewählte Dateien werden in einen Ordner auf einem anderen
   Laufwerk wiederhergestellt.
+* **Aufträge bleiben erhalten**: abgeschlossene Aufträge (Befehl, Zeiten, Ergebnis, letzte 200 Ausgabezeilen)
+  stehen auch nach einem Neustart in der Liste, markiert mit dem Startzeitpunkt – die letzten 200, gespeichert
+  im Benutzerprofil (`…/fpt/auftragsverlauf.jsonl`, Linux `~/.config`, Windows `%AppData%`, macOS
+  `~/Library/Application Support`). „Aus Liste entfernen“ löscht auch dort. Kennwörter stehen nie darin.
 * **Zertifikate**: Übersicht der Löschzertifikate mit Signaturprüfung, Anzeigen/Drucken als HTML.
 * Ablageorte: Zertifikate in `Dokumente/fpt-Zertifikate`, gerettete Dateien in `Dokumente/fpt-Rettung`
   (änderbar in jedem Assistenten).
@@ -106,18 +114,53 @@ Quellen lassen sich verschachteln: `crypt:raid:md:a.img,b.img,c.img#1`.
 
 ## 3. Laufwerk sicher löschen
 
-### Welches Verfahren?
+### Welches Verfahren? – fpt wählt selbst
 
-| Laufwerk | Empfehlung | Befehl |
+`fpt wipe GERÄT` (bzw. in der Oberfläche „Automatisch – passend zur Laufwerksart“) erkennt die Art des
+Laufwerks und löscht so, wie es für diese Art richtig ist. `fpt wipe GERÄT --plan` zeigt das Vorgehen
+vorher an, ohne etwas zu ändern.
+
+| Laufwerksart | Was fpt macht | Erreicht (NIST 800-88) |
 |---|---|---|
-| Magnetische Festplatte (HDD) | 1 Durchgang Zufall + Verifikation (NIST 800‑88 Clear) | `fpt wipe /dev/sdb --method nist-random` |
-| SSD / NVMe | Hardware-Löschung (Purge), danach Überschreiben + Verifikation | `fpt wipe /dev/nvme0n1 --sanitize-first` |
-| Selbstverschlüsselnd (Opal), Kennwort unbekannt | PSID-Werksreset (Aufkleber) | `fpt opal /dev/sdb --psid-revert PSID` |
-| USB-Stick/SD-Karte | Überschreiben + Verifikation | `fpt wipe /dev/sdd --method nist-random` |
-| Vorgabe verlangt Standard X | `fpt wipe --list-methods` zeigt alle 25 Verfahren | `--method bsi-vsitr`, `--method dod-3` … |
+| **Festplatte (HDD)** | versteckten Bereich (HPA) freilegen, Zufall + Nullen, beides vollständig geprüft | Clear – für die Weitergabe ausreichend |
+| **SSD (SATA), NVMe-SSD, SSD am USB-Adapter** | **Firmware-Löschung** (Sanitize Crypto/Block, Enhanced Secure Erase, NVMe Format) – erfasst auch Reserve- und Over-Provisioning-Bereiche; vorher geschriebene Zufallsmarker beweisen danach, dass wirklich gelöscht wurde | **Purge** |
+| SSD ohne nutzbare Firmware-Löschung („frozen“, USB-Adapter blockiert, Firmware lügt) | Ersatzweg: einmal Zufall, vollständig geprüft, danach TRIM – mit Tipp, wie die Firmware-Löschung doch klappt | Clear – im Zertifikat steht „Reservebereiche: NEIN“ |
+| **Hybridfestplatte (SSHD)** | Firmware-Löschung (leert auch den Flash-Cache), danach einmal überschreiben und prüfen | Purge |
+| **USB-Stick, Speicherkarte, eMMC** | einmal Zufall, vollständig geprüft, TRIM (diese Medien haben keinen Löschbefehl) | Clear – bei hohem Schutzbedarf vernichten (DIN 66399 E) |
+| USB-Laufwerk, dessen Art sich nicht feststellen lässt | wie USB-Stick (einmal Überschreiben genügt auch einer Festplatte) | Clear |
+| Verschlüsselt mit LUKS oder BitLocker | zusätzlich möglich: **Krypto-Löschung** in Sekunden (siehe unten) | – |
+| Selbstverschlüsselnd (Opal), Kennwort unbekannt | PSID-Werksreset (Etikett): `fpt opal GERÄT --psid-revert PSID` | Purge |
 
-Mehrfaches Überschreiben bringt bei modernen Platten keine zusätzliche Sicherheit, wird aber von
-manchen Vorgaben verlangt – fpt bietet daher alle gängigen Standards an.
+**Warum nicht 7 oder 35 Durchgänge?** Auf Flash-Speicher (SSD, Stick, Karte) landet jeder Schreibvorgang
+über den Flash Translation Layer auf irgendwelchen freien Speicherzellen – die Reserve- und
+Over-Provisioning-Bereiche erreicht **kein** Überschreiben, egal wie oft. Mehr Durchgänge verbrauchen nur
+Lebensdauer (TBW) und Zeit. fpt verlangt deshalb für Mehrfachverfahren auf Flash-Speicher eine
+ausdrückliche Bestätigung (`--flash-passes` bzw. Schalter in der Oberfläche) und zeigt die Schreibmenge an.
+Bei Festplatten reicht seit Jahren ein Durchgang; wer eine Vorgabe erfüllen muss, wählt sie trotzdem:
+`fpt wipe --list-methods` zeigt alle 25 Standards (`--method bsi-vsitr`, `--method dod-3` …).
+Bei Löschstation und Flottenlöschung gilt ein ausdrücklich gewähltes Verfahren als bestätigt.
+
+**Das Zertifikat sagt ehrlich, was erfasst wurde**: Laufwerksart, Vorgehen, erreichte NIST-Stufe,
+„Erfasst: Nutzbereich · versteckte Bereiche · Reserve-/Over-Provisioning-Bereiche ja/NEIN“, umgeleitete
+(defekte) Sektoren laut SMART, das Ergebnis der Markerkontrolle und eine Stichprobe des Inhalts danach.
+
+**Lügende Firmware**: Untersuchungen haben SSDs gefunden, die „gelöscht“ melden, ohne zu löschen. fpt
+schreibt vor der Firmware-Löschung 64 Zufallsmarker und prüft danach zusätzlich 256 Stichproben – ist
+auch nur einer davon unverändert, gilt die Firmware-Löschung als gescheitert und fpt nimmt den Ersatzweg.
+
+### Nur eine Partition, Gegenprobe, Sammelbericht
+
+```bash
+sudo fpt wipe /dev/sdb --part 2          # nur Partition 2 löschen, Rest bleibt
+sudo fpt wipe /dev/sdb --proof           # nach dem Löschen Carving-Gegenprobe (0 Treffer = bewiesen)
+fpt cert report zertifikate --out loeschbericht.pdf   # viele Zertifikate → ein PDF-Nachweis (mit Logo)
+```
+
+Die Gegenprobe durchsucht den gelöschten Bereich anschließend wie ein Rettungswerkzeug und schreibt
+„bestanden – keine Datei mehr auffindbar“ ins Zertifikat. Der Sammelbericht fasst alle Zertifikate eines
+Ordners mit Firmenlogo (`fpt config logo`), Summen und Unterschriftenfeldern zusammen – praktisch für
+Wiederverkauf/ITAD. Automatisch beim Anschließen löscht die **Löschstation** (`fpt station`);
+zeitgesteuert über die Aufgabenplanung des Betriebssystems (cron, Aufgabenplanung, launchd).
 
 ### Löschen oder vernichten?
 
@@ -161,8 +204,42 @@ Die Ausgabe nennt:
 * die **Übersicht** (`https://IP:8443/?t=…`, im Browser öffnen; Zertifikat ist selbstsigniert),
 * die **Melde-Adresse** `fpts://IP:8443/TOKEN?fp=…` – für einzelne Löschungen:
   `fpt wipe /dev/sdb --report 'fpts://…'` (oder Feld „An Zentrale melden“ im Assistenten),
-* den **Netzwerkstart** `http://IP:8080/boot.ipxe` und eine fertige **dnsmasq**-Einstellung (Proxy-DHCP
-  neben dem vorhandenen Router; die iPXE-Lader liefert das Paket `ipxe`).
+* den **Netzwerkstart** und eine fertige **dnsmasq**-Einstellung (Proxy-DHCP neben dem vorhandenen
+  Router – dnsmasq vergibt keine Adressen, es nennt den Rechnern nur den Startserver).
+
+**Netzwerkstart mit Secure Boot:** UEFI-Rechner starten über den von Microsoft signierten **shim** und den
+signierten **Netz-GRUB** aus dem Live-ISO, die fpt selbst per **TFTP** (Port 69) ausliefert. Secure Boot
+kann also **eingeschaltet bleiben**; im BIOS muss nur der Netzwerkstart (PXE) aktiviert sein. Die
+dnsmasq-Einstellung dazu, wie `fpt fleet server` sie ausgibt:
+
+```
+port=0
+dhcp-range=192.168.1.10,proxy          # IP des fpt-Rechners
+dhcp-match=set:ipxe,175
+pxe-service=tag:!ipxe,X86-64_EFI,"fpt",bootx64.efi,192.168.1.10
+pxe-service=tag:!ipxe,BC_EFI,"fpt",bootx64.efi,192.168.1.10
+pxe-service=tag:!ipxe,x86PC,"fpt",undionly.kpxe,192.168.1.10   # nur mit Paket „ipxe“
+dhcp-boot=tag:ipxe,http://192.168.1.10:8080/boot.ipxe
+```
+
+Ältere Rechner mit klassischem BIOS starten über iPXE (`undionly.kpxe` aus dem Paket `ipxe`, ebenfalls
+per fpt-TFTP). UEFI-HTTP-Boot ohne TFTP geht mit der Adresse `http://IP:8080/bootx64.efi`. Den
+TFTP-Port ändert `--tftp-listen` (leer = aus); ohne die signierten Lader im ISO (ältere `fpt-live.iso`)
+bleibt nur iPXE, das bei aktivem Secure Boot nicht startet.
+
+**Mehrere Mitarbeiter oder Standorte:** Jeder bekommt einen eigenen Zugang, der sofort gilt und
+einzeln widerrufen werden kann; die Übersicht zeigt, über welchen Zugang gemeldet wurde:
+
+```bash
+fpt fleet zugang --dir ~/fpt-zentrale "Lager Wien"            # anlegen, zeigt Melde-Adresse und Übersicht
+fpt fleet zugang --dir ~/fpt-zentrale                         # alle Zugänge auflisten
+fpt fleet zugang --dir ~/fpt-zentrale "Lager Wien" --entfernen # widerrufen
+```
+
+**Übersicht, Export, Sammelbericht:** Die Übersicht filtert nach **Kunde/Auftrag**, **Zeitraum** und
+Suchtext (Seriennummer, Modell, Rechner …). Mit denselben Filtern gibt es den **CSV-Export** und den
+**Sammelbericht** – einen druckbaren **Löschnachweis je Kunde** mit allen Laufwerken, Zertifikat-IDs
+und Unterschriftsfeldern (im Browser *Drucken → Als PDF speichern*).
 
 Ablauf auf jedem Rechner: Netzwerkstart → Live-System → Liste der Laufwerke (Startmedium und
 eingehängte Laufwerke bleiben) → **Countdown** (Abbruch mit Eingabetaste) → paralleles Löschen →
@@ -175,8 +252,45 @@ Live-Systems mit `e` (UEFI) bzw. `Tab` (BIOS) an die Kernel-Zeile anhängen:
 > `fpt fleet agent` den Start, solange nicht `--confirm-all` angegeben ist.
 
 Die Verbindung zur Zentrale ist TLS-verschlüsselt und an den Fingerabdruck gebunden; Zertifikate
-mit ungültiger Signatur werden abgewiesen. Geprüft: Live-System in einer VM bootet mit diesen
-Parametern, löscht die virtuelle Platte vollständig und meldet das Zertifikat an die Zentrale.
+mit ungültiger Signatur werden abgewiesen. Geprüft in einer VM mit **erzwungenem Secure Boot**
+(UEFI-Firmware mit Microsoft-Schlüsseln) in einem Testnetz mit eigenem Router-DHCP und dnsmasq als
+Proxy-DHCP: Netzwerkstart über shim → GRUB → Kernel per fpt-TFTP, die virtuelle Platte wird vollständig
+gelöscht, das Zertifikat bei der Zentrale gemeldet, der Rechner schaltet sich aus. Gegenprobe: ein
+unsignierter GRUB wird von der Firmware abgewiesen.
+
+### Löschstation (viele Einzellaufwerke)
+
+Für Löschbetriebe mit Wechselrahmen, Docking-Stationen oder USB-Adaptern: `fpt station` wartet auf neu
+angeschlossene Laufwerke und löscht jedes automatisch – mehrere gleichzeitig, mit Zertifikat, Etikett mit
+QR-Code und optional Meldung an die Zentrale. Laufwerke, die beim Start schon da sind (z. B. das
+Systemlaufwerk), bleiben unberührt. Nach dem Anschließen bleiben `--settle` Sekunden (Standard 10), in
+denen Herausziehen den Vorgang abbricht. Die Anzeige zeigt je Laufwerk Modell, Seriennummer, Fortschritt
+und „fertig – entnehmen“.
+
+```bash
+sudo fpt station --confirm-station --method nist-random --operator "M. Muster" --customer "Leasing Huber"
+```
+
+In der Oberfläche: *Sicher löschen → Löschstation* (läuft, bis der Auftrag abgebrochen wird).
+
+### Rechner-Inventar und Etiketten
+
+Für Wiederverkauf und Rücknahme (ITAD) hält `--computer` die Daten des **Rechners**, in dem das Laufwerk
+eingebaut ist, im signierten Zertifikat fest: Hersteller, Modell, Seriennummer, Typ (Notebook, Desktop …),
+Prozessor, eingebauter Arbeitsspeicher (aus der SMBIOS-Tabelle) und Akku-Zustand (Kapazität in % der
+Nennkapazität, Ladezyklen). Bei der Flottenlöschung geschieht das automatisch; die Zentrale zeigt die
+Rechnerdaten in Übersicht, CSV und Sammelbericht. Nur anzeigen: `fpt inventory`.
+
+**Etiketten mit QR-Code** zum Aufkleben auf Laufwerk oder Gerät: `--label` legt beim Löschen ein Etikett
+neben das Zertifikat, `fpt cert label *.json` erzeugt einen Bogen aus beliebig vielen (geprüften)
+Zertifikaten – A4 mit 3 × 8 Etiketten 70 × 37 mm (z. B. Zweckform 3475) oder `--format 62x29` für
+Etikettendrucker (z. B. Brother DK-11209). In der Zentrale gibt es den Bogen für die aktuelle Auswahl.
+Der QR-Code enthält Zertifikat-ID, Seriennummer, Ergebnis und Datum und ist mit jedem Handy lesbar.
+
+```bash
+sudo fpt wipe /dev/sda --method nist-random --computer --label --asset INV-4711
+fpt cert label zertifikate/*.json --out etiketten.html
+```
 
 ### Ablauf mit Zertifikat
 
@@ -191,11 +305,15 @@ sudo fpt wipe /dev/sdb --method nist-random --remove-hpa \
 * Bricht der Vorgang ab (Stromausfall, Strg+C), setzt `fpt wipe … --resume` an derselben Stelle fort.
 * Mehrere Laufwerke gleichzeitig: `fpt wipe /dev/sdb /dev/sdc /dev/sdd --parallel`.
 
-Das Zertifikat entsteht als JSON (maschinenlesbar, signiert), HTML (druckbar/PDF) und TXT.
+Das Zertifikat entsteht als JSON (maschinenlesbar, signiert), **PDF** (direkt, ohne Browser; mit QR-Code
+der Zertifikatsnummer), HTML (druckbar) und TXT. Verbindlich ist die signierte JSON-Datei – PDF, HTML
+und TXT sind ihre lesbaren Fassungen.
 Prüfen: `fpt cert verify zertifikate/fpt-zertifikat-….json`. Den öffentlichen Schlüssel zeigt
 `fpt cert key`; mit `--pubkey` lässt sich gegen einen bekannten Schlüssel prüfen.
 
-### Hardware-Löschung (SSD)
+### Hardware-Löschung (SSD) einzeln
+
+`fpt wipe` erledigt das automatisch; einzeln geht es so:
 
 ```bash
 sudo fpt sanitize /dev/nvme0n1 --info       # verfügbare Verfahren
@@ -206,6 +324,24 @@ sudo fpt sanitize /dev/sda --unfreeze       # SATA-SSD „frozen“: Standby-Tri
 Ist eine SATA-SSD dauerhaft „frozen“, hilft oft: Rechner in den Standby und wieder aufwecken,
 oder das Laufwerk im laufenden Betrieb kurz abziehen (nur bei Hot-Plug-fähigen Anschlüssen).
 
+### Krypto-Löschung (LUKS, BitLocker)
+
+Ist ein Laufwerk oder eine Partition mit LUKS (Linux) oder BitLocker (Windows) verschlüsselt, reicht es,
+das Schlüsselmaterial zu vernichten: bei LUKS Header und Schlüsselplätze (beide Kopien), bei BitLocker die
+drei FVE-Metadatenblöcke. Der Rest bleibt verschlüsselt liegen und ist danach nur noch Zufall – auch mit
+Kennwort oder Wiederherstellungsschlüssel. Das dauert Sekunden statt Stunden.
+
+```bash
+sudo fpt crypto-erase /dev/sdb#3           # Partition 3 (z. B. BitLocker-Laufwerk C:)
+sudo fpt crypto-erase /dev/sdc             # ganzes LUKS-Laufwerk
+```
+
+fpt prüft danach, dass die Verschlüsselung nicht mehr erkennbar ist, und schreibt ein Zertifikat
+(„Kryptografisches Löschen, NIST SP 800-88“). **Grenze auf Flash-Speicher:** Alte Kopien der
+Schlüsselbereiche können in Reserveblöcken bleiben; dann schützt nur noch das Kennwort. Für NIST „Purge“
+anschließend `fpt wipe` (automatisch: Firmware-Löschung). Geprüft mit cryptsetup (LUKS1, LUKS2) und echten
+BitLocker-Abbildern (danach nicht mehr zu entsperren).
+
 ### Einzelne Dateien und freier Speicher
 
 ```bash
@@ -214,6 +350,31 @@ fpt wipe-free D:                            # Reste bereits gelöschter Dateien 
 ```
 
 ---
+
+### Smartphones (Android, iPhone)
+
+fpt kann angeschlossene Handys erkennen, sichern und löschen. **Android** über die Android Debug Bridge
+(`adb`, Paket *android-tools-adb*/*platform-tools*; am Handy USB-Debugging einschalten). **iPhone/iPad**
+über *libimobiledevice* (`idevice_id`, `ideviceinfo`, `idevicebackup2`; am iPhone „Vertrauen“ bestätigen).
+
+```bash
+fpt mobile list                       # angeschlossene Geräte
+fpt mobile info                       # Modell, IMEI, Android-/iOS-Version, Verschlüsselung, Konten
+fpt mobile backup --out handy-sicherung   # Fotos, Videos, Dokumente auf den Rechner
+fpt mobile wipe --cert-dir zertifikate     # Werksreset mit Zertifikat
+```
+
+Ohne Root bzw. Jailbreak kommt kein Programm an den rohen Flash-Speicher – fpt sichert daher auf
+Dateiebene und löscht über den **Werksreset** des Geräts. Weil Android (ab 6/10) und iOS den Speicher
+immer verschlüsseln, ist der Werksreset eine **kryptografische Löschung** (NIST „Purge“): Der Schlüssel
+wird verworfen, alle Daten sind sofort unlesbar. **Vor dem Löschen aus dem Google- bzw. Apple-Konto
+abmelden**, sonst sperrt die Aktivierungssperre (FRP bei Android, „Wo ist?“ bei Apple) das Gerät.
+
+Einschränkungen: Den iOS-Reset kann fpt nicht fernauslösen (nur Apple Configurator/MDV); fpt führt durch
+den Ablauf am Gerät und prüft danach den Zustand. Bei Android gelingt das automatische Auslösen nur, wenn
+das Gerät es erlaubt – sonst bestätigt man am Gerät (Einstellungen → Zurücksetzen). In der Oberfläche unter
+*Sicher löschen*: „Smartphone: Infos / sichern / löschen“. Getestet mit einem nachgebildeten `adb`; an einem
+echten Handy noch nicht erprobt.
 
 ## 4. Gelöschte Dateien wiederherstellen
 
@@ -245,8 +406,65 @@ fpt carve /dev/sdb /mnt/ziel/carving --types bilder,office   # Dateien anhand ih
 ```
 
 Carving findet Dateien ohne Namen und Ordner; `fpt carve --list-types` zeigt Formate und Gruppen.
+Eigene Formate lassen sich in einer Textdatei beschreiben (`endung:name:hex[:offset[:maxMB[:endsignatur]]]`)
+und mit `fpt carve … --signatures meine.txt` hinzufügen.
+
+**Beschädigte Datenbanken:** `fpt dbrecover datei.sqlite --out tabelle.csv` liest Datensätze aus einer
+defekten SQLite-Datenbank (Browserverlauf, Handy-Apps, Mediatheken) seitenweise aus – auch wenn ein
+normales Programm sie ablehnt. Outlook-PST/OST und Exchange-EDB rettet man als ganze Datei (Carving bzw.
+undelete) und öffnet sie im jeweiligen Programm.
+
+**RAID/NAS automatisch:** `fpt raid auto /dev/sdb3 /dev/sdc3 /dev/sdd3` liest die Metadaten der Mitglieder,
+bestimmt Reihenfolge und fehlende Platten und nennt die fertige `raid:md:…`-Angabe zum Retten – auch wenn
+eine Platte fehlt (RAID 5: eine, RAID 6: zwei).
+
+**Zeitachse:** `fpt undelete GERÄT --all --timeline-html zeitachse.html` erzeugt eine im Browser
+durchsuch- und sortierbare Übersicht aller Datei-Ereignisse (erstellt/geändert/gelöscht).
+fpt erkennt über 100 Ausgabetypen (Fotos inkl. HEIC und aller RAW-Formate, Video, Audio, Office, PDF, RTF,
+Archive wie RAR/7z/zip/tar/xz/zstd, Datenbanken, Outlook-PST, Schriften, Programme). Jede gefundene Datei
+wird geprüft und als **heil**, **teilweise** oder **beschädigt** vermerkt (Spalte „zustand“ im CSV-Bericht).
+
+Ist das Dateisystem ganz zerstört, findet `fpt undelete GERÄT --deep` verlorene oder überschriebene
+Dateisysteme im ganzen Laufwerk (langsamer, aber gründlich) – in der Oberfläche der Schalter „Tiefensuche“.
+
+### Abgeschnittene Fotos und Videos reparieren
+
+Gerettete Aufnahmen sind oft am Ende abgeschnitten und lassen sich dann nicht öffnen. `fpt repair` ergänzt
+die fehlende Abschlussmarke (JPEG, PNG), entfernt Müll vor dem Bildanfang und korrigiert bei MP4 die
+Atom-Länge – danach zeigen die üblichen Betrachter wenigstens den heilen Teil.
+
+```bash
+fpt repair /mnt/rettung/fotos            # ganzen Ordner, reparierte Dateien daneben (…-repariert.jpg)
+fpt repair bild.jpg --out repariert/     # einzeln, in einen Zielordner
+```
+
+In der Oberfläche: *Daten retten → Bilder/Videos reparieren*. Grenze: Ein völlig fehlender MP4-Kopf (moov)
+lässt sich nur mit einer heilen Referenzaufnahme desselben Geräts rekonstruieren.
 
 ---
+
+### Frühere Versionen aus Windows-Schattenkopien
+
+Windows legt auf NTFS-Laufwerken regelmäßig **Schattenkopien** an (Systemwiederherstellung,
+„Vorherige Versionen“). Sie enthalten den Stand von Dateien zu einem früheren Zeitpunkt – auch von
+Dateien, die inzwischen überschrieben, verschlüsselt (Erpressungssoftware) oder gelöscht wurden.
+
+```bash
+fpt vss list /dev/sdb2                                   # Schattenkopien mit Datum auflisten
+fpt undelete "vss:/dev/sdb2#1" --all --out frueherer-stand   # 1 = älteste
+fpt image create "vss:laptop.img#2" stand-2.img            # einen Stand als Image sichern
+```
+
+`QUELLE` darf eine NTFS-Partition, ein Image davon oder ein ganzes Laufwerk sein (dann wird die
+Partition mit Schattenkopien gesucht). In der Oberfläche: *Datenrettung → Frühere Versionen*.
+
+> **Prüfstand:** umgesetzt nach der Lese-Logik der Referenzbibliothek libvshadow (Katalog, Stores,
+> Blocklisten mit Weiterleitungen und Sektor-Überlagerungen) und geprüft mit nachgebildeten
+> Schattenkopien auf einem echten NTFS-Volume – **noch nicht mit Schattenkopien eines echten
+> Windows**. Wer helfen will: unter Windows eine kleine VHD anlegen (Datenträgerverwaltung → Aktion →
+> Virtuelle Festplatte erstellen, 200 MB, NTFS), eine Textdatei speichern, als Administrator
+> `wmic shadowcopy call create Volume=X:\` ausführen, die Datei ändern, VHD trennen und mit dem
+> Ergebnis von `fpt vss list` zur Verfügung stellen.
 
 ## 5. Defektes Laufwerk retten
 
@@ -267,6 +485,10 @@ sudo fpt rescue /dev/sdc /mnt/gross/defekt.img
   Ideal im Live-System.
 * `--fill-bad` füllt unlesbare Sektoren im Image mit einer Markierung, damit beschädigte Dateien
   erkennbar sind.
+* **`--fs-first`** (Profi-Vorgehen, in der Oberfläche voreingestellt): liest **zuerst die
+  Dateisystem-Metadaten** (Bootsektor, MFT, Inode-Tabellen, FAT), **dann alle belegten Daten** und den
+  freien Platz zuletzt. Fällt die Platte unterwegs aus, sind Verzeichnisse und Dateien schon gesichert,
+  statt zufälliger Bereiche. Für NTFS, ext2/3/4, FAT und exFAT; andere Partitionen in normaler Reihenfolge.
 
 Danach: `fpt undelete /mnt/gross/defekt.img --all --out …` bzw. `fpt carve …`.
 
@@ -338,6 +560,53 @@ sudo fpt opal /dev/nvme0n1 --psid-revert ABCD…   # Werksreset, ALLE Daten weg
 
 ---
 
+### Selbst verschlüsseln (Laufwerk, Container, Tresor)
+
+```bash
+sudo fpt encrypt /dev/sdb                 # Laufwerk/USB-Stick in LUKS2 umwandeln (leert es!)
+fpt encrypt geheim.luks --size 2G         # neue verschlüsselte Containerdatei
+fpt vault create tresor.luks ~/Belege     # Ordner verschlüsselt einpacken
+fpt vault open tresor.luks ~/wieder-da    # entpacken
+```
+
+Alles nutzt LUKS2 (AES-256-XTS, Argon2id) und lässt sich mit `crypt:…` bzw. unter Linux mit `cryptsetup`
+öffnen. Ein **verborgener Tresor** (zweites Kennwort, eigener Ordner) entsteht mit
+`fpt vault create … --hidden ~/Streng-geheim`; beim Öffnen entscheidet das Kennwort, welcher Inhalt
+erscheint. Das ist eine einfache Abstreitbarkeit – für Fachleute sind zwei LUKS-Köpfe erkennbar, also kein
+vollwertiges verstecktes Volume wie bei VeraCrypt.
+
+**Schlüssel sicher aufbewahren:** `fpt keyshare split -n 5 -k 3 --qr` teilt ein Kennwort in fünf Teile
+(z. B. als QR-Code zum Ausdrucken); drei beliebige davon stellen es wieder her, weniger verraten nichts.
+`fpt keyshare combine` fügt sie wieder zusammen.
+
+### Vergessenes Kennwort / dauerhaft entschlüsseln (nur eigene Laufwerke)
+
+fpt umgeht keine Verschlüsselung – ohne Kennwort oder Schlüssel gibt es keine Hintertür. Für **eigene**
+Laufwerke mit vergessenem oder schwachem Kennwort hilft gezieltes Durchprobieren:
+
+```bash
+fpt crack /dev/sdb --wordlist woerter.txt --rules     # Wörterbuch + Regeln (Jahr anhängen, l33t …)
+fpt crack beweis.img --mask '?d?d?d?d?d?d'            # alle 6-stelligen PINs
+fpt crack /dev/sdb --hash > hash.txt                 # BitLocker-Hash für Hashcat/John (GPU)
+```
+
+Starke Zufallskennwörter bleiben praktisch unknackbar – das ist beabsichtigt. Den
+Wiederherstellungsschlüssel (BitLocker) bzw. eine Schlüsseldatei nutzt `fpt unlock` direkt
+(`FPT_KEYFILE=…`, 48-stelliger Schlüssel als Kennwort). Aus einem RAM-Abbild oder einer
+Ruhezustandsdatei eines **laufenden** Systems lassen sich die Schlüssel finden:
+
+```bash
+fpt findkey ram.dump --256      # AES-Schlüssel (BitLocker/dm-crypt) im Speicherabbild
+```
+
+Ein verschlüsseltes Laufwerk dauerhaft in ein offenes umwandeln:
+
+```bash
+FPT_KEY=… fpt decrypt /dev/sdb entschluesselt.img    # oder direkt auf ein Ziel-Laufwerk
+```
+
+Alle diese Funktionen sind nur für eigene Datenträger bzw. mit Erlaubnis des Besitzers gedacht.
+
 ## 7. NAS und RAID
 
 Platten aus dem NAS (Synology, QNAP, Netgear, Linux-Server) einzeln anschließen oder zuerst je ein
@@ -361,6 +630,25 @@ fpt image create "raid:5,64K,ls:a.img,b.img,c.img" raid.img  # zusammengesetztes
   `fpt undelete platte1.img --member platte2.img,platte3.img --all --out gerettet`.
   RAID1 und RAID5 verkraften eine, RAID6 zwei fehlende Platten. Wie viele Geräte gefunden wurden,
   steht im Dateisystemnamen (z. B. „btrfs – 2 von 4 Geräten“).
+
+### LVM (Synology SHR, QNAP, Linux-Server)
+
+Viele NAS legen über dem RAID noch **LVM2** an (Synology **SHR** besteht aus md-RAID + LVM, QNAP
+ebenso). fpt setzt die logischen Volumes selbst zusammen – ohne Linux-Kernel, auch unter Windows/macOS:
+
+```bash
+fpt lvm show /dev/sdb5 /dev/sdc5                                   # Volumegruppe und Volumes anzeigen
+fpt undelete "lvm:/dev/sdb5+/dev/sdc5#volume_1" --all --out nas-daten
+fpt undelete "lvm:raid:md:a.img,b.img,c.img#volume_1" --all --out nas-daten   # SHR: LVM auf md-RAID
+fpt image create "lvm:pv1.img+pv2.img#daten" daten.img             # Volume als Image sichern
+```
+
+Mehrere PVs werden mit `+` verbunden, das Volume mit `#NAME` gewählt (ohne Namen das einzige).
+Unterstützt: lineare Volumes (auch in mehreren Stücken über mehrere PVs), gestreifte Volumes und
+Spiegel (raid1/mirror, gelesen über die erste Kopie). Nicht unterstützt: Thin-Volumes und RAID 5/6
+innerhalb von LVM. Fehlt ein PV, sagt `fpt lvm show`, welche Volumes betroffen sind.
+Geprüft mit Metadaten aus echtem lvm2 (`scripts/mklvmtest.sh`): lineares Volume in zwei Segmenten über
+zwei PVs und gestreiftes Volume werden bitgenau gelesen, auch auf einem RAID-1.
 
 ---
 
@@ -394,6 +682,20 @@ Die Freigabe ist **nur lesend**, TLS-verschlüsselt und an den Zertifikats-Finge
 * Netzwerk wird per DHCP eingerichtet (für `fpt serve`).
 
 Selbst bauen: `sudo ./scripts/build-live.sh` (Debian/Ubuntu; benötigte Pakete im Kopf des Skripts).
+
+### Live-System per Handy oder Laptop bedienen
+
+Das Live-System hat nur ein Textmenü. Bequemer: im Startmenü **„Fernbedienung per Handy/Laptop“** wählen
+(BIOS-Startprompt: `remote`, Kernelparameter `fpt.remote=1`) oder im Menü den Punkt **Oberfläche am Handy
+oder Laptop bedienen**. Dann erscheint ein **QR-Code**: mit dem Handy scannen – die vollständige
+grafische Oberfläche öffnet sich im Browser des Handys bzw. Laptops im selben Netz.
+
+* Verbindung über **HTTPS** mit eigenem Zertifikat (der Browser warnt einmal – „Trotzdem fortfahren“),
+  geschützt durch einen zufälligen Zugangsschlüssel im Link; fremde Adressen werden abgewiesen.
+* Wer den Link kennt, kann alle Laufwerke bedienen: nur in vertrauenswürdigen Netzen verwenden.
+* Auch auf jedem anderen Rechner möglich: `sudo fpt gui --remote [--listen :8444]`.
+* Geprüft: Live-System in einer VM mit `fpt.remote=1` gestartet, Oberfläche von außen über HTTPS geöffnet,
+  Laufwerke der VM angezeigt, Beenden über die Oberfläche.
 
 ### 9.2 Multiboot-Stick
 
@@ -435,6 +737,7 @@ sudo fpt part fix /dev/sdb                            # nach Klon auf größere 
 sudo fpt part grow /dev/sdb 3                         # Partition in freien Platz erweitern
 
 sudo fpt image create /dev/sda sicherung.img.gz       # komprimiert (alle CPU-Kerne)
+sudo fpt image create /dev/sda sicherung.luks         # verschlüsselt (LUKS2, fragt nach dem Kennwort)
 fpt image create vm.vmdk vm.vhd                       # Konvertierung, z. B. für Hyper-V/Windows
 fpt image verify sicherung.img.gz
 sudo fpt image restore sicherung.img.gz /dev/sdb
@@ -443,6 +746,93 @@ sudo fpt part show /dev/sdb
 sudo fpt part create-table /dev/sdb gpt
 sudo fpt part add /dev/sdb --size 100G --format ntfs --name Daten
 sudo fpt part backup /dev/sdb tabelle.json            # vor Experimenten sichern
+```
+
+### Nur belegte Bereiche klonen oder sichern
+
+`--used-only` bei `fpt clone` und `fpt image create` liest nur, was die Dateisysteme tatsächlich belegen
+(NTFS, ext2/3/4, FAT, exFAT) – bei einer halb leeren 1-TB-Platte ein Bruchteil der Zeit. Partitionstabelle,
+Lücken zwischen Partitionen und Partitionen mit anderen Dateisystemen werden vollständig kopiert.
+Im Ziel bleibt freier Platz unverändert (Image: Nullen); Prüfsumme und Verifikation werten ihn als Nullen.
+Für Datenrettung und Forensik ist die vollständige Kopie richtig (gelöschte Dateien liegen im freien Platz).
+
+```bash
+sudo fpt clone /dev/sda /dev/sdb --used-only
+sudo fpt image create /dev/sda sicherung.img.gz --used-only
+```
+
+Geprüft: Die freien Bereiche wurden auf ext4, FAT32, NTFS und exFAT überschrieben – fsck meldet keine
+Fehler, jede Datei ist unverändert, die freien Blöcke stimmen mit e2fsprogs überein.
+
+### Verschlüsselte Images
+
+Mit `--encrypt` (oder der Endung `.luks`) entsteht das Image als **LUKS2-Container** – derselbe Standard,
+den Linux für verschlüsselte Laufwerke verwendet: AES-256-XTS, Schlüsselableitung Argon2id (256 MiB),
+Kennwort mindestens 8 Zeichen. Das Kennwort wird zweimal abgefragt oder aus `FPT_KEY` genommen.
+
+```bash
+sudo fpt image create /dev/sda /mnt/usb/sicherung.luks           # bzw. … sicherung.img --encrypt
+fpt image verify /mnt/usb/sicherung.luks                          # entschlüsselt prüfen
+sudo fpt image restore /mnt/usb/sicherung.luks /dev/sdb           # zurückspielen
+fpt undelete crypt:/mnt/usb/sicherung.luks                        # wie jedes andere Laufwerk verwenden
+sudo cryptsetup open /mnt/usb/sicherung.luks sicherung            # Linux, ohne fpt: /dev/mapper/sicherung
+```
+
+* Verschlüsselte Images werden nicht komprimiert (verschlüsselte Daten lassen sich nicht packen);
+  `--used-only` funktioniert und spart Zeit, aber keinen Platz.
+* Die Prüfsumme in `DATEI.json` gilt für den entschlüsselten Inhalt; die `.json` selbst enthält keine
+  Geheimnisse.
+* **Ohne Kennwort gibt es keine Wiederherstellung** – auch nicht durch uns.
+* Geprüft: `cryptsetup` erkennt Container und Kennwort und liefert denselben Volume-Schlüssel; eine
+  unabhängige AES-XTS-Implementierung (Python `cryptography`) entschlüsselt die Daten identisch.
+
+### MBR ↔ GPT ohne Datenverlust
+
+`fpt part convert GERÄT gpt|mbr` wechselt die Art der Partitionstabelle, ohne Partitionen oder Daten
+anzufassen – z. B. für Windows 11 (braucht GPT/UEFI) oder Laufwerke über 2 TB. Lage und Größe jeder
+Partition bleiben gleich, die Typen werden übersetzt (FAT/NTFS → „Basisdaten“, Linux, Swap, LVM, RAID,
+EFI …). Vorher wird die alte Tabelle automatisch gesichert (`fpt-tabelle-vorher-….json`, Rückgängig mit
+`fpt part restore … --force`). Mit `--dry-run` wird nur geprüft.
+
+```bash
+sudo fpt part convert /dev/sdb gpt --dry-run     # geht das? welche Folgen?
+sudo fpt part convert /dev/sdb gpt
+```
+
+Grenzen: Die GPT braucht am Anfang und am Ende je 33 Sektoren – reicht eine Partition bis an den
+letzten Sektor, muss sie vorher verkleinert werden. Nach GPT startet ein **Systemlaufwerk** nur noch
+per UEFI (EFI-Systempartition und Bootloader nötig, Windows: `bcdboot C:\Windows /f UEFI`); bei
+reinen Datenlaufwerken ist nichts weiter zu tun. MBR erlaubt höchstens 2 TiB und vier primäre
+Partitionen (weitere werden zu logischen, wenn davor ein Sektor frei ist).
+Geprüft mit sfdisk, sgdisk, fsck.vfat und e2fsck: MBR → GPT → MBR ergibt wieder exakt die Ausgangstabelle,
+die Dateisysteme bleiben fehlerfrei.
+
+### Auf eine kleinere SSD klonen
+
+Ist die Ziel-SSD kleiner als die Quelle, verkleinert man zuerst das letzte Dateisystem so weit, dass der
+belegte Teil passt, und klont dann nur die belegten Bereiche (Linux):
+
+```bash
+sudo fpt part shrink /dev/sda 3 180G       # Partition 3 (ext4/NTFS) auf 180 GB verkleinern
+sudo fpt clone /dev/sda /dev/sdb --used-only   # auf die kleinere SSD klonen
+sudo fpt bootrepair /dev/sdb               # bei Windows: EFI-Start wiederherstellen
+```
+
+`part shrink` nutzt die Systemwerkzeuge resize2fs (ext2/3/4) bzw. ntfsresize (NTFS) über ein Loop-Gerät –
+**vorher sichern**. In der Oberfläche: *Partitionen → Partition verkleinern*.
+
+### Windows-Startreparatur
+
+Nach dem Klonen oder nach MBR→GPT startet Windows manchmal nicht mehr. `fpt bootrepair GERÄT` findet die
+EFI-Systempartition und die Windows-Partition, liest `bootmgfw.efi` direkt aus dem NTFS (ohne Windows) und
+stellt es mit `--apply` auf der ESP wieder her (Standard- und Ausweichpfad). Den BCD-Speicher baut nur
+Windows selbst neu auf – in der Wiederherstellung: `bcdboot C:\Windows /s S: /f UEFI`.
+
+### Fotos sortieren und Duplikate finden
+
+```bash
+fpt photos sort /mnt/rettung/fotos ~/Bilder-sortiert   # nach EXIF-Datum in Jahr/Monat, Duplikate weg
+fpt photos dups ~/Downloads --delete                   # doppelte Dateien finden und bereinigen
 ```
 
 ### Forensische Sicherung (E01)
@@ -461,8 +851,31 @@ fpt image verify /mnt/sicherung/beweis.E01            # Hashwerte im Abbild gege
 * `--skip-errors`: unlesbare Sektoren werden mit Nullen gefüllt und im Abbild vermerkt (in EnCase/ewfinfo
   als „Read errors during acquiry“ sichtbar). Bei schwer beschädigten Laufwerken zuerst
   `fpt rescue` und danach aus dem geretteten Abbild ein E01 erzeugen.
-* Die Quelle wird nur gelesen; zusätzlich empfiehlt sich ein Hardware-Schreibschutz (Write-Blocker).
+* Die Quelle wird nur gelesen; `--write-block` setzt vorher zusätzlich den Software-Schreibschutz (siehe
+  unten). Am sichersten bleibt ein Hardware-Schreibblocker (Write-Blocker).
 * Geprüft gegen libewf: `ewfverify` bestätigt fpt-E01-Abbilder, `ewfinfo` zeigt alle Fallangaben.
+
+### Software-Schreibschutz
+
+`fpt writeblock GERÄT` setzt das Laufwerk samt aller Partitionen im Betriebssystem auf „nur lesen“ –
+danach kann weder fpt noch ein anderes Programm (auch kein automatisches Einbinden) darauf schreiben.
+Linux: Kernel-Schreibschutz (wie `blockdev --setro`); Windows: Datenträgerattribut „Schreibgeschützt“
+(wie `diskpart attributes disk set readonly`). Der Schutz gilt bis `--off` bzw. bis das Laufwerk neu
+angeschlossen wird und wird in der Fallakte vermerkt. Bei `fpt image create` und `fpt rescue` erledigt
+`--write-block` das gleich mit; in der Oberfläche: *Klonen & Images → Schreibschutz* bzw. Schalter in
+den Assistenten „Forensische Sicherung“ und „Defektes Laufwerk sichern“.
+
+```bash
+sudo fpt writeblock /dev/sdb             # setzen
+sudo fpt writeblock /dev/sdb --status    # anzeigen
+sudo fpt image create /dev/sdb beweis.E01 --write-block --case "AZ 4711/26"
+sudo fpt writeblock /dev/sdb --off       # aufheben
+```
+
+Unter macOS gibt es keinen Software-Schreibschutz – dort das fpt-Live-System oder einen
+Hardware-Schreibblocker verwenden. Geprüft unter Linux an einem Loop-Gerät (Schreiben scheitert,
+`blockdev --getro` bestätigt); die Windows-Fassung ist nach Microsoft-Dokumentation umgesetzt, aber
+noch nicht an einem echten Windows geprüft.
 
 ### Fallakte und lückenloses Protokoll (Chain of Custody)
 
@@ -518,6 +931,32 @@ sudo fpt vendor /dev/nvme0n1                          # Hersteller, Firmware, pa
 
 Bewertung: **GUT** – keine Auffälligkeiten; **VORSICHT** – z. B. umgelagerte Sektoren, Daten sichern;
 **SCHLECHT** – Laufwerk ersetzen, sofort sichern (bei Lesefehlern mit `fpt rescue`).
+
+### Dauerüberwachung (`fpt monitor`)
+
+```bash
+fpt monitor                              # alle Laufwerke, alle 60 s, Verlauf im Zertifikatsordner
+fpt monitor /dev/sda --interval 300 --max-temp 50
+fpt monitor /dev/sda --once              # einmal messen (z. B. aus einem Cron-Job/Zeitplan)
+```
+
+Schreibt je Messung eine Zeile (JSONL: Zeit, Temperatur, Zustand, neu zugewiesene/schwebende Sektoren) und
+warnt, sobald ein Schwellwert überschritten wird oder sich defekte Sektoren vermehren. In der Oberfläche:
+*Diagnose → Dauerüberwachung* (läuft als Auftrag, bis man ihn abbricht).
+
+### Stichwortsuche und Einstellungen
+
+`fpt search` durchsucht ein Laufwerk oder Image nach Text, einer Hex-Folge (`--hex`) oder Windows-Text
+(`--utf16`) – auch im freien Speicher:
+
+```bash
+fpt search /dev/sdb "Rechnung 2026"          # Text
+fpt search beweis.img 504b0304 --hex         # Bytefolge (hier: ZIP-Signatur)
+```
+
+`fpt config` speichert Vorgaben (Bearbeiter, Organisation, **Firmenlogo**, Zertifikatsordner, Zentrale), die
+für alle Befehle gelten; `fpt support` schnürt ein Support-Paket, `fpt update --check` prüft auf neue
+Versionen. Für Sektor-Ansicht und Bearbeitung auf Byte-Ebene gibt es `fpt hex`.
 
 ### Hardware-Prüfung mit Protokoll (`fpt hwtest`)
 

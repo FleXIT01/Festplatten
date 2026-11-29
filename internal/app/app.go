@@ -21,9 +21,11 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 	_ "github.com/flexit01/festplatten/internal/fde" // crypt: LUKS, BitLocker
 	"github.com/flexit01/festplatten/internal/fsx"
+	_ "github.com/flexit01/festplatten/internal/lvm"  // lvm: (Linux LVM2, Synology SHR)
 	_ "github.com/flexit01/festplatten/internal/raid" // raid:
 	"github.com/flexit01/festplatten/internal/ui"
 	_ "github.com/flexit01/festplatten/internal/vdisk" // VHD, VHDX, VMDK, QCOW2, VDI, E01
+	_ "github.com/flexit01/festplatten/internal/vss"   // vss: Windows-Schattenkopien
 )
 
 func init() {
@@ -69,9 +71,9 @@ func find(name string) *command {
 var groupOrder = []string{"Laufwerke", "Sicher löschen", "Datenrettung", "Klonen & Images", "Partitionen", "Diagnose", "USB & Hersteller", "Werkzeuge"}
 
 func usage() {
-	fmt.Printf("%s %s – %s\n\n", ui.Bold(fpt.AppName), fpt.Version, "Sicher löschen · Retten · Klonen · Partitionieren · Diagnose")
-	fmt.Printf("Aufruf: fpt <befehl> [optionen]   (ohne Befehl: interaktives Menü)\n")
-	fmt.Printf("Hilfe zu einem Befehl: fpt <befehl> --help\n")
+	ui.Printf("%s %s – %s\n\n", ui.Bold(fpt.AppName), fpt.Version, "Sicher löschen · Retten · Klonen · Partitionieren · Diagnose")
+	ui.Printf("Aufruf: fpt <befehl> [optionen]   (ohne Befehl: interaktives Menü)\n")
+	ui.Printf("Hilfe zu einem Befehl: fpt <befehl> --help\n")
 	groups := map[string][]*command{}
 	for _, c := range commands {
 		groups[c.group] = append(groups[c.group], c)
@@ -81,22 +83,34 @@ func usage() {
 		if len(cs) == 0 {
 			continue
 		}
-		fmt.Printf("\n%s\n", ui.Blue(g))
+		ui.Printf("\n%s\n", ui.Blue(ui.T(g)))
 		sort.SliceStable(cs, func(a, b int) bool { return false })
 		for _, c := range cs {
-			fmt.Printf("  %-14s %s\n", c.name, c.short)
+			ui.Printf("  %-14s %s\n", c.name, c.short)
 		}
 	}
-	fmt.Printf("\nGlobale Optionen: --yes (Rückfragen bestätigen), --no-color, --json (wo unterstützt)\n")
-	fmt.Printf("Strg+C bricht geordnet ab (Fortsetzung bei wipe/rescue möglich).\n")
+	ui.Printf("\nGlobale Optionen: --yes (Rückfragen bestätigen), --no-color, --json (wo unterstützt)\n")
+	ui.Printf("Strg+C bricht geordnet ab (Fortsetzung bei wipe/rescue möglich).\n")
 }
 
 // Run führt das Programm mit den Argumenten aus und liefert den Exit-Code.
 func Run(args []string) int {
 	var rest []string
 	activeCase = os.Getenv("FPT_FALL")
+	ui.SetLang(os.Getenv("FPT_LANG")) // Standard: Deutsch (Österreich); Englisch mit --lang en
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if a == "--lang" && i+1 < len(args) {
+			ui.SetLang(args[i+1])
+			os.Setenv("FPT_LANG", args[i+1]) // gilt auch für Unterprozesse (Rechteanforderung, GUI-Aufträge)
+			i++
+			continue
+		}
+		if strings.HasPrefix(a, "--lang=") {
+			ui.SetLang(a[7:])
+			os.Setenv("FPT_LANG", a[7:])
+			continue
+		}
 		if a == "--fall" && i+1 < len(args) { // aktive Fallakte für diesen Aufruf
 			activeCase = args[i+1]
 			i++
@@ -139,11 +153,11 @@ func Run(args []string) int {
 		usage()
 		return 0
 	case "-v", "--version", "version":
-		fmt.Printf("%s %s (%s/%s, %s)\n", fpt.AppName, fpt.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
+		ui.Printf("%s %s (%s/%s, %s)\n", fpt.AppName, fpt.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
 		if src := sourceRevision(); src != "" {
-			fmt.Println("Quellcode-Stand: " + src)
+			ui.Println("Quellcode-Stand: " + src)
 		}
-		fmt.Println("Lizenz: Apache-2.0 – https://github.com/FleXIT01/Festplatten")
+		ui.Println("Lizenz: Apache-2.0 – https://github.com/FleXIT01/Festplatten")
 		return 0
 	}
 	c := find(name)
@@ -193,7 +207,7 @@ func safeRun(c *command, args []string) (err error) {
 }
 
 func printUsage(c *command) {
-	fmt.Printf("%s – %s\n\nAufruf: fpt %s\n", ui.Bold(c.name), c.short, c.usage)
+	ui.Printf("%s – %s\n\nAufruf: fpt %s\n", ui.Bold(c.name), c.short, ui.T(c.usage))
 }
 
 func installSignal() {
@@ -219,8 +233,11 @@ func installSignal() {
 func flags(c *command) *flag.FlagSet {
 	fs := flag.NewFlagSet(c.name, flag.ContinueOnError)
 	fs.Usage = func() {
+		if ui.English {
+			fs.VisitAll(func(f *flag.Flag) { f.Usage = ui.T(f.Usage) })
+		}
 		printUsage(c)
-		fmt.Println("\nOptionen:")
+		ui.Println("\nOptionen:")
 		fs.PrintDefaults()
 	}
 	return fs
@@ -278,7 +295,7 @@ func need(pos []string, n int, c *command) error {
 
 func printJSON(v interface{}) {
 	b, _ := json.MarshalIndent(v, "", "  ")
-	fmt.Println(string(b))
+	ui.Println(string(b))
 }
 
 func adminHint() {

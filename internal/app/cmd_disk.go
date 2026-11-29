@@ -160,7 +160,7 @@ func cmdInfo(args []string) error {
 		kv[3][1] = fmt.Sprintf("%s virtuell (%d Bytes)", ui.SI(d.Size()), d.Size())
 	}
 	for _, r := range kv {
-		fmt.Printf("  %-18s %s\n", r[0]+":", r[1])
+		ui.Printf("  %-18s %s\n", r[0]+":", r[1])
 	}
 	if t != nil {
 		printTable(t)
@@ -174,7 +174,7 @@ func cmdInfo(args []string) error {
 			if oi.Locked {
 				st = ui.Red("GESPERRT")
 			}
-			fmt.Printf("  Selbstverschlüsselung: %s, Sperre %s, %s (Details: fpt opal %s)\n", strings.Join(oi.SSC, "/"), jaNein(oi.LockingEnabled), st, inf.Path)
+			ui.Printf("  Selbstverschlüsselung: %s, Sperre %s, %s (Details: fpt opal %s)\n", strings.Join(oi.SSC, "/"), jaNein(oi.LockingEnabled), st, inf.Path)
 		}
 	}
 	return nil
@@ -190,10 +190,10 @@ func jaNein(b bool) string {
 func printTable(t *part.Table) {
 	ui.Header(fmt.Sprintf("Partitionstabelle: %s", strings.ToUpper(t.Kind)))
 	if t.DiskGUIDStr != "" {
-		fmt.Printf("  Laufwerks-GUID: %s\n", t.DiskGUIDStr)
+		ui.Printf("  Laufwerks-GUID: %s\n", t.DiskGUIDStr)
 	}
 	if t.WholeFS != nil {
-		fmt.Printf("  Kein Partitionsschema – das ganze Laufwerk enthält %s (%s)\n", ui.Bold(t.WholeFS.String()), ui.SI(t.WholeFS.Size))
+		ui.Printf("  Kein Partitionsschema – das ganze Laufwerk enthält %s (%s)\n", ui.Bold(t.WholeFS.String()), ui.SI(t.WholeFS.Size))
 	}
 	ss := int64(t.SectorSize)
 	var rows [][]string
@@ -217,11 +217,11 @@ func printTable(t *part.Table) {
 	if len(rows) > 0 {
 		ui.Table(os.Stdout, []string{"Nr", "Start-LBA", "Größe", "Typ", "Dateisystem", "Name", "Flags"}, rows)
 	} else {
-		fmt.Println("  (keine Partitionen)")
+		ui.Println("  (keine Partitionen)")
 	}
 	for _, f := range freeIf(t) {
 		if sz := int64(f[1]-f[0]+1) * ss; sz >= 16<<20 {
-			fmt.Printf("  %s LBA %d–%d: %s\n", ui.Dim("frei"), f[0], f[1], ui.SI(sz))
+			ui.Printf("  %s LBA %d–%d: %s\n", ui.Dim("frei"), f[0], f[1], ui.SI(sz))
 		}
 	}
 	for _, p := range t.Problems {
@@ -254,15 +254,15 @@ func printCaps(c *sanitize.Caps) {
 	if c.HPA != nil {
 		hpa, dco := c.HPA.Describe()
 		if hpa != "" {
-			fmt.Printf("  HPA: %s\n", hpa)
+			ui.Printf("  HPA: %s\n", hpa)
 		}
 		if dco != "" {
-			fmt.Printf("  DCO: %s\n", dco)
+			ui.Printf("  DCO: %s\n", dco)
 		}
 	}
 	if c.Identify != nil {
 		s := c.Identify.Security
-		fmt.Printf("  ATA-Security: unterstützt=%s aktiv=%s gesperrt=%s frozen=%s\n", jaNein(s.Supported), jaNein(s.Enabled), jaNein(s.Locked), jaNein(s.Frozen))
+		ui.Printf("  ATA-Security: unterstützt=%s aktiv=%s gesperrt=%s frozen=%s\n", jaNein(s.Supported), jaNein(s.Enabled), jaNein(s.Locked), jaNein(s.Frozen))
 	}
 }
 
@@ -312,22 +312,22 @@ func printSmart(r *smart.Report) {
 	if r.HealthPct >= 0 {
 		pct = fmt.Sprintf(" (%d %%)", r.HealthPct)
 	}
-	fmt.Printf("  Zustand:           %s%s\n", colorHealth(r.Health), pct)
-	fmt.Printf("  Seriennummer:      %s\n  Firmware:          %s\n", r.Serial, r.Firmware)
+	ui.Printf("  Zustand:           %s%s\n", colorHealth(r.Health), pct)
+	ui.Printf("  Seriennummer:      %s\n  Firmware:          %s\n", r.Serial, r.Firmware)
 	if r.TemperatureC >= 0 {
-		fmt.Printf("  Temperatur:        %d °C\n", r.TemperatureC)
+		ui.Printf("  Temperatur:        %d °C\n", r.TemperatureC)
 	}
 	if r.PowerOnHours > 0 {
-		fmt.Printf("  Betriebsstunden:   %d h (%.1f Jahre)\n", r.PowerOnHours, float64(r.PowerOnHours)/8766)
+		ui.Printf("  Betriebsstunden:   %d h (%.1f Jahre)\n", r.PowerOnHours, float64(r.PowerOnHours)/8766)
 	}
 	if r.PowerCycles > 0 {
-		fmt.Printf("  Einschaltvorgänge: %d\n", r.PowerCycles)
+		ui.Printf("  Einschaltvorgänge: %d\n", r.PowerCycles)
 	}
 	if r.BytesWritten > 0 {
-		fmt.Printf("  Geschrieben:       %s\n", ui.SI(r.BytesWritten))
+		ui.Printf("  Geschrieben:       %s\n", ui.SI(r.BytesWritten))
 	}
 	if r.BytesRead > 0 {
-		fmt.Printf("  Gelesen:           %s\n", ui.SI(r.BytesRead))
+		ui.Printf("  Gelesen:           %s\n", ui.SI(r.BytesRead))
 	}
 	for _, why := range r.Reasons {
 		ui.Warn("%s", why)
@@ -336,7 +336,7 @@ func printSmart(r *smart.Report) {
 		ui.Info("%s", r.Note)
 	}
 	if n := r.NVMe; n != nil {
-		fmt.Printf("  Kritische Warnung: 0x%02X\n  Reserve:           %d %% (Schwelle %d %%)\n  Abnutzung:         %d %%\n  Medienfehler:      %s\n  Unsichere Abschaltungen: %s\n",
+		ui.Printf("  Kritische Warnung: 0x%02X\n  Reserve:           %d %% (Schwelle %d %%)\n  Abnutzung:         %d %%\n  Medienfehler:      %s\n  Unsichere Abschaltungen: %s\n",
 			n.CriticalWarning, n.AvailableSpare, n.SpareThreshold, n.PercentageUsed, n.MediaErrors, n.UnsafeShutdowns)
 	}
 	if len(r.Attrs) > 0 {
@@ -353,7 +353,7 @@ func printSmart(r *smart.Report) {
 			}
 			rows = append(rows, []string{fmt.Sprintf("%3d", a.ID), trunc(a.Name, 38), fmt.Sprint(a.Current), fmt.Sprint(a.Worst), fmt.Sprint(a.Threshold), a.RawText, st})
 		}
-		fmt.Println()
+		ui.Println()
 		ui.Table(os.Stdout, []string{"ID", "Attribut", "Akt.", "Schl.", "Schw.", "Rohwert", "Status"}, rows)
 	}
 }
@@ -393,11 +393,11 @@ func printSelfTestLog(d disk.Device, r *smart.Report) {
 			return
 		}
 		if cur != 0 {
-			fmt.Printf("  Laufender Test: %d, %d %% abgeschlossen\n", cur, compl)
+			ui.Printf("  Laufender Test: %d, %d %% abgeschlossen\n", cur, compl)
 		}
 		for _, e := range res {
 			kind := map[int]string{1: "kurz", 2: "erweitert", 0xE: "herstellerspez."}[e.Code]
-			fmt.Printf("  %-10s %-28s bei %d h\n", kind, e.Result, e.PowerOnHrs)
+			ui.Printf("  %-10s %-28s bei %d h\n", kind, e.Result, e.PowerOnHrs)
 		}
 		return
 	}
@@ -421,7 +421,7 @@ func printSelfTestLog(d disk.Device, r *smart.Report) {
 		if st >= 3 && st <= 8 {
 			extra = fmt.Sprintf(" (erster Fehler bei LBA %d)", lba)
 		}
-		fmt.Printf("  %-12s %-24s bei %d h%s\n", kind, names[st], hours, extra)
+		ui.Printf("  %-12s %-24s bei %d h%s\n", kind, names[st], hours, extra)
 	}
 }
 
@@ -447,7 +447,7 @@ func cmdVendor(args []string) error {
 		return nil
 	}
 	ui.Header("Hersteller & Firmware")
-	fmt.Printf("  Modell:       %s\n  Seriennummer: %s\n  Firmware:     %s\n  Protokoll:    %s\n", r.Model, r.Serial, r.Firmware, r.Protocol)
+	ui.Printf("  Modell:       %s\n  Seriennummer: %s\n  Firmware:     %s\n  Protokoll:    %s\n", r.Model, r.Serial, r.Firmware, r.Protocol)
 	if len(r.FwSlots) > 0 {
 		for i, s := range r.FwSlots {
 			act := ""
@@ -457,22 +457,22 @@ func cmdVendor(args []string) error {
 			if s == "" {
 				s = "-"
 			}
-			fmt.Printf("  Slot %d:       %s%s\n", i+1, s, act)
+			ui.Printf("  Slot %d:       %s%s\n", i+1, s, act)
 		}
 	}
-	fmt.Printf("  Firmware-Update: %s\n", r.FwUpdate)
+	ui.Printf("  Firmware-Update: %s\n", r.FwUpdate)
 	if v := r.Vendor; v != nil {
-		fmt.Printf("  Hersteller:   %s\n  Hersteller-Tool: %s\n", ui.Bold(v.Name), v.Tool)
+		ui.Printf("  Hersteller:   %s\n  Hersteller-Tool: %s\n", ui.Bold(v.Name), v.Tool)
 		if v.URL != "" {
-			fmt.Printf("  Download:     %s\n", v.URL)
+			ui.Printf("  Download:     %s\n", v.URL)
 		}
 		if v.Notes != "" {
-			fmt.Printf("  Hinweis:      %s\n", v.Notes)
+			ui.Printf("  Hinweis:      %s\n", v.Notes)
 		}
 	} else {
-		fmt.Println("  Hersteller:   nicht erkannt")
+		ui.Println("  Hersteller:   nicht erkannt")
 	}
-	fmt.Printf("  fpt kann selbst: %s\n", strings.Join(r.Capabilities, ", "))
+	ui.Printf("  fpt kann selbst: %s\n", strings.Join(r.Capabilities, ", "))
 	return nil
 }
 
@@ -503,7 +503,7 @@ func cmdFirmware(args []string) error {
 	defer d.Close()
 	ui.Warn("Firmware-Updates können ein Laufwerk unbrauchbar machen, wenn Image oder Modell nicht passen.")
 	ui.Warn("Nur offizielle Images des Herstellers für genau dieses Modell verwenden. Daten vorher sichern!")
-	fmt.Println("  Ziel: " + describe(inf))
+	ui.Println("  Ziel: " + describe(inf))
 	if !ui.ConfirmDestructive("Firmware-Update auf "+inf.Path, "UPDATE") {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -582,7 +582,7 @@ func hexDump(b []byte, base int64) {
 				hx.WriteString(" ")
 			}
 		}
-		fmt.Printf("%s  %s %s\n", ui.Cyan(fmt.Sprintf("%010X", base+int64(i))), hx.String(), ui.Dim("|"+asc.String()+"|"))
+		ui.Printf("%s  %s %s\n", ui.Cyan(fmt.Sprintf("%010X", base+int64(i))), hx.String(), ui.Dim("|"+asc.String()+"|"))
 	}
 }
 
@@ -610,9 +610,9 @@ func hexWrite(path, hx, at string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("Vorher:")
+	ui.Println("Vorher:")
 	hexDump(old, off)
-	fmt.Println("Nachher:")
+	ui.Println("Nachher:")
 	hexDump(data, off)
 	if !ui.ConfirmDestructive(fmt.Sprintf("%d Bytes bei Offset %d auf %s ändern", len(data), off, inf.Path), "SCHREIBEN") {
 		return fmt.Errorf("abgebrochen")

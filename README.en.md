@@ -1,0 +1,207 @@
+# Festplatten-Toolkit (`fpt`)
+
+🇦🇹 **Deutsch: [README.md](README.md)** · Default language of the program is German (Austrian spelling);
+English is available in the GUI (**EN/DE** switch) and on the command line with `--lang en` or `FPT_LANG=en`.
+
+A **self-contained tool** to securely wipe, recover, decrypt, clone, partition and diagnose hard disks,
+SSDs, NVMe drives, USB sticks, SD cards, RAID arrays and virtual disks – as **one single program file**
+for Windows, Linux and macOS, without installation and without dependencies. Plus a **bootable live
+system** (BIOS, UEFI, Secure Boot).
+
+All core functions are **implemented from scratch** – no wrappers around hdparm, nvme-cli, ddrescue,
+TestDisk, PhotoRec, cryptsetup, dislocker, mdadm, wimlib or Ventoy. fpt talks directly to the operating
+system kernel and the drive firmware (SG_IO, NVMe admin ioctl, DeviceIoControl, ATA/SCSI pass-through,
+TCG security protocol).
+
+```
+fpt --lang en                 # interactive menu (in English)
+fpt --lang en gui             # graphical interface in its own window
+fpt --lang en help            # all commands;  fpt --lang en <command> --help for details
+```
+
+## Quick start
+
+1. Click **Code → Download ZIP** at the top (or `git clone https://github.com/FleXIT01/Festplatten.git`)
+   and extract the ZIP file.
+2. Double-click in the folder:
+   * **Windows:** `Starten-Windows.cmd` (or `Programm\Windows\Festplatten-Toolkit.exe`)
+   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`)
+   * **Linux:** `Starten-Linux.sh` (once into the application menu: `./Starten-Linux.sh install-desktop`)
+3. Confirm the administrator password – the program window opens. Switch the language with **EN/DE**
+   at the bottom left.
+
+The ready-to-run programs are in the folder [`Programm/`](Programm/) – nothing to install, nothing to build.
+
+<!-- MAC-HINWEIS-START -->
+> **Temporary (Mac):** the Mac app in `Programm/` is still **version 2.1.0**; Windows and Linux are
+> already 2.2.0 (the Mac app can only be signed on a Mac, and this month's GitHub Actions minutes are
+> used up). With Go installed (go.dev/dl) you can build it yourself: `go build -o fpt ./cmd/fpt`, then
+> `sudo ./fpt --lang en gui`.
+<!-- MAC-HINWEIS-ENDE -->
+
+🚀 **New here? → [Guide: install and use](docs/GUIDE.md)** · Full details (German): [Handbuch](docs/HANDBUCH.md) · Changes: [CHANGELOG.md](CHANGELOG.md)
+
+---
+
+## Download and platforms
+
+| System | Download | Start |
+|---|---|---|
+| **Windows** | `fpt-gui-windows-amd64.exe` (ARM: `-arm64`, Windows 7/8: `-legacy-amd64`) | double-click → Windows asks for administrator rights (UAC) → program window |
+| **macOS** | `fpt-macos-app.zip` (Intel and Apple Silicon) | extract, drag "Festplatten-Toolkit.app" into Applications, double-click → password prompt → window |
+| **Linux** | `fpt-linux-amd64` (or `-arm64`, …) | make executable and start, e.g. double-click or `./fpt-linux-amd64 gui` → password prompt (polkit) → window |
+
+Permanent setup (Start menu, desktop or application menu, with icon): in the interface under
+**Info → Set up** or with `fpt install-desktop` (Linux for all users: `sudo fpt install-desktop --system`).
+
+Good to know:
+
+* **Rights:** fpt asks for the administrator password itself using the system's dialog. If refused, it
+  keeps running with limited functions (images and files still work). In a terminal `sudo fpt gui` works.
+* **Window:** fpt opens its own app window with Edge, Chrome, Chromium or Brave (Edge always exists on
+  Windows); otherwise the default browser opens. Closing the window quits fpt.
+* **macOS, first start:** the app is not notarised by Apple. macOS 15+: *System Settings → Privacy &
+  Security → "Open Anyway"*; macOS 11–14: right-click the app → *Open*.
+* **Windows SmartScreen:** "Windows protected your PC" → *More info → Run anyway*.
+
+| File | System |
+|---|---|
+| `fpt-windows-amd64.exe` / `-arm64.exe` / `-386.exe` | Windows 10/11, Server 2016+ (double-click opens the GUI) |
+| `fpt-gui-windows-amd64.exe` / `-arm64.exe` / `-legacy-amd64.exe` | as above, pure window application without console |
+| `fpt-windows-legacy-amd64.exe` / `-legacy-386.exe` | **Windows 7, 8, 8.1, Server 2008 R2/2012** (built with Go 1.20) |
+| `fpt-linux-amd64` / `-arm64` / `-386` / `-armv7` | Linux from kernel 3.2 (PC, server, Raspberry Pi) |
+| `fpt-linux-legacy-amd64` / `-legacy-386` | very old Linux systems from kernel 2.6.32 |
+| `fpt-macos-app.zip` | **macOS app** (Intel + Apple Silicon) |
+| `fpt-macos-universal` / `-arm64` / `-amd64` / `-legacy-amd64` | macOS for the terminal (11+, legacy: 10.13–10.15) |
+| `fpt-live.iso` | **bootable rescue system** (CD/DVD/USB, BIOS + UEFI + Secure Boot, network boot) |
+
+Drive access needs **administrator** or **root** rights. Files and images can be processed without them.
+Only the Go standard library is used; the code stays Go 1.20 compatible for Windows 7 and old Linux systems.
+
+---
+
+## Features
+
+### Secure wipe
+
+| Function | Command | Notes |
+|---|---|---|
+| Overwrite per **25 standards** (DoD 5220.22-M, NIST 800-88 Clear, BSI VSITR, Gutmann, Schneier, HMG IS5, …) | `fpt wipe` | **random passes are 100 % verifiable** too (position-addressable AES-CTR stream) |
+| Several drives at once, resume after interruption | `fpt wipe A B C --parallel` | state file; verification stays valid |
+| HPA/DCO (hidden areas) | `fpt hpa`, `fpt wipe --remove-hpa` | own ATA commands |
+| **Hardware erase** (NIST 800-88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize, NVMe Format, TRIM; **detects firmware that reports success without erasing** |
+| **Self-encrypting drives** | `fpt opal` | TCG Opal/Pyrite/Enterprise: status, **unlock/lock with password**, **PSID factory reset** |
+| **Erase per drive type** | `fpt wipe DEVICE` | HDD overwrite, SSD/NVMe **firmware erase with marker check**, stick/card once + TRIM; honest certificate (NIST Clear/Purge) |
+| **Crypto erase** | `fpt crypto-erase DEVICE#N` | LUKS and BitLocker in seconds – destroy the key areas |
+| **Wipe certificates** | automatic | JSON + **PDF** + HTML + TXT, **Ed25519-signed**, verifiable with `fpt cert verify` |
+| Files/folders, free space, quick wipe | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | including names and cluster slack |
+| **Fleet wipe** | `fpt fleet server --iso fpt-live.iso` | central server collects and verifies certificates; computers boot over the network – **also with Secure Boot** (signed shim + GRUB via fpt's own TFTP) – and wipe automatically |
+| **Erase station** | `fpt station --confirm-station` | erase newly connected drives automatically and in parallel, with certificate and label (QR code) |
+| Document physical destruction | `fpt destroy [DEVICE] --method shred --din H-5 …` | signed certificate per DIN 66399 with photos, witness and link to the wipe certificate |
+
+### Data recovery
+
+| Function | Command | Notes |
+|---|---|---|
+| Image dying drives | `fpt rescue` | 5 phases, **ddrescue-compatible map file**, resumable; **direct mode** with own short timeouts; **power-cycles hanging drives** (USB hub port, relay) and continues |
+| **Deleted files with names** | `fpt undelete` | **NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS** – for btrfs and APFS also **earlier file versions** |
+| File carving | `fpt carve` | ~20 formats with **exact file lengths** |
+| Lost partitions, repair | `fpt part scan`, `fpt part fix`, `fpt part bootfix` | backup boot sectors/superblocks, GPT backup |
+| **Decryption** | `fpt unlock`, source `crypt:DEVICE#PART` | **BitLocker** Vista–Windows 11, **LUKS1/2** (PBKDF2, Argon2), **APFS FileVault** |
+| **RAID reconstruction** | `fpt raid detect`, source `raid:…` | RAID 0/1/4/5/6/10/JBOD, md metadata (mdadm, Synology, QNAP), **missing disks**, **parameter search without metadata** |
+| **Windows shadow copies** | `fpt vss list`, source `vss:SOURCE#N` | earlier file states ("previous versions"), e.g. after ransomware |
+| **LVM2** (Synology SHR, QNAP) | `fpt lvm show`, source `lvm:PV1+PV2#VOLUME` | linear, striped and mirrored volumes across several PVs, also on RAID; checked against real lvm2 |
+| **Network recovery** | `fpt serve`, source `fpt://…` | share drives read-only, TLS with certificate pinning |
+| Hex editor | `fpt hex` | before/after view, confirmation on write |
+
+**Virtual and forensic disks** are detected automatically everywhere: VHD, VHDX, VMDK, QCOW2, VDI,
+EnCase **E01** and **Ex01**, **Apple DMG**. Sources can be nested, e.g.
+`fpt undelete "crypt:raid:5,64K,ls:a.vhdx,b.vhdx,missing#2"` – a BitLocker partition on a degraded
+RAID 5 made of VHDX files.
+
+### Clone, image, forensics, diagnostics
+
+| Function | Command | Notes |
+|---|---|---|
+| 1:1 clone | `fpt clone` | SHA-256 verification |
+| Images | `fpt image create/restore/verify` | parallel gzip, **encrypted (LUKS2, AES-256)**, VHD export, conversion from all container formats |
+| Write protection | `fpt writeblock DEVICE`, `--write-block` | set a drive read-only in the operating system (Linux, Windows), recorded in the case file |
+| Forensic image | `fpt image create SOURCE evidence.E01 --case …` | **E01 (EnCase)** with case data, MD5/SHA-1, segments; verified against libewf |
+| Timeline | `fpt undelete SOURCE --all --timeline timeline.csv [--bodyfile body.txt]` | all MACB timestamps, bodyfile for mactime/Autopsy/Plaso |
+| Case file | `fpt fall …`, `fpt --fall FOLDER …` | **chain of custody** as a hash chain, signed closing, printable report |
+| Hardware test | `fpt hwtest DEVICE [--destructive]` | tests all drive functions and writes a report |
+| Partitioning | `fpt part …` | MBR/GPT, own FAT32 formatter, table backup/restore |
+| SMART, surface test, benchmark, fake check | `fpt smart`, `fpt surface`, `fpt bench`, `fpt fakecheck` | ATA and NVMe |
+
+### USB sticks, live system
+
+| Function | Command | Notes |
+|---|---|---|
+| ISO/IMG to stick | `fpt usb write` | verified; detects Windows ISOs |
+| **Windows installation stick** | `fpt usb windows ISO DEVICE` | own **UDF reader**; UEFI with Secure Boot, BIOS via GRUB; `install.wim` > 4 GiB is split losslessly |
+| **Multiboot stick** | `fpt usb multiboot DEVICE` | copy ISOs into the `iso` folder; BIOS, UEFI, **Secure Boot** |
+| **Live system** | `fpt-live.iso` | boots straight into fpt, mounts nothing; German keyboard (switchable: `kbd=us`) | · **remote control from a phone** (QR code, `fpt gui --remote`)
+
+---
+
+## Safety
+
+* **System drives are locked**: the running system, boot/EFI/swap partitions and the medium fpt runs from
+  are never written (only with `--force-system`, e.g. from the live stick).
+* Destructive actions require typing a confirmation word.
+* Mounted file systems are unmounted or (Windows) locked before writing; recovery is **read-only** on the source.
+* Ctrl+C cancels cleanly; wiping and rescue can be resumed.
+
+## Examples
+
+```bash
+sudo fpt --lang en list --smart
+sudo fpt --lang en wipe /dev/sdb --method nist-clear --remove-hpa --operator "J. Doe" --asset INV-0815
+sudo fpt --lang en sanitize /dev/nvme0n1 --method nvme-sanitize-crypto
+fpt --lang en cert verify zertifikate/fpt-zertifikat-*.json
+
+sudo fpt --lang en rescue /dev/sdc /mnt/backup/failing.img --direct
+fpt --lang en undelete /mnt/backup/failing.img --filter "*.docx" --out ~/recovered
+FPT_KEY=… fpt --lang en undelete "crypt:/dev/sdb#3" --all --out ~/data
+fpt --lang en raid detect nas1.img nas2.img missing nas4.img
+```
+
+## Quality and tests
+
+* `go test ./...` – unit and integration tests with simulated drives (bad sectors, lying firmware, fake
+  sticks, interrupt/resume, certificate tampering). `scripts/check.sh` runs format, `go vet` for 9 targets,
+  tests also as 32-bit, cross-compilation and a GUI test with a real browser.
+* **Checked bit-exactly against reference tools**: qemu-img, ewfacquire/ewfverify, dmg2img, hdiutil,
+  mkfs.*, sgdisk, fsck.vfat, zstd, xz, lzop, wimlib, The Sleuth Kit and more.
+* **Boot paths in QEMU**: live ISO via BIOS, UEFI and **UEFI with enforced Secure Boot**; multiboot and
+  Windows sticks; **fleet wipe via network boot with enforced Secure Boot** (shim → GRUB → kernel via
+  fpt's TFTP, router DHCP + dnsmasq proxy DHCP).
+* **Fuzzing** of all parsers (14 fuzz targets) without crashes.
+* **Reproducible builds**: `BUILDINFO.txt` + `go run ./scripts/reproduce Programm` rebuilds and compares bit by bit.
+
+## Limitations
+
+* ATA Security Erase, ATA/SCSI sanitize, DCO, TCG Opal and firmware updates follow the specification but
+  **could not be tested on real hardware** yet (they are tested against a simulated drive, including
+  firmware that lies). Please help: `sudo fpt hwtest DEVICE [--destructive]` and submit the report as an issue.
+* macOS blocks direct drive commands for normal programs – use the live system.
+* APFS hardware encryption (T2/Apple Silicon) can only be unlocked on the device itself.
+* Certificates and case files are always German (they are legal documents of the operator).
+
+## Building
+
+```bash
+scripts/check.sh                  # all checks locally – before every push
+go test ./...
+./scripts/build.sh                # all programs to dist/
+sudo ./scripts/build-live.sh      # live ISO + boot components (Debian/Ubuntu)
+```
+
+Translations live in `internal/ui/en.go` (key = German text exactly as in the code); the web interface
+uses `internal/app/web/i18n.js`. `TestEnglishHelpComplete` and `TestEnglishPlaceholders` check them.
+
+## License
+
+Copyright 2026 FleXIT01 and contributors. Licensed under the **Apache License 2.0** – see
+[LICENSE](LICENSE) and [NOTICE](NOTICE). The live system additionally contains third-party programs
+(Linux, BusyBox, GRUB, shim) under their own licenses; see `/LIZENZEN` in the ISO.

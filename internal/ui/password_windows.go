@@ -25,3 +25,9 @@ func ReadPassword(prompt string) string {
 	}
 	return s
 }
+
+// IsTerminal meldet, ob f eine Konsole ist.
+func IsTerminal(f *os.File) bool {
+	var mode uint32
+	return syscall.GetConsoleMode(syscall.Handle(f.Fd()), &mode) == nil
+}

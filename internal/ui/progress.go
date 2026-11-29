@@ -27,7 +27,7 @@ type Progress struct {
 
 // NewProgress erstellt einen Fortschrittsbalken.
 func NewProgress(label string, total int64) *Progress {
-	p := &Progress{Label: label, total: total, start: time.Now()}
+	p := &Progress{Label: TE(label), total: total, start: time.Now()}
 	p.extra.Store("")
 	return p
 }
@@ -35,7 +35,7 @@ func NewProgress(label string, total int64) *Progress {
 // Reset setzt Zähler (z. B. für neuen Durchgang) zurück.
 func (p *Progress) Reset(label string, total int64) {
 	p.mu.Lock()
-	p.Label = label
+	p.Label = TE(label)
 	p.total = total
 	atomic.StoreInt64(&p.done, 0)
 	p.start = time.Now()
@@ -45,7 +45,7 @@ func (p *Progress) Reset(label string, total int64) {
 }
 
 // SetExtra setzt einen Zusatztext (z. B. Fehlerzähler).
-func (p *Progress) SetExtra(s string) { p.extra.Store(s) }
+func (p *Progress) SetExtra(s string) { p.extra.Store(TE(s)) }
 
 // Add erhöht den Fortschritt.
 func (p *Progress) Add(n int64) { p.Set(atomic.AddInt64(&p.done, n)) }

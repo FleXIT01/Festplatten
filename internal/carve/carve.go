@@ -1,8 +1,12 @@
 package carve
 
 import (
+	"archive/zip"
 	"bytes"
+	"compress/bzip2"
+	"compress/gzip"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/csv"
 	"encoding/hex"
 	"fmt"
@@ -10,6 +14,7 @@ import (
 	_ "image/gif"  // Registrierung
 	_ "image/jpeg" // Registrierung
 	_ "image/png"  // Registrierung
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -45,6 +50,7 @@ type Found struct {
 	Type   string `json:"type"`
 	Path   string `json:"path"`
 	SHA256 string `json:"sha256"`
+	Health string `json:"health,omitempty"` // "heil", "beschädigt", "teilweise" oder "" (nicht geprüft)
 }
 
 // Stats je Typ.
@@ -179,11 +185,12 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 					return st, fmt.Errorf("Schreiben von %s: %v", fd.Path, err)
 				}
 				fd.SHA256 = h
+				fd.Health = checkHealth(fd.Path, ext)
 			}
 			st.Files = append(st.Files, fd)
 			st.PerType[ext]++
 			st.Bytes += l
-			manifest = append(manifest, []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Path, fd.SHA256})
+			manifest = append(manifest, []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256})
 			if o.OnFound != nil {
 				o.OnFound(fd)
 			}
@@ -205,7 +212,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		f, err := os.Create(filepath.Join(o.OutDir, "fpt-carve-bericht.csv"))
 		if err == nil {
 			w := csv.NewWriter(f)
-			_ = w.Write([]string{"offset", "groesse", "endung", "typ", "datei", "sha256"})
+			_ = w.Write([]string{"offset", "groesse", "endung", "typ", "zustand", "datei", "sha256"})
 			_ = w.WriteAll(manifest)
 			w.Flush()
 			f.Close()
@@ -250,3 +257,89 @@ func FormatList() []string {
 }
 
 var _ = strings.TrimSpace
+
+// checkHealth prüft eine extrahierte Datei auf Unversehrtheit und liefert
+// "heil", "beschädigt" oder "teilweise". Nur für Formate mit billiger Prüfung.
+func checkHealth(path, ext string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	st, _ := f.Stat()
+	size := int64(0)
+	if st != nil {
+		size = st.Size()
+	}
+	switch ext {
+	case "jpg", "png", "gif", "bmp":
+		if _, _, err := image.Decode(f); err == nil {
+			return "heil"
+		}
+		f.Seek(0, 0)
+		if _, _, err := image.DecodeConfig(f); err == nil {
+			return "teilweise" // Kopf lesbar, Bilddaten unvollständig
+		}
+		return "beschädigt"
+	case "zip", "docx", "xlsx", "pptx", "odt", "ods", "jar", "apk", "epub":
+		zr, err := zip.NewReader(f, size)
+		if err != nil {
+			return "beschädigt"
+		}
+		bad := 0
+		for _, zf := range zr.File {
+			rc, err := zf.Open()
+			if err != nil {
+				bad++
+				continue
+			}
+			if _, err := io.Copy(io.Discard, rc); err != nil {
+				bad++
+			}
+			rc.Close()
+		}
+		if bad == 0 {
+			return "heil"
+		}
+		if bad < len(zr.File) {
+			return "teilweise"
+		}
+		return "beschädigt"
+	case "gz":
+		zr, err := gzip.NewReader(f)
+		if err != nil {
+			return "beschädigt"
+		}
+		defer zr.Close()
+		if _, err := io.Copy(io.Discard, zr); err != nil {
+			return "teilweise"
+		}
+		return "heil"
+	case "bz2":
+		if _, err := io.Copy(io.Discard, bzip2.NewReader(f)); err != nil {
+			return "teilweise"
+		}
+		return "heil"
+	case "pdf":
+		b := make([]byte, size)
+		n, _ := io.ReadFull(f, b)
+		if bytes.Contains(b[:n], []byte("%%EOF")) {
+			return "heil"
+		}
+		return "teilweise" // kein %%EOF am Ende: abgeschnitten
+	case "sqlite":
+		h := make([]byte, 100)
+		if _, err := io.ReadFull(f, h); err != nil || string(h[:16]) != "SQLite format 3\x00" {
+			return "beschädigt"
+		}
+		ps := int64(binary.BigEndian.Uint16(h[16:]))
+		if ps == 1 {
+			ps = 65536
+		}
+		if ps >= 512 && size >= int64(binary.BigEndian.Uint32(h[28:]))*ps {
+			return "heil"
+		}
+		return "teilweise"
+	}
+	return ""
+}

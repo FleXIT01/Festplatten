@@ -69,11 +69,11 @@ func cmdServe(args []string) error {
 	port := ln.Addr().(*net.TCPAddr).Port
 	addrs := localIPs()
 	for _, inf := range infos {
-		fmt.Printf("  [%d] %s  %s  %s\n", inf.Index, inf.Path, ui.SI(inf.Size), inf.Model)
+		ui.Printf("  [%d] %s  %s  %s\n", inf.Index, inf.Path, ui.SI(inf.Size), inf.Model)
 	}
-	fmt.Printf("\n  Zugangsschlüssel: %s\n  Fingerabdruck:    %s\n\n  Adresse(n) für den Rettungsrechner:\n", ui.Bold(s.Token), s.Fingerprint)
+	ui.Printf("\n  Zugangsschlüssel: %s\n  Fingerabdruck:    %s\n\n  Adresse(n) für den Rettungsrechner:\n", ui.Bold(s.Token), s.Fingerprint)
 	for _, ip := range addrs {
-		fmt.Printf("    fpt://%s:%d/0?fp=%s&token=%s\n", ip, port, s.Fingerprint, s.Token)
+		ui.Printf("    fpt://%s:%d/0?fp=%s&token=%s\n", ip, port, s.Fingerprint, s.Token)
 	}
 	ui.Info("Beenden mit Strg+C. Nur in vertrauenswürdigen Netzen verwenden.")
 	stop := make(chan struct{})

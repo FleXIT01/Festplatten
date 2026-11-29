@@ -1,0 +1,353 @@
+package app
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/flexit01/festplatten/internal/ata"
+	"github.com/flexit01/festplatten/internal/cert"
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/sanitize"
+	"github.com/flexit01/festplatten/internal/smart"
+	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/wipe"
+)
+
+// Löschplan je Laufwerksart („--method auto“, Standard): Festplatten werden überschrieben,
+// Flash-Speicher (SSD, NVMe, Hybridplatten-Cache) zuerst per Firmware gelöscht – nur so werden
+// Reserve- und Over-Provisioning-Bereiche erfasst –, mit Kontrolle durch vorher geschriebene
+// Marker. USB-Sticks und Speicherkarten haben keinen Löschbefehl: einmal überschreiben,
+// vollständig prüfen, danach TRIM. Mehrfachdurchgänge bringen auf Flash keinen Gewinn.
+
+// driveKind ist die Laufwerksart.
+type driveKind struct {
+	ID    string // hdd, sshd, ssd, usb-ssd, nvme, flash, file, unknown
+	Name  string
+	Flash bool // Flash-Speicher mit Reservebereichen (Überschreiben erreicht nicht alles)
+}
+
+var sshdModel = regexp.MustCompile(`(?i)SSHD|^ST\d+(LX|DX|LM)\d{3}|FireCuda.*(2\.5|3\.5)|MQ02ABD|WD\d+.*(BLHX|S1X)`)
+
+func classifyDrive(d disk.Device, inf *disk.Info) (driveKind, *ata.Identify) {
+	if d.IsFile() || inf.Transport == "file" {
+		return driveKind{"file", "Image-Datei", false}, nil
+	}
+	if inf.Transport == "nvme" {
+		return driveKind{"nvme", "NVMe-SSD", true}, nil
+	}
+	if _, err := ata.NVMeIdentifyController(d); err == nil {
+		return driveKind{"nvme", "NVMe-SSD", true}, nil
+	}
+	id, idErr := ata.IdentifyATA(d)
+	rot, known := inf.Rotational, inf.RotationalKnown
+	if idErr == nil && id.RotationRate != 0 && !known {
+		rot, known = id.RotationRate != 1, true
+	}
+	model := inf.Model
+	if idErr == nil && id.Model != "" {
+		model = id.Model
+	}
+	if inf.Transport == "usb" {
+		// USB meldet „drehend“ oft pauschal – maßgeblich ist, was das Laufwerk hinter dem Adapter selbst sagt
+		switch {
+		case idErr == nil && id.RotationRate > 1 && sshdModel.MatchString(model):
+			return driveKind{"sshd", "Hybridfestplatte (SSHD, über USB)", true}, id
+		case idErr == nil && id.RotationRate > 1:
+			return driveKind{"hdd", "Festplatte (HDD, über USB)", false}, id
+		case idErr == nil && (id.RotationRate == 1 || !(known && rot)):
+			return driveKind{"usb-ssd", "SSD (über USB-Adapter)", true}, id
+		case idErr == nil:
+			return driveKind{"hdd", "Festplatte (HDD, über USB)", false}, id
+		case inf.Removable || known && !rot:
+			return driveKind{"flash", "USB-Stick / Speicherkarte", true}, nil
+		}
+		// Art nicht feststellbar: wie Flash behandeln (einmal überschreiben genügt auch einer Festplatte)
+		return driveKind{"usb-unknown", "USB-Laufwerk (Art nicht feststellbar)", true}, nil
+	}
+	switch {
+	case inf.Transport == "mmc":
+		return driveKind{"flash", "Speicherkarte / eMMC", true}, nil
+	case known && rot && sshdModel.MatchString(model):
+		return driveKind{"sshd", "Hybridfestplatte (SSHD)", true}, id
+	case known && rot:
+		return driveKind{"hdd", "Festplatte (HDD)", false}, id
+	case known && !rot && inf.Removable:
+		return driveKind{"flash", "USB-Stick / Speicherkarte", true}, nil
+	case known && !rot && idErr != nil:
+		return driveKind{"ssd", "SSD / Flash-Laufwerk", true}, nil
+	case known && !rot:
+		return driveKind{"ssd", "SSD (SATA)", true}, id
+	}
+	return driveKind{"unknown", "unbekannte Laufwerksart", false}, id
+}
+
+// wipePlan beschreibt, was mit einem Laufwerk geschieht.
+type wipePlan struct {
+	Class       driveKind
+	Hardware    string // Firmware-Löschverfahren (sanitize-ID), leer = keines
+	HardwareN   string
+	Overwrite   *wipe.Method
+	Verify      wipe.VerifyMode
+	Trim        bool // danach das ganze Laufwerk per TRIM freigeben
+	RemoveHPA   bool
+	Fallback    *wipePlan // wenn die Hardware-Löschung nicht klappt
+	Notes       []string
+	NoHWReason  string
+	caps        *sanitize.Caps
+	hpaActive   bool
+	reallocated int64
+	written     int64 // bisher vom Laufwerk geschriebene Bytes (SMART)
+}
+
+// hwUsable liefert das beste Firmware-Löschverfahren (TRIM zählt nicht) oder den Grund, warum keines geht.
+func hwUsable(c *sanitize.Caps, prefer []string) (id, name, why string) {
+	if c == nil {
+		return "", "", "Laufwerk nimmt keine Löschbefehle an (USB-Adapter, Kartenleser oder Treiber)"
+	}
+	opts := map[string]sanitize.Option{}
+	for _, o := range c.Options {
+		opts[o.ID] = o
+	}
+	order := prefer
+	if len(order) == 0 {
+		for _, o := range c.Options {
+			order = append(order, o.ID)
+		}
+	}
+	for _, k := range order {
+		o, ok := opts[k]
+		if !ok || k == "trim" || !o.Available {
+			continue
+		}
+		if o.Blocked != "" {
+			if why == "" {
+				why = o.Blocked
+			}
+			continue
+		}
+		if k == "nvme-format-erase" { // herstellerabhängig, nur wenn nichts Besseres da ist
+			if id == "" {
+				id, name = k, o.Name
+			}
+			continue
+		}
+		if strings.HasPrefix(k, "scsi-") {
+			return k, o.Name + " (wenn vom Gerät unterstützt)", ""
+		}
+		return k, o.Name, ""
+	}
+	if id != "" {
+		return id, name, ""
+	}
+	if why == "" {
+		why = "Laufwerk bietet keinen Firmware-Löschbefehl"
+	}
+	return "", "", why
+}
+
+// makeAutoPlan wählt das Vorgehen passend zur Laufwerksart.
+func makeAutoPlan(d disk.Device, inf *disk.Info, vm wipe.VerifyMode) *wipePlan {
+	cl, _ := classifyDrive(d, inf)
+	p := &wipePlan{Class: cl, Verify: vm, RemoveHPA: true}
+	if !d.IsFile() {
+		p.caps, _ = sanitize.Detect(d)
+		if r, err := smart.Read(d); err == nil {
+			p.reallocated, p.written = r.Reallocated, r.BytesWritten
+		}
+		p.hpaActive = p.caps != nil && p.caps.HPA != nil && p.caps.HPA.HPAActive
+	}
+	once := wipe.Methods["nist-random"]
+	secure := wipe.Methods["fpt-secure"]
+	switch cl.ID {
+	case "hdd":
+		p.Overwrite = &secure
+		p.Notes = append(p.Notes, "Festplatte: Überschreiben erfasst den ganzen Nutzbereich; Mehrfachdurchgänge bringen bei heutigen Platten keinen Gewinn.")
+		if p.reallocated > 0 {
+			p.Notes = append(p.Notes, fmt.Sprintf("%d umgeleitete (defekte) Sektoren können nicht überschrieben werden – für höchsten Schutzbedarf zusätzlich ATA Security Erase (fpt sanitize) oder physisch vernichten.", p.reallocated))
+		}
+	case "sshd":
+		p.Hardware, p.HardwareN, p.NoHWReason = hwUsable(p.caps, []string{"ata-enhanced-erase", "ata-secure-erase", "ata-sanitize-crypto", "ata-sanitize-block", "ata-sanitize-overwrite"})
+		p.Overwrite = &once
+		p.Notes = append(p.Notes, "Hybridfestplatte: Die Firmware-Löschung leert auch den Flash-Cache, das Überschreiben danach wird vollständig geprüft.")
+		if p.Hardware == "" {
+			p.Notes = append(p.Notes, "Flash-Cache nicht sicher erfasst: "+p.NoHWReason)
+		}
+	case "ssd", "nvme", "usb-ssd":
+		p.Hardware, p.HardwareN, p.NoHWReason = hwUsable(p.caps, []string{"nvme-sanitize-crypto", "nvme-sanitize-block", "ata-sanitize-crypto", "ata-sanitize-block",
+			"nvme-format-crypto", "ata-enhanced-erase", "ata-secure-erase", "nvme-sanitize-overwrite", "ata-sanitize-overwrite", "scsi-sanitize-crypto", "scsi-sanitize-block", "nvme-format-erase"})
+		fb := &wipePlan{Class: cl, Overwrite: &once, Verify: wipe.VerifyAll, Trim: true, RemoveHPA: true, hpaActive: p.hpaActive, reallocated: p.reallocated}
+		fb.Notes = []string{"Ersatzweg: einmal mit Zufall überschrieben und vollständig geprüft, danach TRIM. Reserve- und Over-Provisioning-Bereiche der SSD sind damit NICHT erfasst (NIST „Clear“)."}
+		fb.Notes = append(fb.Notes, flashHints(d, inf, p.NoHWReason)...)
+		if p.Hardware == "" {
+			fb.Notes = append([]string{"Keine Firmware-Löschung möglich: " + p.NoHWReason}, fb.Notes...)
+			fb.caps, fb.written = p.caps, p.written
+			return fb
+		}
+		p.Fallback = fb
+		p.Notes = append(p.Notes, "Flash-Speicher: Die Firmware löscht alle Speicherzellen einschließlich Reserve- und Over-Provisioning-Bereich; vorher geschriebene Marker beweisen danach, dass wirklich gelöscht wurde.")
+	case "flash", "usb-unknown":
+		p.Overwrite, p.Verify, p.Trim, p.RemoveHPA = &once, wipe.VerifyAll, true, false
+		p.Notes = append(p.Notes, "USB-Stick/Speicherkarte: Es gibt keinen Firmware-Löschbefehl. Einmal mit Zufall überschrieben und vollständig geprüft, danach TRIM (wenn unterstützt).",
+			"Reservebereiche des Flash-Controllers sind NICHT erfasst (NIST „Clear“). Bei hohem Schutzbedarf physisch vernichten (DIN 66399, Klasse E).")
+	default:
+		p.Overwrite = &secure
+	}
+	return p
+}
+
+// flashHints: was man tun kann, wenn eine SSD keine Firmware-Löschung annimmt.
+func flashHints(d disk.Device, inf *disk.Info, why string) []string {
+	var h []string
+	switch {
+	case strings.Contains(why, "frozen"):
+		h = append(h, "Tipp: „frozen“ hebt „fpt sanitize GERÄT --unfreeze“ (kurzer Standby) auf, oder das Laufwerk bei laufendem Rechner neu anstecken – dann erneut löschen.")
+	case inf.Transport == "usb":
+		h = append(h, "Tipp: Viele USB-Adapter lassen keine Löschbefehle durch – die SSD direkt per SATA bzw. M.2 anschließen (z. B. im fpt-Live-System) und erneut löschen.")
+	}
+	if !d.IsFile() {
+		if oi, err := ata.OpalDiscovery(d); err == nil && oi != nil && len(oi.SSC) > 0 {
+			h = append(h, "Selbstverschlüsselnde SSD (Opal): Der PSID-Werksreset vernichtet den Schlüssel – fpt opal GERÄT --psid-revert PSID (32 Zeichen vom Etikett).")
+		}
+	}
+	return h
+}
+
+// manualPlan: ausdrücklich gewähltes Verfahren (wie bisher), optional mit Hardware-Löschung zuerst.
+func manualPlan(d disk.Device, inf *disk.Info, m wipe.Method, vm wipe.VerifyMode, sanFirst, removeHPA bool) *wipePlan {
+	cl, _ := classifyDrive(d, inf)
+	p := &wipePlan{Class: cl, Overwrite: &m, Verify: vm, RemoveHPA: removeHPA}
+	if !d.IsFile() {
+		if r, err := smart.Read(d); err == nil {
+			p.reallocated, p.written = r.Reallocated, r.BytesWritten
+		}
+		if id, err := ata.IdentifyATA(d); err == nil {
+			p.hpaActive = sanitize.CheckHPA(d, id).HPAActive
+		}
+		if sanFirst {
+			p.caps, _ = sanitize.Detect(d)
+			p.Hardware, p.HardwareN, p.NoHWReason = hwUsable(p.caps, nil)
+		}
+	}
+	if cl.Flash && p.Hardware == "" {
+		p.Notes = append(p.Notes, "Flash-Speicher nur überschrieben: Reserve- und Over-Provisioning-Bereiche sind NICHT erfasst (NIST „Clear“). Empfohlen: --method auto.")
+	}
+	return p
+}
+
+// nist liefert die erreichte Stufe nach NIST SP 800-88.
+func (p *wipePlan) nist(hwOK bool) string {
+	switch {
+	case hwOK:
+		return "Purge"
+	case p.Class.ID == "hdd" || p.Class.ID == "file" || p.Class.ID == "unknown":
+		return "Clear (bei Festplatten genügt Überschreiben für die Weitergabe)"
+	}
+	return "Clear"
+}
+
+// describe gibt den Plan als lesbare Schritte aus (Bildschirm: übersetzt; Zertifikat: describeDE).
+func (p *wipePlan) describe() string { return p.steps(true) }
+
+func (p *wipePlan) describeDE() string { return p.steps(false) }
+
+func (p *wipePlan) steps(tr bool) string {
+	f := fmt.Sprintf
+	if tr {
+		f = ui.Tf
+	}
+	var s []string
+	if p.RemoveHPA && p.hpaActive {
+		s = append(s, f("versteckten Bereich (HPA) freilegen"))
+	}
+	if p.Hardware != "" {
+		s = append(s, f("Firmware-Löschung „%s“ mit Markerkontrolle", p.HardwareN))
+	}
+	if p.Overwrite != nil {
+		if len(p.Overwrite.Passes) == 1 {
+			s = append(s, f("überschreiben: %s (1 Durchgang)", p.Overwrite.Name))
+		} else {
+			s = append(s, f("überschreiben: %s (%d Durchgänge)", p.Overwrite.Name, len(p.Overwrite.Passes)))
+		}
+	}
+	if p.Trim {
+		s = append(s, "TRIM")
+	}
+	return strings.Join(s, " → ")
+}
+
+// flashWear: Warnung vor Mehrfachdurchgängen auf Flash (Schreibmenge, bisheriger Verschleiß).
+func flashWear(p *wipePlan, size int64) (string, bool) {
+	if !p.Class.Flash || p.Overwrite == nil || len(p.Overwrite.Passes) <= 1 {
+		return "", false
+	}
+	n := len(p.Overwrite.Passes)
+	msg := ui.Tf("%s ist Flash-Speicher: %d Durchgänge schreiben %s (%d × %s), bringen aber keinen Sicherheitsgewinn – die Reservebereiche erreicht kein Überschreiben.",
+		p.Class.Name, n, ui.SI(int64(n)*size), n, ui.SI(size))
+	if p.written > 0 {
+		msg += " " + ui.Tf("Bisher hat das Laufwerk insgesamt %s geschrieben.", ui.SI(p.written))
+	}
+	return msg, true
+}
+
+// trimAll gibt das ganze Laufwerk per TRIM/Discard frei und meldet das Ergebnis.
+func trimAll(d disk.Device) string {
+	const step = 1 << 30
+	for off := int64(0); off < d.Size(); off += step {
+		n := int64(step)
+		if d.Size()-off < n {
+			n = d.Size() - off
+		}
+		if err := disk.Discard(d, off, n, false); err != nil {
+			if off == 0 {
+				return "vom Laufwerk bzw. Adapter nicht unterstützt"
+			}
+			return fmt.Sprintf("nach %s abgebrochen: %v", ui.SI(off), err)
+		}
+	}
+	return "ganzes Laufwerk freigegeben"
+}
+
+// planSummary: was gelöscht und was nicht erfasst wurde – ehrlich, fürs Zertifikat.
+func planSummary(orig, used *wipePlan, hw *sanitize.Result, hwOK bool, dev *cert.DeviceSection, level, trimNote, sample string) []cert.KV {
+	kv := []cert.KV{{K: "Laufwerksart", V: orig.Class.Name}}
+	steps := used.describeDE()
+	if used != orig {
+		steps = "Firmware-Löschung fehlgeschlagen → " + steps
+	}
+	kv = append(kv, cert.KV{K: "Vorgehen", V: steps}, cert.KV{K: "NIST SP 800-88", V: level})
+	hidden := "nicht vorhanden bzw. nicht prüfbar"
+	if dev != nil && dev.HPA != "" {
+		hidden = dev.HPA
+	}
+	cover := "Nutzbereich: ja · versteckte Bereiche (HPA): " + hidden
+	switch {
+	case hwOK:
+		cover += " · Reserve-/Over-Provisioning-Bereiche: ja (Firmware-Löschung)"
+	case orig.Class.Flash:
+		cover += " · Reserve-/Over-Provisioning-Bereiche: NEIN (nur überschrieben)"
+	}
+	kv = append(kv, cert.KV{K: "Erfasst", V: cover})
+	if orig.reallocated > 0 {
+		v := fmt.Sprintf("%d (nicht überschreibbar", orig.reallocated)
+		if hwOK {
+			v += "; durch die Firmware-Löschung erfasst)"
+		} else {
+			v += ")"
+		}
+		kv = append(kv, cert.KV{K: "Umgeleitete Sektoren", V: v})
+	}
+	if hw != nil && hw.Checked > 0 {
+		kv = append(kv, cert.KV{K: "Markerkontrolle", V: fmt.Sprintf("%d Stellen geprüft (davon %d vorher geschriebene Zufallsmarker), %d unverändert", hw.Checked, hw.Markers, hw.Unchanged)})
+	}
+	if sample != "" {
+		kv = append(kv, cert.KV{K: "Nachkontrolle (Stichprobe)", V: sample})
+	}
+	if trimNote != "" {
+		kv = append(kv, cert.KV{K: "TRIM", V: trimNote})
+	}
+	for _, n := range used.Notes {
+		kv = append(kv, cert.KV{K: "Hinweis", V: n})
+	}
+	return kv
+}

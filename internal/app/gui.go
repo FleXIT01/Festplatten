@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/hex"
@@ -10,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -39,7 +42,8 @@ func init() {
 		short: "Grafische Oberfläche im eigenen Programmfenster (lokal, mit Zugangsschlüssel)",
 		usage: "gui [--browser] [--no-window] [--port 0]\n" +
 			"       Öffnet ein eigenes Fenster (Edge, Chrome, Chromium oder Brave im App-Modus); Schließen beendet fpt.\n" +
-			"       --browser: im normalen Standardbrowser öffnen, --no-window: nur Adresse ausgeben", run: cmdGUI})
+			"       --browser: im normalen Standardbrowser öffnen, --no-window: nur Adresse ausgeben\n" +
+			"       --remote [--listen :8444]: Fernbedienung über das Netz (HTTPS, QR-Code für Handy/Laptop) – z. B. im Live-System", run: cmdGUI})
 }
 
 // ---------- Aufträge ----------
@@ -92,6 +96,7 @@ type guiServer struct {
 	beats    int32
 	quit     chan struct{}
 	tmp      string
+	allowed  map[string]bool // Fernbedienung: erlaubte Host-Angaben (eigene Adressen)
 }
 
 func (s *guiServer) activeJobs() int {
@@ -116,8 +121,13 @@ func cmdGUI(args []string) error {
 	noBrowser := fl.Bool("no-browser", false, "veraltet: wie --no-window")
 	useBrowser := fl.Bool("browser", false, "im normalen Standardbrowser statt im eigenen Fenster öffnen")
 	deskEnv := fl.String("desktop-env", "", "intern: Sitzungsumgebung nach Rechteanforderung")
+	remote := fl.Bool("remote", false, "Fernbedienung: im Netz per HTTPS erreichbar, QR-Code für Handy/Laptop (z. B. im Live-System)")
+	listen := fl.String("listen", ":8444", "mit --remote: Adresse und Port")
 	if _, err := parse(fl, args); err != nil {
 		return err
+	}
+	if *remote {
+		*noWindow = true
 	}
 	if *deskEnv != "" && isAdmin() {
 		applyDesktopEnv(*deskEnv)
@@ -133,12 +143,23 @@ func cmdGUI(args []string) error {
 	_, _ = rand.Read(b)
 	tmp, _ := os.MkdirTemp("", "fpt-gui-")
 	s := &guiServer{token: hex.EncodeToString(b), jobs: map[string]*job{}, quit: make(chan struct{}), tmp: tmp}
+	s.restoreHistory()
 	defer os.RemoveAll(tmp)
-	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", *port))
+	addr := fmt.Sprintf("127.0.0.1:%d", *port)
+	if *remote {
+		addr = *listen
+	}
+	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
 	s.host = ln.Addr().String()
+	var remoteURL string
+	if *remote {
+		if ln, remoteURL, err = s.startRemote(ln); err != nil {
+			return err
+		}
+	}
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFiles, "web")
 	mux.HandleFunc("/", s.hostOnly(s.index))
@@ -146,12 +167,15 @@ func cmdGUI(args []string) error {
 	for p, h := range map[string]http.HandlerFunc{
 		"/api/info": s.info, "/api/disks": s.disks, "/api/disk": s.diskDetail, "/api/methods": s.methods,
 		"/api/browse": s.browse, "/api/run": s.run, "/api/jobs": s.listJobs, "/api/job": s.getJob,
-		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile,
+		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/quit": s.quitH,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}
 	url := fmt.Sprintf("http://%s/?t=%s", s.host, s.token)
+	if remoteURL != "" {
+		url = remoteURL
+	}
 	var handler http.Handler = mux
 	if os.Getenv("FPT_GUI_DEBUG") != "" { // Fehlersuche: jede Anfrage protokollieren (ohne Zugangsschlüssel)
 		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -163,9 +187,12 @@ func cmdGUI(args []string) error {
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
 
-	ui.OK("Oberfläche läuft: %s", url)
+	if !*remote {
+		ui.OK("Oberfläche läuft: %s", url)
+	}
 	var win *exec.Cmd
 	switch {
+	case *remote:
 	case *noWindow || *noBrowser:
 		ui.Info("Nur von diesem Rechner erreichbar. Beenden mit Strg+C.")
 	case *useBrowser:
@@ -239,6 +266,9 @@ func openBrowser(url string) {
 // ---------- Zugriffsschutz ----------
 
 func (s *guiServer) hostOK(r *http.Request) bool {
+	if s.allowed != nil {
+		return s.remoteHostOK(r.Host)
+	}
 	return r.Host == s.host || strings.HasPrefix(r.Host, "localhost:") // Schutz vor DNS-Rebinding
 }
 
@@ -339,7 +369,7 @@ func (s *guiServer) methods(w http.ResponseWriter, r *http.Request) {
 		ID, Name, Description string
 		Passes                int
 	}
-	var out []m
+	out := []m{{"auto", "Automatisch – passend zur Laufwerksart (empfohlen)", "Festplatte: überschreiben. SSD, NVMe, Hybridplatte: Firmware-Löschung inkl. Reservebereiche mit Markerkontrolle, sonst einmal überschreiben + TRIM. USB-Stick/Speicherkarte: einmal überschreiben, vollständig prüfen, TRIM.", 0}}
 	for id, x := range wipe.Methods {
 		out = append(out, m{id, x.Name, x.Description, len(x.Passes)})
 	}
@@ -552,6 +582,100 @@ func (s *guiServer) tempFile(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"path": f.Name()})
 }
 
+// jobEnvVars lässt nur bekannte Variablen für Aufträge zu (Geheimnisse nie in der Befehlszeile).
+func jobEnvVars(env map[string]string) ([]string, error) {
+	var out []string
+	for k, v := range env {
+		switch k {
+		case "FPT_KEY", "FPT_KEYFILE", "FPT_TOKEN", "FPT_OPAL_PASSWORD", "FPT_FALL", "FPT_LANG":
+			if v != "" {
+				out = append(out, k+"="+v)
+			}
+		default:
+			return nil, fmt.Errorf("Variable nicht erlaubt: %s", k)
+		}
+	}
+	return out, nil
+}
+
+// preview stellt eine gefundene Datei (höchstens 20 MB) in einen Zwischenordner wieder her und
+// liefert sie zur Ansicht – ohne etwas am Quelllaufwerk zu verändern.
+func (s *guiServer) preview(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST erwartet", 405)
+		return
+	}
+	var req struct {
+		Dev, Member, Key string
+		Env              map[string]string
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil || req.Dev == "" || req.Key == "" {
+		http.Error(w, "ungültige Anfrage", 400)
+		return
+	}
+	extra, err := jobEnvVars(req.Env)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	dir, err := os.MkdirTemp(s.tmp, "vorschau-")
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	defer os.RemoveAll(dir)
+	sel := filepath.Join(dir, "auswahl.txt")
+	_ = os.WriteFile(sel, []byte(req.Key), 0o600)
+	out := filepath.Join(dir, "datei")
+	exe, _ := os.Executable()
+	args := []string{"--no-color", "--yes", "undelete", req.Dev, "--all", "--select", sel, "--out", out, "--limit", "20M"}
+	if req.Member != "" {
+		args = append(args, "--member", req.Member)
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, exe, args...)
+	cmd.Env = append(append(os.Environ(), "FPT_NO_ELEVATE=1"), extra...)
+	hideWindow(cmd)
+	msg, runErr := cmd.CombinedOutput()
+	var file string
+	_ = filepath.Walk(out, func(p string, fi os.FileInfo, err error) error {
+		if err == nil && !fi.IsDir() && file == "" {
+			file = p
+		}
+		return nil
+	})
+	if file == "" {
+		m := strings.TrimSpace(string(msg))
+		if runErr != nil && m == "" {
+			m = runErr.Error()
+		}
+		http.Error(w, "Vorschau nicht möglich: "+lastLine(m), 422)
+		return
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	ct := mime.TypeByExtension(strings.ToLower(filepath.Ext(file)))
+	if ct == "" || strings.HasPrefix(ct, "application/octet") {
+		ct = http.DetectContentType(b)
+	}
+	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox") // Vorschau darf nichts ausführen
+	w.Header().Set("X-FPT-Name", url.PathEscape(filepath.Base(file)))
+	w.Write(b)
+}
+
+func lastLine(s string) string {
+	l := strings.Split(strings.TrimSpace(s), "\n")
+	return l[len(l)-1]
+}
+
+var historyMu sync.Mutex
+
 // ---------- Aufträge ausführen ----------
 
 func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
@@ -583,17 +707,12 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 	args := append([]string{"--no-color", "--yes"}, req.Args...)
 	cmd := exec.Command(exe, args...)
 	cmd.Env = append(os.Environ(), "FPT_PROGRESS=json", "FPT_NO_ELEVATE=1")
-	for k, v := range req.Env {
-		switch k {
-		case "FPT_KEY", "FPT_KEYFILE", "FPT_TOKEN", "FPT_OPAL_PASSWORD", "FPT_FALL":
-			if v != "" {
-				cmd.Env = append(cmd.Env, k+"="+v)
-			}
-		default:
-			http.Error(w, "Variable nicht erlaubt: "+k, 400)
-			return
-		}
+	extra, err := jobEnvVars(req.Env)
+	if err != nil {
+		http.Error(w, err.Error(), 400)
+		return
 	}
+	cmd.Env = append(cmd.Env, extra...)
 	hideWindow(cmd)
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
@@ -665,6 +784,7 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		j.notify()
+		s.remember(j)
 		j.mu.Unlock()
 	}()
 	writeJSON(w, map[string]string{"id": j.ID})
@@ -790,6 +910,7 @@ func (s *guiServer) forget(w http.ResponseWriter, r *http.Request) {
 		done := j.Done
 		j.mu.Unlock()
 		if done {
+			go forgetHistory(id)
 			delete(s.jobs, id)
 			for i, x := range s.order {
 				if x == id {

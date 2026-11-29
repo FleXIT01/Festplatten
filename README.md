@@ -1,5 +1,7 @@
 # Festplatten-Toolkit (`fpt`)
 
+🇬🇧 **English: [README.en.md](README.en.md)** · [Guide](docs/GUIDE.md)
+
 Ein **eigenständiges Werkzeug** zum sicheren Löschen, Retten, Entschlüsseln, Klonen, Partitionieren
 und Diagnostizieren von Festplatten, SSDs, NVMe-Laufwerken, USB-Sticks, SD-Karten, RAID-Verbünden und
 virtuellen Datenträgern – als **eine einzige Programmdatei** für Windows, Linux und macOS, ohne
@@ -39,7 +41,7 @@ Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts inst
 
 🚀 **Neu hier? → [Anleitung: installieren und benutzen](docs/ANLEITUNG.md)** (Schritt für Schritt, mit Bildern)
 
-📖 Alle Einzelheiten: [Handbuch](docs/HANDBUCH.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md)
+📖 Alle Einzelheiten: [Handbuch](docs/HANDBUCH.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md) · Was noch fehlt: [Vergleich mit Profi-Software](docs/VERGLEICH.md)
 
 ![Die Oberfläche von fpt](docs/bilder/01-uebersicht.png)
 
@@ -131,9 +133,12 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | HPA/DCO (versteckte Bereiche) | `fpt hpa`, `fpt wipe --remove-hpa` | eigene ATA-Befehle |
 | **Hardware-Löschung** (NIST 800‑88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize (Crypto/Block/Overwrite), NVMe Format, TRIM; Frozen-Aufhebung |
 | **Selbstverschlüsselnde Laufwerke** | `fpt opal` | TCG Opal/Opalite/Pyrite/Ruby/Enterprise: Status, **Entsperren/Sperren mit Kennwort** (sedutil-kompatibel oder Klartext, Sperrbereiche, Shadow-MBR), **PSID-Werksreset** |
-| **Löschzertifikate** | automatisch | JSON + HTML (→ PDF) + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify` |
+| **Löschen je Laufwerksart** | `fpt wipe GERÄT` | HDD überschreiben, SSD/NVMe per **Firmware-Löschung mit Markerkontrolle**, Stick/Karte einmal + TRIM; ehrliches Zertifikat (NIST Clear/Purge) |
+| **Krypto-Löschung** | `fpt crypto-erase GERÄT#N` | LUKS und BitLocker in Sekunden – Schlüsselbereiche vernichten |
+| **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify` |
 | Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
 | **Flottenlöschung** | `fpt fleet server --iso fpt-live.iso`, `fpt wipe … --report fpts://…` | Zentrale sammelt und prüft Zertifikate (Übersicht, CSV), Rechner starten per Netzwerk und löschen automatisch |
+| **Löschstation** | `fpt station --confirm-station` | neu angeschlossene Laufwerke automatisch und parallel löschen, mit Zertifikat und Etikett (QR-Code) |
 | Physische Vernichtung dokumentieren | `fpt destroy [GERÄT] --method shred --din H-5 …` | signiertes Zertifikat nach DIN 66399, mit Fotos, Zeugen und Verknüpfung zum Löschzertifikat |
 
 ### Datenrettung
@@ -148,6 +153,8 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | Reparatur | `fpt part fix`, `fpt part bootfix` | GPT aus Sicherung, NTFS/FAT32/exFAT-Bootsektoren |
 | **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
 | **RAID-Rekonstruktion** | `fpt raid detect`, Quelle `raid:…` | RAID 0/1/4/5/6/10/JBOD, md-Metadaten (mdadm, Synology, QNAP), **fehlende Platten**, **Parametersuche ohne Metadaten** |
+| **Windows-Schattenkopien** | `fpt vss list`, Quelle `vss:QUELLE#N` | frühere Dateistände („Vorherige Versionen“), z. B. nach Erpressungssoftware |
+| **LVM2** (Synology SHR, QNAP) | `fpt lvm show`, Quelle `lvm:PV1+PV2#VOLUME` | lineare, gestreifte und gespiegelte Volumes über mehrere PVs, auch auf RAID; gegen echtes lvm2 geprüft |
 | **Netzwerk-Rettung** | `fpt serve`, Quelle `fpt://…` | Laufwerke TLS-verschlüsselt mit Zertifikats-Pinning und Zugangsschlüssel nur lesend freigeben |
 | Hex-Editor | `fpt hex` | Vorher/Nachher-Anzeige, Bestätigung beim Schreiben |
 
@@ -165,7 +172,8 @@ degradierten RAID 5 aus VHDX-Dateien.
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
 | 1:1-Klon | `fpt clone` | SHA‑256-Verifikation, Lesefehler überspringen |
-| Images | `fpt image create/restore/verify` | **parallele gzip-Kompression**, Export als **VHD**, Konvertierung aus allen Containerformaten |
+| Images | `fpt image create/restore/verify` | **parallele gzip-Kompression**, **verschlüsselt (LUKS2, AES-256)**, Export als **VHD**, Konvertierung aus allen Containerformaten |
+| Schreibschutz | `fpt writeblock GERÄT`, `--write-block` | Laufwerk im Betriebssystem auf „nur lesen“ (Linux, Windows), in der Fallakte vermerkt |
 | Forensische Sicherung | `fpt image create QUELLE beweis.E01 --case …` | **E01 (EnCase)** mit Fallangaben, MD5/SHA-1, Segmenten und vermerkten Lesefehlern; gegen libewf geprüft |
 | Zeitachse | `fpt undelete QUELLE --all --timeline zeitachse.csv [--bodyfile body.txt]` | alle Zeitstempel (MACB) auch gelöschter Dateien; Bodyfile für mactime/Autopsy/Plaso |
 | Fallakte | `fpt fall neu/beweis/uebergabe/pruefen/bericht/abschliessen`, `fpt --fall ORDNER …` | **Chain of Custody**: Protokoll als Hash-Kette, alle Befehle und Hashwerte automatisch vermerkt, signierter Abschluss, druckbarer Bericht |
@@ -184,7 +192,7 @@ degradierten RAID 5 aus VHDX-Dateien.
 | **Windows-Installationsstick** | `fpt usb windows ISO GERÄT` | eigener **UDF-Leser**; FAT32 → UEFI mit Secure Boot, BIOS über GRUB; `install.wim` > 4 GiB wird **verlustfrei in .swm-Teile geteilt** |
 | **Multiboot-Stick** (Ventoy-Ersatz) | `fpt usb multiboot GERÄT` | ISOs in den Ordner `iso` kopieren – erscheinen automatisch im Menü; BIOS, UEFI, **Secure Boot** |
 | Werkzeugstick | `fpt usb kit` | fpt für alle Systeme auf einem Stick |
-| **Live-System** | `fpt-live.iso` | startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt; SATA/NVMe/USB/RAID-Controller/Netzwerk-Treiber; **deutsche Tastatur** (umschaltbar) |
+| **Live-System** | `fpt-live.iso` | startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt; SATA/NVMe/USB/RAID-Controller/Netzwerk-Treiber; **deutsche Tastatur** (umschaltbar) | · **per Handy fernbedienbar** (QR-Code, `fpt gui --remote`)
 | Hersteller & Firmware | `fpt vendor`, `fpt firmware` | Samsung, WD/SanDisk, Crucial, Kingston, Seagate, Kioxia, Intel/Solidigm, SK hynix …; NVMe/ATA-Firmware-Update mit Hersteller-Image |
 
 ---
@@ -201,7 +209,7 @@ degradierten RAID 5 aus VHDX-Dateien.
   Laufwerksansicht mit SMART-Details, Assistenten für alle Aufgaben (mit Anzeige des entsprechenden
   Befehls), Dateiauswahl, mehrere Aufträge gleichzeitig mit Fortschritt, Restzeit und Benachrichtigung,
   Ergebnisliste gelöschter Dateien mit Suche und Auswahl, Zertifikatsübersicht, Hell/Dunkel-Modus,
-  **Deutsch/Englisch** umschaltbar.
+  **Deutsch/Englisch** umschaltbar (Standard Deutsch; Befehlsausgaben auf Englisch mit `--lang en` bzw. `FPT_LANG=en`).
   Die GUI fordert Administratorrechte selbst an (Windows: UAC, macOS: Administratordialog, Linux: polkit). Sicherheit: nur lokal erreichbar,
   Zugangsschlüssel, Schutz vor DNS-Rebinding; Kennwörter werden nie in Befehlszeilen übergeben.
 * Geheimnisse für Skripte: `FPT_KEY` (Kennwort/Wiederherstellungsschlüssel), `FPT_KEYFILE` (.BEK),
@@ -252,7 +260,8 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
 * `go test ./...` – Unit- und Integrationstests mit simulierten Laufwerken (defekte Sektoren, „lügende“
   Firmware, gefälschte Sticks, Abbruch/Fortsetzen, Zertifikatsmanipulation, simuliertes Opal-Laufwerk).
   Vor jedem Hochladen läuft `scripts/check.sh` (Format, `go vet` für 9 Zielsysteme, alle Tests auch als
-  32-Bit-Programm, Kreuzkompilieren, GUI-Test mit echtem Browser); Windows und macOS prüft der
+  32-Bit-Programm, Kreuzkompilieren, GUI-Test mit echtem Browser, **alle 56 Assistenten auf Deutsch und
+  Englisch** samt echter Aufträge per Klick); Windows und macOS prüft der
   Workflow **„Volltest“** auf Knopfdruck.
 * **Gegen Referenzwerkzeuge geprüft** (jeweils bitgenau): Containerformate gegen qemu-img (13 Varianten),
   ewfacquire und dmg2img; Dateisysteme gegen mkfs.vfat/ntfs/exfat/ext4/xfs/btrfs, debugfs, xorriso;
@@ -268,7 +277,9 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
   NVMe Format, Überschreiben mit Verifikation und Zertifikat.
 * **Startwege in QEMU**: Live-ISO per BIOS, UEFI und **UEFI mit erzwungenem Secure Boot** (Microsoft-
   Schlüssel); Multiboot-Stick startet das Live-ISO aus dem `iso`-Ordner (BIOS, UEFI, Secure Boot);
-  Windows-Stick startet per UEFI und erreicht im BIOS-Modus den Windows-Bootmanager-Aufruf.
+  Windows-Stick startet per UEFI und erreicht im BIOS-Modus den Windows-Bootmanager-Aufruf;
+  **Flottenlöschung per Netzwerkstart mit erzwungenem Secure Boot** (shim → GRUB → Kernel über fpt-TFTP,
+  Router-DHCP + dnsmasq-Proxy-DHCP): Platte gelöscht, Zertifikat gemeldet.
 * **Fuzzing** aller Parser (Dateisysteme, Partitionstabellen, Container, UDF, WIM, LZFSE/LZVN/LZO,
   zstd, xz, BitLocker-Metadaten, Carving, Mapdateien, SMART) ohne Abstürze – 14 Fuzz-Ziele, jederzeit
   wiederholbar über den Workflow **„Fuzzing“** (Actions → Fuzzing → Run workflow, Dauer wählbar).

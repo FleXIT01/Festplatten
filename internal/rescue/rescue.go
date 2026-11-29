@@ -32,6 +32,15 @@ type Options struct {
 	Recover     func() (disk.Device, error)
 	HangTimeout time.Duration // Lesevorgang länger als das gilt als Hänger (Standard 30 s, nur mit Recover)
 	MaxCycles   int           // höchstens so viele Wiederbelebungen (Standard 20)
+	// Priority: Bereichslisten (absolut, [Offset, Länge]), die vor allem anderen gelesen werden –
+	// z. B. zuerst Dateisystem-Metadaten, dann belegte Daten, dann der Rest.
+	Priority []PriorityArea
+}
+
+// PriorityArea ist eine benannte Bereichsliste mit Vorrang.
+type PriorityArea struct {
+	Name   string
+	Ranges [][2]int64
 }
 
 // ErrDeviceLost: das Laufwerk reagiert nicht mehr (auch nicht nach Wiederbelebung).
@@ -253,10 +262,21 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 	phases := []struct {
 		name string
 		fn   func() error
+	}{}
+	for _, pa := range o.Priority {
+		pa := pa
+		phases = append(phases, struct {
+			name string
+			fn   func() error
+		}{"Vorrang: " + pa.Name, func() error { return e.copyPassIn(pa.Ranges, false, true) }})
+	}
+	phases = append(phases, []struct {
+		name string
+		fn   func() error
 	}{
 		{"Phase 1: Kopieren (schnell, Fehler überspringen)", func() error { return e.copyPass(o.Reverse, true) }},
 		{"Phase 2: Kopieren übersprungener Bereiche", func() error { return e.copyPass(!o.Reverse, false) }},
-	}
+	}...)
 	if !o.NoTrim {
 		phases = append(phases, struct {
 			name string
@@ -304,9 +324,35 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 }
 
 // copyPass liest alle '?'-Bereiche blockweise; bei Fehlern wird übersprungen.
-func (e *engine) copyPass(reverse, skip bool) error {
+func (e *engine) copyPass(reverse, skip bool) error { return e.copyPassIn(nil, reverse, skip) }
+
+// clip schneidet Bereiche auf die Liste limit (absolut, sortiert) zu.
+func clip(regions []Region, limit [][2]int64) []Region {
+	var out []Region
+	for _, r := range regions {
+		for _, l := range limit {
+			s, e := r.Pos, r.End()
+			if l[0] > s {
+				s = l[0]
+			}
+			if l[0]+l[1] < e {
+				e = l[0] + l[1]
+			}
+			if s < e {
+				out = append(out, Region{Pos: s, Size: e - s, Status: r.Status})
+			}
+		}
+	}
+	return out
+}
+
+// copyPassIn wie copyPass, aber nur innerhalb von limit (nil = überall).
+func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) error {
 	e.m.CurStatus = NonTried
 	regions := e.m.Find(NonTried)
+	if limit != nil {
+		regions = clip(regions, limit)
+	}
 	if reverse {
 		for i, j := 0, len(regions)-1; i < j; i, j = i+1, j-1 {
 			regions[i], regions[j] = regions[j], regions[i]

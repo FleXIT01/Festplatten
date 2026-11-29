@@ -19,15 +19,15 @@ func init() {
 
 func pickDevice(prompt string) string {
 	list, _ := disk.List()
-	fmt.Println()
+	ui.Println()
 	for i, d := range list {
 		sys := ""
 		if d.System {
 			sys = ui.Red(" [SYSTEM]")
 		}
-		fmt.Printf("  %2d) %-22s %10s  %-8s %s%s\n", i+1, d.Path, ui.SI(d.Size), d.MediaType(), trunc(d.Model, 30), sys)
+		ui.Printf("  %2d) %-22s %10s  %-8s %s%s\n", i+1, d.Path, ui.SI(d.Size), d.MediaType(), trunc(d.Model, 30), sys)
 	}
-	s := ui.Ask(prompt+" (Nummer, Gerätepfad oder Image-Datei)", "")
+	s := ui.Ask(ui.T(prompt)+ui.T(" (Nummer, Gerätepfad oder Image-Datei)"), "")
 	if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= len(list) {
 		return list[n-1].Path
 	}
@@ -49,7 +49,7 @@ func runSub(args ...string) {
 	if err := safeRun(c, clean[1:]); err != nil {
 		ui.Err("%v", err)
 	}
-	ui.ReadLine(ui.Dim("\n[Eingabe] weiter ..."))
+	ui.ReadLine(ui.Dim(ui.T("\n[Eingabe] weiter ...")))
 }
 
 func atomicReset() { Stop = 0 }
@@ -59,14 +59,17 @@ func yesNo(q string, def bool) bool {
 	if def {
 		d = "j"
 	}
-	s := strings.ToLower(ui.Ask(q+" (j/n)", d))
-	return s == "j" || s == "ja" || s == "y"
+	if ui.English {
+		d = map[string]string{"j": "y", "n": "n"}[d]
+	}
+	s := strings.ToLower(ui.Ask(ui.T(q)+ui.T(" (j/n)"), d))
+	return s == "j" || s == "ja" || s == "y" || s == "yes"
 }
 
 func runMenu() error {
 	for {
 		fmt.Print("\x1b[2J\x1b[H")
-		fmt.Printf("%s\n", ui.Bold(fmt.Sprintf("═══ %s %s ═══", fpt.AppName, fpt.Version)))
+		ui.Printf("%s\n", ui.Bold(fmt.Sprintf("═══ %s %s ═══", fpt.AppName, fpt.Version)))
 		if !isAdmin() {
 			ui.Warn("Ohne Administrator-/Root-Rechte sind keine Laufwerksoperationen möglich.")
 		}
@@ -90,11 +93,13 @@ func runMenu() error {
 			"Verschlüsselung: BitLocker / LUKS / FileVault entschlüsseln · Opal-Laufwerke",
 			"RAID rekonstruieren (auch ohne Metadaten, mit fehlenden Platten)",
 			"Laufwerke im Netzwerk freigeben (Rettung von einem anderen Rechner)",
+			"Oberfläche am Handy oder Laptop bedienen (Fernbedienung, QR-Code)",
+			"Löschstation (neu angeschlossene Laufwerke automatisch löschen)",
 		}
 		for i, it := range items {
-			fmt.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
+			ui.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
 		}
-		fmt.Printf("  %s Beenden\n", ui.Cyan(" 0)"))
+		ui.Printf("  %s %s\n", ui.Cyan(" 0)"), ui.T("Beenden"))
 		ch := ui.ReadLine("\nAuswahl: ")
 		switch ch {
 		case "0", "q", "exit", "":
@@ -109,8 +114,8 @@ func runMenu() error {
 		case "3":
 			dev := pickDevice("Zu löschendes Laufwerk (mehrere mit Leerzeichen)")
 			printMethods()
-			m := ui.Ask("Verfahren", "fpt-secure")
-			if _, err := wipe.Get(m); err != nil {
+			m := ui.Ask("Verfahren (auto = passend zur Laufwerksart)", "auto")
+			if _, err := wipe.Get(m); err != nil && m != "auto" {
 				ui.Err("%v", err)
 				ui.ReadLine("")
 				continue
@@ -257,13 +262,20 @@ func runMenu() error {
 				runSub("opal", pickDevice("Laufwerk"), "--psid-revert", ui.Ask("PSID vom Etikett", ""))
 			}
 		case "18":
-			fmt.Println("  Mitglieder mit Leerzeichen trennen, fehlende Platte als 'missing'.")
+			ui.Println("  Mitglieder mit Leerzeichen trennen, fehlende Platte als 'missing'.")
 			runSub(append([]string{"raid", "detect"}, strings.Fields(ui.Ask("RAID-Mitglieder (Geräte oder Images)", ""))...)...)
 		case "19":
 			if yesNo("Alle Laufwerke freigeben?", true) {
 				runSub("serve", "--all")
 			} else {
 				runSub("serve", pickDevice("Laufwerk"))
+			}
+		case "20":
+			runSub("gui", "--remote")
+		case "21":
+			m := ui.Ask("Verfahren (auto = passend zur Laufwerksart)", "auto")
+			if yesNo("Jedes ab jetzt angeschlossene Laufwerk wird gelöscht – starten?", false) {
+				runSub("station", "--confirm-station", "--method", m)
 			}
 		}
 	}

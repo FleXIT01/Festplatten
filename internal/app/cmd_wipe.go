@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/flexit01/festplatten/internal/fleet"
+	"github.com/flexit01/festplatten/internal/inventory"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,7 @@ import (
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/ata"
 	"github.com/flexit01/festplatten/internal/cert"
+	"github.com/flexit01/festplatten/internal/config"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/sanitize"
@@ -24,8 +26,11 @@ import (
 func init() {
 	register(&command{name: "wipe", aliases: []string{"loeschen", "löschen", "erase"}, group: "Sicher löschen",
 		short: "Laufwerke nach 25+ Standards überschreiben, verifizieren, Zertifikat",
-		usage: "wipe GERÄT [GERÄT ...] [--method dod-3] [--verify last|all|sample:10|none] [--parallel] [--remove-hpa] [--sanitize-first] [--quick] [--cert-dir DIR] [--operator NAME] [--customer K] [--asset NR] [--list-methods]",
-		run:   cmdWipe})
+		usage: "wipe GERÄT [GERÄT ...] [--method auto|dod-3|…] [--plan] [--verify last|all|sample:10|none] [--parallel] [--remove-hpa] [--sanitize-first] [--flash-passes] [--quick] [--cert-dir DIR] [--operator NAME] [--customer K] [--asset NR] [--list-methods]\n" +
+			"       --method auto (Standard): passend zur Laufwerksart – Festplatte überschreiben; SSD/NVMe/Hybridplatte per Firmware\n" +
+			"       löschen (inkl. Reservebereiche) mit Markerkontrolle, sonst einmal überschreiben + TRIM; USB-Stick/Karte einmal\n" +
+			"       überschreiben, vollständig prüfen, TRIM. --plan zeigt das Vorgehen, ohne etwas zu ändern.",
+		run: cmdWipe})
 	register(&command{name: "sanitize", aliases: []string{"secure-erase"}, group: "Sicher löschen",
 		short: "Firmware-Löschbefehle: ATA Secure Erase, NVMe/ATA/SCSI Sanitize, Crypto Erase",
 		usage: "sanitize GERÄT [--method auto|ID] [--info] [--unfreeze] [--password PW] [--passes N] [--cert-dir DIR]", run: cmdSanitize})
@@ -35,30 +40,52 @@ func init() {
 		usage: "shred DATEI|ORDNER ... [--method zero] [--verify] [--cert-dir DIR]", run: cmdShred})
 	register(&command{name: "wipe-free", aliases: []string{"freespace"}, group: "Sicher löschen", short: "Freien Speicher überschreiben (Reste gelöschter Dateien)",
 		usage: "wipe-free ORDNER [--random] [--passes N] [--cert-dir DIR]", run: cmdWipeFree})
-	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify) oder Signaturschlüssel anzeigen (key)",
-		usage: "cert verify DATEI.json [--pubkey HEX] | cert key", run: cmdCert})
+	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key)",
+		usage: "cert verify DATEI.json [--pubkey HEX] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert key", run: cmdCert})
 }
 
 type certMeta struct {
 	dir, operator, org, customer, asset, notes string
 	report                                     string // Zentrale (fpts://…), an die Zertifikate gemeldet werden
+	computer, label                            bool   // Rechner-Inventar ins Zertifikat, Etikett erzeugen
+	logo                                       string // eingebettetes Firmenlogo (data-URI)
 }
 
 func certFlags(fs interface {
 	String(string, string, string) *string
+	Bool(string, bool, string) *bool
 }) func() certMeta {
-	dir := fs.String("cert-dir", "zertifikate", "Ordner für Zertifikate (leer = keine)")
-	op := fs.String("operator", os.Getenv("FPT_OPERATOR"), "Bearbeiter (Zertifikat)")
-	org := fs.String("org", os.Getenv("FPT_ORG"), "Organisation (Zertifikat)")
+	cfg := config.Load()
+	def := func(env, c string) string {
+		if v := os.Getenv(env); v != "" {
+			return v
+		}
+		return c
+	}
+	certDirDef := cfg.CertDir
+	if certDirDef == "" {
+		certDirDef = "zertifikate"
+	}
+	dir := fs.String("cert-dir", certDirDef, "Ordner für Zertifikate (leer = keine)")
+	op := fs.String("operator", def("FPT_OPERATOR", cfg.Operator), "Bearbeiter (Zertifikat)")
+	org := fs.String("org", def("FPT_ORG", cfg.Organization), "Organisation (Zertifikat)")
 	cust := fs.String("customer", "", "Kunde/Auftrag (Zertifikat)")
 	asset := fs.String("asset", "", "Inventarnummer (Zertifikat)")
 	notes := fs.String("notes", "", "Bemerkungen (Zertifikat)")
-	report := fs.String("report", os.Getenv("FPT_REPORT"), "Zertifikat an die Zentrale melden (fpts://HOST:PORT/TOKEN?fp=…, zeigt „fpt fleet server“ an)")
-	return func() certMeta { return certMeta{*dir, *op, *org, *cust, *asset, *notes, *report} }
+	report := fs.String("report", def("FPT_REPORT", cfg.Report), "Zertifikat an die Zentrale melden (fpts://HOST:PORT/TOKEN?fp=…, zeigt „fpt fleet server“ an)")
+	comp := fs.Bool("computer", false, "Rechnerdaten (Hersteller, Modell, Seriennummer, CPU, RAM, Akku) ins Zertifikat – wenn das Laufwerk in diesem Rechner eingebaut ist")
+	label := fs.Bool("label", false, "Etikett mit QR-Code zum Ausdrucken neben das Zertifikat legen")
+	return func() certMeta {
+		return certMeta{*dir, *op, *org, *cust, *asset, *notes, *report, *comp, *label, cfg.LogoDataURI}
+	}
 }
 
 func (m certMeta) fill(p *cert.Payload) {
 	p.Operator, p.Organization, p.Customer, p.AssetTag, p.Notes = m.operator, m.org, m.customer, m.asset, m.notes
+	p.Logo = m.logo
+	if m.computer && p.Computer == nil {
+		p.Computer = inventory.Collect()
+	}
 }
 
 func deviceSection(d disk.Device, inf *disk.Info) *cert.DeviceSection {
@@ -94,6 +121,12 @@ func writeCert(m certMeta, p *cert.Payload) {
 		return
 	}
 	ui.OK("Zertifikat: %s", strings.Join(files, ", "))
+	if m.label {
+		lp := filepath.Join(m.dir, "fpt-etikett-"+p.CertificateID+".html")
+		if err := os.WriteFile(lp, []byte(cert.RenderLabels([]*cert.Payload{p}, labelFormat())), 0o644); err == nil {
+			ui.OK("Etikett: %s", lp)
+		}
+	}
 	for _, f := range files {
 		if strings.HasSuffix(f, ".json") {
 			caseFile("Zertifikat ("+p.Result+"): "+filepath.Base(f), f, map[string]string{"art": p.Kind, "ergebnis": p.Result})
@@ -136,14 +169,16 @@ func printMethods() {
 		rows = append(rows, []string{id, m.Name, fmt.Sprint(len(m.Passes)), m.Description})
 	}
 	ui.Table(os.Stdout, []string{"ID", "Verfahren", "Durchg.", "Beschreibung"}, rows)
-	fmt.Println("\nEigene Folge: --method custom:00,FF,R,C  (Hex-Muster, R=Zufall, C=Komplement)")
-	fmt.Println("Hardware-Verfahren (SSD/NVMe, NIST 'Purge'): fpt sanitize GERÄT --info")
+	ui.Println("\nEigene Folge: --method custom:00,FF,R,C  (Hex-Muster, R=Zufall, C=Komplement)")
+	ui.Println("Hardware-Verfahren (SSD/NVMe, NIST 'Purge'): fpt sanitize GERÄT --info")
 }
 
 func cmdWipe(args []string) error {
 	c := find("wipe")
 	fs := flags(c)
-	method := fs.String("method", "fpt-secure", "Löschverfahren (--list-methods)")
+	method := fs.String("method", "auto", "Löschverfahren: auto (passend zur Laufwerksart) oder eines aus --list-methods")
+	planOnly := fs.Bool("plan", false, "nur anzeigen, wie jedes Laufwerk gelöscht würde (ändert nichts)")
+	flashPasses := fs.Bool("flash-passes", false, "Mehrfachdurchgänge auf Flash-Speicher (SSD, Stick) ausdrücklich erlauben")
 	verify := fs.String("verify", "last", "Verifikation: last, all, sample:PROZENT, none")
 	parallel := fs.Bool("parallel", false, "mehrere Laufwerke gleichzeitig löschen")
 	removeHPA := fs.Bool("remove-hpa", false, "versteckte HPA vor dem Löschen entfernen (empfohlen)")
@@ -154,6 +189,8 @@ func cmdWipe(args []string) error {
 	resume := fs.Bool("resume", true, "unterbrochene Vorgänge fortsetzen (Statusdatei im Zertifikatsordner)")
 	chunk := fs.String("block", "4M", "Blockgröße")
 	rangeS := fs.String("range", "", "nur Bereich START:ENDE löschen (Bytes, z. B. 0:10G)")
+	partWipe := fs.Int("part", 0, "nur diese Partition löschen (Teillöschung), Rest bleibt erhalten")
+	proof := fs.Bool("proof", false, "nach dem Löschen eine Gegenprobe (Carving) durchführen und ins Zertifikat schreiben")
 	getCert := certFlags(fs)
 	pos, err := parse(fs, args)
 	if err != nil {
@@ -166,9 +203,12 @@ func cmdWipe(args []string) error {
 	if err := need(pos, 1, c); err != nil {
 		return err
 	}
-	m, err := wipe.Get(*method)
-	if err != nil {
-		return err
+	auto := *method == "auto" || *method == "automatisch"
+	var m wipe.Method
+	if !auto {
+		if m, err = wipe.Get(*method); err != nil {
+			return err
+		}
 	}
 	vm, pct, err := parseVerify(*verify)
 	if err != nil {
@@ -191,6 +231,18 @@ func cmdWipe(args []string) error {
 			return err
 		}
 	}
+	// --part N: nur diese Partition löschen (Teillöschung) – auf Byte-Bereich abbilden
+	if *partWipe > 0 {
+		if len(pos) != 1 {
+			return fmt.Errorf("--part NR nur mit genau einem Laufwerk")
+		}
+		rs, re, err := partitionRange(pos[0], *partWipe)
+		if err != nil {
+			return err
+		}
+		rStart, rEnd = rs, re
+		ui.Info("Teillöschung: nur Partition %d (Byte %d–%d, %s)", *partWipe, rStart, rEnd, ui.SI(rEnd-rStart))
+	}
 	cm := getCert()
 	adminHint()
 	// Ziele prüfen
@@ -209,22 +261,52 @@ func cmdWipe(args []string) error {
 			return err
 		}
 		targets = append(targets, target{inf.Path, inf})
-		fmt.Println("  " + describe(inf))
+		ui.Println("  " + describe(inf))
 		if len(inf.Mounts) > 0 {
 			ui.Warn("    eingehängt: %s (wird ausgehängt)", strings.Join(inf.Mounts, ", "))
 		}
-		if inf.IsSSD() && !*sanFirst && !*quick {
-			ui.Warn("    SSD/Flash: Überschreiben erreicht keine Reserve-/Over-Provisioning-Bereiche. Für NIST 'Purge' --sanitize-first oder 'fpt sanitize' nutzen.")
+		if *quick {
+			continue
+		}
+		if pd, err := openRead(inf.Path, false); err == nil {
+			var pl *wipePlan
+			if auto {
+				pl = makeAutoPlan(pd, inf, vm)
+			} else {
+				pl = manualPlan(pd, inf, m, vm, *sanFirst, *removeHPA)
+			}
+			pd.Close()
+			ui.Printf("    Laufwerksart: %s\n    Vorgehen:     %s\n", pl.Class.Name, pl.describe())
+			if pl.Fallback != nil {
+				ui.Printf("    falls nicht möglich: %s\n", pl.Fallback.describe())
+			}
+			for _, n := range pl.Notes {
+				ui.Info("    %s", n)
+			}
+			if msg, warn := flashWear(pl, inf.Size); warn {
+				ui.Warn("    %s", msg)
+				if !*flashPasses && !*planOnly {
+					if ui.AssumeYes || !ui.Confirm("Trotzdem alle Durchgänge schreiben?") {
+						return fmt.Errorf("abgebrochen – für Flash-Speicher --method auto verwenden oder Mehrfachdurchgänge mit --flash-passes ausdrücklich erlauben")
+					}
+				}
+			}
 		}
 	}
+	if *planOnly {
+		ui.Info("Nur Vorschau (--plan) – nichts wurde verändert.")
+		return nil
+	}
 	if *quick {
-		fmt.Printf("\nModus: SCHNELL (nur Strukturen) – Daten bleiben mit Rettungswerkzeugen auffindbar!\n")
+		ui.Printf("\nModus: SCHNELL (nur Strukturen) – Daten bleiben mit Rettungswerkzeugen auffindbar!\n")
+	} else if auto {
+		ui.Printf("\nVerfahren: %s\n", ui.Bold("automatisch passend zur Laufwerksart"))
 	} else {
 		dg := "Durchgänge"
 		if len(m.Passes) == 1 {
 			dg = "Durchgang"
 		}
-		fmt.Printf("\nVerfahren: %s – %d %s (%s), Verifikation: %s\n", ui.Bold(m.Name), len(m.Passes), dg, passList(m), *verify)
+		ui.Printf("\nVerfahren: %s – %d %s (%s), Verifikation: %s\n", ui.Bold(m.Name), len(m.Passes), dg, passList(m), *verify)
 	}
 	if !ui.ConfirmDestructive(fmt.Sprintf("%d Ziel(e) werden gelöscht", len(targets)), "LÖSCHEN") {
 		return fmt.Errorf("abgebrochen")
@@ -264,11 +346,19 @@ func cmdWipe(args []string) error {
 				ui.Info("%s: %s", t.inf.Name, fmt.Sprintf(f, a...))
 			}
 		}
+		var plan *wipePlan
+		if !*quick {
+			if auto {
+				plan = makeAutoPlan(d, t.inf, vm)
+			} else {
+				plan = manualPlan(d, t.inf, m, vm, *sanFirst, *removeHPA)
+			}
+		}
 		if !d.IsFile() {
 			if id, err := ata.IdentifyATA(d); err == nil {
 				h := sanitize.CheckHPA(d, id)
 				if h.HPAActive {
-					if *removeHPA {
+					if *removeHPA || plan != nil && plan.RemoveHPA {
 						if err := sanitize.RemoveHPA(d, id, h, true); err != nil {
 							logf("HPA entfernen fehlgeschlagen: %v", err)
 						} else {
@@ -296,47 +386,97 @@ func cmdWipe(args []string) error {
 			res.ok, res.msg = true, "Strukturen gelöscht"
 			return
 		}
+		orig := plan
 		var hw *sanitize.Result
-		if *sanFirst && !d.IsFile() {
-			if caps, err := sanitize.Detect(d); err == nil && caps.Recommend != "" {
-				logf("Hardware-Sanitize: %s", caps.Recommend)
-				hw = sanitize.Run(d, caps, "auto", "", 1)
-				if !hw.Success {
-					logf("Sanitize fehlgeschlagen (%s) – fahre mit Überschreiben fort", hw.Error)
-				}
+		hwOK := false
+		if plan.Hardware != "" {
+			logf("Firmware-Löschung: %s (vorher Marker zur Kontrolle)", plan.HardwareN)
+			hw = sanitize.RunVerified(d, plan.caps, plan.Hardware, "", 1)
+			if hw.Success {
+				hwOK = true
 			} else {
-				logf("kein Hardware-Sanitize verfügbar – nur Überschreiben")
+				logf("Firmware-Löschung fehlgeschlagen: %s", hw.Error)
+				if plan.Fallback != nil {
+					plan = plan.Fallback
+					logf("Ersatzweg: %s", plan.describe())
+				}
 			}
+		} else if *sanFirst && !auto {
+			logf("kein Hardware-Sanitize verfügbar – nur Überschreiben")
 		}
-		stateFile := ""
-		if *resume && cm.dir != "" {
-			_ = os.MkdirAll(cm.dir, 0o755)
-			stateFile = fmt.Sprintf("%s/.fpt-wipe-%s.state", cm.dir, safeName(dev.Serial+"-"+t.inf.Name))
+		var r *wipe.Result
+		if plan.Overwrite != nil && !stopped() {
+			stateFile := ""
+			if *resume && cm.dir != "" {
+				_ = os.MkdirAll(cm.dir, 0o755)
+				stateFile = fmt.Sprintf("%s/.fpt-wipe-%s.state", cm.dir, safeName(dev.Serial+"-"+t.inf.Name))
+			}
+			r = wipe.Run(d, wipe.Options{Method: *plan.Overwrite, Verify: plan.Verify, SamplePct: pct, ChunkSize: int(cs), Start: rStart, End: rEnd,
+				StateFile: stateFile, Progress: progs[i], Log: logf, Stop: &Stop})
 		}
-		r := wipe.Run(d, wipe.Options{Method: m, Verify: vm, SamplePct: pct, ChunkSize: int(cs), Start: rStart, End: rEnd,
-			StateFile: stateFile, Progress: progs[i], Log: logf, Stop: &Stop})
+		trimNote := ""
+		if plan.Trim && r != nil && r.Success {
+			trimNote = trimAll(d)
+			logf("TRIM: %s", trimNote)
+		}
+		sample := ""
+		if hwOK && plan.Overwrite == nil {
+			_ = disk.FlushCache(d)
+			sample = sampleContent(d)
+		}
 		_ = disk.RereadPartitions(d)
-		p := cert.NewPayload("disk-wipe", "Festplatten-Toolkit", fpt.Version)
+		ok := (r != nil && r.Success) || (r == nil && hwOK)
+		if r != nil && r.Error == wipe.ErrAborted.Error() || r == nil && !hwOK && stopped() {
+			res.msg = wipe.ErrAborted.Error()
+			return
+		}
+		kind := "disk-wipe"
+		if r == nil {
+			kind = "sanitize" // nur Firmware-Löschung
+		}
+		p := cert.NewPayload(kind, "Festplatten-Toolkit", fpt.Version)
 		p.Device = dev
-		p.Standard = fmt.Sprintf("%s (%s)", m.Name, m.ID)
+		level := orig.nist(hwOK)
+		if auto {
+			p.Standard = fmt.Sprintf("fpt Automatik – %s (NIST SP 800-88 %s)", orig.Class.Name, strings.SplitN(level, " ", 2)[0])
+		} else {
+			p.Standard = fmt.Sprintf("%s (%s), NIST SP 800-88 %s", m.Name, m.ID, strings.SplitN(level, " ", 2)[0])
+		}
 		p.Result = "ERFOLGREICH"
-		if !r.Success {
+		if !ok {
 			p.Result = "FEHLGESCHLAGEN"
 		}
-		p.Summary = summarizeWipe(r, hw)
-		details := map[string]interface{}{"wipe": r}
+		p.Summary = append(planSummary(orig, plan, hw, hwOK, dev, level, trimNote, sample), summarizeWipe(r, hw)...)
+		if *proof && ok {
+			found, note := recoveryProof(d, rStart, rEnd)
+			p.Summary = append(p.Summary, cert.KV{K: "Gegenprobe (Carving)", V: note})
+			if found == 0 {
+				logf("Gegenprobe bestanden: keine Datei mehr auffindbar")
+			} else {
+				logf("Gegenprobe: %d Reste gefunden", found)
+			}
+		}
+		details := map[string]interface{}{"plan": map[string]interface{}{"class": orig.Class.ID, "steps": plan.describeDE(), "nist": level}}
+		if r != nil {
+			details["wipe"] = r
+		}
 		if hw != nil {
 			details["sanitize"] = hw
 		}
 		p.Details, _ = json.Marshal(details)
-		if r.Error != wipe.ErrAborted.Error() {
-			writeCert(cm, p)
-		}
-		res.ok = r.Success
-		if r.Success {
+		writeCert(cm, p)
+		res.ok = ok
+		switch {
+		case ok && r != nil:
 			res.msg = fmt.Sprintf("%s in %s", ui.SI(r.End-r.Start), ui.Duration(r.Finished.Sub(r.Started)))
-		} else {
+		case ok:
+			res.msg = fmt.Sprintf("Firmware-Löschung (%s) in %s, Markerkontrolle bestanden", hw.Name, ui.Duration(hw.Finished.Sub(hw.Started)))
+		case r != nil:
 			res.msg = r.Error
+		case hw != nil:
+			res.msg = hw.Error
+		default:
+			res.msg = "nichts ausgeführt"
 		}
 	}
 	if *parallel && len(targets) > 1 {
@@ -398,6 +538,12 @@ func passList(m wipe.Method) string {
 
 func summarizeWipe(r *wipe.Result, hw *sanitize.Result) []cert.KV {
 	var kv []cert.KV
+	if r == nil {
+		if hw != nil {
+			kv = append(kv, cert.KV{K: "Beginn / Ende", V: hw.Started.Format("02.01.2006 15:04:05") + " – " + hw.Finished.Format("02.01.2006 15:04:05")})
+		}
+		return kv
+	}
 	if hw != nil {
 		st := "erfolgreich"
 		if !hw.Success {
@@ -487,8 +633,8 @@ func cmdSanitize(args []string) error {
 		ui.Warn("HPA aktiv: Security Erase löscht nur den sichtbaren Bereich. Vorher 'fpt hpa %s --remove'.", inf.Path)
 	}
 	dev := deviceSection(d, inf)
-	fmt.Println("\n  Ziel: " + describe(inf))
-	fmt.Printf("  Verfahren: %s\n", ui.Bold(m))
+	ui.Println("\n  Ziel: " + describe(inf))
+	ui.Printf("  Verfahren: %s\n", ui.Bold(m))
 	if !ui.ConfirmDestructive("Hardware-Löschung von "+inf.Path, "LÖSCHEN") {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -597,16 +743,16 @@ func cmdHPA(args []string) error {
 	h := sanitize.CheckHPA(d, id)
 	hpa, dco := h.Describe()
 	ui.Header("Versteckte Bereiche: " + id.Model)
-	fmt.Printf("  Sichtbar:  %d Sektoren (%s)\n", h.UserSectors, ui.SI(int64(h.UserSectors)*int64(id.LogicalSector)))
+	ui.Printf("  Sichtbar:  %d Sektoren (%s)\n", h.UserSectors, ui.SI(int64(h.UserSectors)*int64(id.LogicalSector)))
 	if h.NativeSectors > 0 {
-		fmt.Printf("  Nativ:     %d Sektoren (%s)\n", h.NativeSectors, ui.SI(int64(h.NativeSectors)*int64(id.LogicalSector)))
+		ui.Printf("  Nativ:     %d Sektoren (%s)\n", h.NativeSectors, ui.SI(int64(h.NativeSectors)*int64(id.LogicalSector)))
 	}
 	if h.DCOSectors > 0 {
-		fmt.Printf("  DCO-Max:   %d Sektoren (%s)\n", h.DCOSectors, ui.SI(int64(h.DCOSectors)*int64(id.LogicalSector)))
+		ui.Printf("  DCO-Max:   %d Sektoren (%s)\n", h.DCOSectors, ui.SI(int64(h.DCOSectors)*int64(id.LogicalSector)))
 	}
-	fmt.Printf("  HPA:       %s\n", hpa)
+	ui.Printf("  HPA:       %s\n", hpa)
 	if dco != "" {
-		fmt.Printf("  DCO:       %s\n", dco)
+		ui.Printf("  DCO:       %s\n", dco)
 	}
 	if *remove && h.HPAActive {
 		if !ui.Confirm("HPA entfernen? (Daten im versteckten Bereich werden sichtbar)") {
@@ -646,9 +792,9 @@ func cmdShred(args []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Println("Ziele:")
+	ui.Println("Ziele:")
 	for _, p := range pos {
-		fmt.Println("  " + p)
+		ui.Println("  " + p)
 	}
 	ui.Warn("Auf SSDs, Copy-on-Write-Dateisystemen (btrfs, APFS, ZFS) und mit Schattenkopien kann es Altkopien geben – zusätzlich 'fpt wipe-free' nutzen.")
 	if !ui.ConfirmDestructive("Dateien werden unwiderruflich vernichtet", "LÖSCHEN") {
@@ -714,10 +860,20 @@ func cmdWipeFree(args []string) error {
 	return nil
 }
 
+// labelFormat: Etikettenformat aus FPT_LABEL_FORMAT (a4 oder 62x29), Standard a4.
+func labelFormat() string {
+	if f := os.Getenv("FPT_LABEL_FORMAT"); f == "62x29" {
+		return f
+	}
+	return "a4"
+}
+
 func cmdCert(args []string) error {
 	c := find("cert")
 	fs := flags(c)
 	pub := fs.String("pubkey", "", "erwarteter öffentlicher Schlüssel (Hex)")
+	out := fs.String("out", "", "label: Ausgabedatei (Standard: fpt-etiketten.html)")
+	format := fs.String("format", labelFormat(), "label: a4 (3 × 8 Etiketten 70 × 37 mm) oder 62x29 (Etikettendrucker)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -733,7 +889,7 @@ func cmdCert(args []string) error {
 		}
 		pk := k.Public()
 		raw := fmt.Sprintf("%x", pk)
-		fmt.Printf("Schlüsselordner:  %s\nÖffentlich (Hex): %s\nFingerabdruck:    %s\n", cert.KeyDir(), raw, cert.Fingerprint([]byte(k[32:])))
+		ui.Printf("Schlüsselordner:  %s\nÖffentlich (Hex): %s\nFingerabdruck:    %s\n", cert.KeyDir(), raw, cert.Fingerprint([]byte(k[32:])))
 		return nil
 	case "verify", "pruefen", "prüfen":
 		if err := need(pos, 2, c); err != nil {
@@ -742,19 +898,44 @@ func cmdCert(args []string) error {
 		p, env, err := cert.Verify(pos[1], *pub)
 		if err != nil {
 			if env != nil {
-				fmt.Printf("Schlüssel-Fingerabdruck: %s\n", env.Fingerprint)
+				ui.Printf("Schlüssel-Fingerabdruck: %s\n", env.Fingerprint)
 			}
 			return err
 		}
 		ui.OK("Signatur GÜLTIG – Zertifikat %s ist unverändert", p.CertificateID)
-		fmt.Printf("  Fingerabdruck: %s\n  Ergebnis:      %s\n  Erstellt:      %s\n", env.Fingerprint, p.Result, p.Created.Format("02.01.2006 15:04"))
+		ui.Printf("  Fingerabdruck: %s\n  Ergebnis:      %s\n  Erstellt:      %s\n", env.Fingerprint, p.Result, p.Created.Format("02.01.2006 15:04"))
 		if p.Device != nil {
-			fmt.Printf("  Gerät:         %s  SN %s  %s\n", p.Device.Model, p.Device.Serial, ui.SI(p.Device.Size))
+			ui.Printf("  Gerät:         %s  SN %s  %s\n", p.Device.Model, p.Device.Serial, ui.SI(p.Device.Size))
 		}
 		if *pub == "" {
 			ui.Info("Tipp: mit --pubkey prüfen, ob der Schlüssel Ihrer Organisation verwendet wurde.")
 		}
 		return nil
+	case "label", "etikett", "etiketten":
+		if err := need(pos, 2, c); err != nil {
+			return err
+		}
+		var ps []*cert.Payload
+		for _, f := range pos[1:] {
+			p, _, err := cert.Verify(f, *pub)
+			if err != nil {
+				return fmt.Errorf("%s: %v", f, err)
+			}
+			ps = append(ps, p)
+		}
+		if *out == "" {
+			*out = "fpt-etiketten.html"
+		}
+		if err := os.WriteFile(*out, []byte(cert.RenderLabels(ps, *format)), 0o644); err != nil {
+			return err
+		}
+		ui.OK("%d Etikett(en) mit QR-Code: %s (im Browser öffnen und drucken)", len(ps), *out)
+		return nil
+	case "report", "bericht", "sammelbericht":
+		if err := need(pos, 2, c); err != nil {
+			return err
+		}
+		return certReport(pos[1:], *pub, *out)
 	}
-	return fmt.Errorf("unbekannter Unterbefehl %q (verify, key)", pos[0])
+	return fmt.Errorf("unbekannter Unterbefehl %q (verify, key, label, report)", pos[0])
 }

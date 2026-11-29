@@ -20,6 +20,8 @@ type SimDrive struct {
 	Kind  string // "ata" oder "nvme"
 	Model string
 	Lie   bool
+	NoATA bool // kein ATA-Befehlsweg (USB-Stick, Kartenleser)
+	RPM   int  // Drehzahl im IDENTIFY (1 = SSD, Standard)
 	// ATA-Eigenschaften
 	SecuritySupported, Enhanced, Frozen bool
 	SanCrypto, SanBlock, SanOverwrite   bool
@@ -186,7 +188,11 @@ func (s *SimDrive) identify() []byte {
 	w(102, uint16(u>>32))
 	w(106, 0x4000|1<<13|3) // 4096 Byte physisch
 	w(169, 1)              // TRIM
-	w(217, 1)              // SSD
+	rpm := s.RPM
+	if rpm == 0 {
+		rpm = 1 // SSD
+	}
+	w(217, uint16(rpm))
 	var sec uint16
 	if s.SecuritySupported {
 		sec |= 1
@@ -225,7 +231,7 @@ func (s *SimDrive) identify() []byte {
 func (s *SimDrive) SimATA(r *Regs, ext bool, dir Dir, data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.Kind != "ata" {
+	if s.Kind != "ata" || s.NoATA {
 		return ErrUnsupported
 	}
 	s.logf("ATA %02X/%04X", r.Command, r.Feature)

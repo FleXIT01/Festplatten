@@ -5,6 +5,7 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/fall"
@@ -19,9 +20,9 @@ import (
 	"github.com/flexit01/festplatten/internal/ata"
 	"github.com/flexit01/festplatten/internal/carve"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/imaging"
-	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/rescue"
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/vdisk"
@@ -30,7 +31,7 @@ import (
 func init() {
 	register(&command{name: "rescue", aliases: []string{"retten", "ddrescue"}, group: "Datenrettung",
 		short: "Defekte Laufwerke sichern: mehrphasig, Fehler umgehen, fortsetzbar (ddrescue-kompatibel)",
-		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad] [--direct]\n" +
+		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad] [--direct] [--fs-first] [--write-block]\n" +
 			"       [--power-cycle auto|usb-port:HUB:PORT|scsi-reattach|cmd:BEFEHL] [--power-off-secs 5] [--hang-secs 30] [--max-cycles 20]\n" +
 			"       --power-cycle: hängt oder verschwindet das Laufwerk, wird es aus-/eingeschaltet, wiedererkannt und die Rettung fortgesetzt", run: cmdRescue})
 	register(&command{name: "carve", aliases: []string{"photorec"}, group: "Datenrettung",
@@ -38,14 +39,14 @@ func init() {
 		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--list-types] [--dry-run]", run: cmdCarve})
 	register(&command{name: "undelete", aliases: []string{"wiederherstellen"}, group: "Datenrettung",
 		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS)",
-		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good] [--member b.img,c.img]", run: cmdUndelete})
+		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good] [--deep] [--member b.img,c.img]", run: cmdUndelete})
 	register(&command{name: "clone", aliases: []string{"klonen"}, group: "Klonen & Images",
 		short: "Laufwerk 1:1 klonen mit SHA-256-Verifikation",
-		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--force-system]", run: cmdClone})
+		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--used-only] [--force-system]", run: cmdClone})
 	register(&command{name: "image", aliases: []string{"backup"}, group: "Klonen & Images",
 		short: "Images erstellen (parallel gzip), wiederherstellen, prüfen",
-		usage: "image create QUELLE DATEI.img|.img.gz|.vhd|.E01 [--verify] [--skip-errors] [--fixed] | image restore DATEI ZIEL [--verify] | image verify DATEI\n" +
-			"       E01 (forensisch, EnCase-kompatibel, MD5+SHA-1 im Abbild): --case --evidence --examiner --description --notes --segment-size 1.4G\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01, Ex01 oder Apple-DMG sein (Konvertierung).", run: cmdImage})
+		usage: "image create QUELLE DATEI.img|.img.gz|.luks|.vhd|.E01 [--verify] [--skip-errors] [--fixed] [--used-only] [--write-block] [--encrypt] | image restore DATEI ZIEL [--verify] | image verify DATEI\n" +
+			"       E01 (forensisch, EnCase-kompatibel, MD5+SHA-1 im Abbild): --case --evidence --examiner --description --notes --segment-size 1.4G\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01, Ex01 oder Apple-DMG sein (Konvertierung).\n       --encrypt bzw. Endung .luks: verschlüsseltes Image (LUKS2, mit cryptsetup und als crypt:DATEI lesbar).", run: cmdImage})
 }
 
 func cmdRescue(args []string) error {
@@ -57,6 +58,8 @@ func cmdRescue(args []string) error {
 	reverse := fs.Bool("reverse", false, "Phase 1 rückwärts lesen")
 	noScrape := fs.Bool("no-scrape", false, "Scrape-Phase auslassen (schneller)")
 	noTrim := fs.Bool("no-trim", false, "Trim-Phase auslassen")
+	fsFirst := fs.Bool("fs-first", false, "zuerst Dateisystem-Metadaten, dann belegte Daten, freien Platz zuletzt (NTFS, ext, FAT, exFAT)")
+	wblock := fs.Bool("write-block", false, "Quelle vorher per Software schreibschützen (forensisch)")
 	slow := fs.Int("slow-ms", 0, "Blöcke langsamer als N ms zunächst überspringen (schont sterbende Platten)")
 	fillBad := fs.Bool("fill-bad", false, "unlesbare Sektoren im Ziel mit 'FPT-BADSECTOR' markieren")
 	direct := fs.Bool("direct", false, "direkter Laufwerksbefehl (ATA/NVMe/SCSI) mit kurzem Timeout statt Betriebssystem-Lesen – schont sterbende Platten")
@@ -150,16 +153,25 @@ func cmdRescue(args []string) error {
 	}
 	ui.Info("Quelle: %s (%s)  →  Ziel: %s", src.Path(), ui.SI(src.Size()), dstPath)
 	ui.Info("Mapdatei: %s (Abbruch mit Strg+C, später mit gleichem Befehl fortsetzen)", *mapf)
+	if *wblock {
+		if err := writeBlock(pos[0], true); err != nil {
+			return err
+		}
+	}
+	var prio []rescue.PriorityArea
+	if *fsFirst {
+		prio = fsPriority(src)
+	}
 	p := ui.NewProgress("Rettung", src.Size())
-	st, err := rescue.Run(src, dst, rescue.Options{MapFile: *mapf, Cmdline: "fpt " + strings.Join(append([]string{"rescue"}, args...), " "),
+	st, err := rescue.Run(src, dst, rescue.Options{Priority: prio, MapFile: *mapf, Cmdline: "fpt " + strings.Join(append([]string{"rescue"}, args...), " "),
 		BlockSize: int(bs), Retries: *retries, Reverse: *reverse, NoScrape: *noScrape, NoTrim: *noTrim,
 		SlowRead: time.Duration(*slow) * time.Millisecond, FillBad: *fillBad, Stop: &Stop, Progress: p,
 		Recover: revive, HangTimeout: time.Duration(*hangSecs) * time.Second, MaxCycles: *maxCycles,
-		Log: func(f string, a ...interface{}) { fmt.Println(); ui.Info(f, a...) }})
+		Log: func(f string, a ...interface{}) { ui.Println(); ui.Info(f, a...) }})
 	if st != nil {
 		ui.Header("Rettungsergebnis")
 		pct := float64(st.Rescued) * 100 / float64(src.Size())
-		fmt.Printf("  Gerettet:      %s (%.4f %%)\n  Defekt:        %s\n  Offen:         %s\n  Fehlerbereiche: %d\n  Lesefehler:    %d\n  Dauer:         %s\n",
+		ui.Printf("  Gerettet:      %s (%.4f %%)\n  Defekt:        %s\n  Offen:         %s\n  Fehlerbereiche: %d\n  Lesefehler:    %d\n  Dauer:         %s\n",
 			ui.SI(st.Rescued), pct, ui.SI(st.Bad), ui.SI(st.Pending), st.ErrAreas, st.ReadErrs, ui.Duration(st.Elapsed))
 		if st.Completed && st.Bad == 0 {
 			ui.OK("Vollständig gerettet.")
@@ -184,15 +196,16 @@ func cmdCarve(args []string) error {
 	list := fs.Bool("list-types", false, "unterstützte Typen anzeigen")
 	dry := fs.Bool("dry-run", false, "nur zählen, nichts schreiben")
 	minS := fs.String("min-size", "0", "Mindestgröße")
+	sigFile := fs.String("signatures", "", "eigene Signaturen aus einer Datei laden (endung:name:hex[:offset[:maxMB[:endsignatur]]])")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if *list {
 		for _, l := range carve.FormatList() {
-			fmt.Println("  " + l)
+			ui.Println("  " + l)
 		}
-		fmt.Println("\n  Gruppen: bilder, video, audio, dokumente, office, raw, heic, mov")
+		ui.Println("\n  Gruppen: bilder, video, audio, dokumente, office, raw, heic, mov")
 		return nil
 	}
 	if err := need(pos, 1, c); err != nil {
@@ -212,6 +225,19 @@ func cmdCarve(args []string) error {
 	}
 	defer src.Close()
 	fm := carve.FormatByExt(listFlag(*types))
+	if *sigFile != "" {
+		sf, err := os.Open(*sigFile)
+		if err != nil {
+			return err
+		}
+		custom, err := carve.ParseCustom(sf)
+		sf.Close()
+		if err != nil {
+			return err
+		}
+		fm = append(fm, custom...)
+		ui.Info("%d eigene Signatur(en) geladen", len(custom))
+	}
 	if len(fm) == 0 {
 		return fmt.Errorf("keine passenden Typen für %q", *types)
 	}
@@ -231,9 +257,9 @@ func cmdCarve(args []string) error {
 		}
 		sort.Strings(keys)
 		for _, k := range keys {
-			fmt.Printf("  %-8s %d\n", k, st.PerType[k])
+			ui.Printf("  %-8s %d\n", k, st.PerType[k])
 		}
-		fmt.Printf("  Gesamt: %d Dateien, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
+		ui.Printf("  Gesamt: %d Dateien, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
 		if !*dry {
 			ui.OK("Bericht: %s", filepath.Join(out, "fpt-carve-bericht.csv"))
 		}
@@ -253,11 +279,20 @@ func cmdUndelete(args []string) error {
 	good := fs.Bool("only-good", false, "nur Dateien mit guter Wiederherstellungschance")
 	asJSON := fs.Bool("json", false, "Ergebnisliste als JSON (für Skripte und die GUI)")
 	selFile := fs.String("select", "", "nur diese Dateien retten: Textdatei mit je einem Pfad (oder Pfad#ID) pro Zeile")
+	limitS := fs.String("limit", "", "höchstens so viele Bytes je Datei wiederherstellen (Vorschau), z. B. 20M")
+	deep := fs.Bool("deep", false, "Tiefensuche: ganzes Laufwerk nach verlorenen/formatierten Dateisystemen durchsuchen (langsam)")
 	bodyOut := fs.String("bodyfile", "", "Zeitstempel aller Einträge als Bodyfile (The Sleuth Kit: mactime, Autopsy, Plaso) – mit --all vollständig")
 	timeOut := fs.String("timeline", "", "Zeitachse als CSV (Excel/LibreOffice): jede Änderung, jeder Zugriff, jede Erstellung")
+	htmlOut := fs.String("timeline-html", "", "Zeitachse als durchsuchbare HTML-Seite (im Browser öffnen)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	var limitBytes int64
+	if *limitS != "" {
+		if limitBytes, err = ui.ParseSize(*limitS); err != nil {
+			return err
+		}
 	}
 	for _, m := range strings.Split(*members, ",") {
 		if m = strings.TrimSpace(m); m != "" {
@@ -301,35 +336,30 @@ func cmdUndelete(args []string) error {
 	}
 	defer src.Close()
 	r := disk.NewAlignedReader(src)
-	var offsets []int64
+	var targets []udTarget
 	if *offS != "" {
 		o, err := ui.ParseSize(*offS)
 		if err != nil {
 			return err
 		}
-		offsets = []int64{o}
-	} else if t, err := part.Read(src); err == nil && len(t.Partitions) > 0 {
-		for _, p := range t.Partitions {
-			if *partN != 0 && p.Index != *partN {
-				continue
-			}
-			if p.FS != nil {
-				offsets = append(offsets, int64(p.StartLBA)*int64(t.SectorSize))
-			}
-		}
-	}
-	if len(offsets) == 0 {
-		offsets = []int64{0}
+		targets = []udTarget{{r: r, off: o, key: o}}
+	} else if targets, err = undeleteTargets(src, r, *partN, *deep); err != nil {
+		return err
 	}
 	var total, recovered, failed int
 	var tl []tlEntry        // für --bodyfile / --timeline
 	var rescued [][2]string // bei aktiver Fallakte: gerettete Datei, Originalpfad
 	var lastErr error
 	opened, listed := 0, 0
-	for _, off := range offsets {
-		fsys, err := fsx.OpenAny(r, off)
+	for _, tg := range targets {
+		off := tg.key
+		fsys, err := fsx.OpenAny(tg.r, tg.off)
 		if err != nil {
-			ui.Warn("Offset %d: %v", off, err)
+			if tg.label != "" {
+				ui.Warn("%s (Offset %d): %v", tg.label, off, err)
+			} else {
+				ui.Warn("Offset %d: %v", off, err)
+			}
 			lastErr = err
 			continue
 		}
@@ -340,11 +370,11 @@ func cmdUndelete(args []string) error {
 		files, err := fsys.List(!*all, func(done, tot int64) {
 			ui.EmitProgress("Metadaten lesen", done, tot)
 			if !ui.Quiet && !ui.JSONProgress {
-				fmt.Printf("\r  Metadaten lesen: %d / %d", done, tot)
+				ui.Printf("\r  Metadaten lesen: %d / %d", done, tot)
 			}
 		})
 		if !ui.Quiet {
-			fmt.Println()
+			ui.Println()
 		}
 		if err != nil {
 			ui.Err("%v", err)
@@ -374,7 +404,7 @@ func cmdUndelete(args []string) error {
 				continue
 			}
 			total++
-			if *bodyOut != "" || *timeOut != "" {
+			if *bodyOut != "" || *timeOut != "" || *htmlOut != "" {
 				tl = append(tl, tlEntry{f: f, off: off, fs: fsys.Kind()})
 			}
 			if *asJSON {
@@ -396,7 +426,7 @@ func cmdUndelete(args []string) error {
 			rows = append(rows, []string{trunc(f.Path, 70), ui.SI(f.Size), mt, ch})
 			if *out != "" {
 				dst := uniquePath(filepath.Join(*out, filepath.FromSlash(strings.TrimPrefix(cleanPath(f.Path), "/"))))
-				if err := f.RecoverTo(dst); err != nil {
+				if err := f.RecoverLimited(dst, limitBytes); err != nil {
 					failed++
 					ui.Err("%s: %v", f.Path, err)
 				} else {
@@ -416,7 +446,7 @@ func cmdUndelete(args []string) error {
 			ui.Table(os.Stdout, []string{"Pfad", "Größe", "Geändert", "Chance"}, rows)
 		}
 	}
-	if err := writeTimeline(tl, *bodyOut, *timeOut); err != nil {
+	if err := writeTimeline(tl, *bodyOut, *timeOut, *htmlOut); err != nil {
 		return err
 	}
 	if *asJSON {
@@ -430,9 +460,9 @@ func cmdUndelete(args []string) error {
 		}
 		return nil
 	}
-	fmt.Printf("\n%d Dateien gefunden", total)
+	ui.Printf("\n%d Dateien gefunden", total)
 	if *out != "" {
-		fmt.Printf(", %d wiederhergestellt nach %s, %d Fehler", recovered, *out, failed)
+		ui.Printf(", %d wiederhergestellt nach %s, %d Fehler", recovered, *out, failed)
 		if len(rescued) > 0 { // Fallakte: Hashliste aller geretteten Dateien
 			var hl strings.Builder
 			hl.WriteString("# SHA-256  gerettete Datei  (Originalpfad)\n")
@@ -450,12 +480,15 @@ func cmdUndelete(args []string) error {
 			}
 		}
 	} else {
-		fmt.Printf(" – zum Wiederherstellen --out ORDNER angeben (nicht auf dem Quelllaufwerk!)")
+		ui.Printf(" – zum Wiederherstellen --out ORDNER angeben (nicht auf dem Quelllaufwerk!)")
 	}
-	fmt.Println()
+	ui.Println()
 	if listed == 0 && lastErr != nil {
 		if opened > 0 {
 			return fmt.Errorf("Dateisystem nicht lesbar")
+		}
+		if h := lvmHint(src, pos[0]); h != "" {
+			return errors.New(h)
 		}
 		return fmt.Errorf("kein unterstütztes Dateisystem gefunden")
 	}
@@ -488,6 +521,7 @@ func cmdClone(args []string) error {
 	skip := fs.Bool("skip-errors", false, "Lesefehler mit Nullen füllen (für defekte Quellen besser: fpt rescue)")
 	sizeS := fs.String("size", "", "nur die ersten N Bytes klonen (z. B. auf kleineres Ziel)")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
+	usedOnlyF := fs.Bool("used-only", false, "nur belegte Bereiche der Dateisysteme kopieren (NTFS, ext, FAT, exFAT) – viel schneller; freier Platz im Ziel bleibt unverändert")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -523,7 +557,7 @@ func cmdClone(args []string) error {
 		return err
 	}
 	defer dst.Close()
-	fmt.Printf("  Quelle: %s\n  Ziel:   %s\n", describe(disk.InfoFor(pos[0])), describe(inf))
+	ui.Printf("  Quelle: %s\n  Ziel:   %s\n", describe(disk.InfoFor(pos[0])), describe(inf))
 	if isDev(dstPath) && !ui.ConfirmDestructive("Ziel "+dstPath+" wird vollständig überschrieben", "KLONEN") {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -531,14 +565,21 @@ func cmdClone(args []string) error {
 	if size > 0 {
 		total = size
 	}
+	var unused [][2]int64
+	if *usedOnlyF {
+		unused = usedOnly(src)
+	}
 	p := ui.NewProgress("Klonen", total)
-	res, err := imaging.Clone(src, dst, imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Progress: p, Stop: &Stop})
+	res, err := imaging.Clone(src, dst, imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Progress: p, Stop: &Stop, Unused: unused})
 	_ = disk.RereadPartitions(dst)
 	if err != nil {
 		return err
 	}
 	ui.OK("Geklont: %s in %s (%.0f MB/s)", ui.SI(res.Bytes), ui.Duration(res.Elapsed), float64(res.Bytes)/res.Elapsed.Seconds()/1e6)
-	fmt.Printf("  SHA-256: %s\n", res.SHA256)
+	if res.Skipped > 0 {
+		ui.Info("%s freier Platz übersprungen (nicht gelesen, nicht geschrieben)", ui.SI(res.Skipped))
+	}
+	ui.Printf("  SHA-256: %s\n", res.SHA256)
 	if res.Verified {
 		ui.OK("Verifikation erfolgreich")
 	}
@@ -559,6 +600,9 @@ func cmdImage(args []string) error {
 	level := fs.Int("level", 6, "gzip-Kompression 1 (schnell) – 9 (klein)")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
 	fixed := fs.Bool("fixed", false, "VHD mit fester Größe statt dynamisch")
+	usedOnlyI := fs.Bool("used-only", false, "nur belegte Bereiche sichern (NTFS, ext, FAT, exFAT); freier Platz wird als Nullen gespeichert")
+	wblockI := fs.Bool("write-block", false, "Quelle vorher per Software schreibschützen (forensisch)")
+	encrypt := fs.Bool("encrypt", false, "Image verschlüsseln (LUKS2, AES-256-XTS, Argon2id; Kennwort per Eingabe oder FPT_KEY)")
 	// forensisches E01-Abbild: Fallangaben
 	caseNo := fs.String("case", "", "E01: Aktenzeichen / Fallnummer")
 	evidence := fs.String("evidence", "", "E01: Beweismittelnummer")
@@ -577,6 +621,11 @@ func cmdImage(args []string) error {
 	case "create", "erstellen":
 		if err := need(pos, 3, c); err != nil {
 			return err
+		}
+		if *wblockI {
+			if err := writeBlock(pos[1], true); err != nil {
+				return err
+			}
 		}
 		// Direktmodus (ohne Seitencache) nur für Laufwerke – bei Dateien beliebiger Größe
 		// würde er am nicht sektorausgerichteten Ende scheitern
@@ -604,7 +653,7 @@ func cmdImage(args []string) error {
 			caseLog("ergebnis", "E01-Abbild erstellt: "+pos[2], map[string]string{"quelle": pos[1], "modell": inf.Model, "seriennr": inf.Serial,
 				"md5": res.MD5, "sha1": res.SHA1, "sha256": res.SHA256, "segmente": strings.Join(res.Segments, ", "),
 				"lesefehler": fmt.Sprint(len(res.ReadErrors))})
-			fmt.Printf("  MD5:     %s\n  SHA-1:   %s\n  SHA-256: %s\n", res.MD5, res.SHA1, res.SHA256)
+			ui.Printf("  MD5:     %s\n  SHA-1:   %s\n  SHA-256: %s\n", res.MD5, res.SHA1, res.SHA256)
 			if len(res.ReadErrors) > 0 {
 				ui.Warn("%d unlesbare Bereiche (im Abbild vermerkt, mit Nullen gefüllt)", len(res.ReadErrors))
 			}
@@ -621,13 +670,27 @@ func cmdImage(args []string) error {
 				return err
 			}
 			ui.OK("VHD erstellt: %s (in Windows per Datenträgerverwaltung einbindbar, Hyper-V/VirtualBox-kompatibel)", pos[2])
-			fmt.Printf("  SHA-256 des Inhalts: %s\n", h)
+			ui.Printf("  SHA-256 des Inhalts: %s\n", h)
 			return nil
+		}
+		if *encrypt || strings.HasSuffix(strings.ToLower(pos[2]), ".luks") {
+			if strings.HasSuffix(strings.ToLower(pos[2]), ".gz") {
+				return fmt.Errorf("verschlüsselte Images werden nicht komprimiert – Endung .luks verwenden")
+			}
+			var unused [][2]int64
+			if *usedOnlyI {
+				unused = usedOnly(src)
+			}
+			return createEncryptedImage(src, pos[1], pos[2], inf, unused, *verify, *skip)
 		}
 		compress := strings.HasSuffix(strings.ToLower(pos[2]), ".gz")
 		meta := &imaging.Meta{Tool: "fpt", Created: time.Now(), Source: src.Path(), Model: inf.Model, Serial: inf.Serial, SectorSize: src.SectorSize()}
 		p := ui.NewProgress("Image", src.Size())
-		res, err := imaging.CreateImage(src, pos[2], imaging.Options{Compress: compress, Level: *level, Verify: *verify, SkipErrors: *skip, Progress: p, Stop: &Stop}, meta)
+		var unused [][2]int64
+		if *usedOnlyI {
+			unused = usedOnly(src)
+		}
+		res, err := imaging.CreateImage(src, pos[2], imaging.Options{Compress: compress, Level: *level, Verify: *verify, SkipErrors: *skip, Progress: p, Stop: &Stop, Unused: unused}, meta)
 		if err != nil {
 			return err
 		}
@@ -637,7 +700,7 @@ func cmdImage(args []string) error {
 			isz = st.Size()
 		}
 		ui.OK("Image erstellt: %s (%s → %s) in %s", pos[2], ui.SI(res.Bytes), ui.SI(isz), ui.Duration(res.Elapsed))
-		fmt.Printf("  SHA-256: %s\n  Metadaten: %s.json\n", res.SHA256, pos[2])
+		ui.Printf("  SHA-256: %s\n  Metadaten: %s.json\n", res.SHA256, pos[2])
 		caseLog("ergebnis", "Image erstellt: "+pos[2], map[string]string{"quelle": pos[1], "modell": inf.Model, "seriennr": inf.Serial,
 			"sha256_inhalt": res.SHA256, "lesefehler": fmt.Sprint(res.ReadErrors)})
 	case "restore", "zurueck", "zurück":
@@ -665,6 +728,20 @@ func cmdImage(args []string) error {
 		}
 		defer dst.Close()
 		p := ui.NewProgress("Wiederherstellung", 0)
+		var res *imaging.Result
+		if enc, err := openEncryptedImage(pos[1]); err != nil {
+			return err
+		} else if enc != nil {
+			defer enc.Close()
+			p.Reset("Wiederherstellung", enc.Size())
+			res, err = imaging.Clone(enc, dst, imaging.Options{Verify: *verify, Progress: p, Stop: &Stop})
+			_ = disk.RereadPartitions(dst)
+			if err != nil {
+				return err
+			}
+			ui.OK("Wiederhergestellt: %s in %s, SHA-256 %s", ui.SI(res.Bytes), ui.Duration(res.Elapsed), res.SHA256)
+			return nil
+		}
 		res, err := imaging.Restore(pos[1], dst, imaging.Options{Verify: *verify, Progress: p, Stop: &Stop})
 		_ = disk.RereadPartitions(dst)
 		if err != nil {
@@ -680,11 +757,26 @@ func cmdImage(args []string) error {
 		if m != nil {
 			p.Reset("Prüfe Image", m.Size)
 		}
-		h, n, err := imaging.HashImage(pos[1], p)
-		if err != nil {
+		var h string
+		var n int64
+		if enc, err := openEncryptedImage(pos[1]); err != nil {
+			return err
+		} else if enc != nil {
+			n = enc.Size()
+			if m != nil && m.Size > 0 && m.Size <= n {
+				n = m.Size // Container ist auf ganze Sektoren aufgerundet
+			}
+			p.Reset("Prüfe Image", n)
+			h, err = imaging.HashDevice(enc, n, 4<<20, p)
+			enc.Close()
+			p.Finish()
+			if err != nil {
+				return err
+			}
+		} else if h, n, err = imaging.HashImage(pos[1], p); err != nil {
 			return err
 		}
-		fmt.Printf("  Inhalt: %s, SHA-256 %s\n", ui.SI(n), h)
+		ui.Printf("  Inhalt: %s, SHA-256 %s\n", ui.SI(n), h)
 		if m == nil {
 			ui.Info("keine Metadaten (.json) – keine Referenzprüfsumme")
 			return nil
@@ -730,9 +822,9 @@ func verifyE01(path string) error {
 	}
 	p.Finish()
 	gotMD5, gotSHA1 := hex.EncodeToString(hm.Sum(nil)), hex.EncodeToString(hs.Sum(nil))
-	fmt.Printf("  MD5   gespeichert %s, berechnet %s\n", wantMD5, gotMD5)
+	ui.Printf("  MD5   gespeichert %s, berechnet %s\n", wantMD5, gotMD5)
 	if wantSHA1 != "" {
-		fmt.Printf("  SHA-1 gespeichert %s, berechnet %s\n", wantSHA1, gotSHA1)
+		ui.Printf("  SHA-1 gespeichert %s, berechnet %s\n", wantSHA1, gotSHA1)
 	}
 	if len(errs) > 0 {
 		ui.Warn("bei der Sicherung vermerkte unlesbare Bereiche: %d", len(errs))
@@ -758,7 +850,7 @@ func epoch(t time.Time) int64 {
 }
 
 // writeTimeline schreibt Bodyfile (TSK 3.x) und/oder eine CSV-Zeitachse.
-func writeTimeline(tl []tlEntry, bodyfile, csvPath string) error {
+func writeTimeline(tl []tlEntry, bodyfile, csvPath, htmlPath string) error {
 	name := func(e tlEntry) string {
 		n := strings.ReplaceAll(e.f.Path, "|", "?")
 		if !strings.HasPrefix(n, "/") {
@@ -789,7 +881,7 @@ func writeTimeline(tl []tlEntry, bodyfile, csvPath string) error {
 		ui.OK("Bodyfile mit %d Einträgen: %s (z. B. mactime -b %s -d > zeitachse.csv)", len(tl), bodyfile, bodyfile)
 		caseFile("Bodyfile (Zeitstempel) erstellt", bodyfile, nil)
 	}
-	if csvPath != "" {
+	if csvPath != "" || htmlPath != "" {
 		type ev struct {
 			t    time.Time
 			macb []byte
@@ -815,25 +907,65 @@ func writeTimeline(tl []tlEntry, bodyfile, csvPath string) error {
 			}
 		}
 		sort.SliceStable(evs, func(i, j int) bool { return evs[i].t.Before(evs[j].t) })
-		var b strings.Builder
-		b.WriteString("\ufeffZeit;MACB;Größe;Gelöscht;Pfad;Dateisystem;Inode\n")
-		q := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
-		for _, x := range evs {
-			del := "nein"
-			if x.e.f.Deleted {
-				del = "ja"
+		if csvPath != "" {
+			var b strings.Builder
+			b.WriteString("\ufeffZeit;MACB;Gr\u00f6\u00dfe;Gel\u00f6scht;Pfad;Dateisystem;Inode\n")
+			q := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
+			for _, x := range evs {
+				del := "nein"
+				if x.e.f.Deleted {
+					del = "ja"
+				}
+				fmt.Fprintf(&b, "%s;%s;%d;%s;%s;%s;%d\n", x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, del,
+					q(x.e.f.Path), x.e.fs, x.e.f.ID)
 			}
-			fmt.Fprintf(&b, "%s;%s;%d;%s;%s;%s;%d\n", x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, del,
-				q(x.e.f.Path), x.e.fs, x.e.f.ID)
+			if err := os.WriteFile(csvPath, []byte(b.String()), 0o644); err != nil {
+				return err
+			}
+			ui.OK("Zeitachse mit %d Ereignissen: %s (m = ge\u00e4ndert, a = Zugriff, c = Metadaten, b = erstellt)", len(evs), csvPath)
+			caseFile("Zeitachse (CSV) erstellt", csvPath, nil)
 		}
-		if err := os.WriteFile(csvPath, []byte(b.String()), 0o644); err != nil {
-			return err
+		if htmlPath != "" {
+			var rows strings.Builder
+			esc := func(s string) string {
+				s = strings.ReplaceAll(s, "&", "&amp;")
+				s = strings.ReplaceAll(s, "<", "&lt;")
+				return strings.ReplaceAll(s, ">", "&gt;")
+			}
+			for _, x := range evs {
+				del := ""
+				if x.e.f.Deleted {
+					del = " class=\"del\""
+				}
+				fmt.Fprintf(&rows, "<tr%s><td>%s</td><td class=\"macb\">%s</td><td class=\"r\">%d</td><td>%s</td><td>%s</td></tr>\n",
+					del, x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, esc(x.e.f.Path), esc(x.e.fs))
+			}
+			html := timelineHTMLHead + rows.String() + timelineHTMLTail
+			if err := os.WriteFile(htmlPath, []byte(html), 0o644); err != nil {
+				return err
+			}
+			ui.OK("Durchsuchbare Zeitachse mit %d Ereignissen: %s (im Browser \u00f6ffnen)", len(evs), htmlPath)
+			caseFile("Zeitachse (HTML) erstellt", htmlPath, nil)
 		}
-		ui.OK("Zeitachse mit %d Ereignissen: %s (m = geändert, a = Zugriff, c = Metadaten, b = erstellt)", len(evs), csvPath)
-		caseFile("Zeitachse (CSV) erstellt", csvPath, nil)
 	}
 	return nil
 }
+
+const timelineHTMLHead = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Zeitachse \u2013 fpt</title>
+<style>body{font-family:Segoe UI,Arial,sans-serif;margin:1em;color:#1f2328}h1{font-size:1.3em}
+input{padding:.5em;width:min(420px,90%);font-size:1em;margin-bottom:.5em}
+table{border-collapse:collapse;width:100%;font-size:.86em}th,td{padding:.3em .5em;border-bottom:1px solid #d0d7de;text-align:left}
+th{position:sticky;top:0;background:#f6f8fa;cursor:pointer}.r{text-align:right}.macb{font-family:monospace}
+tr.del{background:#fff5f5}.mut{color:#57606a}</style></head><body>
+<h1>Zeitachse der Dateien</h1><p class="mut">m = ge\u00e4ndert \u00b7 a = Zugriff \u00b7 c = Metadaten \u00b7 b = erstellt \u00b7 rot = gel\u00f6scht. Spaltenkopf klicken sortiert; Suchfeld filtert.</p>
+<input id="q" placeholder="Filtern nach Pfad, Datum, Dateisystem \u2026" oninput="flt()">
+<table id="t"><thead><tr><th onclick="srt(0)">Zeit</th><th onclick="srt(1)">MACB</th><th onclick="srt(2)">Gr\u00f6\u00dfe</th><th onclick="srt(3)">Pfad</th><th onclick="srt(4)">Dateisystem</th></tr></thead><tbody>
+`
+const timelineHTMLTail = `</tbody></table>
+<script>
+function flt(){var q=document.getElementById('q').value.toLowerCase();for(var r of document.querySelectorAll('#t tbody tr'))r.style.display=r.textContent.toLowerCase().includes(q)?'':'none';}
+function srt(n){var tb=document.querySelector('#t tbody'),rs=[...tb.rows],asc=tb.dataset.s!=n+'a';rs.sort(function(a,b){var x=a.cells[n].textContent,y=b.cells[n].textContent;if(n==2){x=+x;y=+y;}return (x>y?1:x<y?-1:0)*(asc?1:-1);});tb.dataset.s=asc?n+'a':n+'d';for(var r of rs)tb.appendChild(r);}
+</script></body></html>`
 
 // waitForDevice wartet nach einem Stromzyklus, bis das Laufwerk wieder auftaucht –
 // erkannt an Seriennummer und Größe (der Gerätename kann sich ändern, z. B. sdb → sdc).
@@ -859,4 +991,61 @@ func waitForDevice(oldPath, serial string, size int64, max time.Duration) (strin
 		}
 	}
 	return "", fmt.Errorf("Laufwerk ist nach %s nicht wieder aufgetaucht", max)
+}
+
+// newImagePassword liefert das Kennwort für ein neues verschlüsseltes Image (FPT_KEY oder zweimalige Eingabe).
+func newImagePassword() (string, error) {
+	pw := os.Getenv("FPT_KEY")
+	if pw == "" {
+		pw = ui.ReadPassword("Kennwort für das Image: ")
+		if pw != "" && ui.ReadPassword("Kennwort wiederholen: ") != pw {
+			return "", fmt.Errorf("die Kennwörter stimmen nicht überein")
+		}
+	}
+	if len([]rune(pw)) < 8 {
+		return "", fmt.Errorf("Kennwort zu kurz – mindestens 8 Zeichen")
+	}
+	return pw, nil
+}
+
+// createEncryptedImage sichert src in einen LUKS2-Container (lesbar mit cryptsetup und als crypt:DATEI).
+func createEncryptedImage(src disk.Device, srcName, path string, inf *disk.Info, unused [][2]int64, verify, skip bool) error {
+	pw, err := newImagePassword()
+	if err != nil {
+		return err
+	}
+	ui.Info("Schlüssel wird abgeleitet (Argon2id, 256 MiB) …")
+	v, err := fde.CreateLUKS2(path, []byte(pw), fde.CreateOptions{Label: "fpt-image", MinSize: src.Size()})
+	if err != nil {
+		return err
+	}
+	p := ui.NewProgress("Verschlüsseltes Image", src.Size())
+	res, err := imaging.Clone(src, v, imaging.Options{Verify: verify, SkipErrors: skip, Progress: p, Stop: &Stop, Unused: unused, ZeroFill: true})
+	v.Close()
+	if err != nil {
+		return err
+	}
+	imaging.WriteMeta(path, &imaging.Meta{Tool: "fpt", Created: time.Now(), Source: src.Path(), Model: inf.Model, Serial: inf.Serial, Size: res.Bytes,
+		SectorSize: src.SectorSize(), SHA256: res.SHA256, ReadErrors: res.ReadErrors, Encrypted: true})
+	ui.OK("Verschlüsseltes Image erstellt: %s (%s, LUKS2 AES-256-XTS) in %s", path, ui.SI(res.Bytes), ui.Duration(res.Elapsed))
+	ui.Printf("  SHA-256 des Inhalts: %s\n  Metadaten: %s.json\n", res.SHA256, path)
+	ui.Info("Öffnen: fpt … crypt:%s  ·  Linux: cryptsetup open %s sicherung", path, path)
+	ui.Warn("Ohne Kennwort ist das Image nicht wiederherstellbar – Kennwort sicher aufbewahren.")
+	caseLog("ergebnis", "Verschlüsseltes Image erstellt: "+path, map[string]string{"quelle": srcName, "modell": inf.Model, "seriennr": inf.Serial,
+		"sha256_inhalt": res.SHA256, "lesefehler": fmt.Sprint(res.ReadErrors), "verschluesselung": "LUKS2 aes-xts-plain64"})
+	return nil
+}
+
+// openEncryptedImage öffnet ein LUKS-Image (nil, nil wenn die Datei nicht verschlüsselt ist).
+func openEncryptedImage(path string) (disk.Device, error) {
+	d, err := disk.Open(path, disk.OpenOptions{})
+	if err != nil {
+		return nil, nil
+	}
+	if !fde.IsLUKS(d, 0) {
+		d.Close()
+		return nil, nil
+	}
+	d.Close()
+	return disk.Open("crypt:"+path, disk.OpenOptions{})
 }

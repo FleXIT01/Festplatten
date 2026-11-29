@@ -226,6 +226,9 @@ func Grow(d Device, size int64) error {
 	if d.Size() >= size {
 		return nil
 	}
+	if g, ok := d.(interface{ Grow(int64) error }); ok {
+		return g.Grow(size)
+	}
 	dd, ok := d.(*dev)
 	if !ok || !dd.isFile {
 		return fmt.Errorf("nur Image-Dateien können vergrößert werden")

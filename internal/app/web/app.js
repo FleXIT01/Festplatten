@@ -12,13 +12,17 @@ async function api(path, opts = {}) {
   if (!r.ok) throw new Error((await r.text()) || r.statusText);
   return (r.headers.get('content-type') || '').includes('json') ? r.json() : r.text();
 }
-const post = (p, body) => api(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const post = (p, body) => {
+  // Aufträge laufen in der Sprache der Oberfläche (Standard Deutsch)
+  if (p === '/api/run' && typeof LANG !== 'undefined' && LANG === 'en' && body && typeof body === 'object') body = { ...body, env: { ...(body.env || {}), FPT_LANG: 'en' } };
+  return api(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
+};
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function sz(n) { if (n == null || n < 0) return '–'; const u = ['B', 'kB', 'MB', 'GB', 'TB', 'PB']; let i = 0; n = +n; while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; } return (i ? n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) : n) + ' ' + u[i]; }
 function dur(s) { s = Math.max(0, Math.round(s)); if (s < 60) return s + ' s'; if (s < 3600) return Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; return Math.floor(s / 3600) + ' h ' + Math.floor(s % 3600 / 60) + ' min'; }
-const fmtDate = d => { if (!d || d.startsWith('0001')) return ''; const x = new Date(d); return x.toLocaleDateString('de-DE') + ' ' + x.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); };
+const fmtDate = d => { if (!d || d.startsWith('0001')) return ''; const x = new Date(d); return x.toLocaleDateString('de-AT') + ' ' + x.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }); };
 const base = p => String(p || '').split(/[\\/]/).filter(Boolean).pop() || p;
 const qs = h => Object.fromEntries(new URLSearchParams((h.split('?')[1]) || ''));
 function toast(msg, kind = '', onclick) { const t = document.createElement('div'); t.className = 'toast ' + kind; t.innerHTML = msg; t.onclick = () => { t.remove(); onclick && onclick(); }; $('#toasts').append(t); setTimeout(() => t.remove(), 9000); }
@@ -45,6 +49,7 @@ const P = {
   cert: 'M4 3h16v12H4zM8 7h8M8 11h5M9 15l-2 6 3-2 2 2 2-6',
   info: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M12 16v-4M12 8h.01',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14M21 21l-4.3-4.3',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0',
   folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z',
   play: 'M6 4l14 8-14 8z', stop: 'M6 6h12v12H6z', check: 'M4 12l5 5L20 6', x: 'M6 6l12 12M18 6L6 18',
   refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', key: 'M15 7a4 4 0 1 0 0 .01M12.5 9.5L3 19v2h3l1-1v-2h2v-2h2l1.5-1.5',
@@ -56,19 +61,30 @@ const fsCol = f => { if (!f) return 'var(--p7)'; for (const k in FS_COL) if (f.t
 
 // ---------- Aufgaben (Assistenten) ----------
 const VERIFY = [['last', 'letzter Durchgang'], ['all', 'alle Durchgänge'], ['sample:10', 'Stichprobe 10 %'], ['none', 'keine']];
-const CERT = [{ k: 'operator', type: 'text', label: 'Bearbeiter', opt: 1 }, { k: 'customer', type: 'text', label: 'Kunde / Auftrag', opt: 1 }, { k: 'asset', type: 'text', label: 'Inventarnummer', opt: 1 }, { k: 'report', type: 'text', label: 'An Zentrale melden', ph: 'fpts://… (aus „Zentrale für Flottenlöschung“)', opt: 1 }];
-const certArgs = v => { const a = ['--cert-dir', v.certdir || S.info.certDir]; if (v.operator) a.push('--operator', v.operator); if (v.customer) a.push('--customer', v.customer); if (v.report) a.push('--report', v.report); if (v.asset) a.push('--asset', v.asset); return a; };
+const CERT = [{ k: 'operator', type: 'text', label: 'Bearbeiter', opt: 1 }, { k: 'customer', type: 'text', label: 'Kunde / Auftrag', opt: 1 }, { k: 'asset', type: 'text', label: 'Inventarnummer', opt: 1 }, { k: 'report', type: 'text', label: 'An Zentrale melden', ph: 'fpts://… (aus „Zentrale für Flottenlöschung“)', opt: 1 },
+  { k: 'computer', type: 'check', label: 'Rechnerdaten ins Zertifikat (Laufwerk ist in diesem Rechner eingebaut)' }, { k: 'label', type: 'check', label: 'Etikett mit QR-Code erzeugen' }];
+const certArgs = v => { const a = ['--cert-dir', v.certdir || S.info.certDir]; if (v.operator) a.push('--operator', v.operator); if (v.customer) a.push('--customer', v.customer); if (v.report) a.push('--report', v.report); if (v.asset) a.push('--asset', v.asset); if (v.computer) a.push('--computer'); if (v.label) a.push('--label'); return a; };
 const CATS = [
   ['wipe', 'Sicher löschen', 'trash'], ['rescue', 'Datenrettung', 'life'], ['crypt', 'Verschlüsselung', 'lock'], ['case', 'Fallakte', 'shield'], ['raid', 'RAID & NAS', 'raid'],
   ['image', 'Klonen & Images', 'copy'], ['part', 'Partitionen', 'pie'], ['usb', 'USB & Start', 'boot'], ['diag', 'Diagnose', 'pulse'], ['net', 'Netzwerk', 'net'], ['vendor', 'Hersteller & Firmware', 'chip'],
 ];
 const TASKS = [
   // Sicher löschen
+  { id: 'mobinfo', cat: 'wipe', icon: 'chip', title: 'Smartphone: Infos', desc: 'Angeschlossene Handys erkennen (Android per USB-Debugging, iPhone per „Vertrauen“) und Gerätedaten anzeigen.',
+    fields: [{ k: 'id', type: 'text', label: 'Geräte-ID (leer = einziges Gerät)', opt: 1 }], target: 'none', args: v => ['mobile', 'info'].concat(v.id ? [v.id] : []) },
+  { id: 'mobbackup', cat: 'wipe', icon: 'copy', title: 'Smartphone sichern', desc: 'Fotos, Videos und Dokumente vom Handy auf den Rechner holen (Dateiebene).',
+    fields: [{ k: 'id', type: 'text', label: 'Geräte-ID (leer = einziges Gerät)', opt: 1 }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'handy-sicherung' }],
+    target: 'none', args: v => ['mobile', 'backup'].concat(v.id ? [v.id] : []).concat(['--out', v.out]) },
+  { id: 'mobwipe', cat: 'wipe', icon: 'trash', danger: 1, title: 'Smartphone löschen (Werksreset)', desc: 'Android/iPhone zurücksetzen – bei verschlüsselten Geräten (heute die Regel) eine Krypto-Löschung – mit Zertifikat. Vorher aus Google-/Apple-Konto abmelden!',
+    fields: [{ k: 'id', type: 'text', label: 'Geräte-ID (leer = einziges Gerät)', opt: 1 }, ...CERT, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }],
+    target: 'none', args: v => ['mobile', 'wipe'].concat(v.id ? [v.id] : []).concat(certArgs(v)) },
   { id: 'wipe', cat: 'wipe', icon: 'trash', danger: 1, title: 'Laufwerk sicher löschen', desc: 'Überschreiben nach Standard, Verifikation und signiertes Zertifikat.',
-    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'method', type: 'select', label: 'Verfahren', options: () => S.methods.map(m => [m.ID, /Durchg/.test(m.Name) ? m.Name : `${m.Name} – ${m.Passes} ${m.Passes > 1 ? 'Durchgänge' : 'Durchgang'}`]), def: 'nist-random', help: v => (S.methods.find(m => m.ID === v.method) || {}).Description || '' },
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'method', type: 'select', label: 'Verfahren', options: () => S.methods.map(m => [m.ID, !m.Passes || /Durchg/.test(m.Name) ? m.Name : `${m.Name} – ${m.Passes} ${m.Passes > 1 ? 'Durchgänge' : 'Durchgang'}`]), def: 'auto', help: v => (S.methods.find(m => m.ID === v.method) || {}).Description || '' },
       { k: 'verify', type: 'select', label: 'Verifikation', options: VERIFY, def: 'last' }, { k: 'hpa', type: 'check', label: 'Versteckte Bereiche (HPA) vorher entfernen', def: true },
-      { k: 'sanf', type: 'check', label: 'Bei SSD zuerst Hardware-Löschung (Sanitize)', def: false }, ...CERT, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }],
-    args: v => { const a = ['wipe', v.dev, '--method', v.method, '--verify', v.verify]; if (v.hpa) a.push('--remove-hpa'); if (v.sanf) a.push('--sanitize-first'); return a.concat(certArgs(v)); } },
+      { k: 'part', type: 'number', label: 'Nur diese Partition löschen (leer = ganzes Laufwerk)', opt: 1 }, { k: 'proof', type: 'check', label: 'Gegenprobe: danach Carving, um die Löschung zu beweisen' },
+      { k: 'sanf', type: 'check', label: 'Bei SSD zuerst Hardware-Löschung (Sanitize)', def: false, show: v => v.method !== 'auto' },
+      { k: 'flash', type: 'check', label: 'Mehrfachdurchgänge auch auf SSD/USB-Stick (bringt keinen Gewinn, verschleißt den Flash-Speicher)', def: false, show: v => v.method !== 'auto' && ((S.methods.find(m => m.ID === v.method) || {}).Passes || 1) > 1 }, ...CERT, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }],
+    args: v => { const a = ['wipe', v.dev, '--method', v.method, '--verify', v.verify]; if (v.hpa) a.push('--remove-hpa'); if (v.sanf && v.method !== 'auto') a.push('--sanitize-first'); if (v.flash && v.method !== 'auto') a.push('--flash-passes'); if (v.part) a.push('--part', String(v.part)); if (v.proof) a.push('--proof'); return a.concat(certArgs(v)); } },
   { id: 'sanitize', cat: 'wipe', icon: 'chip', danger: 1, title: 'Hardware-Löschung (SSD/NVMe)', desc: 'Sanitize, Secure Erase, Crypto Erase per Laufwerks-Firmware.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'method', type: 'select', label: 'Verfahren', def: 'auto', options: [['auto', 'automatisch (bestes verfügbares)'], ['nvme-sanitize-crypto', 'NVMe Sanitize Crypto'], ['nvme-sanitize-block', 'NVMe Sanitize Block'], ['nvme-format-crypto', 'NVMe Format Crypto'], ['nvme-format-erase', 'NVMe Format User Data'], ['ata-sanitize-crypto', 'ATA Sanitize Crypto'], ['ata-sanitize-block', 'ATA Sanitize Block'], ['ata-enhanced-erase', 'ATA Enhanced Secure Erase'], ['ata-secure-erase', 'ATA Secure Erase'], ['scsi-sanitize-crypto', 'SCSI Sanitize Crypto'], ['scsi-sanitize-block', 'SCSI Sanitize Block'], ['trim', 'TRIM (nur Freigabe)']] },
       { k: 'unfreeze', type: 'check', label: '„Frozen“-Zustand aufheben (Linux)' }, ...CERT],
@@ -85,12 +101,32 @@ const TASKS = [
     args: v => { const a = ['destroy']; if (v.dev) a.push(v.dev); a.push('--method', v.method, '--media', v.media);
       for (const [k, f] of [['model', 'model'], ['serial', 'serial'], ['din', 'din'], ['particle', 'particle'], ['machine', 'machine'], ['provider', 'provider'], ['witness', 'witness'], ['photo', 'photo'], ['wcert', 'wipe-cert']]) if (v[k]) a.push('--' + f, v[k]);
       return a.concat(certArgs(v)); } },
-  { id: 'fleet', cat: 'wipe', icon: 'net', title: 'Zentrale für Flottenlöschung', desc: 'Sammelt Löschzertifikate vieler Rechner (geprüft, Übersicht, CSV) und startet Rechner per Netzwerk zum automatischen Löschen.',
+  { id: 'fleet', cat: 'wipe', icon: 'net', title: 'Zentrale für Flottenlöschung', desc: 'Sammelt Löschzertifikate vieler Rechner (geprüft, Übersicht mit Filtern, CSV, Sammelbericht je Kunde) und startet Rechner per Netzwerk zum automatischen Löschen – auch mit Secure Boot.',
     fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Zentrale', def: () => S.info.certDir.replace(/fpt-Zertifikate$/, 'fpt-Zentrale') },
       { k: 'iso', type: 'file', label: 'fpt-live.iso für den Netzwerkstart (leer = nur Zertifikate sammeln)', opt: 1 },
-      { k: 'method', type: 'select', label: 'Verfahren der automatisch löschenden Rechner', def: 'nist-random', options: () => S.methods.map(m => [m.ID, m.Name]) },
+      { k: 'method', type: 'select', label: 'Verfahren der automatisch löschenden Rechner', def: 'auto', options: () => S.methods.map(m => [m.ID, m.Name]) },
       { k: 'countdown', type: 'number', label: 'Countdown vor dem Löschen (s)', def: 60 }, { k: 'poweroff', type: 'check', label: 'Rechner danach ausschalten', def: true }],
     args: v => { const a = ['fleet', 'server', '--dir', v.dir, '--method', v.method, '--countdown', String(v.countdown)]; if (v.iso) a.push('--iso', v.iso); if (v.poweroff) a.push('--poweroff'); return a; } },
+  { id: 'cerase', cat: 'wipe', icon: 'shield', danger: 1, title: 'Krypto-Löschung (LUKS, BitLocker)', desc: 'Verschlüsselte Laufwerke in Sekunden löschen: Die Schlüsselbereiche werden vernichtet, der Rest ist danach nur noch Zufall – auch mit Kennwort oder Wiederherstellungsschlüssel.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', write: 1, allowFile: 1 }, { k: 'part', type: 'text', label: 'Partition (Nummer, leer = ganzes Laufwerk)', ph: 'z. B. 3', opt: 1 }, ...CERT, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }],
+    args: v => ['crypto-erase', v.part ? v.dev + '#' + String(v.part).trim() : v.dev].concat(certArgs(v)) },
+  { id: 'certreport', cat: 'wipe', icon: 'shield', title: 'Sammel-Löschbericht (PDF)', desc: 'Viele Zertifikate aus einem Ordner zu einem PDF-Nachweis zusammenfassen – mit Firmenlogo (fpt config logo).',
+    fields: [{ k: 'dir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }, { k: 'out', type: 'save', label: 'Ziel-PDF', def: () => S.info.outDir + S.info.sep + 'loeschbericht.pdf' }],
+    target: 'none', args: v => ['cert', 'report', v.dir, '--out', v.out] },
+  { id: 'station', cat: 'wipe', icon: 'trash', danger: 1, title: 'Löschstation', desc: 'Jedes neu angeschlossene Laufwerk (Wechselrahmen, Dock, USB) wird automatisch gelöscht – mit Zertifikat und Etikett. Vorhandene Laufwerke bleiben unberührt; läuft, bis der Auftrag abgebrochen wird.',
+    fields: [{ k: 'method', type: 'select', label: 'Verfahren', options: () => S.methods.map(m => [m.ID, m.Name]), def: 'auto' }, { k: 'settle', type: 'number', label: 'Wartezeit nach dem Anschließen (s) – entfernen bricht ab', def: 10 },
+      { k: 'label', type: 'check', label: 'Etikett mit QR-Code erzeugen', def: true }, { k: 'operator', type: 'text', label: 'Bearbeiter', opt: 1 }, { k: 'customer', type: 'text', label: 'Kunde / Auftrag', opt: 1 },
+      { k: 'report', type: 'text', label: 'An Zentrale melden', ph: 'fpts://… (aus „Zentrale für Flottenlöschung“)', opt: 1 }, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }],
+    target: 'none', args: v => { const a = ['station', '--confirm-station', '--method', v.method, '--settle', String(v.settle), '--cert-dir', v.certdir || S.info.certDir]; if (!v.label) a.push('--label=false'); if (v.operator) a.push('--operator', v.operator); if (v.customer) a.push('--customer', v.customer); if (v.report) a.push('--report', v.report); return a; } },
+  { id: 'labels', cat: 'wipe', icon: 'cert', title: 'Etiketten drucken', desc: 'Etiketten mit QR-Code für gelöschte Laufwerke – aus den Löschzertifikaten (A4-Bogen oder Etikettendrucker).',
+    fields: [{ k: 'files', type: 'files', label: 'Löschzertifikate (.json)', ext: ['.json'] }, { k: 'format', type: 'select', label: 'Format', options: [['a4', 'A4-Bogen, 3 × 8 Etiketten 70 × 37 mm'], ['62x29', 'Etikettendrucker 62 × 29 mm']], def: 'a4' },
+      { k: 'out', type: 'save', label: 'Etikettendatei', def: () => S.info.certDir + S.info.sep + 'fpt-etiketten.html' }],
+    args: v => ['cert', 'label', ...v.files, '--format', v.format, '--out', v.out] },
+  { id: 'fzugang', cat: 'wipe', icon: 'net', title: 'Zugänge der Zentrale', desc: 'Eigener Zugangsschlüssel je Mitarbeiter oder Standort – gilt sofort, einzeln widerrufbar. Ohne Namen: alle Zugänge anzeigen. Sammelbericht je Kunde: in der Übersicht der Zentrale.',
+    fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Zentrale', def: () => S.info.certDir.replace(/fpt-Zertifikate$/, 'fpt-Zentrale') },
+      { k: 'name', type: 'text', label: 'Name des Zugangs (leer = alle anzeigen)', ph: 'z. B. Lager Wien', opt: 1 },
+      { k: 'rm', type: 'check', label: 'Zugang widerrufen', show: v => !!v.name }, { k: 'host', type: 'text', label: 'IP-Adresse der Zentrale (leer = automatisch)', opt: 1 }],
+    args: v => { const a = ['fleet', 'zugang', '--dir', v.dir]; if (v.host) a.push('--host', v.host); if (v.name) a.push(v.name); if (v.name && v.rm) a.push('--entfernen'); return a; } },
   { id: 'caps', cat: 'wipe', icon: 'info', title: 'Löschfähigkeiten anzeigen', desc: 'Welche Hardware-Löschverfahren das Laufwerk kann.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }], args: v => ['sanitize', v.dev, '--info'] },
   { id: 'quick', cat: 'wipe', icon: 'x', danger: 1, title: 'Schnell-Löschen', desc: 'Nur Partitionstabellen und Dateisystem-Signaturen entfernen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }], args: v => ['wipe', v.dev, '--quick'] },
   { id: 'hpa', cat: 'wipe', icon: 'search', title: 'Versteckte Bereiche (HPA/DCO)', desc: 'Prüfen und optional entfernen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'rm', type: 'check', label: 'HPA entfernen' }], danger: v => v.rm, args: v => v.rm ? ['hpa', v.dev, '--remove'] : ['hpa', v.dev] },
@@ -99,23 +135,62 @@ const TASKS = [
   // Datenrettung
   { id: 'undelete', cat: 'rescue', icon: 'search', title: 'Gelöschte Dateien suchen', desc: 'NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS – Ergebnisse auswählen und retten.', kind: 'undelete-scan', json: 1,
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk, Partition oder Image', allowFile: 1 }, { k: 'all', type: 'check', label: 'Auch vorhandene Dateien anzeigen (komplette Kopie möglich)' }, { k: 'filter', type: 'text', label: 'Namensfilter', ph: 'z. B. *.jpg' , opt: 1 },
-      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }, { k: 'member', type: 'text', label: 'Weitere Mitglieder (btrfs-RAID, optional)', ph: 'b.img, c.img', opt: 1 }],
-    args: v => { const a = ['undelete', v.dev, '--json']; if (v.all) a.push('--all'); if (v.filter) a.push('--filter', v.filter); if (v.member) a.push('--member', v.member); return a; }, meta: v => ({ dev: v.dev, all: v.all ? '1' : '', filter: v.filter || '', member: v.member || '' }) },
-  { id: 'carve', cat: 'rescue', icon: 'file', title: 'Dateien per Signatur suchen', desc: 'Fotos, Videos, Dokumente ohne Dateisystem finden (Carving).', fields: [{ k: 'dev', type: 'disk', label: 'Quelle', allowFile: 1 }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'carving' },
+      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }, { k: 'member', type: 'text', label: 'Weitere Mitglieder (btrfs-RAID, optional)', ph: 'b.img, c.img', opt: 1 },
+      { k: 'deep', type: 'check', label: 'Tiefensuche: formatierte/verlorene Dateisysteme im ganzen Laufwerk finden (langsam)' }],
+    args: v => { const a = ['undelete', v.dev, '--json']; if (v.all) a.push('--all'); if (v.filter) a.push('--filter', v.filter); if (v.member) a.push('--member', v.member); if (v.deep) a.push('--deep'); return a; }, meta: v => ({ dev: v.dev, all: v.all ? '1' : '', filter: v.filter || '', member: v.member || '' }) },
+  { id: 'repair', cat: 'rescue', icon: 'refresh', title: 'Bilder/Videos reparieren', desc: 'Abgeschnittene oder beschädigte Aufnahmen wieder öffenbar machen (JPEG, PNG, MP4) – häufig nach Datenrettung.',
+    fields: [{ k: 'src', type: 'file', label: 'Datei oder Ordner mit geretteten Medien' }, { k: 'out', type: 'dir', label: 'Zielordner für reparierte Dateien', def: () => S.info.outDir + S.info.sep + 'repariert' }],
+    args: v => ['repair', v.src, '--out', v.out] },
+  { id: 'vss', cat: 'rescue', icon: 'refresh', title: 'Frühere Versionen (Schattenkopien)', desc: 'Windows-Schattenkopien eines NTFS-Laufwerks auflisten. Danach als Quelle „vss:LAUFWERK#Nr“ in „Gelöschte Dateien suchen“ verwenden (Feld „Datei…“ bzw. eintippen).',
+    fields: [{ k: 'dev', type: 'disk', label: 'NTFS-Laufwerk, Partition oder Image', allowFile: 1 }], args: v => ['vss', 'list', v.dev] },
+  { id: 'photosort', cat: 'rescue', icon: 'file', title: 'Fotos nach Datum sortieren', desc: 'Gerettete Fotos nach Aufnahmedatum (EXIF) in Jahr/Monat-Ordner einsortieren, Duplikate überspringen.',
+    fields: [{ k: 'src', type: 'dir', label: 'Quellordner (gerettete Fotos)' }, { k: 'dst', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'fotos-sortiert' }, { k: 'move', type: 'check', label: 'Verschieben statt kopieren' }],
+    target: 'none', args: v => { const a = ['photos', 'sort', v.src, v.dst]; if (v.move) a.push('--move'); return a; } },
+  { id: 'photodups', cat: 'rescue', icon: 'copy', title: 'Doppelte Dateien finden', desc: 'Inhaltsgleiche Dateien in einem Ordner finden und auf Wunsch löschen (je Gruppe eine behalten).',
+    fields: [{ k: 'dir', type: 'dir', label: 'Ordner' }, { k: 'del', type: 'check', label: 'Duplikate löschen (je Gruppe die erste behalten)' }],
+    target: 'none', args: v => { const a = ['photos', 'dups', v.dir]; if (v.del) a.push('--delete'); return a; } },
+    { id: 'search', cat: 'rescue', icon: 'search', title: 'Stichwortsuche im Laufwerk', desc: 'Nach Text oder einer Bytefolge in den Rohdaten suchen (auch in freiem Speicher) – forensische Suche.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }, { k: 'pat', type: 'text', label: 'Suchbegriff oder Hex-Folge' }, { k: 'hex', type: 'check', label: 'Als Hex-Folge (z. B. 504b0304)' }, { k: 'ic', type: 'check', label: 'Groß-/Kleinschreibung ignorieren' }, { k: 'u16', type: 'check', label: 'Auch als Windows-Text (UTF-16)' }],
+    target: 'none', args: v => { const a = ['search', v.dev, v.pat]; if (v.hex) a.push('--hex'); if (v.ic) a.push('--ignore-case'); if (v.u16) a.push('--utf16'); return a; } },
+    { id: 'dbrec', cat: 'rescue', icon: 'file', title: 'Datenbank retten (SQLite)', desc: 'Datensätze aus einer beschädigten SQLite-Datenbank auslesen, die ein normales Programm ablehnt (z. B. Chrome/Firefox-Verlauf, Handy-Apps).', fields: [{ k: 'file', type: 'file', label: 'SQLite-Datei' }, { k: 'out', type: 'save', label: 'Ergebnis als CSV', def: () => S.info.outDir + S.info.sep + 'datenbank.csv' }], target: 'none', args: v => ['dbrecover', v.file, '--out', v.out] },
+  { id: 'carve', cat: 'rescue', icon: 'file', title: 'Dateien per Signatur suchen', desc: 'Fotos, Videos, Dokumente ohne Dateisystem finden (Carving).', fields: [{ k: 'dev', type: 'disk', label: 'Quelle', allowFile: 1 }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'carving' }, { k: 'sig', type: 'file', label: 'Eigene Signaturen (Datei, optional)', opt: 1 },
     { k: 'types', type: 'select', label: 'Dateitypen', def: '', options: [['', 'alle'], ['bilder', 'Bilder'], ['video', 'Videos'], ['audio', 'Audio'], ['dokumente', 'Dokumente'], ['office', 'Office'], ['raw', 'Kamera-RAW']] }],
-    args: v => { const a = ['carve', v.dev, v.out]; if (v.types) a.push('--types', v.types); return a; } },
+    args: v => { const a = ['carve', v.dev, v.out]; if (v.types) a.push('--types', v.types); if (v.sig) a.push('--signatures', v.sig); return a; } },
   { id: 'rescue', cat: 'rescue', icon: 'life', title: 'Defektes Laufwerk sichern', desc: 'Schonendes Image mit Fehlerumgehung, fortsetzbar (Mapdatei).', fields: [{ k: 'dev', type: 'disk', label: 'Defektes Laufwerk', allowFile: 1 }, { k: 'dst', type: 'save', label: 'Ziel-Image', def: () => S.info.outDir + S.info.sep + 'rettung.img' },
-    { k: 'retries', type: 'number', label: 'Wiederholungen', def: 3 }, { k: 'direct', type: 'check', label: 'Direktmodus (ATA/NVMe, kurze Timeouts) – empfohlen für sterbende Platten' }, { k: 'slow', type: 'number', label: 'Langsame Bereiche zunächst überspringen (ms, 0 = aus)', def: 0 },
+    { k: 'retries', type: 'number', label: 'Wiederholungen', def: 3 }, { k: 'fsfirst', type: 'check', label: 'Zuerst Dateisystem-Metadaten und belegte Daten retten (empfohlen)', def: true }, { k: 'direct', type: 'check', label: 'Direktmodus (ATA/NVMe, kurze Timeouts) – empfohlen für sterbende Platten' }, { k: 'slow', type: 'number', label: 'Langsame Bereiche zunächst überspringen (ms, 0 = aus)', def: 0 },
     { k: 'power', type: 'select', label: 'Hängt das Laufwerk: automatisch wiederbeleben', def: '', options: [['', 'nein'], ['auto', 'USB-Port am Hub aus-/einschalten (Linux)'], ['scsi-reattach', 'abmelden und neu erkennen (Linux)'], ['cmd', 'eigener Befehl (Relais, smarte Steckdose)']] },
-    { k: 'pcmd', type: 'text', label: 'Befehl ({state} = off/on)', ph: 'curl -s "http://steckdose/cm?cmnd=Power%20{state}"', opt: 1, show: v => v.power === 'cmd' }],
-    args: v => { const a = ['rescue', v.dev, v.dst, '--retries', String(v.retries)]; if (v.direct) a.push('--direct'); if (+v.slow > 0) a.push('--slow-ms', String(v.slow));
+    { k: 'pcmd', type: 'text', label: 'Befehl ({state} = off/on)', ph: 'curl -s "http://steckdose/cm?cmnd=Power%20{state}"', opt: 1, show: v => v.power === 'cmd' }, { k: 'wb', type: 'check', label: 'Laufwerk vorher schreibschützen (forensisch)' }],
+    args: v => { const a = ['rescue', v.dev, v.dst, '--retries', String(v.retries)]; if (v.wb) a.push('--write-block'); if (v.fsfirst) a.push('--fs-first'); if (v.direct) a.push('--direct'); if (+v.slow > 0) a.push('--slow-ms', String(v.slow));
       if (v.power === 'cmd' && v.pcmd) a.push('--power-cycle', 'cmd:' + v.pcmd); else if (v.power && v.power !== 'cmd') a.push('--power-cycle', v.power); return a; } },
   { id: 'pscan', cat: 'rescue', icon: 'pie', title: 'Verlorene Partitionen suchen', desc: 'Auch über Sicherungs-Bootsektoren; optional neue Tabelle schreiben.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', allowFile: 1 }, { k: 'deep', type: 'check', label: 'Tiefensuche (ganzes Laufwerk)' }, { k: 'write', type: 'select', label: 'Gefundene Partitionen schreiben', def: '', options: [['', 'nein, nur anzeigen'], ['gpt', 'als GPT'], ['mbr', 'als MBR']] }],
     danger: v => !!v.write, args: v => { const a = ['part', 'scan', v.dev]; if (v.deep) a.push('--deep'); if (v.write) a.push('--write', v.write); return a; } },
   { id: 'pfix', cat: 'rescue', icon: 'refresh', title: 'GPT reparieren', desc: 'Aus der Sicherungskopie; Sicherung ans Laufwerksende (nach Klonen).', danger: 1, fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }], args: v => ['part', 'fix', v.dev] },
   { id: 'bootfix', cat: 'rescue', icon: 'refresh', title: 'Bootsektor reparieren', desc: 'NTFS/FAT32/exFAT aus der Sicherung.', danger: 1, fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'n', type: 'number', label: 'Partitionsnummer', def: 1 }], args: v => ['part', 'bootfix', v.dev, String(v.n)] },
   // Verschlüsselung
-  { id: 'cinfo', cat: 'crypt', icon: 'search', title: 'Verschlüsselung erkennen', desc: 'BitLocker, LUKS, FileVault: Art und Schutzarten.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }], args: v => ['unlock', v.dev, '--info'] },
+  { id: 'crack', cat: 'crypt', icon: 'key', danger: 1, title: 'Vergessenes Kennwort suchen', desc: 'Eigenes LUKS-/BitLocker-Laufwerk mit Wortliste und Regeln durchprobieren. Nur für eigene Laufwerke! Starke Zufallskennwörter bleiben unknackbar.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Verschlüsseltes Laufwerk', allowFile: 1 }, { k: 'wl', type: 'file', label: 'Wortliste' }, { k: 'rules', type: 'check', label: 'Regeln anwenden (Jahr/Zahl anhängen, l33t …)', def: true }],
+    target: 'none', args: v => { const a = ['crack', v.dev, '--wordlist', v.wl]; if (v.rules) a.push('--rules'); return a; } },
+  { id: 'findkey', cat: 'crypt', icon: 'search', title: 'Schlüssel im Speicherabbild suchen', desc: 'AES-Schlüssel (z. B. BitLocker/LUKS eines laufenden Systems) in einem RAM-Abbild oder hiberfil.sys finden. Nur eigene Systeme.',
+    fields: [{ k: 'file', type: 'file', label: 'Speicherabbild (RAM-Dump, hiberfil.sys)' }], target: 'none', args: v => ['findkey', v.file] },
+  { id: 'decryptd', cat: 'crypt', icon: 'lock', danger: 1, title: 'Dauerhaft entschlüsseln', desc: 'Verschlüsseltes Laufwerk mit Kennwort in ein offenes Image (oder Laufwerk) umwandeln.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Verschlüsselte Quelle', allowFile: 1 }, { k: 'out', type: 'save', label: 'Ziel (offenes Image)', def: () => S.info.outDir + S.info.sep + 'entschluesselt.img' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort' }],
+    args: v => ['decrypt', v.dev, v.out] },
+    { id: 'encfile', cat: 'crypt', icon: 'lock', title: 'Verschlüsselten Container anlegen', desc: 'Neue LUKS2-Datei (AES-256), danach als Quelle „crypt:DATEI“ nutzbar oder unter Linux mit cryptsetup.',
+    fields: [{ k: 'out', type: 'save', label: 'Ziel-Datei (.luks)', def: () => S.info.outDir + S.info.sep + 'container.luks' }, { k: 'size', type: 'text', label: 'Größe', ph: 'z. B. 2G' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (mind. 8 Zeichen)' }],
+    target: 'none', args: v => ['encrypt', v.out, '--size', v.size] },
+  { id: 'encdev', cat: 'crypt', icon: 'lock', danger: 1, title: 'Laufwerk/USB-Stick verschlüsseln', desc: 'Laufwerk oder Partition in einen leeren LUKS2-Container umwandeln – ALLE Daten gehen verloren!',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk/Partition', write: 1 }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (mind. 8 Zeichen)' }],
+    args: v => ['encrypt', v.dev] },
+  { id: 'vaultc', cat: 'crypt', icon: 'lock', title: 'Datei-Tresor anlegen', desc: 'Einen Ordner verschlüsselt in eine Tresordatei packen. Optional ein zweiter, verborgener Ordner mit eigenem Kennwort.',
+    fields: [{ k: 'out', type: 'save', label: 'Tresordatei (.luks)', def: () => S.info.outDir + S.info.sep + 'tresor.luks' }, { k: 'dir', type: 'dir', label: 'Ordner (hineinpacken)' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (mind. 8 Zeichen)' }, { k: 'hidden', type: 'dir', label: 'Verborgener Ordner (optional)', opt: 1 }, { k: 'key2', type: 'password', env: 'FPT_KEY2', label: 'Kennwort für verborgenen Tresor', opt: 1, show: v => v.hidden }],
+    target: 'none', args: v => { const a = ['vault', 'create', v.out, v.dir]; if (v.hidden) a.push('--hidden', v.hidden); return a; } },
+  { id: 'vaulto', cat: 'crypt', icon: 'lock', title: 'Datei-Tresor öffnen', desc: 'Tresordatei entpacken. Das Kennwort entscheidet, welcher Inhalt (sichtbar oder verborgen) erscheint.',
+    fields: [{ k: 'file', type: 'file', label: 'Tresordatei' }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'tresor-inhalt' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort' }],
+    target: 'none', args: v => ['vault', 'open', v.file, v.out] },
+  { id: 'keyshare', cat: 'crypt', icon: 'key', title: 'Schlüssel aufteilen (Shamir)', desc: 'Ein Kennwort in mehrere Teile aufteilen; eine Mindestzahl genügt zur Wiederherstellung. Teile getrennt aufbewahren.',
+    fields: [{ k: 'secret', type: 'password', env: 'FPT_KEY', label: 'Kennwort/Schlüssel' }, { k: 'n', type: 'number', label: 'Anzahl Teile', def: 5 }, { k: 'k', type: 'number', label: 'Davon nötig', def: 3 }, { k: 'qr', type: 'check', label: 'QR-Codes ausgeben' }],
+    target: 'none', args: v => { const a = ['keyshare', 'split', '-n', String(v.n), '-k', String(v.k)]; if (v.qr) a.push('--qr'); return a; } },
+    { id: 'cinfo', cat: 'crypt', icon: 'search', title: 'Verschlüsselung erkennen', desc: 'BitLocker, LUKS, FileVault: Art und Schutzarten.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }], args: v => ['unlock', v.dev, '--info'] },
   { id: 'unlock', cat: 'crypt', icon: 'key', title: 'Entschlüsseln (BitLocker/LUKS/FileVault)', desc: 'Kennwort oder Wiederherstellungsschlüssel prüfen, optional entschlüsseltes Image.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort / Wiederherstellungsschlüssel' }, { k: 'bek', type: 'file', env: 'FPT_KEYFILE', label: 'oder .BEK-Schlüsseldatei', opt: 1 },
       { k: 'part', type: 'number', label: 'Partition (leer = automatisch)', opt: 1 }, { k: 'out', type: 'save', label: 'Entschlüsseltes Image (leer = nur prüfen)', opt: 1 }],
@@ -125,21 +200,26 @@ const TASKS = [
     args: v => ['opal', v.dev, '--unlock', '--user', v.user, '--range', v.range] },
   { id: 'psid', cat: 'crypt', icon: 'trash', danger: 1, title: 'Opal-Werksreset (PSID)', desc: 'Gesperrtes Laufwerk ohne Kennwort: alle Daten werden kryptografisch gelöscht.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'psid', type: 'text', label: 'PSID vom Etikett (32 Zeichen)' }, ...CERT], args: v => ['opal', v.dev, '--psid-revert', v.psid].concat(certArgs(v)) },
   // RAID
+  { id: 'lvm', cat: 'raid', icon: 'raid', title: 'LVM-Volumes anzeigen (Synology SHR, QNAP, Linux)', desc: 'Logische Volumes aus allen PVs der Gruppe zusammensetzen. Danach als Quelle „lvm:PV1+PV2#VOLUME“ in jedem Assistenten verwenden (Feld „Datei…“ bzw. eintippen).',
+    fields: [{ k: 'pvs', type: 'disks', label: 'Physische Volumes (Partitionen, Images oder raid:…-Angabe)' }], args: v => ['lvm', 'show', ...v.pvs] },
+  { id: 'rauto', cat: 'raid', icon: 'raid', title: 'RAID/NAS automatisch zusammensetzen', desc: 'Mitglieder anhand ihrer Metadaten (md/Synology/QNAP) gruppieren, Reihenfolge und fehlende Platten bestimmen.', fields: [{ k: 'members', type: 'disks', label: 'Mitglieder (Partitionen/Images)' }], target: 'none', args: v => ['raid', 'auto'].concat(v.members.filter(x => x && x !== 'missing')) },
   { id: 'rdetect', cat: 'raid', icon: 'raid', title: 'RAID-Parameter ermitteln', desc: 'Ebene, Chunk, Layout, Reihenfolge – auch ohne Metadaten und mit fehlender Platte.', fields: [{ k: 'members', type: 'disks', label: 'Mitglieder (Laufwerke oder Images)' }, { k: 'levels', type: 'text', label: 'Nur Ebenen', ph: '5,6', opt: 1 }],
     args: v => { const a = ['raid', 'detect', ...v.members]; if (v.levels) a.push('--levels', v.levels); return a; } },
   { id: 'rimage', cat: 'raid', icon: 'copy', title: 'RAID als Image zusammensetzen', desc: 'Zusammengesetzten Verbund als Image speichern (danach normal retten).', fields: [{ k: 'spec', type: 'text', label: 'RAID-Angabe', ph: 'raid:md:a.img,b.img,c.img  oder  raid:5,64K,ls:a.img,missing,c.img' }, { k: 'dst', type: 'save', label: 'Ziel-Image', def: () => S.info.outDir + S.info.sep + 'raid.img.gz' }], args: v => ['image', 'create', v.spec, v.dst] },
   // Klonen & Images
-  { id: 'clone', cat: 'image', icon: 'copy', danger: 1, title: 'Laufwerk klonen', desc: '1:1-Kopie mit SHA-256-Verifikation.', fields: [{ k: 'src', type: 'disk', label: 'Quelle', allowFile: 1 }, { k: 'dst', type: 'disk', label: 'Ziel (wird überschrieben)', write: 1, allowFile: 1, save: 1 }, { k: 'skip', type: 'check', label: 'Lesefehler überspringen' }],
-    target: 'dst', args: v => { const a = ['clone', v.src, v.dst, '--verify']; if (v.skip) a.push('--skip-errors'); return a; } },
-  { id: 'imgc', cat: 'image', icon: 'file', title: 'Image erstellen / konvertieren', desc: 'Komprimiert (.img.gz), roh (.img) oder als VHD für Windows/Hyper-V.', fields: [{ k: 'src', type: 'disk', label: 'Quelle (auch VHDX, VMDK, QCOW2, E01, Ex01, DMG …)', allowFile: 1 }, { k: 'dst', type: 'save', label: 'Ziel-Datei', def: () => S.info.outDir + S.info.sep + 'sicherung.img.gz' }, { k: 'skip', type: 'check', label: 'Lesefehler überspringen' }, { k: 'fixed', type: 'check', label: 'VHD mit fester Größe', show: v => /\.vhd$/i.test(v.dst || '') }],
-    args: v => { const a = ['image', 'create', v.src, v.dst]; if (v.skip) a.push('--skip-errors'); if (v.fixed) a.push('--fixed'); return a; } },
+  { id: 'clone', cat: 'image', icon: 'copy', danger: 1, title: 'Laufwerk klonen', desc: '1:1-Kopie mit SHA-256-Verifikation.', fields: [{ k: 'src', type: 'disk', label: 'Quelle', allowFile: 1 }, { k: 'dst', type: 'disk', label: 'Ziel (wird überschrieben)', write: 1, allowFile: 1, save: 1 }, { k: 'skip', type: 'check', label: 'Lesefehler überspringen' }, { k: 'used', type: 'check', label: 'Nur belegte Bereiche (viel schneller; NTFS, ext, FAT, exFAT)' }],
+    target: 'dst', args: v => { const a = ['clone', v.src, v.dst, '--verify']; if (v.skip) a.push('--skip-errors'); if (v.used) a.push('--used-only'); return a; } },
+  { id: 'imgc', cat: 'image', icon: 'file', title: 'Image erstellen / konvertieren', desc: 'Komprimiert (.img.gz), roh (.img), verschlüsselt (.luks) oder als VHD für Windows/Hyper-V.', fields: [{ k: 'src', type: 'disk', label: 'Quelle (auch VHDX, VMDK, QCOW2, E01, Ex01, DMG …)', allowFile: 1 }, { k: 'dst', type: 'save', label: 'Ziel-Datei', def: () => S.info.outDir + S.info.sep + 'sicherung.img.gz' }, { k: 'skip', type: 'check', label: 'Lesefehler überspringen' }, { k: 'used', type: 'check', label: 'Nur belegte Bereiche (viel schneller; NTFS, ext, FAT, exFAT)' }, { k: 'fixed', type: 'check', label: 'VHD mit fester Größe', show: v => /\.vhd$/i.test(v.dst || '') },
+      { k: 'enc', type: 'check', label: 'Verschlüsseln (LUKS2, AES-256 – unter Linux auch mit cryptsetup lesbar)', show: v => !/\.(vhd|e01)$/i.test(v.dst || '') },
+      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort für das Image (mindestens 8 Zeichen – ohne Kennwort keine Wiederherstellung!)', show: v => v.enc }],
+    args: v => { const dst = v.enc ? v.dst.replace(/(\.img)?\.gz$/i, '.luks') : v.dst; const a = ['image', 'create', v.src, dst]; if (v.enc) a.push('--encrypt'); if (v.skip) a.push('--skip-errors'); if (v.fixed) a.push('--fixed'); if (v.used) a.push('--used-only'); return a; } },
   { id: 'e01', cat: 'image', icon: 'shield', title: 'Forensische Sicherung (E01)', desc: 'EnCase-kompatibles Abbild mit Fallangaben, MD5 und SHA-1 – lesbar in EnCase, X-Ways, FTK, Autopsy.',
     fields: [{ k: 'src', type: 'disk', label: 'Beweismittel (Laufwerk oder Image)', allowFile: 1 }, { k: 'dst', type: 'save', label: 'Ziel (.E01, auf einem ANDEREN Laufwerk)', def: () => S.info.outDir + S.info.sep + 'beweis.E01' },
       { k: 'case', type: 'text', label: 'Aktenzeichen / Fallnummer', opt: 1 }, { k: 'evidence', type: 'text', label: 'Beweismittelnummer', opt: 1 }, { k: 'examiner', type: 'text', label: 'Bearbeiter', opt: 1 },
       { k: 'descr', type: 'text', label: 'Beschreibung', ph: 'z. B. USB-Stick, blau, 32 GB', opt: 1 }, { k: 'notes', type: 'text', label: 'Notizen', opt: 1 },
       { k: 'seg', type: 'select', label: 'Segmentgröße', def: '1.4G', options: [['1.4G', '1,4 GiB (Standard)'], ['4G', '4 GiB'], ['640M', '640 MiB (CD)'], ['4000G', 'eine Datei']] },
-      { k: 'skip', type: 'check', label: 'Lesefehler überspringen (unlesbare Bereiche werden im Abbild vermerkt)' }],
-    args: v => { const a = ['image', 'create', v.src, v.dst, '--segment-size', v.seg]; for (const [k, f] of [['case', 'case'], ['evidence', 'evidence'], ['examiner', 'examiner'], ['descr', 'description'], ['notes', 'notes']]) if (v[k]) a.push('--' + f, v[k]); if (v.skip) a.push('--skip-errors'); return a; } },
+      { k: 'skip', type: 'check', label: 'Lesefehler überspringen (unlesbare Bereiche werden im Abbild vermerkt)' }, { k: 'wb', type: 'check', label: 'Laufwerk vorher schreibschützen (forensisch)' }],
+    args: v => { const a = ['image', 'create', v.src, v.dst, '--segment-size', v.seg]; if (v.wb) a.push('--write-block'); for (const [k, f] of [['case', 'case'], ['evidence', 'evidence'], ['examiner', 'examiner'], ['descr', 'description'], ['notes', 'notes']]) if (v[k]) a.push('--' + f, v[k]); if (v.skip) a.push('--skip-errors'); return a; } },
   { id: 'fneu', cat: 'case', icon: 'shield', title: 'Fallakte anlegen', desc: 'Ordner mit fälschungssicherem Protokoll (Hash-Kette) – danach werden alle Aufträge darin vermerkt.',
     fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Fallakte', def: () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Fallakten') + S.info.sep + 'Fall-' + new Date().toISOString().slice(0, 10) },
       { k: 'az', type: 'text', label: 'Aktenzeichen / Fallnummer' }, { k: 'titel', type: 'text', label: 'Titel', opt: 1 }, { k: 'bearb', type: 'text', label: 'Bearbeiter', opt: 1 },
@@ -161,16 +241,28 @@ const TASKS = [
   { id: 'ftl', cat: 'case', icon: 'list', title: 'Zeitachse erstellen', desc: 'Alle Zeitstempel (geändert, Zugriff, Metadaten, erstellt) als CSV und Bodyfile für mactime/Autopsy/Plaso.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk, Partition oder Image', allowFile: 1 }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'zeitachse' },
       { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }],
-    args: v => ['undelete', v.dev, '--all', '--bodyfile', v.out + S.info.sep + 'bodyfile.txt', '--timeline', v.out + S.info.sep + 'zeitachse.csv'] },
+    args: v => ['undelete', v.dev, '--all', '--bodyfile', v.out + S.info.sep + 'bodyfile.txt', '--timeline', v.out + S.info.sep + 'zeitachse.csv', '--timeline-html', v.out + S.info.sep + 'zeitachse.html'] },
   { id: 'fende', cat: 'case', icon: 'lock', danger: 1, title: 'Fallakte abschließen', desc: 'Letzter Eintrag und digitale Signatur – danach unveränderlich.', needCase: 1, fields: [], target: 'fall',
     args: v => ['fall', 'abschliessen', S.fall], after: () => setCase('') },
-  { id: 'imgr', cat: 'image', icon: 'copy', danger: 1, title: 'Image zurückspielen', desc: 'Image auf ein Laufwerk schreiben, mit Verifikation.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }, { k: 'dev', type: 'disk', label: 'Ziel-Laufwerk', write: 1 }], args: v => ['image', 'restore', v.file, v.dev, '--verify'] },
-  { id: 'imgv', cat: 'image', icon: 'check', title: 'Image prüfen', desc: 'Prüfsumme gegen die Metadaten bzw. die im E01 gespeicherten Hashwerte kontrollieren.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }], args: v => ['image', 'verify', v.file] },
+  { id: 'imgr', cat: 'image', icon: 'copy', danger: 1, title: 'Image zurückspielen', desc: 'Image auf ein Laufwerk schreiben, mit Verifikation.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }, { k: 'dev', type: 'disk', label: 'Ziel-Laufwerk', write: 1 }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei verschlüsselten Images)', opt: 1 }], args: v => ['image', 'restore', v.file, v.dev, '--verify'] },
+  { id: 'wblock', cat: 'image', icon: 'shield', title: 'Schreibschutz', desc: 'Laufwerk per Software schreibschützen, bevor es untersucht oder gesichert wird (Linux, Windows) – ersetzt keinen Hardware-Writeblocker.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'mode', type: 'select', label: 'Aktion', def: 'on', options: [['on', 'Schreibschutz setzen'], ['off', 'Schreibschutz aufheben'], ['status', 'Status anzeigen']] }],
+    args: v => { const a = ['writeblock', v.dev]; if (v.mode === 'off') a.push('--off'); if (v.mode === 'status') a.push('--status'); return a; } },
+  { id: 'imgv', cat: 'image', icon: 'check', title: 'Image prüfen', desc: 'Prüfsumme gegen die Metadaten bzw. die im E01 gespeicherten Hashwerte kontrollieren.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei verschlüsselten Images)', opt: 1 }], args: v => ['image', 'verify', v.file] },
   // Partitionen
-  { id: 'ptab', cat: 'part', icon: 'pie', danger: 1, title: 'Neue Partitionstabelle', desc: 'GPT oder MBR – vorhandene Partitionen gehen verloren.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'kind', type: 'select', label: 'Typ', options: [['gpt', 'GPT (empfohlen)'], ['mbr', 'MBR (alt, max. 2 TB)']], def: 'gpt' }], args: v => ['part', 'create-table', v.dev, v.kind] },
+  { id: 'pshrink', cat: 'part', icon: 'pie', danger: 1, title: 'Partition verkleinern', desc: 'Dateisystem und Partition verkleinern (ext4, NTFS) – Vorstufe zum Klonen auf eine kleinere SSD. Vorher sichern! (Linux)',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'nr', type: 'number', label: 'Partitionsnummer' }, { k: 'size', type: 'text', label: 'Neue Größe', ph: 'z. B. 200G' }],
+    args: v => ['part', 'shrink', v.dev, String(v.nr), v.size] },
+  { id: 'bootrepair', cat: 'part', icon: 'refresh', title: 'Windows-Startreparatur', desc: 'EFI-Bootdateien wiederherstellen (z. B. nach Klonen oder MBR→GPT). Zuerst nur prüfen, dann mit „anwenden“.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'apply', type: 'check', label: 'Tatsächlich anwenden (Linux, root)' }],
+    args: v => { const a = ['bootrepair', v.dev]; if (v.apply) a.push('--apply'); return a; } },
+    { id: 'ptab', cat: 'part', icon: 'pie', danger: 1, title: 'Neue Partitionstabelle', desc: 'GPT oder MBR – vorhandene Partitionen gehen verloren.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'kind', type: 'select', label: 'Typ', options: [['gpt', 'GPT (empfohlen)'], ['mbr', 'MBR (alt, max. 2 TB)']], def: 'gpt' }], args: v => ['part', 'create-table', v.dev, v.kind] },
   { id: 'padd', cat: 'part', icon: 'pie', title: 'Partition anlegen', desc: 'Im freien Bereich, optional gleich formatieren.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'size', type: 'text', label: 'Größe (leer = gesamter freier Platz)', ph: '100G', opt: 1 },
     { k: 'fs', type: 'select', label: 'Dateisystem', def: '', options: [['', 'nicht formatieren'], ['fat32', 'FAT32'], ['exfat', 'exFAT'], ['ntfs', 'NTFS'], ['ext4', 'ext4'], ['xfs', 'XFS'], ['btrfs', 'btrfs']] }, { k: 'name', type: 'text', label: 'Name', opt: 1 }],
     args: v => { const a = ['part', 'add', v.dev]; if (v.size) a.push('--size', v.size); if (v.fs) a.push('--format', v.fs); if (v.name) a.push('--name', v.name, '--label', v.name); return a; } },
+  { id: 'pconv', cat: 'part', icon: 'refresh', danger: 1, title: 'MBR ↔ GPT umwandeln', desc: 'Tabellenart wechseln, ohne Daten zu verlieren (z. B. GPT für Windows 11/UEFI). Vorher wird die alte Tabelle gesichert.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'to', type: 'select', label: 'Umwandeln in', options: [['gpt', 'GPT (UEFI, über 2 TB)'], ['mbr', 'MBR (BIOS, ältere Systeme)']], def: 'gpt' },
+      { k: 'dry', type: 'check', label: 'Nur prüfen (nichts schreiben)', def: true }],
+    danger: v => !v.dry, args: v => ['part', 'convert', v.dev, v.to].concat(v.dry ? ['--dry-run'] : []) },
   { id: 'pdel', cat: 'part', icon: 'trash', danger: 1, title: 'Partition löschen', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'n', type: 'number', label: 'Partitionsnummer', def: 1 }], args: v => ['part', 'delete', v.dev, String(v.n)] },
   { id: 'pfmt', cat: 'part', icon: 'refresh', danger: 1, title: 'Partition formatieren', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'n', type: 'number', label: 'Partitionsnummer', def: 1 }, { k: 'fs', type: 'select', label: 'Dateisystem', options: [['fat32', 'FAT32'], ['exfat', 'exFAT'], ['ntfs', 'NTFS'], ['ext4', 'ext4'], ['xfs', 'XFS'], ['btrfs', 'btrfs']], def: 'exfat' }, { k: 'label', type: 'text', label: 'Name', opt: 1 }],
     args: v => { const a = ['part', 'format', v.dev, String(v.n), '--fs', v.fs]; if (v.label) a.push('--label', v.label); return a; } },
@@ -183,7 +275,10 @@ const TASKS = [
     args: v => { const a = ['usb', 'multiboot', v.dev, '--label', v.label]; if (v.isos && v.isos.length) a.push('--iso', v.isos.join(',')); if (S.info.assets) a.push('--assets', S.info.assets); return a; } },
   { id: 'usbkit', cat: 'usb', icon: 'usb', danger: 1, title: 'fpt-Werkzeugstick', desc: 'Stick formatieren und fpt für alle Systeme draufkopieren.', fields: [{ k: 'dev', type: 'disk', label: 'USB-Stick', write: 1, removable: 1 }], args: v => ['usb', 'kit', v.dev] },
   // Diagnose
-  { id: 'smart', cat: 'diag', icon: 'pulse', title: 'Gesundheit / SMART', desc: 'Zustand, Werte, Selbsttest starten.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'test', type: 'select', label: 'Selbsttest', def: '', options: [['', 'keiner – nur anzeigen'], ['short', 'kurz (ca. 2 min)'], ['long', 'lang (Stunden)'], ['abort', 'laufenden Test abbrechen']] }],
+  { id: 'monitor', cat: 'diag', icon: 'pulse', title: 'Dauerüberwachung', desc: 'Temperatur, defekte Sektoren und Zustand fortlaufend überwachen, mit Verlauf und Warnung. Läuft bis „Abbrechen“.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk (leer = alle)', opt: 1 }, { k: 'interval', type: 'number', label: 'Messabstand (Sekunden)', def: 60 }, { k: 'maxtemp', type: 'number', label: 'Warnung ab Temperatur (°C)', def: 55 }],
+    target: 'none', args: v => { const a = ['monitor']; if (v.dev) a.push(v.dev); a.push('--interval', String(v.interval), '--max-temp', String(v.maxtemp)); return a; } },
+    { id: 'smart', cat: 'diag', icon: 'pulse', title: 'Gesundheit / SMART', desc: 'Zustand, Werte, Selbsttest starten.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'test', type: 'select', label: 'Selbsttest', def: '', options: [['', 'keiner – nur anzeigen'], ['short', 'kurz (ca. 2 min)'], ['long', 'lang (Stunden)'], ['abort', 'laufenden Test abbrechen']] }],
     args: v => v.test ? ['smart', v.dev, '--test', v.test] : ['smart', v.dev, '--log'] },
   { id: 'surface', cat: 'diag', icon: 'search', title: 'Oberflächentest', desc: 'Latenzen, defekte Bereiche, Auffrischen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'mode', type: 'select', label: 'Modus', def: 'read', options: [['read', 'Lesen (sicher)'], ['verify', 'Verify (Firmware)'], ['refresh', 'Auffrischen (liest und schreibt gleiche Daten)'], ['remap', 'Defekte Sektoren neu zuweisen lassen'], ['write', 'Schreibtest (LÖSCHT ALLES)']] }, { k: 'direct', type: 'check', label: 'Direktmodus (ATA/NVMe)' }],
     danger: v => ['write', 'refresh', 'remap'].includes(v.mode), args: v => { const a = ['surface', v.dev, '--mode', v.mode]; if (v.direct) a.push('--direct'); return a; } },
@@ -193,6 +288,7 @@ const TASKS = [
       { k: 'all', type: 'check', label: 'Mit schreibenden Tests: jedes Hardware-Löschverfahren prüfen', def: false }, { k: 'out', type: 'dir', label: 'Ordner für das Protokoll', def: () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Hardwaretest') }],
     args: v => { const a = ['hwtest', v.dev, '--out', v.out]; if (v.destr) a.push('--destructive'); if (v.destr && v.all) a.push('--all-methods'); return a; } },
   { id: 'fake', cat: 'diag', icon: 'usb', title: 'Fälschungstest USB/SD', desc: 'Echte Kapazität prüfen (schnell und datenerhaltend).', fields: [{ k: 'dev', type: 'disk', label: 'Stick/Karte', removable: 1 }], args: v => ['fakecheck', v.dev] },
+  { id: 'inventory', cat: 'diag', icon: 'chip', title: 'Rechner-Inventar', desc: 'Hersteller, Modell, Seriennummer, Prozessor, Arbeitsspeicher und Akku-Zustand dieses Rechners.', fields: [], args: () => ['inventory'] },
   { id: 'info', cat: 'diag', icon: 'info', title: 'Laufwerksdetails', desc: 'Identify, HPA/DCO, Löschfähigkeiten, Partitionen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', allowFile: 1 }], args: v => ['info', v.dev] },
   // Netzwerk
   { id: 'serve', cat: 'net', icon: 'net', title: 'Laufwerke im Netz freigeben', desc: 'Nur lesend, TLS-verschlüsselt – Rettung von einem anderen Rechner. Läuft bis „Abbrechen“.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk (leer = alle)', opt: 1 }, { k: 'listen', type: 'text', label: 'Adresse:Port', def: ':7777' }],
@@ -313,7 +409,7 @@ function renderSmart(box, x) {
   if (!s) { box.innerHTML = `<span class="mut">Keine SMART-Daten: ${esc(x.smartError || 'nicht verfügbar')}</span>`; return; }
   const col = s.health === 'GUT' ? 'var(--ok)' : s.health === 'VORSICHT' ? 'var(--warn)' : s.health === 'SCHLECHT' ? 'var(--bad)' : 'var(--mut)';
   let h = `<div class="row" style="align-items:flex-start;gap:28px"><div><div class="health" style="color:${col}">${esc(s.health || '?')}</div>${s.health_percent ? `<div class="mut">Lebensdauer ${s.health_percent} %</div>` : ''}</div>
-   <div class="kv">${s.temperature_c > 0 ? `<span>Temperatur</span><span>${s.temperature_c} °C</span>` : ''}${s.power_on_hours ? `<span>Betriebsstunden</span><span>${s.power_on_hours.toLocaleString('de-DE')} h</span>` : ''}${s.power_cycles ? `<span>Einschaltvorgänge</span><span>${s.power_cycles.toLocaleString('de-DE')}</span>` : ''}${s.bytes_written ? `<span>Geschrieben</span><span>${sz(s.bytes_written)}</span>` : ''}
+   <div class="kv">${s.temperature_c > 0 ? `<span>Temperatur</span><span>${s.temperature_c} °C</span>` : ''}${s.power_on_hours ? `<span>Betriebsstunden</span><span>${s.power_on_hours.toLocaleString('de-AT')} h</span>` : ''}${s.power_cycles ? `<span>Einschaltvorgänge</span><span>${s.power_cycles.toLocaleString('de-AT')}</span>` : ''}${s.bytes_written ? `<span>Geschrieben</span><span>${sz(s.bytes_written)}</span>` : ''}
     <span>Neu zugewiesen</span><span>${s.reallocated_sectors || 0}</span><span>Schwebend</span><span>${s.pending_sectors || 0}</span><span>Unkorrigierbar</span><span>${s.uncorrectable_sectors || 0}</span></div>
    <div style="flex:1">${(s.reasons || []).map(r => `<div class="warnbox" style="margin:0 0 6px">${esc(r)}</div>`).join('')}${s.note ? `<div class="mut small">${esc(s.note)}</div>` : ''}</div></div>`;
   if (s.attributes && s.attributes.length) {
@@ -422,7 +518,7 @@ async function startTask() {
   readForm();
   const t = W.t, v = W.val;
   for (const f of t.fields) {
-    if (f.opt || f.type === 'check' || (f.show && !f.show(v))) continue;
+    if (f.opt || f.type === 'check' || f.type === 'select' || (f.show && !f.show(v))) continue; // Auswahllisten haben immer eine gültige Wahl (auch „alle“/„nein“ = leer)
     if (f.type === 'disks' ? v[f.k].length < 2 : (v[f.k] === '' || v[f.k] == null)) { toast(`Bitte „${esc(f.label)}“ angeben.`, 'bad'); return; }
   }
   const danger = typeof t.danger === 'function' ? t.danger(v) : !!t.danger;
@@ -531,9 +627,9 @@ function progHTML(items, done, code) {
   }).join('');
 }
 function viewJobs(v) {
-  let h = `<div class="row"><h1>Aufträge</h1><span class="spacer"></span></div><p class="sub">Laufende und abgeschlossene Vorgänge dieser Sitzung.</p>`;
+  let h = `<div class="row"><h1>Aufträge</h1><span class="spacer"></span></div><p class="sub">Laufende und abgeschlossene Vorgänge – frühere Aufträge bleiben im Verlauf (letzte 200).</p>`;
   if (!S.jobs.length) h += '<div class="card empty">Noch keine Aufträge.</div>';
-  for (const j of S.jobs) h += `<div class="card" style="margin-bottom:10px;cursor:pointer" onclick="location.hash='#/job/${j.id}'"><div class="row"><b>${esc(j.title)}</b><span class="spacer"></span>${j.done ? `<span class="chip ${j.code === 0 ? 'ok' : 'bad'}">${j.code === 0 ? 'fertig' : 'Fehler ' + j.code}</span>` : '<span class="chip acc">läuft</span>'}<span class="mut small">${fmtDate(j.started)}</span></div>
+  for (const j of S.jobs) h += `<div class="card" style="margin-bottom:10px;cursor:pointer" onclick="location.hash='#/job/${j.id}'"><div class="row"><b>${esc(j.title)}</b>${j.meta && j.meta.verlauf ? ` <span class="chip" title="aus einer früheren Sitzung">${fmtDate(j.started)}</span>` : ''}<span class="spacer"></span>${j.done ? `<span class="chip ${j.code === 0 ? 'ok' : 'bad'}">${j.code === 0 ? 'fertig' : 'Fehler ' + j.code}</span>` : '<span class="chip acc">läuft</span>'}<span class="mut small">${fmtDate(j.started)}</span></div>
      <div style="margin-top:8px">${progHTML(j.progress, j.done, j.code)}</div>${!j.done && j.last ? `<div class="mono small mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(j.last)}</div>` : ''}</div>`;
   v.innerHTML = h;
 }
@@ -547,7 +643,9 @@ async function viewJob(v, id) {
      <h2>Ausgabe</h2><pre class="log" id="jlog"></pre>`;
   const log = $('#jlog');
   log.textContent = '';
+  const gone = () => { if ($('#jprog') && $('#jlog') === log) return false; if (ES) { ES.close(); ES = null; } return true; }; // Ansicht verlassen
   const setState = (prog, done, code) => {
+    if (gone()) return;
     $('#jprog').innerHTML = progHTML(prog, done, code);
     $('#jstat').innerHTML = done ? `<span class="chip ${code === 0 ? 'ok' : 'bad'}">${code === 0 ? '✔ abgeschlossen' : '✖ Fehler ' + code}</span>` : '<span class="chip acc">läuft …</span>';
     $('#jstop').style.display = done ? 'none' : ''; $('#jforget').style.display = done ? '' : 'none';
@@ -558,22 +656,89 @@ async function viewJob(v, id) {
   if (j.done) { log.textContent = (j.lines || []).join('\n'); onJobDone(j); return; }
   ES = new EventSource('/api/stream?t=' + encodeURIComponent(T) + '&id=' + id);
   let lastProg = null;
-  ES.addEventListener('line', e => { const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30; log.textContent += JSON.parse(e.data) + '\n'; if (atEnd) log.scrollTop = log.scrollHeight; });
+  ES.addEventListener('line', e => { if (gone()) return; const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30; log.textContent += JSON.parse(e.data) + '\n'; if (atEnd) log.scrollTop = log.scrollHeight; });
   ES.addEventListener('progress', e => { lastProg = JSON.parse(e.data); setState(lastProg, false, 0); });
-  ES.addEventListener('done', async e => { ES.close(); ES = null; const code = +e.data; setState(lastProg, true, code); refreshJobs(); const full = await api('/api/job?id=' + id); onJobDone(full); });
+  ES.addEventListener('done', async e => { if (ES) { ES.close(); ES = null; } const code = +e.data; refreshJobs(); if ($('#jlog') !== log) return; setState(lastProg, true, code); const full = await api('/api/job?id=' + id); if ($('#jlog') === log) onJobDone(full); });
 }
 function onJobDone(j) {
   if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
   else if (j.kind === 'undelete-scan') $('#jresult').innerHTML = '<div class="badbox" style="margin-top:12px">Die Suche ist fehlgeschlagen – Details in der Ausgabe (z. B. falsches Kennwort oder kein unterstütztes Dateisystem).</div>';
 }
 
+// ---------- Vorschau gefundener Dateien ----------
+async function previewFile(j, e) {
+  if (!e) return;
+  const m = j.meta || {};
+  openModal(`<header>${ic('eye')}<b style="word-break:break-all">${esc(e.path)}</b></header><div class="mb" id="pv"><div class="empty">Vorschau wird geladen …</div></div><footer><button onclick="closeModal()">Schließen</button></footer>`);
+  let r;
+  try {
+    r = await fetch('/api/preview', { method: 'POST', headers: { 'X-FPT-Token': T, 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: m.dev, member: m.member || '', key: e.key, env: S.jobEnv[j.id] || {} }) });
+  } catch (err) { r = null; }
+  const box = $('#pv');
+  if (!box) return;
+  if (!r || !r.ok) { box.innerHTML = `<div class="badbox">${esc(r ? await r.text() : 'Vorschau nicht möglich')}</div>`; return; }
+  const ct = (r.headers.get('content-type') || '').split(';')[0];
+  const blob = await r.blob();
+  const url = URL.createObjectURL(blob);
+  const note = `<p class="mut small" style="margin-top:8px">${esc(ct)} · ${sz(blob.size)}${e.size > blob.size ? ` – nur der Anfang (${sz(blob.size)} von ${sz(e.size)})` : ''} · Original bleibt unverändert</p>`;
+  if (/^image\//.test(ct)) box.innerHTML = `<img src="${url}" alt="" style="max-width:100%;max-height:64vh;display:block;margin:auto;background:#fff">` + note;
+  else if (/^video\//.test(ct)) box.innerHTML = `<video controls src="${url}" style="max-width:100%;max-height:64vh;display:block;margin:auto"></video>` + note;
+  else if (/^audio\//.test(ct)) box.innerHTML = `<audio controls src="${url}" style="width:100%"></audio>` + note;
+  else if (/pdf/.test(ct)) box.innerHTML = `<iframe src="${url}" style="width:100%;height:64vh;border:0"></iframe>` + note;
+  else {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let ctrl = 0;
+    for (const b of buf.slice(0, 4096)) if (b < 9 || (b > 13 && b < 32)) ctrl++;
+    if (ctrl <= 4) {
+      let txt;
+      try { txt = new TextDecoder('utf-8', { fatal: true }).decode(buf.slice(0, 200000)); } catch (_) { txt = new TextDecoder('windows-1252').decode(buf.slice(0, 200000)); }
+      box.innerHTML = `<pre class="log" style="max-height:62vh;white-space:pre-wrap">${esc(txt)}</pre>` + note;
+    } else {
+      let h = '';
+      const n = Math.min(buf.length, 4096);
+      for (let o = 0; o < n; o += 16) {
+        const row = buf.slice(o, Math.min(o + 16, n));
+        h += o.toString(16).padStart(8, '0') + '  ' + [...row].map(b => b.toString(16).padStart(2, '0')).join(' ').padEnd(48) + '  ' + [...row].map(b => b >= 32 && b < 127 ? String.fromCharCode(b) : '.').join('') + '\n';
+      }
+      box.innerHTML = `<p class="small mut">Keine Bild-, Text- oder Medienvorschau möglich – Anfang der Datei (Hex):</p><pre class="log" style="max-height:58vh">${esc(h)}</pre>` + note;
+    }
+  }
+  const md = $('#modal');
+  const prev = md.onclose;
+  md.onclose = () => { URL.revokeObjectURL(url); prev && prev(); };
+}
+
 // ---------- Undelete-Ergebnisse ----------
+async function loadThumb(j, el, e) {
+  if (!e) return;
+  try {
+    const m = j.meta || {};
+    const r = await fetch('/api/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Dev: m.dev, Member: m.member, Key: e.key, Env: S.jobEnv[j.id] || {} }) });
+    if (!r.ok) { el.innerHTML = '<span class="mut small">—</span>'; return; }
+    const blob = await r.blob();
+    if (!/^image\//.test((r.headers.get('content-type') || ''))) { el.innerHTML = '<span class="mut small">—</span>'; return; }
+    const url = URL.createObjectURL(blob);
+    el.innerHTML = `<img src="${url}" alt="" style="max-width:100%;max-height:110px;object-fit:cover">`;
+  } catch (_) { el.innerHTML = '<span class="mut small">—</span>'; }
+}
+function fileKind(p) {
+  const e = (p.split('.').pop() || '').toLowerCase();
+  if (/^(jpg|jpeg|png|gif|bmp|tif|tiff|heic|webp|raw|nef|cr2|cr3|arw|dng|psd)$/.test(e)) return 'Bilder';
+  if (/^(mp4|mov|mkv|avi|wmv|flv|m4v|3gp|webm)$/.test(e)) return 'Video';
+  if (/^(mp3|flac|wav|ogg|aac|m4a|wma|aif|aiff)$/.test(e)) return 'Audio';
+  if (/^(doc|docx|xls|xlsx|ppt|pptx|pdf|odt|ods|rtf|txt|csv)$/.test(e)) return 'Dokumente';
+  if (/^(zip|rar|7z|tar|gz|bz2|xz|cab)$/.test(e)) return 'Archive';
+  return 'Sonstige';
+}
+function isImg(p) { return /\.(jpg|jpeg|png|gif|bmp)$/i.test(p); }
 function renderUndelete(box, j) {
   const list = Array.isArray(j.result) ? j.result : [];
-  const st = { q: '', mode: 'del', sort: 'path', dir: 1, sel: new Set(), limit: 500 };
+  const st = { q: '', mode: 'del', sort: 'path', dir: 1, sel: new Set(), limit: 500, kind: '', minsz: 0, gallery: false };
   S.results[j.id] = st;
+  const kinds = [...new Set(list.map(e => fileKind(e.path)))].sort();
   const draw = () => {
-    let rows = list.filter(e => (st.mode === 'all' || (st.mode === 'del' ? e.deleted : st.mode === 'good' ? e.deleted && /^gut/.test(e.chance) : !e.deleted)) && (!st.q || e.path.toLowerCase().includes(st.q)));
+    let rows = list.filter(e => (st.mode === 'all' || (st.mode === 'del' ? e.deleted : st.mode === 'good' ? e.deleted && /^gut/.test(e.chance) : !e.deleted)) && (!st.q || e.path.toLowerCase().includes(st.q))
+      && (!st.kind || fileKind(e.path) === st.kind) && (!st.minsz || e.size >= st.minsz));
     rows.sort((a, b) => { const x = a[st.sort], y = b[st.sort]; return (x > y ? 1 : x < y ? -1 : 0) * st.dir; });
     const selSize = list.filter(e => st.sel.has(e.key)).reduce((a, e) => a + e.size, 0);
     const shown = rows.slice(0, st.limit);
@@ -581,20 +746,38 @@ function renderUndelete(box, j) {
     box.innerHTML = `<h2>Gefundene Dateien <span class="chip">${list.length}</span> <span class="chip">${list.filter(e => e.deleted).length} gelöscht</span></h2>
      <div class="card" style="padding:12px"><div class="row" style="margin-bottom:10px"><input id="uq" placeholder="Suchen (Pfad oder Name) …" value="${esc(st.q)}" style="max-width:320px">
       <select id="um" style="max-width:220px"><option value="del">nur gelöschte</option><option value="good">gelöscht, gute Chance</option><option value="live">nur vorhandene</option><option value="all">alle</option></select>
-      <button class="sm" id="uall">Alle sichtbaren wählen</button><button class="sm ghost" id="unone">Auswahl leeren</button><span class="spacer"></span>
+      <select id="uk" style="max-width:160px"><option value="">alle Typen</option>${kinds.map(k => `<option value="${k}">${k}</option>`).join('')}</select>
+      <select id="usz" style="max-width:160px"><option value="0">jede Größe</option><option value="10240">ab 10 KB</option><option value="102400">ab 100 KB</option><option value="1048576">ab 1 MB</option><option value="10485760">ab 10 MB</option></select>
+      <button class="sm" id="uall">Alle sichtbaren wählen</button><button class="sm ghost" id="unone">Auswahl leeren</button><button class="sm" id="ugood" title="Alle gelöschten mit guter Chance">Gute Chance wählen</button>
+      <button class="sm ghost" id="ugal">${st.gallery ? 'Liste' : 'Miniaturen'}</button><span class="spacer"></span>
       <span class="mut">${st.sel.size} ausgewählt · ${sz(selSize)}</span><button class="primary" id="urec" ${st.sel.size ? '' : 'disabled'}>${ic('life')} Wiederherstellen …</button></div>
-      <div style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table><thead><tr><th></th>${th('path', 'Pfad')}${th('size', 'Größe')}${th('modified', 'Geändert')}${th('chance', 'Chance')}</tr></thead><tbody>
+      <div style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table><thead><tr><th></th>${th('path', 'Pfad')}${th('size', 'Größe')}${th('modified', 'Geändert')}${th('chance', 'Chance')}<th></th></tr></thead><tbody id="utbody">
       ${shown.map(e => `<tr><td><input type="checkbox" data-key="${esc(e.key)}" ${st.sel.has(e.key) ? 'checked' : ''}></td><td class="mono small" style="word-break:break-all">${esc(e.path)}${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}</td><td>${sz(e.size)}</td><td class="small">${fmtDate(e.modified)}</td>
-        <td><span class="chip ${/^gut|^vorhanden/.test(e.chance) ? 'ok' : /^teil/.test(e.chance) ? 'warn' : /überschr|verloren/.test(e.chance) ? 'bad' : ''}">${esc(e.chance)}</span></td></tr>`).join('') || '<tr><td colspan="5" class="empty">Keine Treffer</td></tr>'}
+        <td><span class="chip ${/^gut|^vorhanden/.test(e.chance) ? 'ok' : /^teil/.test(e.chance) ? 'warn' : /überschr|verloren/.test(e.chance) ? 'bad' : ''}">${esc(e.chance)}</span></td>
+        <td>${e.size > 0 ? `<button class="sm ghost" data-pv="${esc(e.key)}" title="Vorschau">${ic('eye')}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Keine Treffer</td></tr>'}
       </tbody></table>${rows.length > shown.length ? `<div class="empty"><button id="umore">${rows.length - shown.length} weitere anzeigen</button></div>` : ''}</div></div>`;
+    if (st.gallery) {
+      const imgs = shown.filter(e => isImg(e.path));
+      const tb = $('#utbody');
+      if (tb) tb.closest('table').outerHTML = `<div id="ugrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px">${
+        imgs.map(e => `<div class="card" style="padding:6px;text-align:center"><div class="thumb" data-pv="${esc(e.key)}" style="height:110px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:var(--bg2);border-radius:6px;overflow:hidden" title="${esc(e.path)}"><span class="mut small">${ic('eye')}</span></div>
+        <label class="small" style="display:flex;gap:4px;align-items:center;justify-content:center;margin-top:4px"><input type="checkbox" data-key="${esc(e.key)}" ${st.sel.has(e.key) ? 'checked' : ''}>${esc(base(e.path))}</label></div>`).join('') || '<div class="empty">Keine Bilder unter den Treffern</div>'}</div>`;
+      const io = new IntersectionObserver((ents, obs) => { for (const en of ents) if (en.isIntersecting) { obs.unobserve(en.target); loadThumb(j, en.target, imgs.find(x => x.key === en.target.dataset.pv)); } }, { rootMargin: '200px' });
+      for (const t of $$('#ugrid .thumb')) io.observe(t);
+    }
     $('#um').value = st.mode;
     $('#uq').oninput = e => { st.q = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); const q = $('#uq'); q.focus(); q.setSelectionRange(pos, pos); };
     $('#um').onchange = e => { st.mode = e.target.value; draw(); };
+    if ($('#uk')) { $('#uk').value = st.kind; $('#uk').onchange = e => { st.kind = e.target.value; draw(); }; }
+    if ($('#usz')) { $('#usz').value = String(st.minsz); $('#usz').onchange = e => { st.minsz = +e.target.value; draw(); }; }
+    $('#ugal').onclick = () => { st.gallery = !st.gallery; draw(); };
+    $('#ugood').onclick = () => { list.forEach(e => { if (e.deleted && /^gut/.test(e.chance)) st.sel.add(e.key); }); draw(); };
     $('#uall').onclick = () => { rows.forEach(e => st.sel.add(e.key)); draw(); };
     $('#unone').onclick = () => { st.sel.clear(); draw(); };
     if ($('#umore')) $('#umore').onclick = () => { st.limit += 2000; draw(); };
     for (const c of $$('th.sort', box)) c.onclick = () => { const k = c.dataset.s; st.dir = st.sort === k ? -st.dir : 1; st.sort = k; draw(); };
     for (const c of $$('input[data-key]', box)) c.onchange = () => { c.checked ? st.sel.add(c.dataset.key) : st.sel.delete(c.dataset.key); draw(); };
+    for (const b of $$('[data-pv]', box)) b.onclick = () => previewFile(j, list.find(e => e.key === b.dataset.pv));
     $('#urec').onclick = async () => {
       const out = await pickFile({ mode: 'dir', start: S.info.outDir + (S.info.sep || '/') + base(j.meta && j.meta.dev).replace(/\.[^.]*$/, '') });
       if (!out) return;

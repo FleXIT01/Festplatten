@@ -28,6 +28,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -54,6 +55,19 @@ type Record struct {
 	Customer string    `json:"kunde,omitempty"`
 	Asset    string    `json:"inventarnr,omitempty"`
 	KeyFP    string    `json:"schluessel"`
+	Via      string    `json:"zugang,omitempty"` // Name des Zugangs, über den gemeldet wurde
+	PCVendor string    `json:"rechner_hersteller,omitempty"`
+	PCModel  string    `json:"rechner_modell,omitempty"`
+	PCSerial string    `json:"rechner_seriennr,omitempty"`
+}
+
+// PC liefert die Rechnerangaben in einer Zeile.
+func (r Record) PC() string {
+	s := strings.TrimSpace(r.PCVendor + " " + r.PCModel)
+	if r.PCSerial != "" {
+		s = strings.TrimSpace(s + " SN " + r.PCSerial)
+	}
+	return s
 }
 
 // Server ist die Zentrale.
@@ -66,6 +80,8 @@ type Server struct {
 	mu          sync.Mutex
 	kernel      []byte
 	initrd      []byte
+	netboot     map[string][]byte // bootx64.efi, grubx64.efi, … für den Start mit Secure Boot
+	grubCfg     []byte
 }
 
 // Open lädt bzw. erzeugt Zentrale-Ordner, TLS-Schlüssel und Zugangsschlüssel (bleiben
@@ -140,13 +156,59 @@ func (s *Server) ReportURL(hostport string) string {
 // SetBootFiles legt Kernel und Initrd des Live-Systems für den Netzwerkstart fest.
 func (s *Server) SetBootFiles(kernel, initrd []byte) { s.kernel, s.initrd = kernel, initrd }
 
+// SetNetBoot legt die signierten Lader für den UEFI-Netzwerkstart mit Secure Boot fest
+// (bootx64.efi = shim, grubx64.efi = Netz-GRUB, optional mmx64.efi) und die Startparameter.
+func (s *Server) SetNetBoot(loaders map[string][]byte, cmdline string) {
+	s.netboot = loaders
+	s.grubCfg = []byte(GrubConfig(cmdline))
+}
+
+// HasNetBoot meldet, ob signierte Lader für den Secure-Boot-Netzwerkstart vorliegen.
+func (s *Server) HasNetBoot() bool {
+	return len(s.netboot["bootx64.efi"]) > 0 && len(s.netboot["grubx64.efi"]) > 0
+}
+
+// GrubConfig erzeugt die grub.cfg für den Netzwerkstart. Kernel und Initrd werden relativ
+// zum Startgerät geladen – per TFTP oder bei UEFI-HTTP-Boot per HTTP. Jeder Parameter steht
+// in einfachen Anführungszeichen, damit GRUB „?“ und „=“ nicht als Muster deutet.
+func GrubConfig(cmdline string) string {
+	var args []string
+	for _, a := range strings.Fields(cmdline) {
+		args = append(args, "'"+strings.ReplaceAll(a, "'", "")+"'")
+	}
+	return "set timeout=5\nset default=0\n" +
+		"menuentry \"Festplatten-Toolkit: automatisches Loeschen ALLER Laufwerke\" {\n" +
+		"  echo \"Lade Festplatten-Toolkit ...\"\n" +
+		"  linux /vmlinuz " + strings.Join(args, " ") + "\n" +
+		"  initrd /initrd.img\n}\n"
+}
+
+// BootFile liefert eine Startdatei für TFTP/HTTP (vmlinuz, initrd.img, grub.cfg, Lader).
+func (s *Server) BootFile(name string) ([]byte, bool) {
+	name = strings.TrimPrefix(name, "/")
+	switch {
+	case name == "vmlinuz":
+		return s.kernel, len(s.kernel) > 0
+	case name == "initrd.img":
+		return s.initrd, len(s.initrd) > 0
+	case path.Base(name) == "grub.cfg" && len(s.grubCfg) > 0:
+		return s.grubCfg, true // Netz-GRUB sucht unter seinem Präfix, z. B. /grub/grub.cfg
+	}
+	b, ok := s.netboot[strings.ToLower(path.Base(name))] // shim lädt GRUB aus seinem eigenen Ordner
+	return b, ok && len(b) > 0
+}
+
 func (s *Server) logf(f string, a ...interface{}) {
 	if s.Log != nil {
 		s.Log(f, a...)
 	}
 }
 
-func (s *Server) authOK(r *http.Request) bool {
+func (s *Server) authOK(r *http.Request) bool { _, ok := s.authName(r); return ok }
+
+// authName prüft den Zugangsschlüssel: Hauptschlüssel der Zentrale („zentrale“) oder ein
+// benannter Zugang aus zugaenge.json (z. B. je Mitarbeiter oder Standort, einzeln widerrufbar).
+func (s *Server) authName(r *http.Request) (string, bool) {
 	t := r.Header.Get("X-FPT-Token")
 	if t == "" {
 		t = r.URL.Query().Get("t")
@@ -156,7 +218,137 @@ func (s *Server) authOK(r *http.Request) bool {
 			t = c.Value
 		}
 	}
-	return subtle.ConstantTimeCompare([]byte(t), []byte(s.Token)) == 1
+	if t == "" {
+		return "", false
+	}
+	if subtle.ConstantTimeCompare([]byte(t), []byte(s.Token)) == 1 {
+		return "zentrale", true
+	}
+	for name, tok := range s.Accesses() {
+		if subtle.ConstantTimeCompare([]byte(t), []byte(tok)) == 1 {
+			return name, true
+		}
+	}
+	return "", false
+}
+
+const accessFile = "zugaenge.json"
+
+var safeName = regexp.MustCompile(`^[\p{L}\p{N} ._-]{1,40}$`)
+
+// Accesses liefert die benannten Zugänge (Name → Schlüssel); wird bei jeder Anfrage neu
+// gelesen, damit neue oder widerrufene Zugänge ohne Neustart gelten.
+func (s *Server) Accesses() map[string]string {
+	m := map[string]string{}
+	if b, err := os.ReadFile(filepath.Join(s.Dir, accessFile)); err == nil {
+		_ = json.Unmarshal(b, &m)
+	}
+	return m
+}
+
+// AddAccess legt einen benannten Zugang an (bzw. liefert den vorhandenen).
+func (s *Server) AddAccess(name string) (string, error) {
+	if !safeName.MatchString(name) || name == "zentrale" {
+		return "", errors.New("Name des Zugangs: 1–40 Buchstaben, Ziffern, Leerzeichen, . _ -")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.Accesses()
+	if t, ok := m[name]; ok {
+		return t, nil
+	}
+	r := make([]byte, 16)
+	_, _ = rand.Read(r)
+	m[name] = hex.EncodeToString(r)
+	b, _ := json.MarshalIndent(m, "", "  ")
+	return m[name], os.WriteFile(filepath.Join(s.Dir, accessFile), b, 0o600)
+}
+
+// RemoveAccess widerruft einen benannten Zugang.
+func (s *Server) RemoveAccess(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.Accesses()
+	if _, ok := m[name]; !ok {
+		return fmt.Errorf("Zugang %q gibt es nicht", name)
+	}
+	delete(m, name)
+	b, _ := json.MarshalIndent(m, "", "  ")
+	return os.WriteFile(filepath.Join(s.Dir, accessFile), b, 0o600)
+}
+
+// Filter grenzt Übersicht, CSV-Export und Sammelbericht ein.
+type Filter struct {
+	Customer string    // Kunde/Auftrag (genau)
+	From, To time.Time // Empfangsdatum (lokal, ganze Tage; Null = offen)
+	Q        string    // Suchtext in Modell, Seriennummer, Rechner, Inventarnr., Bearbeiter
+}
+
+func parseFilter(r *http.Request) Filter {
+	q := r.URL.Query()
+	f := Filter{Customer: strings.TrimSpace(q.Get("kunde")), Q: strings.ToLower(strings.TrimSpace(q.Get("q")))}
+	if t, err := time.ParseInLocation("2006-01-02", q.Get("von"), time.Local); err == nil {
+		f.From = t
+	}
+	if t, err := time.ParseInLocation("2006-01-02", q.Get("bis"), time.Local); err == nil {
+		f.To = t.AddDate(0, 0, 1)
+	}
+	return f
+}
+
+// Match meldet, ob ein Eintrag zum Filter passt.
+func (f Filter) Match(r Record) bool {
+	if f.Customer != "" && r.Customer != f.Customer {
+		return false
+	}
+	if !f.From.IsZero() && r.Received.Before(f.From) {
+		return false
+	}
+	if !f.To.IsZero() && !r.Received.Before(f.To) {
+		return false
+	}
+	if f.Q != "" && !strings.Contains(strings.ToLower(strings.Join([]string{r.Model, r.Serial, r.Host, r.Asset, r.Operator, r.Customer, r.Via}, " ")), f.Q) {
+		return false
+	}
+	return true
+}
+
+func withParam(q, p string) string {
+	if q == "" {
+		return "?" + p
+	}
+	return q + "&" + p
+}
+
+func (f Filter) query() string {
+	v := url.Values{}
+	if f.Customer != "" {
+		v.Set("kunde", f.Customer)
+	}
+	if !f.From.IsZero() {
+		v.Set("von", f.From.Format("2006-01-02"))
+	}
+	if !f.To.IsZero() {
+		v.Set("bis", f.To.AddDate(0, 0, -1).Format("2006-01-02"))
+	}
+	if f.Q != "" {
+		v.Set("q", f.Q)
+	}
+	if len(v) == 0 {
+		return ""
+	}
+	return "?" + v.Encode()
+}
+
+// Filtered liefert die passenden Einträge, neueste zuerst.
+func (s *Server) Filtered(f Filter) []Record {
+	var out []Record
+	for _, r := range s.Records() {
+		if f.Match(r) {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 var safeID = regexp.MustCompile(`^[0-9a-f-]{36}$`)
@@ -169,7 +361,8 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, "POST erwartet", 405)
 			return
 		}
-		if !s.authOK(r) {
+		via, ok := s.authName(r)
+		if !ok {
 			s.logf("abgewiesen (Zugangsschlüssel) von %s", r.RemoteAddr)
 			http.Error(w, "Zugangsschlüssel falsch", 401)
 			return
@@ -179,7 +372,7 @@ func (s *Server) Handler() http.Handler {
 			http.Error(w, err.Error(), 400)
 			return
 		}
-		rec, err := s.Store(b, r.RemoteAddr)
+		rec, err := s.Store(b, r.RemoteAddr, via)
 		if err != nil {
 			s.logf("Zertifikat von %s abgewiesen: %v", r.RemoteAddr, err)
 			http.Error(w, err.Error(), 422)
@@ -198,11 +391,39 @@ func (s *Server) Handler() http.Handler {
 		w.Write([]byte("\xef\xbb\xbf")) // BOM für Excel
 		cw := csv.NewWriter(w)
 		cw.Comma = ';'
-		cw.Write([]string{"Empfangen", "Zertifikat", "Art", "Modell", "Seriennummer", "Größe (Byte)", "Ergebnis", "Verfahren", "Rechner", "Bearbeiter", "Kunde", "Inventarnr.", "Absender"})
-		for _, x := range s.Records() {
-			cw.Write([]string{x.Received.Local().Format("2006-01-02 15:04:05"), x.ID, x.Kind, x.Model, x.Serial, fmt.Sprint(x.Size), x.Result, x.Standard, x.Host, x.Operator, x.Customer, x.Asset, x.From})
+		cw.Write([]string{"Empfangen", "Zertifikat", "Art", "Modell", "Seriennummer", "Größe (Byte)", "Ergebnis", "Verfahren", "Rechnername", "Bearbeiter", "Kunde", "Inventarnr.", "Absender", "Zugang", "Rechner-Hersteller", "Rechner-Modell", "Rechner-Seriennr."})
+		for _, x := range s.Filtered(parseFilter(r)) {
+			cw.Write([]string{x.Received.Local().Format("2006-01-02 15:04:05"), x.ID, x.Kind, x.Model, x.Serial, fmt.Sprint(x.Size), x.Result, x.Standard, x.Host, x.Operator, x.Customer, x.Asset, x.From, x.Via, x.PCVendor, x.PCModel, x.PCSerial})
 		}
 		cw.Flush()
+	})
+	mux.HandleFunc("/etiketten.html", func(w http.ResponseWriter, r *http.Request) {
+		if !s.authOK(r) {
+			http.Error(w, "Zugangsschlüssel fehlt", 401)
+			return
+		}
+		var ps []*cert.Payload
+		for _, x := range s.Filtered(parseFilter(r)) {
+			if b, err := os.ReadFile(filepath.Join(s.Dir, "zertifikate", x.ID+".json")); err == nil {
+				if p, _, err := cert.VerifyBytes(b, ""); err == nil {
+					ps = append(ps, p)
+				}
+			}
+		}
+		format := "a4"
+		if r.URL.Query().Get("format") == "62x29" {
+			format = "62x29"
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(cert.RenderLabels(ps, format)))
+	})
+	mux.HandleFunc("/bericht.html", func(w http.ResponseWriter, r *http.Request) {
+		if !s.authOK(r) {
+			http.Error(w, "Zugangsschlüssel fehlt", 401)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(s.Report(parseFilter(r))))
 	})
 	mux.HandleFunc("/zertifikat/", func(w http.ResponseWriter, r *http.Request) {
 		if !s.authOK(r) {
@@ -233,13 +454,13 @@ func (s *Server) Handler() http.Handler {
 			http.SetCookie(w, &http.Cookie{Name: "fpt_zentrale", Value: t, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, Path: "/"})
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write([]byte(s.dashboard()))
+		w.Write([]byte(s.dashboard(parseFilter(r))))
 	})
 	return mux
 }
 
 // Store prüft ein empfangenes Zertifikat und legt es ab.
-func (s *Server) Store(b []byte, from string) (*Record, error) {
+func (s *Server) Store(b []byte, from, via string) (*Record, error) {
 	p, env, err := cert.VerifyBytes(b, "")
 	if err != nil {
 		return nil, err
@@ -248,9 +469,12 @@ func (s *Server) Store(b []byte, from string) (*Record, error) {
 		return nil, errors.New("ungültige Zertifikats-ID")
 	}
 	rec := &Record{Received: time.Now().UTC(), From: from, ID: p.CertificateID, Kind: p.Kind, Result: p.Result, Standard: p.Standard,
-		Host: p.Host, Operator: p.Operator, Customer: p.Customer, Asset: p.AssetTag, KeyFP: cert.Fingerprint(mustHex(env.PublicKey))}
+		Host: p.Host, Operator: p.Operator, Customer: p.Customer, Asset: p.AssetTag, KeyFP: cert.Fingerprint(mustHex(env.PublicKey)), Via: via}
 	if d := p.Device; d != nil {
 		rec.Model, rec.Serial, rec.Size = d.Model, d.Serial, d.Size
+	}
+	if c := p.Computer; c != nil {
+		rec.PCVendor, rec.PCModel, rec.PCSerial = c.Vendor, c.Model, c.Serial
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -296,9 +520,12 @@ func (s *Server) Records() []Record {
 	return out
 }
 
-func (s *Server) dashboard() string {
-	recs := s.Records()
-	ok, bad := 0, 0
+const pageCSS = `body{font:14px/1.4 system-ui,sans-serif;margin:24px;color:#1f2328;background:#f6f8fa}h1{margin:0}.k{display:inline-block;background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:10px 16px;margin:12px 10px 12px 0}
+.k b{font-size:22px;display:block}table{border-collapse:collapse;width:100%;background:#fff}td,th{border-bottom:1px solid #d0d7de;padding:6px 8px;text-align:left;vertical-align:top}th{background:#f6f8fa}
+.ok{color:#1a7f37;font-weight:600}.bad{color:#cf222e;font-weight:600}input,select{padding:6px 10px;border:1px solid #d0d7de;border-radius:6px}.m{font-family:ui-monospace,monospace;font-size:12px}
+form{background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:10px 14px;margin:0 0 12px}form label{margin-right:12px}`
+
+func countOK(recs []Record) (ok, bad int) {
 	for _, r := range recs {
 		if r.Result == "ERFOLGREICH" {
 			ok++
@@ -306,27 +533,119 @@ func (s *Server) dashboard() string {
 			bad++
 		}
 	}
+	return
+}
+
+func (s *Server) dashboard(f Filter) string {
+	all := s.Records()
+	var recs []Record
+	customers := map[string]bool{}
+	for _, r := range all {
+		if r.Customer != "" {
+			customers[r.Customer] = true
+		}
+		if f.Match(r) {
+			recs = append(recs, r)
+		}
+	}
+	ok, bad := countOK(recs)
 	e := html.EscapeString
 	var b strings.Builder
-	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>fpt Zentrale</title><meta http-equiv="refresh" content="30">
-<style>body{font:14px/1.4 system-ui,sans-serif;margin:24px;color:#1f2328;background:#f6f8fa}h1{margin:0}.k{display:inline-block;background:#fff;border:1px solid #d0d7de;border-radius:8px;padding:10px 16px;margin:12px 10px 12px 0}
-.k b{font-size:22px;display:block}table{border-collapse:collapse;width:100%%;background:#fff}td,th{border-bottom:1px solid #d0d7de;padding:6px 8px;text-align:left}th{background:#f6f8fa}
-.ok{color:#1a7f37;font-weight:600}.bad{color:#cf222e;font-weight:600}input{padding:6px 10px;width:320px;border:1px solid #d0d7de;border-radius:6px}.m{font-family:ui-monospace,monospace;font-size:12px}</style></head><body>
-<h1>fpt Zentrale – Löschungen</h1><div class="m" style="color:#57606a">Ordner %s · TLS-Fingerabdruck %s</div>
+	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="de-AT"><head><meta charset="utf-8"><title>fpt Zentrale</title><meta http-equiv="refresh" content="60">
+<style>%s</style></head><body>
+<h1>fpt Zentrale – Löschungen</h1><div class="m" style="color:#57606a">Ordner %s · TLS-Fingerabdruck %s · %d Zugänge</div>
 <div class="k"><b>%d</b>Zertifikate</div><div class="k"><b class="ok">%d</b>erfolgreich</div><div class="k"><b class="bad">%d</b>fehlgeschlagen</div>
-<p><input id="q" placeholder="Suchen (Seriennummer, Modell, Kunde …)" oninput="f()"> &nbsp; <a href="/export.csv">CSV-Export</a> · aktualisiert sich alle 30 s</p>
-<table id="t"><tr><th>Empfangen</th><th>Modell</th><th>Seriennummer</th><th>Größe</th><th>Ergebnis</th><th>Verfahren</th><th>Rechner</th><th>Kunde / Inventar</th><th>Zertifikat</th></tr>`,
-		e(s.Dir), s.Fingerprint[:16]+"…", len(recs), ok, bad)
+<form method="get" action="/"><label>Kunde/Auftrag <select name="kunde"><option value="">alle</option>`, pageCSS, e(s.Dir), s.Fingerprint[:16]+"…", len(s.Accesses())+1, len(recs), ok, bad)
+	var cl []string
+	for c := range customers {
+		cl = append(cl, c)
+	}
+	sort.Strings(cl)
+	for _, c := range cl {
+		sel := ""
+		if c == f.Customer {
+			sel = " selected"
+		}
+		fmt.Fprintf(&b, `<option%s>%s</option>`, sel, e(c))
+	}
+	day := func(t time.Time, back int) string {
+		if t.IsZero() {
+			return ""
+		}
+		return t.AddDate(0, 0, back).Format("2006-01-02")
+	}
+	fmt.Fprintf(&b, `</select></label><label>von <input type="date" name="von" value="%s"></label><label>bis <input type="date" name="bis" value="%s"></label>
+<label><input name="q" value="%s" placeholder="Seriennummer, Modell, Rechner …" style="width:240px"></label> <button>Anzeigen</button> <a href="/">zurücksetzen</a></form>
+<p><a href="/export.csv%s">CSV-Export</a> · <a href="/bericht.html%s" target="_blank">Sammelbericht (drucken/PDF)</a> · Etiketten: <a href="/etiketten.html%s" target="_blank">A4-Bogen</a>, <a href="/etiketten.html%s" target="_blank">62 × 29 mm</a> · aktualisiert sich jede Minute</p>
+<table><tr><th>Empfangen</th><th>Modell</th><th>Seriennummer</th><th>Größe</th><th>Ergebnis</th><th>Verfahren</th><th>Rechner</th><th>Kunde / Inventar</th><th>Zugang</th><th>Zertifikat</th></tr>`,
+		day(f.From, 0), day(f.To, -1), e(f.Q), e(f.query()), e(f.query()), e(f.query()), e(withParam(f.query(), "format=62x29")))
 	for _, r := range recs {
 		cls := "ok"
 		if r.Result != "ERFOLGREICH" {
 			cls = "bad"
 		}
-		fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td class="m">%s</td><td>%s</td><td class="%s">%s</td><td>%s</td><td>%s</td><td>%s</td><td><a href="/zertifikat/%s.html">anzeigen</a> · <a href="/zertifikat/%s.json">JSON</a></td></tr>`,
-			r.Received.Local().Format("02.01.2006 15:04"), e(r.Model), e(r.Serial), human(r.Size), cls, e(r.Result), e(r.Standard), e(r.Host),
-			e(strings.Trim(r.Customer+" / "+r.Asset, " /")), r.ID, r.ID)
+		fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td class="m">%s</td><td>%s</td><td class="%s">%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><a href="/zertifikat/%s.html">anzeigen</a> · <a href="/zertifikat/%s.json">JSON</a></td></tr>`,
+			r.Received.Local().Format("02.01.2006 15:04"), e(r.Model), e(r.Serial), human(r.Size), cls, e(r.Result), e(r.Standard),
+			e(strings.Trim(r.Host+" · "+r.PC(), " ·")), e(strings.Trim(r.Customer+" / "+r.Asset, " /")), e(r.Via), r.ID, r.ID)
 	}
-	b.WriteString(`</table><script>function f(){const q=document.getElementById('q').value.toLowerCase();for(const tr of document.querySelectorAll('#t tr:not(:first-child)'))tr.style.display=tr.textContent.toLowerCase().includes(q)?'':'none'}</script></body></html>`)
+	b.WriteString(`</table></body></html>`)
+	return b.String()
+}
+
+// Report erzeugt den Sammelbericht (Löschnachweis) für Kunde/Zeitraum – zum Drucken bzw. als PDF.
+// Jede Zeile verweist auf das einzeln signierte Zertifikat; der Bericht selbst ist eine Übersicht.
+func (s *Server) Report(f Filter) string {
+	recs := s.Filtered(f)
+	sort.SliceStable(recs, func(i, j int) bool { return recs[i].Received.Before(recs[j].Received) })
+	ok, bad := countOK(recs)
+	var total int64
+	for _, r := range recs {
+		total += r.Size
+	}
+	e := html.EscapeString
+	period := "gesamter Zeitraum"
+	switch {
+	case !f.From.IsZero() && !f.To.IsZero():
+		period = f.From.Format("02.01.2006") + " – " + f.To.AddDate(0, 0, -1).Format("02.01.2006")
+	case !f.From.IsZero():
+		period = "ab " + f.From.Format("02.01.2006")
+	case !f.To.IsZero():
+		period = "bis " + f.To.AddDate(0, 0, -1).Format("02.01.2006")
+	}
+	cust := f.Customer
+	if cust == "" {
+		cust = "alle Kunden/Aufträge"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="de-AT"><head><meta charset="utf-8"><title>Löschnachweis %s</title>
+<style>%s
+body{background:#fff}@media print{a{color:inherit;text-decoration:none}.np{display:none}}td.m{word-break:break-all}.sig{margin-top:48px;display:flex;gap:60px}.sig div{border-top:1px solid #1f2328;padding-top:4px;min-width:240px}</style></head><body>
+<p class="np"><button onclick="print()">Drucken / als PDF speichern</button></p>
+<h1>Löschnachweis</h1>
+<table style="width:auto;margin:12px 0"><tr><th>Kunde/Auftrag</th><td>%s</td></tr><tr><th>Zeitraum</th><td>%s</td></tr>
+<tr><th>Erstellt</th><td>%s</td></tr><tr><th>Zentrale</th><td class="m">TLS-Fingerabdruck %s</td></tr>%s</table>
+<div class="k"><b>%d</b>Laufwerke</div><div class="k"><b class="ok">%d</b>erfolgreich gelöscht</div><div class="k"><b class="bad">%d</b>nicht erfolgreich</div><div class="k"><b>%s</b>Kapazität gesamt</div>
+<table><tr><th>#</th><th>Datum</th><th>Modell</th><th>Seriennummer</th><th>Größe</th><th>Verfahren</th><th>Ergebnis</th><th>Inventarnr. / Rechner</th><th>Zertifikat-ID</th></tr>`,
+		e(cust), pageCSS, e(cust), e(period), time.Now().Format("02.01.2006 15:04"), s.Fingerprint,
+		func() string {
+			if f.Q == "" {
+				return ""
+			}
+			return "<tr><th>Suche</th><td>" + e(f.Q) + "</td></tr>"
+		}(), len(recs), ok, bad, human(total))
+	for i, r := range recs {
+		cls := "ok"
+		if r.Result != "ERFOLGREICH" {
+			cls = "bad"
+		}
+		fmt.Fprintf(&b, `<tr><td>%d</td><td>%s</td><td>%s</td><td class="m">%s</td><td>%s</td><td>%s</td><td class="%s">%s</td><td>%s</td><td class="m"><a href="/zertifikat/%s.html">%s</a></td></tr>`,
+			i+1, r.Received.Local().Format("02.01.2006"), e(r.Model), e(r.Serial), human(r.Size), e(r.Standard), cls, e(r.Result), e(strings.Trim(r.Asset+" · "+r.PC(), " ·")), r.ID, r.ID)
+	}
+	b.WriteString(`</table>
+<p style="margin-top:16px">Jedes aufgeführte Laufwerk hat ein eigenes, mit Ed25519 signiertes Löschzertifikat (Zertifikat-ID), das die
+Zentrale beim Empfang geprüft hat. Echtheit eines Einzelzertifikats prüfen: <span class="m">fpt cert verify ZERTIFIKAT.json</span>.</p>
+<div class="sig"><div>Ort, Datum</div><div>Unterschrift Bearbeiter</div><div>Unterschrift Kunde</div></div>
+</body></html>`)
 	return b.String()
 }
 
@@ -375,6 +694,16 @@ func (s *Server) BootHandler(baseURL, cmdline string) http.Handler {
 	}
 	mux.HandleFunc("/vmlinuz", serve(&s.kernel, "vmlinuz"))
 	mux.HandleFunc("/initrd.img", serve(&s.initrd, "initrd.img"))
+	// UEFI-HTTP-Boot mit Secure Boot: shim, GRUB und grub.cfg auch per HTTP
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		b, ok := s.BootFile(r.URL.Path)
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		s.logf("Netzwerkstart: %s holt %s", r.RemoteAddr, r.URL.Path)
+		http.ServeContent(w, r, path.Base(r.URL.Path), time.Time{}, bytes.NewReader(b))
+	})
 	return mux
 }
 
