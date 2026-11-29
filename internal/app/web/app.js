@@ -89,12 +89,17 @@ const TASKS = [
     args: v => { const a = ['destroy']; if (v.dev) a.push(v.dev); a.push('--method', v.method, '--media', v.media);
       for (const [k, f] of [['model', 'model'], ['serial', 'serial'], ['din', 'din'], ['particle', 'particle'], ['machine', 'machine'], ['provider', 'provider'], ['witness', 'witness'], ['photo', 'photo'], ['wcert', 'wipe-cert']]) if (v[k]) a.push('--' + f, v[k]);
       return a.concat(certArgs(v)); } },
-  { id: 'fleet', cat: 'wipe', icon: 'net', title: 'Zentrale für Flottenlöschung', desc: 'Sammelt Löschzertifikate vieler Rechner (geprüft, Übersicht, CSV) und startet Rechner per Netzwerk zum automatischen Löschen.',
+  { id: 'fleet', cat: 'wipe', icon: 'net', title: 'Zentrale für Flottenlöschung', desc: 'Sammelt Löschzertifikate vieler Rechner (geprüft, Übersicht mit Filtern, CSV, Sammelbericht je Kunde) und startet Rechner per Netzwerk zum automatischen Löschen – auch mit Secure Boot.',
     fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Zentrale', def: () => S.info.certDir.replace(/fpt-Zertifikate$/, 'fpt-Zentrale') },
       { k: 'iso', type: 'file', label: 'fpt-live.iso für den Netzwerkstart (leer = nur Zertifikate sammeln)', opt: 1 },
       { k: 'method', type: 'select', label: 'Verfahren der automatisch löschenden Rechner', def: 'nist-random', options: () => S.methods.map(m => [m.ID, m.Name]) },
       { k: 'countdown', type: 'number', label: 'Countdown vor dem Löschen (s)', def: 60 }, { k: 'poweroff', type: 'check', label: 'Rechner danach ausschalten', def: true }],
     args: v => { const a = ['fleet', 'server', '--dir', v.dir, '--method', v.method, '--countdown', String(v.countdown)]; if (v.iso) a.push('--iso', v.iso); if (v.poweroff) a.push('--poweroff'); return a; } },
+  { id: 'fzugang', cat: 'wipe', icon: 'net', title: 'Zugänge der Zentrale', desc: 'Eigener Zugangsschlüssel je Mitarbeiter oder Standort – gilt sofort, einzeln widerrufbar. Ohne Namen: alle Zugänge anzeigen. Sammelbericht je Kunde: in der Übersicht der Zentrale.',
+    fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Zentrale', def: () => S.info.certDir.replace(/fpt-Zertifikate$/, 'fpt-Zentrale') },
+      { k: 'name', type: 'text', label: 'Name des Zugangs (leer = alle anzeigen)', ph: 'z. B. Lager Wien', opt: 1 },
+      { k: 'rm', type: 'check', label: 'Zugang widerrufen', show: v => !!v.name }, { k: 'host', type: 'text', label: 'IP-Adresse der Zentrale (leer = automatisch)', opt: 1 }],
+    args: v => { const a = ['fleet', 'zugang', '--dir', v.dir]; if (v.host) a.push('--host', v.host); if (v.name) a.push(v.name); if (v.name && v.rm) a.push('--entfernen'); return a; } },
   { id: 'caps', cat: 'wipe', icon: 'info', title: 'Löschfähigkeiten anzeigen', desc: 'Welche Hardware-Löschverfahren das Laufwerk kann.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }], args: v => ['sanitize', v.dev, '--info'] },
   { id: 'quick', cat: 'wipe', icon: 'x', danger: 1, title: 'Schnell-Löschen', desc: 'Nur Partitionstabellen und Dateisystem-Signaturen entfernen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }], args: v => ['wipe', v.dev, '--quick'] },
   { id: 'hpa', cat: 'wipe', icon: 'search', title: 'Versteckte Bereiche (HPA/DCO)', desc: 'Prüfen und optional entfernen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'rm', type: 'check', label: 'HPA entfernen' }], danger: v => v.rm, args: v => v.rm ? ['hpa', v.dev, '--remove'] : ['hpa', v.dev] },
@@ -426,7 +431,7 @@ async function startTask() {
   readForm();
   const t = W.t, v = W.val;
   for (const f of t.fields) {
-    if (f.opt || f.type === 'check' || (f.show && !f.show(v))) continue;
+    if (f.opt || f.type === 'check' || f.type === 'select' || (f.show && !f.show(v))) continue; // Auswahllisten haben immer eine gültige Wahl (auch „alle“/„nein“ = leer)
     if (f.type === 'disks' ? v[f.k].length < 2 : (v[f.k] === '' || v[f.k] == null)) { toast(`Bitte „${esc(f.label)}“ angeben.`, 'bad'); return; }
   }
   const danger = typeof t.danger === 'function' ? t.danger(v) : !!t.danger;
@@ -551,7 +556,9 @@ async function viewJob(v, id) {
      <h2>Ausgabe</h2><pre class="log" id="jlog"></pre>`;
   const log = $('#jlog');
   log.textContent = '';
+  const gone = () => { if ($('#jprog') && $('#jlog') === log) return false; if (ES) { ES.close(); ES = null; } return true; }; // Ansicht verlassen
   const setState = (prog, done, code) => {
+    if (gone()) return;
     $('#jprog').innerHTML = progHTML(prog, done, code);
     $('#jstat').innerHTML = done ? `<span class="chip ${code === 0 ? 'ok' : 'bad'}">${code === 0 ? '✔ abgeschlossen' : '✖ Fehler ' + code}</span>` : '<span class="chip acc">läuft …</span>';
     $('#jstop').style.display = done ? 'none' : ''; $('#jforget').style.display = done ? '' : 'none';
@@ -562,9 +569,9 @@ async function viewJob(v, id) {
   if (j.done) { log.textContent = (j.lines || []).join('\n'); onJobDone(j); return; }
   ES = new EventSource('/api/stream?t=' + encodeURIComponent(T) + '&id=' + id);
   let lastProg = null;
-  ES.addEventListener('line', e => { const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30; log.textContent += JSON.parse(e.data) + '\n'; if (atEnd) log.scrollTop = log.scrollHeight; });
+  ES.addEventListener('line', e => { if (gone()) return; const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30; log.textContent += JSON.parse(e.data) + '\n'; if (atEnd) log.scrollTop = log.scrollHeight; });
   ES.addEventListener('progress', e => { lastProg = JSON.parse(e.data); setState(lastProg, false, 0); });
-  ES.addEventListener('done', async e => { ES.close(); ES = null; const code = +e.data; setState(lastProg, true, code); refreshJobs(); const full = await api('/api/job?id=' + id); onJobDone(full); });
+  ES.addEventListener('done', async e => { if (ES) { ES.close(); ES = null; } const code = +e.data; refreshJobs(); if ($('#jlog') !== log) return; setState(lastProg, true, code); const full = await api('/api/job?id=' + id); if ($('#jlog') === log) onJobDone(full); });
 }
 function onJobDone(j) {
   if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);

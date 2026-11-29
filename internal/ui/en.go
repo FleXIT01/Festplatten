@@ -4,6 +4,7 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"%d Ziel(e) werden gelöscht":             "%d target(s) will be wiped",
 	" (Nummer, Gerätepfad oder Image-Datei)": " (number, device path or image file)",
 	" (j/n)":                     " (y/n)",
 	"\n[Eingabe] weiter ...":     "\n[Enter] continue ...",

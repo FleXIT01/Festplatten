@@ -1,0 +1,169 @@
+// Oberflächentest ALLER Assistenten mit echtem Browser (Playwright + Chromium).
+//
+// Für jede Aufgabe der Oberfläche – auf Deutsch und auf Englisch – wird der Assistent geöffnet,
+// mit Testwerten (Image-Datei, simuliertes Laufwerk, Zielordner) gefüllt und geprüft:
+//   * keine JavaScript-Fehler, Befehlsvorschau wird gebildet,
+//   * auf Englisch keine vergessenen deutschen Texte (Assistent und Kategorieseiten),
+// danach laufen ausgewählte Aufträge wirklich – per Klick, inklusive Bestätigungsdialog –
+// gegen Image-Dateien und den Laufwerkssimulator (FPT_SIM=1) und müssen erfolgreich enden.
+//
+// Aufruf: node scripts/guitest/guitest.js PFAD/ZU/fpt     (aus dem Projektordner)
+'use strict';
+const { chromium } = require('playwright');
+const { spawn } = require('child_process');
+const fs = require('fs'), path = require('path'), os = require('os'), zlib = require('zlib');
+
+let fails = 0, proc;
+const fail = (...a) => { fails++; console.log('✖', ...a); };
+const ok = (...a) => console.log('✔', ...a);
+
+// Erkennung deutscher Reste in der englischen Oberfläche
+const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|Datei\w*|Ordner|wählen|Zertifikat\w*|Verfahren|löschen|Zielordner|Quelle|Ziel|Auswählen|Starten|Zusammenfassung|ja|nein)\b/;
+
+(async () => {
+  const exe = path.resolve(process.argv[2] || 'fpt');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'guitest-'));
+  const img = path.join(tmp, 'fat16.img');
+  fs.writeFileSync(img, zlib.gunzipSync(fs.readFileSync('internal/fsx/testdata/fat16.img.gz')));
+  const env = { ...process.env, FPT_SIM: '1', FPT_NO_ELEVATE: '1', HOME: tmp, USERPROFILE: tmp, FPT_KEY_DIR: path.join(tmp, 'schluessel'), FPT_LANG: '' };
+  proc = spawn(exe, ['gui', '--no-window', '--no-color'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const url = await new Promise((res, rej) => {
+    let buf = '';
+    proc.stdout.on('data', d => { buf += d; const m = buf.match(/http:\/\/127\.0\.0\.1:\d+\/\?t=[0-9a-f]+/); if (m) res(m[0]); });
+    proc.on('exit', c => rej(new Error('fpt gui beendet: ' + c)));
+    setTimeout(() => rej(new Error('keine Adresse von fpt gui')), 30000);
+  });
+  const token = url.split('?t=')[1], base = url.split('/?t=')[0];
+  const api = async p => (await fetch(base + p, { headers: { 'X-FPT-Token': token } })).json();
+
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push('JS-Fehler: ' + e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 3).join(' ').trim()));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('Konsole: ' + m.text()); });
+  const ready = () => page.waitForFunction(() => typeof S !== 'undefined' && S.info && S.info.outDir && S.methods && S.methods.length);
+
+  // Testwerte je Feldtyp setzen und den Assistenten neu zeichnen
+  const fill = (id, sim) => page.evaluate(({ id, img, tmp, sim }) => {
+    location.hash = '#/task/' + id;
+    return new Promise(res => setTimeout(() => {
+      for (const f of W.t.fields) {
+        switch (f.type) {
+          case 'disk': W.val[f.k] = f.allowFile ? img : sim; if (f.save) W.val[f.k] = tmp + '/ziel-' + id + '.img'; break;
+          case 'disks': W.val[f.k] = [img, img, 'missing']; break;
+          case 'files': W.val[f.k] = [img]; break;
+          case 'file': W.val[f.k] = img; break;
+          case 'save': W.val[f.k] = tmp + '/aus-' + id + '-' + f.k + (/E01/.test(f.label) ? '.E01' : '.img'); break;
+          case 'dir': W.val[f.k] = tmp + '/ordner-' + id + '-' + f.k; break;
+          case 'password': W.val[f.k] = 'geheim'; break;
+          case 'number': if (W.val[f.k] === '' || W.val[f.k] == null) W.val[f.k] = 1; break;
+          case 'check': case 'select': break;
+          default: if (!W.val[f.k] && !f.opt) W.val[f.k] = 'Test';
+        }
+      }
+      renderTask($('#view'));
+      res($('#sum .cmd') ? $('#sum .cmd').textContent : '');
+    }, 30));
+  }, { id, img, tmp, sim });
+
+  // sichtbare Texte (je Textknoten eine Zeile) ohne Befehlsvorschau, Pfade, Eingabefelder
+  const visibleText = sel => page.evaluate(sel => {
+    const out = [];
+    const w = document.createTreeWalker(document.querySelector(sel), NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      const el = n.parentElement;
+      if (!el || el.closest('.cmd, .mono, select, option, script, style, svg, [hidden], .hidden')) continue;
+      const t = n.textContent.trim();
+      if (t) out.push(t);
+    }
+    for (const el of document.querySelectorAll(sel + ' [placeholder], ' + sel + ' [title]')) {
+      if (el.placeholder) out.push(el.placeholder);
+      if (el.title) out.push(el.title);
+    }
+    for (const o of document.querySelectorAll(sel + ' select option')) if (o.value !== '' || o.textContent.trim()) out.push(o.textContent.trim());
+    return out.join('\n');
+  }, sel);
+  const germanLines = txt => [...new Set(txt.split('\n').map(s => s.trim()).filter(s => s && GERMAN.test(s) && !/guitest-|fat16|sim:|Festplatten-Toolkit|fpt-Z|fpt-R|^\/|^[A-Z]:\\/.test(s)))];
+
+  for (const lang of ['de', 'en']) {
+    await page.goto(url);
+    await page.evaluate(l => localStorage.setItem('fptLang', l), lang);
+    await page.goto(url);
+    await ready();
+    const tasks = await page.evaluate(() => TASKS.map(t => t.id));
+    const cats = await page.evaluate(() => CATS.map(c => c[0]));
+    let n = 0;
+    for (const id of tasks) {
+      const before = errors.length;
+      const cmd = await fill(id, 'sim:ata:gui-' + id);
+      await page.waitForTimeout(40); // Übersetzung per MutationObserver
+      if (!cmd.startsWith('fpt ') || cmd.includes('…')) fail(`[${lang}] ${id}: Befehlsvorschau fehlerhaft: ${cmd}`);
+      if (lang === 'en') {
+        const g = germanLines(await visibleText('#view'));
+        if (g.length) fail(`[en] ${id}: deutsche Texte:\n     ` + g.join('\n     '));
+      }
+      if (errors.length > before) fail(`[${lang}] ${id}:`, errors.slice(before).join(' | '));
+      n++;
+    }
+    for (const c of cats) {
+      await page.evaluate(c => { location.hash = '#/cat/' + c; }, c);
+      await page.waitForTimeout(60);
+      if (lang === 'en') {
+        const g = germanLines(await visibleText('#view'));
+        if (g.length) fail(`[en] Kategorie ${c}: deutsche Texte:\n     ` + g.join('\n     '));
+      }
+    }
+    for (const h of ['#/', '#/jobs', '#/certs', '#/info']) {
+      await page.evaluate(h => { location.hash = h; }, h);
+      await page.waitForTimeout(150);
+      if (lang === 'en') {
+        const g = germanLines(await visibleText('#view'));
+        if (g.length) fail(`[en] Seite ${h}: deutsche Texte:\n     ` + g.join('\n     '));
+      }
+    }
+    ok(`[${lang}] ${n} Assistenten und ${cats.length} Kategorien geöffnet`);
+  }
+
+  // Ausgewählte Aufträge wirklich ausführen (per Klick auf „Starten“, Bestätigung wie ein Mensch)
+  const runs = [
+    ['undelete', 'sim:ata:r1'], ['carve', 'sim:ata:r2'], ['pscan', 'sim:ata:r3'], ['imgc', 'sim:ata:r4'],
+    ['rescue', 'sim:ata:r5'], ['smart', 'sim:ata:r6'], ['info', 'sim:ata:r7'], ['caps', 'sim:nvme:r8'],
+    ['hpa', 'sim:ata:r9'], ['clone', 'sim:ata:r10'], ['wipe', 'sim:ata:r11'], ['fzugang', 'sim:ata:r12'],
+    ['pbak', 'sim:ata:r13'], ['imgv', 'sim:ata:r14'],
+  ];
+  for (const lang of ['de', 'en']) {
+    await page.evaluate(l => localStorage.setItem('fptLang', l), lang);
+    await page.goto(url);
+    await ready();
+    for (const [id, sim] of runs) {
+      if (lang === 'en' && !['smart', 'wipe', 'undelete'].includes(id)) continue;
+      const have = await page.evaluate(id => !!TASKS.find(t => t.id === id), id);
+      if (!have) { fail(`Aufgabe ${id} gibt es nicht`); continue; }
+      await fill(id, sim);
+      if (id === 'wipe') await page.evaluate(() => { W.val.method = 'zero'; W.val.verify = 'last'; renderTask($('#view')); });
+      if (id === 'fzugang') await page.evaluate(() => { W.val.name = 'Testzugang'; renderTask($('#view')); });
+      if (id === 'imgv') await page.evaluate(img => { W.val.file = img; renderTask($('#view')); }, img);
+      await page.click('#startBtn');
+      await page.waitForTimeout(100);
+      if (await page.locator('#confIn').isVisible().catch(() => false)) {
+        await page.fill('#confIn', 'LÖSCHEN');
+        await page.click('#confOk');
+      }
+      await page.waitForFunction(() => /^#\/job\//.test(location.hash), null, { timeout: 10000 }).catch(() => {});
+      const jid = await page.evaluate(() => (location.hash.match(/#\/job\/(.+)/) || [])[1]);
+      if (!jid) { fail(`[${lang}] ${id}: kein Auftrag gestartet (${await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | '))})`); continue; }
+      let j;
+      for (let i = 0; i < 240; i++) { j = await api('/api/job?id=' + jid); if (j.done) break; await new Promise(r => setTimeout(r, 250)); }
+      const lines = (j.lines || []).join('\n');
+      if (!j.done || j.code !== 0) { fail(`[${lang}] ${id}: Auftrag endete mit ${j.code}\n` + lines.split('\n').slice(-8).join('\n')); continue; }
+      if (lang === 'en' && /[äöüß]/.test(lines.replace(/\/\S+/g, ''))) fail(`[en] ${id}: deutsche Meldungen im Auftrag:\n` + lines.split('\n').filter(l => /[äöüß]/.test(l)).slice(0, 8).join('\n'));
+      ok(`[${lang}] Auftrag ${id} erfolgreich`);
+    }
+  }
+  if (errors.length) fail('JavaScript-Fehler insgesamt: ' + errors.length + '\n     ' + [...new Set(errors)].join('\n     '));
+  await browser.close();
+  proc.kill();
+  fs.rmSync(tmp, { recursive: true, force: true });
+  if (fails) { console.log(`\n${fails} Fehler im Oberflächentest`); process.exit(1); }
+  console.log('\nOberflächentest aller Assistenten bestanden');
+})().catch(e => { console.error('FEHLER:', e); if (proc) proc.kill(); process.exit(1); });

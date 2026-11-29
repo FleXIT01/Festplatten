@@ -254,7 +254,8 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
 * `go test ./...` – Unit- und Integrationstests mit simulierten Laufwerken (defekte Sektoren, „lügende“
   Firmware, gefälschte Sticks, Abbruch/Fortsetzen, Zertifikatsmanipulation, simuliertes Opal-Laufwerk).
   Vor jedem Hochladen läuft `scripts/check.sh` (Format, `go vet` für 9 Zielsysteme, alle Tests auch als
-  32-Bit-Programm, Kreuzkompilieren, GUI-Test mit echtem Browser); Windows und macOS prüft der
+  32-Bit-Programm, Kreuzkompilieren, GUI-Test mit echtem Browser, **alle 56 Assistenten auf Deutsch und
+  Englisch** samt echter Aufträge per Klick); Windows und macOS prüft der
   Workflow **„Volltest“** auf Knopfdruck.
 * **Gegen Referenzwerkzeuge geprüft** (jeweils bitgenau): Containerformate gegen qemu-img (13 Varianten),
   ewfacquire und dmg2img; Dateisysteme gegen mkfs.vfat/ntfs/exfat/ext4/xfs/btrfs, debugfs, xorriso;

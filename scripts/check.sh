@@ -4,6 +4,7 @@
 # xorriso/QEMU (Live-System) und libewf/sleuthkit (Referenzvergleiche).
 #
 #   scripts/check.sh          schnell: Format, vet (alle Systeme), Tests, 32 Bit, Kreuzkompilieren, GUI
+#                             (Rauchtest; mit Node.js + Playwright zusätzlich alle Assistenten auf DE/EN)
 #   scripts/check.sh --voll   zusätzlich: Fuzzing (je 30 s), Live-ISO bauen
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -35,6 +36,11 @@ if command -v google-chrome >/dev/null || command -v chromium >/dev/null || comm
   go build -o /tmp/fpt-check-bin ./cmd/fpt
   lauf "GUI-Rauchtest" go run ./scripts/guismoke /tmp/fpt-check-bin
   lauf "GUI-Rauchtest (Doppelklick)" env GUISMOKE_MODE=noargs DISPLAY=:99 go run ./scripts/guismoke /tmp/fpt-check-bin
+  if command -v node >/dev/null && node -e "require('playwright')" 2>/dev/null; then
+    lauf "Alle Assistenten (Deutsch + Englisch, Aufträge per Klick)" node scripts/guitest/guitest.js /tmp/fpt-check-bin
+  else
+    echo "– Assistenten-Test übersprungen (Node.js + Playwright fehlen)"
+  fi
 else
   echo "– übersprungen (kein Chrome/Chromium)"
 fi

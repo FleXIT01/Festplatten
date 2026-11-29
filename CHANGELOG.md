@@ -20,6 +20,20 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Englische Dokumentation**: [README.en.md](README.en.md) und [docs/GUIDE.md](docs/GUIDE.md).
 - Live-System: Startmenüeintrag „English, US keyboard“ (`kbd=us fpt.lang=en`).
 
+- **Oberflächentest aller Assistenten** (`scripts/guitest`, Playwright): alle 56 Assistenten auf Deutsch und Englisch,
+  Prüfung auf JavaScript-Fehler und vergessene deutsche Texte, 17 Aufträge per Klick gegen Image-Dateien und
+  den Laufwerkssimulator (inkl. Bestätigungsdialog); läuft in `scripts/check.sh`, wenn Node.js + Playwright da sind.
+- Übersetzungsprüfung als Test (`TestAllTextsTranslated`), Zugänge der Zentrale in der Oberfläche,
+  weitere Befehlstests (Partitionieren, RAID, LUKS mit cryptsetup, USB) – Befehlsabdeckung 45 %.
+
+### Behoben
+- Oberfläche: „Dateien per Signatur suchen“, „Verlorene Partitionen suchen“, „Gesundheit/SMART“ und
+  „Defektes Laufwerk sichern“ ließen sich mit der Standardauswahl („alle“, „kein Selbsttest“, „nur anzeigen“)
+  nicht starten („Bitte … angeben“).
+- Oberfläche: JavaScript-Fehler, wenn die Auftragsansicht verlassen wurde, während der Auftrag noch lief.
+- Englische Oberfläche: Knopf „Starten“ und Tooltip „Laufwerke neu einlesen“ waren nicht übersetzt; Live-System
+  zeigt bei `fpt.lang=en` auch Menü und Begrüßung auf Englisch.
+
 ### Geändert
 - **Standardsprache ist immer Deutsch** (österreichische Schreibweise, Datumsformat de-AT) – auch die GUI
   richtet sich nicht mehr nach der Browsersprache; Englisch nur auf ausdrücklichen Wunsch.
