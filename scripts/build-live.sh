@@ -98,7 +98,7 @@ mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
 mkdir -p /dev/pts; mount -t devpts devpts /dev/pts; mount -t tmpfs tmp /tmp
 echo 0 > /proc/sys/kernel/printk
 KBD=de
-for a in $(cat /proc/cmdline); do case "$a" in kbd=*) KBD=${a#kbd=} ;; esac; done
+for a in $(cat /proc/cmdline); do case "$a" in kbd=*) KBD=${a#kbd=} ;; fpt.lang=*) export FPT_LANG=${a#fpt.lang=} ;; esac; done
 [ -f "/usr/share/kmap/$KBD.bmap" ] && loadkmap < "/usr/share/kmap/$KBD.bmap"
 for m in $(cat /lib/modules/order); do insmod /lib/modules/$m 2>/dev/null; done
 sleep 2
@@ -161,7 +161,7 @@ LABEL fpt
   APPEND initrd=/boot/initrd.img $CMDLINE
 LABEL us
   KERNEL /boot/vmlinuz
-  APPEND initrd=/boot/initrd.img $CMDLINE kbd=us
+  APPEND initrd=/boot/initrd.img $CMDLINE kbd=us fpt.lang=en
 EOF
 cat > "$ISO/boot/grub/grub.cfg" <<EOF
 set timeout=3
@@ -172,8 +172,8 @@ menuentry "Festplatten-Toolkit (fpt) Live" {
   linux /boot/vmlinuz $CMDLINE
   initrd /boot/initrd.img
 }
-menuentry "Festplatten-Toolkit (fpt) Live - US keyboard" {
-  linux /boot/vmlinuz $CMDLINE kbd=us
+menuentry "Festplatten-Toolkit (fpt) Live - English, US keyboard" {
+  linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=en
   initrd /boot/initrd.img
 }
 EOF
@@ -185,8 +185,8 @@ menuentry "Festplatten-Toolkit (fpt) Live" {
   linux /boot/vmlinuz $CMDLINE
   initrd /boot/initrd.img
 }
-menuentry "Festplatten-Toolkit (fpt) Live - US keyboard" {
-  linux /boot/vmlinuz $CMDLINE kbd=us
+menuentry "Festplatten-Toolkit (fpt) Live - English, US keyboard" {
+  linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=en
   initrd /boot/initrd.img
 }
 EOF

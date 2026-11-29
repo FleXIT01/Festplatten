@@ -1,5 +1,7 @@
 # Anleitung: Festplatten-Toolkit installieren und benutzen
 
+🇬🇧 **English: [GUIDE.md](GUIDE.md)**
+
 Diese Anleitung erklärt Schritt für Schritt, wie man das Festplatten-Toolkit (kurz **fpt**) auf
 Windows, macOS oder Linux startet und die wichtigsten Aufgaben erledigt. Vorkenntnisse sind nicht
 nötig. Alle Einzelheiten und Sonderfälle stehen im [Handbuch](HANDBUCH.md).

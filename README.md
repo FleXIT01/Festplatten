@@ -1,5 +1,7 @@
 # Festplatten-Toolkit (`fpt`)
 
+🇬🇧 **English: [README.en.md](README.en.md)** · [Guide](docs/GUIDE.md)
+
 Ein **eigenständiges Werkzeug** zum sicheren Löschen, Retten, Entschlüsseln, Klonen, Partitionieren
 und Diagnostizieren von Festplatten, SSDs, NVMe-Laufwerken, USB-Sticks, SD-Karten, RAID-Verbünden und
 virtuellen Datenträgern – als **eine einzige Programmdatei** für Windows, Linux und macOS, ohne

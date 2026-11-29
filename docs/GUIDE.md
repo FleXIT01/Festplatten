@@ -1,0 +1,216 @@
+# Guide: install and use Festplatten-Toolkit
+
+🇦🇹 **Deutsch: [ANLEITUNG.md](ANLEITUNG.md)**
+
+fpt starts in **German** by default. Switch to English with **EN/DE** at the bottom left of the window
+(the choice is remembered); on the command line use `fpt --lang en …` or set `FPT_LANG=en`.
+The screenshots below show the German interface; the layout is identical in English.
+
+## Contents
+
+1. [Download](#1-download)
+2. [Install and start](#2-install-and-start)
+3. [The interface](#3-the-interface)
+4. [Securely erase a drive](#4-securely-erase-a-drive)
+5. [Recover deleted files](#5-recover-deleted-files)
+6. [Other common tasks](#6-other-common-tasks)
+7. [Troubleshooting](#7-troubleshooting)
+8. [Uninstall](#8-uninstall)
+
+---
+
+## 1. Download
+
+**Easiest:** on the [project page](https://github.com/FleXIT01/Festplatten) click the green button
+**Code → Download ZIP** and extract it (or use `git clone`). The folder already contains the
+**ready-to-run programs** for Windows, Mac and Linux under `Programm/`:
+
+| System | Double-click |
+|---|---|
+| Windows | `Starten-Windows.cmd` (or `Programm\Windows\Festplatten-Toolkit.exe`) |
+| Mac | `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`) |
+| Linux (PC and 64-bit Raspberry Pi) | `Starten-Linux.sh` – in a terminal: `./Starten-Linux.sh` |
+
+**Single files:** all programs are also available on the **Releases** page under "Assets" (when a
+release has been published). You only need **one** file:
+
+| Your system | File |
+|---|---|
+| Windows 10 / 11 | `fpt-gui-windows-amd64.exe` |
+| Windows on ARM | `fpt-gui-windows-arm64.exe` |
+| Windows 7 / 8 / 8.1 | `fpt-gui-windows-legacy-amd64.exe` |
+| Mac (Intel or Apple silicon), macOS 11 or newer | `fpt-macos-app.zip` |
+| Linux (normal PC) | `fpt-linux-amd64` |
+| Linux on Raspberry Pi | `fpt-linux-arm64` (64 bit) or `fpt-linux-armv7` (32 bit) |
+| Computer no longer boots | `fpt-live.iso` (see [live system](#computer-no-longer-boots-live-system)) |
+
+fpt is **a single program** without installation. It changes nothing on your system until you run a task.
+
+<!-- MAC-HINWEIS-START -->
+> **Temporary (Mac):** the Mac app in `Programm/` is still version 2.1.0 (without the English command
+> output). With Go installed (go.dev/dl): `go build -o fpt ./cmd/fpt` in the project folder, then
+> `sudo ./fpt --lang en gui`.
+<!-- MAC-HINWEIS-ENDE -->
+
+---
+
+## 2. Install and start
+
+fpt needs **administrator rights** to access drives. It asks for them itself with your system's usual
+dialog, then the **program window** opens. If you decline, fpt keeps running with limited functions
+(drives are not accessible, image files are).
+
+### Windows
+
+1. Download `fpt-gui-windows-amd64.exe`, e.g. into "Downloads".
+2. **Double-click** the file.
+3. On first start you may see "**Windows protected your PC**" (SmartScreen, because the program is new
+   and not signed with a purchased certificate): click **More info**, then **Run anyway**.
+4. Answer "Do you want to allow this app to make changes to your device?" with **Yes**.
+5. The window opens (it uses Microsoft Edge, which is always present on Windows).
+
+**Permanent setup (recommended):** in the program **Info & help** → card **Set up** → **Set up**.
+"Festplatten-Toolkit" then appears in the **Start menu** and on the **desktop** (also when the desktop
+is redirected to OneDrive).
+
+### macOS
+
+1. Download `fpt-macos-app.zip` and extract it (Safari usually does this automatically).
+2. Drag **"Festplatten-Toolkit.app"** into **Applications**.
+3. **Double-click** the app. On first start macOS says the app was not checked by Apple. To open it
+   anyway (only once):
+   * **macOS 15 (Sequoia) and newer:** close the message with **Done** → Apple menu → **System Settings**
+     → **Privacy & Security** → scroll down → "Festplatten-Toolkit was blocked" → **Open Anyway** →
+     confirm with your password.
+   * **macOS 11 to 14:** **right-click** (or Ctrl-click) the app → **Open** → **Open**.
+4. fpt asks for the **administrator password**.
+5. The window opens (Chrome, Edge, Chromium or Brave; otherwise Safari).
+
+> macOS does not allow direct access to drive firmware for normal programs (e.g. SMART on some drives,
+> hardware erase). For those use the [live system](#computer-no-longer-boots-live-system) on a PC or Intel Mac.
+
+### Linux
+
+1. Download `fpt-linux-amd64`.
+2. Make it executable: file manager → right-click → **Properties** → **Permissions** → "**Allow
+   executing file as program**". Or in a terminal: `chmod +x ~/Downloads/fpt-linux-amd64`
+3. **Double-click** it. If your file manager does not start programs by double-click (e.g. GNOME Files),
+   run once in a terminal: `~/Downloads/fpt-linux-amd64 install-desktop` – "Festplatten-Toolkit" then
+   appears in the **application menu**.
+4. The password prompt comes from the system (polkit): enter your own password.
+
+In a terminal this also works: `sudo ./fpt-linux-amd64 --lang en gui`.
+
+### Computer no longer boots (live system)
+
+1. On a working computer download `fpt-live.iso` and start fpt.
+2. **USB & boot** → **Write ISO/image to stick** → choose the ISO file and the USB stick → **Run**
+   (the stick is erased).
+3. Plug the stick into the broken computer and open the **boot menu** when switching on (depending on
+   the vendor **F12**, **F11**, **F8**, **Esc** or **F9**), then choose the USB stick.
+4. The live system starts straight into fpt (text menu, German keyboard). For English with a US keyboard
+   choose the boot menu entry **"English, US keyboard"** (UEFI) or type `us` at the `boot:` prompt (BIOS)
+   – this sets `kbd=us fpt.lang=en`.
+
+---
+
+## 3. The interface
+
+![Overview with all drives](bilder/01-uebersicht.png)
+
+After the start you see **all connected drives** as cards: name and size, device name (Windows
+`\\.\PhysicalDrive1`, Linux `/dev/sdb`, Mac `/dev/disk2`), a coloured bar with the partitions and the
+**health**: **GOOD**, **CAUTION** (first warning signs – back up!) or **BAD** (failure imminent). The
+drive your system runs on is marked **SYSTEM · locked** and cannot be erased by fpt.
+
+On the left is the **sidebar** with all tasks, the **Jobs** (running and finished operations), the
+**Certificates** and **Info & help**. At the bottom: **Theme** (light/dark), **EN/DE** and **Quit**.
+
+* **Drive view:** click a drive card for partitions, all actions for this drive and the SMART values.
+* **Wizards:** every task opens a wizard. On the right a **summary** shows exactly what will happen,
+  including the matching command line. Only **Run** starts it.
+* **Jobs:** every started operation shows progress, speed and remaining time; several can run at once.
+  Messages of the jobs appear in the language of the interface.
+
+---
+
+## 4. Securely erase a drive
+
+Before selling, giving away or disposing of a drive, normal deleting or formatting is **not enough**.
+
+1. Connect the drive (USB stick, external disk); for built-in drives use the
+   [live system](#computer-no-longer-boots-live-system).
+2. **Secure erase** → **Securely erase drive**.
+3. Choose the **drive** – recognise the right one by **model and size**.
+4. **Method:** the default **NIST SP 800-88 Clear (random) – 1 pass** is today's standard and is enough
+   for hard disks, SSDs and sticks. Methods with more passes only take longer.
+5. **Operator**, **customer/order** and **asset number** are optional and appear in the certificate.
+6. Click **Run**, check the details and type the confirmation word.
+7. Afterwards the **wipe certificate** (printable, with signature) is in `Documents/fpt-Zertifikate` and
+   under **Certificates** in the sidebar. Certificates are always written in German.
+
+**Tips:** for SSDs and NVMe drives the **Hardware erase** is more thorough and much faster (the drive
+erases itself, including spare areas). An interrupted wipe simply continues when started again with the
+same settings. Many computers at once: see "Fleet wipe" in the [Handbuch](HANDBUCH.md#viele-rechner-löschen-flottenlöschung)
+– also works with **Secure Boot switched on**.
+
+---
+
+## 5. Recover deleted files
+
+Stop writing to the drive **immediately** (do not save or install anything on it).
+
+1. **Data recovery** → **Find deleted files**.
+2. Choose the **drive, partition or image** and **Run**. The search only reads.
+3. The **list of files found** shows folder, size, date and **chance**: *good* (very likely complete),
+   *partly overwritten*, *unknown* or *present* (not deleted).
+4. Tick the files → **Recover …** → choose a target folder on **another drive** (default
+   `Documents/fpt-Rettung`).
+
+**Nothing found?** **Find files by signature** (carving) finds photos, videos, documents and archives
+even after formatting (without original names). After deleting a whole partition: **Find lost
+partitions**. Encrypted drives (BitLocker, FileVault, LUKS): enter the password or recovery key in the
+wizard's password field.
+
+Supported: NTFS, FAT, exFAT, APFS, HFS+, ext2/3/4, XFS and btrfs.
+
+---
+
+## 6. Other common tasks
+
+* **Check a drive:** **Diagnostics** → **Health / SMART**, **Surface scan** (read mode changes nothing),
+  **Fake-capacity test USB/SD**.
+* **Rescue a failing drive:** **Data recovery** → **Image failing drive** → target is an image file on
+  another drive. Good areas are read first, difficult spots last; can be cancelled and resumed. Then
+  search the **image file** for deleted files.
+* **Move to a new disk/SSD:** **Clone & images** → **Clone drive** (the target is overwritten; the copy is
+  verified with SHA-256). Or **Create image** to save the whole drive as a file.
+* **Bootable USB sticks:** **Windows install stick**, **Write ISO/image to stick**, **Multiboot stick**.
+* **Encrypted drives:** **Encryption** → **Decrypt** opens BitLocker, FileVault and LUKS with password or
+  recovery key (BitLocker keys: `account.microsoft.com/devices/recoverykey`).
+* **Command line:** every wizard shows its command. `fpt --lang en` opens the text menu,
+  `fpt --lang en help` lists all commands, `fpt --lang en COMMAND --help` explains one.
+
+---
+
+## 7. Troubleshooting
+
+* **No window opens:** fpt needs Edge, Chrome, Chromium or Brave, otherwise it uses the default browser.
+  On Linux without a desktop: `sudo fpt gui --no-window` and open the shown address (e.g. via SSH tunnel).
+* **No drives visible / "without administrator rights":** the rights prompt was declined – quit and
+  restart fpt and confirm it (Windows: right-click → "Run as administrator"; Linux/macOS: `sudo fpt gui`).
+* **A drive is missing:** click **Refresh**; connect USB drives directly, not via a passive hub.
+* **A drive cannot be selected:** the system drive is locked on purpose – use the live system.
+* **macOS: "is damaged and can't be opened":** `xattr -dr com.apple.quarantine "/Applications/Festplatten-Toolkit.app"`
+* **Antivirus warning:** new unsigned programs with drive access are sometimes flagged. Check the
+  checksums (`SHA256SUMS.txt`, `BUILDINFO.txt`) or rebuild bit-identically with `go run ./scripts/reproduce Programm`.
+
+---
+
+## 8. Uninstall
+
+fpt leaves nothing behind except `Documents/fpt-Zertifikate` and `Documents/fpt-Rettung`.
+
+* **Windows:** after "Set up": `"%LOCALAPPDATA%\Programs\fpt\fpt.exe" install-desktop --remove`
+* **macOS:** drag "Festplatten-Toolkit.app" to the Bin.
+* **Linux:** `~/.local/bin/fpt install-desktop --remove` (all users: `sudo … --system --remove`)

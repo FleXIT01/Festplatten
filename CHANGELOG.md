@@ -12,6 +12,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Englische Befehlsausgaben**: `fpt --lang en …` bzw. `FPT_LANG=en` übersetzt Hilfe, Optionen, Meldungen,
   Fortschritt und Fehlermeldungen (rund 1 150 Einträge, eingebettete Teilmeldungen werden mitübersetzt).
   Die GUI startet ihre Aufträge in der gewählten Sprache.
+- **Englische Dokumentation**: [README.en.md](README.en.md) und [docs/GUIDE.md](docs/GUIDE.md).
+- Live-System: Startmenüeintrag „English, US keyboard“ (`kbd=us fpt.lang=en`).
 
 ### Geändert
 - **Standardsprache ist immer Deutsch** (österreichische Schreibweise, Datumsformat de-AT) – auch die GUI

@@ -46,7 +46,8 @@ steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `f
    Das Systemlaufwerk ist mit `SYSTEM` markiert und gegen Schreiben gesperrt.
 5. **Sprache:** Standard ist Deutsch (österreichische Schreibweise). Englisch für Oberfläche *und*
    Befehlsausgaben: in der GUI unten links **EN/DE**, auf der Kommandozeile `fpt --lang en BEFEHL …`
-   oder dauerhaft die Umgebungsvariable `FPT_LANG=en`. Zertifikate und Fallakten bleiben deutsch.
+   oder dauerhaft die Umgebungsvariable `FPT_LANG=en`; im Live-System der Startmenüeintrag
+   „English, US keyboard“ (Kernelparameter `fpt.lang=en`). Zertifikate und Fallakten bleiben deutsch.
 
 ### 1.1 Grafische Oberfläche
 
