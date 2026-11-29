@@ -43,7 +43,7 @@ Starten Sie dann einfach:
 | Linux (PC und Raspberry Pi 64 Bit) | `Starten-Linux.sh` – im Terminal: `./Starten-Linux.sh` |
 
 Weiter geht es mit den Hinweisen zum ersten Start in [Abschnitt 2](#2-installieren-und-starten)
-(die Windows- und Mac-Warnungen beim ersten Start sind dieselben).
+(die Warnungen beim ersten Start sind auf allen Systemen dieselben).
 
 **Einzelne Dateien:** Alternativ stehen alle Programme auf der Seite
 **[Releases](https://github.com/FleXIT01/Festplatten/releases)** unter „Assets“ – auch für ältere

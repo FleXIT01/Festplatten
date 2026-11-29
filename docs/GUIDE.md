@@ -23,7 +23,7 @@ The screenshots below show the German interface; the layout is identical in Engl
 
 **Easiest:** on the [project page](https://github.com/FleXIT01/Festplatten) click the green button
 **Code → Download ZIP** and extract it (or use `git clone`). The folder already contains the
-**ready-to-run programs** for Windows, Mac and Linux under `Programm/`:
+**ready-to-run programs** for Windows and Linux under `Programm/`:
 
 | System | Double-click |
 |---|---|

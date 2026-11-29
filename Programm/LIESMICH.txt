@@ -5,7 +5,6 @@ Hier liegen die startfertigen Programme. Nichts installieren, nichts bauen:
 
   Windows:  Windows\Festplatten-Toolkit.exe   doppelklicken
             (oder im Hauptordner „Starten-Windows.cmd“)
-            wird erneuert, sobald der Mac-Bauschritt bei GitHub wieder läuft)
   Linux:    im Hauptordner „Starten-Linux.sh“ starten
             (PC: Linux/fpt, Raspberry Pi 64 Bit: Linux/fpt-arm64)
 

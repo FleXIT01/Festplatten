@@ -333,8 +333,8 @@ Prüfsummen landen automatisch in einem GitHub-Release.
 
 **GitHub-Actions sparsam** (privates Repository: 2000 Minuten im Monat, Windows zählt doppelt, macOS
 zehnfach): Pushes starten **keinen** Workflow – geprüft wird lokal mit `scripts/check.sh`. Automatisch
-läuft nur „Programme im Repository“ bei einer neuen Versionsnummer (Linux baut alles, macOS signiert
-nur die Mac-App, zusammen etwa 13 abgerechnete Minuten) und „Release“ bei einem Tag. „Test und Build“,
+läuft nur „Programme im Repository“ bei einer neuen Versionsnummer (Windows und Linux, zusammen etwa
+2 abgerechnete Minuten; die Mac-App wird vorerst nicht ausgeliefert) und „Release“ bei einem Tag. „Test und Build“,
 „Volltest Windows und macOS“ und „Fuzzing“ gibt es auf Knopfdruck (Actions → Run workflow).
 
 Optionale Referenztests mit externen Daten: `FPT_APFS_DATA`, `FPT_FVE_DATA` (Testdaten des
