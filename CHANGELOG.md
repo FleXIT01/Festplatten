@@ -39,10 +39,14 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   TrueCrypt-Container (AES-256 im XTS-Modus, PBKDF2-HMAC-SHA-512/-SHA-256) – als normales **und** als
   verstecktes Volume. Der Kopf wird gemäß VeraCrypt-Spezifikation entschlüsselt (Magie, beide CRC-32,
   Schlüsselbereich) und das Datenvolume on-the-fly entschlüsselt gelesen.
-- **Unabhängig bewiesen**: Ein Test erzeugt mit einer von fpt völlig unabhängigen Implementierung (Pythons
-  `hashlib`-PBKDF2 und `cryptography`-AES-XTS) echte VeraCrypt-Volumes – normal und versteckt – die fpt
-  anschließend Byte-für-Byte korrekt liest. Falsche bzw. vertauschte Passwörter scheitern (echte
-  Abstreitbarkeit). Der XTS-Baustein ist zusätzlich gegen den IEEE-1619-Vektor geprüft.
+- **Gegen echtes VeraCrypt geprüft**: Im Repository liegen drei mit der VeraCrypt-Konsolenversion angelegte
+  Container (SHA-512, SHA-256 sowie äußeres + verstecktes Volume, je mit FAT und einer Textdatei). fpt öffnet
+  sie, liest das Dateisystem darin und liefert die Dateien byte-genau; falsche bzw. vertauschte Passwörter
+  scheitern. Dabei zeigte sich: Die XTS-Sektornummer ist die Byte-Position im Container / 512 (der
+  Datenbereich beginnt also bei Sektor 256, nicht 0) – das ist jetzt so umgesetzt, ebenso der richtige
+  Datenbeginn für Container innerhalb einer Partition. Zusätzlich erzeugt ein Test mit einer unabhängigen
+  Implementierung (Python `hashlib` + `cryptography`) weitere Volumes; der XTS-Baustein ist gegen den
+  IEEE-1619-Vektor geprüft.
 - **BitLocker-Hash gegengeprüft**: Der exportierte `$bitlocker$`-Hash (hashcat-Modus 22100) wird von einer
   unabhängigen Implementierung (BitLocker-Schlüsselableitung + AES-CCM in Python) gegen das bekannte
   Kennwort verifiziert – der Export ist damit nachweislich korrekt.

@@ -22,8 +22,10 @@ import (
 //
 // Format laut VeraCrypt Volume Format Specification: 64 Byte Salz (unverschlüsselt),
 // danach 448 Byte verschlüsselter Kopf (XTS, Dateneinheit 0). Alle Kopffelder sind
-// Big-Endian. Die Dateneinheiten des Datenbereichs sind immer 512 Byte groß und
-// werden ab dem Beginn des Datenbereichs bei 0 nummeriert.
+// Big-Endian. Die Dateneinheiten des Datenbereichs sind immer 512 Byte groß; ihre
+// Nummer (XTS-Tweak) ist die Byte-Position im Container geteilt durch 512 – der erste
+// Sektor des Datenbereichs bei Byte 131072 hat also die Nummer 256, nicht 0. Belegt
+// mit Containern, die mit dem echten VeraCrypt angelegt wurden (testdata/veracrypt).
 const (
 	vcSaltSize           = 64
 	vcEncHeaderSize      = 448
@@ -136,8 +138,8 @@ func OpenVeraCrypt(d disk.Device, off int64, pw []byte, hidden bool) (*Volume, e
 		what = "versteckt"
 	}
 	v := &Volume{
-		src: d, off: int64(mkScope), size: int64(volSize), sectorSize: vcDataUnit,
-		ivOffset: 0, c: dc, kind: kind, key: append([]byte(nil), buf[192:192+64]...),
+		src: d, off: off + int64(mkScope), size: int64(volSize), sectorSize: vcDataUnit,
+		ivOffset: mkScope / vcDataUnit, c: dc, kind: kind, key: append([]byte(nil), buf[192:192+64]...),
 		Info: fmt.Sprintf("%s (AES-256-XTS, %s, %s), Datenbeginn %d, Größe %s",
 			name, prf.name, what, mkScope, siBytes(int64(volSize))),
 	}

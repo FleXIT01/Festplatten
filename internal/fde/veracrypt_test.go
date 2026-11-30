@@ -2,11 +2,14 @@ package fde
 
 import (
 	"bytes"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/fsx"
 )
 
 // vcGen ist ein unabhängiger VeraCrypt-Erzeuger auf Basis von Pythons hashlib
@@ -62,7 +65,7 @@ hdr = build_header(outer_vol, DATA, outer_hidden, mk)
 img[0:64] = salt
 img[64:512] = xts_enc(hk, 0, hdr)
 outer_plain = b'OUTER-VERACRYPT!' * 32  # 512 Byte
-img[DATA:DATA+512] = xts_enc(mk[:64], 0, outer_plain)
+img[DATA:DATA+512] = xts_enc(mk[:64], DATA // 512, outer_plain)
 
 # --- verstecktes Volume (optional) ---
 if hidden_pw:
@@ -74,7 +77,7 @@ if hidden_pw:
     img[HIDDEN_HDR:HIDDEN_HDR+64] = salt2
     img[HIDDEN_HDR+64:HIDDEN_HDR+512] = xts_enc(hk2, 0, hdr2)
     hidden_plain = b'HIDDEN-VOLUME-OK' * 32  # 512 Byte
-    img[hstart:hstart+512] = xts_enc(mk2[:64], 0, hidden_plain)
+    img[hstart:hstart+512] = xts_enc(mk2[:64], hstart // 512, hidden_plain)
 
 open(out, 'wb').write(bytes(img))
 `
@@ -168,5 +171,94 @@ func TestVeraCryptHiddenVolume(t *testing.T) {
 	}
 	if _, err := OpenVeraCrypt(d, 0, []byte("InnenPasswort!"), false); err == nil {
 		t.Error("äußeres Volume mit verstecktem Passwort geöffnet")
+	}
+}
+
+// TestVeraCryptRealContainers: Container, die mit dem echten VeraCrypt (Linux,
+// Konsolenversion) angelegt und befüllt wurden. fpt muss den Kopf öffnen, das
+// FAT-Dateisystem darin lesen und die Textdateien byte-genau liefern – für SHA-512,
+// SHA-256 sowie das äußere und das versteckte Volume. Falsche bzw. vertauschte
+// Passwörter müssen scheitern.
+func TestVeraCryptRealContainers(t *testing.T) {
+	cases := []struct {
+		file, pw string
+		hidden   bool
+		name     string
+		want     string
+	}{
+		{"vc-normal.hc", "fpt-test-normal", false, "test.txt", "Hallo aus VeraCrypt (normal)\n"},
+		{"vc-sha256.hc", "fpt-test-sha256", false, "test.txt", "Hallo aus VeraCrypt (SHA-256)\n"},
+		{"vc-hidden.hc", "fpt-test-aussen", false, "aussen.txt", "Hallo von aussen\n"},
+		{"vc-hidden.hc", "fpt-test-innen", true, "innen.txt", "Hallo aus dem versteckten Volume\n"},
+	}
+	for _, c := range cases {
+		d, err := disk.Open(filepath.Join("testdata", "veracrypt", c.file), disk.OpenOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		v, err := OpenVeraCrypt(d, 0, []byte(c.pw), c.hidden)
+		if err != nil {
+			d.Close()
+			t.Fatalf("%s (versteckt=%v): %v", c.file, c.hidden, err)
+		}
+		l, err := fsx.OpenAny(disk.NewAlignedReader(v), 0)
+		if err != nil {
+			d.Close()
+			t.Fatalf("%s: kein Dateisystem im entschlüsselten Volume: %v", c.file, err)
+		}
+		files, _ := l.List(false, nil)
+		ok := false
+		for _, f := range files {
+			if !strings.EqualFold(f.Name, c.name) {
+				continue
+			}
+			dst := filepath.Join(t.TempDir(), c.name)
+			if err := f.RecoverTo(dst); err != nil {
+				t.Fatalf("%s/%s: %v", c.file, c.name, err)
+			}
+			got, _ := os.ReadFile(dst)
+			if string(got) != c.want {
+				t.Errorf("%s/%s: Inhalt %q, erwartet %q", c.file, c.name, got, c.want)
+			}
+			ok = true
+		}
+		if !ok {
+			t.Errorf("%s: %s nicht gefunden (%d Einträge)", c.file, c.name, len(files))
+		}
+		d.Close()
+	}
+	// Gegenproben: falsches Passwort, und äußeres/inneres Passwort vertauscht.
+	d, _ := disk.Open(filepath.Join("testdata", "veracrypt", "vc-hidden.hc"), disk.OpenOptions{})
+	defer d.Close()
+	for _, x := range []struct {
+		pw     string
+		hidden bool
+	}{{"falsch", false}, {"fpt-test-innen", false}, {"fpt-test-aussen", true}} {
+		if _, err := OpenVeraCrypt(d, 0, []byte(x.pw), x.hidden); err == nil {
+			t.Errorf("Passwort %q (versteckt=%v) wurde akzeptiert", x.pw, x.hidden)
+		}
+	}
+}
+
+// TestVeraCryptAtOffset: derselbe echte Container hinter 1 MiB Vorlauf (wie in einer
+// Partition) – Datenbeginn und Tweak müssen relativ zum Container stimmen.
+func TestVeraCryptAtOffset(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "veracrypt", "vc-normal.hc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const pre = 1 << 20
+	img := filepath.Join(t.TempDir(), "platte.img")
+	os.WriteFile(img, append(make([]byte, pre), raw...), 0o644)
+	d, _ := disk.Open(img, disk.OpenOptions{})
+	defer d.Close()
+	v, err := OpenVeraCrypt(d, pre, []byte("fpt-test-normal"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := make([]byte, 512)
+	v.ReadAt(b, 0)
+	if b[510] != 0x55 || b[511] != 0xAA || string(b[54:59]) != "FAT12" {
+		t.Fatalf("Bootsektor nach Versatz falsch: %x %q", b[510:512], b[54:62])
 	}
 }
