@@ -34,6 +34,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   in denselben Ordner bilden so eine lückenlose, fälschungssichere Reihe. `fpt cert chain ORDNER` prüft die
   ganze Kette; Entfernen, Austauschen oder Verändern eines Zertifikats bricht sie nachweisbar.
 
+### Oberfläche
+- **Zertifikatsansicht erweitert**: Oben zeigt ein Banner, ob die **Prüfkette** des Ordners lückenlos und
+  unverändert ist; je Zertifikat gibt es eine Nummer-Spalte (rot markiert, wenn die Kette an dieser Stelle
+  bricht) und eine Detailzeile mit **statistischer Konfidenz**, **SMART vorher→nachher** und **HPA/DCO**.
+
 ### Krypto vertieft
 - **VeraCrypt/TrueCrypt lesen**: `fpt unlock` (und das `crypt:`-Schema) öffnen jetzt auch VeraCrypt- und
   TrueCrypt-Container (AES-256 im XTS-Modus, PBKDF2-HMAC-SHA-512/-SHA-256) – als normales **und** als

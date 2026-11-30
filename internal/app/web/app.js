@@ -803,10 +803,24 @@ async function viewCerts(v, dir) {
   let h = `<div class="row"><h1>Zertifikate</h1><span class="spacer"></span><a class="btn" href="#/task/certchain?dir=${encodeURIComponent(r.dir)}">${ic('shield')} Prüfkette prüfen</a><button id="cdir">${ic('folder')} Ordner wählen …</button></div><p class="sub mono small">${esc(r.dir)}</p>`;
   if (!r.certs.length) h += '<div class="card empty">Keine Zertifikate in diesem Ordner. Sie entstehen beim sicheren Löschen.</div>';
   else {
-    h += `<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Datum</th><th>Gerät</th><th>Seriennummer</th><th>Verfahren</th><th>Ergebnis</th><th>Signatur</th><th></th></tr></thead><tbody>`;
-    for (const c of r.certs) h += `<tr><td class="small">${fmtDate(c.created)}</td><td>${esc(c.device || c.kind)}</td><td class="mono small">${esc(c.serial || '')}</td><td class="small">${esc(c.standard)}</td>
+    if (r.chainLen > 0) {
+      h += r.chainIntact
+        ? `<div class="card ok" style="padding:10px 14px">${ic('shield')} <span>Prüfkette lückenlos und unverändert.</span> <span class="mut small">(${r.chainLen})</span></div>`
+        : `<div class="card bad" style="padding:10px 14px">${ic('shield')} <span>Prüfkette unterbrochen oder verändert.</span> <span class="mut small">(${r.chainLen})</span></div>`;
+    }
+    h += `<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Nr.</th><th>Datum</th><th>Gerät</th><th>Seriennummer</th><th>Verfahren</th><th>Ergebnis</th><th>Signatur</th><th></th></tr></thead><tbody>`;
+    for (const c of r.certs) {
+      const seq = c.seq ? (c.chain_err ? `<span class="chip bad" title="${esc(c.chain_err)}">${c.seq} ⚠</span>` : `<span class="chip ok">${c.seq}</span>`) : '';
+      const det = [];
+      if (c.confidence) det.push(`Konfidenz: ${esc(c.confidence)}`);
+      if (c.smart) det.push(`SMART: ${esc(c.smart)}`);
+      if (c.hpa) det.push(`HPA: ${esc(c.hpa)}`);
+      if (c.dco) det.push(`DCO: ${esc(c.dco)}`);
+      h += `<tr><td>${seq}</td><td class="small">${fmtDate(c.created)}</td><td>${esc(c.device || c.kind)}</td><td class="mono small">${esc(c.serial || '')}</td><td class="small">${esc(c.standard)}</td>
       <td><span class="chip ${/ERFOLG/.test(c.result) ? 'ok' : 'bad'}">${esc(c.result)}</span></td><td><span class="chip ${c.valid ? 'ok' : 'bad'}">${c.valid ? 'gültig' : 'ungültig'}</span></td>
       <td class="row">${c.html ? `<button class="sm" data-open="${esc(c.html)}">Anzeigen / Drucken</button>` : ''}<button class="sm ghost" data-open="${esc(c.file)}">JSON</button></td></tr>`;
+      if (det.length) h += `<tr class="sub"><td></td><td colspan="7" class="small mut">${det.join(' · ')}</td></tr>`;
+    }
     h += '</tbody></table></div>';
   }
   v.innerHTML = h;

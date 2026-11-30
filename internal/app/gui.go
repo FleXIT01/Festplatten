@@ -959,19 +959,37 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 	dir := s.certDir(r)
 	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
 	type row struct {
-		File     string    `json:"file"`
-		HTML     string    `json:"html,omitempty"`
-		Kind     string    `json:"kind"`
-		Created  time.Time `json:"created"`
-		Result   string    `json:"result"`
-		Standard string    `json:"standard"`
-		Device   string    `json:"device"`
-		Serial   string    `json:"serial"`
-		Operator string    `json:"operator"`
-		Customer string    `json:"customer"`
-		Valid    bool      `json:"valid"`
+		File       string    `json:"file"`
+		HTML       string    `json:"html,omitempty"`
+		Kind       string    `json:"kind"`
+		Created    time.Time `json:"created"`
+		Result     string    `json:"result"`
+		Standard   string    `json:"standard"`
+		Device     string    `json:"device"`
+		Serial     string    `json:"serial"`
+		Operator   string    `json:"operator"`
+		Customer   string    `json:"customer"`
+		Valid      bool      `json:"valid"`
+		Seq        int       `json:"seq,omitempty"`
+		ChainErr   string    `json:"chain_err,omitempty"`
+		Confidence string    `json:"confidence,omitempty"`
+		Smart      string    `json:"smart,omitempty"`
+		HPA        string    `json:"hpa,omitempty"`
+		DCO        string    `json:"dco,omitempty"`
 	}
 	out := []row{}
+	// Prüfkette des Ordners einmal auswerten → Nr. und etwaige Bruchstelle je Datei.
+	chainSeq := map[string]int{}
+	chainErr := map[string]string{}
+	chainIntact := false
+	chainLen := 0
+	if entries, intact, err := cert.VerifyChain(dir, ""); err == nil && len(entries) > 0 {
+		chainIntact, chainLen = intact, len(entries)
+		for _, e := range entries {
+			chainSeq[e.File] = e.Seq
+			chainErr[e.File] = e.Problem
+		}
+	}
 	for _, f := range files {
 		b, err := os.ReadFile(f)
 		if err != nil {
@@ -988,7 +1006,20 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 		rw := row{File: f, Kind: p.Kind, Created: p.Created, Result: p.Result, Standard: p.Standard, Operator: p.Operator, Customer: p.Customer}
 		if p.Device != nil {
 			rw.Device, rw.Serial = p.Device.Model, p.Device.Serial
+			rw.HPA, rw.DCO = p.Device.HPA, p.Device.DCO
+			if b, a := p.Device.SmartBefore, p.Device.SmartAfter; b != nil && a != nil {
+				rw.Smart = fmt.Sprintf("%s → %s (defekte Sektoren %d/%d → %d/%d)", b.Health, a.Health, b.Reallocated, b.Pending, a.Reallocated, a.Pending)
+			} else if p.Device.SmartHealth != "" {
+				rw.Smart = p.Device.SmartHealth
+			}
 		}
+		for _, kv := range p.Summary {
+			if kv.K == "Statistische Konfidenz" {
+				rw.Confidence = kv.V
+			}
+		}
+		rw.Seq = chainSeq[f]
+		rw.ChainErr = chainErr[f]
 		if _, _, err := cert.Verify(f, ""); err == nil {
 			rw.Valid = true
 		}
@@ -998,7 +1029,7 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 		out = append(out, rw)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
-	writeJSON(w, map[string]interface{}{"dir": dir, "certs": out})
+	writeJSON(w, map[string]interface{}{"dir": dir, "certs": out, "chainIntact": chainIntact, "chainLen": chainLen})
 }
 
 func fileExistsApp(p string) bool {
