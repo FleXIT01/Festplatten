@@ -6,6 +6,15 @@ const LANG = localStorage.getItem('fptLang') || 'de'; // Standard: Deutsch (Öst
 document.documentElement.lang = LANG;
 
 const EN = {
+  "Infizierte Platte sicher reinigen": "Safely clean an infected drive",
+  "Für Datenträger mit Schadsoftware oder unbekanntem Inhalt: fpt hängt NICHTS ein und führt NICHTS aus, überschreibt das ganze Laufwerk (samt Bootsektoren und versteckten Bereichen) und legt danach eine frische Partition mit leerem Dateisystem an. Am sichersten über einen Schreibschutz-Adapter oder vom Live-System aus anschließen.": "For drives with malware or unknown content: fpt mounts NOTHING and runs NOTHING, overwrites the whole drive (including boot sectors and hidden areas) and then creates a fresh partition with an empty filesystem. Safest connected through a write blocker or from the live system.",
+  "Neues Dateisystem": "New filesystem",
+  "FAT32 (überall lesbar, ohne Zusatzwerkzeuge)": "FAT32 (readable everywhere, no extra tools)",
+  "exFAT (große Dateien)": "exFAT (large files)",
+  "NTFS (Windows)": "NTFS (Windows)",
+  "ext4 (Linux)": "ext4 (Linux)",
+  "Bezeichnung": "Label",
+  "Mit Zufall überschreiben (statt Nullen)": "Overwrite with random (instead of zeros)",
   "Neue LUKS2- oder VeraCrypt-Datei (AES-256), danach als Quelle „crypt:DATEI“ nutzbar oder unter Linux mit cryptsetup; VeraCrypt-Container öffnet auch das echte VeraCrypt.": "New LUKS2 or VeraCrypt file (AES-256), then usable as source \"crypt:FILE\" or on Linux with cryptsetup; a VeraCrypt container also opens in real VeraCrypt.",
   "Ziel-Datei": "Target file",
   "VeraCrypt-Format (statt LUKS2) – danach in VeraCrypt einmalig formatieren": "VeraCrypt format (instead of LUKS2) – then format once in VeraCrypt",

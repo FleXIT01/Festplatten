@@ -339,6 +339,28 @@ Stelle, an der sie unterbrochen ist (Exit-Code ≠ 0 – geeignet für Skripte u
 liegt in der Datei `.fpt-chain-state` im Zertifikatsordner; sie gehört zum Ordner und sollte mit ihm
 gesichert werden.
 
+### Infizierte oder fremde Platte sicher reinigen
+
+Soll eine Platte mit Schadsoftware oder unbekanntem Inhalt gereinigt und wieder nutzbar gemacht werden,
+ohne dass der Schädling aktiv wird:
+
+```bash
+sudo fpt clean /dev/sdb --fs fat32 --fs-label SAUBER --cert-dir zertifikate
+```
+
+* fpt **hängt den Datenträger nie ein und führt nichts von ihm aus** – es schreibt nur Rohblöcke. Schadcode
+  kann dabei nicht starten. Das Überschreiben zerstört ihn samt Bootsektoren, Partitionstabellen und – bei
+  ATA – versteckten Bereichen (HPA/DCO).
+* Danach legt fpt eine frische Partitionstabelle und ein leeres Dateisystem an (FAT32 ohne Zusatzwerkzeuge;
+  `--fs ntfs|exfat|ext4` nutzt die Werkzeuge des Betriebssystems).
+* `--random` überschreibt mit Zufall statt Nullen (gleich sicher gegen Schadcode), `--keep-table` legt kein
+  neues Dateisystem an. Ein Zertifikat belegt den Vorgang.
+* **Noch sicherer anschließen:** Die infizierte Platte über einen **Schreibschutz-Adapter** anschließen oder
+  vom **fpt-Live-System** aus arbeiten – dann kann das Betriebssystem des Technikers sie gar nicht erst
+  einhängen und automatisch starten.
+
+In der Oberfläche: *Sicher löschen → Infizierte Platte sicher reinigen*.
+
 ### Hardware-Löschung (SSD) einzeln
 
 `fpt wipe` erledigt das automatisch; einzeln geht es so:

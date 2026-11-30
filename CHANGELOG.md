@@ -34,6 +34,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   in denselben Ordner bilden so eine lückenlose, fälschungssichere Reihe. `fpt cert chain ORDNER` prüft die
   ganze Kette; Entfernen, Austauschen oder Verändern eines Zertifikats bricht sie nachweisbar.
 
+### Neu: Infizierte Platte sicher reinigen
+- **`fpt clean`** (Assistent „Infizierte Platte sicher reinigen“): Für Datenträger mit Schadsoftware oder
+  unbekanntem Inhalt. fpt hängt den Datenträger **nicht ein** und führt **nichts** von ihm aus – es schreibt
+  nur Rohblöcke, sodass Schadcode nicht aktiv werden kann. Zuerst wird das ganze Laufwerk überschrieben
+  (inklusive Bootsektoren, Partitionstabellen und – bei ATA – versteckter Bereiche HPA/DCO), was den
+  Schädling zerstört; danach legt fpt eine frische Partitionstabelle und ein leeres Dateisystem an (FAT32
+  ohne Zusatzwerkzeuge; ntfs/exfat/ext4 über die System-Werkzeuge). Ein Zertifikat belegt den Vorgang.
+  Empfehlung: die Platte über einen Schreibschutz-Adapter oder vom Live-System aus anschließen, damit das
+  Betriebssystem sie nicht einhängt.
+
 ### Oberfläche
 - **Zertifikatsansicht erweitert**: Oben zeigt ein Banner, ob die **Prüfkette** des Ordners lückenlos und
   unverändert ist; je Zertifikat gibt es eine Nummer-Spalte (rot markiert, wenn die Kette an dieser Stelle
