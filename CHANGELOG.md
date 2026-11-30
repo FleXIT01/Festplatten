@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Tiefe & Qualität
+- **Carving mit exakter Länge** für xz, zstd und bzip2 statt „bis zur nächsten Signatur“: xz über die
+  Stream-Struktur, zstd über die Frames, bzip2 über die Suche des 48-Bit-Stream-Endes auf Bitebene. Die
+  extrahierten Dateien sind damit byte-genau und enthalten keine nachfolgenden Fremddaten mehr – gegen die
+  echten Werkzeuge (xz/zstd/bzip2: komprimieren → carven → entpacken) geprüft.
+
 ### Neu: Verschlüsselung entfernen (nur eigene Laufwerke)
 - **`fpt crack`** (Assistent „Vergessenes Kennwort suchen“): LUKS/BitLocker mit Wortliste, Regeln oder
   Maske durchprobieren (parallel). `--hash` gibt für BitLocker einen Hashcat/John-Hash aus. Keine

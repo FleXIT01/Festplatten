@@ -2,7 +2,12 @@ package carve
 
 import (
 	"bytes"
+	"compress/bzip2"
 	"encoding/binary"
+	"io"
+
+	"github.com/flexit01/festplatten/internal/xz"
+	"github.com/flexit01/festplatten/internal/zstd"
 )
 
 // Weitere Dateiformate (B4). Wo die exakte Länge nicht aus der Struktur berechenbar ist, wird bis zur
@@ -74,10 +79,64 @@ func streamToNext(r Reader, off, max int64, kind string) (int64, string) {
 	}
 	return l, kind
 }
-func bzip2Len(r Reader, off, max int64) (int64, string) { return streamToNext(r, off, max, "bz2") }
-func xzLen(r Reader, off, max int64) (int64, string)    { return streamToNext(r, off, max, "xz") }
-func zstdLen(r Reader, off, max int64) (int64, string)  { return streamToNext(r, off, max, "zst") }
-func lz4Len(r Reader, off, max int64) (int64, string)   { return streamToNext(r, off, max, "lz4") }
+
+// bzip2Len findet das Stream-Ende exakt: bzip2 ist bitorientiert, daher wird auf Bitebene nach dem
+// 48-Bit-Endmuster (0x177245385090) gesucht; danach folgen 32 Bit Gesamt-CRC, dann Byte-Auffüllung.
+func bzip2Len(r Reader, off, max int64) (int64, string) {
+	b := rd(r, off, int(min64(max, 2<<30)))
+	if len(b) < 14 || b[0] != 'B' || b[1] != 'Z' || b[2] != 'h' || b[3] < '1' || b[3] > '9' {
+		return 0, ""
+	}
+	// Dekompression als Plausibilitätsprüfung: ein echter Strom liefert Ausgabe, bevor er auf die
+	// nachfolgenden Fremddaten trifft (der Fehler danach wird ignoriert).
+	oc := &outCounter{}
+	io.Copy(oc, bzip2.NewReader(bytes.NewReader(b)))
+	if oc.n == 0 {
+		return 0, ""
+	}
+	const endMagic = 0x177245385090 // „sqrtpi“ – Stream-Ende
+	var win uint64
+	bits := 0
+	// Bitstrom ab Byte 4 (nach „BZhN“)
+	for i := 4; i < len(b); i++ {
+		for bit := 7; bit >= 0; bit-- {
+			win = (win<<1 | uint64(b[i]>>uint(bit)&1)) & ((1 << 48) - 1)
+			bits++
+			if bits >= 48 && win == endMagic {
+				// Ende-Magie endet an Bitposition (i*8 + (7-bit)); danach 32 Bit CRC
+				endBit := i*8 + (7 - bit) + 1 + 32
+				return int64((endBit + 7) / 8), "bz2"
+			}
+		}
+	}
+	return 0, ""
+}
+
+type outCounter struct{ n int64 }
+
+func (o *outCounter) Write(p []byte) (int, error) { o.n += int64(len(p)); return len(p), nil }
+
+// xzLen liest den xz-Datenstrom exakt (Stream-Struktur + Footer).
+func xzLen(r Reader, off, max int64) (int64, string) {
+	b := rd(r, off, int(min64(max, 512<<20)))
+	n, err := xz.StreamLen(b)
+	if err != nil || n <= 0 {
+		return 0, ""
+	}
+	return int64(n), "xz"
+}
+
+// zstdLen liest die zstd-Frames exakt (Frame-Struktur).
+func zstdLen(r Reader, off, max int64) (int64, string) {
+	b := rd(r, off, int(min64(max, 512<<20)))
+	n, err := zstd.StreamLen(b)
+	if err != nil || n <= 0 {
+		return 0, ""
+	}
+	return int64(n), "zst"
+}
+
+func lz4Len(r Reader, off, max int64) (int64, string) { return streamToNext(r, off, max, "lz4") }
 
 // tarLen: 512-Byte-Blöcke, Dateigrößen im Oktalkopf, Ende = zwei Nullblöcke.
 func tarLen(r Reader, off, max int64) (int64, string) {

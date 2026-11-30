@@ -941,3 +941,44 @@ func xxh64(b []byte) uint64 {
 	h ^= h >> 32
 	return h
 }
+
+// StreamLen liefert die exakte Byte-Länge der zusammenhängenden zstd-Frames am Anfang von src
+// (für File-Carving). Überspringbare Frames zählen mit; bricht beim ersten Nicht-Frame ab.
+func StreamLen(src []byte) (int, error) {
+	limit := 1 << 30
+	total := 0
+	first := true
+	for len(src) >= 4 {
+		m := binary.LittleEndian.Uint32(src)
+		if m&0xFFFFFFF0 == 0x184D2A50 { // überspringbarer Frame
+			if len(src) < 8 {
+				break
+			}
+			n := int(binary.LittleEndian.Uint32(src[4:]))
+			if n < 0 || 8+n > len(src) {
+				break
+			}
+			src = src[8+n:]
+			total += 8 + n
+			first = false
+			continue
+		}
+		if m != frameMagic {
+			break
+		}
+		_, used, err := decodeFrame(nil, src, limit)
+		if err != nil || used <= 0 {
+			if first {
+				return 0, ErrCorrupt
+			}
+			break
+		}
+		src = src[used:]
+		total += used
+		first = false
+	}
+	if first {
+		return 0, ErrCorrupt
+	}
+	return total, nil
+}

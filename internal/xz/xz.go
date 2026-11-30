@@ -613,3 +613,38 @@ func (d *lzmaDec) decode(out []byte, r *rangeDec, want, limit, base int) ([]byte
 	}
 	return out, nil
 }
+
+// StreamLen liefert die exakte Byte-Länge der zusammenhängenden xz-Ströme am Anfang von src
+// (für File-Carving). Bricht beim ersten Byte ab, das kein gültiger Stream/keine Auffüllung ist.
+func StreamLen(src []byte) (int, error) {
+	limit := 1 << 30
+	total := 0
+	first := true
+	for len(src) > 0 {
+		if !first && src[0] == 0 { // 4-Byte-Auffüllung zwischen Strömen
+			if len(src) < 4 || !bytes.Equal(src[:4], []byte{0, 0, 0, 0}) {
+				break
+			}
+			src = src[4:]
+			total += 4
+			continue
+		}
+		if len(src) < 6 || !bytes.Equal(src[:6], []byte{0xFD, '7', 'z', 'X', 'Z', 0}) {
+			break
+		}
+		_, n, err := decodeStream(nil, src, limit)
+		if err != nil || n <= 0 {
+			if first {
+				return 0, ErrCorrupt
+			}
+			break
+		}
+		src = src[n:]
+		total += n
+		first = false
+	}
+	if first {
+		return 0, ErrCorrupt
+	}
+	return total, nil
+}
