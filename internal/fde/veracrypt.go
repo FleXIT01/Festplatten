@@ -147,6 +147,20 @@ func OpenVeraCrypt(d disk.Device, off int64, pw []byte, hidden bool) (*Volume, e
 	return v, nil
 }
 
+// VeraCryptKeyAreas liefert die zu vernichtenden Kopf-/Salzbereiche eines
+// VeraCrypt-Volumes, das bei volStart beginnt und volLen Bytes umfasst. Mit dem
+// primären Kopf (einschließlich des Bereichs für den versteckten Kopf) und den
+// Sicherungsköpfen am Ende verschwinden alle Salze – ohne sie lässt sich aus
+// keinem Kennwort mehr ein Schlüssel ableiten (Krypto-Löschung in Sekunden).
+func VeraCryptKeyAreas(volStart, volLen int64) []KeyArea {
+	const hdr = 2 * vcHiddenHeaderOffset // 131072: primärer + versteckter Kopfbereich
+	a := []KeyArea{{volStart, hdr, "VeraCrypt-Kopf + Bereich des versteckten Kopfes (Salz)"}}
+	if volLen >= 2*hdr {
+		a = append(a, KeyArea{volStart + volLen - hdr, hdr, "VeraCrypt-Sicherungsköpfe am Ende"})
+	}
+	return a
+}
+
 // siBytes ist eine kleine Hilfsausgabe (kein Import von ui, um Zyklen zu meiden).
 func siBytes(n int64) string {
 	f := float64(n)

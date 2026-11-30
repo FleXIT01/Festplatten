@@ -74,3 +74,52 @@ func TestDecryptCommand(t *testing.T) {
 		t.Fatalf("entschlüsselter Inhalt fehlt (size=%d)", len(b))
 	}
 }
+
+// vcTestdata kopiert einen echten VeraCrypt-Testcontainer in ein Temp-Verzeichnis.
+func vcCopy(t *testing.T, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("..", "fde", "testdata", "veracrypt", name))
+	if err != nil {
+		t.Skipf("Testcontainer fehlt: %v", err)
+	}
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// fpt crack findet das Kennwort eines echten VeraCrypt-Containers (normal + versteckt).
+func TestCrackVeraCrypt(t *testing.T) {
+	dir := t.TempDir()
+	wl := filepath.Join(dir, "wl.txt")
+	os.WriteFile(wl, []byte("falsch1\nfpt-test-normal\nfalsch2\n"), 0o644)
+	out := mustOK(t, "crack", vcCopy(t, "vc-normal.hc"), "--veracrypt", "--wordlist", wl)
+	if !strings.Contains(out, "fpt-test-normal") || !strings.Contains(out, "gefunden") {
+		t.Fatalf("normales Volume: %s", out)
+	}
+	os.WriteFile(wl, []byte("fpt-test-innen\n"), 0o644)
+	out = mustOK(t, "crack", vcCopy(t, "vc-hidden.hc"), "--veracrypt", "--hidden", "--wordlist", wl)
+	if !strings.Contains(out, "fpt-test-innen") {
+		t.Fatalf("verstecktes Volume: %s", out)
+	}
+	// falsches Kennwort → kein Treffer
+	os.WriteFile(wl, []byte("abc\nxyz\n"), 0o644)
+	if code, _ := runFpt(t, "crack", vcCopy(t, "vc-normal.hc"), "--veracrypt", "--wordlist", wl); code == 0 {
+		t.Fatal("falsche Wortliste lieferte Erfolg")
+	}
+}
+
+// fpt crypto-erase --veracrypt macht einen echten VeraCrypt-Container unlesbar.
+func TestCryptoEraseVeraCrypt(t *testing.T) {
+	c := vcCopy(t, "vc-normal.hc")
+	t.Setenv("FPT_KEY", "fpt-test-normal")
+	out := mustOK(t, "crypto-erase", c, "--veracrypt", "--cert-dir", t.TempDir())
+	if !strings.Contains(out, "vernichtet") {
+		t.Fatalf("crypto-erase: %s", out)
+	}
+	// danach nicht mehr entschlüsselbar
+	if code, _ := runFpt(t, "unlock", c, "--out", filepath.Join(t.TempDir(), "x.img")); code == 0 {
+		t.Fatal("Container nach Krypto-Löschung noch lesbar")
+	}
+}

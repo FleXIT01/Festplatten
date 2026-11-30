@@ -4,20 +4,24 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"os"
+	"strconv"
 	"strings"
 
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/cert"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
+	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
 func init() {
 	register(&command{name: "crypto-erase", aliases: []string{"krypto-loeschen", "krypto-löschen"}, group: "Sicher löschen",
-		short: "Verschlüsselte Laufwerke (LUKS, BitLocker) in Sekunden löschen: Schlüsselbereiche vernichten",
-		usage: `crypto-erase GERÄT[#PARTITION|@OFFSET] [--cert-dir DIR] [--operator NAME] …
-       Vernichtet bei LUKS Header und Schlüsselplätze, bei BitLocker die drei FVE-Metadatenblöcke. Ohne sie ist
+		short: "Verschlüsselte Laufwerke (LUKS, BitLocker, VeraCrypt) in Sekunden löschen: Schlüsselbereiche vernichten",
+		usage: `crypto-erase GERÄT[#PARTITION|@OFFSET] [--veracrypt] [--cert-dir DIR] [--operator NAME] …
+       Vernichtet bei LUKS Header und Schlüsselplätze, bei BitLocker die drei FVE-Metadatenblöcke, bei VeraCrypt
+       (--veracrypt) Haupt- und Sicherungsköpfe mit allen Salzen. Ohne sie ist
        der verschlüsselte Inhalt auch mit Kennwort oder Wiederherstellungsschlüssel nicht mehr lesbar.
        Auf Flash-Speicher können alte Kopien der Schlüsselbereiche in Reserveblöcken bleiben – sicher nur mit
        starkem Kennwort; für NIST „Purge“ zusätzlich fpt wipe (automatisch: Firmware-Löschung).`,
@@ -28,6 +32,7 @@ func cmdCryptoErase(args []string) error {
 	c := find("crypto-erase")
 	fs := flags(c)
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben (nur von Live-Medium sinnvoll)")
+	veracrypt := fs.Bool("veracrypt", false, "VeraCrypt/TrueCrypt-Container (kein erkennbarer Kopf – Kopf- und Sicherungskopf-Bereiche vernichten)")
 	getCert := certFlags(fs)
 	pos, err := parse(fs, args)
 	if err != nil {
@@ -50,9 +55,37 @@ func cmdCryptoErase(args []string) error {
 	if err != nil {
 		return err
 	}
-	kind, areas, err := fde.KeyAreas(d, off)
-	if err != nil {
-		return fmt.Errorf("%v – Krypto-Löschung geht nur bei LUKS- oder BitLocker-Verschlüsselung; sonst fpt wipe", err)
+	var kind string
+	var areas []fde.KeyArea
+	if *veracrypt {
+		volLen := d.Size() - off
+		if strings.HasPrefix(sel, "#") {
+			if n, e := strconv.Atoi(strings.TrimPrefix(sel, "#")); e == nil {
+				if t, e := part.Read(d); e == nil {
+					for _, p := range t.Partitions {
+						if p.Index == n {
+							volLen = int64(p.Sectors()) * int64(t.SectorSize)
+							break
+						}
+					}
+				}
+			}
+		}
+		kind = "VeraCrypt/TrueCrypt"
+		areas = fde.VeraCryptKeyAreas(off, volLen)
+		if pw := os.Getenv("FPT_KEY"); pw != "" { // wenn Kennwort vorliegt: bestätigen, dass es wirklich VeraCrypt ist
+			for _, hid := range []bool{false, true} {
+				if v, e := fde.OpenVeraCrypt(d, off, []byte(pw), hid); e == nil {
+					ui.Info("bestätigt: %s", v.Info)
+					break
+				}
+			}
+		}
+	} else {
+		kind, areas, err = fde.KeyAreas(d, off)
+		if err != nil {
+			return fmt.Errorf("%v – Krypto-Löschung geht nur bei LUKS-, BitLocker- oder (mit --veracrypt) VeraCrypt-Verschlüsselung; sonst fpt wipe", err)
+		}
 	}
 	cl, _ := classifyDrive(d, inf)
 	ui.Header("Krypto-Löschung")

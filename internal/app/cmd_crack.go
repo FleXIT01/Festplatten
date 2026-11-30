@@ -17,11 +17,13 @@ import (
 
 func init() {
 	register(&command{name: "crack", aliases: []string{"kennwort-suchen", "recover-password"}, group: "Datenrettung",
-		short: "Vergessenes Kennwort EIGENER verschlüsselter Laufwerke suchen (LUKS, BitLocker) – Wörterbuch + Regeln",
-		usage: `crack GERÄT[#PARTITION] [--wordlist DATEI] [--mask ...] [--rules] [--jobs N]
+		short: "Vergessenes Kennwort EIGENER verschlüsselter Laufwerke suchen (LUKS, BitLocker, VeraCrypt) – Wörterbuch + Regeln",
+		usage: `crack GERÄT[#PARTITION] [--wordlist DATEI] [--mask ...] [--rules] [--jobs N] [--veracrypt [--hidden]]
        Probiert Kennwörter aus einer Wortliste (mit optionalen Regeln) oder einer Maske durch. Nur für
        eigene Laufwerke bzw. mit Erlaubnis des Besitzers. Es gibt keine Hintertür: starke, zufällige
-       Kennwörter bleiben praktisch unknackbar. Zum Auslagern an GPU-Werkzeuge: „fpt crack … --hash“.`,
+       Kennwörter bleiben praktisch unknackbar. Zum Auslagern an GPU-Werkzeuge: „fpt crack … --hash“.
+       VeraCrypt/TrueCrypt haben keinen erkennbaren Kopf – daher --veracrypt angeben (ohne --hidden werden
+       normales und verstecktes Volume probiert).`,
 		run: cmdCrack})
 }
 
@@ -34,6 +36,8 @@ func cmdCrack(args []string) error {
 	jobs := fs.Int("jobs", runtime.NumCPU(), "parallele Versuche")
 	maxLen := fs.Int("max", 6, "maximale Länge bei --mask")
 	hashOnly := fs.Bool("hash", false, "nur den Kennwort-Hash für Hashcat/John ausgeben (nichts durchprobieren)")
+	veracrypt := fs.Bool("veracrypt", false, "VeraCrypt/TrueCrypt-Container (kein erkennbarer Kopf – daher ausdrücklich angeben)")
+	hidden := fs.Bool("hidden", false, "nur das versteckte VeraCrypt-Volume probieren")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -56,12 +60,14 @@ func cmdCrack(args []string) error {
 	}
 	kind := ""
 	switch {
+	case *veracrypt:
+		kind = "VeraCrypt"
 	case fde.IsLUKS(d, off):
 		kind = "LUKS"
 	case fde.IsBitLocker(d, off):
 		kind = "BitLocker"
 	default:
-		return fmt.Errorf("kein LUKS/BitLocker bei Offset %d – nichts zu knacken", off)
+		return fmt.Errorf("kein LUKS/BitLocker bei Offset %d – nichts zu knacken (VeraCrypt: --veracrypt angeben)", off)
 	}
 	ui.Header("Kennwortsuche (" + kind + ")")
 	ui.Warn("Nur für eigene Laufwerke oder mit Erlaubnis des Besitzers.")
@@ -71,15 +77,26 @@ func cmdCrack(args []string) error {
 	}
 
 	try := func(pw string) bool {
-		if kind == "LUKS" {
-			v, err := fde.OpenLUKS(d, off, []byte(pw))
-			if err == nil {
+		switch kind {
+		case "LUKS":
+			if v, err := fde.OpenLUKS(d, off, []byte(pw)); err == nil {
 				v.Close()
 				return true
 			}
-		} else {
-			v, err := fde.OpenBitLocker(d, off, fde.Credentials{Password: pw})
-			if err == nil {
+		case "VeraCrypt":
+			// Ohne --hidden sowohl das normale als auch das versteckte Volume probieren.
+			if !*hidden {
+				if v, err := fde.OpenVeraCrypt(d, off, []byte(pw), false); err == nil {
+					v.Close()
+					return true
+				}
+			}
+			if v, err := fde.OpenVeraCrypt(d, off, []byte(pw), true); err == nil {
+				v.Close()
+				return true
+			}
+		default:
+			if v, err := fde.OpenBitLocker(d, off, fde.Credentials{Password: pw}); err == nil {
 				v.Close()
 				return true
 			}
@@ -239,6 +256,14 @@ func maskGen(mask string, maxLen int, emit func(string) bool) {
 
 // exportHash gibt den Kennwort-Hash im Hashcat-Format aus (soweit unterstützt).
 func exportHash(d disk.Device, off int64, kind string) error {
+	if kind == "VeraCrypt" {
+		// hashcat liest den VeraCrypt-Container direkt (die ersten 512 Byte genügen).
+		ui.OK("VeraCrypt: hashcat liest den Container direkt – keine Hash-Zeile nötig.")
+		ui.Printf("  hashcat -m 13721 CONTAINER wortliste.txt   # AES + SHA-512 (VeraCrypt-Standard)\n")
+		ui.Printf("  hashcat -m 13751 CONTAINER wortliste.txt   # AES + SHA-256\n")
+		ui.Info("Für ein verstecktes Volume: Modus mit angehängtem „ + boot/hidden“ laut hashcat-Hilfe; oder „fpt crack --veracrypt“ direkt.")
+		return nil
+	}
 	h, err := fde.PasswordHash(d, off)
 	if err != nil {
 		return err

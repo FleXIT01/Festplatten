@@ -50,6 +50,15 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **BitLocker-Hash gegengeprüft**: Der exportierte `$bitlocker$`-Hash (hashcat-Modus 22100) wird von einer
   unabhängigen Implementierung (BitLocker-Schlüsselableitung + AES-CCM in Python) gegen das bekannte
   Kennwort verifiziert – der Export ist damit nachweislich korrekt.
+- **VeraCrypt in allen Krypto-Befehlen**: VeraCrypt/TrueCrypt steht jetzt überall dort, wo es LUKS und
+  BitLocker schon gab:
+  - `fpt crack … --veracrypt [--hidden]` sucht ein vergessenes Kennwort (normales und verstecktes Volume);
+  - `fpt crack … --veracrypt --hash` nennt die passenden hashcat-Modi (13721/13751), da hashcat den
+    Container direkt liest;
+  - `fpt crypto-erase … --veracrypt` vernichtet Haupt- und Sicherungsköpfe mit allen Salzen (Sekunden-Löschung),
+    mit `FPT_KEY` wird vorher bestätigt, dass es wirklich ein VeraCrypt-Volume ist;
+  - `fpt decrypt`/`fpt unlock` entschlüsseln VeraCrypt ohnehin schon.
+  Gegen die echten Testcontainer geprüft.
 
 ## [2.3.0] – 2026-11-29
 
