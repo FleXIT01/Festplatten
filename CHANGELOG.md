@@ -44,6 +44,15 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Empfehlung: die Platte über einen Schreibschutz-Adapter oder vom Live-System aus anschließen, damit das
   Betriebssystem sie nicht einhängt.
 
+### Neu: Boot- & Firmware-Sicherheit
+- **`fpt bootsec`** (Assistent „Boot- & Firmware-Sicherheit“): zeigt Secure-Boot-Status, Firmware-Version und
+  – anhand des Herstellers – die wahrscheinliche Taste zum Booten vom Stick. `fpt bootsec GERÄT` durchsucht
+  die EFI-Systempartition und markiert unbekannte Bootloader-Dateien (mögliche UEFI-Bootkits; Heuristik über
+  die Namen). `fpt bootsec --keys` zeigt die Boot-Tasten je Hersteller.
+- Ehrliche Einordnung zu Firmware-Schädlingen: Auf dem Datenträger liegende Bootteile entfernt `fpt clean`/
+  `fpt wipe` vollständig; ein echter Implantat im BIOS-/UEFI-Flash braucht ein Hersteller-BIOS-Update und
+  Secure Boot – fpt flasht bewusst keine Firmware.
+
 ### Oberfläche
 - **Zertifikatsansicht erweitert**: Oben zeigt ein Banner, ob die **Prüfkette** des Ordners lückenlos und
   unverändert ist; je Zertifikat gibt es eine Nummer-Spalte (rot markiert, wenn die Kette an dieser Stelle

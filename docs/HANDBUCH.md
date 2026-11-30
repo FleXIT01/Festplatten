@@ -382,6 +382,33 @@ bevor fpt überhaupt läuft. Sichere Wege:
 > ein normaler PC-Laptop hat keinen „USB-Massenspeicher-Modus“. Für das Reinigen ohne Ausbau ist das
 > Booten vom Live-Stick der richtige Weg.
 
+#### Und wenn der Virus im BIOS/UEFI sitzt?
+
+Ehrliche Einordnung – kein Datenträger-Werkzeug kann zaubern:
+
+* **Auf dem Datenträger** liegende Bootteile (die EFI-Systempartition mit dem Bootloader, Bootsektoren)
+  entfernt `fpt clean` bzw. `fpt wipe` restlos. Damit verschwinden auch dort eingenistete UEFI-Bootkits,
+  deren sichtbarer Teil fast immer auf der Platte liegt.
+* **Im Firmware-Flash** (SPI-Chip auf dem Mainboard) sitzende Schädlinge lassen sich mit keinem
+  Datenträger-Werkzeug entfernen – auch nicht mit fpt. Das ist selten, aber möglich. Gegenmittel: ein
+  **BIOS-/UEFI-Update des Herstellers** einspielen und **Secure Boot einschalten**. fpt flasht bewusst keine
+  Firmware, weil ein falscher Flash das Mainboard unbrauchbar macht.
+* Prüfen: `fpt bootsec` zeigt Secure-Boot-Status und Firmware-Version; `fpt bootsec GERÄT` durchsucht die
+  EFI-Partition und markiert unbekannte Bootloader-Dateien (Heuristik über die Dateinamen, kein Virenscanner).
+
+```bash
+fpt bootsec              # Secure Boot, Firmware, wahrscheinliche Boot-Taste dieses Rechners
+fpt bootsec /dev/sdb     # EFI-Partition der Platte auf auffällige Bootloader prüfen
+fpt bootsec --keys       # Tabelle der Boot-Tasten je Hersteller
+```
+
+#### Vom Stick booten – welche Taste?
+
+Welche Taste beim Einschalten ins Bootmenü führt, ist je Hersteller verschieden. `fpt bootsec --keys` zeigt
+eine Tabelle (Acer F12, Dell F12, HP F9, Lenovo F12, MSI F11, Asus Esc/F8 …). Steht die Taste nicht fest,
+hilft oft **F12**. Bei Schnellstart aus einem noch laufenden Windows: *Umschalt+Neustart → „Ein Gerät
+verwenden“ → USB*.
+
 ### Hardware-Löschung (SSD) einzeln
 
 `fpt wipe` erledigt das automatisch; einzeln geht es so:
