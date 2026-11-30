@@ -12,6 +12,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Stream-Struktur, zstd über die Frames, bzip2 über die Suche des 48-Bit-Stream-Endes auf Bitebene. Die
   extrahierten Dateien sind damit byte-genau und enthalten keine nachfolgenden Fremddaten mehr – gegen die
   echten Werkzeuge (xz/zstd/bzip2: komprimieren → carven → entpacken) geprüft.
+- **Beweis NTFS-Wiederherstellung**: Ein Durchlauf-Test legt mit `mkntfs` ein echtes NTFS an, befüllt es
+  über `ntfs-3g` mit Dateien (klein/resident und groß/nicht-resident) in verschachtelten Ordnern, löscht
+  sie und hängt aus; fpt findet sie anschließend über den Voll-MFT-Scan mit korrektem Pfad und
+  byte-identischem Inhalt wieder.
+- **Dauerfuzzing-Korpus**: Die aufbewahrten Fuzz-Eingaben (carve, vdisk, fsx, udf, part) wurden deutlich
+  erweitert. Alle Parser laufen panik-frei; die Eingaben werden bei jedem `go test` als
+  Regressionsfälle erneut abgespielt.
 
 ### Neu: Verschlüsselung entfernen (nur eigene Laufwerke)
 - **`fpt crack`** (Assistent „Vergessenes Kennwort suchen“): LUKS/BitLocker mit Wortliste, Regeln oder

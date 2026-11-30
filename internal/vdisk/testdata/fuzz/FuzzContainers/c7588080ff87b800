@@ -1,0 +1,4 @@
+go test fuzz v1
+byte('O')
+uint32(8)
+[]byte("0")
