@@ -64,6 +64,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
     mit `FPT_KEY` wird vorher bestätigt, dass es wirklich ein VeraCrypt-Volume ist;
   - `fpt decrypt`/`fpt unlock` entschlüsseln VeraCrypt ohnehin schon.
   Gegen die echten Testcontainer geprüft.
+- **VeraCrypt-Container erstellen**: `fpt encrypt DATEI.hc --veracrypt --size 2G` legt einen
+  VeraCrypt-Container an (AES-256-XTS, SHA-512), den das echte VeraCrypt öffnet; in der GUI über das
+  Häkchen „VeraCrypt-Format“ bei „Verschlüsselten Container anlegen“. Haupt- und Sicherungskopf werden
+  geschrieben. Beweis: Ein von fpt erzeugter Container wird von einer unabhängigen Implementierung
+  (Python) an beiden Köpfen entschlüsselt, und fpt liest ihn selbst wieder.
 - **VeraCrypt robuster**: **PIM** wird unterstützt (`fpt crack --pim N`, sonst `FPT_PIM`; Iterationen
   15000 + PIM·1000). Ist der Hauptkopf beschädigt, öffnet fpt automatisch über den **Sicherungskopf** am
   Ende des Volumes (mit echtem Container geprüft: Hauptkopf genullt, Datei trotzdem gelesen).

@@ -6,6 +6,9 @@ const LANG = localStorage.getItem('fptLang') || 'de'; // Standard: Deutsch (Öst
 document.documentElement.lang = LANG;
 
 const EN = {
+  "Neue LUKS2- oder VeraCrypt-Datei (AES-256), danach als Quelle „crypt:DATEI“ nutzbar oder unter Linux mit cryptsetup; VeraCrypt-Container öffnet auch das echte VeraCrypt.": "New LUKS2 or VeraCrypt file (AES-256), then usable as source \"crypt:FILE\" or on Linux with cryptsetup; a VeraCrypt container also opens in real VeraCrypt.",
+  "Ziel-Datei": "Target file",
+  "VeraCrypt-Format (statt LUKS2) – danach in VeraCrypt einmalig formatieren": "VeraCrypt format (instead of LUKS2) – then format once in VeraCrypt",
   // Navigation, Rubriken
   'Übersicht': 'Overview', 'Aufgaben': 'Tasks', 'Verlauf': 'History', 'Aufträge': 'Jobs', 'Zertifikate': 'Certificates', 'Info & Hilfe': 'Info & help',
   'Sicher löschen': 'Secure erase', 'Datenrettung': 'Data recovery', 'Verschlüsselung': 'Encryption', 'Fallakte': 'Case file', 'RAID & NAS': 'RAID & NAS',

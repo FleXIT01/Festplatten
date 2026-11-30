@@ -13,9 +13,10 @@ import (
 
 func init() {
 	register(&command{name: "encrypt", aliases: []string{"verschluesseln", "verschlüsseln"}, group: "Datenrettung",
-		short: "Laufwerk, Partition oder neue Containerdatei mit LUKS2 (AES-256) verschlüsseln",
+		short: "Laufwerk, Partition oder neue Containerdatei mit LUKS2 (AES-256) oder VeraCrypt verschlüsseln",
 		usage: `encrypt GERÄT|PARTITION            (in LUKS2 umwandeln – ALLE Daten gehen verloren!)
        encrypt NEUE-DATEI.luks --size 2G (neuen verschlüsselten Container anlegen)
+       encrypt NEUE-DATEI.hc --veracrypt --size 2G (VeraCrypt-Container, vom echten VeraCrypt zu öffnen)
        Kennwort per Eingabe oder FPT_KEY. Öffnen überall mit „crypt:…“, unter Linux auch mit cryptsetup.
        Für einen verschlüsselten USB-Stick: Stick (bzw. seine Partition) als GERÄT angeben.`,
 		run: cmdEncrypt})
@@ -33,6 +34,7 @@ func cmdEncrypt(args []string) error {
 	fs := flags(c)
 	sizeS := fs.String("size", "", "Größe des neuen Containers (nur bei Datei), z. B. 2G")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben")
+	veracrypt := fs.Bool("veracrypt", false, "VeraCrypt-Container anlegen (AES-256-XTS, SHA-512) statt LUKS2 – vom echten VeraCrypt zu öffnen")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -72,6 +74,17 @@ func cmdEncrypt(args []string) error {
 	size, err := ui.ParseSize(*sizeS)
 	if err != nil {
 		return err
+	}
+	if *veracrypt {
+		if !strings.HasSuffix(strings.ToLower(target), ".hc") && !strings.HasSuffix(strings.ToLower(target), ".vc") {
+			target += ".hc"
+		}
+		if err := fde.CreateVeraCrypt(target, []byte(pw), size); err != nil {
+			return err
+		}
+		ui.OK("VeraCrypt-Container angelegt: %s (%s).", target, ui.SI(size))
+		ui.Info("In VeraCrypt einhängen und einmalig formatieren; oder mit fpt öffnen: FPT_KEY=… fpt unlock %s", target)
+		return nil
 	}
 	if !strings.HasSuffix(strings.ToLower(target), ".luks") {
 		target += ".luks"

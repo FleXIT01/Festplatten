@@ -605,7 +605,8 @@ sudo fpt opal /dev/nvme0n1 --psid-revert ABCD…   # Werksreset, ALLE Daten weg
 
 ```bash
 sudo fpt encrypt /dev/sdb                 # Laufwerk/USB-Stick in LUKS2 umwandeln (leert es!)
-fpt encrypt geheim.luks --size 2G         # neue verschlüsselte Containerdatei
+fpt encrypt geheim.luks --size 2G         # neue verschlüsselte Containerdatei (LUKS2)
+fpt encrypt geheim.hc --veracrypt --size 2G  # VeraCrypt-Container – öffnet auch im echten VeraCrypt
 fpt vault create tresor.luks ~/Belege     # Ordner verschlüsselt einpacken
 fpt vault open tresor.luks ~/wieder-da    # entpacken
 ```

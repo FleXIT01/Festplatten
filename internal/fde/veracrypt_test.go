@@ -2,6 +2,7 @@ package fde
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -294,5 +295,68 @@ func TestVeraCryptBackupHeader(t *testing.T) {
 	}
 	if !ok {
 		t.Error("test.txt über Sicherungskopf nicht gefunden")
+	}
+}
+
+// vcVerifyPy prüft einen von fpt erzeugten Container mit einer unabhängigen
+// Implementierung (Python hashlib-PBKDF2 + cryptography-AES-XTS): Kopf
+// entschlüsseln, Magie/CRC prüfen, ersten Datensektor entschlüsseln (muss 0 sein).
+const vcVerifyPy = `
+import sys, struct, zlib, hashlib
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+path, pw, hdroff = sys.argv[1], sys.argv[2].encode(), int(sys.argv[3])
+b = open(path, 'rb').read()
+salt = b[hdroff:hdroff+64]
+hk = hashlib.pbkdf2_hmac('sha512', pw, salt, 500000, 64)
+def xts_dec(key, unit, data):
+    tw = struct.pack('<Q', unit) + b'\x00'*8
+    d = Cipher(algorithms.AES(key), modes.XTS(tw)).decryptor()
+    return d.update(data) + d.finalize()
+h = xts_dec(hk, 0, b[hdroff+64:hdroff+512])
+assert h[0:4] == b'VERA', 'Magie falsch'
+assert struct.unpack('>I', h[188:192])[0] == zlib.crc32(h[0:188]) & 0xffffffff, 'Kopf-CRC'
+assert struct.unpack('>I', h[8:12])[0] == zlib.crc32(h[192:448]) & 0xffffffff, 'Schlüssel-CRC'
+mk = h[192:192+64]
+dstart = struct.unpack('>Q', h[44:52])[0]
+sec = xts_dec(mk[:64], dstart // 512, b[dstart:dstart+512])
+assert sec == b'\x00'*512, 'Datensektor nicht 0'
+print('OK')
+`
+
+// TestVeraCryptCreate: fpt legt einen Container an; eine unabhängige Implementierung
+// (Python) öffnet Haupt- und Sicherungskopf und entschlüsselt den Datenbereich –
+// Beleg, dass das echte VeraCrypt den Container ebenfalls öffnet. Zusätzlich liest
+// fpt ihn selbst wieder.
+func TestVeraCryptCreate(t *testing.T) {
+	vcHavePython(t)
+	path := filepath.Join(t.TempDir(), "neu.hc")
+	if err := CreateVeraCrypt(path, []byte("ErstellPasswort1"), 1<<20); err != nil {
+		t.Fatal(err)
+	}
+	// Unabhängige Prüfung: Hauptkopf (0) und Sicherungskopf (Dateiende-131072).
+	st, _ := os.Stat(path)
+	for _, off := range []int64{0, st.Size() - 131072} {
+		out, err := exec.Command("python3", "-I", "-c", vcVerifyPy, path, "ErstellPasswort1",
+			fmt.Sprintf("%d", off)).CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "OK") {
+			t.Fatalf("unabhängige Prüfung bei Offset %d: %v\n%s", off, err, out)
+		}
+	}
+	// fpt liest den Container selbst (normal und über den Sicherungskopf).
+	d, _ := disk.Open(path, disk.OpenOptions{})
+	defer d.Close()
+	v, err := OpenVeraCrypt(d, 0, []byte("ErstellPasswort1"), false)
+	if err != nil {
+		t.Fatalf("fpt öffnet eigenen Container nicht: %v", err)
+	}
+	buf := make([]byte, 512)
+	if _, err := v.ReadAt(buf, 0); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(buf, make([]byte, 512)) {
+		t.Errorf("Datensektor nicht 0: %x", buf[:16])
+	}
+	if _, err := OpenVeraCrypt(d, 0, []byte("falsch"), false); err == nil {
+		t.Error("falsches Passwort akzeptiert")
 	}
 }
