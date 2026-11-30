@@ -4,10 +4,31 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"fmt"
+	"math"
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/wipe"
 )
+
+// CoverageConfidence liefert die obere Schranke f des unerkannt gebliebenen
+// Anteils eines Datenträgers, wenn n zufällige, gleichverteilte Stichproben
+// gezogen wurden und keine davon noch Daten trug. Grundlage ist die
+// Wahrscheinlichkeit, bei n unabhängigen Stichproben einen Anteil f komplett zu
+// verfehlen: (1−f)^n. Setzt man das gleich (1−conf), ergibt sich
+// f = 1 − (1−conf)^(1/n). Beispiel: 500 Stichproben, 0 Funde → zu 99 % sicher,
+// dass höchstens ~0,9 % des Datenträgers noch Daten trägt.
+func CoverageConfidence(n int, conf float64) float64 {
+	if n <= 0 {
+		return 1
+	}
+	if conf <= 0 {
+		return 0
+	}
+	if conf >= 1 {
+		conf = 0.999999
+	}
+	return 1 - math.Pow(1-conf, 1/float64(n))
+}
 
 // Probe hält Fingerabdrücke zufälliger Blöcke vor einer Hardware-Löschung. Nach
 // der Löschung darf kein Block mit echtem Inhalt mehr unverändert sein – sonst

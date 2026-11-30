@@ -34,6 +34,20 @@ type DeviceSection struct {
 	SmartHealth    string `json:"smart_health,omitempty"`
 	PowerOnHours   int64  `json:"power_on_hours,omitempty"`
 	NativeCapacity int64  `json:"native_capacity_bytes,omitempty"`
+	// SMART-Momentaufnahmen vor und nach der Löschung (gerichtsfeste Prüfkette:
+	// derselbe Datenträger, keine neuen Defekte während des Vorgangs).
+	SmartBefore *SmartSnapshot `json:"smart_before,omitempty"`
+	SmartAfter  *SmartSnapshot `json:"smart_after,omitempty"`
+}
+
+// SmartSnapshot ist eine SMART-Momentaufnahme für den Vorher/Nachher-Vergleich.
+type SmartSnapshot struct {
+	Health       string `json:"health,omitempty"`
+	HealthPct    int    `json:"health_percent,omitempty"`
+	PowerOnHours int64  `json:"power_on_hours,omitempty"`
+	Reallocated  int64  `json:"reallocated_sectors"`
+	Pending      int64  `json:"pending_sectors"`
+	TemperatureC int    `json:"temperature_c,omitempty"`
 }
 
 // ComputerSection beschreibt den Rechner, in dem das Laufwerk eingebaut war (für Wiederverkauf/ITAD).
@@ -75,6 +89,7 @@ type Payload struct {
 	Result        string           `json:"result"` // ERFOLGREICH / FEHLGESCHLAGEN
 	Details       json.RawMessage  `json:"details,omitempty"`
 	Summary       []KV             `json:"summary,omitempty"`
+	Chain         *ChainLink       `json:"chain,omitempty"` // Position in der Prüfkette (mehrere Läufe)
 }
 
 // KV ist ein Schlüssel-Wert-Paar für die Darstellung.
@@ -213,19 +228,26 @@ func VerifyBytes(b []byte, trustedPub string) (*Payload, *Envelope, error) {
 
 // Write speichert JSON, HTML und TXT; liefert die Pfade.
 func Write(dir string, p *Payload) ([]string, error) {
+	files, _, err := writeSigned(dir, p)
+	return files, err
+}
+
+// writeSigned signiert und schreibt die Zertifikatsdateien und liefert zusätzlich
+// die Hülle (für die Prüfkette, die den signierten Payload hasht).
+func writeSigned(dir string, p *Payload) ([]string, *Envelope, error) {
 	key, err := LoadOrCreateKey()
 	if err != nil {
-		return nil, fmt.Errorf("Signaturschlüssel: %v", err)
+		return nil, nil, fmt.Errorf("Signaturschlüssel: %v", err)
 	}
 	env, err := Sign(p, key)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if dir == "" {
 		dir = "."
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	serial := "unbekannt"
 	if p.Device != nil && p.Device.Serial != "" {
@@ -235,18 +257,18 @@ func Write(dir string, p *Payload) ([]string, error) {
 	jb, _ := json.MarshalIndent(env, "", "  ")
 	files := []string{base + ".json", base + ".html", base + ".txt"}
 	if err := os.WriteFile(files[0], jb, 0o644); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := os.WriteFile(files[1], []byte(RenderHTML(p, env)), 0o644); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := os.WriteFile(files[2], []byte(RenderText(p, env)), 0o644); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if err := os.WriteFile(base+".pdf", RenderPDF(p, env), 0o644); err == nil {
 		files = append(files, base+".pdf")
 	}
-	return files, nil
+	return files, env, nil
 }
 
 func sanitizeName(s string) string {
@@ -276,11 +298,22 @@ func humanSize(n int64) string {
 func rows(p *Payload) [][2]string {
 	r := [][2]string{
 		{"Zertifikats-ID", p.CertificateID},
-		{"Art", kindName(p.Kind)},
-		{"Erstellt", p.Created.Format("02.01.2006 15:04:05 MST")},
-		{"Werkzeug", p.Tool + " " + p.ToolVersion},
-		{"Rechner / OS", p.Host + " / " + p.OS},
 	}
+	if p.Chain != nil && p.Chain.Seq > 0 {
+		v := fmt.Sprintf("Nr. %d", p.Chain.Seq)
+		if p.Chain.Prev != "" {
+			v += " (Vorgänger-Hash " + p.Chain.Prev[:12] + "…)"
+		} else {
+			v += " (erstes Glied)"
+		}
+		r = append(r, [2]string{"Prüfkette", v})
+	}
+	r = append(r,
+		[2]string{"Art", kindName(p.Kind)},
+		[2]string{"Erstellt", p.Created.Format("02.01.2006 15:04:05 MST")},
+		[2]string{"Werkzeug", p.Tool + " " + p.ToolVersion},
+		[2]string{"Rechner / OS", p.Host + " / " + p.OS},
+	)
 	for _, kv := range [][2]string{{"Bearbeiter", p.Operator}, {"Organisation", p.Organization}, {"Kunde", p.Customer}, {"Inventarnr.", p.AssetTag}} {
 		if kv[1] != "" {
 			r = append(r, kv)
@@ -305,13 +338,20 @@ func rows(p *Payload) [][2]string {
 		if d.Firmware != "" {
 			r = append(r, [2]string{"Firmware", d.Firmware})
 		}
+		if d.NativeCapacity > 0 && d.NativeCapacity != d.Size {
+			r = append(r, [2]string{"Native Kapazität (ATA)", humanSize(d.NativeCapacity)})
+		}
 		if d.HPA != "" {
 			r = append(r, [2]string{"HPA (versteckter Bereich)", d.HPA})
 		}
 		if d.DCO != "" {
 			r = append(r, [2]string{"DCO", d.DCO})
 		}
-		if d.SmartHealth != "" {
+		if d.SmartBefore != nil && d.SmartAfter != nil {
+			r = append(r, [2]string{"SMART-Zustand (vorher → nachher)", d.SmartBefore.Health + " → " + d.SmartAfter.Health})
+			r = append(r, [2]string{"Defekte Sektoren (zugewiesen/schwebend, vorher → nachher)",
+				fmt.Sprintf("%d/%d → %d/%d", d.SmartBefore.Reallocated, d.SmartBefore.Pending, d.SmartAfter.Reallocated, d.SmartAfter.Pending)})
+		} else if d.SmartHealth != "" {
 			r = append(r, [2]string{"SMART-Zustand", d.SmartHealth})
 		}
 	}

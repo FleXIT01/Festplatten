@@ -4,6 +4,12 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"Prüfkette lückenlos und unverändert – %d Glieder":                                                                                                         "Proof chain complete and unchanged – %d links",
+	"Prüfkette unterbrochen oder verändert – siehe Meldungen oben":                                                                                             "Proof chain broken or altered – see messages above",
+	"Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key)":                     "Verify certificates (verify), verify the whole proof chain (chain), print labels with QR code (label), show signing key (key)",
+	"cert verify DATEI.json [--pubkey HEX] | cert chain ORDNER [--pubkey HEX] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert key": "cert verify FILE.json [--pubkey HEX] | cert chain FOLDER [--pubkey HEX] | cert label FILE.json … [--out labels.html] [--format a4|62x29] | cert key",
+	"keine Zertifikate in %s gefunden":                                                                       "no certificates found in %s",
+	"unbekannter Unterbefehl %q (verify, chain, key, label, report)":                                         "unknown subcommand %q (verify, chain, key, label, report)",
 	"  Quelle (entschlüsselt): %s\n  Ziel: %s\n":                                                             "  Source (decrypted): %s\n  Target: %s\n",
 	"%d mögliche Schlüssel gefunden.":                                                                        "%d possible keys found.",
 	"(Obergrenze erreicht – mit --max erhöhen)":                                                              "(limit reached – raise with --max)",
@@ -120,7 +126,6 @@ var en = map[string]string{
 	"keine Zertifikate (…zertifikat….json) gefunden":                                                           "no certificates (…zertifikat….json) found",
 	"nach dem Löschen eine Gegenprobe (Carving) durchführen und ins Zertifikat schreiben":                      "after erasing, run a cross-check (carving) and write it into the certificate",
 	"nur diese Partition löschen (Teillöschung), Rest bleibt erhalten":                                         "erase only this partition (partial erase), the rest is kept",
-	"unbekannter Unterbefehl %q (verify, key, label, report)":                                                  "unknown subcommand %q (verify, key, label, report)",
 	"Gegenprobe bestanden: keine Datei mehr auffindbar":                                                        "Cross-check passed: no file recoverable any more",
 	"Gegenprobe: %d Reste gefunden":                                                                            "Cross-check: %d remnants found",
 	"Gegenprobe (Carving)":                                                                                     "Cross-check (carving)",
@@ -503,8 +508,6 @@ var en = map[string]string{
 	"Rechner-Inventar: Hersteller, Modell, Seriennummer, Prozessor, Arbeitsspeicher, Akku-Zustand":                                       "Computer inventory: vendor, model, serial number, processor, memory, battery health",
 	"Rechnerdaten (Hersteller, Modell, Seriennummer, CPU, RAM, Akku) ins Zertifikat – wenn das Laufwerk in diesem Rechner eingebaut ist": "computer details (vendor, model, serial number, CPU, RAM, battery) in the certificate – if the drive is built into this computer",
 	"Text zu lang für einen QR-Code (höchstens 213 Bytes)":                                                                               "text too long for a QR code (at most 213 bytes)",
-	"Zertifikate prüfen (verify), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key)":                               "Verify certificates (verify), print labels with QR code (label), show the signing key (key)",
-	"cert verify DATEI.json [--pubkey HEX] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert key":              "cert verify FILE.json [--pubkey HEX] | cert label FILE.json … [--out labels.html] [--format a4|62x29] | cert key",
 	"inventory [--json]   (in Löschzertifikaten mit --computer, im Live-System/bei der Flottenlöschung automatisch)":                     "inventory [--json]   (in erase certificates with --computer, automatic in the live system/fleet wipe)",
 	"keine Hardware-Angaben lesbar (unter Linux: als root ausführen für Seriennummer und Speichermodule)":                                "no hardware details readable (on Linux: run as root for serial number and memory modules)",
 	"label: Ausgabedatei (Standard: fpt-etiketten.html)":                                                                                 "label: output file (default: fpt-etiketten.html)",

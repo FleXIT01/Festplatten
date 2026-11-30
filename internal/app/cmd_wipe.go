@@ -40,8 +40,8 @@ func init() {
 		usage: "shred DATEI|ORDNER ... [--method zero] [--verify] [--cert-dir DIR]", run: cmdShred})
 	register(&command{name: "wipe-free", aliases: []string{"freespace"}, group: "Sicher löschen", short: "Freien Speicher überschreiben (Reste gelöschter Dateien)",
 		usage: "wipe-free ORDNER [--random] [--passes N] [--cert-dir DIR]", run: cmdWipeFree})
-	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key)",
-		usage: "cert verify DATEI.json [--pubkey HEX] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert key", run: cmdCert})
+	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key)",
+		usage: "cert verify DATEI.json [--pubkey HEX] | cert chain ORDNER [--pubkey HEX] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert key", run: cmdCert})
 }
 
 type certMeta struct {
@@ -92,7 +92,9 @@ func deviceSection(d disk.Device, inf *disk.Info) *cert.DeviceSection {
 	s := &cert.DeviceSection{Path: inf.Path, Model: inf.Model, Serial: inf.Serial, Firmware: inf.Firmware, Size: d.Size(),
 		SectorSize: d.SectorSize(), Transport: inf.Transport, MediaType: inf.MediaType()}
 	if !d.IsFile() {
+		isATA := false
 		if id, err := ata.IdentifyATA(d); err == nil {
+			isATA = true
 			s.Model, s.Serial, s.Firmware = id.Model, id.Serial, id.Firmware
 			h := sanitize.CheckHPA(d, id)
 			s.HPA, s.DCO = h.Describe()
@@ -102,12 +104,81 @@ func deviceSection(d disk.Device, inf *disk.Info) *cert.DeviceSection {
 		} else if c, err := ata.NVMeIdentifyController(d); err == nil {
 			s.Model, s.Serial, s.Firmware = c.Model, c.Serial, c.Firmware
 		}
-		if r, err := smart.Read(d); err == nil {
-			s.SmartHealth = r.Health
-			s.PowerOnHours = r.PowerOnHours
+		// HPA/DCO lückenlos ausweisen: auch wenn es keine gibt bzw. nicht zutrifft.
+		if s.HPA == "" {
+			if isATA {
+				s.HPA = "nicht vorhanden"
+			} else {
+				s.HPA = "entfällt (kein ATA/SATA-Laufwerk)"
+			}
+		}
+		if s.DCO == "" {
+			if isATA {
+				s.DCO = "nicht verändert"
+			} else {
+				s.DCO = "entfällt (kein ATA/SATA-Laufwerk)"
+			}
+		}
+		if snap := smartSnapshot(d); snap != nil {
+			s.SmartBefore = snap
+			s.SmartHealth = snap.Health
+			s.PowerOnHours = snap.PowerOnHours
 		}
 	}
 	return s
+}
+
+// smartSnapshot liest die aktuellen SMART-Werte als Momentaufnahme (oder nil).
+func smartSnapshot(d disk.Device) *cert.SmartSnapshot {
+	r, err := smart.Read(d)
+	if err != nil {
+		return nil
+	}
+	return &cert.SmartSnapshot{Health: r.Health, HealthPct: r.HealthPct, PowerOnHours: r.PowerOnHours,
+		Reallocated: r.Reallocated, Pending: r.Pending, TemperatureC: r.TemperatureC}
+}
+
+// smartAfter liest SMART nach der Löschung und ergänzt das Zertifikat um einen
+// Vorher/Nachher-Vergleich. Neue defekte Sektoren während des Vorgangs werden
+// so sichtbar; dasselbe Gerät (Betriebsstunden steigen monoton) wird belegt.
+func smartAfter(p *cert.Payload, d disk.Device) []cert.KV {
+	if p.Device == nil || p.Device.SmartBefore == nil {
+		return nil
+	}
+	after := smartSnapshot(d)
+	if after == nil {
+		return []cert.KV{{K: "SMART nachher", V: "nach der Löschung nicht lesbar (Gerät ggf. neu anzuschließen)"}}
+	}
+	p.Device.SmartAfter = after
+	b := p.Device.SmartBefore
+	var kv []cert.KV
+	kv = append(kv, cert.KV{K: "SMART (vorher → nachher)", V: fmt.Sprintf("%s → %s", b.Health, after.Health)})
+	dRe := after.Reallocated - b.Reallocated
+	dPe := after.Pending - b.Pending
+	if dRe != 0 || dPe != 0 {
+		kv = append(kv, cert.KV{K: "Neue defekte Sektoren während der Löschung",
+			V: fmt.Sprintf("neu zugewiesen: %+d, schwebend: %+d", dRe, dPe)})
+	} else {
+		kv = append(kv, cert.KV{K: "Defekte Sektoren", V: "keine Veränderung während der Löschung"})
+	}
+	return kv
+}
+
+// confidenceKV beschreibt die statistische Konfidenz der Stichprobenkontrolle:
+// Bei checked gleichverteilten Stichproben ohne Fund ist mit 99 % Sicherheit
+// höchstens ein Anteil f des Datenträgers nicht gelöscht. Nur sinnvoll, wenn
+// alle Stichproben verändert waren (unchanged == 0).
+func confidenceKV(checked, unchanged int, size int64) *cert.KV {
+	if checked <= 0 || unchanged != 0 {
+		return nil
+	}
+	f := sanitize.CoverageConfidence(checked, 0.99)
+	v := fmt.Sprintf("99 %% sicher, dass höchstens %.2f %% des Datenträgers nicht gelöscht wurden", f*100)
+	if size > 0 {
+		v += " (≈ " + ui.SI(int64(f*float64(size))) + ")"
+	}
+	v += fmt.Sprintf(" – %d Stichproben, 0 mit Restdaten", checked)
+	return &cert.KV{K: "Statistische Konfidenz", V: v}
 }
 
 func writeCert(m certMeta, p *cert.Payload) {
@@ -115,7 +186,7 @@ func writeCert(m certMeta, p *cert.Payload) {
 		return
 	}
 	m.fill(p)
-	files, err := cert.Write(m.dir, p)
+	files, err := cert.WriteChained(m.dir, p)
 	if err != nil {
 		ui.Err("Zertifikat: %v", err)
 		return
@@ -447,6 +518,14 @@ func cmdWipe(args []string) error {
 			p.Result = "FEHLGESCHLAGEN"
 		}
 		p.Summary = append(planSummary(orig, plan, hw, hwOK, dev, level, trimNote, sample), summarizeWipe(r, hw)...)
+		if hw != nil && ok {
+			if c := confidenceKV(hw.Checked, hw.Unchanged, dev.Size); c != nil {
+				p.Summary = append(p.Summary, *c)
+			}
+		}
+		if ok {
+			p.Summary = append(p.Summary, smartAfter(p, d)...)
+		}
 		if *proof && ok {
 			found, note := recoveryProof(d, rStart, rEnd)
 			p.Summary = append(p.Summary, cert.KV{K: "Gegenprobe (Carving)", V: note})
@@ -658,6 +737,12 @@ func cmdSanitize(args []string) error {
 	}
 	if r.Checked > 0 {
 		p.Summary = append(p.Summary, cert.KV{K: "Fingerabdruck-Kontrolle", V: fmt.Sprintf("%d Stichproben, %d unverändert", r.Checked, r.Unchanged)})
+		if c := confidenceKV(r.Checked, r.Unchanged, dev.Size); c != nil {
+			p.Summary = append(p.Summary, *c)
+		}
+	}
+	if r.Success {
+		p.Summary = append(p.Summary, smartAfter(p, d)...)
 	}
 	if r.Success && *check {
 		_ = disk.FlushCache(d)
@@ -936,6 +1021,36 @@ func cmdCert(args []string) error {
 			return err
 		}
 		return certReport(pos[1:], *pub, *out)
+	case "chain", "kette", "prüfkette", "pruefkette":
+		dir := "."
+		if len(pos) >= 2 {
+			dir = pos[1]
+		}
+		entries, intact, err := cert.VerifyChain(dir, *pub)
+		if err != nil {
+			return err
+		}
+		if len(entries) == 0 {
+			return fmt.Errorf("keine Zertifikate in %s gefunden", dir)
+		}
+		for _, e := range entries {
+			name := filepath.Base(e.File)
+			switch {
+			case e.Problem != "":
+				ui.Err("Nr. %d  %s – %s", e.Seq, name, e.Problem)
+			default:
+				id := ""
+				if e.Payload != nil {
+					id = e.Payload.CertificateID
+				}
+				ui.OK("Nr. %d  %s  (%s)", e.Seq, name, id)
+			}
+		}
+		if intact {
+			ui.OK("Prüfkette lückenlos und unverändert – %d Glieder", len(entries))
+			return nil
+		}
+		return fmt.Errorf("Prüfkette unterbrochen oder verändert – siehe Meldungen oben")
 	}
-	return fmt.Errorf("unbekannter Unterbefehl %q (verify, key, label, report)", pos[0])
+	return fmt.Errorf("unbekannter Unterbefehl %q (verify, chain, key, label, report)", pos[0])
 }

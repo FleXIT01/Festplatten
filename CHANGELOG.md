@@ -20,6 +20,20 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   erweitert. Alle Parser laufen panik-frei; die Eingaben werden bei jedem `go test` als
   Regressionsfälle erneut abgespielt.
 
+### Löschen gerichtsfest
+- **Statistische Konfidenz** im Löschzertifikat: Aus der Zahl der zufälligen Stichproben ohne Restdaten
+  wird die obere Schranke des möglicherweise nicht gelöschten Anteils berechnet (z. B. „99 % sicher, dass
+  höchstens 0,9 % nicht gelöscht wurden“) – eine belastbare, nachrechenbare Zahl statt nur „bestanden“.
+- **SMART vorher/nachher**: Das Zertifikat hält den SMART-Zustand vor und nach der Löschung fest
+  (zugewiesene/schwebende Sektoren, Betriebsstunden). So ist belegt, dass es derselbe Datenträger ist und
+  während des Vorgangs keine neuen Defekte entstanden sind.
+- **HPA/DCO lückenlos**: Versteckte Bereiche (HPA) und per DCO reduzierte Kapazität werden immer
+  ausgewiesen – auch wenn keine vorhanden sind bzw. es sich nicht um ein ATA/SATA-Laufwerk handelt – samt
+  nativer Kapazität.
+- **Prüfkette über mehrere Läufe**: Jedes Zertifikat nennt den Hash seines Vorgängers. Mehrere Löschungen
+  in denselben Ordner bilden so eine lückenlose, fälschungssichere Reihe. `fpt cert chain ORDNER` prüft die
+  ganze Kette; Entfernen, Austauschen oder Verändern eines Zertifikats bricht sie nachweisbar.
+
 ### Neu: Verschlüsselung entfernen (nur eigene Laufwerke)
 - **`fpt crack`** (Assistent „Vergessenes Kennwort suchen“): LUKS/BitLocker mit Wortliste, Regeln oder
   Maske durchprobieren (parallel). `--hash` gibt für BitLocker einen Hashcat/John-Hash aus. Keine
