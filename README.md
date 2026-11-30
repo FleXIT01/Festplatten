@@ -24,20 +24,12 @@ fpt help                # alle Befehle,  fpt <befehl> --help für Details
    und die ZIP-Datei entpacken.
 2. Im Ordner doppelklicken:
    * **Windows:** `Starten-Windows.cmd` (oder `Programm\Windows\Festplatten-Toolkit.exe`)
-   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (oder `Starten-Mac.command`)
    * **Linux:** `Starten-Linux.sh` (einmalig ins Anwendungsmenü: `./Starten-Linux.sh install-desktop`)
+   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (oder `Starten-Mac.command`)
 3. Administratorkennwort bestätigen – das Programmfenster öffnet sich.
 
 Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts installieren, nichts bauen.
 
-<!-- MAC-HINWEIS-START: entfernen, sobald Programm/VERSION wieder nur „2.2.0“ (oder höher) enthält -->
-> **Vorübergehend (Mac):** Die Mac-App im Ordner `Programm/` ist noch **Version 2.1.0**; Windows und
-> Linux sind schon 2.2.0. Grund: Die Mac-App lässt sich nur auf einem Mac signieren, und die
-> GitHub-Actions-Minuten für den Mac-Bauschritt sind für diesen Monat aufgebraucht. Ihr fehlen die
-> Neuerungen von 2.2.0 (u. a. englische Oberfläche, Fallakte, E01 schreiben, Flottenlöschung,
-> Erkennung lügender Firmware). Wer sie auf dem Mac sofort braucht: mit installiertem Go
-> (go.dev/dl) im Projektordner `go build -o fpt ./cmd/fpt` und dann `sudo ./fpt gui`.
-<!-- MAC-HINWEIS-ENDE -->
 
 🚀 **Neu hier? → [Anleitung: installieren und benutzen](docs/ANLEITUNG.md)** (Schritt für Schritt, mit Bildern)
 
@@ -342,8 +334,8 @@ Prüfsummen landen automatisch in einem GitHub-Release.
 
 **GitHub-Actions sparsam** (privates Repository: 2000 Minuten im Monat, Windows zählt doppelt, macOS
 zehnfach): Pushes starten **keinen** Workflow – geprüft wird lokal mit `scripts/check.sh`. Automatisch
-läuft nur „Programme im Repository“ bei einer neuen Versionsnummer (Linux baut alles, macOS signiert
-nur die Mac-App, zusammen etwa 13 abgerechnete Minuten) und „Release“ bei einem Tag. „Test und Build“,
+läuft nur „Programme im Repository“ bei einer neuen Versionsnummer (Windows und Linux, zusammen etwa
+2 abgerechnete Minuten; die Mac-App wird vorerst nicht ausgeliefert) und „Release“ bei einem Tag. „Test und Build“,
 „Volltest Windows und macOS“ und „Fuzzing“ gibt es auf Knopfdruck (Actions → Run workflow).
 
 Optionale Referenztests mit externen Daten: `FPT_APFS_DATA`, `FPT_FVE_DATA` (Testdaten des

@@ -1,0 +1,63 @@
+name: Volltest Windows und macOS
+
+# Teure Läufe (Windows zählt doppelt, macOS zehnfach): nur manuell
+# (Actions → „Volltest Windows und macOS“ → Run workflow), z. B. vor einem Release.
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: go vet ./...
+      - run: go test ./...
+      - name: "macOS: echte DMG-Dateien von hdiutil (alle Kompressionen, mehrteilig)"
+        if: runner.os == 'macOS'
+        run: go build -o fpt-test ./cmd/fpt && sh scripts/dmgcheck.sh ./fpt-test
+
+  gui-smoke:
+    # Grafische Oberfläche mit echtem Browser im App-Modus: Windows (Edge), macOS (Chrome)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: go build -o fpt-test${{ runner.os == 'Windows' && '.exe' || '' }} ./cmd/fpt
+      - name: fpt gui
+        run: go run ./scripts/guismoke ./fpt-test${{ runner.os == 'Windows' && '.exe' || '' }}
+      - name: "Windows: Fensterprogramm ohne Konsole per Doppelklick"
+        if: runner.os == 'Windows'
+        run: |
+          go build -ldflags "-H=windowsgui" -o Festplatten-Toolkit.exe ./cmd/fpt
+          $env:GUISMOKE_MODE = "noargs"
+          go run ./scripts/guismoke ./Festplatten-Toolkit.exe
+      - name: "macOS: als root nach der Rechteanforderung, Fenster als Benutzer"
+        if: runner.os == 'macOS'
+        run: GUISMOKE_MODE=root go run ./scripts/guismoke ./fpt-test
+      - name: "macOS: App-Paket bauen, signieren (ad hoc) und per Doppelklick-Start prüfen"
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p dist-test
+          for a in amd64 arm64; do GOOS=darwin GOARCH=$a CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist-test/fpt-macos-$a ./cmd/fpt; done
+          go run ./scripts/macapp dist-test test
+          cd dist-test && ditto -x -k fpt-macos-app.zip app && cd app
+          codesign --force --deep --sign - Festplatten-Toolkit.app
+          codesign --verify --deep --strict --verbose=2 Festplatten-Toolkit.app
+          lipo -info Festplatten-Toolkit.app/Contents/MacOS/fpt
+          plutil -lint Festplatten-Toolkit.app/Contents/Info.plist
+          Festplatten-Toolkit.app/Contents/MacOS/fpt version
+          cd ../.. && GUISMOKE_MODE=noargs go run ./scripts/guismoke dist-test/app/Festplatten-Toolkit.app/Contents/MacOS/fpt

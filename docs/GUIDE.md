@@ -28,8 +28,8 @@ The screenshots below show the German interface; the layout is identical in Engl
 | System | Double-click |
 |---|---|
 | Windows | `Starten-Windows.cmd` (or `Programm\Windows\Festplatten-Toolkit.exe`) |
-| Mac | `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`) |
 | Linux (PC and 64-bit Raspberry Pi) | `Starten-Linux.sh` – in a terminal: `./Starten-Linux.sh` |
+| Mac (Intel or Apple silicon) | `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`) |
 
 **Single files:** all programs are also available on the **Releases** page under "Assets" (when a
 release has been published). You only need **one** file:
@@ -46,11 +46,6 @@ release has been published). You only need **one** file:
 
 fpt is **a single program** without installation. It changes nothing on your system until you run a task.
 
-<!-- MAC-HINWEIS-START -->
-> **Temporary (Mac):** the Mac app in `Programm/` is still version 2.1.0 (without the English command
-> output). With Go installed (go.dev/dl): `go build -o fpt ./cmd/fpt` in the project folder, then
-> `sudo ./fpt --lang en gui`.
-<!-- MAC-HINWEIS-ENDE -->
 
 ---
 

@@ -25,19 +25,13 @@ fpt --lang en help            # all commands;  fpt --lang en <command> --help fo
    and extract the ZIP file.
 2. Double-click in the folder:
    * **Windows:** `Starten-Windows.cmd` (or `Programm\Windows\Festplatten-Toolkit.exe`)
-   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`)
    * **Linux:** `Starten-Linux.sh` (once into the application menu: `./Starten-Linux.sh install-desktop`)
+   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`)
 3. Confirm the administrator password – the program window opens. Switch the language with **EN/DE**
    at the bottom left.
 
 The ready-to-run programs are in the folder [`Programm/`](Programm/) – nothing to install, nothing to build.
 
-<!-- MAC-HINWEIS-START -->
-> **Temporary (Mac):** the Mac app in `Programm/` is still **version 2.1.0**; Windows and Linux are
-> already 2.2.0 (the Mac app can only be signed on a Mac, and this month's GitHub Actions minutes are
-> used up). With Go installed (go.dev/dl) you can build it yourself: `go build -o fpt ./cmd/fpt`, then
-> `sudo ./fpt --lang en gui`.
-<!-- MAC-HINWEIS-ENDE -->
 
 🚀 **New here? → [Guide: install and use](docs/GUIDE.md)** · Full details (German): [Handbuch](docs/HANDBUCH.md) · Changes: [CHANGELOG.md](CHANGELOG.md)
 

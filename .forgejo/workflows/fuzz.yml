@@ -1,0 +1,41 @@
+name: Fuzzing
+
+# Füttert alle Parser mit zufällig veränderten Eingaben (Absturz-/Endlosschleifen-Suche).
+# Nur manuell (Actions → Fuzzing → Run workflow), um Actions-Minuten zu sparen.
+# Ein Fund wird als Artefakt „fuzz-fund-…“ gespeichert; die Datei nach
+# testdata/fuzz/<Ziel>/ kopieren, dann prüft go test ./... ihn dauerhaft.
+on:
+  workflow_dispatch:
+    inputs:
+      dauer:
+        description: "Dauer je Ziel (z. B. 30s, 2m, 10m)"
+        default: "1m"
+        required: true
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Fuzzing aller Ziele
+        run: |
+          fail=0
+          for t in $(grep -rho '^func Fuzz[A-Za-z0-9_]*' --include=*_test.go internal | sort -u | sed 's/func //'); do
+            for pkg in $(grep -rl "^func $t(" --include=*_test.go internal | xargs -n1 dirname | sort -u); do
+              echo "::group::$pkg $t"
+              if ! go test "./$pkg" -run '^$' -fuzz "^$t\$" -fuzztime "${{ inputs.dauer }}"; then
+                echo "::error::Fund in $pkg $t"; fail=1
+              fi
+              echo "::endgroup::"
+            done
+          done
+          exit $fail
+      - if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: fuzz-fund-${{ github.run_id }}
+          path: internal/**/testdata/fuzz/**

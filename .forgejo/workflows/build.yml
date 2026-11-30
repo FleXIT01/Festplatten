@@ -1,0 +1,86 @@
+name: Test und Build
+
+# Nur noch auf Knopfdruck (Actions → „Test und Build“ → Run workflow): bei jedem Push
+# prüft vorher scripts/check.sh lokal – das kostet keine GitHub-Actions-Minuten.
+on:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: go vet ./...
+      - run: go test ./...
+
+  test-32bit:
+    # alte PCs, Raspberry Pi, Windows 32 Bit: Ausrichtung, Überläufe
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: GOARCH=386 go vet ./...
+      - run: GOARCH=386 go test ./...
+      - run: GOOS=linux GOARCH=arm go vet ./...
+
+  gui-smoke:
+    # Oberfläche mit echtem Chrome im App-Modus (Windows/macOS: Workflow „Volltest“)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: go build -o fpt-test ./cmd/fpt
+      - name: fpt gui
+        run: go run ./scripts/guismoke ./fpt-test
+      - name: Doppelklick im Dateimanager (ohne Terminal)
+        run: GUISMOKE_MODE=noargs DISPLAY=:99 go run ./scripts/guismoke ./fpt-test
+      - name: als root nach der Rechteanforderung, Fenster als Benutzer
+        run: GUISMOKE_MODE=root go run ./scripts/guismoke ./fpt-test
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # Go 1.20 für Windows 7/8, macOS 10.13+ und Linux 2.6.32+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.20.14"
+      - run: echo "GO120=$(go env GOROOT)/bin/go" >> "$GITHUB_ENV"
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: ./scripts/build.sh
+      - uses: actions/upload-artifact@v5
+        with:
+          name: fpt-alle-plattformen
+          path: dist/
+
+  live-iso:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod kbd console-data
+      - run: sudo -E env "PATH=$PATH" ./scripts/build-live.sh
+      - name: Lizenzen im ISO
+        run: xorriso -indev dist/fpt-live.iso -ls /LIZENZEN 2>/dev/null | tee /dev/stderr | grep -q PAKETE.txt
+      - uses: actions/upload-artifact@v5
+        with:
+          name: fpt-live-iso
+          path: |
+            dist/fpt-live.iso
+            dist/boot-assets/
