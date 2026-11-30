@@ -34,6 +34,19 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   in denselben Ordner bilden so eine lückenlose, fälschungssichere Reihe. `fpt cert chain ORDNER` prüft die
   ganze Kette; Entfernen, Austauschen oder Verändern eines Zertifikats bricht sie nachweisbar.
 
+### Krypto vertieft
+- **VeraCrypt/TrueCrypt lesen**: `fpt unlock` (und das `crypt:`-Schema) öffnen jetzt auch VeraCrypt- und
+  TrueCrypt-Container (AES-256 im XTS-Modus, PBKDF2-HMAC-SHA-512/-SHA-256) – als normales **und** als
+  verstecktes Volume. Der Kopf wird gemäß VeraCrypt-Spezifikation entschlüsselt (Magie, beide CRC-32,
+  Schlüsselbereich) und das Datenvolume on-the-fly entschlüsselt gelesen.
+- **Unabhängig bewiesen**: Ein Test erzeugt mit einer von fpt völlig unabhängigen Implementierung (Pythons
+  `hashlib`-PBKDF2 und `cryptography`-AES-XTS) echte VeraCrypt-Volumes – normal und versteckt – die fpt
+  anschließend Byte-für-Byte korrekt liest. Falsche bzw. vertauschte Passwörter scheitern (echte
+  Abstreitbarkeit). Der XTS-Baustein ist zusätzlich gegen den IEEE-1619-Vektor geprüft.
+- **BitLocker-Hash gegengeprüft**: Der exportierte `$bitlocker$`-Hash (hashcat-Modus 22100) wird von einer
+  unabhängigen Implementierung (BitLocker-Schlüsselableitung + AES-CCM in Python) gegen das bekannte
+  Kennwort verifiziert – der Export ist damit nachweislich korrekt.
+
 ### Neu: Verschlüsselung entfernen (nur eigene Laufwerke)
 - **`fpt crack`** (Assistent „Vergessenes Kennwort suchen“): LUKS/BitLocker mit Wortliste, Regeln oder
   Maske durchprobieren (parallel). `--hash` gibt für BitLocker einen Hashcat/John-Hash aus. Keine

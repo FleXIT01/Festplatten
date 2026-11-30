@@ -15,10 +15,11 @@ import (
 
 func init() {
 	register(&command{name: "unlock", aliases: []string{"entsperren"}, group: "Datenrettung",
-		short: "BitLocker (Vista–Win11), LUKS1/2 und APFS-FileVault entschlüsseln – Analyse oder entschlüsseltes Image",
+		short: "BitLocker (Vista–Win11), LUKS1/2, VeraCrypt/TrueCrypt und APFS-FileVault entschlüsseln – Analyse oder entschlüsseltes Image",
 		usage: `unlock QUELLE [--part N | --offset BYTES] [--out ENTSCHLÜSSELT.img] [--info]
        Schlüssel: Eingabe (verdeckt), oder Umgebungsvariable FPT_KEY / FPT_KEYFILE (.BEK)
        BitLocker: Kennwort, 48-stelliger Wiederherstellungsschlüssel oder .BEK-Datei
+       VeraCrypt/TrueCrypt: Passwort (AES-256-XTS; ein verstecktes Volume wird automatisch mitversucht)
        Direkt in anderen Befehlen nutzbar: fpt undelete "crypt:/dev/sdb#2" --out gerettet`, run: cmdUnlock})
 }
 

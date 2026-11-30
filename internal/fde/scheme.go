@@ -77,7 +77,23 @@ func Unlock(d disk.Device, off int64) (*Volume, error) {
 		c := credential("BitLocker-Kennwort, 48-stelliger Wiederherstellungsschlüssel oder Pfad zur .BEK-Datei")
 		return OpenBitLocker(d, off, ParseCredential(c))
 	}
-	return nil, fmt.Errorf("weder LUKS noch BitLocker bei Offset %d", off)
+	// VeraCrypt/TrueCrypt haben keinen erkennbaren Kopf – mit dem Passwort versuchen
+	// (erst normales, dann verstecktes Volume). Nur, wenn ein Geheimnis vorliegt
+	// oder interaktiv gefragt werden kann, sonst gäbe es auf unverschlüsselten
+	// Datenträgern eine sinnlose Passwortabfrage.
+	if os.Getenv("FPT_KEY") == "" && os.Getenv("FPT_KEYFILE") == "" && !ui.IsTerminal(os.Stdin) {
+		return nil, fmt.Errorf("weder LUKS noch BitLocker bei Offset %d (für VeraCrypt ein Passwort über FPT_KEY angeben)", off)
+	}
+	pw := []byte(credential("VeraCrypt-Passwort"))
+	if v, err := OpenVeraCrypt(d, off, pw, false); err == nil {
+		ui.Info("%s", v.Info)
+		return v, nil
+	}
+	if v, err := OpenVeraCrypt(d, off, pw, true); err == nil {
+		ui.Info("%s", v.Info)
+		return v, nil
+	}
+	return nil, fmt.Errorf("weder LUKS, BitLocker noch VeraCrypt bei Offset %d (oder falsches Passwort)", off)
 }
 
 func init() {

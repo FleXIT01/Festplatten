@@ -1,0 +1,158 @@
+package fde
+
+import (
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"hash"
+	"hash/crc32"
+
+	"github.com/flexit01/festplatten/internal/crypt"
+	"github.com/flexit01/festplatten/internal/disk"
+)
+
+// VeraCrypt-/TrueCrypt-Container, lesend. Unterstützt werden AES-256 im
+// XTS-Modus (der Standard) mit PBKDF2-HMAC-SHA-512 oder -SHA-256, sowohl normale
+// als auch versteckte Volumes. Serpent, Twofish und Kaskaden sind nicht
+// implementiert. Der Kopf ist vollständig verschlüsselt und trägt keine
+// Signatur – ein Volume wird dadurch erkannt, dass sich der Kopf mit dem
+// Passwort entschlüsseln lässt und Magie und Prüfsummen stimmen.
+//
+// Format laut VeraCrypt Volume Format Specification: 64 Byte Salz (unverschlüsselt),
+// danach 448 Byte verschlüsselter Kopf (XTS, Dateneinheit 0). Alle Kopffelder sind
+// Big-Endian. Die Dateneinheiten des Datenbereichs sind immer 512 Byte groß und
+// werden ab dem Beginn des Datenbereichs bei 0 nummeriert.
+const (
+	vcSaltSize           = 64
+	vcEncHeaderSize      = 448
+	vcHiddenHeaderOffset = 65536  // Kopf des versteckten Volumes
+	vcDataUnit           = 512    // XTS-Dateneinheit, unabhängig von der Sektorgröße
+	vcKeyScopeNormalData = 131072 // Beginn des Datenbereichs (nicht System)
+)
+
+// ErrNoVeraCrypt: kein VeraCrypt-Volume bzw. falsches Passwort/PRF.
+var ErrNoVeraCrypt = errors.New("kein VeraCrypt-Volume erkannt (falsches Passwort oder nicht unterstütztes Verfahren)")
+
+type vcPRF struct {
+	name string
+	new  func() hash.Hash
+	iter int
+}
+
+// vcPRFs sind die unterstützten PBKDF2-Varianten für Nicht-System-Volumes
+// (PIM 0 ⇒ 500000 Iterationen laut Spezifikation).
+func vcPRFs() []vcPRF {
+	return []vcPRF{
+		{"HMAC-SHA-512", sha512.New, 500000},
+		{"HMAC-SHA-256", sha256.New, 500000},
+	}
+}
+
+// VeraCryptInfo beschreibt einen entschlüsselten Kopf (ohne Schlüsselmaterial).
+type VeraCryptInfo struct {
+	PRF        string
+	Hidden     bool
+	TrueCrypt  bool
+	VolumeSize int64
+	HiddenSize int64
+	DataStart  int64
+	SectorSize int
+}
+
+// vcParseHeader entschlüsselt den Kopf bei hdrOff und prüft Magie und CRC-32.
+// Bei Erfolg liefert es den entschlüsselten 448-Byte-Kopf und den PRF-Namen.
+func vcParseHeader(d disk.Device, hdrOff int64, pw []byte) ([]byte, vcPRF, error) {
+	salt := make([]byte, vcSaltSize)
+	if _, err := d.ReadAt(salt, hdrOff); err != nil {
+		return nil, vcPRF{}, err
+	}
+	enc := make([]byte, vcEncHeaderSize)
+	if _, err := d.ReadAt(enc, hdrOff+vcSaltSize); err != nil {
+		return nil, vcPRF{}, err
+	}
+	for _, prf := range vcPRFs() {
+		// AES-256-XTS-Kopfschlüssel = 2 × 256 Bit = 64 Byte.
+		hk := crypt.PBKDF2(prf.new, pw, salt, prf.iter, 64)
+		x, err := crypt.NewXTS(hk)
+		if err != nil {
+			continue
+		}
+		buf := make([]byte, vcEncHeaderSize)
+		copy(buf, enc)
+		x.DecryptSector(buf, 0) // Dateneinheit 0, Blöcke 0..27
+		magic := string(buf[0:4])
+		if magic != "VERA" && magic != "TRUE" {
+			continue
+		}
+		// CRC-32 der Kopffelder (entschlüsselte Bytes 64..251 ⇒ buf[0:188]) bei buf[188:192].
+		if crc32.ChecksumIEEE(buf[0:188]) != binary.BigEndian.Uint32(buf[188:192]) {
+			continue
+		}
+		// CRC-32 der Schlüssel (entschlüsselte Bytes 256..511 ⇒ buf[192:448]) bei buf[8:12].
+		if crc32.ChecksumIEEE(buf[192:448]) != binary.BigEndian.Uint32(buf[8:12]) {
+			continue
+		}
+		return buf, prf, nil
+	}
+	return nil, vcPRF{}, ErrNoVeraCrypt
+}
+
+// OpenVeraCrypt öffnet ab off ein VeraCrypt-Volume. hidden wählt den Kopf des
+// versteckten Volumes (bei Offset off+65536).
+func OpenVeraCrypt(d disk.Device, off int64, pw []byte, hidden bool) (*Volume, error) {
+	hdrOff := off
+	if hidden {
+		hdrOff = off + vcHiddenHeaderOffset
+	}
+	buf, prf, err := vcParseHeader(d, hdrOff, pw)
+	if err != nil {
+		return nil, err
+	}
+	magic := string(buf[0:4])
+	hiddenSize := binary.BigEndian.Uint64(buf[28:36])
+	volSize := binary.BigEndian.Uint64(buf[36:44])
+	mkScope := binary.BigEndian.Uint64(buf[44:52]) // absoluter Byte-Offset des Datenbereichs
+	sectorSize := binary.BigEndian.Uint32(buf[64:68])
+	if sectorSize == 0 {
+		sectorSize = 512
+	}
+	if volSize == 0 || mkScope == 0 {
+		return nil, fmt.Errorf("VeraCrypt-Kopf unplausibel (Größe %d, Datenbeginn %d)", volSize, mkScope)
+	}
+	// AES-256-XTS: die ersten 64 Byte des Schlüsselmaterials (buf[192:448]).
+	dc, err := crypt.NewXTS(buf[192 : 192+64])
+	if err != nil {
+		return nil, err
+	}
+	name := "VeraCrypt"
+	if magic == "TRUE" {
+		name = "TrueCrypt"
+	}
+	kind := "veracrypt"
+	what := "normal"
+	if hidden {
+		what = "versteckt"
+	}
+	v := &Volume{
+		src: d, off: int64(mkScope), size: int64(volSize), sectorSize: vcDataUnit,
+		ivOffset: 0, c: dc, kind: kind, key: append([]byte(nil), buf[192:192+64]...),
+		Info: fmt.Sprintf("%s (AES-256-XTS, %s, %s), Datenbeginn %d, Größe %s",
+			name, prf.name, what, mkScope, siBytes(int64(volSize))),
+	}
+	_ = hiddenSize
+	return v, nil
+}
+
+// siBytes ist eine kleine Hilfsausgabe (kein Import von ui, um Zyklen zu meiden).
+func siBytes(n int64) string {
+	f := float64(n)
+	u := []string{"B", "kB", "MB", "GB", "TB"}
+	i := 0
+	for f >= 1000 && i < len(u)-1 {
+		f /= 1000
+		i++
+	}
+	return fmt.Sprintf("%.1f %s", f, u[i])
+}
