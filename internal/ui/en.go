@@ -4,6 +4,7 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"VeraCrypt-PIM (0 = Standard)":                                                                                                "VeraCrypt PIM (0 = default)",
 	"nur das versteckte VeraCrypt-Volume probieren":                                                                               "try only the hidden VeraCrypt volume",
 	"VeraCrypt: hashcat liest den Container direkt – keine Hash-Zeile nötig.":                                                     "VeraCrypt: hashcat reads the container directly – no hash line needed.",
 	"  hashcat -m 13721 CONTAINER wortliste.txt   # AES + SHA-512 (VeraCrypt-Standard)\n":                                         "  hashcat -m 13721 CONTAINER wordlist.txt   # AES + SHA-512 (VeraCrypt default)\n",

@@ -562,7 +562,9 @@ fpt undelete "crypt:/dev/sdb#3" --all --out gerettet         # direkt Dateien re
   -SHA-256 (die VeraCrypt-Voreinstellung), ohne PIM. Ein VeraCrypt-Container hat keinen erkennbaren Kopf –
   fpt erkennt ihn daran, dass sich der Kopf mit dem Passwort entschlüsseln lässt. Es wird zuerst das
   normale, dann das **versteckte Volume** versucht; welches sich öffnet, hängt nur vom Passwort ab.
-  Noch nicht unterstützt: Serpent, Twofish, Kaskaden, Argon2id, PIM-Werte und Systemverschlüsselung.
+  Mit **PIM** zusätzlich `FPT_PIM=N` setzen (bei `fpt crack` die Option `--pim N`). Ist der Hauptkopf
+  beschädigt, wird automatisch der Sicherungskopf am Ende des Volumes versucht.
+  Noch nicht unterstützt: Serpent, Twofish, Kaskaden, Argon2id und Systemverschlüsselung.
 * Ohne `FPT_KEY` fragt fpt verdeckt nach dem Schlüssel. Ohne Terminal (Skripte) muss für VeraCrypt
   `FPT_KEY` gesetzt sein.
 

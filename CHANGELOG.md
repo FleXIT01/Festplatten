@@ -59,6 +59,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
     mit `FPT_KEY` wird vorher bestätigt, dass es wirklich ein VeraCrypt-Volume ist;
   - `fpt decrypt`/`fpt unlock` entschlüsseln VeraCrypt ohnehin schon.
   Gegen die echten Testcontainer geprüft.
+- **VeraCrypt robuster**: **PIM** wird unterstützt (`fpt crack --pim N`, sonst `FPT_PIM`; Iterationen
+  15000 + PIM·1000). Ist der Hauptkopf beschädigt, öffnet fpt automatisch über den **Sicherungskopf** am
+  Ende des Volumes (mit echtem Container geprüft: Hauptkopf genullt, Datei trotzdem gelesen).
 
 ## [2.3.0] – 2026-11-29
 

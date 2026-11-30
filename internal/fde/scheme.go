@@ -85,11 +85,15 @@ func Unlock(d disk.Device, off int64) (*Volume, error) {
 		return nil, fmt.Errorf("weder LUKS noch BitLocker bei Offset %d (für VeraCrypt ein Passwort über FPT_KEY angeben)", off)
 	}
 	pw := []byte(credential("VeraCrypt-Passwort"))
-	if v, err := OpenVeraCrypt(d, off, pw, false); err == nil {
+	pim := 0
+	if s := os.Getenv("FPT_PIM"); s != "" {
+		pim, _ = strconv.Atoi(s)
+	}
+	if v, err := OpenVeraCryptPIM(d, off, pw, false, pim); err == nil {
 		ui.Info("%s", v.Info)
 		return v, nil
 	}
-	if v, err := OpenVeraCrypt(d, off, pw, true); err == nil {
+	if v, err := OpenVeraCryptPIM(d, off, pw, true, pim); err == nil {
 		ui.Info("%s", v.Info)
 		return v, nil
 	}

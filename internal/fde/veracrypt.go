@@ -43,12 +43,16 @@ type vcPRF struct {
 	iter int
 }
 
-// vcPRFs sind die unterstützten PBKDF2-Varianten für Nicht-System-Volumes
-// (PIM 0 ⇒ 500000 Iterationen laut Spezifikation).
-func vcPRFs() []vcPRF {
+// vcPRFs sind die unterstützten PBKDF2-Varianten für Nicht-System-Volumes.
+// Iterationszahl: ohne PIM (pim 0) 500000; mit PIM 15000 + pim·1000 (Spezifikation).
+func vcPRFs(pim int) []vcPRF {
+	iter := 500000
+	if pim > 0 {
+		iter = 15000 + pim*1000
+	}
 	return []vcPRF{
-		{"HMAC-SHA-512", sha512.New, 500000},
-		{"HMAC-SHA-256", sha256.New, 500000},
+		{"HMAC-SHA-512", sha512.New, iter},
+		{"HMAC-SHA-256", sha256.New, iter},
 	}
 }
 
@@ -65,7 +69,7 @@ type VeraCryptInfo struct {
 
 // vcParseHeader entschlüsselt den Kopf bei hdrOff und prüft Magie und CRC-32.
 // Bei Erfolg liefert es den entschlüsselten 448-Byte-Kopf und den PRF-Namen.
-func vcParseHeader(d disk.Device, hdrOff int64, pw []byte) ([]byte, vcPRF, error) {
+func vcParseHeader(d disk.Device, hdrOff int64, pw []byte, pim int) ([]byte, vcPRF, error) {
 	salt := make([]byte, vcSaltSize)
 	if _, err := d.ReadAt(salt, hdrOff); err != nil {
 		return nil, vcPRF{}, err
@@ -74,7 +78,7 @@ func vcParseHeader(d disk.Device, hdrOff int64, pw []byte) ([]byte, vcPRF, error
 	if _, err := d.ReadAt(enc, hdrOff+vcSaltSize); err != nil {
 		return nil, vcPRF{}, err
 	}
-	for _, prf := range vcPRFs() {
+	for _, prf := range vcPRFs(pim) {
 		// AES-256-XTS-Kopfschlüssel = 2 × 256 Bit = 64 Byte.
 		hk := crypt.PBKDF2(prf.new, pw, salt, prf.iter, 64)
 		x, err := crypt.NewXTS(hk)
@@ -101,14 +105,40 @@ func vcParseHeader(d disk.Device, hdrOff int64, pw []byte) ([]byte, vcPRF, error
 	return nil, vcPRF{}, ErrNoVeraCrypt
 }
 
-// OpenVeraCrypt öffnet ab off ein VeraCrypt-Volume. hidden wählt den Kopf des
-// versteckten Volumes (bei Offset off+65536).
+// OpenVeraCrypt öffnet ab off ein VeraCrypt-Volume ohne PIM. hidden wählt das
+// versteckte Volume.
 func OpenVeraCrypt(d disk.Device, off int64, pw []byte, hidden bool) (*Volume, error) {
-	hdrOff := off
+	return OpenVeraCryptPIM(d, off, pw, hidden, 0)
+}
+
+// OpenVeraCryptPIM öffnet ein VeraCrypt-Volume mit optionalem PIM (0 = Standard).
+// Lässt sich der Hauptkopf nicht lesen (beschädigt), wird der Sicherungskopf am
+// Ende des Volumes versucht; er trägt dieselben Hauptschlüssel unter einem
+// anderen Salz.
+func OpenVeraCryptPIM(d disk.Device, off int64, pw []byte, hidden bool, pim int) (*Volume, error) {
+	vlen := d.Size() - off
+	// Kandidaten: Haupt- und (falls das Volume groß genug ist) Sicherungskopf.
+	var cands []int64
 	if hidden {
-		hdrOff = off + vcHiddenHeaderOffset
+		cands = append(cands, off+vcHiddenHeaderOffset)
+		if vlen >= 2*vcHiddenHeaderOffset {
+			cands = append(cands, off+vlen-vcHiddenHeaderOffset) // versteckter Sicherungskopf
+		}
+	} else {
+		cands = append(cands, off)
+		if vlen >= 2*2*vcHiddenHeaderOffset {
+			cands = append(cands, off+vlen-2*vcHiddenHeaderOffset) // primärer Sicherungskopf
+		}
 	}
-	buf, prf, err := vcParseHeader(d, hdrOff, pw)
+	var buf []byte
+	var prf vcPRF
+	var err error = ErrNoVeraCrypt
+	for _, hdrOff := range cands {
+		buf, prf, err = vcParseHeader(d, hdrOff, pw, pim)
+		if err == nil {
+			break
+		}
+	}
 	if err != nil {
 		return nil, err
 	}

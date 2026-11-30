@@ -38,6 +38,7 @@ func cmdCrack(args []string) error {
 	hashOnly := fs.Bool("hash", false, "nur den Kennwort-Hash für Hashcat/John ausgeben (nichts durchprobieren)")
 	veracrypt := fs.Bool("veracrypt", false, "VeraCrypt/TrueCrypt-Container (kein erkennbarer Kopf – daher ausdrücklich angeben)")
 	hidden := fs.Bool("hidden", false, "nur das versteckte VeraCrypt-Volume probieren")
+	pim := fs.Int("pim", 0, "VeraCrypt-PIM (0 = Standard)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -86,12 +87,12 @@ func cmdCrack(args []string) error {
 		case "VeraCrypt":
 			// Ohne --hidden sowohl das normale als auch das versteckte Volume probieren.
 			if !*hidden {
-				if v, err := fde.OpenVeraCrypt(d, off, []byte(pw), false); err == nil {
+				if v, err := fde.OpenVeraCryptPIM(d, off, []byte(pw), false, *pim); err == nil {
 					v.Close()
 					return true
 				}
 			}
-			if v, err := fde.OpenVeraCrypt(d, off, []byte(pw), true); err == nil {
+			if v, err := fde.OpenVeraCryptPIM(d, off, []byte(pw), true, *pim); err == nil {
 				v.Close()
 				return true
 			}

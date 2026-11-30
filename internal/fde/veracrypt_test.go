@@ -262,3 +262,37 @@ func TestVeraCryptAtOffset(t *testing.T) {
 		t.Fatalf("Bootsektor nach Versatz falsch: %x %q", b[510:512], b[54:62])
 	}
 }
+
+// TestVeraCryptBackupHeader: ist der Hauptkopf zerstört, muss fpt über den
+// Sicherungskopf am Ende öffnen (echter Container).
+func TestVeraCryptBackupHeader(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("testdata", "veracrypt", "vc-normal.hc"))
+	if err != nil {
+		t.Skip(err)
+	}
+	for i := 0; i < 512; i++ { // Hauptkopf (Salz + verschlüsselter Kopf) überschreiben
+		raw[i] = 0
+	}
+	img := filepath.Join(t.TempDir(), "kaputt.hc")
+	os.WriteFile(img, raw, 0o644)
+	d, _ := disk.Open(img, disk.OpenOptions{})
+	defer d.Close()
+	v, err := OpenVeraCrypt(d, 0, []byte("fpt-test-normal"), false)
+	if err != nil {
+		t.Fatalf("Sicherungskopf nicht genutzt: %v", err)
+	}
+	l, err := fsx.OpenAny(disk.NewAlignedReader(v), 0)
+	if err != nil {
+		t.Fatalf("kein Dateisystem über Sicherungskopf: %v", err)
+	}
+	files, _ := l.List(false, nil)
+	ok := false
+	for _, f := range files {
+		if strings.EqualFold(f.Name, "test.txt") {
+			ok = true
+		}
+	}
+	if !ok {
+		t.Error("test.txt über Sicherungskopf nicht gefunden")
+	}
+}
