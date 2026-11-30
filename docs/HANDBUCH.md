@@ -362,6 +362,26 @@ sudo fpt clean /dev/sdb --fs fat32 --fs-label SAUBER --cert-dir zertifikate
 
 In der Oberfläche: *Sicher löschen → Infizierte Platte sicher reinigen*.
 
+#### Wie die Platte sicher anschließen?
+
+Eine **infizierte Platte niemals in das laufende Windows eines Arbeits-PCs stecken** – schon beim Einhängen
+kann der Schädling aktiv werden. fpt selbst hängt nichts ein, aber das Betriebssystem tut es oft automatisch,
+bevor fpt überhaupt läuft. Sichere Wege:
+
+* **Laptop/PC vom fpt-Live-Stick booten (empfohlen, ohne Ausbau).** Den zu reinigenden Rechner vom
+  fpt-Live-USB starten und die **interne** Platte reinigen. Auf dem Live-System ist der USB-Stick das
+  Systemlaufwerk; fpt sperrt es automatisch, die interne Platte bleibt reinigbar. Das infizierte System
+  läuft dabei nie. So muss die Platte nicht ausgebaut werden.
+* **Platte ausbauen und per USB-SATA-/NVMe-Adapter anschließen.** Dann am Arbeits-PC `fpt clean` nutzen.
+  Noch sicherer mit einem **Schreibschutz-Adapter** zum vorherigen Begutachten (zum Reinigen muss der
+  Schreibschutz natürlich aus sein).
+* **Mac im Target-Disk-Modus** (nur Macs, über Thunderbolt/USB-C): Die interne Platte erscheint am anderen
+  Mac als Laufwerk.
+
+> **Achtung:** Ein **einfaches USB-Kabel zwischen zwei PCs** macht die interne Platte **nicht** sichtbar –
+> ein normaler PC-Laptop hat keinen „USB-Massenspeicher-Modus“. Für das Reinigen ohne Ausbau ist das
+> Booten vom Live-Stick der richtige Weg.
+
 ### Hardware-Löschung (SSD) einzeln
 
 `fpt wipe` erledigt das automatisch; einzeln geht es so:
