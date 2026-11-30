@@ -34,6 +34,7 @@ func cmdClean(args []string) error {
 	label := fs.String("fs-label", "", "Datenträgerbezeichnung des neuen Dateisystems")
 	random := fs.Bool("random", false, "mit Zufall statt Nullen überschreiben (gleich sicher gegen Schadcode, aber nicht komprimierbar)")
 	keepTable := fs.Bool("keep-table", false, "nur überschreiben, keine neue Partition/Dateisystem anlegen")
+	proof := fs.Bool("proof", false, "Gegenprobe: nach dem Überschreiben nach Dateiresten suchen (muss nichts finden)")
 	tableKind := fs.String("table", "gpt", "Partitionstabelle: gpt oder mbr")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben (nur vom Live-Medium sinnvoll)")
 	getCert := certFlags(fs)
@@ -88,6 +89,17 @@ func cmdClean(args []string) error {
 	}
 	ui.OK("Ganzes Laufwerk überschrieben (%s, %d nicht beschreibbare Sektoren).", method.Name, len(r.BadSectors))
 
+	proofNote := "nicht durchgeführt"
+	if *proof {
+		found, note := recoveryProof(d, 0, d.Size())
+		proofNote = note
+		if found == 0 {
+			ui.OK("Gegenprobe bestanden: keine Dateireste mehr auffindbar.")
+		} else {
+			ui.Warn("Gegenprobe: %s", note)
+		}
+	}
+
 	fsDone := "—"
 	tblDone := "—"
 	if !*keepTable {
@@ -131,6 +143,7 @@ func cmdClean(args []string) error {
 		{K: "Überschrieben", V: method.Name + " über das ganze Laufwerk"},
 		{K: "Versteckte Bereiche (HPA)", V: hpaNote},
 		{K: "Nicht beschreibbare Sektoren", V: fmt.Sprint(len(r.BadSectors))},
+		{K: "Gegenprobe (Carving)", V: proofNote},
 		{K: "Neue Partitionstabelle", V: tblDone},
 		{K: "Neues Dateisystem", V: fsDone},
 	}

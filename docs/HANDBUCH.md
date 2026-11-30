@@ -353,7 +353,8 @@ sudo fpt clean /dev/sdb --fs fat32 --fs-label SAUBER --cert-dir zertifikate
   ATA – versteckten Bereichen (HPA/DCO).
 * Danach legt fpt eine frische Partitionstabelle und ein leeres Dateisystem an (FAT32 ohne Zusatzwerkzeuge;
   `--fs ntfs|exfat|ext4` nutzt die Werkzeuge des Betriebssystems).
-* `--random` überschreibt mit Zufall statt Nullen (gleich sicher gegen Schadcode), `--keep-table` legt kein
+* `--random` überschreibt mit Zufall statt Nullen (gleich sicher gegen Schadcode), `--proof` sucht danach
+  per Carving nach Dateiresten (muss nichts finden), `--keep-table` legt kein
   neues Dateisystem an. Ein Zertifikat belegt den Vorgang.
 * **Noch sicherer anschließen:** Die infizierte Platte über einen **Schreibschutz-Adapter** anschließen oder
   vom **fpt-Live-System** aus arbeiten – dann kann das Betriebssystem des Technikers sie gar nicht erst

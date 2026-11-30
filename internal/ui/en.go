@@ -4,6 +4,8 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"Gegenprobe bestanden: keine Dateireste mehr auffindbar.":                                            "Counter-check passed: no file remnants found.",
+	"Gegenprobe: nach dem Überschreiben nach Dateiresten suchen (muss nichts finden)":                    "counter-check: after overwriting, search for file remnants (must find none)",
 	"Dateisystem danach (fat32 ohne Zusatzwerkzeuge; ntfs/exfat/ext4 brauchen System-Werkzeuge)":         "filesystem afterwards (fat32 without extra tools; ntfs/exfat/ext4 need system tools)",
 	"Datenträgerbezeichnung des neuen Dateisystems":                                                      "volume label of the new filesystem",
 	"Fertig. Der Datenträger ist überschrieben und neu angelegt – sauber und sofort nutzbar.":            "Done. The drive has been overwritten and recreated – clean and ready to use.",

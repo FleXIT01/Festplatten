@@ -21,11 +21,14 @@ func TestCleanDisinfect(t *testing.T) {
 	copy(buf[20<<20:], []byte("VIRUS-AUTORUN-PAYLOAD"))
 	os.WriteFile(img, buf, 0o644)
 
-	out := mustOK(t, "clean", img, "--fs", "fat32", "--fs-label", "SAUBER", "--cert-dir", dir)
+	out := mustOK(t, "clean", img, "--fs", "fat32", "--fs-label", "SAUBER", "--proof", "--cert-dir", dir)
 	if !bytes.Contains([]byte(out), []byte("sauber")) {
 		t.Fatalf("clean nicht abgeschlossen: %s", out)
 	}
 	raw, _ := os.ReadFile(img)
+	if !bytes.Contains([]byte(out), []byte("Gegenprobe bestanden")) {
+		t.Fatalf("Gegenprobe nicht bestanden: %s", out)
+	}
 	if bytes.Contains(raw, []byte("VIRUS")) {
 		t.Fatal("Schadcode-Reste nach dem Reinigen noch vorhanden")
 	}

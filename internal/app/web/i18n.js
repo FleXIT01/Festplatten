@@ -6,6 +6,7 @@ const LANG = localStorage.getItem('fptLang') || 'de'; // Standard: Deutsch (Öst
 document.documentElement.lang = LANG;
 
 const EN = {
+  "Gegenprobe: danach nach Dateiresten suchen": "Counter-check: search for file remnants afterwards",
   "Infizierte Platte sicher reinigen": "Safely clean an infected drive",
   "Für Datenträger mit Schadsoftware oder unbekanntem Inhalt: fpt hängt NICHTS ein und führt NICHTS aus, überschreibt das ganze Laufwerk (samt Bootsektoren und versteckten Bereichen) und legt danach eine frische Partition mit leerem Dateisystem an. Am sichersten über einen Schreibschutz-Adapter oder vom Live-System aus anschließen.": "For drives with malware or unknown content: fpt mounts NOTHING and runs NOTHING, overwrites the whole drive (including boot sectors and hidden areas) and then creates a fresh partition with an empty filesystem. Safest connected through a write blocker or from the live system.",
   "Neues Dateisystem": "New filesystem",
