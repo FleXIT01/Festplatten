@@ -226,6 +226,8 @@ Vor dem Verkauf, Verschenken oder Entsorgen eines Laufwerks reicht normales Lös
 
 8. Danach liegt das **Löschzertifikat** (zum Ausdrucken, mit Prüfsignatur) im Ordner
    `Dokumente/fpt-Zertifikate` und unter **Zertifikate** in der Seitenleiste.
+9. Alle Zertifikate eines Ordners bilden eine **Prüfkette**. Unter **Zertifikate** → **Prüfkette prüfen**
+   sehen Sie, ob alle vollständig und unverändert sind – fehlt oder ändert sich eines, nennt fpt die Stelle.
 
 **Tipps**
 
@@ -324,8 +326,8 @@ Zum Sichern ohne zweites Laufwerk: **Image erstellen** speichert das ganze Laufw
 
 ### Verschlüsselte Laufwerke
 
-**Verschlüsselung** → **Entschlüsseln** öffnet BitLocker (Windows), FileVault (Mac) und LUKS (Linux)
-mit Kennwort oder Wiederherstellungsschlüssel – z. B. um Daten von der Platte eines defekten Laptops
+**Verschlüsselung** → **Entschlüsseln** öffnet BitLocker (Windows), FileVault (Mac), LUKS (Linux) und
+VeraCrypt/TrueCrypt (auch versteckte Volumes) mit Kennwort oder Wiederherstellungsschlüssel – z. B. um Daten von der Platte eines defekten Laptops
 zu retten. Den BitLocker-Wiederherstellungsschlüssel finden Sie meist unter
 `account.microsoft.com/devices/recoverykey`.
 

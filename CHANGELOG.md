@@ -2,10 +2,10 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [2.3.0] – 2026-11-29
+## [2.4.0] – 2026-11-30
 
 ### Programm
-- **`Programm/`**: Version **2.3.0**; die **Mac-App wird vorerst nicht mehr ausgeliefert** (Signatur nur auf einem Mac möglich; der Workflow „Programme im Repository“ baut Windows und Linux neu).
+- **`Programm/`** wird vom Workflow „Programme im Repository“ auf **2.4.0** neu gebaut.
 
 ### Tiefe & Qualität
 - **Carving mit exakter Länge** für xz, zstd und bzip2 statt „bis zur nächsten Signatur“: xz über die
@@ -46,6 +46,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **BitLocker-Hash gegengeprüft**: Der exportierte `$bitlocker$`-Hash (hashcat-Modus 22100) wird von einer
   unabhängigen Implementierung (BitLocker-Schlüsselableitung + AES-CCM in Python) gegen das bekannte
   Kennwort verifiziert – der Export ist damit nachweislich korrekt.
+
+## [2.3.0] – 2026-11-29
+
+### Programm
+- **`Programm/`**: Version **2.3.0**; die **Mac-App wird vorerst nicht mehr ausgeliefert** (Signatur nur auf einem Mac möglich; der Workflow „Programme im Repository“ baut Windows und Linux neu).
 
 ### Neu: Verschlüsselung entfernen (nur eigene Laufwerke)
 - **`fpt crack`** (Assistent „Vergessenes Kennwort suchen“): LUKS/BitLocker mit Wortliste, Regeln oder

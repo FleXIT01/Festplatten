@@ -148,6 +148,8 @@ Before selling, giving away or disposing of a drive, normal deleting or formatti
 7. Afterwards the **wipe certificate** (signed JSON plus **PDF**, HTML and text) is in
    `Documents/fpt-Zertifikate` and under **Certificates** in the sidebar. Certificates are always written
    in German.
+8. All certificates in a folder form a **proof chain**. **Certificates** → **Verify proof chain** shows whether
+   all of them are complete and unchanged – if one is missing or altered, fpt names the position.
 
 **Tips:** the certificate states honestly what was covered (NIST Clear or Purge, spare areas yes/no).
 Drives encrypted with BitLocker or LUKS can be erased in seconds with **Crypto erase** (the key areas are
@@ -194,8 +196,8 @@ Supported: NTFS, FAT, exFAT, APFS, HFS+, ext2/3/4, XFS and btrfs.
   system (Linux, Windows) before you examine or image it; the E01 and rescue wizards have the same switch.
   A hardware write blocker is still the safest choice.
 * **Bootable USB sticks:** **Windows install stick**, **Write ISO/image to stick**, **Multiboot stick**.
-* **Encrypted drives:** **Encryption** → **Decrypt** opens BitLocker, FileVault and LUKS with password or
-  recovery key (BitLocker keys: `account.microsoft.com/devices/recoverykey`).
+* **Encrypted drives:** **Encryption** → **Decrypt** opens BitLocker, FileVault, LUKS and VeraCrypt/TrueCrypt
+  (including hidden volumes) with password or recovery key (BitLocker keys: `account.microsoft.com/devices/recoverykey`).
 * **Command line:** every wizard shows its command. `fpt --lang en` opens the text menu,
   `fpt --lang en help` lists all commands, `fpt --lang en COMMAND --help` explains one.
 

@@ -127,7 +127,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Selbstverschlüsselnde Laufwerke** | `fpt opal` | TCG Opal/Opalite/Pyrite/Ruby/Enterprise: Status, **Entsperren/Sperren mit Kennwort** (sedutil-kompatibel oder Klartext, Sperrbereiche, Shadow-MBR), **PSID-Werksreset** |
 | **Löschen je Laufwerksart** | `fpt wipe GERÄT` | HDD überschreiben, SSD/NVMe per **Firmware-Löschung mit Markerkontrolle**, Stick/Karte einmal + TRIM; ehrliches Zertifikat (NIST Clear/Purge) |
 | **Krypto-Löschung** | `fpt crypto-erase GERÄT#N` | LUKS und BitLocker in Sekunden – Schlüsselbereiche vernichten |
-| **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify` |
+| **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify`; statistische Konfidenz, SMART vorher/nachher, **Prüfkette** über alle Läufe (`fpt cert chain`) |
 | Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
 | **Flottenlöschung** | `fpt fleet server --iso fpt-live.iso`, `fpt wipe … --report fpts://…` | Zentrale sammelt und prüft Zertifikate (Übersicht, CSV), Rechner starten per Netzwerk und löschen automatisch |
 | **Löschstation** | `fpt station --confirm-station` | neu angeschlossene Laufwerke automatisch und parallel löschen, mit Zertifikat und Etikett (QR-Code) |
@@ -143,7 +143,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | File Carving | `fpt carve` | ~20 Formate (Fotos, RAW, Video, Audio, Office, PDF, Archive, SQLite, EXE) mit **exakten Dateilängen** |
 | Verlorene Partitionen | `fpt part scan [--deep] [--write gpt\|mbr]` | auch über Sicherungs-Bootsektoren/-Superblöcke |
 | Reparatur | `fpt part fix`, `fpt part bootfix` | GPT aus Sicherung, NTFS/FAT32/exFAT-Bootsektoren |
-| **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
+| **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, auch verstecktes Volume), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
 | **RAID-Rekonstruktion** | `fpt raid detect`, Quelle `raid:…` | RAID 0/1/4/5/6/10/JBOD, md-Metadaten (mdadm, Synology, QNAP), **fehlende Platten**, **Parametersuche ohne Metadaten** |
 | **Windows-Schattenkopien** | `fpt vss list`, Quelle `vss:QUELLE#N` | frühere Dateistände („Vorherige Versionen“), z. B. nach Erpressungssoftware |
 | **LVM2** (Synology SHR, QNAP) | `fpt lvm show`, Quelle `lvm:PV1+PV2#VOLUME` | lineare, gestreifte und gespiegelte Volumes über mehrere PVs, auch auf RAID; gegen echtes lvm2 geprüft |
@@ -234,7 +234,7 @@ fpt undelete /mnt/backup/defekt.img --filter "*.docx" --out ~/gerettet
 fpt carve /mnt/backup/defekt.img ~/carving --types bilder,office
 sudo fpt part scan /dev/sdc --write gpt                  # verlorene Partitionen zurückholen
 
-sudo fpt unlock /dev/sdb --part 3                        # BitLocker/LUKS/FileVault prüfen
+sudo fpt unlock /dev/sdb --part 3                        # BitLocker/LUKS/VeraCrypt/FileVault prüfen
 FPT_KEY=… fpt undelete "crypt:/dev/sdb#3" --all --out ~/daten
 fpt raid detect nas1.img nas2.img missing nas4.img       # NAS-RAID ohne Metadaten
 fpt undelete "raid:md:nas1.img,nas2.img,missing,nas4.img" --all --out ~/nas
@@ -358,7 +358,7 @@ internal/part/      MBR/GPT, Suche, Reparatur
 internal/vdisk/     VHD, VHDX, VMDK, QCOW2, VDI, E01, DMG
 internal/raid/      RAID-Rekonstruktion und -Erkennung
 internal/crypt/     Kryptografie (XTS, CBC/ESSIV, CCM, PBKDF2, Argon2, BLAKE2b)
-internal/fde/       BitLocker, LUKS
+internal/fde/       BitLocker, LUKS, VeraCrypt
 internal/lzfse/     LZFSE-/LZVN-Decoder
 internal/zstd/      zstd-Decoder (RFC 8878)
 internal/xz/        xz-/LZMA2-/LZMA-Decoder

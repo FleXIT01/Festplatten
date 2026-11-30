@@ -113,6 +113,9 @@ const TASKS = [
   { id: 'certreport', cat: 'wipe', icon: 'shield', title: 'Sammel-Löschbericht (PDF)', desc: 'Viele Zertifikate aus einem Ordner zu einem PDF-Nachweis zusammenfassen – mit Firmenlogo (fpt config logo).',
     fields: [{ k: 'dir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }, { k: 'out', type: 'save', label: 'Ziel-PDF', def: () => S.info.outDir + S.info.sep + 'loeschbericht.pdf' }],
     target: 'none', args: v => ['cert', 'report', v.dir, '--out', v.out] },
+  { id: 'certchain', cat: 'wipe', icon: 'shield', title: 'Prüfkette prüfen', desc: 'Alle Löschzertifikate eines Ordners als lückenlose Kette prüfen: Signaturen, laufende Nummern und Vorgänger-Hashes. Fehlt oder ändert sich ein Zertifikat, wird die Stelle gemeldet.',
+    fields: [{ k: 'dir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }, { k: 'pub', type: 'text', label: 'Öffentlicher Schlüssel der Organisation (Hex, optional)', opt: 1 }],
+    target: 'none', args: v => { const a = ['cert', 'chain', v.dir]; if (v.pub) a.push('--pubkey', v.pub); return a; } },
   { id: 'station', cat: 'wipe', icon: 'trash', danger: 1, title: 'Löschstation', desc: 'Jedes neu angeschlossene Laufwerk (Wechselrahmen, Dock, USB) wird automatisch gelöscht – mit Zertifikat und Etikett. Vorhandene Laufwerke bleiben unberührt; läuft, bis der Auftrag abgebrochen wird.',
     fields: [{ k: 'method', type: 'select', label: 'Verfahren', options: () => S.methods.map(m => [m.ID, m.Name]), def: 'auto' }, { k: 'settle', type: 'number', label: 'Wartezeit nach dem Anschließen (s) – entfernen bricht ab', def: 10 },
       { k: 'label', type: 'check', label: 'Etikett mit QR-Code erzeugen', def: true }, { k: 'operator', type: 'text', label: 'Bearbeiter', opt: 1 }, { k: 'customer', type: 'text', label: 'Kunde / Auftrag', opt: 1 },
@@ -190,8 +193,8 @@ const TASKS = [
   { id: 'keyshare', cat: 'crypt', icon: 'key', title: 'Schlüssel aufteilen (Shamir)', desc: 'Ein Kennwort in mehrere Teile aufteilen; eine Mindestzahl genügt zur Wiederherstellung. Teile getrennt aufbewahren.',
     fields: [{ k: 'secret', type: 'password', env: 'FPT_KEY', label: 'Kennwort/Schlüssel' }, { k: 'n', type: 'number', label: 'Anzahl Teile', def: 5 }, { k: 'k', type: 'number', label: 'Davon nötig', def: 3 }, { k: 'qr', type: 'check', label: 'QR-Codes ausgeben' }],
     target: 'none', args: v => { const a = ['keyshare', 'split', '-n', String(v.n), '-k', String(v.k)]; if (v.qr) a.push('--qr'); return a; } },
-    { id: 'cinfo', cat: 'crypt', icon: 'search', title: 'Verschlüsselung erkennen', desc: 'BitLocker, LUKS, FileVault: Art und Schutzarten.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }], args: v => ['unlock', v.dev, '--info'] },
-  { id: 'unlock', cat: 'crypt', icon: 'key', title: 'Entschlüsseln (BitLocker/LUKS/FileVault)', desc: 'Kennwort oder Wiederherstellungsschlüssel prüfen, optional entschlüsseltes Image.',
+    { id: 'cinfo', cat: 'crypt', icon: 'search', title: 'Verschlüsselung erkennen', desc: 'BitLocker, LUKS, FileVault: Art und Schutzarten. VeraCrypt ist ohne Passwort nicht erkennbar – dafür direkt „Entschlüsseln“ verwenden.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }], args: v => ['unlock', v.dev, '--info'] },
+  { id: 'unlock', cat: 'crypt', icon: 'key', title: 'Entschlüsseln (BitLocker/LUKS/VeraCrypt/FileVault)', desc: 'Kennwort oder Wiederherstellungsschlüssel prüfen, optional entschlüsseltes Image. Bei VeraCrypt wird auch ein verstecktes Volume versucht.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort / Wiederherstellungsschlüssel' }, { k: 'bek', type: 'file', env: 'FPT_KEYFILE', label: 'oder .BEK-Schlüsseldatei', opt: 1 },
       { k: 'part', type: 'number', label: 'Partition (leer = automatisch)', opt: 1 }, { k: 'out', type: 'save', label: 'Entschlüsseltes Image (leer = nur prüfen)', opt: 1 }],
     args: v => { const a = ['unlock', v.dev]; if (v.part) a.push('--part', String(v.part)); if (v.out) a.push('--out', v.out); return a; } },
@@ -797,7 +800,7 @@ function renderUndelete(box, j) {
 // ---------- Zertifikate ----------
 async function viewCerts(v, dir) {
   const r = await api('/api/certs' + (dir ? '?dir=' + encodeURIComponent(dir) : ''));
-  let h = `<div class="row"><h1>Zertifikate</h1><span class="spacer"></span><button id="cdir">${ic('folder')} Ordner wählen …</button></div><p class="sub mono small">${esc(r.dir)}</p>`;
+  let h = `<div class="row"><h1>Zertifikate</h1><span class="spacer"></span><a class="btn" href="#/task/certchain?dir=${encodeURIComponent(r.dir)}">${ic('shield')} Prüfkette prüfen</a><button id="cdir">${ic('folder')} Ordner wählen …</button></div><p class="sub mono small">${esc(r.dir)}</p>`;
   if (!r.certs.length) h += '<div class="card empty">Keine Zertifikate in diesem Ordner. Sie entstehen beim sicheren Löschen.</div>';
   else {
     h += `<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>Datum</th><th>Gerät</th><th>Seriennummer</th><th>Verfahren</th><th>Ergebnis</th><th>Signatur</th><th></th></tr></thead><tbody>`;

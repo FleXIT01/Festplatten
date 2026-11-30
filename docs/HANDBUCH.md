@@ -311,6 +311,34 @@ und TXT sind ihre lesbaren Fassungen.
 Prüfen: `fpt cert verify zertifikate/fpt-zertifikat-….json`. Den öffentlichen Schlüssel zeigt
 `fpt cert key`; mit `--pubkey` lässt sich gegen einen bekannten Schlüssel prüfen.
 
+**Was das Zertifikat zusätzlich belegt:**
+
+* **Statistische Konfidenz** (bei Hardware-Löschung mit Stichprobenkontrolle): Aus der Zahl der zufälligen
+  Stichproben ohne Restdaten berechnet fpt, welcher Anteil höchstens noch Daten tragen könnte – z. B.
+  „99 % sicher, dass höchstens 0,9 % des Datenträgers nicht gelöscht wurden“. Die Zahl ist nachrechenbar:
+  f = 1 − 0,01^(1/n) bei n Stichproben.
+* **SMART vorher → nachher**: Zustand sowie neu zugewiesene und schwebende Sektoren vor und nach der
+  Löschung. Belegt, dass es derselbe Datenträger ist und während des Vorgangs keine neuen Defekte
+  entstanden sind.
+* **HPA/DCO lückenlos**: versteckte Bereiche werden immer ausgewiesen – auch „nicht vorhanden“ bzw.
+  „entfällt (kein ATA/SATA-Laufwerk)“ – samt nativer Kapazität, wenn sie von der sichtbaren abweicht.
+
+### Prüfkette über mehrere Löschungen
+
+Alle Zertifikate, die in denselben Ordner geschrieben werden, bilden eine fortlaufende **Prüfkette**:
+Jedes trägt eine laufende Nummer und den SHA-256 seines Vorgängers. Wird später ein Zertifikat entfernt,
+ausgetauscht oder verändert, bricht die Kette an genau dieser Stelle.
+
+```bash
+fpt cert chain zertifikate                  # ganze Kette prüfen
+fpt cert chain zertifikate --pubkey HEX     # zusätzlich gegen den Schlüssel der Organisation
+```
+
+Ausgabe je Glied mit Nummer und Zertifikats-ID; am Ende „Prüfkette lückenlos und unverändert“ oder die
+Stelle, an der sie unterbrochen ist (Exit-Code ≠ 0 – geeignet für Skripte und Audits). Der Kettenstand
+liegt in der Datei `.fpt-chain-state` im Zertifikatsordner; sie gehört zum Ordner und sollte mit ihm
+gesichert werden.
+
 ### Hardware-Löschung (SSD) einzeln
 
 `fpt wipe` erledigt das automatisch; einzeln geht es so:
@@ -518,7 +546,7 @@ sudo fpt rescue /dev/sdb defekt.img --power-cycle 'cmd:curl -s "http://192.168.1
 
 ## 6. Verschlüsselte Laufwerke
 
-### BitLocker und LUKS
+### BitLocker, LUKS und VeraCrypt
 
 ```bash
 sudo fpt unlock /dev/sdb --info             # Verschlüsselung erkennen, Schutzarten anzeigen
@@ -530,7 +558,18 @@ fpt undelete "crypt:/dev/sdb#3" --all --out gerettet         # direkt Dateien re
 * BitLocker: Kennwort, 48-stelliger Wiederherstellungsschlüssel oder `.BEK`-Datei
   (`FPT_KEYFILE=…/datei.BEK`). Unterstützt Vista bis Windows 11, auch „angehaltene“ Verschlüsselung.
 * LUKS1/LUKS2: Passphrase (PBKDF2, Argon2i/id).
-* Ohne `FPT_KEY` fragt fpt verdeckt nach dem Schlüssel.
+* VeraCrypt/TrueCrypt: Passwort. Unterstützt wird AES-256 im XTS-Modus mit PBKDF2-HMAC-SHA-512 oder
+  -SHA-256 (die VeraCrypt-Voreinstellung), ohne PIM. Ein VeraCrypt-Container hat keinen erkennbaren Kopf –
+  fpt erkennt ihn daran, dass sich der Kopf mit dem Passwort entschlüsseln lässt. Es wird zuerst das
+  normale, dann das **versteckte Volume** versucht; welches sich öffnet, hängt nur vom Passwort ab.
+  Noch nicht unterstützt: Serpent, Twofish, Kaskaden, Argon2id, PIM-Werte und Systemverschlüsselung.
+* Ohne `FPT_KEY` fragt fpt verdeckt nach dem Schlüssel. Ohne Terminal (Skripte) muss für VeraCrypt
+  `FPT_KEY` gesetzt sein.
+
+```bash
+FPT_KEY='Passwort' fpt unlock container.hc --out offen.img     # VeraCrypt-Datei entschlüsseln
+FPT_KEY='Passwort' fpt undelete "crypt:/dev/sdc#1" --all --out gerettet
+```
 
 ### APFS / FileVault (Mac)
 
