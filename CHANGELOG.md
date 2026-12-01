@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Programm
 - **`Programm/`** wird vom Workflow „Programme im Repository“ auf **2.4.0** neu gebaut.
+- **GitHub Actions sparsam**: Alle Workflows laufen nur noch auf Knopfdruck; `Programm/` baut der Forgejo-Server
+  automatisch. Der macOS-Runner (zählt zehnfach) entfällt ganz – der Apple-Silicon-Teil der Mac-App wird von Go
+  beim Bauen ad hoc signiert, Intel-Macs brauchen keine Signatur.
 
 ### Tiefe & Qualität
 - **Carving mit exakter Länge** für xz, zstd und bzip2 statt „bis zur nächsten Signatur“: xz über die
