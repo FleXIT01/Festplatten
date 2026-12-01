@@ -2,8 +2,8 @@ name: Programme im Repository
 
 # Legt die startfertigen Programme in den Ordner Programm/ – nur bei einer neuen
 # Versionsnummer (version.go). Sparsam: gebaut wird alles auf Linux.
-# Die Mac-App wird unsigniert mitgebaut (Go-Cross-Compile); die Signatur
-# (macOS-Runner) macht der GitHub-Workflow, sobald das Actions-Budget wieder da ist.
+# Die Mac-App entsteht per Go-Cross-Compile; ihren Apple-Silicon-Teil signiert Go
+# beim Bauen selbst ad hoc (dort Pflicht), Intel-Macs verlangen keine Signatur.
 # Getestet wird vorher lokal mit scripts/check.sh.
 on:
   push:
@@ -46,17 +46,26 @@ jobs:
         with:
           go-version: stable
           cache: false
-      - name: Bauen (Windows, Linux, Mac unsigniert)
+      - name: Bauen (Windows, Linux, Mac)
         if: steps.v.outputs.neu == 'ja'
         run: |
           v=${{ steps.v.outputs.version }}
           L="-s -w -X github.com/flexit01/festplatten.Version=$v"
-          mkdir -p Programm/Windows Programm/Linux tmp
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$L -H=windowsgui" -o Programm/Windows/Festplatten-Toolkit.exe ./cmd/fpt
-          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$L" -o Programm/Linux/fpt ./cmd/fpt
-          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$L" -o Programm/Linux/fpt-arm64 ./cmd/fpt
+          # Alles zuerst nach tmp/ bauen (steht in .gitignore) und erst danach nach Programm/
+          # kopieren: Go vermerkt im Programm, ob der Arbeitsbaum beim Bauen geändert war
+          # (vcs.modified). Wer direkt in die versionierten Dateien unter Programm/ schreibt,
+          # macht alle folgenden Builds „geändert“ – dann sind sie nicht mehr bitgleich
+          # nachbaubar (go run ./scripts/reproduce Programm).
+          mkdir -p tmp
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$L -H=windowsgui" -o tmp/Festplatten-Toolkit.exe ./cmd/fpt
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$L" -o tmp/fpt-linux-amd64 ./cmd/fpt
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$L" -o tmp/fpt-linux-arm64 ./cmd/fpt
           for a in amd64 arm64; do GOOS=darwin GOARCH=$a go build -trimpath -ldflags "$L" -o tmp/fpt-macos-$a ./cmd/fpt; done
           go run ./scripts/macapp tmp "$v"
+          mkdir -p Programm/Windows Programm/Linux
+          cp tmp/Festplatten-Toolkit.exe Programm/Windows/Festplatten-Toolkit.exe
+          cp tmp/fpt-linux-amd64 Programm/Linux/fpt
+          cp tmp/fpt-linux-arm64 Programm/Linux/fpt-arm64
           rm -rf Programm/Mac && mkdir -p Programm/Mac
           unzip -q tmp/fpt-macos-app.zip 'Festplatten-Toolkit.app/*' -d Programm/Mac
           chmod +x Programm/Linux/fpt Programm/Linux/fpt-arm64 Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt
@@ -70,7 +79,7 @@ jobs:
             echo "file Windows/Festplatten-Toolkit.exe windows amd64 - $gv -H=windowsgui $(sha Programm/Windows/Festplatten-Toolkit.exe)"
             echo "file Linux/fpt linux amd64 - $gv - $(sha Programm/Linux/fpt)"
             echo "file Linux/fpt-arm64 linux arm64 - $gv - $(sha Programm/Linux/fpt-arm64)"
-            echo "# Mac-App (Universal aus beiden Teilen, unsigniert): Teile vor dem Zusammenfügen"
+            echo "# Mac-App (Universal aus beiden Teilen; der Apple-Silicon-Teil ist von Go ad hoc signiert): Teile vor dem Zusammenfügen"
             echo "file tmp/fpt-macos-amd64 darwin amd64 - $gv - $(sha tmp/fpt-macos-amd64)"
             echo "file tmp/fpt-macos-arm64 darwin arm64 - $gv - $(sha tmp/fpt-macos-arm64)"
           } > Programm/BUILDINFO.txt

@@ -53,12 +53,21 @@ jobs:
         run: |
           v=${{ steps.v.outputs.version }}
           L="-s -w -X github.com/flexit01/festplatten.Version=$v"
-          mkdir -p Programm/Windows Programm/Linux tmp
-          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$L -H=windowsgui" -o Programm/Windows/Festplatten-Toolkit.exe ./cmd/fpt
-          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$L" -o Programm/Linux/fpt ./cmd/fpt
-          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$L" -o Programm/Linux/fpt-arm64 ./cmd/fpt
+          # Alles zuerst nach tmp/ bauen (steht in .gitignore) und erst danach nach Programm/
+          # kopieren: Go vermerkt im Programm, ob der Arbeitsbaum beim Bauen geändert war
+          # (vcs.modified). Wer direkt in die versionierten Dateien unter Programm/ schreibt,
+          # macht alle folgenden Builds „geändert“ – dann sind sie nicht mehr bitgleich
+          # nachbaubar (go run ./scripts/reproduce Programm).
+          mkdir -p tmp
+          GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "$L -H=windowsgui" -o tmp/Festplatten-Toolkit.exe ./cmd/fpt
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$L" -o tmp/fpt-linux-amd64 ./cmd/fpt
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$L" -o tmp/fpt-linux-arm64 ./cmd/fpt
           for a in amd64 arm64; do GOOS=darwin GOARCH=$a go build -trimpath -ldflags "$L" -o tmp/fpt-macos-$a ./cmd/fpt; done
           go run ./scripts/macapp tmp "$v"
+          mkdir -p Programm/Windows Programm/Linux
+          cp tmp/Festplatten-Toolkit.exe Programm/Windows/Festplatten-Toolkit.exe
+          cp tmp/fpt-linux-amd64 Programm/Linux/fpt
+          cp tmp/fpt-linux-arm64 Programm/Linux/fpt-arm64
           rm -rf Programm/Mac && mkdir -p Programm/Mac
           unzip -q tmp/fpt-macos-app.zip 'Festplatten-Toolkit.app/*' -d Programm/Mac
           chmod +x Programm/Linux/fpt Programm/Linux/fpt-arm64 Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt
