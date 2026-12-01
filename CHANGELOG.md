@@ -5,7 +5,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [2.4.0] – 2026-11-30
 
 ### Programm
-- **`Programm/`** wird vom Workflow „Programme im Repository“ auf **2.4.0** neu gebaut.
+- **`Programm/`** auf **2.4.0** (Go 1.26.8). Erstmals sind **alle** Programme mit `go run ./scripts/reproduce Programm`
+  bitgleich nachbaubar: Bisher schrieb der Bauablauf die Windows-Datei direkt in das versionierte `Programm/`, wodurch Go
+  alle folgenden Builds als „Arbeitsbaum geändert“ markierte (`vcs.modified=true`) – auch in 2.3.0. Jetzt wird zuerst
+  nach `tmp/` gebaut und danach kopiert.
 - **GitHub Actions sparsam**: Alle Workflows laufen nur noch auf Knopfdruck; `Programm/` baut der Forgejo-Server
   automatisch. Der macOS-Runner (zählt zehnfach) entfällt ganz – der Apple-Silicon-Teil der Mac-App wird von Go
   beim Bauen ad hoc signiert, Intel-Macs brauchen keine Signatur.
