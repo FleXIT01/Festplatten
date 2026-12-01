@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/bzip2"
 	"encoding/binary"
+	"hash/crc32"
 	"io"
 
 	"github.com/flexit01/festplatten/internal/xz"
@@ -83,8 +84,20 @@ func streamToNext(r Reader, off, max int64, kind string) (int64, string) {
 // bzip2Len findet das Stream-Ende exakt: bzip2 ist bitorientiert, daher wird auf Bitebene nach dem
 // 48-Bit-Endmuster (0x177245385090) gesucht; danach folgen 32 Bit Gesamt-CRC, dann Byte-Auffüllung.
 func bzip2Len(r Reader, off, max int64) (int64, string) {
+	// Erst den Kopf prüfen, dann erst den (bis zu 2 GiB großen) Bereich lesen: Auf
+	// „BZh1“–„BZh9“ folgt laut Format byte-ausgerichtet die Blockkennung
+	// 0x314159265359 oder – bei leerem Strom – die Ende-Kennung 0x177245385090.
+	// Zufällige „BZh“-Stellen scheiden damit sofort aus (früher: Speicher anlegen
+	// und Entpacker starten für jeden Kandidaten).
+	h := rd(r, off, 10)
+	if len(h) < 10 || h[0] != 'B' || h[1] != 'Z' || h[2] != 'h' || h[3] < '1' || h[3] > '9' {
+		return 0, ""
+	}
+	if m := string(h[4:10]); m != "\x31\x41\x59\x26\x53\x59" && m != "\x17\x72\x45\x38\x50\x90" {
+		return 0, ""
+	}
 	b := rd(r, off, int(min64(max, 2<<30)))
-	if len(b) < 14 || b[0] != 'B' || b[1] != 'Z' || b[2] != 'h' || b[3] < '1' || b[3] > '9' {
+	if len(b) < 14 {
 		return 0, ""
 	}
 	// Dekompression als Plausibilitätsprüfung: ein echter Strom liefert Ausgabe, bevor er auf die
@@ -118,6 +131,12 @@ func (o *outCounter) Write(p []byte) (int, error) { o.n += int64(len(p)); return
 
 // xzLen liest den xz-Datenstrom exakt (Stream-Struktur + Footer).
 func xzLen(r Reader, off, max int64) (int64, string) {
+	// Kopf vorab prüfen: 2 Byte Stream-Flags (erstes 0, oberes Halbbyte des zweiten 0)
+	// und deren CRC32 – erst dann den großen Bereich lesen.
+	h := rd(r, off, 12)
+	if len(h) < 12 || h[6] != 0 || h[7]&0xF0 != 0 || crc32.ChecksumIEEE(h[6:8]) != binary.LittleEndian.Uint32(h[8:12]) {
+		return 0, ""
+	}
 	b := rd(r, off, int(min64(max, 512<<20)))
 	n, err := xz.StreamLen(b)
 	if err != nil || n <= 0 {
@@ -128,6 +147,10 @@ func xzLen(r Reader, off, max int64) (int64, string) {
 
 // zstdLen liest die zstd-Frames exakt (Frame-Struktur).
 func zstdLen(r Reader, off, max int64) (int64, string) {
+	// Frame_Header_Descriptor: Bit 3 ist reserviert und muss 0 sein.
+	if h := rd(r, off, 5); len(h) < 5 || h[4]&0x08 != 0 {
+		return 0, ""
+	}
 	b := rd(r, off, int(min64(max, 512<<20)))
 	n, err := zstd.StreamLen(b)
 	if err != nil || n <= 0 {
@@ -291,29 +314,50 @@ func asfLen(r Reader, off, max int64) (int64, string) {
 }
 
 // flvLen: Flash-Video – Tags bis zum Ende.
+// flvLen folgt der FLV-Spezifikation (Version 1): Kopf mit Version 1, nur die
+// Flags Audio (0x04) und Video (0x01), Datenbeginn immer 9; danach abwechselnd
+// PreviousTagSize (muss der Größe des vorigen Tags entsprechen) und Tags vom Typ
+// Audio (8), Video (9) oder Skript (18) mit Stream-ID 0. Die Datei endet nach der
+// letzten passenden PreviousTagSize. Früher wurde der Datenbeginn ungeprüft
+// übernommen – in Zufallsdaten entstanden so „Videos“ von Hunderten MB.
 func flvLen(r Reader, off, max int64) (int64, string) {
 	h := rd(r, off, 9)
-	if len(h) < 9 || string(h[:3]) != "FLV" {
+	if len(h) < 9 || string(h[:3]) != "FLV" || h[3] != 1 || h[4]&^0x05 != 0 {
 		return 0, ""
 	}
-	p := off + int64(binary.BigEndian.Uint32(h[5:]))
+	if binary.BigEndian.Uint32(h[5:]) != 9 {
+		return 0, ""
+	}
+	p := off + 9
 	prev := int64(0)
-	for p < off+max {
-		t := rd(r, p, 11)
+	end := int64(0)
+	tags := 0
+	for p+4 <= off+max {
+		ps := rd(r, p, 4)
+		if len(ps) < 4 || int64(binary.BigEndian.Uint32(ps)) != prev {
+			break
+		}
+		end = p + 4 // bis hierher ist die Datei stimmig
+		t := rd(r, p+4, 11)
 		if len(t) < 11 {
 			break
 		}
-		if int64(binary.BigEndian.Uint32(t[:4])) != prev {
+		typ := t[0] & 0x1F
+		if t[0]&0xC0 != 0 || (typ != 8 && typ != 9 && typ != 18) || t[8]|t[9]|t[10] != 0 {
 			break
 		}
 		ds := int64(t[1])<<16 | int64(t[2])<<8 | int64(t[3])
+		if p+4+11+ds+4 > off+max {
+			break
+		}
 		prev = 11 + ds
 		p += 4 + prev
+		tags++
 	}
-	if p-off < 100 {
+	if tags == 0 || end-off < 100 {
 		return 0, ""
 	}
-	return p - off, "flv"
+	return end - off, "flv"
 }
 
 // aiffLen/caf: AIFF („FORM“ … „AIFF“) – Länge im Kopf.

@@ -37,6 +37,19 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   in denselben Ordner bilden so eine lückenlose, fälschungssichere Reihe. `fpt cert chain ORDNER` prüft die
   ganze Kette; Entfernen, Austauschen oder Verändern eines Zertifikats bricht sie nachweisbar.
 
+### Wiederherstellung genauer
+- **FLV-Prüfer neu nach Spezifikation**: Der alte Prüfer übernahm den Datenbeginn aus dem Kopf ungeprüft und las
+  die Tag-Größe aus den falschen Bytes. Folge: Echte FLV-Videos wurden **nie** gefunden, dafür erzeugte er in
+  Zufalls-/Nullbereichen Schein-Videos von Hunderten MB, die echte Dateien „verdeckten“. Bei der gründlichen
+  Suche (`--unaligned`) fand fpt auf einem Testimage dadurch nur 26 von 99 Dateien – jetzt alle 99. Belegt mit
+  echten FLV-Dateien von ffmpeg (Video+Ton, nur Video, nur Ton; byte-genau) und einem Fehltreffer-Test.
+- **bzip2/xz/zstd: Kopf vor dem Lesen prüfen**: Zufällige Kennungen lösten bisher das Lesen von bis zu 2 GiB
+  und einen Entpackversuch aus; jetzt scheiden sie nach wenigen Bytes aus (Blockkennung, CRC der Stream-Flags,
+  reserviertes Bit).
+- **Gründliche Suche schneller**: In Null- und FF-Bereichen wird nach dem ersten seltenen Byte der Signatur
+  gesucht (identische Funde, Vergleichstest) – `--unaligned` auf 1 GiB: 10,9 s → 4,9 s.
+- **GUI**: Häkchen „Gründliche Suche“ beim Carving.
+
 ### Schneller
 - **Carving rund 7× schneller** (1-GiB-Testimage: 7,9 s → 1,1 s, ~980 MB/s statt 135 MB/s): Statt jedes der
   47 Formate einzeln über den ganzen Block zu suchen, wird an jeder sektorausgerichteten Position nur das Byte

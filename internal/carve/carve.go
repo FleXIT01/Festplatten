@@ -76,6 +76,20 @@ func validateImage(src Reader, off int64, ext string) bool {
 // forceIndexScan schaltet für Tests auf die alte Suche je Format (Vergleich).
 var forceIndexScan bool
 
+// noAnchor schaltet für Tests die Anker-Optimierung ab (Vergleich).
+var noAnchor bool
+
+// anchorOffset liefert die erste Stelle der Signatur, deren Byte weder 00 noch FF
+// ist (0, wenn es keine gibt).
+func anchorOffset(m []byte) int {
+	for i, c := range m {
+		if c != 0x00 && c != 0xFF {
+			return i
+		}
+	}
+	return 0
+}
+
 type cand struct {
 	off int64
 	idx int // Formatnummer: bei gleicher Position entscheidet die Reihenfolge in Formats
@@ -197,14 +211,27 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 				break
 			}
 			f := &o.Formats[fi]
-			from := 0
+			// Anker: ab dem ersten Byte, das weder 00 noch FF ist, suchen und den
+			// Anfang davor vergleichen – in Null-/FF-Bereichen sonst Treffer an jeder Stelle.
+			// Ein vollständiger Treffer bei x bedeutet immer den Anker bei x+k, daher
+			// ergibt das genau dieselben Fundstellen.
+			k := 0
+			if !noAnchor {
+				k = anchorOffset(f.Magic)
+			}
+			sep := f.Magic[k:]
+			from := k
 			for {
-				i := bytes.Index(b[from:], f.Magic)
+				i := bytes.Index(b[from:], sep)
 				if i < 0 {
 					break
 				}
-				pos := int64(from+i) - int64(f.MagicAt)
+				x := from + i - k // Beginn der vollständigen Signatur
 				from += i + 1
+				if k > 0 && !bytes.Equal(b[x:x+k], f.Magic[:k]) {
+					continue
+				}
+				pos := int64(x) - int64(f.MagicAt)
 				if pos < 0 || pos >= lim {
 					if pos >= lim {
 						break

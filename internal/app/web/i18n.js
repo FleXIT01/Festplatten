@@ -6,6 +6,7 @@ const LANG = localStorage.getItem('fptLang') || 'de'; // Standard: Deutsch (Öst
 document.documentElement.lang = LANG;
 
 const EN = {
+  "Gründliche Suche: an jeder Byte-Position (rund 5× langsamer, findet auch versetzte und eingebettete Dateien)": "Thorough search: at every byte position (about 5\u00d7 slower, also finds shifted and embedded files)",
   "Boot- & Firmware-Sicherheit": "Boot & firmware security",
   "Secure-Boot-Status und Firmware-Version dieses Rechners anzeigen; die EFI-Partition eines Datenträgers auf auffällige Bootloader (mögliche UEFI-Bootkits) prüfen; und die Tasten je Hersteller, um einen Laptop vom fpt-Stick zu booten.": "Show this computer's Secure Boot status and firmware version; check a drive's EFI partition for suspicious bootloaders (possible UEFI bootkits); and the keys per manufacturer to boot a laptop from the fpt stick.",
   "Datenträger für die EFI-Prüfung (optional)": "Drive for the EFI check (optional)",

@@ -57,3 +57,42 @@ func BenchmarkCarveDryRun(b *testing.B) {
 		}
 	}
 }
+
+// Die Anker-Suche bei --unaligned muss exakt dieselben Funde liefern wie die
+// Suche nach der ganzen Signatur – auch in Null- und FF-Bereichen.
+func TestAnchoredScanMatchesPlain(t *testing.T) {
+	r := rand.New(rand.NewSource(9))
+	for round := 0; round < 3; round++ {
+		size := int64(24 << 20)
+		d := testutil.NewMemDisk(size)
+		for off := int64(0); off < size; off += 1 << 20 {
+			switch r.Intn(3) {
+			case 0:
+				r.Read(d.Data[off : off+1<<20])
+			case 1:
+				for i := off; i < off+1<<20; i++ {
+					d.Data[i] = 0xFF
+				}
+			} // sonst Nullen
+		}
+		for i := 0; i < 600; i++ {
+			f := Formats[r.Intn(len(Formats))]
+			off := int64(r.Intn(int(size - 4096)))
+			copy(d.Data[off+int64(f.MagicAt):], f.Magic)
+		}
+		run := func(plain bool) []Found {
+			noAnchor = plain
+			defer func() { noAnchor = false }()
+			st, err := Run(d, Options{Formats: Formats, DryRun: true, MinSize: 1, Align: 1})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return st.Files
+		}
+		a, p := run(false), run(true)
+		if !reflect.DeepEqual(a, p) {
+			t.Fatalf("Runde %d: mit Anker %d, ohne %d Funde – nicht identisch", round, len(a), len(p))
+		}
+		t.Logf("Runde %d: %d identische Funde", round, len(a))
+	}
+}
