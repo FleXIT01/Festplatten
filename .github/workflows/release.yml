@@ -17,7 +17,8 @@ env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
-  # Kein Test-Job mehr (Windows/macOS zählen doppelt/zehnfach): vor dem Release lokal
+  # Kein Test-Job und kein macOS-Runner (Windows/macOS zählen doppelt/zehnfach): Die Mac-App
+  # entsteht unter Linux; ihren Apple-Silicon-Teil signiert Go beim Bauen ad hoc. Vor dem Release lokal
   # scripts/check.sh und bei Bedarf den Workflow „Volltest“ manuell starten.
   binaries:
     runs-on: ubuntu-latest
@@ -60,27 +61,8 @@ jobs:
             dist/boot-assets.tar.gz
 
   # macOS-App ad hoc signieren (Apple Silicon verlangt eine gültige Signatur des Pakets)
-  macapp:
-    needs: binaries
-    runs-on: macos-latest
-    steps:
-      - uses: actions/download-artifact@v5
-        with:
-          name: binaries
-          path: dist
-      - run: |
-          cd dist && ditto -x -k fpt-macos-app.zip app && cd app
-          codesign --force --deep --sign - Festplatten-Toolkit.app
-          codesign --verify --deep --strict --verbose=2 Festplatten-Toolkit.app
-          Festplatten-Toolkit.app/Contents/MacOS/fpt version
-          rm ../fpt-macos-app.zip && zip -qry ../fpt-macos-app.zip Festplatten-Toolkit.app LIESMICH.txt
-      - uses: actions/upload-artifact@v5
-        with:
-          name: macapp
-          path: dist/fpt-macos-app.zip
-
   publish:
-    needs: [binaries, live-iso, macapp]
+    needs: [binaries, live-iso]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -91,7 +73,7 @@ jobs:
           path: out
       - name: Prüfsummen
         run: |
-          mkdir rel && cp out/binaries/* out/live/* rel/ && cp out/macapp/* rel/
+          mkdir rel && cp out/binaries/* out/live/* rel/
           cd rel && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
       - name: Release-Text aus CHANGELOG
         run: |
