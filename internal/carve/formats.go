@@ -35,6 +35,22 @@ func rd(r Reader, off int64, n int) []byte {
 }
 
 // scanFor sucht eine Endmarkierung innerhalb von max Bytes.
+// lastIndex liefert dasselbe wie bytes.LastIndex, sucht aber vorwärts mit
+// bytes.Index: das ist in Go per SIMD um ein Vielfaches schneller als das
+// Rabin-Karp-Verfahren von LastIndex (Marker kommen selten vor).
+func lastIndex(b, sep []byte) int {
+	last := -1
+	for from := 0; from <= len(b)-len(sep); {
+		i := bytes.Index(b[from:], sep)
+		if i < 0 {
+			break
+		}
+		last = from + i
+		from = last + 1
+	}
+	return last
+}
+
 func scanFor(r Reader, off, max int64, marker []byte, last bool, stopAt []byte) int64 {
 	const chunk = 1 << 20
 	var found int64 = -1
@@ -55,7 +71,7 @@ func scanFor(r Reader, off, max int64, marker []byte, last bool, stopAt []byte) 
 		if stopAt != nil {
 			if i := bytes.Index(b[start:], stopAt); i >= 0 {
 				b = b[:start+i]
-				if j := bytes.LastIndex(b, marker); j >= 0 {
+				if j := lastIndex(b, marker); j >= 0 {
 					return pos + int64(j) + int64(len(marker)) - off
 				}
 				if found >= 0 {
@@ -65,7 +81,7 @@ func scanFor(r Reader, off, max int64, marker []byte, last bool, stopAt []byte) 
 			}
 		}
 		if last {
-			if j := bytes.LastIndex(b, marker); j >= 0 {
+			if j := lastIndex(b, marker); j >= 0 {
 				found = pos + int64(j) + int64(len(marker)) - off
 			}
 		} else if j := bytes.Index(b[start:], marker); j >= 0 {

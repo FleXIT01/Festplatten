@@ -73,9 +73,42 @@ func validateImage(src Reader, off int64, ext string) bool {
 	return true
 }
 
+// forceIndexScan schaltet für Tests auf die alte Suche je Format (Vergleich).
+var forceIndexScan bool
+
 type cand struct {
 	off int64
+	idx int // Formatnummer: bei gleicher Position entscheidet die Reihenfolge in Formats
 	f   *Format
+}
+
+// magicGroup fasst alle Formate mit derselben Magic-Position zusammen; tab
+// liefert zum ersten Magic-Byte die Nummern der passenden Formate.
+type magicGroup struct {
+	at  int
+	tab [256][]int
+}
+
+func buildGroups(fs []Format) []magicGroup {
+	var gs []magicGroup
+	for fi := range fs {
+		f := &fs[fi]
+		if len(f.Magic) == 0 {
+			continue
+		}
+		gi := -1
+		for i := range gs {
+			if gs[i].at == f.MagicAt {
+				gi = i
+			}
+		}
+		if gi < 0 {
+			gs = append(gs, magicGroup{at: f.MagicAt})
+			gi = len(gs) - 1
+		}
+		gs[gi].tab[f.Magic[0]] = append(gs[gi].tab[f.Magic[0]], fi)
+	}
+	return gs
 }
 
 // Run durchsucht src nach Dateien.
@@ -105,6 +138,12 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		}
 	}
 	buf := disk.AlignedBuf(chunk + 4096)
+	// Ausgerichtete Suche (Standard: je Sektor): statt jedes Format einzeln über den
+	// ganzen Block zu suchen, wird an jeder in Frage kommenden Position nur das Byte
+	// an der Magic-Stelle in einer Tabelle nachgeschlagen – ein Durchlauf statt
+	// einem je Format. Ohne Ausrichtung (--unaligned) bleibt die SIMD-Suche je Format.
+	groups := buildGroups(o.Formats)
+	aligned := o.Align >= 8 && !forceIndexScan
 	var skipUntil int64
 	var manifest [][]string
 	for base := o.Start / 512 * 512; base < o.End; base += chunk {
@@ -131,7 +170,32 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 			lim = n
 		}
 		var cs []cand
+		if aligned {
+			p0 := (o.Align - base%o.Align) % o.Align
+			for p := p0; p < lim; p += o.Align {
+				abs := base + p
+				if abs < o.Start || abs >= o.End {
+					continue
+				}
+				for gi := range groups {
+					g := &groups[gi]
+					q := p + int64(g.at)
+					if q >= n {
+						continue
+					}
+					for _, fi := range g.tab[b[q]] {
+						f := &o.Formats[fi]
+						if e := q + int64(len(f.Magic)); e <= n && bytes.Equal(b[q:e], f.Magic) {
+							cs = append(cs, cand{abs, fi, f})
+						}
+					}
+				}
+			}
+		}
 		for fi := range o.Formats {
+			if aligned {
+				break
+			}
 			f := &o.Formats[fi]
 			from := 0
 			for {
@@ -151,10 +215,15 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 				if abs%o.Align != 0 || abs < o.Start || abs >= o.End {
 					continue
 				}
-				cs = append(cs, cand{abs, f})
+				cs = append(cs, cand{abs, fi, f})
 			}
 		}
-		sort.Slice(cs, func(a, c int) bool { return cs[a].off < cs[c].off })
+		sort.Slice(cs, func(a, c int) bool {
+			if cs[a].off != cs[c].off {
+				return cs[a].off < cs[c].off
+			}
+			return cs[a].idx < cs[c].idx
+		})
 		for _, c := range cs {
 			if !o.NoSkip && c.off < skipUntil {
 				continue

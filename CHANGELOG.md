@@ -37,6 +37,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   in denselben Ordner bilden so eine lückenlose, fälschungssichere Reihe. `fpt cert chain ORDNER` prüft die
   ganze Kette; Entfernen, Austauschen oder Verändern eines Zertifikats bricht sie nachweisbar.
 
+### Schneller
+- **Carving rund 7× schneller** (1-GiB-Testimage: 7,9 s → 1,1 s, ~980 MB/s statt 135 MB/s): Statt jedes der
+  47 Formate einzeln über den ganzen Block zu suchen, wird an jeder sektorausgerichteten Position nur das Byte
+  an der Signaturstelle in einer Tabelle nachgeschlagen. Die PDF-Endsuche nutzt eine schnelle Vorwärtssuche
+  statt `bytes.LastIndex`. Funde nachweislich identisch (Vergleichstest gegen das alte Verfahren, gleiche
+  Offsets, Größen, Typen und SHA-256 auf dem Testimage).
+- **Image erstellen −15 %, Klonen −30 %**: Hashen läuft parallel zum Schreiben, bei der Nachprüfung überlappen
+  Lesen und Hashen. Prüfsummen unverändert (gegen `sha256sum` geprüft); die ehrliche Nachprüfung von der
+  Platte bleibt Standard.
+
 ### Neu: Infizierte Platte sicher reinigen
 - **`fpt clean`** (Assistent „Infizierte Platte sicher reinigen“): Für Datenträger mit Schadsoftware oder
   unbekanntem Inhalt. fpt hängt den Datenträger **nicht ein** und führt **nichts** von ihm aus – es schreibt

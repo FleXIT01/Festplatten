@@ -176,11 +176,23 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 			off += n
 		}
 	}()
+	// Hashen läuft in einem eigenen Strang parallel zum Schreiben desselben Blocks
+	// (vorher nacheinander). Die Blöcke kommen streng der Reihe nach an, daher ist
+	// die Prüfsumme dieselbe; der Puffer wird erst frei, wenn beides fertig ist.
+	hashIn := make(chan []byte)
+	hashed := make(chan struct{}, 1)
+	defer close(hashIn)
+	go func() {
+		for b := range hashIn {
+			h.Write(b)
+			hashed <- struct{}{}
+		}
+	}()
 	for k := range ch {
 		if k.err != nil {
 			return nil, k.err
 		}
-		h.Write(k.b)
+		hashIn <- k.b
 		if k.skip && !o.ZeroFill {
 			res.Skipped += int64(len(k.b))
 		} else if k.skip {
@@ -193,6 +205,7 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 				return nil, fmt.Errorf("Schreibfehler bei %d: %v", k.off, err)
 			}
 		}
+		<-hashed // Hash dieses Blocks fertig – erst dann darf der Puffer wiederverwendet werden
 		res.Bytes += int64(len(k.b))
 		if o.Progress != nil {
 			o.Progress.Set(res.Bytes)
@@ -232,29 +245,68 @@ func HashDevice(d disk.Device, size int64, bs int, p *ui.Progress) (string, erro
 }
 
 // hashDevice wie HashDevice; Blöcke ganz in freien Bereichen zählen als Nullen.
+// Lesen und Hashen überlappen (ein Lese-Strang, Doppelpufferung); die Blöcke
+// werden streng der Reihe nach gehasht, das Ergebnis ist dasselbe.
 func hashDevice(d disk.Device, size int64, bs int, p *ui.Progress, unused [][2]int64) (string, error) {
 	if bs <= 0 {
 		bs = 4 << 20
 	}
-	h := sha256.New()
-	b := disk.AlignedBuf(bs)
-	for off := int64(0); off < size; {
-		n := int64(bs)
-		if size-off < n {
-			n = size - off
-		}
-		if covered(unused, off, n) {
-			for i := range b[:n] {
-				b[i] = 0
+	type blk struct {
+		b   []byte
+		err error
+	}
+	free := make(chan []byte, 3)
+	for i := 0; i < 3; i++ {
+		free <- disk.AlignedBuf(bs)
+	}
+	ch := make(chan blk, 3)
+	stop := make(chan struct{})
+	defer close(stop)
+	go func() {
+		defer close(ch)
+		for off := int64(0); off < size; {
+			n := int64(bs)
+			if size-off < n {
+				n = size - off
 			}
-		} else if err := disk.ReadFull(d, b[:n], off); err != nil {
-			return "", err
+			var b []byte
+			select {
+			case b = <-free:
+			case <-stop:
+				return
+			}
+			b = b[:n]
+			if covered(unused, off, n) {
+				for i := range b {
+					b[i] = 0
+				}
+			} else if err := disk.ReadFull(d, b, off); err != nil {
+				select {
+				case ch <- blk{err: err}:
+				case <-stop:
+				}
+				return
+			}
+			select {
+			case ch <- blk{b: b}:
+			case <-stop:
+				return
+			}
+			off += n
 		}
-		h.Write(b[:n])
-		off += n
+	}()
+	h := sha256.New()
+	var done int64
+	for k := range ch {
+		if k.err != nil {
+			return "", k.err
+		}
+		h.Write(k.b)
+		done += int64(len(k.b))
 		if p != nil {
-			p.Set(off)
+			p.Set(done)
 		}
+		free <- k.b[:cap(k.b)]
 	}
 	if p != nil {
 		p.Finish()
