@@ -1,13 +1,16 @@
 name: Programme im Repository
 
-# Legt die startfertigen Programme in den Ordner Programm/ – nur bei einer neuen
-# Versionsnummer (version.go). Sparsam: gebaut wird alles auf Linux; macOS (zählt
-# zehnfach) signiert nur die fertige Mac-App, ohne Checkout und ohne Go (~30 s).
-# Getestet wird vorher lokal mit scripts/check.sh.
+# Legt die startfertigen Programme in den Ordner Programm/. Läuft NUR auf Knopfdruck
+# (workflow_dispatch), um GitHub-Actions-Minuten zu sparen – die automatische,
+# kostenlose Variante macht der Forgejo-Server bei jeder Versionsänderung.
+# Gebaut wird alles auf Linux; macOS (zählt zehnfach) signiert nur die fertige
+# Mac-App, ohne Checkout und ohne Go (~30 s). Vorher lokal scripts/check.sh.
 on:
-  push:
-    branches: [main]
-    paths: ["version.go"]
+  # Nur auf Knopfdruck, um GitHub-Actions-Minuten zu sparen (macOS zählt zehnfach).
+  # Die startfertigen Programme in Programm/ baut der Forgejo-Server bei jeder
+  # Versionsänderung automatisch und kostenlos; dieser Workflow fügt bei Bedarf
+  # (Actions → „Programme im Repository“ → Run workflow) die macOS-Signatur dazu,
+  # z. B. einmal vor einem Release.
   workflow_dispatch:
 
 permissions:
