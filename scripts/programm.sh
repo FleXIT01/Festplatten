@@ -15,8 +15,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export CGO_ENABLED=0
 
-if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
-  echo "Achtung: Es gibt nicht committete Änderungen – bitte zuerst committen (sonst nicht nachbaubar)." >&2
+# Auch nicht erfasste Dateien zählen: Go vermerkt dann ebenfalls „geändert“ im Programm.
+if [ -n "$(git status --porcelain)" ]; then
+  git status --short >&2
+  echo "Achtung: Es gibt nicht committete oder nicht erfasste Dateien – bitte committen oder entfernen (sonst nicht nachbaubar)." >&2
   exit 1
 fi
 

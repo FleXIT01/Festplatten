@@ -70,7 +70,7 @@ open(dst, 'wb').write(data); open(truth, 'w').write(str(n))
 PY
 N=$(cat "$W/truth.txt")
 mkdir -p "$W/pr"
-s=$(date +%s.%N); photorec /log /d "$W/pr/out" /cmd "$W/carve.img" partition_none,options,paranoid_no,fileopt,everything,disable,jpg,enable,pdf,enable,png,enable,search >/dev/null 2>&1 || true; e=$(date +%s.%N)
+s=$(date +%s.%N); (cd "$W/pr" && photorec /log /d "$W/pr/out" /cmd "$W/carve.img" partition_none,options,paranoid_no,fileopt,everything,disable,jpg,enable,pdf,enable,png,enable,search >/dev/null 2>&1) || true; e=$(date +%s.%N) # im Arbeitsordner: photorec.log landet nicht im Projekt
 PR=$(find "$W/pr" -type f \( -name '*.jpg' -o -name '*.pdf' -o -name '*.png' \) | wc -l)
 row "Carving JPEG/PDF/PNG ($N eingestreut)" "PhotoRec 7 – $PR Funde" "$(echo "$e - $s" | bc)"
 s=$(date +%s.%N); "$FPT" carve "$W/carve.img" "$W/fc" --types jpg,pdf,png >/dev/null 2>&1 || true; e=$(date +%s.%N)
