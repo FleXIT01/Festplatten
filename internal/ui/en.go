@@ -4,7 +4,14 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
-	"Änderungsjournal ($UsnJrnl): %d Einträge – kommen in die Zeitachse": "Change journal ($UsnJrnl): %d entries – added to the timeline",
+	"bekannte Dateien entfernen: Hashliste(n), z. B. NSRL (NSRLFile.txt), hashdeep, sha256sum – Komma-getrennt":  "remove known files: hash list(s), e.g. NSRL (NSRLFile.txt), hashdeep, sha256sum – comma-separated",
+	"bekannte Dateien ausblenden: Hashliste(n), z. B. NSRL (NSRLFile.txt), hashdeep, sha256sum – Komma-getrennt": "hide known files: hash list(s), e.g. NSRL (NSRLFile.txt), hashdeep, sha256sum – comma-separated",
+	"Hashliste: %d bekannte Werte – bekannte Dateien werden entfernt":                                            "Hash list: %d known values – known files will be removed",
+	"Hashliste: %d bekannte Werte – bekannte Dateien werden ausgeblendet (liest jede Datei einmal)":              "Hash list: %d known values – known files will be hidden (reads every file once)",
+	"%d bekannte Dateien (Hashliste) entfernt":                                                                   "%d known files (hash list) removed",
+	" (%d bekannte Dateien laut Hashliste ausgeblendet)":                                                         " (%d known files hidden by the hash list)",
+	"keine Hashwerte gefunden in %s":                                                                             "no hash values found in %s",
+	"Änderungsjournal ($UsnJrnl): %d Einträge – kommen in die Zeitachse":                                         "Change journal ($UsnJrnl): %d entries – added to the timeline",
 	"Änderungsjournal: %v":                                                 "Change journal: %v",
 	"--mail-test braucht --mail-to und --smtp":                             "--mail-test needs --mail-to and --smtp",
 	"Absenderadresse (Standard: fpt@RECHNERNAME)":                          "sender address (default: fpt@HOSTNAME)",

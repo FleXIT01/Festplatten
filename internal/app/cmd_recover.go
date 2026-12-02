@@ -9,7 +9,9 @@ import (
 	"fmt"
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/fall"
+	"github.com/flexit01/festplatten/internal/hashset"
 	"github.com/flexit01/festplatten/internal/power"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -197,6 +199,7 @@ func cmdCarve(args []string) error {
 	dry := fs.Bool("dry-run", false, "nur zählen, nichts schreiben")
 	minS := fs.String("min-size", "0", "Mindestgröße")
 	sigFile := fs.String("signatures", "", "eigene Signaturen aus einer Datei laden (endung:name:hex[:offset[:maxMB[:endsignatur]]])")
+	knownS := fs.String("known", "", "bekannte Dateien entfernen: Hashliste(n), z. B. NSRL (NSRLFile.txt), hashdeep, sha256sum – Komma-getrennt")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -248,7 +251,31 @@ func cmdCarve(args []string) error {
 		align = 1
 	}
 	p := ui.NewProgress("Carving", src.Size())
+	var known *hashset.Set
+	if *knownS != "" {
+		if known, err = hashset.Load(*knownS); err != nil {
+			return err
+		}
+		ui.Info("Hashliste: %d bekannte Werte – bekannte Dateien werden entfernt", known.Len())
+	}
 	st, err := carve.Run(src, carve.Options{OutDir: out, Formats: fm, Align: align, NoSkip: *noSkip, MinSize: minSize, DryRun: *dry, Progress: p, Stop: &Stop})
+	if st != nil && known != nil && !*dry {
+		kept := st.Files[:0]
+		removed := 0
+		for _, f := range st.Files {
+			if ok, _ := known.MatchFile(f.Path); ok {
+				if os.Remove(f.Path) == nil {
+					removed++
+					st.PerType[f.Ext]--
+					st.Bytes -= f.Size
+					continue
+				}
+			}
+			kept = append(kept, f)
+		}
+		st.Files = kept
+		ui.Info("%d bekannte Dateien (Hashliste) entfernt", removed)
+	}
 	if st != nil {
 		ui.Header("Gefundene Dateien")
 		var keys []string
@@ -281,6 +308,7 @@ func cmdUndelete(args []string) error {
 	selFile := fs.String("select", "", "nur diese Dateien retten: Textdatei mit je einem Pfad (oder Pfad#ID) pro Zeile")
 	limitS := fs.String("limit", "", "höchstens so viele Bytes je Datei wiederherstellen (Vorschau), z. B. 20M")
 	deep := fs.Bool("deep", false, "Tiefensuche: ganzes Laufwerk nach verlorenen/formatierten Dateisystemen durchsuchen (langsam)")
+	knownS := fs.String("known", "", "bekannte Dateien ausblenden: Hashliste(n), z. B. NSRL (NSRLFile.txt), hashdeep, sha256sum – Komma-getrennt")
 	bodyOut := fs.String("bodyfile", "", "Zeitstempel aller Einträge als Bodyfile (The Sleuth Kit: mactime, Autopsy, Plaso) – mit --all vollständig")
 	timeOut := fs.String("timeline", "", "Zeitachse als CSV (Excel/LibreOffice): jede Änderung, jeder Zugriff, jede Erstellung")
 	htmlOut := fs.String("timeline-html", "", "Zeitachse als durchsuchbare HTML-Seite (im Browser öffnen)")
@@ -288,6 +316,14 @@ func cmdUndelete(args []string) error {
 	if err != nil {
 		return err
 	}
+	var known *hashset.Set
+	if *knownS != "" {
+		if known, err = hashset.Load(*knownS); err != nil {
+			return err
+		}
+		ui.Info("Hashliste: %d bekannte Werte – bekannte Dateien werden ausgeblendet (liest jede Datei einmal)", known.Len())
+	}
+	knownHidden := 0
 	var limitBytes int64
 	if *limitS != "" {
 		if limitBytes, err = ui.ParseSize(*limitS); err != nil {
@@ -404,6 +440,16 @@ func cmdUndelete(args []string) error {
 					continue
 				}
 			}
+			if known != nil {
+				hr, hw := io.Pipe()
+				go func(f *fsx.FileEntry) { hw.CloseWithError(f.WriteContent(hw)) }(f)
+				isKnown, _ := known.Match(hr)
+				hr.Close()
+				if isKnown {
+					knownHidden++
+					continue
+				}
+			}
 			fsx.CheckContent(f) // gelöschte Datei: passt der Anfang noch zum Typ?
 			if *good && !strings.HasPrefix(f.Chance, "gut") {
 				continue
@@ -473,6 +519,9 @@ func cmdUndelete(args []string) error {
 		return nil
 	}
 	ui.Printf("\n%d Dateien gefunden", total)
+	if knownHidden > 0 {
+		ui.Printf(" (%d bekannte Dateien laut Hashliste ausgeblendet)", knownHidden)
+	}
 	if *out != "" {
 		ui.Printf(", %d wiederhergestellt nach %s, %d Fehler", recovered, *out, failed)
 		if len(rescued) > 0 { // Fallakte: Hashliste aller geretteten Dateien

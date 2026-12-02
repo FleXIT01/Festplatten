@@ -95,6 +95,14 @@ func (l *limitWriter) Write(b []byte) (int, error) {
 	return k, err
 }
 
+// WriteContent schreibt den Dateiinhalt nach w (z. B. zum Hashen, ohne Zwischendatei).
+func (f *FileEntry) WriteContent(w io.Writer) error {
+	if f.fs == nil {
+		return fmt.Errorf("kein Dateisystem zugeordnet")
+	}
+	return f.fs.Recover(f, w)
+}
+
 // RecoverLimited schreibt höchstens limit Bytes der Datei nach dst (z. B. für eine Vorschau).
 func (f *FileEntry) RecoverLimited(dst string, limit int64) error {
 	if limit <= 0 {

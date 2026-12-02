@@ -269,6 +269,7 @@ const EN = {
   'Speichert die Partitionstabelle als Datei – vor jeder Änderung empfehlenswert.': 'Saves the partition table to a file – recommended before any change.',
   'Schreibt eine zuvor gesicherte Partitionstabelle zurück auf das Laufwerk.': 'Writes a previously saved partition table back to the drive.',
   'Zertifikate auf USB-Stick sichern': 'Save certificates to a USB stick',
+  'Bekannte Dateien ausblenden: Hashliste, z. B. NSRL (optional)': 'Hide known files: hash list, e.g. NSRL (optional)',
   'Kopiert alle Zertifikate auf einen USB-Stick, prüft jede Datei und die Prüfkette. Im Live-System unbedingt vor dem Ausschalten – es vergisst beim Ausschalten alles. Dort den Stick als Laufwerk wählen, sonst den Ordner des Sticks.': 'Copies all certificates to a USB stick and checks every file and the proof chain. In the live system do this before switching off – it forgets everything at power-off. There, choose the stick as a drive; otherwise choose the stick\'s folder.',
   'USB-Stick als Laufwerk (Linux und Live-System)': 'USB stick as a drive (Linux and live system)',
   'oder Ordner des USB-Sticks (z. B. E:\\ oder /Volumes/STICK)': 'or the USB stick\'s folder (e.g. E:\\ or /Volumes/STICK)',
