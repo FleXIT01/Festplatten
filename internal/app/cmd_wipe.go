@@ -40,8 +40,10 @@ func init() {
 		usage: "shred DATEI|ORDNER ... [--method zero] [--verify] [--cert-dir DIR]", run: cmdShred})
 	register(&command{name: "wipe-free", aliases: []string{"freespace"}, group: "Sicher löschen", short: "Freien Speicher überschreiben (Reste gelöschter Dateien)",
 		usage: "wipe-free ORDNER [--random] [--passes N] [--cert-dir DIR]", run: cmdWipeFree})
-	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key)",
-		usage: "cert verify DATEI.json [--pubkey HEX] | cert chain ORDNER [--pubkey HEX] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert key", run: cmdCert})
+	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), auf USB-Stick sichern (save), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key)",
+		usage: "cert verify DATEI.json [--pubkey HEX] | cert chain ORDNER [--pubkey HEX] | cert save ZIEL [--dir ZERTIFIKATSORDNER] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert key\n" +
+			"       cert save ZIEL: ZIEL ist ein Ordner (z. B. E:\\ oder /Volumes/STICK) oder unter Linux/im Live-System ein USB-Stick\n" +
+			"       (/dev/sdc), der kurz eingehängt wird. Jede Datei wird nach dem Kopieren geprüft, danach die Prüfkette.", run: cmdCert})
 }
 
 type certMeta struct {
@@ -192,6 +194,9 @@ func writeCert(m certMeta, p *cert.Payload) {
 		return
 	}
 	ui.OK("Zertifikat: %s", strings.Join(files, ", "))
+	if runningLive() && m.report == "" {
+		ui.Warn("Live-System: Das Zertifikat liegt nur im Arbeitsspeicher und ist nach dem Ausschalten weg – jetzt mit Menüpunkt 24 bzw. „fpt cert save GERÄT“ auf einen zweiten USB-Stick sichern.")
+	}
 	if m.label {
 		lp := filepath.Join(m.dir, "fpt-etikett-"+p.CertificateID+".html")
 		if err := os.WriteFile(lp, []byte(cert.RenderLabels([]*cert.Payload{p}, labelFormat())), 0o644); err == nil {
@@ -959,6 +964,12 @@ func cmdCert(args []string) error {
 	pub := fs.String("pubkey", "", "erwarteter öffentlicher Schlüssel (Hex)")
 	out := fs.String("out", "", "label: Ausgabedatei (Standard: fpt-etiketten.html)")
 	format := fs.String("format", labelFormat(), "label: a4 (3 × 8 Etiketten 70 × 37 mm) oder 62x29 (Etikettendrucker)")
+	certDirDef := config.Load().CertDir
+	if certDirDef == "" {
+		certDirDef = "zertifikate"
+	}
+	srcDir := fs.String("dir", certDirDef, "save: Zertifikatsordner, der gesichert wird")
+	force := fs.Bool("force", false, "save: auch ein Laufwerk einhängen, das kein USB-/Wechseldatenträger ist")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -1016,6 +1027,11 @@ func cmdCert(args []string) error {
 		}
 		ui.OK("%d Etikett(en) mit QR-Code: %s (im Browser öffnen und drucken)", len(ps), *out)
 		return nil
+	case "save", "sichern", "kopieren":
+		if err := need(pos, 2, c); err != nil {
+			return err
+		}
+		return certSave(pos[1], *srcDir, *force)
 	case "report", "bericht", "sammelbericht":
 		if err := need(pos, 2, c); err != nil {
 			return err
@@ -1052,5 +1068,5 @@ func cmdCert(args []string) error {
 		}
 		return fmt.Errorf("Prüfkette unterbrochen oder verändert – siehe Meldungen oben")
 	}
-	return fmt.Errorf("unbekannter Unterbefehl %q (verify, chain, key, label, report)", pos[0])
+	return fmt.Errorf("unbekannter Unterbefehl %q (verify, chain, save, key, label, report)", pos[0])
 }

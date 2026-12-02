@@ -35,6 +35,8 @@ Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts inst
 
 🧰 **Konkreter Auftrag? → [Praxis-Leitfaden](docs/PRAXIS.md)**: komplette Abläufe für Windows, Linux und macOS
 
+📋 **Alle Funktionen auf einen Blick → [Funktionsreferenz](docs/FUNKTIONEN.md)**: jeder Menüpunkt (auch Live-Stick), jeder Assistent der Oberfläche, jeder Befehl
+
 📖 Alle Einzelheiten: [Handbuch](docs/HANDBUCH.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md) · Was noch fehlt: [Vergleich mit Profi-Software](docs/VERGLEICH.md)
 
 ### Was möchtest du tun?
@@ -146,7 +148,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Löschen je Laufwerksart** | `fpt wipe GERÄT` | HDD überschreiben, SSD/NVMe per **Firmware-Löschung mit Markerkontrolle**, Stick/Karte einmal + TRIM; ehrliches Zertifikat (NIST Clear/Purge) |
 | **Krypto-Löschung** | `fpt crypto-erase GERÄT#N` | LUKS, BitLocker und VeraCrypt (`--veracrypt`) in Sekunden – Schlüsselbereiche vernichten |
 | **Infizierte Platte reinigen** | `fpt clean GERÄT [--fs fat32\|ntfs\|exfat\|ext4] [--proof]` | nichts wird eingehängt oder ausgeführt; ganzes Laufwerk samt Bootsektoren, EFI-Partition und HPA überschreiben, Gegenprobe, dann frische Partition + Dateisystem; Zertifikat. Im Laptop ohne Ausbau über den Live-Stick (Menü 22) |
-| **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify`; statistische Konfidenz, SMART vorher/nachher, **Prüfkette** über alle Läufe (`fpt cert chain`) |
+| **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify`; statistische Konfidenz, SMART vorher/nachher, **Prüfkette** über alle Läufe (`fpt cert chain`), auf USB-Stick sichern (`fpt cert save`) |
 | Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
 | **Flottenlöschung** | `fpt fleet server --iso fpt-live.iso`, `fpt wipe … --report fpts://…` | Zentrale sammelt und prüft Zertifikate (Übersicht, CSV), Rechner starten per Netzwerk und löschen automatisch |
 | **Löschstation** | `fpt station --confirm-station` | neu angeschlossene Laufwerke automatisch und parallel löschen, mit Zertifikat und Etikett (QR-Code) |
@@ -393,7 +395,7 @@ internal/diag/      Oberflächentest, Benchmark, Fälschungstest
 internal/usb/       ISO-Schreiber, Windows-, Multiboot- und Werkzeugsticks
 internal/vendor/    Hersteller, Firmware
 scripts/            Build- und Live-ISO-Skripte
-docs/               Anleitung, Praxis-Leitfaden, Handbuch, Vergleich (deutsch) · Guide (englisch)
+docs/               Anleitung, Praxis-Leitfaden, Funktionsreferenz (erzeugt), Handbuch, Vergleich · Guide (englisch)
 ```
 
 ---

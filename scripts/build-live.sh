@@ -96,6 +96,8 @@ cat > "$WORK/initrd/init" <<'EOF'
 /bin/busybox --install -s /bin
 export PATH=/bin
 mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
+# UEFI-Variablen nur lesend (Secure-Boot-Status für „fpt bootsec“); schreibend könnte ein Fehler Firmware beschädigen
+[ -d /sys/firmware/efi/efivars ] && mount -t efivarfs -o ro efivarfs /sys/firmware/efi/efivars 2>/dev/null
 mkdir -p /dev/pts; mount -t devpts devpts /dev/pts; mount -t tmpfs tmp /tmp
 echo 0 > /proc/sys/kernel/printk
 KBD=de

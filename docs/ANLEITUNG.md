@@ -6,7 +6,7 @@ Diese Anleitung erklärt Schritt für Schritt, wie man das Festplatten-Toolkit (
 Windows, macOS oder Linux startet und die wichtigsten Aufgaben erledigt. Vorkenntnisse sind nicht
 nötig. Alle Einzelheiten und Sonderfälle stehen im [Handbuch](HANDBUCH.md), komplette Abläufe für
 konkrete Aufträge (z. B. infizierten Laptop reinigen und Windows neu installieren) im
-[Praxis-Leitfaden](PRAXIS.md).
+[Praxis-Leitfaden](PRAXIS.md), jede Funktion auf einen Blick in der [Funktionsreferenz](FUNKTIONEN.md).
 
 **Was fpt kann:** Festplatten, SSDs, USB-Sticks und Speicherkarten sicher löschen (mit Zertifikat),
 gelöschte Dateien zurückholen, defekte Laufwerke retten, Laufwerke klonen, prüfen und reparieren,

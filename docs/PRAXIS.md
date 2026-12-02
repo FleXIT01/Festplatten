@@ -4,6 +4,7 @@ Dieser Leitfaden beschreibt **komplette Abläufe aus der Praxis**: vom Herunterl
 das Starten fremder Rechner bis zum fertigen Zertifikat. Er gilt für **Windows, Linux und macOS**. Wo sich
 die Systeme unterscheiden, steht es dabei.
 
+* Jede Funktion auf einen Blick (alle Menüpunkte, Assistenten, Befehle): [Funktionsreferenz](FUNKTIONEN.md)
 * Einzelne Befehle und alle Optionen: [Handbuch](HANDBUCH.md)
 * Installieren und Oberfläche mit Bildern: [Anleitung](ANLEITUNG.md)
 
@@ -206,11 +207,20 @@ auch versteckte Bereiche (HPA) mit erfasst. Danach existiert der Schadcode nicht
 2. Vom Live-Stick starten ([Abschnitt 4](#4-einen-rechner-vom-stick-starten)).
 3. **Menü 1** *Laufwerke anzeigen*: Die interne Platte an Größe und Modell erkennen, z. B. `/dev/nvme0n1` oder
    `/dev/sda`. Den Live-Stick erkennt man an seiner Größe. fpt verweigert ihn ohnehin („ist ein fpt-Live-Medium“).
-4. *Optional, nur zur Dokumentation:* **Menü 23** *Boot- & Firmware-Sicherheit*.
-   * Zeigt den Secure-Boot-Status und die BIOS-Version.
-   * Auf „EFI-Partition prüfen?“ mit `j` antworten und die interne Platte wählen. fpt listet die
-     Bootloader-Dateien und markiert unbekannte.
-   * Die Ausgabe fotografieren, als Befund für den Kunden. **Das geht nur vor Schritt 5**, danach ist die Platte leer.
+4. *Optional, nur zur Dokumentation:* **Menü 23** *Boot- & Firmware-Sicherheit*. Punkt 23 **ändert nichts**,
+   er schaut nur nach:
+   * **Boot-Modus** (UEFI oder altes BIOS), **Secure Boot** (EIN, AUS oder „nicht vorhanden“), **BIOS-Version** und
+     Rechnermodell samt wahrscheinlicher Boot-Taste. Das braucht man für die Frage, ob ein BIOS-Update nötig ist
+     (Abschnitt 7) und ob Secure Boot nach der Neuinstallation wieder an ist.
+   * Auf „EFI-Partition eines Laufwerks prüfen?“ mit `j` antworten und die interne Platte wählen. fpt liest die
+     EFI-Partition (dort liegen die Startdateien von Windows) **nur lesend** und listet alle `.efi`-Dateien.
+     Bekannte Namen (`bootmgfw.efi`, `bootx64.efi`, `grubx64.efi` …) gelten als unauffällig, alles andere wird
+     mit „⚠ unbekannt – prüfen“ markiert – ein möglicher Hinweis auf ein Bootkit. Das ist eine Namensprüfung,
+     kein Virenscanner.
+   * Auf „Tabelle der Boot-Tasten zeigen?“ mit `j` die Tasten aller Hersteller anzeigen (nützlich für den nächsten
+     Rechner), sonst `n`.
+   * Die Ausgabe fotografieren, als Befund für den Kunden. **Die EFI-Prüfung geht nur vor Schritt 5**, danach ist
+     die Platte leer. Secure Boot und BIOS-Version lassen sich jederzeit anzeigen.
 5. **Menü 22** *Infizierte/fremde Platte sicher reinigen*:
    * die interne Platte wählen;
    * das Dateisystem einfach mit Enter bestätigen (`fat32`). Wird danach ohnehin Windows installiert, ist
@@ -227,15 +237,16 @@ auch versteckte Bereiche (HPA) mit erfasst. Danach existiert der Schadcode nicht
    Die Gegenprobe (`--proof`, im Menü immer dabei) liest danach noch einmal alles und sucht Dateireste. Das
    verlängert die Dauer etwa auf das Doppelte. Fertig ist es mit **„Gegenprobe bestanden“** und
    **„Fertig. Der Datenträger ist überschrieben und neu angelegt“**.
-7. **Zertifikat sichern**, bevor der Rechner ausgeschaltet wird! Siehe
+7. **Zertifikat sichern**, bevor der Rechner ausgeschaltet wird: zweiten USB-Stick anstecken, **Menü 24**, den Stick
+   wählen. fpt erinnert nach dem Reinigen selbst daran. Einzelheiten:
    [Abschnitt 11.1](#111-im-live-system-zertifikate-auf-einen-stick-kopieren).
 8. `poweroff -f` (Menü 0, dann eintippen) und Live-Stick abziehen. Weiter mit [Abschnitt 6](#6-danach-betriebssystem-neu-installieren).
 
 **Kommandozeile** (im Live-System über die Shell oder auf jedem Linux-Rechner):
 
 ```bash
-fpt clean /dev/nvme0n1 --fs fat32 --proof --cert-dir /mnt/stick/zertifikate \
-    --customer "Auftrag 2026-123" --operator "M. Muster"
+fpt clean /dev/nvme0n1 --fs fat32 --proof --customer "Auftrag 2026-123" --operator "M. Muster"
+fpt cert save /dev/sdc          # Zertifikate auf den zweiten Stick
 ```
 
 ### 5.3 Weg B: Platte am Arbeitsrechner
@@ -423,11 +434,25 @@ eigenen Rechner liegt er neben dem Programm bzw. im eingestellten Ordner (*Einst
 ### 11.1 Im Live-System: Zertifikate auf einen Stick kopieren
 
 Das Live-System läuft **komplett im Arbeitsspeicher**. Was dort gespeichert wird, ist nach dem Ausschalten
-weg, auch die Zertifikate in `/root/zertifikate`. **Vor dem Ausschalten** deshalb so sichern:
+weg, auch die Zertifikate in `/root/zertifikate`. **Vor dem Ausschalten** deshalb sichern:
 
-1. Einen zweiten USB-Stick (FAT32 oder exFAT) anstecken. Der Live-Stick selbst ist schreibgeschützt.
-2. Im Menü `0` eintippen, das öffnet die Shell.
-3. Eintippen. Statt `/dev/sdc1` den Namen aus `fpt list` nehmen, meist der Stick mit einer `1` am Ende:
+1. Einen **zweiten USB-Stick** anstecken (FAT32, exFAT oder NTFS, also praktisch jeder gekaufte Stick). Der
+   Live-Stick selbst geht nicht; er ist in der Liste als `[LIVE-STICK]` markiert.
+2. **Menü 24** *Zertifikate auf USB-Stick sichern* wählen und den Stick aus der Liste wählen (Nummer oder z. B.
+   `/dev/sdc`).
+3. fpt hängt den Stick kurz ein und kopiert alle Zertifikate in einen Ordner `fpt-zertifikate-DATUM-UHRZEIT`. Jede
+   Datei wird zurückgelesen und verglichen, danach wird die Prüfkette geprüft. Zum Schluss wird der Stick
+   ausgehängt. Fertig ist es mit **„Stick ist ausgehängt und kann abgezogen werden“**.
+
+Mehrmals sichern ist kein Problem: Dieselbe Sitzung landet immer im selben Ordner, neue Zertifikate kommen
+dazu. Aus Sicherheitsgründen hängt fpt nur USB-Sticks und Wechseldatenträger ein, niemals die interne Platte.
+
+Kommandozeile: `fpt cert save /dev/sdc`. Auf Windows oder dem Mac den Ordner des Sticks angeben:
+`fpt cert save E:\` bzw. `fpt cert save /Volumes/STICK`. In der Oberfläche: *Sicher löschen → Zertifikate auf
+USB-Stick sichern*.
+
+**Ältere Live-Sticks (vor diesem Menüpunkt)** – von Hand in der Shell (Menü `0`). Statt `/dev/sdc1` den Namen
+aus `fpt list` nehmen, meist der Stick mit einer `1` am Ende:
 
    ```sh
    fpt list
@@ -441,11 +466,8 @@ weg, auch die Zertifikate in `/root/zertifikate`. **Vor dem Ausschalten** deshal
 
    `exit` führt zurück ins Menü. Bei deutscher Tastatur liegt `/` auf **Umschalt+7**.
 
-**Ohne Tippen, am Handy:** Menü 20 starten, QR-Code scannen, in der Oberfläche *Zertifikate* öffnen. Das PDF
-lässt sich am Handy speichern oder teilen.
-
-**Gleich auf den Stick schreiben** (Kommandozeile): erst den Stick wie oben einhängen, dann mit
-`--cert-dir /mnt/stick/zertifikate` löschen oder reinigen.
+**Am Handy:** Menü 20 starten, QR-Code scannen. In der Oberfläche *Zertifikate* das PDF öffnen und am Handy
+speichern oder teilen, oder dort *Sicher löschen → Zertifikate auf USB-Stick sichern* ausführen.
 
 ### 11.2 Prüfen
 
@@ -473,7 +495,9 @@ Die Datei `.fpt-chain-state` gehört zum Ordner und wird mitgesichert.
 | Windows: Programm startet nicht („Computer wurde geschützt“) | *Weitere Informationen → Trotzdem ausführen* |
 | macOS: „kann nicht geöffnet werden“ | *Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen* |
 | Live-System: Tastatur vertauscht (z/y) | `tastatur de` bzw. `tastatur us` in der Shell |
-| `mount` im Live-System meldet „Invalid argument“ | `-o iocharset=utf8` mit angeben (siehe 11.1) |
+| `mount` im Live-System meldet „Invalid argument“ | Menü 24 verwenden, oder bei `mount` `-o iocharset=utf8` mit angeben (siehe 11.1) |
+| Menü 24: „kein FAT32-, exFAT- oder NTFS-Dateisystem“ | Stick ist leer oder anders formatiert. Am PC als FAT32/exFAT formatieren, oder im Live-System: Menü 10 → neue Tabelle → Partition mit fat32 |
+| Menü 24: „kein USB-Stick oder Wechseldatenträger“ | Absicht: fpt hängt keine internen Platten ein. Einen USB-Stick nehmen. |
 
 Weitere Fälle: [Handbuch, Kapitel 13](HANDBUCH.md#13-fehlerbehebung) und
 [Anleitung, Kapitel 7](ANLEITUNG.md#7-probleme-lösen).

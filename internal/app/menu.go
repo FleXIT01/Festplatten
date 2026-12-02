@@ -24,6 +24,8 @@ func pickDevice(prompt string) string {
 		sys := ""
 		if d.System {
 			sys = ui.Red(" [SYSTEM]")
+		} else if runningLive() && isLiveMedium(d.Path) {
+			sys = ui.Red(" [LIVE-STICK]")
 		}
 		ui.Printf("  %2d) %-22s %10s  %-8s %s%s\n", i+1, d.Path, ui.SI(d.Size), d.MediaType(), trunc(d.Model, 30), sys)
 	}
@@ -66,6 +68,35 @@ func yesNo(q string, def bool) bool {
 	return s == "j" || s == "ja" || s == "y" || s == "yes"
 }
 
+// menuItems sind die Punkte des Textmenüs (auch im Live-System). Die Funktionsreferenz (docs/FUNKTIONEN.md)
+// wird daraus erzeugt – ein neuer Punkt braucht dort eine Beschreibung (TestFunktionsreferenz).
+var menuItems = []string{
+	"Laufwerke anzeigen",
+	"Laufwerk-Details (Partitionen, HPA/DCO, Löschfähigkeiten)",
+	"Sicher löschen – Überschreiben nach Standard + Zertifikat",
+	"Hardware-Löschung – SSD/NVMe Sanitize, Secure Erase, Crypto Erase",
+	"Dateien/Ordner sicher löschen · freien Speicher überschreiben",
+	"Gelöschte Dateien wiederherstellen (mit Namen & Ordnern)",
+	"Dateien per Signatur suchen (Carving, ohne Dateisystem)",
+	"Defektes Laufwerk retten (Image mit Fehlerumgehung)",
+	"Klonen · Image erstellen · Image zurückspielen",
+	"Partitionen: anzeigen, anlegen, löschen, formatieren, suchen, reparieren",
+	"SMART / Gesundheit / Selbsttest",
+	"Oberflächentest · Benchmark · Fälschungstest (USB/SD)",
+	"USB-Stick: ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick",
+	"Hersteller & Firmware",
+	"Zertifikat prüfen",
+	"Browser-Oberfläche starten",
+	"Verschlüsselung: BitLocker / LUKS / VeraCrypt / FileVault entschlüsseln · Opal-Laufwerke",
+	"RAID rekonstruieren (auch ohne Metadaten, mit fehlenden Platten)",
+	"Laufwerke im Netzwerk freigeben (Rettung von einem anderen Rechner)",
+	"Oberfläche am Handy oder Laptop bedienen (Fernbedienung, QR-Code)",
+	"Löschstation (neu angeschlossene Laufwerke automatisch löschen)",
+	"Infizierte/fremde Platte sicher reinigen (überschreiben + neu anlegen, nichts wird eingehängt)",
+	"Boot- & Firmware-Sicherheit (Secure Boot, EFI-Partition prüfen, Boot-Tasten)",
+	"Zertifikate auf USB-Stick sichern (wichtig im Live-System – es vergisst beim Ausschalten alles)",
+}
+
 func runMenu() error {
 	for {
 		fmt.Print("\x1b[2J\x1b[H")
@@ -73,31 +104,7 @@ func runMenu() error {
 		if !isAdmin() {
 			ui.Warn("Ohne Administrator-/Root-Rechte sind keine Laufwerksoperationen möglich.")
 		}
-		items := []string{
-			"Laufwerke anzeigen",
-			"Laufwerk-Details (Partitionen, HPA/DCO, Löschfähigkeiten)",
-			"Sicher löschen – Überschreiben nach Standard + Zertifikat",
-			"Hardware-Löschung – SSD/NVMe Sanitize, Secure Erase, Crypto Erase",
-			"Dateien/Ordner sicher löschen · freien Speicher überschreiben",
-			"Gelöschte Dateien wiederherstellen (mit Namen & Ordnern)",
-			"Dateien per Signatur suchen (Carving, ohne Dateisystem)",
-			"Defektes Laufwerk retten (Image mit Fehlerumgehung)",
-			"Klonen · Image erstellen · Image zurückspielen",
-			"Partitionen: anzeigen, anlegen, löschen, formatieren, suchen, reparieren",
-			"SMART / Gesundheit / Selbsttest",
-			"Oberflächentest · Benchmark · Fälschungstest (USB/SD)",
-			"USB-Stick: ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick",
-			"Hersteller & Firmware",
-			"Zertifikat prüfen",
-			"Browser-Oberfläche starten",
-			"Verschlüsselung: BitLocker / LUKS / FileVault entschlüsseln · Opal-Laufwerke",
-			"RAID rekonstruieren (auch ohne Metadaten, mit fehlenden Platten)",
-			"Laufwerke im Netzwerk freigeben (Rettung von einem anderen Rechner)",
-			"Oberfläche am Handy oder Laptop bedienen (Fernbedienung, QR-Code)",
-			"Löschstation (neu angeschlossene Laufwerke automatisch löschen)",
-			"Infizierte/fremde Platte sicher reinigen (überschreiben + neu anlegen, nichts wird eingehängt)",
-			"Boot- & Firmware-Sicherheit (Secure Boot, EFI-Partition prüfen, Boot-Tasten)",
-		}
+		items := menuItems
 		for i, it := range items {
 			ui.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
 		}
@@ -250,7 +257,7 @@ func runMenu() error {
 		case "16":
 			runSub("gui")
 		case "17":
-			s := ui.Ask("1) BitLocker/LUKS/FileVault prüfen  2) entschlüsseltes Image erstellen  3) Opal-Status  4) Opal entsperren  5) Opal PSID-Werksreset", "1")
+			s := ui.Ask("1) BitLocker/LUKS/VeraCrypt/FileVault prüfen  2) entschlüsseltes Image erstellen  3) Opal-Status  4) Opal entsperren  5) Opal PSID-Werksreset", "1")
 			switch s {
 			case "1":
 				runSub("unlock", pickDevice("Laufwerk oder Image"))
@@ -292,6 +299,11 @@ func runMenu() error {
 			}
 			if yesNo("Tabelle der Boot-Tasten je Hersteller zeigen?", false) {
 				runSub("bootsec", "--keys")
+			}
+		case "24":
+			ui.Info("Einen zweiten USB-Stick (FAT32, exFAT oder NTFS) anstecken – nicht den Live-Stick.")
+			if dev := pickDevice("USB-Stick für die Zertifikate"); dev != "" {
+				runSub("cert", "save", dev)
 			}
 		}
 	}

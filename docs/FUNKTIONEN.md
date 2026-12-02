@@ -1,0 +1,367 @@
+# Funktionsreferenz – alle Funktionen auf einen Blick
+
+Diese Seite listet **jede** Funktion des Festplatten-Toolkits: die Menüpunkte (auch im Live-System), die
+Starteinträge des Live-Sticks, die Fernbedienung per Handy, alle Assistenten der grafischen Oberfläche und
+alle Befehle der Kommandozeile. Schritt-für-Schritt-Abläufe stehen im [Praxis-Leitfaden](PRAXIS.md),
+Einzelheiten und Optionen im [Handbuch](HANDBUCH.md) bzw. mit `fpt BEFEHL --help`.
+
+> Diese Seite wird aus dem Programm erzeugt – ein Test schlägt fehl, sobald eine Funktion hier fehlt.
+> Neu erzeugen: `go test ./internal/app -run TestFunktionsreferenz -update-docs`
+
+## Inhalt
+
+1. [Live-System](#1-live-system)
+2. [Fernbedienung per Handy oder Laptop](#2-fernbedienung-per-handy-oder-laptop)
+3. [Grafische Oberfläche](#3-grafische-oberfläche)
+4. [Kommandozeile](#4-kommandozeile)
+
+---
+
+## 1. Live-System
+
+Startet vom USB-Stick ohne das Betriebssystem des Rechners; dessen Laufwerke werden **nicht eingehängt**.
+Alles läuft im Arbeitsspeicher – Zertifikate vor dem Ausschalten mit Punkt **24** sichern. Den Live-Stick
+selbst beschreibt fpt nicht. Wie man vom Stick startet: [Praxis-Leitfaden, Abschnitt 4](PRAXIS.md#4-einen-rechner-vom-stick-starten).
+
+### 1.1 Starteinträge
+
+| Eintrag im Startmenü (UEFI) | Wirkung | Eingabe am BIOS-Startprompt |
+|---|---|---|
+| Festplatten-Toolkit (fpt) Live | Standard: Menü auf Deutsch, deutsche Tastatur. Startet nach 3 Sekunden von selbst. | `fpt` |
+| Festplatten-Toolkit (fpt) Live - English, US keyboard | Menü und Ausgaben auf Englisch, US-Tastatur. | `us` |
+| Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-Code) | Startet gleich die Fernbedienung: QR-Code mit dem Handy scannen, die Oberfläche öffnet sich dort. | `remote` |
+
+Zusätzliche Kernelparameter für Fachleute: `kbd=at|ch|fr|uk|us` (Tastatur), `fpt.lang=en`, `fpt.remote=1`,
+`fpt.auto=wipe` (Flottenlöschung, siehe Handbuch).
+
+### 1.2 Menü
+
+Das Menü erscheint auch am eigenen Rechner mit `fpt` ohne Befehl. Zahl eintippen, Enter.
+
+| Nr. | Menüpunkt | Was passiert | Befehl |
+|---|---|---|---|
+| 1 | Laufwerke anzeigen | Alle Laufwerke mit Größe, Art, Modell, Seriennummer und SMART-Zustand. | `fpt list --smart` |
+| 2 | Laufwerk-Details (Partitionen, HPA/DCO, Löschfähigkeiten) | Partitionen, Laufwerksdaten (Identify), versteckte Bereiche (HPA/DCO) und welche Löschverfahren das Laufwerk beherrscht. | `fpt info GERÄT` |
+| 3 | Sicher löschen – Überschreiben nach Standard + Zertifikat | Fragt Laufwerk(e), Verfahren (`auto` passt es der Laufwerksart an), Verifikation und Bearbeiter; mehrere Laufwerke auf Wunsch parallel. Entfernt versteckte Bereiche (HPA) und schreibt ein signiertes Zertifikat. | `fpt wipe GERÄT … --method auto --remove-hpa` |
+| 4 | Hardware-Löschung – SSD/NVMe Sanitize, Secure Erase, Crypto Erase | Zeigt die Löschbefehle der Laufwerks-Firmware (ATA Secure Erase, Sanitize, Crypto Erase, NVMe Format) und führt das gewählte Verfahren aus. | `fpt sanitize GERÄT --info`, dann `--method …` |
+| 5 | Dateien/Ordner sicher löschen · freien Speicher überschreiben | 1) Dateien/Ordner samt Namen sicher löschen, 2) freien Speicher eines Laufwerks überschreiben (Reste früher gelöschter Dateien). | `fpt shred …`, `fpt wipe-free …` |
+| 6 | Gelöschte Dateien wiederherstellen (mit Namen & Ordnern) | Sucht gelöschte Dateien mit Namen und Ordnern. Mit Filter (z. B. `*.jpg`) und Zielordner werden sie gerettet, ohne Zielordner nur angezeigt. | `fpt undelete QUELLE [--filter …] [--out ZIEL]` |
+| 7 | Dateien per Signatur suchen (Carving, ohne Dateisystem) | Findet Dateien an ihrer Signatur, auch ohne Dateisystem; Typen wählbar (bilder, office, video …). | `fpt carve QUELLE ZIEL [--types …]` |
+| 8 | Defektes Laufwerk retten (Image mit Fehlerumgehung) | Erstellt ein Abbild eines defekten Laufwerks mit Fehlerumgehung (Mapdatei, fortsetzbar). Ziel auf einem anderen Laufwerk. | `fpt rescue QUELLE ZIEL --retries 3` |
+| 9 | Klonen · Image erstellen · Image zurückspielen | 1) Laufwerk klonen, 2) Image erstellen, 3) Image zurückspielen, 4) Image prüfen. | `fpt clone`, `fpt image create\|restore\|verify` |
+| 10 | Partitionen: anzeigen, anlegen, löschen, formatieren, suchen, reparieren | Zeigt die Partitionstabelle, dann: neue Tabelle, Partition anlegen, löschen, formatieren, vergrößern, verlorene suchen (auf Wunsch als neue Tabelle schreiben), GPT reparieren, Bootsektor reparieren, Tabelle sichern. | `fpt part …` |
+| 11 | SMART / Gesundheit / Selbsttest | SMART-Werte mit Bewertung GUT/VORSICHT/SCHLECHT und Fehlerprotokoll; auf Wunsch Selbsttest (short/long). | `fpt smart GERÄT --log [--test short]` |
+| 12 | Oberflächentest · Benchmark · Fälschungstest (USB/SD) | 1) Oberflächentest (Modus read verändert nichts), 2) Geschwindigkeit messen, 3) Fälschungstest für USB-Sticks und SD-Karten. | `fpt surface`, `fpt bench`, `fpt fakecheck` |
+| 13 | USB-Stick: ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick | 1) ISO/IMG auf Stick schreiben (geprüft), 2) Windows-Installationsstick, 3) Multiboot-Stick, 4) fpt-Werkzeugstick. | `fpt usb write\|windows\|multiboot\|kit` |
+| 14 | Hersteller & Firmware | Hersteller, Firmware-Slots und passende Herstellerwerkzeuge des Laufwerks. | `fpt vendor GERÄT` |
+| 15 | Zertifikat prüfen | Prüft Signatur und Inhalt eines Zertifikats (.json). | `fpt cert verify DATEI.json` |
+| 16 | Browser-Oberfläche starten | Startet die grafische Oberfläche auf diesem Rechner. Im Live-System gibt es keinen Browser – dort Punkt 20 verwenden. | `fpt gui` |
+| 17 | Verschlüsselung: BitLocker / LUKS / VeraCrypt / FileVault entschlüsseln · Opal-Laufwerke | 1) BitLocker/LUKS/VeraCrypt/FileVault prüfen, 2) entschlüsseltes Image erstellen, 3) Opal-Status, 4) Opal-SSD entsperren, 5) Opal-Werksreset per PSID (löscht alles). | `fpt unlock …`, `fpt opal …` |
+| 18 | RAID rekonstruieren (auch ohne Metadaten, mit fehlenden Platten) | Mitglieder (Geräte oder Images, fehlende als `missing`) angeben – fpt ermittelt Level, Reihenfolge und Blockgröße. | `fpt raid detect …` |
+| 19 | Laufwerke im Netzwerk freigeben (Rettung von einem anderen Rechner) | Gibt alle oder ein Laufwerk nur lesend und TLS-verschlüsselt im Netzwerk frei; von einem anderen Rechner mit der Quelle `fpt://…` retten. | `fpt serve [--all]` |
+| 20 | Oberfläche am Handy oder Laptop bedienen (Fernbedienung, QR-Code) | Zeigt einen QR-Code. Mit dem Handy (oder Laptop) scannen – die volle Oberfläche öffnet sich dort im Browser. Gleiches Netz nötig. | `fpt gui --remote` |
+| 21 | Löschstation (neu angeschlossene Laufwerke automatisch löschen) | Jedes ab jetzt angeschlossene Laufwerk wird automatisch gelöscht, mit Zertifikat und Etikett. Fragt vorher nach. | `fpt station --confirm-station` |
+| 22 | Infizierte/fremde Platte sicher reinigen (überschreiben + neu anlegen, nichts wird eingehängt) | Laufwerk wählen, Dateisystem (Enter = fat32), `REINIGEN` eintippen: ganzes Laufwerk überschreiben samt Bootsektoren, EFI-Partition und HPA, Gegenprobe, neue GPT und Dateisystem, Zertifikat. Nichts wird eingehängt oder ausgeführt. | `fpt clean GERÄT --fs fat32 --proof` |
+| 23 | Boot- & Firmware-Sicherheit (Secure Boot, EFI-Partition prüfen, Boot-Tasten) | Zeigt Boot-Modus (UEFI/BIOS), Secure Boot (EIN/AUS), BIOS-Version und Rechner samt wahrscheinlicher Boot-Taste. Auf Wunsch die EFI-Partition eines Laufwerks auf unbekannte Bootloader prüfen (nur vor dem Reinigen sinnvoll) und die Boot-Tasten-Tabelle. Ändert nichts. | `fpt bootsec [GERÄT] [--keys]` |
+| 24 | Zertifikate auf USB-Stick sichern (wichtig im Live-System – es vergisst beim Ausschalten alles) | Zweiten USB-Stick wählen: fpt hängt ihn kurz ein, kopiert alle Zertifikate in einen eigenen Ordner, prüft jede Datei und die Prüfkette und hängt ihn wieder aus. | `fpt cert save GERÄT` |
+| 0 | Beenden | Beendet das Menü. Im Live-System öffnet sich eine Shell. | — |
+
+Jeder Punkt zeigt nach dem Ende „[Eingabe] weiter …“ – mit Enter zurück ins Menü. Löschende Punkte verlangen
+ein Bestätigungswort (`LÖSCHEN`, `REINIGEN` …). Strg+C bricht geordnet ab.
+
+### 1.3 Shell im Live-System
+
+| Eingabe | Wirkung |
+|---|---|
+| `exit` | zurück ins Menü |
+| `poweroff -f` | ausschalten |
+| `reboot -f` | neu starten |
+| `tastatur de\|at\|ch\|fr\|uk\|us` | Tastaturbelegung wechseln (deutsch: `/` = Umschalt+7) |
+| `fpt BEFEHL …` | jeder Befehl aus [Abschnitt 4](#4-kommandozeile), z. B. `fpt list` |
+| `fpt cert save /dev/sdX` | Zertifikate auf einen USB-Stick sichern (wie Punkt 24) |
+
+---
+
+## 2. Fernbedienung per Handy oder Laptop
+
+* **Starten:** im Live-System Menüpunkt **20** oder der Starteintrag „Fernbedienung per Handy/Laptop“; auf jedem
+  Rechner `sudo fpt gui --remote [--listen :8444]`.
+* **Verbinden:** Der QR-Code enthält Adresse und Zugangsschlüssel. Mit der Handykamera scannen; Handy und Rechner
+  müssen im selben Netz sein (Netzwerkkabel am Rechner, Handy im WLAN desselben Routers).
+* **Sicherheit:** HTTPS mit eigenem Zertifikat (der Browser warnt einmal – „Trotzdem fortfahren“), zufälliger
+  Zugangsschlüssel im Link, fremde Adressen werden abgewiesen. Wer den Link kennt, kann alle Laufwerke bedienen –
+  nur in vertrauenswürdigen Netzen verwenden.
+* **Umfang:** dieselbe Oberfläche wie in [Abschnitt 3](#3-grafische-oberfläche) – alle Assistenten, Aufträge mit
+  Fortschritt, Zertifikate ansehen und herunterladen (PDF am Handy speichern oder teilen).
+
+---
+
+## 3. Grafische Oberfläche
+
+Gleiche Oberfläche überall: als **Programmfenster** (Windows `Festplatten-Toolkit.exe`, Mac „Festplatten-Toolkit.app“,
+Linux `fpt gui`), im **Browser** und per **Handy** (Abschnitt 2). Sprache unten links umschaltbar (DE/EN).
+Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
+
+### 3.1 Ansichten
+
+| Ansicht | Inhalt |
+|---|---|
+| Übersicht | alle Laufwerke mit Partitionsgrafik, Größe, Art und Gesundheit; Klick öffnet die Laufwerksansicht |
+| Laufwerksansicht | Partitionen, SMART-Details, passende Aufgaben für dieses Laufwerk |
+| Aufgaben (Kategorien links) | die Assistenten aus 3.2 |
+| Aufträge | laufende und fertige Aufträge mit Fortschritt, Restzeit und Ausgabe; mehrere gleichzeitig; Benachrichtigung am Ende |
+| Zertifikate | alle Zertifikate des Ordners mit Ergebnis, Konfidenz, SMART vorher/nachher, HPA/DCO; Prüfkette prüfen; PDF öffnen |
+| Info & Hilfe | Sitzung, Sicherheit, Tipps, Kommandozeile, Einrichten (Startmenü/Verknüpfung), Hell/Dunkel |
+
+### 3.2 Assistenten
+
+#### 3.2.1 Sicher löschen
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Smartphone: Infos | Angeschlossene Handys erkennen (Android per USB-Debugging, iPhone per „Vertrauen“) und Gerätedaten anzeigen. | `fpt mobile info` |
+| Smartphone sichern | Fotos, Videos und Dokumente vom Handy auf den Rechner holen (Dateiebene). | `fpt mobile backup` |
+| Smartphone löschen (Werksreset) | Android/iPhone zurücksetzen – bei verschlüsselten Geräten (heute die Regel) eine Krypto-Löschung – mit Zertifikat. Vorher aus Google-/Apple-Konto abmelden! | `fpt mobile wipe` |
+| Laufwerk sicher löschen | Überschreiben nach Standard, Verifikation und signiertes Zertifikat. | `fpt wipe` |
+| Hardware-Löschung (SSD/NVMe) | Sanitize, Secure Erase, Crypto Erase per Laufwerks-Firmware. | `fpt sanitize` |
+| Physische Vernichtung dokumentieren | Signiertes Zertifikat nach DIN 66399 für Schreddern, Degaussen, Bohren – mit Fotos und Zeugen. | `fpt destroy` |
+| Zentrale für Flottenlöschung | Sammelt Löschzertifikate vieler Rechner (geprüft, Übersicht mit Filtern, CSV, Sammelbericht je Kunde) und startet Rechner per Netzwerk zum automatischen Löschen – auch mit Secure Boot. | `fpt fleet server` |
+| Infizierte Platte sicher reinigen | Für Datenträger mit Schadsoftware oder unbekanntem Inhalt: fpt hängt NICHTS ein und führt NICHTS aus, überschreibt das ganze Laufwerk (samt Bootsektoren und versteckten Bereichen) und legt danach eine frische Partition mit leerem Dateisystem an. Am sichersten über einen Schreibschutz-Adapter oder vom Live-System aus anschließen. | `fpt clean` |
+| Krypto-Löschung (LUKS, BitLocker) | Verschlüsselte Laufwerke in Sekunden löschen: Die Schlüsselbereiche werden vernichtet, der Rest ist danach nur noch Zufall – auch mit Kennwort oder Wiederherstellungsschlüssel. | `fpt crypto-erase` |
+| Sammel-Löschbericht (PDF) | Viele Zertifikate aus einem Ordner zu einem PDF-Nachweis zusammenfassen – mit Firmenlogo (fpt config logo). | `fpt cert report` |
+| Prüfkette prüfen | Alle Löschzertifikate eines Ordners als lückenlose Kette prüfen: Signaturen, laufende Nummern und Vorgänger-Hashes. Fehlt oder ändert sich ein Zertifikat, wird die Stelle gemeldet. | `fpt cert chain` |
+| Zertifikate auf USB-Stick sichern | Kopiert alle Zertifikate auf einen USB-Stick, prüft jede Datei und die Prüfkette. Im Live-System unbedingt vor dem Ausschalten – es vergisst beim Ausschalten alles. Dort den Stick als Laufwerk wählen, sonst den Ordner des Sticks. | `fpt cert save` |
+| Löschstation | Jedes neu angeschlossene Laufwerk (Wechselrahmen, Dock, USB) wird automatisch gelöscht – mit Zertifikat und Etikett. Vorhandene Laufwerke bleiben unberührt; läuft, bis der Auftrag abgebrochen wird. | `fpt station --confirm-station` |
+| Etiketten drucken | Etiketten mit QR-Code für gelöschte Laufwerke – aus den Löschzertifikaten (A4-Bogen oder Etikettendrucker). | `fpt cert label` |
+| Zugänge der Zentrale | Eigener Zugangsschlüssel je Mitarbeiter oder Standort – gilt sofort, einzeln widerrufbar. Ohne Namen: alle Zugänge anzeigen. Sammelbericht je Kunde: in der Übersicht der Zentrale. | `fpt fleet zugang` |
+| Löschfähigkeiten anzeigen | Welche Hardware-Löschverfahren das Laufwerk kann. | `fpt sanitize` |
+| Schnell-Löschen | Nur Partitionstabellen und Dateisystem-Signaturen entfernen. | `fpt wipe` |
+| Versteckte Bereiche (HPA/DCO) | Prüfen und optional entfernen. | `fpt hpa` |
+| Dateien/Ordner sicher löschen | Inhalt, Namen und Reste überschreiben. | `fpt shred` |
+| Freien Speicher überschreiben | Reste bereits gelöschter Dateien beseitigen. | `fpt wipe-free` |
+
+#### 3.2.2 Datenrettung
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Gelöschte Dateien suchen | NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS – Ergebnisse auswählen und retten. | `fpt undelete` |
+| Bilder/Videos reparieren | Abgeschnittene oder beschädigte Aufnahmen wieder öffenbar machen (JPEG, PNG, MP4) – häufig nach Datenrettung. | `fpt repair` |
+| Frühere Versionen (Schattenkopien) | Windows-Schattenkopien eines NTFS-Laufwerks auflisten. Danach als Quelle „vss:LAUFWERK#Nr“ in „Gelöschte Dateien suchen“ verwenden (Feld „Datei…“ bzw. eintippen). | `fpt vss list` |
+| Fotos nach Datum sortieren | Gerettete Fotos nach Aufnahmedatum (EXIF) in Jahr/Monat-Ordner einsortieren, Duplikate überspringen. | `fpt photos sort` |
+| Doppelte Dateien finden | Inhaltsgleiche Dateien in einem Ordner finden und auf Wunsch löschen (je Gruppe eine behalten). | `fpt photos dups` |
+| Stichwortsuche im Laufwerk | Nach Text oder einer Bytefolge in den Rohdaten suchen (auch in freiem Speicher) – forensische Suche. | `fpt search` |
+| Datenbank retten (SQLite) | Datensätze aus einer beschädigten SQLite-Datenbank auslesen, die ein normales Programm ablehnt (z. B. Chrome/Firefox-Verlauf, Handy-Apps). | `fpt dbrecover` |
+| Dateien per Signatur suchen | Fotos, Videos, Dokumente ohne Dateisystem finden (Carving). | `fpt carve` |
+| Defektes Laufwerk sichern | Schonendes Image mit Fehlerumgehung, fortsetzbar (Mapdatei). | `fpt rescue` |
+| Verlorene Partitionen suchen | Auch über Sicherungs-Bootsektoren; optional neue Tabelle schreiben. | `fpt part scan` |
+| GPT reparieren | Aus der Sicherungskopie; Sicherung ans Laufwerksende (nach Klonen). | `fpt part fix` |
+| Bootsektor reparieren | NTFS/FAT32/exFAT aus der Sicherung. | `fpt part bootfix` |
+
+#### 3.2.3 Verschlüsselung
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Vergessenes Kennwort suchen | Eigenes LUKS-/BitLocker-Laufwerk mit Wortliste und Regeln durchprobieren. Nur für eigene Laufwerke! Starke Zufallskennwörter bleiben unknackbar. | `fpt crack` |
+| Schlüssel im Speicherabbild suchen | AES-Schlüssel (z. B. BitLocker/LUKS eines laufenden Systems) in einem RAM-Abbild oder hiberfil.sys finden. Nur eigene Systeme. | `fpt findkey` |
+| Dauerhaft entschlüsseln | Verschlüsseltes Laufwerk mit Kennwort in ein offenes Image (oder Laufwerk) umwandeln. | `fpt decrypt` |
+| Verschlüsselten Container anlegen | Neue LUKS2- oder VeraCrypt-Datei (AES-256), danach als Quelle „crypt:DATEI“ nutzbar oder unter Linux mit cryptsetup; VeraCrypt-Container öffnet auch das echte VeraCrypt. | `fpt encrypt` |
+| Laufwerk/USB-Stick verschlüsseln | Laufwerk oder Partition in einen leeren LUKS2-Container umwandeln – ALLE Daten gehen verloren! | `fpt encrypt` |
+| Datei-Tresor anlegen | Einen Ordner verschlüsselt in eine Tresordatei packen. Optional ein zweiter, verborgener Ordner mit eigenem Kennwort. | `fpt vault create` |
+| Datei-Tresor öffnen | Tresordatei entpacken. Das Kennwort entscheidet, welcher Inhalt (sichtbar oder verborgen) erscheint. | `fpt vault open` |
+| Schlüssel aufteilen (Shamir) | Ein Kennwort in mehrere Teile aufteilen; eine Mindestzahl genügt zur Wiederherstellung. Teile getrennt aufbewahren. | `fpt keyshare split` |
+| Verschlüsselung erkennen | BitLocker, LUKS, FileVault: Art und Schutzarten. VeraCrypt ist ohne Passwort nicht erkennbar – dafür direkt „Entschlüsseln“ verwenden. | `fpt unlock` |
+| Entschlüsseln (BitLocker/LUKS/VeraCrypt/FileVault) | Kennwort oder Wiederherstellungsschlüssel prüfen, optional entschlüsseltes Image. Bei VeraCrypt wird auch ein verstecktes Volume versucht. | `fpt unlock` |
+| Selbstverschlüsselnde SSD (Opal) | Status: gesperrt? Shadow-MBR? Profil. | `fpt opal` |
+| Opal-SSD entsperren | Mit Kennwort bis zum nächsten Ausschalten entsperren. | `fpt opal` |
+| Opal-Werksreset (PSID) | Gesperrtes Laufwerk ohne Kennwort: alle Daten werden kryptografisch gelöscht. | `fpt opal` |
+
+#### 3.2.4 Fallakte
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Fallakte anlegen | Ordner mit fälschungssicherem Protokoll (Hash-Kette) – danach werden alle Aufträge darin vermerkt. | `fpt fall neu` |
+| Fallakte öffnen | Vorhandene Fallakte prüfen und aktivieren. | `fpt fall zeigen` |
+| Beweismittel erfassen | Nummer, Beschreibung, Seriennummer, Zustand. | `fpt fall beweis` |
+| Übergabe protokollieren | Wer hat das Beweismittel wann an wen gegeben (Chain of Custody). | `fpt fall uebergabe` |
+| Vermerk | Freier Eintrag ins Protokoll. | `fpt fall notiz` |
+| Prüfen und Bericht | Hash-Kette prüfen und druckbaren Bericht (bericht.html) erzeugen. | `fpt fall bericht` |
+| Zeitachse erstellen | Alle Zeitstempel (geändert, Zugriff, Metadaten, erstellt) als CSV und Bodyfile für mactime/Autopsy/Plaso. | `fpt undelete` |
+| Fallakte abschließen | Letzter Eintrag und digitale Signatur – danach unveränderlich. | `fpt fall abschliessen` |
+
+#### 3.2.5 RAID & NAS
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| LVM-Volumes anzeigen (Synology SHR, QNAP, Linux) | Logische Volumes aus allen PVs der Gruppe zusammensetzen. Danach als Quelle „lvm:PV1+PV2#VOLUME“ in jedem Assistenten verwenden (Feld „Datei…“ bzw. eintippen). | `fpt lvm show` |
+| RAID/NAS automatisch zusammensetzen | Mitglieder anhand ihrer Metadaten (md/Synology/QNAP) gruppieren, Reihenfolge und fehlende Platten bestimmen. | `fpt raid auto` |
+| RAID-Parameter ermitteln | Ebene, Chunk, Layout, Reihenfolge – auch ohne Metadaten und mit fehlender Platte. | `fpt raid detect` |
+| RAID als Image zusammensetzen | Zusammengesetzten Verbund als Image speichern (danach normal retten). | `fpt image create` |
+
+#### 3.2.6 Klonen & Images
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Laufwerk klonen | 1:1-Kopie mit SHA-256-Verifikation. | `fpt clone` |
+| Image erstellen / konvertieren | Komprimiert (.img.gz), roh (.img), verschlüsselt (.luks) oder als VHD für Windows/Hyper-V. | `fpt image create` |
+| Forensische Sicherung (E01) | EnCase-kompatibles Abbild mit Fallangaben, MD5 und SHA-1 – lesbar in EnCase, X-Ways, FTK, Autopsy. | `fpt image create` |
+| Image zurückspielen | Image auf ein Laufwerk schreiben, mit Verifikation. | `fpt image restore` |
+| Schreibschutz | Laufwerk per Software schreibschützen, bevor es untersucht oder gesichert wird (Linux, Windows) – ersetzt keinen Hardware-Writeblocker. | `fpt writeblock` |
+| Image prüfen | Prüfsumme gegen die Metadaten bzw. die im E01 gespeicherten Hashwerte kontrollieren. | `fpt image verify` |
+
+#### 3.2.7 Partitionen
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Partition verkleinern | Dateisystem und Partition verkleinern (ext4, NTFS) – Vorstufe zum Klonen auf eine kleinere SSD. Vorher sichern! (Linux) | `fpt part shrink` |
+| Windows-Startreparatur | EFI-Bootdateien wiederherstellen (z. B. nach Klonen oder MBR→GPT). Zuerst nur prüfen, dann mit „anwenden“. | `fpt bootrepair` |
+| Neue Partitionstabelle | GPT oder MBR – vorhandene Partitionen gehen verloren. | `fpt part create-table` |
+| Partition anlegen | Im freien Bereich, optional gleich formatieren. | `fpt part add` |
+| MBR ↔ GPT umwandeln | Tabellenart wechseln, ohne Daten zu verlieren (z. B. GPT für Windows 11/UEFI). Vorher wird die alte Tabelle gesichert. | `fpt part convert` |
+| Partition löschen | Entfernt eine Partition aus der Tabelle. Die Daten darin sind danach nicht mehr erreichbar (mit „Verlorene Partitionen suchen“ oft wiederherstellbar). | `fpt part delete` |
+| Partition formatieren | Legt auf einer Partition ein neues, leeres Dateisystem an (FAT32 ohne Zusatzwerkzeuge; NTFS, exFAT, ext4 mit den Werkzeugen des Systems). | `fpt part format` |
+| Partitionstabelle sichern | Speichert die Partitionstabelle als Datei – vor jeder Änderung empfehlenswert. | `fpt part backup` |
+| Partitionstabelle wiederherstellen | Schreibt eine zuvor gesicherte Partitionstabelle zurück auf das Laufwerk. | `fpt part restore` |
+
+#### 3.2.8 USB & Start
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Windows-Installationsstick | Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt. | `fpt usb windows` |
+| ISO/Image auf Stick schreiben | Linux-ISOs, fpt-Live usw. – verifiziert. | `fpt usb write` |
+| Multiboot-Stick | Viele ISOs auf einem Stick, Menü automatisch (BIOS, UEFI, Secure Boot). | `fpt usb multiboot` |
+| fpt-Werkzeugstick | Stick formatieren und fpt für alle Systeme draufkopieren. | `fpt usb kit` |
+
+#### 3.2.9 Diagnose
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Dauerüberwachung | Temperatur, defekte Sektoren und Zustand fortlaufend überwachen, mit Verlauf und Warnung. Läuft bis „Abbrechen“. | `fpt monitor` |
+| Gesundheit / SMART | Zustand, Werte, Selbsttest starten. | `fpt smart` |
+| Oberflächentest | Latenzen, defekte Bereiche, Auffrischen. | `fpt surface` |
+| Geschwindigkeit messen | Sequentiell, 4K zufällig, IOPS, Zugriffszeit. | `fpt bench` |
+| Boot- & Firmware-Sicherheit | Secure-Boot-Status und Firmware-Version dieses Rechners anzeigen; die EFI-Partition eines Datenträgers auf auffällige Bootloader (mögliche UEFI-Bootkits) prüfen; und die Tasten je Hersteller, um einen Laptop vom fpt-Stick zu booten. | `fpt bootsec --keys` |
+| Hardware-Prüfung (Protokoll) | Alle Laufwerksfunktionen testen und Prüfprotokoll schreiben – hilft, fpt auf weiterer Hardware zu bestätigen. | `fpt hwtest` |
+| Fälschungstest USB/SD | Echte Kapazität prüfen (schnell und datenerhaltend). | `fpt fakecheck` |
+| Rechner-Inventar | Hersteller, Modell, Seriennummer, Prozessor, Arbeitsspeicher und Akku-Zustand dieses Rechners. | `fpt inventory` |
+| Laufwerksdetails | Identify, HPA/DCO, Löschfähigkeiten, Partitionen. | `fpt info` |
+
+#### 3.2.10 Netzwerk
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Laufwerke im Netz freigeben | Nur lesend, TLS-verschlüsselt – Rettung von einem anderen Rechner. Läuft bis „Abbrechen“. | `fpt serve` |
+| Entferntes Laufwerk sichern | Freigabe eines anderen Rechners als Image retten. | `fpt rescue` |
+
+#### 3.2.11 Hersteller & Firmware
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
+| Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
+
+Insgesamt 89 Assistenten.
+
+---
+
+## 4. Kommandozeile
+
+`fpt BEFEHL --help` erklärt jeden Befehl mit allen Optionen. Deutsche Namen funktionieren auch (Spalte „auch“).
+Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--lang en`.
+
+### Laufwerke
+
+| Befehl | auch | Beschreibung |
+|---|---|---|
+| `fpt list` | ls, laufwerke | Alle Laufwerke anzeigen |
+| `fpt info` |  | Details: Partitionen, Identify, HPA/DCO, Löschfähigkeiten |
+
+### Sicher löschen
+
+| Befehl | auch | Beschreibung |
+|---|---|---|
+| `fpt clean` | reinigen, disinfect | Infizierte/fremde Platte sicher reinigen: ganz überschreiben, dann frische Partition + Dateisystem |
+| `fpt crypto-erase` | krypto-loeschen, krypto-löschen | Verschlüsselte Laufwerke (LUKS, BitLocker, VeraCrypt) in Sekunden löschen: Schlüsselbereiche vernichten |
+| `fpt destroy` | vernichtung, vernichten, destruction | Physische Vernichtung dokumentieren: signiertes Zertifikat nach DIN 66399 (Schreddern, Degaussen …) |
+| `fpt fleet` | flotte, zentrale | Zentrale Flottenlöschung: Zertifikats-Zentrale mit Übersicht, Netzwerkstart, automatisches Löschen |
+| `fpt mobile` | handy, phone | Smartphones (Android/iPhone): erkennen, sichern, löschen mit Zertifikat |
+| `fpt opal` | sed | Selbstverschlüsselnde Laufwerke (TCG Opal/Pyrite/Enterprise): Status, Entsperren, PSID-Werksreset |
+| `fpt station` | loeschstation | Löschstation: neu angeschlossene Laufwerke automatisch erkennen, löschen, Zertifikat und Etikett |
+| `fpt wipe` | loeschen, löschen, erase | Laufwerke nach 25+ Standards überschreiben, verifizieren, Zertifikat |
+| `fpt sanitize` | secure-erase | Firmware-Löschbefehle: ATA Secure Erase, NVMe/ATA/SCSI Sanitize, Crypto Erase |
+| `fpt hpa` |  | Versteckte Bereiche (HPA/DCO) prüfen und entfernen |
+| `fpt shred` | datei-loeschen | Dateien/Ordner sicher löschen (inkl. Namen und Slack) |
+| `fpt wipe-free` | freespace | Freien Speicher überschreiben (Reste gelöschter Dateien) |
+| `fpt cert` | zertifikat | Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), auf USB-Stick sichern (save), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key) |
+
+### Datenrettung
+
+| Befehl | auch | Beschreibung |
+|---|---|---|
+| `fpt crack` | kennwort-suchen, recover-password | Vergessenes Kennwort EIGENER verschlüsselter Laufwerke suchen (LUKS, BitLocker, VeraCrypt) – Wörterbuch + Regeln |
+| `fpt unlock` | entsperren | BitLocker (Vista–Win11), LUKS1/2, VeraCrypt/TrueCrypt und APFS-FileVault entschlüsseln – Analyse oder entschlüsseltes Image |
+| `fpt dbrecover` | db-retten | Beschädigte Datenbanken auslesen (SQLite) – rettet Datensätze, die ein Treiber ablehnt |
+| `fpt encrypt` | verschluesseln, verschlüsseln | Laufwerk, Partition oder neue Containerdatei mit LUKS2 (AES-256) oder VeraCrypt verschlüsseln |
+| `fpt vault` | tresor | Verschlüsselter Datei-Tresor (Ordner hinein/heraus), optional mit verborgenem zweiten Tresor |
+| `fpt fall` | case, akte, fallakte | Fallakte mit lückenlosem, fälschungssicherem Protokoll (Chain of Custody) |
+| `fpt findkey` | schluessel-suchen | AES-Schlüssel in einem RAM-Abbild oder einer Ruhezustandsdatei (hiberfil.sys) suchen |
+| `fpt decrypt` | entschluesseln | Verschlüsseltes Laufwerk dauerhaft entschlüsseln (LUKS/BitLocker → offenes Image oder Laufwerk) |
+| `fpt keyshare` | schluesselteilen, shamir | Kennwort/Schlüssel in mehrere Teile aufteilen (Shamir) – k von n genügen zur Wiederherstellung |
+| `fpt lvm` |  | Linux-LVM2 lesen (auch Synology SHR, QNAP): Volumegruppen und logische Volumes anzeigen |
+| `fpt photos` | fotos | Gerettete Fotos nach Aufnahmedatum sortieren und Duplikate finden |
+| `fpt raid` |  | RAID 0/1/4/5/6/10/JBOD rekonstruieren – auch ohne Metadaten und mit fehlenden Platten |
+| `fpt rescue` | retten, ddrescue | Defekte Laufwerke sichern: mehrphasig, Fehler umgehen, fortsetzbar (ddrescue-kompatibel) |
+| `fpt carve` | photorec | Dateien anhand Signaturen finden (auch ohne Dateisystem, exakte Längen) |
+| `fpt undelete` | wiederherstellen | Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS) |
+| `fpt repair` | reparieren | Abgeschnittene/beschädigte Bilder und Videos reparieren (JPEG, PNG, MP4) |
+| `fpt search` | suchen, grep | Stichwort oder Bytefolge in einem Laufwerk/Image suchen (forensische Suche) |
+| `fpt serve` | freigeben | Laufwerke verschlüsselt übers Netzwerk freigeben (nur lesend) – Rettung von einem anderen Rechner |
+| `fpt vss` | schattenkopien | Windows-Schattenkopien („Vorherige Versionen“) auflisten und als Quelle lesen |
+| `fpt writeblock` | schreibschutz | Software-Schreibschutz für ein Laufwerk (forensisch: vor dem Sichern nichts verändern) |
+
+### Klonen & Images
+
+| Befehl | auch | Beschreibung |
+|---|---|---|
+| `fpt clone` | klonen | Laufwerk 1:1 klonen mit SHA-256-Verifikation |
+| `fpt image` | backup | Images erstellen (parallel gzip), wiederherstellen, prüfen |
+
+### Partitionen
+
+| Befehl | auch | Beschreibung |
+|---|---|---|
+| `fpt bootrepair` | startreparatur, bootfix-win | Windows-Startreparatur: EFI-Bootdateien wiederherstellen (z. B. nach Klonen oder MBR→GPT) |
+| `fpt part` | partition, partitionen | Partitionieren: anzeigen, anlegen, löschen, formatieren, vergrößern, reparieren, verlorene finden |
+
+### Diagnose
+
+| Befehl | auch | Beschreibung |
+|---|---|---|
+| `fpt bootsec` | bootsicherheit, firmware | Boot- und Firmware-Sicherheit: Secure Boot, EFI-Partition prüfen, Tasten zum Booten vom Stick |
+| `fpt surface` | scan-surface, oberflaechentest | Oberflächentest mit Latenz-Histogramm, Bad-Block-Liste, Remap/Refresh |
+| `fpt bench` | benchmark | Geschwindigkeit messen (sequentiell, 4K zufällig, IOPS, Zugriffszeit) |
+| `fpt fakecheck` | echtheit, h2testw, f3 | Gefälschte USB-Sticks/SD-Karten erkennen (schnelle Rohprobe oder volle Prüfung) |
+| `fpt smart` | health | SMART/Health auslesen, Selbsttests (wie CrystalDiskInfo) |
+| `fpt hwtest` | hardwaretest, pruefprotokoll | Hardware-Prüfprogramm: alle Laufwerksfunktionen testen und Prüfprotokoll schreiben |
+| `fpt inventory` | inventar, rechner | Rechner-Inventar: Hersteller, Modell, Seriennummer, Prozessor, Arbeitsspeicher, Akku-Zustand |
+| `fpt monitor` | ueberwachen, überwachen | Laufwerke dauerhaft überwachen: Temperatur, defekte Sektoren, Zustand – mit Verlauf und Warnung |
+
+### USB & Hersteller
+
+| Befehl | auch | Beschreibung |
+|---|---|---|
+| `fpt usb` |  | Bootfähige Sticks: ISO/IMG (verifiziert), Windows-Installation, Multiboot, fpt-Werkzeugstick |
+| `fpt vendor` | hersteller | Hersteller, Firmware-Slots, passende Hersteller-Tools |
+| `fpt firmware` |  | Firmware-Update einspielen (NVMe/ATA, Hersteller-Image) |
+
+### Werkzeuge
+
+| Befehl | auch | Beschreibung |
+|---|---|---|
+| `fpt config` | einstellungen | Dauerhafte Einstellungen (Bearbeiter, Organisation, Firmenlogo, Zertifikatsordner, Zentrale) |
+| `fpt install-desktop` | desktop, verknuepfung, einrichten | fpt mit Symbol ins Startmenü/App-Menü eintragen (Start per Klick, ohne Terminal) |
+| `fpt hex` | hexdump | Hex-Ansicht und -Bearbeitung von Sektoren (Low-Level-Editor) |
+| `fpt support` |  | Support-Paket schnüren (Systeminfo, Laufwerksliste, Einstellungen) für Fehlerberichte |
+| `fpt update` | version | Version anzeigen und (wenn eine Update-URL eingestellt ist) auf neuere Fassung prüfen |
+| `fpt gui` | web, oberflaeche, app | Grafische Oberfläche im eigenen Programmfenster (lokal, mit Zugangsschlüssel) |
+| `fpt menu` |  | Interaktives Menü (Standard ohne Befehl) |
+

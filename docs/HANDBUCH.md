@@ -6,7 +6,8 @@ steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `f
 > Zum ersten Kennenlernen – Herunterladen, Starten auf Windows/macOS/Linux und die wichtigsten
 > Aufgaben mit Bildern – gibt es die kürzere **[Anleitung](ANLEITUNG.md)**. Komplette Abläufe für
 > konkrete Aufträge (Live-Stick, fremden Laptop starten, infizierte Platte, Neuinstallation, BIOS-Schädling)
-> stehen im **[Praxis-Leitfaden](PRAXIS.md)**.
+> stehen im **[Praxis-Leitfaden](PRAXIS.md)**, jede einzelne Funktion (Menü, Oberfläche, Befehle) in der
+> **[Funktionsreferenz](FUNKTIONEN.md)**.
 
 ## Inhalt
 
@@ -334,6 +335,7 @@ ausgetauscht oder verändert, bricht die Kette an genau dieser Stelle.
 ```bash
 fpt cert chain zertifikate                  # ganze Kette prüfen
 fpt cert chain zertifikate --pubkey HEX     # zusätzlich gegen den Schlüssel der Organisation
+fpt cert save E:\                           # alle Zertifikate auf einen USB-Stick (Linux/Live: /dev/sdX)
 ```
 
 Ausgabe je Glied mit Nummer und Zertifikats-ID; am Ende „Prüfkette lückenlos und unverändert“ oder die
@@ -794,9 +796,10 @@ Die Freigabe ist **nur lesend**, TLS-verschlüsselt und an den Zertifikats-Finge
 * Nach dem Start erscheint direkt das fpt-Menü. Laufwerke werden **nicht eingehängt**.
 * `0` beendet das Menü und öffnet eine Shell; `exit` führt zurück, `poweroff -f` schaltet aus.
 * Das Live-System läuft **im Arbeitsspeicher**: Zertifikate (`/root/zertifikate`) sind nach dem Ausschalten
-  weg. Vorher auf einen zweiten Stick kopieren (`mount -o iocharset=utf8 /dev/sdX1 /mnt` …, Schritt für
-  Schritt im [Praxis-Leitfaden 11.1](PRAXIS.md#111-im-live-system-zertifikate-auf-einen-stick-kopieren))
-  oder über die Handy-Fernbedienung herunterladen.
+  weg. Vorher mit **Menüpunkt 24** bzw. `fpt cert save /dev/sdX` auf einen zweiten USB-Stick sichern
+  ([Praxis-Leitfaden 11.1](PRAXIS.md#111-im-live-system-zertifikate-auf-einen-stick-kopieren)) oder über die
+  Handy-Fernbedienung herunterladen. fpt erinnert nach jedem Zertifikat daran.
+* Alle Menüpunkte und Starteinträge mit Erklärung: [Funktionsreferenz](FUNKTIONEN.md#1-live-system).
 * Startet der Rechner nicht vom Stick: [Praxis-Leitfaden, Abschnitt 4](PRAXIS.md#4-einen-rechner-vom-stick-starten).
 * Netzwerk wird per DHCP eingerichtet (für `fpt serve`).
 

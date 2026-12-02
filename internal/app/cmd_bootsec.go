@@ -216,8 +216,12 @@ func bootMode() (mode, secureBoot string) {
 	}
 	mode = "UEFI"
 	// SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c: 4 Byte Attribute + 1 Byte Wert.
-	b, err := os.ReadFile("/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c")
+	const efivars = "/sys/firmware/efi/efivars"
+	b, err := os.ReadFile(efivars + "/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c")
+	vars, _ := os.ReadDir(efivars)
 	switch {
+	case os.IsNotExist(err) && len(vars) > 0:
+		secureBoot = "nicht vorhanden – diese Firmware bietet kein Secure Boot (oder es ist im BIOS nicht eingerichtet)"
 	case err != nil || len(b) < 5:
 		secureBoot = "unbekannt (efivars nicht lesbar – als root vom Live-System erneut versuchen)"
 	case b[4] == 1:

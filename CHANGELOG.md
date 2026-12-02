@@ -127,6 +127,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   schwarzer Bildschirm), infizierte Platte reinigen (mit und ohne Ausbau, Dauer je Laufwerksart, Daten vorher
   retten), Windows 11 neu installieren, Verdacht auf BIOS-Schädling, Löschen für Verkauf/Entsorgung, Datenrettung,
   VeraCrypt, Zertifikate sichern, Schnellhilfe und der Ablauf einer neuen Version ohne GitHub-Actions-Kosten.
+- **Neue [Funktionsreferenz](docs/FUNKTIONEN.md)**: jeder Menüpunkt (mit Erklärung und gleichwertigem Befehl), die
+  Starteinträge des Live-Sticks, die Fernbedienung per Handy, alle 89 Assistenten der Oberfläche und alle Befehle.
+  Sie wird aus dem Programm erzeugt; ein Test schlägt fehl, sobald eine Funktion nicht beschrieben ist. Vier
+  Partitions-Assistenten hatten bisher keinen Beschreibungstext – ergänzt (Deutsch und Englisch).
 - README mit Aufgaben-Wegweiser („Was möchtest du tun?“) und aktualisierten Funktionstabellen (Reinigen,
   Boot-Sicherheit, VeraCrypt, Carving); Handbuch, Anleitung und englische Texte verweisen auf den Leitfaden.
 - **`scripts/programm.sh`**: baut `Programm/` lokal genau wie der Workflow (alle Systeme samt Mac-App auf Linux,
@@ -142,6 +146,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   fpt-Live-Medium („… ist ein fpt-Live-Medium“, bewusst nur mit `--force-system`). Bisher galt das nur für die
   Flottenlöschung – der nicht eingehängte Stick war für das Betriebssystem kein Systemlaufwerk.
 - Boot-Tasten-Tabelle (`fpt bootsec --keys`) um **Terra/Wortmann** und **Clevo** (F7) ergänzt.
+- **Neu: Zertifikate auf USB-Stick sichern** – Menüpunkt **24**, `fpt cert save ZIEL` und Assistent in der Oberfläche
+  (auch per Handy). Ziel ist ein Ordner (Windows `E:\`, Mac `/Volumes/STICK`) oder unter Linux/im Live-System direkt
+  ein USB-Stick, der kurz eingehängt wird (FAT32, exFAT, NTFS; nur USB-/Wechseldatenträger, nie die interne Platte,
+  nie der Live-Stick). Jede Datei wird zurückgelesen und verglichen, danach die Prüfkette am Ziel geprüft; je Sitzung
+  ein eigener Ordner, damit Prüfketten nicht vermischt werden. Im Live-System erinnert fpt nach jedem Zertifikat
+  daran. In QEMU über das Menü durchgespielt (22 → 24, FAT32-Stick).
+- **Secure-Boot-Status im Live-System** (Punkt 23): Die UEFI-Variablen wurden nicht eingehängt, deshalb stand dort
+  immer „unbekannt“. Jetzt nur lesend eingehängt – geprüft mit echtem Start über shim/GRUB bei aktivem Secure Boot
+  („EIN“) und mit einer Firmware ohne Secure Boot („nicht vorhanden“).
+- Auswahllisten markieren den Live-Stick als `[LIVE-STICK]`; Menüpunkt 17 nennt VeraCrypt.
 
 ## [2.3.0] – 2026-11-29
 
