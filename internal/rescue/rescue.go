@@ -350,8 +350,94 @@ func clip(regions []Region, limit [][2]int64) []Region {
 	return out
 }
 
+// asyncWriter schreibt gelesene Blöcke parallel zum nächsten Lesevorgang. Ein Block wird erst dann in der
+// Mapdatei als gerettet markiert, wenn sein Schreiben bestätigt ist – die Map bleibt so immer ehrlich.
+// Die Map wird nur in der Haupt-Goroutine verändert (collect).
+type asyncWriter struct {
+	e       *engine
+	jobs    chan wjob
+	results chan wjob
+	pool    chan []byte
+	pending int
+	err     error
+}
+
+type wjob struct {
+	pos int64
+	b   []byte
+	err error
+}
+
+func newAsyncWriter(e *engine, bs int, depth int) *asyncWriter {
+	w := &asyncWriter{e: e, jobs: make(chan wjob, depth), results: make(chan wjob, depth), pool: make(chan []byte, depth)}
+	for i := 0; i < depth; i++ {
+		w.pool <- disk.AlignedBuf(bs)
+	}
+	go func() {
+		for j := range w.jobs {
+			j.err = e.write(j.pos, j.b)
+			w.results <- j
+		}
+		close(w.results)
+	}()
+	return w
+}
+
+// submit übernimmt eine Kopie der Daten (der Lesepuffer wird sofort wiederverwendet).
+func (w *asyncWriter) submit(pos int64, data []byte) {
+	var b []byte
+	select {
+	case b = <-w.pool:
+	default:
+		w.wait() // alle Puffer unterwegs: auf einen fertigen Schreibvorgang warten
+		b = <-w.pool
+	}
+	b = b[:cap(b)][:len(data)]
+	copy(b, data)
+	w.pending++
+	w.jobs <- wjob{pos: pos, b: b}
+	w.collect(false)
+}
+
+func (w *asyncWriter) handle(j wjob) {
+	w.pending--
+	if j.err != nil {
+		if w.err == nil {
+			w.err = fmt.Errorf("Schreibfehler am Ziel bei %d: %v", j.pos, j.err)
+		}
+	} else {
+		w.e.m.Set(j.pos, int64(len(j.b)), Finished)
+	}
+	w.pool <- j.b
+}
+
+func (w *asyncWriter) wait() { w.handle(<-w.results) }
+
+// collect übernimmt fertige Schreibvorgänge in die Map (blockierend nur mit all=true).
+func (w *asyncWriter) collect(all bool) {
+	for w.pending > 0 {
+		if all {
+			w.wait()
+			continue
+		}
+		select {
+		case j := <-w.results:
+			w.handle(j)
+		default:
+			return
+		}
+	}
+}
+
+// close wartet auf alle ausstehenden Schreibvorgänge und liefert den ersten Schreibfehler.
+func (w *asyncWriter) close() error {
+	w.collect(true)
+	close(w.jobs)
+	return w.err
+}
+
 // copyPassIn wie copyPass, aber nur innerhalb von limit (nil = überall).
-func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) error {
+func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) (err error) {
 	e.m.CurStatus = NonTried
 	regions := e.m.Find(NonTried)
 	if limit != nil {
@@ -363,6 +449,12 @@ func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) error {
 		}
 	}
 	bs := int64(e.o.BlockSize)
+	aw := newAsyncWriter(e, int(bs), 4)
+	defer func() {
+		if werr := aw.close(); werr != nil && err == nil {
+			err = werr
+		}
+	}()
 	for _, r := range regions {
 		skipSize := bs
 		pos := r.Pos
@@ -403,12 +495,12 @@ func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) error {
 				continue
 			}
 			e.m.CurrentPos = cur
-			data, dur, err := e.read(cur, int(n))
-			if err == nil {
-				if werr := e.write(cur, data); werr != nil {
-					return fmt.Errorf("Schreibfehler am Ziel bei %d: %v", cur, werr)
-				}
-				e.m.Set(cur, n, Finished)
+			data, dur, rerr := e.read(cur, int(n))
+			if aw.err != nil {
+				return aw.err
+			}
+			if rerr == nil {
+				aw.submit(cur, data) // Map wird nach bestätigtem Schreiben gesetzt
 				skipSize = bs
 				if skip && e.o.SlowRead > 0 && dur > e.o.SlowRead {
 					// langsamer Bereich: vorerst überspringen
