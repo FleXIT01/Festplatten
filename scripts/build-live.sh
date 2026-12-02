@@ -31,7 +31,7 @@ MODDIR="$WORK/k/lib/modules/$KV"
 # Treiber für Laufwerke, Controller, USB, Dateisysteme und Netzwerk
 WANT="ahci libahci ata_piix ata_generic pata_acpi sata_nv sata_sil sata_via nvme nvme_core usb_storage uas
  xhci_pci xhci_hcd ehci_pci ehci_hcd ohci_pci ohci_hcd uhci_hcd usbhid hid_generic hid
- virtio_scsi virtio_net sr_mod cdrom isofs vfat fat nls_cp437 nls_iso8859_1 nls_utf8 exfat ntfs3 ext4 xfs btrfs
+ virtio_scsi virtio_net sr_mod cdrom isofs vfat fat nls_cp437 nls_iso8859-1 nls_utf8 exfat ntfs3 ext4 xfs btrfs
  mmc_block sdhci_pci sdhci_acpi sdhci rtsx_pci rtsx_pci_sdmmc megaraid_sas mpt3sas aacraid hpsa smartpqi mptsas
  e1000 e1000e igb igc r8169 tg3 bnx2 ixgbe atlantic alx sky2 8139too sg loop dm_mod dm_crypt md_mod raid0 raid1 raid456"
 mkdir -p "$WORK/initrd"/{bin,dev,proc,sys,tmp,mnt,etc,root,lib/modules,usr/share/udhcpc}
@@ -41,7 +41,8 @@ dep_of() { grep -E "(^|/)$1\.ko(\.zst|\.xz)?:" "$MODDIR/modules.dep" | head -1; 
 add_mod() {
   local name=${1//-/_} line path deps d
   [ -n "${DONE[$name]:-}" ] && return
-  line=$(dep_of "$name") || true
+  line=$(dep_of "$1") || true
+  [ -z "$line" ] && line=$(dep_of "$name") || true
   [ -z "$line" ] && line=$(dep_of "${1//_/-}") || true
   [ -z "$line" ] && return
   DONE[$name]=1
@@ -106,6 +107,7 @@ for i in /sys/class/net/*; do n=${i##*/}; [ "$n" = lo ] && continue; ip link set
 ip link set lo up
 hostname fpt-live
 export FPT_OPERATOR=""
+export FPT_LIVE=1   # fpt schützt damit den Live-Stick vor dem Überschreiben
 clear
 if [ "${FPT_LANG:-}" = en ]; then
 cat <<'BANNER'

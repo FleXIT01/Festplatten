@@ -121,6 +121,28 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   15000 + PIM·1000). Ist der Hauptkopf beschädigt, öffnet fpt automatisch über den **Sicherungskopf** am
   Ende des Volumes (mit echtem Container geprüft: Hauptkopf genullt, Datei trotzdem gelesen).
 
+### Praxis & Dokumentation
+- **Neuer [Praxis-Leitfaden](docs/PRAXIS.md)**: komplette Abläufe für Windows, Linux und macOS – fpt holen und
+  aktualisieren, Live-Stick erstellen, fremde Rechner und Laptops vom Stick starten (Boot-Tasten, BIOS-Einstellungen,
+  schwarzer Bildschirm), infizierte Platte reinigen (mit und ohne Ausbau, Dauer je Laufwerksart, Daten vorher
+  retten), Windows 11 neu installieren, Verdacht auf BIOS-Schädling, Löschen für Verkauf/Entsorgung, Datenrettung,
+  VeraCrypt, Zertifikate sichern, Schnellhilfe und der Ablauf einer neuen Version ohne GitHub-Actions-Kosten.
+- README mit Aufgaben-Wegweiser („Was möchtest du tun?“) und aktualisierten Funktionstabellen (Reinigen,
+  Boot-Sicherheit, VeraCrypt, Carving); Handbuch, Anleitung und englische Texte verweisen auf den Leitfaden.
+- **`scripts/programm.sh`**: baut `Programm/` lokal genau wie der Workflow (alle Systeme samt Mac-App auf Linux,
+  bitgleich nachbaubar) und verweigert den Bau bei nicht committeten Änderungen.
+
+### Live-System
+- **Menü wieder auf dem Bildschirm** statt auf der seriellen Schnittstelle (bei manchen Laptops blieb der
+  Bildschirm nach dem Start schwarz); in QEMU mit UEFI und Secure Boot geprüft.
+- **USB-Sticks lassen sich wieder einhängen**: Das Zeichensatzmodul `nls_iso8859-1` fehlte (falscher Name im
+  Bauskript), deshalb schlug `mount` eines FAT-Sticks mit „Invalid argument“ fehl. Wichtig, um Zertifikate aus dem
+  Live-System auf einen Stick zu sichern – in QEMU mit FAT32- und exFAT-Stick geprüft.
+- **Live-Stick geschützt**: Im Live-System verweigern `clean`, `wipe`, `usb`, `part` und die übrigen schreibenden Laufwerksbefehle ein
+  fpt-Live-Medium („… ist ein fpt-Live-Medium“, bewusst nur mit `--force-system`). Bisher galt das nur für die
+  Flottenlöschung – der nicht eingehängte Stick war für das Betriebssystem kein Systemlaufwerk.
+- Boot-Tasten-Tabelle (`fpt bootsec --keys`) um **Terra/Wortmann** und **Clevo** (F7) ergänzt.
+
 ## [2.3.0] – 2026-11-29
 
 ### Programm

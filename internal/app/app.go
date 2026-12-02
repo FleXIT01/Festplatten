@@ -317,7 +317,7 @@ func openForWrite(path string, allowSystem bool, direct bool) (disk.Device, *dis
 		d, inf := openSim(path)
 		return d, inf, nil
 	}
-	inf, err := disk.CheckWritable(path, allowSystem)
+	inf, err := checkWritable(path, allowSystem)
 	if err != nil {
 		return nil, inf, err
 	}
@@ -326,6 +326,29 @@ func openForWrite(path string, allowSystem bool, direct bool) (disk.Device, *dis
 		return nil, inf, err
 	}
 	return d, inf, nil
+}
+
+// checkWritable ergänzt die Schutzregeln von disk.CheckWritable um das Startmedium des Live-Systems:
+// Der Live-Stick ist nicht eingehängt und gilt deshalb für das Betriebssystem nicht als Systemlaufwerk.
+// Läuft fpt im Live-System, wird ein fpt-Live-Medium ohne --force-system nicht beschrieben.
+func checkWritable(path string, allowSystem bool) (*disk.Info, error) {
+	inf, err := disk.CheckWritable(path, allowSystem)
+	if err != nil {
+		return inf, err
+	}
+	if !allowSystem && runningLive() && isLiveMedium(path) {
+		return inf, fmt.Errorf("%s ist ein fpt-Live-Medium – vermutlich der Stick, von dem dieses System läuft; es wird nicht beschrieben (bewusst trotzdem: --force-system)", path)
+	}
+	return inf, nil
+}
+
+// runningLive meldet, ob fpt im eigenen Live-System läuft (setzt das Startskript; ältere Sticks am Rechnernamen).
+func runningLive() bool {
+	if os.Getenv("FPT_LIVE") == "1" {
+		return true
+	}
+	h, _ := os.Hostname()
+	return h == "fpt-live"
 }
 
 func openRead(path string, direct bool) (disk.Device, error) {

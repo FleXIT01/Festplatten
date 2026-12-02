@@ -45,6 +45,7 @@ var bootKeys = []bootKey{
 	{"Acer", "F12", "F2 oder Entf"},
 	{"Apple (Mac)", "Wahltaste ⌥ gedrückt halten", "—"},
 	{"Asus", "Esc oder F8", "F2 oder Entf"},
+	{"Clevo (Barebone)", "F7", "F2"},
 	{"Dell", "F12", "F2"},
 	{"Fujitsu", "F12", "F2"},
 	{"Gigabyte", "F12", "Entf"},
@@ -59,6 +60,7 @@ var bootKeys = []bootKey{
 	{"Samsung", "Esc oder F12", "F2"},
 	{"Sony Vaio", "F11 oder Assist-Taste", "F2 oder Assist"},
 	{"Toshiba / Dynabook", "F12", "F2"},
+	{"Wortmann (Terra)", "F7", "F2 oder Entf"},
 }
 
 func cmdBootsec(args []string) error {

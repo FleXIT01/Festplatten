@@ -86,7 +86,8 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 | **Hardware erase** (NIST 800-88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize, NVMe Format, TRIM; **detects firmware that reports success without erasing** |
 | **Self-encrypting drives** | `fpt opal` | TCG Opal/Pyrite/Enterprise: status, **unlock/lock with password**, **PSID factory reset** |
 | **Erase per drive type** | `fpt wipe DEVICE` | HDD overwrite, SSD/NVMe **firmware erase with marker check**, stick/card once + TRIM; honest certificate (NIST Clear/Purge) |
-| **Crypto erase** | `fpt crypto-erase DEVICE#N` | LUKS and BitLocker in seconds – destroy the key areas |
+| **Crypto erase** | `fpt crypto-erase DEVICE#N` | LUKS, BitLocker and VeraCrypt (`--veracrypt`) in seconds – destroy the key areas |
+| **Clean an infected disk** | `fpt clean DEVICE [--fs fat32\|ntfs\|exfat\|ext4] [--proof]` | nothing is mounted or executed; overwrite the whole drive incl. boot sectors, EFI partition and HPA, recovery check, then a fresh partition + file system; certificate. Inside a laptop without removing the disk: boot the live stick, menu item 22 |
 | **Wipe certificates** | automatic | JSON + **PDF** + HTML + TXT, **Ed25519-signed**, verifiable with `fpt cert verify`; statistical confidence, SMART before/after, **proof chain** across all runs (`fpt cert chain`) |
 | Files/folders, free space, quick wipe | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | including names and cluster slack |
 | **Fleet wipe** | `fpt fleet server --iso fpt-live.iso` | central server collects and verifies certificates; computers boot over the network – **also with Secure Boot** (signed shim + GRUB via fpt's own TFTP) – and wipe automatically |
@@ -99,9 +100,9 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 |---|---|---|
 | Image dying drives | `fpt rescue` | 5 phases, **ddrescue-compatible map file**, resumable; **direct mode** with own short timeouts; **power-cycles hanging drives** (USB hub port, relay) and continues |
 | **Deleted files with names** | `fpt undelete` | **NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS** – for btrfs and APFS also **earlier file versions** |
-| File carving | `fpt carve` | ~20 formats with **exact file lengths** |
+| File carving | `fpt carve` | more than 40 file types with **exact file lengths**, about 1 s per GiB; `--unaligned` also finds files that start mid-sector |
 | Lost partitions, repair | `fpt part scan`, `fpt part fix`, `fpt part bootfix` | backup boot sectors/superblocks, GPT backup |
-| **Decryption** | `fpt unlock`, source `crypt:DEVICE#PART` | **BitLocker** Vista–Windows 11, **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, including hidden volumes), **APFS FileVault** |
+| **Decryption** | `fpt unlock`, source `crypt:DEVICE#PART` | **BitLocker** Vista–Windows 11, **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, SHA-512/SHA-256, PIM, hidden volumes, backup header; create containers with `fpt encrypt --veracrypt`), **APFS FileVault** |
 | **RAID reconstruction** | `fpt raid detect`, source `raid:…` | RAID 0/1/4/5/6/10/JBOD, md metadata (mdadm, Synology, QNAP), **missing disks**, **parameter search without metadata** |
 | **Windows shadow copies** | `fpt vss list`, source `vss:SOURCE#N` | earlier file states ("previous versions"), e.g. after ransomware |
 | **LVM2** (Synology SHR, QNAP) | `fpt lvm show`, source `lvm:PV1+PV2#VOLUME` | linear, striped and mirrored volumes across several PVs, also on RAID; checked against real lvm2 |
@@ -126,6 +127,7 @@ RAID 5 made of VHDX files.
 | Hardware test | `fpt hwtest DEVICE [--destructive]` | tests all drive functions and writes a report |
 | Partitioning | `fpt part …` | MBR/GPT, own FAT32 formatter, table backup/restore |
 | SMART, surface test, benchmark, fake check | `fpt smart`, `fpt surface`, `fpt bench`, `fpt fakecheck` | ATA and NVMe |
+| **Boot & firmware security** | `fpt bootsec [DEVICE] [--keys]` | Secure Boot, boot mode, BIOS version; check the EFI partition for unknown boot loaders; boot-menu keys per vendor |
 
 ### USB sticks, live system
 
@@ -134,7 +136,7 @@ RAID 5 made of VHDX files.
 | ISO/IMG to stick | `fpt usb write` | verified; detects Windows ISOs |
 | **Windows installation stick** | `fpt usb windows ISO DEVICE` | own **UDF reader**; UEFI with Secure Boot, BIOS via GRUB; `install.wim` > 4 GiB is split losslessly |
 | **Multiboot stick** | `fpt usb multiboot DEVICE` | copy ISOs into the `iso` folder; BIOS, UEFI, **Secure Boot** |
-| **Live system** | `fpt-live.iso` | boots straight into fpt, mounts nothing; German keyboard (switchable: `kbd=us`) | · **remote control from a phone** (QR code, `fpt gui --remote`)
+| **Live system** | `fpt-live.iso` | boots straight into fpt, mounts nothing; German keyboard (switchable: `kbd=us`); **remote control from a phone** (QR code, `fpt gui --remote`). It runs from RAM: copy certificates to a second stick before switching off (see the German [practical guide](docs/PRAXIS.md#111-im-live-system-zertifikate-auf-einen-stick-kopieren)) |
 
 ---
 

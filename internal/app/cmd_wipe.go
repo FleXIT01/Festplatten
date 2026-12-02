@@ -328,7 +328,7 @@ func cmdWipe(args []string) error {
 		var err error
 		if simEnabled(p) { // simuliertes Laufwerk (Tests, Trockenlauf)
 			_, inf = openSim(p)
-		} else if inf, err = disk.CheckWritable(p, *forceSys); err != nil {
+		} else if inf, err = checkWritable(p, *forceSys); err != nil {
 			return err
 		}
 		targets = append(targets, target{inf.Path, inf})

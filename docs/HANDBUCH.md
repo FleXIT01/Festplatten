@@ -4,7 +4,9 @@ Dieses Handbuch beschreibt typische Aufgaben Schritt für Schritt. Eine Übersic
 steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `fpt <befehl> --help`.
 
 > Zum ersten Kennenlernen – Herunterladen, Starten auf Windows/macOS/Linux und die wichtigsten
-> Aufgaben mit Bildern – gibt es die kürzere **[Anleitung](ANLEITUNG.md)**.
+> Aufgaben mit Bildern – gibt es die kürzere **[Anleitung](ANLEITUNG.md)**. Komplette Abläufe für
+> konkrete Aufträge (Live-Stick, fremden Laptop starten, infizierte Platte, Neuinstallation, BIOS-Schädling)
+> stehen im **[Praxis-Leitfaden](PRAXIS.md)**.
 
 ## Inhalt
 
@@ -405,7 +407,7 @@ fpt bootsec --keys       # Tabelle der Boot-Tasten je Hersteller
 #### Vom Stick booten – welche Taste?
 
 Welche Taste beim Einschalten ins Bootmenü führt, ist je Hersteller verschieden. `fpt bootsec --keys` zeigt
-eine Tabelle (Acer F12, Dell F12, HP F9, Lenovo F12, MSI F11, Asus Esc/F8 …). Steht die Taste nicht fest,
+eine Tabelle (Acer F12, Dell F12, HP F9, Lenovo F12, MSI F11, Asus Esc/F8, Terra/Wortmann und Clevo F7 …). Steht die Taste nicht fest,
 hilft oft **F12**. Bei Schnellstart aus einem noch laufenden Windows: *Umschalt+Neustart → „Ein Gerät
 verwenden“ → USB*.
 
@@ -791,6 +793,11 @@ Die Freigabe ist **nur lesend**, TLS-verschlüsselt und an den Zertifikats-Finge
 * USB: `fpt usb write fpt-live.iso /dev/sdd` (oder mit jedem anderen ISO-Schreiber).
 * Nach dem Start erscheint direkt das fpt-Menü. Laufwerke werden **nicht eingehängt**.
 * `0` beendet das Menü und öffnet eine Shell; `exit` führt zurück, `poweroff -f` schaltet aus.
+* Das Live-System läuft **im Arbeitsspeicher**: Zertifikate (`/root/zertifikate`) sind nach dem Ausschalten
+  weg. Vorher auf einen zweiten Stick kopieren (`mount -o iocharset=utf8 /dev/sdX1 /mnt` …, Schritt für
+  Schritt im [Praxis-Leitfaden 11.1](PRAXIS.md#111-im-live-system-zertifikate-auf-einen-stick-kopieren))
+  oder über die Handy-Fernbedienung herunterladen.
+* Startet der Rechner nicht vom Stick: [Praxis-Leitfaden, Abschnitt 4](PRAXIS.md#4-einen-rechner-vom-stick-starten).
 * Netzwerk wird per DHCP eingerichtet (für `fpt serve`).
 
 Selbst bauen: `sudo ./scripts/build-live.sh` (Debian/Ubuntu; benötigte Pakete im Kopf des Skripts).

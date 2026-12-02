@@ -198,6 +198,13 @@ Supported: NTFS, FAT, exFAT, APFS, HFS+, ext2/3/4, XFS and btrfs.
 * **Bootable USB sticks:** **Windows install stick**, **Write ISO/image to stick**, **Multiboot stick**.
 * **Encrypted drives:** **Encryption** → **Decrypt** opens BitLocker, FileVault, LUKS and VeraCrypt/TrueCrypt
   (including hidden volumes) with password or recovery key (BitLocker keys: `account.microsoft.com/devices/recoverykey`).
+* **Clean an infected disk:** **Secure wipe** → **Clean infected disk**, or `fpt clean DEVICE --proof`.
+  fpt mounts and runs nothing; it overwrites the whole drive (boot sectors, EFI partition, HPA included),
+  checks that nothing is recoverable and creates a fresh partition. Never plug an infected disk into a
+  running Windows. For a laptop whose disk is hard to remove, boot it from the **fpt live stick** and use
+  menu item **22**. The live system runs from RAM, so copy the certificate to a second stick before
+  switching off. Boot-menu keys per vendor: `fpt bootsec --keys`. The complete workflow (also BIOS malware
+  and reinstalling Windows 11) is in the German [practical guide](PRAXIS.md).
 * **Command line:** every wizard shows its command. `fpt --lang en` opens the text menu,
   `fpt --lang en help` lists all commands, `fpt --lang en COMMAND --help` explains one.
 

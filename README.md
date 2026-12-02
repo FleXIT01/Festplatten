@@ -33,7 +33,23 @@ Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts inst
 
 🚀 **Neu hier? → [Anleitung: installieren und benutzen](docs/ANLEITUNG.md)** (Schritt für Schritt, mit Bildern)
 
+🧰 **Konkreter Auftrag? → [Praxis-Leitfaden](docs/PRAXIS.md)**: komplette Abläufe für Windows, Linux und macOS
+
 📖 Alle Einzelheiten: [Handbuch](docs/HANDBUCH.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md) · Was noch fehlt: [Vergleich mit Profi-Software](docs/VERGLEICH.md)
+
+### Was möchtest du tun?
+
+| Aufgabe | Oberfläche | Kommandozeile | Schritt für Schritt |
+|---|---|---|---|
+| Platte/SSD **sicher löschen** (Verkauf, Rückgabe, Entsorgung) | *Sicher löschen → Laufwerk sicher löschen* | `fpt wipe GERÄT` | [Praxis 8](docs/PRAXIS.md#8-auftrag-platte-verkaufen-zurückgeben-entsorgen) |
+| **Infizierte Platte** reinigen, auch im Laptop ohne Ausbau | *Sicher löschen → Infizierte Platte sicher reinigen* | `fpt clean GERÄT` | [Praxis 5](docs/PRAXIS.md#5-auftrag-infizierte-platte-reinigen) |
+| **Gelöschte Dateien** zurückholen | *Datenrettung → Gelöschte Dateien suchen* | `fpt undelete QUELLE --out ZIEL` | [Praxis 9](docs/PRAXIS.md#9-auftrag-daten-retten) |
+| **Defekte Platte** retten | *Datenrettung → Defektes Laufwerk sichern* | `fpt rescue GERÄT abbild.img` | [Praxis 9](docs/PRAXIS.md#9-auftrag-daten-retten) |
+| Rechner startet nicht / Platte im Laptop bearbeiten | — | **Live-Stick** `fpt usb write fpt-live.iso GERÄT` | [Praxis 3–4](docs/PRAXIS.md#3-live-stick-erstellen) |
+| BitLocker, LUKS, **VeraCrypt** öffnen oder anlegen | *Verschlüsselung* | `fpt unlock`, `fpt encrypt --veracrypt` | [Praxis 10](docs/PRAXIS.md#10-veracrypt-in-der-praxis) |
+| Verdacht auf **BIOS-/Boot-Schädling**, Boot-Taste unbekannt | *Diagnose → Boot- & Firmware-Sicherheit* | `fpt bootsec`, `fpt bootsec --keys` | [Praxis 7](docs/PRAXIS.md#7-verdacht-auf-bios-uefi-schädling) |
+| Auf neue SSD umziehen | *Klonen & Images* | `fpt clone QUELLE ZIEL` | [Anleitung 6](docs/ANLEITUNG.md#auf-eine-neue-festplatte-oder-ssd-umziehen-klonen) |
+| Windows-Installationsstick | *USB & Start → Windows-Installationsstick* | `fpt usb windows ISO GERÄT` | [Praxis 6](docs/PRAXIS.md#6-danach-betriebssystem-neu-installieren) |
 
 ![Die Oberfläche von fpt](docs/bilder/01-uebersicht.png)
 
@@ -41,6 +57,7 @@ Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts inst
 
 ## Inhalt
 
+0. [Was möchtest du tun?](#was-möchtest-du-tun)
 1. [Download und Plattformen](#download-und-plattformen)
 2. [Funktionsumfang](#funktionsumfang)
 3. [Bedienung](#bedienung)
@@ -54,8 +71,9 @@ Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts inst
 
 ## Download und Plattformen
 
-Fertige Programme gibt es unter **Releases** (bei jedem Versions-Tag automatisch gebaut) bzw. als
-Artefakt jedes CI-Laufs.
+Die startfertigen Programme für Windows, Linux und Mac liegen immer aktuell im Ordner
+[`Programm/`](Programm/). Alle weiteren Varianten (32 Bit, ARM, Windows 7/8, Live-ISO) gibt es unter
+**Releases**; dort wird bei jedem Versions-Tag alles automatisch gebaut.
 
 ### Starten – auf jedem System per Doppelklick
 
@@ -126,7 +144,8 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Hardware-Löschung** (NIST 800‑88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize (Crypto/Block/Overwrite), NVMe Format, TRIM; Frozen-Aufhebung |
 | **Selbstverschlüsselnde Laufwerke** | `fpt opal` | TCG Opal/Opalite/Pyrite/Ruby/Enterprise: Status, **Entsperren/Sperren mit Kennwort** (sedutil-kompatibel oder Klartext, Sperrbereiche, Shadow-MBR), **PSID-Werksreset** |
 | **Löschen je Laufwerksart** | `fpt wipe GERÄT` | HDD überschreiben, SSD/NVMe per **Firmware-Löschung mit Markerkontrolle**, Stick/Karte einmal + TRIM; ehrliches Zertifikat (NIST Clear/Purge) |
-| **Krypto-Löschung** | `fpt crypto-erase GERÄT#N` | LUKS und BitLocker in Sekunden – Schlüsselbereiche vernichten |
+| **Krypto-Löschung** | `fpt crypto-erase GERÄT#N` | LUKS, BitLocker und VeraCrypt (`--veracrypt`) in Sekunden – Schlüsselbereiche vernichten |
+| **Infizierte Platte reinigen** | `fpt clean GERÄT [--fs fat32\|ntfs\|exfat\|ext4] [--proof]` | nichts wird eingehängt oder ausgeführt; ganzes Laufwerk samt Bootsektoren, EFI-Partition und HPA überschreiben, Gegenprobe, dann frische Partition + Dateisystem; Zertifikat. Im Laptop ohne Ausbau über den Live-Stick (Menü 22) |
 | **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify`; statistische Konfidenz, SMART vorher/nachher, **Prüfkette** über alle Läufe (`fpt cert chain`) |
 | Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
 | **Flottenlöschung** | `fpt fleet server --iso fpt-live.iso`, `fpt wipe … --report fpts://…` | Zentrale sammelt und prüft Zertifikate (Übersicht, CSV), Rechner starten per Netzwerk und löschen automatisch |
@@ -140,10 +159,10 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | Image von sterbenden Laufwerken | `fpt rescue` | 5 Phasen, **ddrescue-kompatible Mapdatei**, fortsetzbar; **Direktmodus** (`--direct`): ATA/NVMe/SCSI-Lesebefehle mit eigenen kurzen Timeouts und Geräte-Reset |
 | **Gelöschte Dateien mit Namen** | `fpt undelete` | **NTFS, FAT12/16/32, exFAT, ext2/3/4** (auch über das Journal), **XFS, btrfs, HFS+, APFS** – bei btrfs und APFS auch **alle früheren Dateiversionen** aus Copy-on-Write-Knoten; Bewertung der Wiederherstellungschance |
 | Komprimierte Dateien | automatisch | APFS (zlib, LZVN, LZFSE), btrfs (zlib, LZO, **zstd**) – alle Decoder selbst implementiert |
-| File Carving | `fpt carve` | ~20 Formate (Fotos, RAW, Video, Audio, Office, PDF, Archive, SQLite, EXE) mit **exakten Dateilängen** |
+| File Carving | `fpt carve` | über 40 Dateitypen (Fotos, RAW, Video, Audio, Office, PDF, Archive, SQLite, EXE, Schriften …) mit **exakten Dateilängen**, ca. 1 s pro GiB; `--unaligned` auch für Dateien mitten im Sektor |
 | Verlorene Partitionen | `fpt part scan [--deep] [--write gpt\|mbr]` | auch über Sicherungs-Bootsektoren/-Superblöcke |
 | Reparatur | `fpt part fix`, `fpt part bootfix` | GPT aus Sicherung, NTFS/FAT32/exFAT-Bootsektoren |
-| **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, auch verstecktes Volume), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
+| **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, SHA-512/SHA-256, PIM, verstecktes Volume, Sicherungskopf; Container auch **anlegen** mit `fpt encrypt --veracrypt`), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
 | **RAID-Rekonstruktion** | `fpt raid detect`, Quelle `raid:…` | RAID 0/1/4/5/6/10/JBOD, md-Metadaten (mdadm, Synology, QNAP), **fehlende Platten**, **Parametersuche ohne Metadaten** |
 | **Windows-Schattenkopien** | `fpt vss list`, Quelle `vss:QUELLE#N` | frühere Dateistände („Vorherige Versionen“), z. B. nach Erpressungssoftware |
 | **LVM2** (Synology SHR, QNAP) | `fpt lvm show`, Quelle `lvm:PV1+PV2#VOLUME` | lineare, gestreifte und gespiegelte Volumes über mehrere PVs, auch auf RAID; gegen echtes lvm2 geprüft |
@@ -175,6 +194,7 @@ degradierten RAID 5 aus VHDX-Dateien.
 | Oberflächentest | `fpt surface` | Latenz-Histogramm, Geschwindigkeitskurve, refresh/remap/write, Direktmodus |
 | Benchmark | `fpt bench` | sequentiell, 4K zufällig, IOPS, Zugriffszeit |
 | Fälschungstest USB/SD | `fpt fakecheck` | Rohprobe in Sekunden oder voller Test |
+| **Boot- & Firmware-Sicherheit** | `fpt bootsec [GERÄT] [--keys]` | Secure Boot, Boot-Modus, BIOS-Version; EFI-Partition auf unbekannte Bootloader prüfen; Boot-Tasten je Hersteller |
 
 ### USB-Sticks, Live-System, Hersteller
 
@@ -184,7 +204,7 @@ degradierten RAID 5 aus VHDX-Dateien.
 | **Windows-Installationsstick** | `fpt usb windows ISO GERÄT` | eigener **UDF-Leser**; FAT32 → UEFI mit Secure Boot, BIOS über GRUB; `install.wim` > 4 GiB wird **verlustfrei in .swm-Teile geteilt** |
 | **Multiboot-Stick** (Ventoy-Ersatz) | `fpt usb multiboot GERÄT` | ISOs in den Ordner `iso` kopieren – erscheinen automatisch im Menü; BIOS, UEFI, **Secure Boot** |
 | Werkzeugstick | `fpt usb kit` | fpt für alle Systeme auf einem Stick |
-| **Live-System** | `fpt-live.iso` | startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt; SATA/NVMe/USB/RAID-Controller/Netzwerk-Treiber; **deutsche Tastatur** (umschaltbar) | · **per Handy fernbedienbar** (QR-Code, `fpt gui --remote`)
+| **Live-System** | `fpt-live.iso` | startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt; SATA/NVMe/USB/RAID-Controller/Netzwerk-Treiber; **deutsche Tastatur** (umschaltbar); **per Handy fernbedienbar** (QR-Code, `fpt gui --remote`) |
 | Hersteller & Firmware | `fpt vendor`, `fpt firmware` | Samsung, WD/SanDisk, Crucial, Kingston, Seagate, Kioxia, Intel/Solidigm, SK hynix …; NVMe/ATA-Firmware-Update mit Hersteller-Image |
 
 ---
@@ -326,6 +346,8 @@ scripts/check.sh                  # alle Prüfungen lokal (wie früher die CI) �
 scripts/check.sh --voll           # zusätzlich Fuzzing und Live-ISO
 go test ./...                     # nur Tests
 ./scripts/build.sh                # alle Programme nach dist/ (Legacy-Builds, wenn GO120 gesetzt ist)
+scripts/programm.sh               # startfertige Programme in Programm/ (wie der Workflow, nur kostenlos)
+go run ./scripts/reproduce Programm   # bitgleich nachbaubar?
 sudo ./scripts/build-live.sh      # Live-ISO + Bootbausteine (Debian/Ubuntu, siehe Kopf des Skripts)
 ```
 
@@ -333,10 +355,11 @@ Releases: Ein Tag `vX.Y.Z` startet `.github/workflows/release.yml` – alle Prog
 Prüfsummen landen automatisch in einem GitHub-Release.
 
 **GitHub-Actions sparsam** (privates Repository: 2000 Minuten im Monat, Windows zählt doppelt, macOS
-zehnfach): Pushes starten **keinen** Workflow – geprüft wird lokal mit `scripts/check.sh`. Automatisch
-läuft nur „Programme im Repository“ bei einer neuen Versionsnummer (Windows und Linux, zusammen etwa
-2 abgerechnete Minuten; die Mac-App wird vorerst nicht ausgeliefert) und „Release“ bei einem Tag. „Test und Build“,
-„Volltest Windows und macOS“ und „Fuzzing“ gibt es auf Knopfdruck (Actions → Run workflow).
+zehnfach): Pushes starten **keinen** Workflow. Geprüft wird lokal mit `scripts/check.sh`, die Programme in
+`Programm/` baut `scripts/programm.sh` lokal (alle Systeme, auch die Mac-App, auf Linux). Nur ein Tag
+`vX.Y.Z` startet „Release“ (ca. 15 Linux-Minuten, ohne macOS-Runner). „Programme im Repository“,
+„Test und Build“, „Volltest Windows und macOS“ und „Fuzzing“ gibt es auf Knopfdruck (Actions → Run workflow).
+Der ganze Ablauf einer neuen Version: [Praxis-Leitfaden, Abschnitt 13](docs/PRAXIS.md#13-für-betreuer-neue-version-herausbringen).
 
 Optionale Referenztests mit externen Daten: `FPT_APFS_DATA`, `FPT_FVE_DATA` (Testdaten des
 dissect-Projekts, nicht im Repository). Tests mit Werkzeugen wie qemu-img, wimlib-imagex,
@@ -370,7 +393,7 @@ internal/diag/      Oberflächentest, Benchmark, Fälschungstest
 internal/usb/       ISO-Schreiber, Windows-, Multiboot- und Werkzeugsticks
 internal/vendor/    Hersteller, Firmware
 scripts/            Build- und Live-ISO-Skripte
-docs/               Handbuch
+docs/               Anleitung, Praxis-Leitfaden, Handbuch, Vergleich (deutsch) · Guide (englisch)
 ```
 
 ---

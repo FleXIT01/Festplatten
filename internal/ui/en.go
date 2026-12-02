@@ -4,6 +4,7 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"%s ist ein fpt-Live-Medium – vermutlich der Stick, von dem dieses System läuft; es wird nicht beschrieben (bewusst trotzdem: --force-system)":               "%s is an fpt live medium – probably the stick this system is running from; it will not be written (to do it anyway: --force-system)",
 	"Der Datenträger ist vollständig überschrieben und sauber, aber das neue Dateisystem fehlt – bitte mit „fpt part format“ oder beim Neuinstallieren anlegen.": "The drive is fully overwritten and clean, but the new filesystem is missing – create it with „fpt part format“ or during reinstallation.",
 	"Fertig. Der Datenträger ist vollständig überschrieben und sauber (ohne neue Partition – z. B. für eine Neuinstallation).":                                   "Done. The drive is fully overwritten and clean (no new partition – e.g. for a reinstallation).",
 	"Boot- & Firmware-Sicherheit (Secure Boot, EFI-Partition prüfen, Boot-Tasten)":                                                                               "Boot & firmware security (Secure Boot, check EFI partition, boot keys)",
