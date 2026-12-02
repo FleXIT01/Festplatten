@@ -120,7 +120,9 @@ func cmdCryptoErase(args []string) error {
 	if err := d.Sync(); err != nil {
 		return err
 	}
-	_ = disk.FlushCache(d)
+	if err := disk.FlushCache(d); err != nil {
+		ui.Warn("Cache nicht geleert: %v", err)
+	}
 	trimmed := 0
 	if !d.IsFile() {
 		for _, a := range areas {

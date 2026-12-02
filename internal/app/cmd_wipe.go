@@ -191,7 +191,9 @@ func writeCert(m certMeta, p *cert.Payload) {
 	files, err := cert.WriteChained(m.dir, p)
 	if err != nil {
 		ui.Err("Zertifikat: %v", err)
-		return
+		if len(files) == 0 {
+			return
+		}
 	}
 	ui.OK("Zertifikat: %s", strings.Join(files, ", "))
 	if runningLive() && m.report == "" {
@@ -497,7 +499,9 @@ func cmdWipe(args []string) error {
 		}
 		sample := ""
 		if hwOK && plan.Overwrite == nil {
-			_ = disk.FlushCache(d)
+			if err := disk.FlushCache(d); err != nil {
+				logf("Cache vor der Stichprobe nicht geleert: %v", err)
+			}
 			sample = sampleContent(d)
 		}
 		_ = disk.RereadPartitions(d)
@@ -653,6 +657,9 @@ func summarizeWipe(r *wipe.Result, hw *sanitize.Result) []cert.KV {
 	if r.Resumed {
 		kv = append(kv, cert.KV{K: "Hinweis", V: "Vorgang wurde nach Unterbrechung fortgesetzt"})
 	}
+	for _, w := range r.Warnings {
+		kv = append(kv, cert.KV{K: "Einschränkung", V: w})
+	}
 	if r.Error != "" {
 		kv = append(kv, cert.KV{K: "Fehler", V: r.Error})
 	}
@@ -750,7 +757,9 @@ func cmdSanitize(args []string) error {
 		p.Summary = append(p.Summary, smartAfter(p, d)...)
 	}
 	if r.Success && *check {
-		_ = disk.FlushCache(d)
+		if err := disk.FlushCache(d); err != nil {
+			ui.Warn("Cache vor der Nachkontrolle nicht geleert: %v", err)
+		}
 		if s := sampleContent(d); s != "" {
 			p.Summary = append(p.Summary, cert.KV{K: "Nachkontrolle (Stichprobe)", V: s})
 			ui.Info("Nachkontrolle: %s", s)

@@ -75,8 +75,13 @@ func WriteChained(dir string, p *Payload) ([]string, error) {
 		return files, err
 	}
 	next := chainState{Seq: p.Chain.Seq, Last: Digest(env)}
-	if b, err := json.MarshalIndent(next, "", "  "); err == nil {
-		_ = os.WriteFile(chainPath(dir), b, 0o644)
+	b, err := json.MarshalIndent(next, "", "  ")
+	if err == nil {
+		err = os.WriteFile(chainPath(dir), b, 0o644)
+	}
+	if err != nil {
+		// Das Zertifikat selbst ist gültig, aber das nächste Glied würde die Kette unterbrechen.
+		return files, fmt.Errorf("Zertifikat geschrieben, Kettenstand aber nicht gespeichert (%v) – die Prüfkette bricht beim nächsten Zertifikat", err)
 	}
 	return files, nil
 }

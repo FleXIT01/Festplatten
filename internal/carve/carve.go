@@ -55,12 +55,13 @@ type Found struct {
 
 // Stats je Typ.
 type Stats struct {
-	Files    []Found
-	PerType  map[string]int
-	Bytes    int64
-	Scanned  int64
-	Elapsed  time.Duration
-	Rejected int
+	ReportError string // Bericht (CSV) nicht vollständig geschrieben
+	Files       []Found
+	PerType     map[string]int
+	Bytes       int64
+	Scanned     int64
+	Elapsed     time.Duration
+	Rejected    int
 }
 
 func validateImage(src Reader, off int64, ext string) bool {
@@ -309,8 +310,13 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		if err == nil {
 			w := csv.NewWriter(f)
 			_ = w.Write([]string{"offset", "groesse", "endung", "typ", "zustand", "datei", "sha256"})
-			_ = w.WriteAll(manifest)
+			_ = w.WriteAll(manifest) // WriteAll meldet Fehler auch über w.Error()
 			w.Flush()
+			if err := w.Error(); err != nil {
+				st.ReportError = err.Error()
+			} else if err := f.Close(); err != nil {
+				st.ReportError = err.Error()
+			}
 			f.Close()
 		}
 	}

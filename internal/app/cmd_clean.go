@@ -148,6 +148,9 @@ func cmdClean(args []string) error {
 		{K: "Neue Partitionstabelle", V: tblDone},
 		{K: "Neues Dateisystem", V: fsDone},
 	}
+	for _, w := range r.Warnings {
+		p.Summary = append(p.Summary, cert.KV{K: "Einschränkung", V: w})
+	}
 	writeCert(cm, p)
 
 	switch {

@@ -117,7 +117,9 @@ func FlushCache(d Device) error {
 		if !ok {
 			return d.Sync()
 		}
-		_ = dd.f.Sync()
+		if err := dd.f.Sync(); err != nil {
+			return err
+		}
 		return fadviseDontNeed(dd.f.Fd())
 	}
 	return ioctlPtr(d.Fd(), blkFlsBuf, nil)

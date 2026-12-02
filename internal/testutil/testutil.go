@@ -11,9 +11,10 @@ var ErrIO = errors.New("simulierter E/A-Fehler")
 
 // MemDisk ist ein Laufwerk im Speicher mit optionalen Fehlern.
 type MemDisk struct {
-	mu   sync.Mutex
-	Data []byte
-	SS   int
+	SyncErr error // Fehlerinjektion: Sync (und damit Cache-Leeren) schlägt fehl
+	mu      sync.Mutex
+	Data    []byte
+	SS      int
 	// BadRead: Sektoren (Offset/SS), deren Lesen fehlschlägt
 	BadRead map[int64]bool
 	// DropWrite: Sektoren, deren Schreiben stillschweigend ignoriert wird
@@ -73,7 +74,7 @@ func (m *MemDisk) WriteAt(p []byte, off int64) (int, error) {
 func (m *MemDisk) Size() int64             { return int64(len(m.Data)) }
 func (m *MemDisk) SectorSize() int         { return m.SS }
 func (m *MemDisk) PhysicalSectorSize() int { return m.SS }
-func (m *MemDisk) Sync() error             { return nil }
+func (m *MemDisk) Sync() error             { return m.SyncErr }
 func (m *MemDisk) Close() error            { return nil }
 func (m *MemDisk) Path() string            { return m.Name }
 func (m *MemDisk) IsFile() bool            { return true }

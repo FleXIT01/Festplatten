@@ -97,8 +97,13 @@ func ProbeRaw(d disk.Device) (*FakeResult, error) {
 			return res, nil
 		}
 	}
-	_ = d.Sync()
-	_ = disk.FlushCache(d)
+	if err := d.Sync(); err != nil {
+		return res, fmt.Errorf("Testmuster nicht vollständig geschrieben (Sync: %v)", err)
+	}
+	if err := disk.FlushCache(d); err != nil {
+		// Ohne geleerten Cache könnte das Zurücklesen aus dem Arbeitsspeicher kommen – eine Fälschung bliebe unentdeckt.
+		return res, fmt.Errorf("Cache nicht geleert (%v) – Ergebnis wäre nicht aussagekräftig", err)
+	}
 	ui.Info("Lese zurück und vergleiche ...")
 	// Gruppen: welche Adressen liefern das Muster welcher Quelladresse?
 	// Bei echten Medien liest jede Adresse ihr eigenes Muster. Bei Fälschungen

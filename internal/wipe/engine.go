@@ -79,6 +79,7 @@ type Result struct {
 	VerifyMode  string       `json:"verify_mode"`
 	Resumed     bool         `json:"resumed,omitempty"`
 	FinalSHA256 string       `json:"final_content_sha256,omitempty"`
+	Warnings    []string     `json:"warnings,omitempty"` // Einschränkungen, die ins Zertifikat gehören
 }
 
 // ---------- Datengeneratoren ----------
@@ -186,16 +187,21 @@ type state struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
-func saveState(path string, st *state) {
+// saveState schreibt den Fortsetzungsstand atomar (erst .tmp, dann umbenennen).
+func saveState(path string, st *state) error {
 	if path == "" {
-		return
+		return nil
 	}
 	st.UpdatedAt = time.Now()
-	b, _ := json.MarshalIndent(st, "", "  ")
-	tmp := path + ".tmp"
-	if os.WriteFile(tmp, b, 0o600) == nil {
-		_ = os.Rename(tmp, path)
+	b, err := json.MarshalIndent(st, "", "  ")
+	if err != nil {
+		return err
 	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 func loadState(path string) *state {
@@ -309,7 +315,9 @@ func Run(d disk.Device, o Options) *Result {
 		t0 := time.Now()
 		written, err := writePass(d, o, gens[pi], resumeOff, pr, bad, func(off int64) {
 			st.Pass, st.Offset = pi, off
-			saveState(o.StateFile, st)
+			if err := saveState(o.StateFile, st); err != nil {
+				o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
+			}
 		})
 		pr.BytesWritten += written
 		if o.Progress != nil {
@@ -318,13 +326,19 @@ func Run(d disk.Device, o Options) *Result {
 		if err != nil {
 			res.Error = err.Error()
 			st.Pass = pi
-			saveState(o.StateFile, st)
+			if err := saveState(o.StateFile, st); err != nil {
+				o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
+			}
 			res.Finished = time.Now()
 			res.BadSectors = sortedKeys(bad)
 			return res
 		}
 		if err := d.Sync(); err != nil {
-			o.logf("Sync-Warnung: %v", err)
+			// Ohne erfolgreiches Sync ist nicht sicher, dass die Daten auf dem Laufwerk angekommen sind.
+			res.Error = fmt.Sprintf("Durchgang %d nicht sicher auf das Laufwerk geschrieben (Sync: %v)", pi+1, err)
+			res.Finished = time.Now()
+			res.BadSectors = sortedKeys(bad)
+			return res
 		}
 		pr.Finished = time.Now()
 		if el := pr.Finished.Sub(t0).Seconds(); el > 0 {
@@ -332,7 +346,11 @@ func Run(d disk.Device, o Options) *Result {
 		}
 		doVerify := o.Verify == VerifyAll || ((o.Verify == VerifyLast || o.Verify == VerifySample) && pi == n-1)
 		if doVerify {
-			_ = disk.FlushCache(d)
+			if err := disk.FlushCache(d); err != nil {
+				w := fmt.Sprintf("Cache vor Verifikation %d nicht geleert (%v) – die Prüfung kann aus dem Zwischenspeicher gelesen haben", pi+1, err)
+				o.logf("%s", w)
+				res.Warnings = append(res.Warnings, w)
+			}
 			vlabel := fmt.Sprintf("Verifikation %d/%d", pi+1, n)
 			if o.Progress != nil {
 				o.Progress.Reset(vlabel, o.End-o.Start)
@@ -353,7 +371,9 @@ func Run(d disk.Device, o Options) *Result {
 			}
 		}
 		st.Pass, st.Offset = pi+1, o.Start
-		saveState(o.StateFile, st)
+		if err := saveState(o.StateFile, st); err != nil {
+			o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
+		}
 	}
 	res.Finished = time.Now()
 	res.BadSectors = sortedKeys(bad)
@@ -371,7 +391,11 @@ func Run(d disk.Device, o Options) *Result {
 		}
 	}
 	if o.StateFile != "" {
-		_ = os.Remove(o.StateFile)
+		if err := os.Remove(o.StateFile); err != nil && !os.IsNotExist(err) {
+			w := fmt.Sprintf("Fortsetzungsstand %s konnte nicht gelöscht werden (%v) – vor der nächsten Löschung dieses Laufwerks bitte von Hand löschen", o.StateFile, err)
+			o.logf("%s", w)
+			res.Warnings = append(res.Warnings, w)
+		}
 	}
 	return res
 }

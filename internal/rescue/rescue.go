@@ -198,7 +198,9 @@ func (e *engine) markBad(pos, size int64) {
 	for i := range b {
 		b[i] = e.marker[i%len(e.marker)]
 	}
-	_ = e.write(pos, b)
+	if err := e.write(pos, b); err != nil {
+		e.logf("Markierung defekter Bereich bei %d nicht geschrieben: %v", pos, err)
+	}
 }
 
 // Run rettet src nach dst.
@@ -311,7 +313,9 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 	}
 	e.m.CurStatus = Finished
 	e.save(true)
-	_ = dst.Sync()
+	if err := dst.Sync(); err != nil && runErr == nil {
+		runErr = fmt.Errorf("Ziel nicht vollständig geschrieben (Sync: %v) – Abbild möglicherweise unvollständig, Rettung fortsetzen", err)
+	}
 	if o.Progress != nil {
 		e.progress()
 		o.Progress.Finish()

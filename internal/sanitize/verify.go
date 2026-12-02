@@ -36,7 +36,8 @@ func CoverageConfidence(n int, conf float64) float64 {
 type Probe struct {
 	Offsets []int64
 	Sums    [][32]byte
-	Markers int // davon selbst geschriebene Marker
+	Markers int    // davon selbst geschriebene Marker
+	Note    string // Einschränkung (z. B. Marker nicht sicher geschrieben)
 }
 
 const probeBlock = 4096
@@ -101,8 +102,11 @@ func (p *Probe) AddMarkers(d disk.Device, n int) int {
 		p.Sums = append(p.Sums, sha256.Sum256(buf))
 		added++
 	}
-	_ = d.Sync()
-	_ = disk.FlushCache(d)
+	if err := d.Sync(); err != nil {
+		p.Note = "Marker nicht sicher geschrieben (Sync: " + err.Error() + ")"
+	} else if err := disk.FlushCache(d); err != nil {
+		p.Note = "Cache nach dem Setzen der Marker nicht geleert (" + err.Error() + ")"
+	}
 	p.Markers += added
 	return added
 }
@@ -132,7 +136,12 @@ func RunVerified(d disk.Device, c *Caps, method, password string, owPasses int) 
 	if !r.Success {
 		return r
 	}
-	_ = disk.FlushCache(d)
+	if err := disk.FlushCache(d); err != nil {
+		r.Log = append(r.Log, "Cache vor der Kontrolle nicht geleert ("+err.Error()+") – Kontrolle eingeschränkt")
+	}
+	if probe.Note != "" {
+		r.Log = append(r.Log, probe.Note+" – Kontrolle eingeschränkt")
+	}
 	unchanged, checked := probe.Unchanged(d)
 	r.Checked, r.Unchanged = checked, unchanged
 	switch {

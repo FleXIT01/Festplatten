@@ -221,7 +221,9 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 	res.ReadErrors = errs
 	res.SHA256 = hex.EncodeToString(h.Sum(nil))
 	if o.Verify {
-		_ = disk.FlushCache(dst)
+		if err := disk.FlushCache(dst); err != nil {
+			return res, fmt.Errorf("Cache vor der Verifikation nicht geleert (%v) – die Verifikation wäre nicht aussagekräftig", err)
+		}
 		if o.Progress != nil {
 			o.Progress.Reset("Verifikation", size)
 		}
@@ -623,7 +625,9 @@ func Restore(path string, dst disk.Device, o Options) (*Result, error) {
 		return res, fmt.Errorf("Image beschädigt: Prüfsumme %s ≠ erwartet %s", res.SHA256, m.SHA256)
 	}
 	if o.Verify {
-		_ = disk.FlushCache(dst)
+		if err := disk.FlushCache(dst); err != nil {
+			return res, fmt.Errorf("Cache vor der Verifikation nicht geleert (%v) – die Verifikation wäre nicht aussagekräftig", err)
+		}
 		if o.Progress != nil {
 			o.Progress.Reset("Verifikation", off)
 		}

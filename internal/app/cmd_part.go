@@ -365,7 +365,9 @@ func cmdPart(args []string) error {
 		if to == "mbr" {
 			_ = part.ClearBackupGPT(d)
 		}
-		_ = d.Sync()
+		if err := d.Sync(); err != nil {
+			return fmt.Errorf("Umwandlung nicht sicher geschrieben (Sync: %v) – Rückgängig: fpt part restore %s %s --force", err, dev, bk)
+		}
 		ui.OK("In %s umgewandelt (%d Partitionen). Rückgängig: fpt part restore %s %s --force", strings.ToUpper(to), len(nt.Partitions), dev, bk)
 	case "fix", "reparieren":
 		d, inf, err := wr()
@@ -512,7 +514,9 @@ func formatPartition(d disk.Device, inf *disk.Info, t *part.Table, p *part.Parti
 		if err := fsx.FormatFAT32(d, off, size, int(ss), label, uint32(p.StartLBA)); err != nil {
 			return err
 		}
-		_ = d.Sync()
+		if err := d.Sync(); err != nil {
+			return fmt.Errorf("FAT32 nicht sicher geschrieben (Sync: %v)", err)
+		}
 		_ = disk.RereadPartitions(d)
 		ui.OK("FAT32 angelegt")
 		return nil
