@@ -348,6 +348,7 @@ func cmdUndelete(args []string) error {
 	}
 	var total, recovered, failed int
 	var tl []tlEntry        // für --bodyfile / --timeline
+	var usn []usnEntry      // NTFS-Änderungsjournal für die Zeitachse
 	var rescued [][2]string // bei aktiver Fallakte: gerettete Datei, Originalpfad
 	var lastErr error
 	opened, listed := 0, 0
@@ -382,6 +383,16 @@ func cmdUndelete(args []string) error {
 			continue
 		}
 		listed++
+		if nt, ok := fsys.(*fsx.NTFS); ok && (*timeOut != "" || *htmlOut != "") {
+			if recs, err := nt.USNJournal(0); err != nil {
+				ui.Warn("Änderungsjournal: %v", err)
+			} else if len(recs) > 0 {
+				ui.Info("Änderungsjournal ($UsnJrnl): %d Einträge – kommen in die Zeitachse", len(recs))
+				for _, r := range recs {
+					usn = append(usn, usnEntry{r: r, off: off})
+				}
+			}
+		}
 		var rows [][]string
 		for _, f := range files {
 			if f.Dir {
@@ -447,7 +458,7 @@ func cmdUndelete(args []string) error {
 			ui.Table(os.Stdout, []string{"Pfad", "Größe", "Geändert", "Chance"}, rows)
 		}
 	}
-	if err := writeTimeline(tl, *bodyOut, *timeOut, *htmlOut); err != nil {
+	if err := writeTimeline(tl, usn, *bodyOut, *timeOut, *htmlOut); err != nil {
 		return err
 	}
 	if *asJSON {
@@ -843,6 +854,12 @@ type tlEntry struct {
 	fs  string
 }
 
+// usnEntry ist ein Eintrag des NTFS-Änderungsjournals für die Zeitachse.
+type usnEntry struct {
+	r   fsx.USNRecord
+	off int64
+}
+
 func epoch(t time.Time) int64 {
 	if t.IsZero() || t.Unix() < 0 {
 		return 0
@@ -851,7 +868,7 @@ func epoch(t time.Time) int64 {
 }
 
 // writeTimeline schreibt Bodyfile (TSK 3.x) und/oder eine CSV-Zeitachse.
-func writeTimeline(tl []tlEntry, bodyfile, csvPath, htmlPath string) error {
+func writeTimeline(tl []tlEntry, usn []usnEntry, bodyfile, csvPath, htmlPath string) error {
 	name := func(e tlEntry) string {
 		n := strings.ReplaceAll(e.f.Path, "|", "?")
 		if !strings.HasPrefix(n, "/") {
@@ -887,6 +904,7 @@ func writeTimeline(tl []tlEntry, bodyfile, csvPath, htmlPath string) error {
 			t    time.Time
 			macb []byte
 			e    tlEntry
+			what string // Ereignis aus dem Änderungsjournal
 		}
 		var evs []ev
 		for _, e := range tl {
@@ -907,18 +925,29 @@ func writeTimeline(tl []tlEntry, bodyfile, csvPath, htmlPath string) error {
 				evs = append(evs, *m[k])
 			}
 		}
+		for _, u := range usn {
+			p := u.r.Path
+			if p == "" {
+				p = u.r.Name
+			}
+			evs = append(evs, ev{t: u.r.Time, macb: []byte("USN."), what: fsx.ReasonText(u.r.Reason),
+				e: tlEntry{f: &fsx.FileEntry{ID: u.r.FileRef, Path: p, Name: u.r.Name}, off: u.off, fs: "NTFS-Journal"}})
+		}
 		sort.SliceStable(evs, func(i, j int) bool { return evs[i].t.Before(evs[j].t) })
 		if csvPath != "" {
 			var b strings.Builder
-			b.WriteString("\ufeffZeit;MACB;Gr\u00f6\u00dfe;Gel\u00f6scht;Pfad;Dateisystem;Inode\n")
+			b.WriteString("\ufeffZeit;MACB;Gr\u00f6\u00dfe;Gel\u00f6scht;Pfad;Dateisystem;Inode;Ereignis\n")
 			q := func(s string) string { return `"` + strings.ReplaceAll(s, `"`, `""`) + `"` }
 			for _, x := range evs {
 				del := "nein"
 				if x.e.f.Deleted {
 					del = "ja"
 				}
-				fmt.Fprintf(&b, "%s;%s;%d;%s;%s;%s;%d\n", x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, del,
-					q(x.e.f.Path), x.e.fs, x.e.f.ID)
+				if x.what != "" {
+					del = ""
+				}
+				fmt.Fprintf(&b, "%s;%s;%d;%s;%s;%s;%d;%s\n", x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, del,
+					q(x.e.f.Path), x.e.fs, x.e.f.ID, q(x.what))
 			}
 			if err := os.WriteFile(csvPath, []byte(b.String()), 0o644); err != nil {
 				return err
@@ -938,8 +967,12 @@ func writeTimeline(tl []tlEntry, bodyfile, csvPath, htmlPath string) error {
 				if x.e.f.Deleted {
 					del = " class=\"del\""
 				}
+				fs := x.e.fs
+				if x.what != "" {
+					fs += ": " + x.what
+				}
 				fmt.Fprintf(&rows, "<tr%s><td>%s</td><td class=\"macb\">%s</td><td class=\"r\">%d</td><td>%s</td><td>%s</td></tr>\n",
-					del, x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, esc(x.e.f.Path), esc(x.e.fs))
+					del, x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, esc(x.e.f.Path), esc(fs))
 			}
 			html := timelineHTMLHead + rows.String() + timelineHTMLTail
 			if err := os.WriteFile(htmlPath, []byte(html), 0o644); err != nil {

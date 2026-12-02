@@ -4,6 +4,8 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"Änderungsjournal ($UsnJrnl): %d Einträge – kommen in die Zeitachse": "Change journal ($UsnJrnl): %d entries – added to the timeline",
+	"Änderungsjournal: %v":                                                 "Change journal: %v",
 	"--mail-test braucht --mail-to und --smtp":                             "--mail-test needs --mail-to and --smtp",
 	"Absenderadresse (Standard: fpt@RECHNERNAME)":                          "sender address (default: fpt@HOSTNAME)",
 	"Empfänger %s: %v":                                                     "recipient %s: %v",

@@ -133,6 +133,7 @@ type NTFS struct {
 	totalClust int64
 	bitmap     []byte
 	records    int64
+	dirPath    func(id uint64) string // Pfad eines Ordners (nach List), z. B. für das Änderungsjournal
 }
 
 func filetime(v uint64) time.Time {
@@ -653,6 +654,12 @@ func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 		p := pp + "/" + nd.name
 		cache[id] = p
 		return p, true
+	}
+	n.dirPath = func(id uint64) string {
+		if p, ok := pathOf(id, 0); ok {
+			return p
+		}
+		return "/$Verwaist"
 	}
 	for _, f := range files {
 		nd := nodes[f.ID]
