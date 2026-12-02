@@ -1,9 +1,9 @@
 # Festplatten-Toolkit – Bauinformationen. Nachbauen und vergleichen: go run ./scripts/reproduce Programm
 version 2.4.0
-commit 718a36bf3f2eaf32b706ecb5dea9d5a8f2877918
-file Windows/Festplatten-Toolkit.exe windows amd64 - go1.26.8 -H=windowsgui 06bda20358c79f3a0d2e86ebd6d7a1e58ea9463cd1b72c6047630ce33ff5e38a
-file Linux/fpt linux amd64 - go1.26.8 - ff6caeadf6c10819ed75c929198d47c96805709e48724bffd71cf8bcc1f915fe
-file Linux/fpt-arm64 linux arm64 - go1.26.8 - f33fc1d7ef05a5f4f96ebf26f88c3194fc7e7c473735fbad9c179f0dc8fc2bd9
+commit d666b3c49a9327b14fef2c9a685af599c393c348
+file Windows/Festplatten-Toolkit.exe windows amd64 - go1.26.8 -H=windowsgui 8f10a3a006e8ccf95c0be84be1b6336443f657e2025b401ca2ad23c8db98581e
+file Linux/fpt linux amd64 - go1.26.8 - 1cbbdd19abfea33a2dac98458975ae132ec221e14ff05b5b19379aff60cae285
+file Linux/fpt-arm64 linux arm64 - go1.26.8 - 9179a56437932378bd6be211cac9128ba686fb3e3e1e2df58555bf7846e1933b
 # Mac-App (Universal aus beiden Teilen; der Apple-Silicon-Teil ist von Go ad hoc signiert): Teile vor dem Zusammenfügen
-file tmp/fpt-macos-amd64 darwin amd64 - go1.26.8 - 20abb9338bab1943bb420277455af5473229a056a3c1b847a66a5852c20a5c87
-file tmp/fpt-macos-arm64 darwin arm64 - go1.26.8 - b96d47542dddb16f0e8d3c31427b5339c1e9ff8b7e3c3f102f4abc033f57f75b
+file tmp/fpt-macos-amd64 darwin amd64 - go1.26.8 - 42ddbdbdfcd1fec0db674d87490aaf57a3426261d6a6eff46f1f3a1acf933caf
+file tmp/fpt-macos-arm64 darwin arm64 - go1.26.8 - 5d9cf3bac9e9c246be4a93b34b20ac74284cda89636d3ec1c345e1d4aa027729
