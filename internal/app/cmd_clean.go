@@ -102,6 +102,7 @@ func cmdClean(args []string) error {
 
 	fsDone := "—"
 	tblDone := "—"
+	fsFailed := false
 	if !*keepTable {
 		kind := strings.ToLower(*tableKind)
 		if kind != "gpt" && kind != "mbr" {
@@ -126,8 +127,8 @@ func cmdClean(args []string) error {
 		ui.OK("Neue %s geschrieben.", tblDone)
 		if err := formatPartition(d, inf, t, p, *fsName, *label); err != nil {
 			ui.Err("Formatieren: %v", err)
-			fsName2 := "nicht formatiert (" + err.Error() + ")"
-			fsDone = fsName2
+			fsDone = "nicht formatiert (" + err.Error() + ")"
+			fsFailed = true
 		} else {
 			fsDone = strings.ToLower(*fsName)
 		}
@@ -149,6 +150,13 @@ func cmdClean(args []string) error {
 	}
 	writeCert(cm, p)
 
-	ui.OK("Fertig. Der Datenträger ist überschrieben und neu angelegt – sauber und sofort nutzbar.")
+	switch {
+	case fsFailed:
+		ui.Warn("Der Datenträger ist vollständig überschrieben und sauber, aber das neue Dateisystem fehlt – bitte mit „fpt part format“ oder beim Neuinstallieren anlegen.")
+	case *keepTable:
+		ui.OK("Fertig. Der Datenträger ist vollständig überschrieben und sauber (ohne neue Partition – z. B. für eine Neuinstallation).")
+	default:
+		ui.OK("Fertig. Der Datenträger ist überschrieben und neu angelegt – sauber und sofort nutzbar.")
+	}
 	return nil
 }

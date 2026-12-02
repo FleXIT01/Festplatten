@@ -95,6 +95,8 @@ func runMenu() error {
 			"Laufwerke im Netzwerk freigeben (Rettung von einem anderen Rechner)",
 			"Oberfläche am Handy oder Laptop bedienen (Fernbedienung, QR-Code)",
 			"Löschstation (neu angeschlossene Laufwerke automatisch löschen)",
+			"Infizierte/fremde Platte sicher reinigen (überschreiben + neu anlegen, nichts wird eingehängt)",
+			"Boot- & Firmware-Sicherheit (Secure Boot, EFI-Partition prüfen, Boot-Tasten)",
 		}
 		for i, it := range items {
 			ui.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
@@ -276,6 +278,20 @@ func runMenu() error {
 			m := ui.Ask("Verfahren (auto = passend zur Laufwerksart)", "auto")
 			if yesNo("Jedes ab jetzt angeschlossene Laufwerk wird gelöscht – starten?", false) {
 				runSub("station", "--confirm-station", "--method", m)
+			}
+		case "22":
+			dev := pickDevice("Zu reinigendes Laufwerk")
+			fsn := ui.Ask("Neues Dateisystem (fat32, ntfs, exfat, ext4)", "fat32")
+			runSub("clean", dev, "--fs", fsn, "--proof")
+		case "23":
+			runSub("bootsec")
+			if yesNo("EFI-Partition eines Laufwerks auf auffällige Bootloader prüfen?", true) {
+				if dev := pickDevice("Laufwerk"); dev != "" {
+					runSub("bootsec", dev)
+				}
+			}
+			if yesNo("Tabelle der Boot-Tasten je Hersteller zeigen?", false) {
+				runSub("bootsec", "--keys")
 			}
 		}
 	}

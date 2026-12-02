@@ -4,6 +4,14 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"Der Datenträger ist vollständig überschrieben und sauber, aber das neue Dateisystem fehlt – bitte mit „fpt part format“ oder beim Neuinstallieren anlegen.": "The drive is fully overwritten and clean, but the new filesystem is missing – create it with „fpt part format“ or during reinstallation.",
+	"Fertig. Der Datenträger ist vollständig überschrieben und sauber (ohne neue Partition – z. B. für eine Neuinstallation).":                                   "Done. The drive is fully overwritten and clean (no new partition – e.g. for a reinstallation).",
+	"Boot- & Firmware-Sicherheit (Secure Boot, EFI-Partition prüfen, Boot-Tasten)":                                                                               "Boot & firmware security (Secure Boot, check EFI partition, boot keys)",
+	"EFI-Partition eines Laufwerks auf auffällige Bootloader prüfen?":                                                                                            "Check a drive's EFI partition for suspicious bootloaders?",
+	"Infizierte/fremde Platte sicher reinigen (überschreiben + neu anlegen, nichts wird eingehängt)":                                                             "Safely clean an infected/unknown drive (overwrite + recreate, nothing is mounted)",
+	"Neues Dateisystem (fat32, ntfs, exfat, ext4)":                                                                                                               "New filesystem (fat32, ntfs, exfat, ext4)",
+	"Tabelle der Boot-Tasten je Hersteller zeigen?":                                                                                                              "Show the table of boot keys per manufacturer?",
+	"Zu reinigendes Laufwerk": "Drive to clean",
 	"    Gegenmittel: ein BIOS-Update des Herstellers einspielen und Secure Boot einschalten.":  "    Remedy: install a BIOS update from the manufacturer and enable Secure Boot.",
 	"  Rechner ausschalten, Stick einstecken, einschalten und die Menü-Taste mehrfach drücken:": "  Power off, insert the stick, power on and press the menu key repeatedly:",
 	"  Rechner:      %s\n": "  Computer:     %s\n",
