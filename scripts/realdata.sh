@@ -17,4 +17,13 @@ for f in nps-2009-ntfs1/ntfs1-gen2.E01 nps-2009-ntfs1/ntfs1-gen2.xml \
   echo "lade $f"
   curl -fsS --retry 3 -o "$DIR/$f.part" "$B/$f" && mv "$DIR/$f.part" "$DIR/$f"
 done
+# Rohabbilder für die Chaos-Tests (beschädigte Kopien echter Images)
+RAW="$DIR/raw"; mkdir -p "$RAW"
+[ -s "$RAW/ntfs1.raw" ] || go run ./cmd/fpt image create "$DIR/nps-2009-ntfs1/ntfs1-gen2.E01" "$RAW/ntfs1.raw" --yes >/dev/null
+if [ ! -s "$RAW/canon-fat.raw" ]; then
+  go run ./cmd/fpt image create "$DIR/nps-2009-canon2/nps-2009-canon2-gen6.E01" "$RAW/canon.tmp" --yes >/dev/null
+  dd if="$RAW/canon.tmp" of="$RAW/canon-fat.raw" bs=512 skip=51 status=none && rm -f "$RAW/canon.tmp" "$RAW"/*.json
+fi
+cp -n "$DIR/nps-2009-hfsjtest1/image.gen1.dmg" "$RAW/hfs.raw"
 FPT_REALDATA="$DIR" go test ./internal/app -run TestRealData -count=1 -v
+FPT_REALDATA="$DIR" FPT_REALDATA_RAW="$RAW" go test ./internal/fsx ./internal/vdisk -run TestChaos -count=1 -v

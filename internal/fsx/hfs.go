@@ -96,6 +96,9 @@ func OpenHFS(r ReaderAt, off int64) (*HFS, error) {
 		return nil, fmt.Errorf("Katalogdatei fehlt")
 	}
 	hdr := read(r, h.catalog[0].LCN, 512)
+	if len(hdr) < 34 { // Katalog liegt hinter dem Ende (abgeschnittenes Image, Lesefehler)
+		return nil, fmt.Errorf("Katalogdatei nicht lesbar (Datenträger abgeschnitten?)")
+	}
 	h.nodeSize = int(be16(hdr, 14+18))
 	if h.nodeSize < 512 || h.nodeSize > 65536 {
 		return nil, fmt.Errorf("unplausible Katalog-Knotengröße")
