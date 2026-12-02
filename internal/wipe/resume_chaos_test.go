@@ -15,8 +15,8 @@ import (
 // stopper bricht nach einer bestimmten Menge gelesener+geschriebener Bytes ab (wie Strg+C oder ein
 // abgezogenes Kabel mitten im Durchgang oder in der Verifikation).
 type stopper struct {
+	left int64 // zuerst: 64-Bit-Atomics brauchen auf 32-Bit-Systemen 8-Byte-Ausrichtung
 	*testutil.MemDisk
-	left int64
 	stop *int32
 }
 

@@ -1,116 +1,107 @@
-# fpt im Vergleich mit professioneller Software – was fehlt noch?
+# fpt im Vergleich mit professioneller Software – Stand und was noch fehlt
 
-Stand: 29.11.2026. Verglichen wird mit den bekannten kommerziellen und freien Werkzeugen je Bereich.
-**Machbar** heißt: ohne Kauf, ohne Spezialhardware, selbst implementierbar und in VMs/mit Testdateien prüfbar.
+Stand: 2. Dezember 2026. Verglichen wird je Bereich mit den bekannten kommerziellen und freien Werkzeugen.
+Legende: ★★★ hoch · ★★ mittel · ★ gering · ✅ umgesetzt · 🧑 braucht dich (Hardware, Konto, Entscheidung)
 
-Legende Nutzen/Aufwand: ★★★ hoch · ★★ mittel · ★ gering
+## Kurzfazit
 
-**Umgesetzt (November 2026):** alle zehn Punkte der empfohlenen Reihenfolge am Ende dieser Seite – in den
-Tabellen mit ✅ markiert. Einschränkung: Windows-Schattenkopien sind mit nachgebildeten Schattenkopien auf
-echtem NTFS geprüft, noch nicht mit Schattenkopien eines echten Windows; Schreibschutz und Inventar unter
-Windows sind nach Dokumentation umgesetzt, aber nicht auf einem echten Windows geprüft.
+Bei den **Funktionen** ist fpt in allen Bereichen breit aufgestellt. Hinter Profi-Software lag es vor allem bei
+der **Glaubwürdigkeit**: echte Fremddaten, Hardware-Nachweise, Fehlerbehandlung. Daran wurde im Dezember 2026
+gearbeitet. Gegen echte Images von Digital Corpora und CIRCL geprüft, fanden sich fünf echte Fehler, alle
+behoben (siehe unten). Offen sind vor allem Dinge, die echte Hardware oder deine Entscheidung brauchen.
+
+## Glaubwürdigkeit und Qualität
+
+| Punkt | Stand |
+|---|---|
+| ✅ **Echtdaten-Tests** (Digital Corpora NPS 2009, CIRCL 2023) | `scripts/realdata.sh`: NTFS 19/19, Kamera-FAT 34/34, HFS+ 7/7 bitgenau gegen die Musterlösung (DFXML), ext3 389 Dateien, CIRCL-„gelöschte Platte“ wie in der Lösung erkannt. **Gefunden und behoben:** NTFS-komprimierte Dateien (LZNT1) nur roh, stark fragmentierte NTFS-Dateien mit 0 Byte, ext-Verknüpfungen brachen ab, überschriebene gelöschte Dateien galten als „gut“ |
+| ✅ **Chaos-Tests** | je Dateisystem 118 gezielte Beschädigungen (abgeschnitten, Nullsektoren, Bit-/Zufallsfehler), dazu echte Images und 35 beschädigte E01 – mit Zeitlimit und Speichergrenze. **Gefunden und behoben:** Absturz bei abgeschnittenem HFS+ |
+| ✅ **Fehlerbehandlung** | rund 15 kritische verschluckte Fehler behoben: fehlgeschlagenes Sync macht eine Löschung jetzt zu „fehlgeschlagen“ (vorher Zertifikat „erfolgreich“); Klonen/Fälschungstest verifizieren nicht mehr aus dem Cache; Rettung, Prüfkette, Fortsetzungsstand melden Fehler; Einschränkungen kommen ins Zertifikat |
+| ✅ **Fortsetzen nach Abbruch** | Abbruch-Tests: Löschen (3 Verfahren, bis 22 Unterbrechungen, simulierter Stromausfall) und Retten (bis 17 Unterbrechungen) – Ergebnis jedes Mal bitgenau. Keine Fehler gefunden; ein Umbau ist nicht nötig |
+| ✅ **Benchmarks** | `scripts/benchmark.sh`, Ergebnis in [BENCHMARKS.md](BENCHMARKS.md): Rettung gleichauf mit ddrescue, Löschen so schnell wie dd/shred, Carving ~45 % schneller als PhotoRec bei gleicher Trefferzahl |
+| 🧑 **Hardware-Validierung** ★★★ | ATA Secure Erase, Sanitize, DCO, Opal und Firmware-Update sind nur nach Spezifikation bzw. simuliert geprüft. Das ist die größte Lücke gegenüber Blancco/KillDisk. Abhilfe: `fpt hwtest` auf jedem Laufwerk, das vorbeikommt |
+| 🧑 **Windows-VM** ★★ | Schattenkopien eines echten Windows, Schreibschutz und Inventar unter Windows, NTFS-Änderungsjournal eines echten Windows (der Leser ist nur mit Einträgen im Windows-Format getestet – die Testimages haben kein Journal) |
 
 ## 1. Sicher löschen
 Vergleich: Blancco Drive Eraser, KillDisk Industrial, WipeDrive, BitRaser, Certus
 
-| Fehlt in fpt | Profi-Software | Machbar | Nutzen | Aufwand |
-|---|---|---|---|---|
-| ✅ **Löschstation-Modus**: neu eingesteckte Laufwerke (Hot-Plug, Wechselrahmen) automatisch erkennen und löschen, Schachtzuordnung, viele gleichzeitig | Blancco, KillDisk Industrial | ja | ★★★ | ★★ |
-| ✅ **Etiketten/Aufkleber** mit QR-Code je Laufwerk (Seriennummer, Ergebnis, Zertifikat-ID) zum Drucken | Blancco, BitRaser | ja | ★★ | ★ |
-| ✅ **Rechner-Inventar** im Zertifikat (Hersteller, Modell und Seriennummer des Geräts per DMI/SMBIOS, CPU, RAM, Akku-Zustand) – wichtig für Wiederverkauf (ITAD) | Blancco, BitRaser | ja | ★★★ | ★ |
-| ✅ **PDF-Zertifikat direkt** (heute HTML → Drucken als PDF), eigenes Firmenlogo/Vorlage | alle | ja | ★★ | ★★ |
-| Zentrale: Rollen (nur melden / nur ansehen / verwalten), Mandanten, dokumentierte REST-API, Weiterleitung an ERP/ITAD-Systeme | Blancco Management Console | ja | ★★ | ★★ |
-| Laufwerke **hinter Hardware-RAID-Controllern** direkt ansprechen (MegaRAID/HPE Smart Array Pass-Through) | Blancco, KillDisk | teilweise (ohne Hardware nicht prüfbar) | ★★ | ★★★ |
-| Löschen von Smartphones/Tablets | Blancco Mobile | nein (eigenes Fachgebiet) | – | – |
-| Zertifizierung (ADISA, Common Criteria, BSI) | Blancco | nein (kostet) | – | – |
+| Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
+|---|---|---|---|
+| Zertifikate nach **NIST SP 800-88 Rev. 2** (seit 2025) und **IEEE 2883** benennen | Blancco | ★★ | ★ |
+| Zentrale: Rollen, Mandanten, dokumentierte REST-API, Weiterleitung an ERP/ITAD | Blancco Management Console | ★★ | ★★ |
+| Laufwerke hinter Hardware-RAID-Controllern direkt löschen | Blancco, KillDisk | ★★ | ★★★ (ohne Hardware nicht prüfbar) |
+| NVMe in USB-Gehäusen mit JMicron/ASMedia/Realtek-Brücke (SATA-Adapter gehen schon) | smartmontools | ★★ | ★★ |
+| 🧑 Zertifizierung (ADISA, Common Criteria) | Blancco | ★ | kostet Geld, braucht vorher Hardware-Nachweise |
 
 ## 2. Datenrettung
-Vergleich: R-Studio, UFS Explorer, DMDE, ReclaiMe, Disk Drill, PhotoRec/TestDisk
+Vergleich: R-Studio, UFS Explorer, DMDE, ReclaiMe, Disk Drill, PhotoRec
 
-| Fehlt in fpt | Profi-Software | Machbar | Nutzen | Aufwand |
-|---|---|---|---|---|
-| ✅ **LVM2** (Linux, und damit **Synology SHR**, viele QNAP/Netgear-NAS) – heute nur erkannt, nicht gelesen | R-Studio, UFS Explorer | ja | ★★★ | ★★ |
-| ✅ **Windows-Schattenkopien (VSS)** lesen – frühere Versionen von Dateien auf NTFS | X-Ways, FTK, ShadowExplorer | ja | ★★★ | ★★ |
-| ✅ **Vorschau** gefundener Dateien in der Oberfläche (Bilder, Text, PDF, Office) vor dem Wiederherstellen | alle | ja | ★★★ | ★ |
-| Mehr Carving-Formate (heute ~20, PhotoRec ~480) und **eigene Signaturen** | PhotoRec, R-Studio | ja | ★★ | ★★ |
-| Fragmentierte Dateien beim Carving, **Video-Reparatur** (MP4/MOV mit Referenzdatei), JPEG-Reparatur | ReclaiMe, Disk Drill, untrunc | teilweise | ★★ | ★★★ |
-| Weitere Dateisysteme: **ReFS**, **ZFS** (TrueNAS), **F2FS** (Android), UFS (BSD), ReiserFS, JFS | UFS Explorer, R-Studio | ja, jeweils groß | ★★ | ★★★ |
-| Windows **Storage Spaces**, Apple Fusion Drive | R-Studio, UFS Explorer | ja | ★ | ★★★ |
-| Hex-Editor in der Oberfläche (heute nur Kommandozeile) | DMDE, R-Studio | ja | ★ | ★ |
+| Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
+|---|---|---|---|
+| ✅ NTFS-Kompression (LZNT1), Attributlisten, Prüfung „Inhalt überschrieben?“ | alle | – | – |
+| ✅ Hashlisten-Filter (NSRL) beim Retten und Carving (`--known`) | X-Ways, Autopsy | – | – |
+| **Fragmentierte Dateien** beim Carving zusammensetzen | ReclaiMe, R-Studio | ★★ | ★★★ |
+| Video-Reparatur mit Referenzdatei (MP4/MOV) | Disk Drill, untrunc | ★★ | ★★ |
+| Weitere Carving-Typen (heute 45, PhotoRec ~480) – nur nach Bedarf | PhotoRec | ★ | ★ je Typ |
+| ZFS (TrueNAS) → ReFS → F2FS | UFS Explorer, R-Studio | ★★ | ★★★ je System |
+| Windows Storage Spaces, Apple Fusion Drive | R-Studio, UFS Explorer | ★ | ★★★ |
+| EFS-verschlüsselte NTFS-Dateien entschlüsseln (mit Schlüssel) | EnCase, Passware | ★ | ★★ |
 
-## 3. Defekte Laufwerke (Hardware-nahe Rettung)
+## 3. Defekte Laufwerke
 Vergleich: DeepSpar Disk Imager, PC-3000, HDDSuperClone, ddrescue
 
-| Fehlt in fpt | Profi-Software | Machbar | Nutzen | Aufwand |
-|---|---|---|---|---|
-| ✅ **Dateisystem-gesteuertes Retten**: zuerst Metadaten (MFT, Inodes), dann ausgewählte Dateien/Ordner, Rest zuletzt – rettet das Wichtige, bevor die Platte ganz ausfällt | DeepSpar, HDDSuperClone | ja | ★★★ | ★★ |
-| **Kopf-Abbild** (defekten Lesekopf auslassen), Hersteller-Befehle, Service-Bereich | PC-3000, DeepSpar | nein (Spezialhardware, Herstellerwissen) | – | – |
-| NVMe-in-USB-Gehäuse: SMART/Löschen über **JMicron-, ASMedia-, Realtek-Brücken** | smartmontools | ja, aber ohne Hardware nur nach Spezifikation | ★★ | ★★ |
+| Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
+|---|---|---|---|
+| ✅ Paralleles Lesen/Schreiben beim Retten | HDDSuperClone | – | – |
+| Kopf-Abbild, Hersteller-Befehle, Service-Bereich | PC-3000, DeepSpar | – | nicht machbar (Spezialhardware) |
 
 ## 4. Forensik
-Vergleich: FTK Imager, X-Ways Forensics, EnCase, Autopsy, Guymager
+Vergleich: FTK Imager, X-Ways Forensics, EnCase, Autopsy
 
-| Fehlt in fpt | Profi-Software | Machbar | Nutzen | Aufwand |
-|---|---|---|---|---|
-| ✅ **Software-Schreibschutz** (Laufwerk vor dem Sichern im Kernel auf „nur lesen“ setzen, im Protokoll vermerken) | Guymager, Paladin | ja | ★★ | ★ |
-| **Stichwortsuche** und **Hash-Listen** (bekannte Dateien ausblenden/finden) in Images | X-Ways, Autopsy | ja | ★★ | ★★ |
-| NTFS-Änderungsjournal ($UsnJrnl, $LogFile) in der Zeitachse | X-Ways, Plaso | ja | ★★ | ★★ |
-| Logische Sicherung (L01/AD1, nur ausgewählte Dateien), AFF4 | FTK, EnCase | ja | ★ | ★★ |
-| Auswertung (Registry, Browserverlauf, E-Mail, Chats) | X-Ways, Autopsy, Axiom | eigenes Großprojekt | ★ | ★★★ |
-
-## 5. Klonen und Sichern
-Vergleich: Acronis True Image, Macrium Reflect, Clonezilla, R-Drive Image
-
-| Fehlt in fpt | Profi-Software | Machbar | Nutzen | Aufwand |
-|---|---|---|---|---|
-| ✅ **Nur belegte Bereiche** klonen/sichern (schneller, kleinere Images) | Clonezilla, Macrium, Acronis | ja (NTFS, ext, FAT, XFS, APFS-Bitmaps) | ★★★ | ★★ |
-| **Auf kleinere SSD klonen** (Partitionen verkleinern/verschieben) | Macrium, Acronis | ja, aber NTFS-Verkleinern ist anspruchsvoll | ★★★ | ★★★ |
-| Inkrementelle/differenzielle Sicherung, Zeitplan, einzelne Dateien aus der Sicherung holen | Macrium, Acronis, Veeam | ja | ★★ | ★★★ |
-| ✅ Verschlüsselte Images (AES, LUKS2); offen: zstd-Kompression beim Erstellen | Macrium, Acronis | ja | ★★ | ★ |
-
-## 6. Partitionieren
-Vergleich: GParted, MiniTool Partition Wizard, AOMEI
-
-| Fehlt in fpt | Profi-Software | Machbar | Nutzen | Aufwand |
-|---|---|---|---|---|
-| ✅ **MBR ↔ GPT ohne Datenverlust** umwandeln (z. B. für Windows 11/UEFI) | MiniTool, AOMEI, mbr2gpt | ja | ★★★ | ★ |
-| Partitionen **verschieben und verkleinern** samt Dateisystem (NTFS, ext4, FAT32) | GParted, MiniTool | ja, groß | ★★ | ★★★ |
-| Windows-Startreparatur (BCD neu aufbauen), GRUB-Reparatur | AOMEI, Boot-Repair | ja | ★★ | ★★ |
-| Eigene Formatierer für NTFS/exFAT/ext4 (heute Systemwerkzeuge außer FAT32) | MiniTool | ja | ★ | ★★★ |
-
-## 7. Diagnose und Überwachung
-Vergleich: CrystalDiskInfo, Hard Disk Sentinel, Victoria, smartmontools
-
-| Fehlt in fpt | Profi-Software | Machbar | Nutzen | Aufwand |
-|---|---|---|---|---|
-| **Dauerüberwachung** mit Verlauf (Temperatur, defekte Sektoren) und Warnung (Benachrichtigung, E-Mail) | Hard Disk Sentinel, CrystalDiskInfo | ja | ★★ | ★★ |
-| SMART-Datenbank je Modell (herstellerspezifische Attribute), SAS-Fehlerlisten (Grown Defect List), NVMe-Fehlerprotokoll | smartmontools | ja | ★★ | ★★ |
-| Laufwerkseinstellungen: Schreibcache, Standby-Zeit, APM/AAM | hdparm, CrystalDiskInfo | ja | ★ | ★ |
-
-## 8. Produkt allgemein
-
-| Fehlt in fpt | Machbar | Nutzen | Aufwand |
+| Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
 |---|---|---|---|
-| ✅ **Live-System fernbedienen**: das Live-System startet die Oberfläche im Netz, ein QR-Code am Bildschirm öffnet sie am Handy/Laptop (statt Textmenü) | ja | ★★★ | ★★ |
-| Grafisches Live-System (eigener Desktop) | ja, ISO wird ~10× größer | ★ | ★★★ |
-| ✅ **Auftragsverlauf** dauerhaft (heute nur bis zum Beenden), Gesamtprotokoll aller Vorgänge | ja | ★★ | ★ |
-| Weitere Sprachen (Französisch, Italienisch, Spanisch, Polnisch …) über die vorhandene Übersetzungsschicht | ja | ★ | ★ je Sprache |
-| Barrierefreiheit (Bildschirmleser, reine Tastaturbedienung) prüfen | ja | ★ | ★ |
-| Code-Signatur, Notarisierung, automatische Updates, Installationspakete (MSI, Homebrew, winget, .deb) | nur mit Kosten bzw. öffentlichem Repository | ★★ | – |
-| Live-System für ARM | ja | ★ | ★★★ |
+| ✅ NTFS-Änderungsjournal (`$UsnJrnl`) in der Zeitachse | X-Ways, Plaso | – | – |
+| ✅ Hashlisten (NSRL) | X-Ways, Autopsy | – | – |
+| `$LogFile` (NTFS-Transaktionsprotokoll) | X-Ways | ★ | ★★★ |
+| Logische Sicherung (L01/AD1, AFF4) | FTK, EnCase | ★ | ★★ |
+| Auswertung von Registry, Browserverlauf, E-Mail, Chats | X-Ways, Autopsy, Axiom | ★ | eigenes Großprojekt – nicht sinnvoll |
 
-## Empfohlene Reihenfolge (größter Nutzen je Aufwand) – alle zehn umgesetzt
+## 5. Klonen, Sichern, Partitionieren
+Vergleich: Acronis, Macrium Reflect, Clonezilla, GParted, MiniTool
 
-1. **MBR ↔ GPT ohne Datenverlust** – klein, häufig gebraucht (Windows 11).
-2. **Rechner-Inventar im Zertifikat** + **Etiketten mit QR-Code** – klein, wichtig für Wiederverkauf.
-3. **Dateivorschau** in der Oberfläche – klein, großer Komfortgewinn beim Retten.
-4. **LVM2 (Synology SHR, QNAP)** – mittel, schließt eine echte Lücke bei NAS-Rettung.
-5. **Dateisystem-gesteuertes Retten** defekter Platten – mittel, Profi-Merkmal.
-6. **Nur belegte Bereiche klonen/sichern** – mittel, deutlich schneller.
-7. **Löschstation-Modus** (Hot-Plug, viele Laufwerke) – mittel, für Löschbetriebe.
-8. **Windows-Schattenkopien** – mittel, frühere Dateiversionen.
-9. **Live-System per Handy fernbedienen** – mittel, macht das Live-System so bequem wie die Oberfläche.
-10. Software-Schreibschutz, PDF-Zertifikate, Auftragsverlauf, verschlüsselte Images – jeweils klein.
+| Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
+|---|---|---|---|
+| Partitionen verschieben/verkleinern samt Dateisystem | GParted, MiniTool | ★★ | ★★★ |
+| Inkrementelle Sicherung, Zeitplan, einzelne Dateien aus der Sicherung | Macrium, Acronis | ★★ | ★★★ |
+| Eigene Formatierer für NTFS/exFAT/ext4 (heute Systemwerkzeuge, FAT32 eigen) | MiniTool | ★ | ★★★ |
 
-Danach die großen Brocken nach Bedarf: auf kleinere SSD klonen, Partitionen verschieben/verkleinern,
-ReFS/ZFS/F2FS, Video-Reparatur, Dauerüberwachung, ARM-Live-System.
+## 6. Diagnose
+Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
+
+| Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
+|---|---|---|---|
+| ✅ Monitor mit Schwellwerten, Verlaufsvergleich und E-Mail | Hard Disk Sentinel | – | – |
+| SMART-Datenbank je Modell, NVMe-Fehlerprotokoll | smartmontools | ★★ | ★★ |
+
+## 7. Live-System
+| Fehlt in fpt | Nutzen | Aufwand |
+|---|---|---|
+| ✅ Intel VMD (NVMe auf neueren Laptops sichtbar), USB-Tethering vom Handy und USB-Netzwerkadapter, DHCP für später angesteckte Geräte, Zertifikate auf Stick (Menü 24), Secure-Boot-Status | – | – |
+| WLAN im Live-System | ★ | ★★★ (Firmware-Dateien, viel größer) |
+| Live-System für ARM | ★ | ★★★ |
+
+## 8. Veröffentlichung und Pakete
+| Punkt | Stand |
+|---|---|
+| 🧑 Repository aufräumen: Absender der Commits, Programme in Releases statt im Repository | deine Entscheidung (siehe unten) |
+| 🧑 Öffentlich machen – dann sind GitHub Actions kostenlos (auch macOS) und die reproduzierbaren Builds ein Argument | deine Entscheidung |
+| Code-Signatur (SignPath für Open Source kostenlos), winget, `.deb`, Homebrew | erst mit Publikum |
+
+## Empfohlene Reihenfolge ab jetzt
+
+1. 🧑 `fpt hwtest` an echten Laufwerken – größter Gewinn an Glaubwürdigkeit.
+2. 🧑 Windows-VM: Schattenkopien, Schreibschutz, Änderungsjournal echt bestätigen.
+3. 🧑 Repository aufräumen und veröffentlichen.
+4. Zertifikate nach NIST 800-88 Rev. 2 / IEEE 2883 benennen (klein).
+5. VeraCrypt: Serpent, Twofish, Kaskaden, Argon2id (wartet auf Testcontainer).
+6. Groß: fragmentiertes Carving, ZFS, Partitionen verschieben.

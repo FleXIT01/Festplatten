@@ -335,7 +335,7 @@ func Run(d disk.Device, o Options) *Result {
 		}
 		if err := d.Sync(); err != nil {
 			// Ohne erfolgreiches Sync ist nicht sicher, dass die Daten auf dem Laufwerk angekommen sind.
-			res.Error = fmt.Sprintf("Durchgang %d nicht sicher auf das Laufwerk geschrieben (Sync: %v)", pi+1, err)
+			res.Error = fmt.Sprintf(ui.T("Durchgang %d nicht sicher auf das Laufwerk geschrieben (Sync: %v)"), pi+1, err)
 			res.Finished = time.Now()
 			res.BadSectors = sortedKeys(bad)
 			return res
@@ -347,8 +347,9 @@ func Run(d disk.Device, o Options) *Result {
 		doVerify := o.Verify == VerifyAll || ((o.Verify == VerifyLast || o.Verify == VerifySample) && pi == n-1)
 		if doVerify {
 			if err := disk.FlushCache(d); err != nil {
-				w := fmt.Sprintf("Cache vor Verifikation %d nicht geleert (%v) – die Prüfung kann aus dem Zwischenspeicher gelesen haben", pi+1, err)
-				o.logf("%s", w)
+				const msg = "Cache vor Verifikation %d nicht geleert (%v) – die Prüfung kann aus dem Zwischenspeicher gelesen haben"
+				w := fmt.Sprintf(ui.T(msg), pi+1, err)
+				o.logf(msg, pi+1, err)
 				res.Warnings = append(res.Warnings, w)
 			}
 			vlabel := fmt.Sprintf("Verifikation %d/%d", pi+1, n)
@@ -392,8 +393,9 @@ func Run(d disk.Device, o Options) *Result {
 	}
 	if o.StateFile != "" {
 		if err := os.Remove(o.StateFile); err != nil && !os.IsNotExist(err) {
-			w := fmt.Sprintf("Fortsetzungsstand %s konnte nicht gelöscht werden (%v) – vor der nächsten Löschung dieses Laufwerks bitte von Hand löschen", o.StateFile, err)
-			o.logf("%s", w)
+			const msg = "Fortsetzungsstand %s konnte nicht gelöscht werden (%v) – vor der nächsten Löschung dieses Laufwerks bitte von Hand löschen"
+			w := fmt.Sprintf(ui.T(msg), o.StateFile, err)
+			o.logf(msg, o.StateFile, err)
 			res.Warnings = append(res.Warnings, w)
 		}
 	}

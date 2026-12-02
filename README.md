@@ -271,6 +271,12 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
 
 ## Qualität und Tests
 
+* **Echte Fremddaten:** `scripts/realdata.sh` prüft fpt gegen Images echter Datenträger von Digital Corpora
+  und CIRCL samt Musterlösung – NTFS (auch komprimiert und stark fragmentiert), Kamera-FAT und HFS+ Datei für
+  Datei bitgenau. **Chaos-Tests** beschädigen echte Images gezielt (abgeschnitten, Nullsektoren, Bitfehler),
+  **Abbruch-Tests** unterbrechen Löschen und Retten an zufälligen Stellen. **Messungen** gegen dd, ddrescue,
+  shred und PhotoRec: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
 * `go test ./...` – Unit- und Integrationstests mit simulierten Laufwerken (defekte Sektoren, „lügende“
   Firmware, gefälschte Sticks, Abbruch/Fortsetzen, Zertifikatsmanipulation, simuliertes Opal-Laufwerk).
   Vor jedem Hochladen läuft `scripts/check.sh` (Format, `go vet` für 9 Zielsysteme, alle Tests auch als

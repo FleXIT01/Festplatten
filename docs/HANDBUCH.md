@@ -1036,6 +1036,26 @@ mactime -b bodyfile.txt -d > zeitachse-tsk.csv             # (optional, mit The 
 
 GUI: *Fallakte → Zeitachse erstellen*. Die Zeitstempel sind gegen The Sleuth Kit (`fls -m`) geprüft.
 
+**NTFS-Änderungsjournal:** Bei NTFS kommt das Journal `$UsnJrnl` automatisch mit in die CSV- und
+HTML-Zeitachse. Windows vermerkt dort jede Erstellung, Änderung, Umbenennung (alter und neuer Name) und
+Löschung mit Zeitstempel, auch von Dateien, deren MFT-Eintrag längst überschrieben ist. Die Spalte
+„Ereignis“ nennt den Grund.
+
+### Bekannte Dateien ausblenden (NSRL, Hashlisten)
+
+Mit `--known` blenden `undelete` und `carve` alle Dateien aus, deren MD5, SHA-1 oder SHA-256 in einer
+Hashliste steht, zum Beispiel Windows- und Programmdateien aus der **NSRL** der NIST:
+
+```bash
+fpt undelete beweis.E01 --all --known NSRLFile.txt --out ZIEL        # NSRL RDS (CSV)
+sqlite3 RDS_modern.db "SELECT sha1 FROM FILE" > nsrl.txt             # NSRL RDS v3 (SQLite) vorher exportieren
+fpt carve beweis.E01 ZIEL --known nsrl.txt,eigene.sha256             # mehrere Listen
+```
+
+Gelesen werden alle Hexwerte der Länge 32, 40 oder 64 je Zeile. Damit funktionieren NSRL, hashdeep/md5deep,
+sha256sum-Dateien und einfache Listen. In der Oberfläche gibt es dafür ein Feld in *Gelöschte Dateien suchen*
+und *Dateien per Signatur suchen*.
+
 ---
 
 ## 11. Diagnose
@@ -1062,9 +1082,28 @@ fpt monitor /dev/sda --interval 300 --max-temp 50
 fpt monitor /dev/sda --once              # einmal messen (z. B. aus einem Cron-Job/Zeitplan)
 ```
 
-Schreibt je Messung eine Zeile (JSONL: Zeit, Temperatur, Zustand, neu zugewiesene/schwebende Sektoren) und
-warnt, sobald ein Schwellwert überschritten wird oder sich defekte Sektoren vermehren. In der Oberfläche:
-*Diagnose → Dauerüberwachung* (läuft als Auftrag, bis man ihn abbricht).
+Schreibt je Messung eine Zeile (JSONL: Zeit, Temperatur, Zustand, neu zugewiesene/schwebende Sektoren,
+NVMe-Abnutzung und -Medienfehler) und warnt bei Überschreiten der Schwellen und bei **jeder Verschlechterung**
+gegenüber der letzten Messung – auch bei Einzelmessungen per Zeitplan (`--once` vergleicht mit dem Verlauf).
+
+| Schwelle | Standard | Bedeutung |
+|---|---|---|
+| `--max-temp` | 55 | Temperatur in °C |
+| `--max-realloc` | 0 | neu zugewiesene Sektoren (jeder Anstieg warnt ohnehin) |
+| `--max-pending` | 0 | schwebende Sektoren |
+| `--max-wear` | 90 | NVMe-Abnutzung in % |
+| `--min-health` | 0 (aus) | Gesamtzustand in % |
+
+**E-Mail bei neuen Warnungen** (nur bei Neuem, nicht bei jeder Messung):
+
+```bash
+export FPT_SMTP_USER=technik@example.org FPT_SMTP_PASSWORD='…'   # nie auf der Befehlszeile
+fpt monitor --mail-to technik@example.org --smtp smtp.example.org:587 --mail-test   # Probe
+fpt monitor --mail-to technik@example.org --smtp smtp.example.org:587 --once        # z. B. stündlich per Zeitplan
+```
+
+Port 465 nutzt TLS von Anfang an, andere Ports STARTTLS. In der Oberfläche: *Diagnose → Dauerüberwachung*
+(läuft als Auftrag, bis man ihn abbricht).
 
 ### Stichwortsuche und Einstellungen
 

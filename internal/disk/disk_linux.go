@@ -122,6 +122,9 @@ func FlushCache(d Device) error {
 		}
 		return fadviseDontNeed(dd.f.Fd())
 	}
+	if d.Fd() == 0 { // kein echter Gerätedeskriptor (z. B. simuliertes Laufwerk)
+		return d.Sync()
+	}
 	return ioctlPtr(d.Fd(), blkFlsBuf, nil)
 }
 

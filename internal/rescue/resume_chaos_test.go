@@ -12,8 +12,8 @@ import (
 
 // stopSrc bricht die Rettung nach einer zufälligen Menge gelesener Bytes ab.
 type stopSrc struct {
+	left int64 // zuerst: 64-Bit-Atomics brauchen auf 32-Bit-Systemen 8-Byte-Ausrichtung
 	*testutil.MemDisk
-	left int64
 	stop *int32
 }
 

@@ -4,6 +4,33 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [2.4.0] – 2026-11-30
 
+### Glaubwürdigkeit: Echtdaten, Chaos, Fehlerbehandlung, Messungen
+- **Echtdaten-Tests** gegen Images von Digital Corpora (NPS 2009) und CIRCL (2023) mit Musterlösung
+  (`scripts/realdata.sh`): NTFS 19/19, Kamera-FAT 34/34, HFS+ 7/7 bitgenau, ext3 389 Dateien, CIRCL-Übung
+  „gelöschte Platte“ wie in der Lösung erkannt. Dabei gefunden und behoben:
+  - **NTFS-komprimierte Dateien** wurden nur roh ausgegeben – eigener LZNT1-Entpacker;
+  - **stark fragmentierte NTFS-Dateien** (Attributliste) kamen mit 0 Byte heraus;
+  - **ext-Verknüpfungen** (Ziel im Inode) brachen die Wiederherstellung ab;
+  - gelöschte Dateien mit **überschriebenen Clustern** galten als „gut“ – jetzt Prüfung des Dateianfangs gegen
+    den Typ (40 Endungen) → „überschrieben“.
+- **Chaos-Tests**: je Dateisystem 118 gezielte Beschädigungen, dazu echte Images und 35 beschädigte E01 – mit
+  Zeitlimit und Speichergrenze. Gefunden und behoben: Absturz bei abgeschnittenem HFS+-Image.
+- **Fehlerbehandlung**: Ein fehlgeschlagenes Sync macht eine Löschung jetzt zu „fehlgeschlagen“ (vorher stand im
+  Zertifikat „erfolgreich“). Klonen, Image zurückspielen und Fälschungstest verifizieren nicht mehr aus dem Cache.
+  Rettung, Prüfkette und Fortsetzungsstand melden Fehler statt sie zu verschlucken. Einschränkungen (z. B. Cache
+  nicht geleert) stehen im Zertifikat. Tests mit Fehlerinjektion.
+- **Abbruch-Tests** für Löschen und Retten: viele zufällige Unterbrechungen samt simuliertem Stromausfall –
+  Ergebnis jedes Mal bitgenau.
+- **Benchmarks** gegen dd, ddrescue, shred und PhotoRec (`scripts/benchmark.sh`, [docs/BENCHMARKS.md](docs/BENCHMARKS.md)):
+  Rettung gleichauf mit ddrescue, Löschen so schnell wie dd/shred (mit Verifikation), Carving ~45 % schneller
+  als PhotoRec bei gleicher Trefferzahl. `fpt rescue` schreibt jetzt parallel zum nächsten Lesen.
+
+### Neu: Forensik und Überwachung
+- **NTFS-Änderungsjournal** (`$UsnJrnl`) in der Zeitachse: Erstellen, Ändern, Umbenennen, Löschen mit Zeitstempel.
+- **Hashlisten-Filter** `--known` (NSRL, hashdeep, sha256sum) für `undelete` und `carve`, auch in der Oberfläche.
+- **Monitor**: Schwellen für neu zugewiesene/schwebende Sektoren, NVMe-Abnutzung und Gesamtzustand, Warnung bei
+  jeder Verschlechterung (auch mit `--once` per Zeitplan), **E-Mail bei neuen Warnungen** (`--mail-to`, `--smtp`).
+
 ### Programm
 - **`Programm/`** auf **2.4.0** (Go 1.26.8). Erstmals sind **alle** Programme mit `go run ./scripts/reproduce Programm`
   bitgleich nachbaubar: Bisher schrieb der Bauablauf die Windows-Datei direkt in das versionierte `Programm/`, wodurch Go
