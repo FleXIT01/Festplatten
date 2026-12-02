@@ -13,6 +13,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/vdisk"
 )
 
@@ -188,6 +189,34 @@ func TestRealData(t *testing.T) {
 			t.Fatalf("nur %d Dateien verglichen", n)
 		}
 		t.Logf("%d Dateien bitgenau", n)
+	})
+	// CIRCL-Übung „wiped disk“ (2023): primärer GPT-Kopf gelöscht, Partition 1 überschrieben, Partition 2
+	// LUKS2. Die Analysten finden die Tabelle von Hand im Sicherungskopf am Plattenende – fpt muss dasselbe
+	// automatisch: zwei Partitionen ab LBA 2048 und 7383040, die zweite LUKS2.
+	t.Run("CIRCL-gelöschte-Platte", func(t *testing.T) {
+		p := filepath.Join(dir, "circl-2023-wiped/wiped_disk.E01")
+		d, _, err := vdisk.Open(p)
+		if err != nil {
+			t.Skipf("Image fehlt (scripts/realdata.sh): %v", err)
+		}
+		defer d.Close()
+		tb, err := part.Read(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tb.Kind != "gpt" || tb.PrimaryOK || !tb.BackupOK || len(tb.Partitions) != 2 {
+			t.Fatalf("Tabelle: %s, primär ok %v, Sicherung ok %v, %d Partitionen", tb.Kind, tb.PrimaryOK, tb.BackupOK, len(tb.Partitions))
+		}
+		if tb.Partitions[0].StartLBA != 2048 || tb.Partitions[1].StartLBA != 7383040 || tb.Partitions[1].EndLBA != 15972351 {
+			t.Fatalf("Partitionsgrenzen falsch: %+v", tb.Partitions)
+		}
+		if fs := tb.Partitions[1].FS; fs == nil || fs.Type != "LUKS2" {
+			t.Fatalf("Partition 2 nicht als LUKS2 erkannt: %+v", fs)
+		}
+		if fs := tb.Partitions[0].FS; fs != nil && fs.Type != "" {
+			t.Fatalf("Partition 1 ist überschrieben, erkannt wurde aber %q", fs.Type)
+		}
+		t.Log("GPT aus der Sicherung, Partition 1 überschrieben, Partition 2 LUKS2 – wie in der CIRCL-Lösung")
 	})
 	// ext3 eines echten Ubuntu-Live-Sticks: muss sich ohne Fehler vollständig lesen lassen.
 	t.Run("ext3", func(t *testing.T) {
