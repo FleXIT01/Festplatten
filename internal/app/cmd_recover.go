@@ -393,6 +393,7 @@ func cmdUndelete(args []string) error {
 					continue
 				}
 			}
+			fsx.CheckContent(f) // gelöschte Datei: passt der Anfang noch zum Typ?
 			if *good && !strings.HasPrefix(f.Chance, "gut") {
 				continue
 			}

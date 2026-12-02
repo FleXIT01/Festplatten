@@ -291,7 +291,11 @@ type attr struct {
 	runs     []Run
 	realSize int64
 	startVCN int64
+	compUnit int // log2 der Kompressionseinheit in Clustern (nicht resident)
 }
+
+// ntfsCompressed markiert eine NTFS-komprimierte Datei (FileEntry.extra).
+type ntfsCompressed struct{ unitClusters int64 }
 
 func attrs(rec []byte) []attr {
 	var out []attr
@@ -325,6 +329,7 @@ func attrs(rec []byte) []attr {
 			a.realSize = int64(len(a.value))
 		} else if l >= 64 {
 			a.startVCN = int64(le64(rec, p+16))
+			a.compUnit = int(le16(rec, p+34))
 			ro := int(le16(rec, p+32))
 			a.realSize = int64(le64(rec, p+48))
 			if a.realSize < 0 {
@@ -479,6 +484,9 @@ func (n *NTFS) Recover(f *FileEntry, w io.Writer) error {
 		_, err := w.Write(v)
 		return err
 	}
+	if c, ok := f.extra.(ntfsCompressed); ok {
+		return n.readCompressed(n.validRuns(f.Runs), c.unitClusters, w, f.Size)
+	}
 	return n.readRuns(n.validRuns(f.Runs), w, f.Size)
 }
 
@@ -500,8 +508,11 @@ func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 	}
 	nodes := make(map[uint64]*ntfsNode, hint)
 	type ext struct {
-		runs []Run
-		vcn  int64
+		runs     []Run
+		vcn      int64
+		size     int64 // nur im ersten Teil (VCN 0) gültig
+		flags    uint16
+		compUnit int
 	}
 	extData := map[uint64][]ext{}
 	var files []*FileEntry
@@ -522,7 +533,7 @@ func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 		if base != 0 {
 			for _, a := range as {
 				if a.typ == 0x80 && a.name == "" && a.nonRes {
-					extData[base] = append(extData[base], ext{a.runs, a.startVCN})
+					extData[base] = append(extData[base], ext{a.runs, a.startVCN, a.realSize, a.flags, a.compUnit})
 				}
 			}
 			continue
@@ -566,7 +577,7 @@ func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 				if a.name == "" {
 					dataAttr = a
 					if a.flags&0x0001 != 0 {
-						note = "NTFS-komprimiert (Inhalt nur roh)"
+						note = "NTFS-komprimiert"
 					}
 					if a.flags&0x4000 != 0 {
 						note = "EFS-verschlüsselt"
@@ -590,18 +601,32 @@ func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 			fe.Size = dataAttr.realSize
 			if dataAttr.nonRes {
 				fe.Runs = dataAttr.runs
+				if dataAttr.flags&0x0001 != 0 && dataAttr.compUnit > 0 && dataAttr.compUnit < 16 {
+					fe.extra = ntfsCompressed{int64(1) << uint(dataAttr.compUnit)}
+				}
 			} else {
 				fe.Resident = append([]byte(nil), dataAttr.value...)
 			}
 		}
 		files = append(files, fe)
 	}
-	// Erweiterungsdatensätze anfügen
+	// Erweiterungsdatensätze anfügen. Bei stark fragmentierten Dateien (Attributliste) kann auch der
+	// erste Teil des $DATA-Attributs (VCN 0, mit der Dateigröße) in einem Erweiterungsdatensatz liegen.
 	for _, f := range files {
 		if xs, ok := extData[f.ID]; ok && f.Resident == nil {
 			sort.Slice(xs, func(a, b int) bool { return xs[a].vcn < xs[b].vcn })
+			hasFirst := len(f.Runs) > 0
 			for _, x := range xs {
-				if x.vcn > 0 {
+				switch {
+				case x.vcn == 0 && !hasFirst:
+					f.Runs = append([]Run(nil), x.runs...)
+					f.Size = x.size
+					hasFirst = true
+					if x.flags&0x0001 != 0 && x.compUnit > 0 && x.compUnit < 16 {
+						f.extra = ntfsCompressed{int64(1) << uint(x.compUnit)}
+						f.Note = "NTFS-komprimiert, stark fragmentiert"
+					}
+				case x.vcn > 0:
 					f.Runs = append(f.Runs, x.runs...)
 				}
 			}

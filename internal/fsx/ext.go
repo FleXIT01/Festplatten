@@ -632,6 +632,12 @@ func (e *Ext) entry(ino uint32, name, path string, del bool) *FileEntry {
 	if !del {
 		fe.Size = in.size
 		fe.Chance = "vorhanden"
+		// „Schneller“ symbolischer Link: das Ziel (unter 60 Byte) steht direkt im Inode, es gibt keine Blöcke.
+		if in.mode&0xF000 == 0xA000 && in.size < 60 && in.flags&0x10080000 == 0 {
+			fe.Resident = append([]byte(nil), in.iblock[:in.size]...)
+			fe.Note = "Verknüpfung → " + string(fe.Resident)
+			return fe
+		}
 		if in.flags&0x10000000 != 0 && len(raw) >= 100 {
 			n := in.size
 			if n > 60 {

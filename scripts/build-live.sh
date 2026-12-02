@@ -33,7 +33,8 @@ WANT="ahci libahci ata_piix ata_generic pata_acpi sata_nv sata_sil sata_via nvme
  xhci_pci xhci_hcd ehci_pci ehci_hcd ohci_pci ohci_hcd uhci_hcd usbhid hid_generic hid
  virtio_scsi virtio_net sr_mod cdrom isofs vfat fat nls_cp437 nls_iso8859-1 nls_utf8 exfat ntfs3 ext4 xfs btrfs
  mmc_block sdhci_pci sdhci_acpi sdhci rtsx_pci rtsx_pci_sdmmc megaraid_sas mpt3sas aacraid hpsa smartpqi mptsas
- e1000 e1000e igb igc r8169 tg3 bnx2 ixgbe atlantic alx sky2 8139too sg loop dm_mod dm_crypt md_mod raid0 raid1 raid456"
+ vmd e1000 e1000e igb igc r8169 tg3 bnx2 ixgbe atlantic alx sky2 8139too
+ usbnet cdc_ether cdc_ncm rndis_host r8152 ax88179_178a asix sg loop dm_mod dm_crypt md_mod raid0 raid1 raid456"
 mkdir -p "$WORK/initrd"/{bin,dev,proc,sys,tmp,mnt,etc,root,lib/modules,usr/share/udhcpc}
 declare -A DONE
 ORDER=()
@@ -105,7 +106,10 @@ for a in $(cat /proc/cmdline); do case "$a" in kbd=*) KBD=${a#kbd=} ;; fpt.lang=
 [ -f "/usr/share/kmap/$KBD.bmap" ] && loadkmap < "/usr/share/kmap/$KBD.bmap"
 for m in $(cat /lib/modules/order); do insmod /lib/modules/$m 2>/dev/null; done
 sleep 2
-for i in /sys/class/net/*; do n=${i##*/}; [ "$n" = lo ] && continue; ip link set "$n" up; udhcpc -b -q -i "$n" -s /usr/share/udhcpc/default.script >/dev/null 2>&1 & done
+# Netzwerk per DHCP – auch für später angesteckte Geräte (Handy per USB-Tethering, USB-Netzwerkadapter)
+( while :; do for i in /sys/class/net/*; do n=${i##*/}; [ "$n" = lo ] && continue; [ -e "/tmp/.dhcp-$n" ] && continue
+    : > "/tmp/.dhcp-$n"; ip link set "$n" up; udhcpc -b -q -i "$n" -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &
+  done; sleep 3; done ) &
 ip link set lo up
 hostname fpt-live
 export FPT_OPERATOR=""
