@@ -166,7 +166,11 @@ mkdir -p "$ISO"/{boot/grub,isolinux,EFI/BOOT}
 cp "$WORK/k/boot/vmlinuz-$KV" "$ISO/boot/vmlinuz"
 cp "$WORK/initrd.img" "$ISO/boot/initrd.img"
 echo "fpt-live" > "$ISO/boot/fpt-live.id"
-CMDLINE="quiet console=tty0 console=ttyS0,115200"
+# Bildschirm (tty0) als LETZTE Konsole: Linux macht den letzten console=-Eintrag zur
+# Hauptkonsole (/dev/console), und darauf startet das fpt-Menü. Stand ttyS0 zuletzt, lief
+# das Menü auf der seriellen Schnittstelle – auf Laptops ohne solche blieb der Schirm leer.
+# Kernel-Meldungen gehen weiterhin auch an die serielle Schnittstelle (für VMs/Server).
+CMDLINE="quiet console=ttyS0,115200 console=tty0"
 cp /usr/lib/ISOLINUX/isolinux.bin "$ISO/isolinux/"
 cp /usr/lib/syslinux/modules/bios/ldlinux.c32 "$ISO/isolinux/"
 cat > "$ISO/isolinux/isolinux.cfg" <<EOF
@@ -187,9 +191,10 @@ LABEL remote
 EOF
 cat > "$ISO/boot/grub/grub.cfg" <<EOF
 set timeout=3
-serial --unit=0 --speed=115200
-terminal_input console serial
-terminal_output console serial
+if serial --unit=0 --speed=115200; then
+  terminal_input console serial
+  terminal_output console serial
+fi
 menuentry "Festplatten-Toolkit (fpt) Live" {
   linux /boot/vmlinuz $CMDLINE
   initrd /boot/initrd.img
