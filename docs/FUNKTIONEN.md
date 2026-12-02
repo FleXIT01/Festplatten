@@ -87,7 +87,9 @@ ein Bestätigungswort (`LÖSCHEN`, `REINIGEN` …). Strg+C bricht geordnet ab.
 * **Starten:** im Live-System Menüpunkt **20** oder der Starteintrag „Fernbedienung per Handy/Laptop“; auf jedem
   Rechner `sudo fpt gui --remote [--listen :8444]`.
 * **Verbinden:** Der QR-Code enthält Adresse und Zugangsschlüssel. Mit der Handykamera scannen; Handy und Rechner
-  müssen im selben Netz sein (Netzwerkkabel am Rechner, Handy im WLAN desselben Routers).
+  müssen im selben Netz sein (Netzwerkkabel am Rechner, Handy im WLAN desselben Routers). Laptop ohne
+  Netzwerkbuchse: Handy per USB anstecken und USB-Tethering einschalten (oder USB-Netzwerkadapter) – das
+  Live-System holt sich dann selbst eine Adresse; danach Punkt 20 starten.
 * **Sicherheit:** HTTPS mit eigenem Zertifikat (der Browser warnt einmal – „Trotzdem fortfahren“), zufälliger
   Zugangsschlüssel im Link, fremde Adressen werden abgewiesen. Wer den Link kennt, kann alle Laufwerke bedienen –
   nur in vertrauenswürdigen Netzen verwenden.

@@ -173,7 +173,11 @@ Im BIOS-Setup nacheinander prüfen und jeweils neu versuchen:
   Andere Belegung: `tastatur at|ch|fr|uk|us`.
 * `0` öffnet eine Shell, `exit` führt zurück ins Menü, `poweroff -f` schaltet aus.
 * **Bequemer am Handy:** Menüpunkt **20** zeigt einen QR-Code. Damit öffnet sich die volle Oberfläche im
-  Browser des Handys. Handy und Rechner müssen dafür im selben Netz sein (Netzwerkkabel oder vorhandenes LAN).
+  Browser des Handys. Handy und Rechner müssen dafür im selben Netz sein: Netzwerkkabel zum Router, oder
+  **Laptop ohne Netzwerkbuchse:** Handy per USB-Kabel anstecken und am Handy *USB-Tethering* einschalten
+  (Android: Einstellungen → Netzwerk → Hotspot & Tethering; iPhone: Persönlicher Hotspot). Das Live-System
+  bekommt dann nach wenigen Sekunden selbst eine Adresse. Erst danach Menüpunkt 20 starten. USB-Netzwerkadapter
+  (Realtek, ASIX) funktionieren genauso.
 
 ---
 
