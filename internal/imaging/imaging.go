@@ -318,8 +318,37 @@ func hashDevice(d disk.Device, size int64, bs int, p *ui.Progress, unused [][2]i
 
 // ---------- komprimierte Images (parallel, gzip-Multi-Member) ----------
 
-// CreateImage schreibt src als (komprimiertes) Image nach path.
+// CreateImage schreibt src als (komprimiertes) Image nach path. Geschrieben wird in eine Zwischendatei
+// neben dem Ziel; erst wenn alles (samt Verifikation) geklappt hat, ersetzt sie das Ziel. Eine vorhandene
+// Datei gleichen Namens – oder die Quelle selbst – wird so nie vorzeitig gekürzt.
 func CreateImage(src disk.Device, path string, o Options, meta *Meta) (*Result, error) {
+	if st, err := os.Stat(path); err == nil && !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s ist keine normale Datei – Images werden nur als Datei angelegt", path)
+	}
+	if ss, err := os.Stat(src.Path()); err == nil {
+		if ds, err := os.Stat(path); err == nil && os.SameFile(ss, ds) {
+			return nil, fmt.Errorf("Quelle und Ziel sind dieselbe Datei")
+		}
+	}
+	tmp := path + ".fpt-neu"
+	_ = os.Remove(tmp)
+	res, err := createImageTo(src, tmp, o)
+	if err != nil {
+		_ = os.Remove(tmp)
+		return res, err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		_ = os.Remove(tmp)
+		return res, err
+	}
+	if meta != nil {
+		meta.SHA256, meta.ReadErrors, meta.Size, meta.Compressed = res.SHA256, res.ReadErrors, res.Bytes, o.Compress
+		writeMeta(path, meta)
+	}
+	return res, nil
+}
+
+func createImageTo(src disk.Device, path string, o Options) (*Result, error) {
 	if !o.Compress {
 		dst, err := disk.Open(path, disk.OpenOptions{Write: true, Create: true})
 		if err != nil {
@@ -327,10 +356,8 @@ func CreateImage(src disk.Device, path string, o Options, meta *Meta) (*Result, 
 		}
 		o.Sparse = true
 		res, err := Clone(src, dst, o)
-		dst.Close()
-		if err == nil && meta != nil {
-			meta.SHA256, meta.ReadErrors, meta.Size = res.SHA256, res.ReadErrors, res.Bytes
-			writeMeta(path, meta)
+		if cerr := dst.Close(); err == nil && cerr != nil {
+			err = cerr
 		}
 		return res, err
 	}
@@ -442,10 +469,6 @@ func CreateImage(src disk.Device, path string, o Options, meta *Meta) (*Result, 
 	res.ReadErrors = errs
 	res.Skipped = skipped
 	res.Elapsed = time.Since(t0)
-	if meta != nil {
-		meta.SHA256, meta.ReadErrors, meta.Size, meta.Compressed = res.SHA256, errs, size, true
-		writeMeta(path, meta)
-	}
 	if o.Verify {
 		if o.Progress != nil {
 			o.Progress.Reset("Image-Verifikation", size)

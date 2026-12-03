@@ -610,8 +610,8 @@ func cmdClone(args []string) error {
 	}
 	defer src.Close()
 	dstPath := disk.ResolvePath(pos[1])
-	if dstPath == src.Path() {
-		return fmt.Errorf("Quelle und Ziel sind identisch")
+	if same, _ := sameTarget(pos[0], dstPath); same || dstPath == src.Path() {
+		return fmt.Errorf("Quelle und Ziel sind identisch") // auch über Aliase wie /dev/disk/by-id/… oder Verknüpfungen
 	}
 	var dst disk.Device
 	var inf *disk.Info
@@ -688,6 +688,9 @@ func cmdImage(args []string) error {
 	switch pos[0] {
 	case "create", "erstellen":
 		if err := need(pos, 3, c); err != nil {
+			return err
+		}
+		if err := checkImageTarget(pos[1], pos[2]); err != nil {
 			return err
 		}
 		if *wblockI {
@@ -776,6 +779,9 @@ func cmdImage(args []string) error {
 			return err
 		}
 		dstPath := disk.ResolvePath(pos[2])
+		if same, _ := sameTarget(pos[1], dstPath); same {
+			return fmt.Errorf("Image und Ziel sind dieselbe Datei – das würde das Image zerstören")
+		}
 		var dst disk.Device
 		if isDev(dstPath) {
 			d, inf, err := openForWrite(dstPath, *forceSys, true)

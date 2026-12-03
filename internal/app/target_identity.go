@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
 )
@@ -45,4 +46,24 @@ func sameTarget(a, b string) (bool, error) {
 // rescueBinding: Zuordnung einer Rettungs-Mapdatei zu genau dieser Quelle und diesem Ziel.
 func rescueBinding(srcPath string, src disk.Device, dstPath string) string {
 	return fmt.Sprintf("quelle=%s/%d ziel=%s", identity(srcPath), src.Size(), identity(dstPath))
+}
+
+// checkImageTarget: Images entstehen nur als Dateien, nie auf der Quelle selbst und nie auf einem Laufwerk
+// (dorthin schreibt „fpt clone“ mit allen Schutzprüfungen). E01/VHD/LUKS überschreiben kein vorhandenes Abbild.
+func checkImageTarget(src, dst string) error {
+	if same, _ := sameTarget(src, dst); same {
+		return fmt.Errorf("Quelle und Ziel sind dieselbe Datei bzw. dasselbe Laufwerk – das würde die Quelle zerstören")
+	}
+	st, err := os.Stat(disk.ResolvePath(dst))
+	if err != nil {
+		return nil // neue Datei
+	}
+	if !st.Mode().IsRegular() {
+		return fmt.Errorf("%s ist keine normale Datei – Images werden nur als Datei angelegt; auf ein Laufwerk schreibt „fpt clone“ (mit Schutzprüfungen)", dst)
+	}
+	l := strings.ToLower(dst)
+	if strings.HasSuffix(l, ".e01") || strings.HasSuffix(l, ".vhd") || strings.HasSuffix(l, ".luks") {
+		return fmt.Errorf("%s gibt es schon – bitte einen neuen Namen wählen oder die alte Datei zuerst löschen", dst)
+	}
+	return nil
 }
