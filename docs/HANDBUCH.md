@@ -159,6 +159,12 @@ sudo fpt wipe /dev/sdb --proof           # nach dem Löschen Carving-Gegenprobe 
 fpt cert report zertifikate --out loeschbericht.pdf   # viele Zertifikate → ein PDF-Nachweis (mit Logo)
 ```
 
+**Teillöschung** (`--part`, `--range`): Gelöscht wird **nur** dieser Bereich, durch Überschreiben mit
+Verifikation (NIST „Clear“). Firmware-Löschung, TRIM und HPA-Entfernung wirken immer auf das ganze Laufwerk
+und sind deshalb ausgeschlossen; `--quick`, `--remove-hpa` und `--sanitize-first` werden abgelehnt. Das
+Zertifikat nennt den Bereich („NUR Byte … · übriger Nutzbereich unverändert“). Die Vorschau vor dem Eintippen
+von `LÖSCHEN` zeigt genau dieses Vorgehen.
+
 Die Gegenprobe durchsucht den gelöschten Bereich anschließend wie ein Rettungswerkzeug und schreibt
 „bestanden – keine Datei mehr auffindbar“ ins Zertifikat. Der Sammelbericht fasst alle Zertifikate eines
 Ordners mit Firmenlogo (`fpt config logo`), Summen und Unterschriftenfeldern zusammen – praktisch für
@@ -579,6 +585,11 @@ sudo fpt rescue /dev/sdc /mnt/gross/defekt.img
 
 * Die Mapdatei (`defekt.img.map`, GNU-ddrescue-kompatibel) merkt sich, was gelesen ist. Abbrechen
   und später fortsetzen ist jederzeit möglich – einfach denselben Befehl erneut starten.
+* Die Mapdatei ist an **genau diese Quelle und dieses Ziel** gebunden. Wurde das Abbild verschoben oder
+  gelöscht, bricht fpt mit einer Erklärung ab, statt ein leeres Abbild als „gerettet“ zu melden. Eine Map
+  von GNU ddrescue (oder einer älteren fpt-Version) übernimmt fpt nur mit `--accept-map`. Gespeichert wird
+  der Stand erst, wenn die Daten wirklich auf dem Ziel liegen (nach dem Synchronisieren).
+* Quelle und Ziel dürfen nicht dasselbe sein – auch nicht über Verknüpfungen oder `/dev/disk/by-id/…`.
 * Phasen: schnelles Kopieren mit Sprüngen über Fehler → rückwärts → Ränder trimmen → einzelne
   Sektoren (Scrapen) → Wiederholungen (`--retries`).
 * `--slow-ms 500` überspringt Bereiche, die langsamer als 500 ms antworten (zuerst die guten Daten).
@@ -814,7 +825,10 @@ grafische Oberfläche öffnet sich im Browser des Handys bzw. Laptops im selben 
 
 * Verbindung über **HTTPS** mit eigenem Zertifikat (der Browser warnt einmal – „Trotzdem fortfahren“),
   geschützt durch einen zufälligen Zugangsschlüssel im Link; fremde Adressen werden abgewiesen.
-* Wer den Link kennt, kann alle Laufwerke bedienen: nur in vertrauenswürdigen Netzen verwenden.
+* Wer den Link kennt, kann die Laufwerke bedienen – im Umfang der **Rechtestufe**: `--rights lesen` (nur ansehen
+  und Diagnose), `retten` (zusätzlich Daten retten; geschrieben werden nur neue Dateien) oder `alles` (auch
+  löschen; Standard). Menüpunkt 20 fragt danach. Der Server setzt die Stufe selbst durch. Trotzdem nur in
+  vertrauenswürdigen Netzen verwenden.
 * Auch auf jedem anderen Rechner möglich: `sudo fpt gui --remote [--listen :8444]`.
 * Geprüft: Live-System in einer VM mit `fpt.remote=1` gestartet, Oberfläche von außen über HTTPS geöffnet,
   Laufwerke der VM angezeigt, Beenden über die Oberfläche.

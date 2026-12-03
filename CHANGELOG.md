@@ -4,6 +4,27 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [2.4.0] – 2026-11-30
 
+### Nach externer Prüfung (Stand 1505abe) – alle Befunde nachgestellt, behoben und mit Tests abgesichert
+- **Kritisch – Teillöschung:** `wipe --range/--part` konnte auf SSD/NVMe eine **geräteweite** Firmware-Löschung
+  bzw. TRIM auslösen. Jetzt ist der Plan an den Bereich gebunden (schon in der Vorschau vor `LÖSCHEN`): nur
+  Überschreiben genau dieses Bereichs; geräteweite Verfahren und `--quick`/`--remove-hpa`/`--sanitize-first`
+  sind ausgeschlossen; Zertifikat nennt den Bereich. Test: kein Byte außerhalb ändert sich (NVMe, SSD, HDD, Stick).
+- **Rettung:** Die Mapdatei ist an Quelle und Ziel gebunden – ein verschobenes Abbild führte vorher zu „vollständig
+  gerettet“ bei einem Abbild voller Nullen. Fremde ddrescue-Maps nur mit `--accept-map`. Die Map wird erst nach dem
+  Sync des Ziels gespeichert.
+- **image create:** Quelle = Ziel mit `.gz` kürzte die Quelle auf 0 Byte. Jetzt erkennt fpt dieselbe Datei auch
+  über Verknüpfungen und Geräte-Aliase (auch bei restore, clone, rescue), schreibt Images nur als Datei und ersetzt
+  ein vorhandenes Ziel erst nach Erfolg.
+- **Fallakte und Zertifikatskette:** parallele Prozesse erzeugten doppelte Nummern/gebrochene Ketten. Neue
+  prozessübergreifende Sperre (flock bzw. Sperrdatei unter Windows); Tests mit 20–30 echten Kindprozessen.
+- **Ehrliche Zertifikate:** `clean` weist Löschung und Neuanlage getrennt aus (fehlt das Dateisystem → TEILWEISE,
+  Exitcode ≠ 0; Gegenprobe mit Funden → FEHLGESCHLAGEN). `sanitize` leitet die Klasse aus dem tatsächlichen
+  Verfahren ab – TRIM ist „ohne Löschnachweis“, nicht Purge.
+- **Oberfläche/Fernbedienung:** Rechtestufen `--rights lesen|retten|alles`, vom Server durchgesetzt; Menü 20 fragt.
+- **Release:** Testfreigabe (gofmt, vet, Tests 64/32 Bit) vor dem Bauen und Veröffentlichen.
+- Nebenbei gefunden: `fpt firmware` startete die Boot-Sicherheitsprüfung (Alias-Kollision) – behoben, ein Test
+  verhindert doppelte Befehlsnamen.
+
 ### Glaubwürdigkeit: Echtdaten, Chaos, Fehlerbehandlung, Messungen
 - **Echtdaten-Tests** gegen Images von Digital Corpora (NPS 2009) und CIRCL (2023) mit Musterlösung
   (`scripts/realdata.sh`): NTFS 19/19, Kamera-FAT 34/34, HFS+ 7/7 bitgenau, ext3 389 Dateien, CIRCL-Übung
