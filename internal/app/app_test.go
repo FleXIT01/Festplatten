@@ -345,6 +345,11 @@ func TestCaseFileChainOfCustody(t *testing.T) {
 }
 
 func TestTimelineExport(t *testing.T) {
+	// Die TSK-Referenz unten wurde mit TZ=UTC erzeugt; fls deutet FAT-Zeiten (ohne Zeitzone) in der Zeitzone
+	// des Auswerters – genau wie fpt. Damit der Test überall gilt (z. B. in Wien), läuft er in UTC.
+	oldLocal := time.Local
+	time.Local = time.UTC
+	t.Cleanup(func() { time.Local = oldLocal })
 	gzb, _ := os.ReadFile("../fsx/testdata/fat16.img.gz")
 	zr, _ := gzip.NewReader(bytes.NewReader(gzb))
 	raw, _ := io.ReadAll(zr)

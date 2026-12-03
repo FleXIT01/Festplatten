@@ -25,6 +25,17 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Rettung gleichauf mit ddrescue, Löschen so schnell wie dd/shred (mit Verifikation), Carving ~45 % schneller
   als PhotoRec bei gleicher Trefferzahl. `fpt rescue` schreibt jetzt parallel zum nächsten Lesen.
 
+### Aus den Rückmeldungen (Issues #1, #2)
+- **hwtest** zeigt jetzt, wenn Löschverfahren vorhanden, aber **gesperrt** sind (meist „frozen“ durch das BIOS),
+  samt Ausweg – vorher stand dort irreführend „kein Verfahren nutzbar“ (Issue #1: 870 QVO, Toshiba DT01, EMTEC).
+- **SCSI/USB**: fpt fragt per REPORT SUPPORTED OPERATION CODES nach, ob das Gerät SANITIZE wirklich kann, statt es
+  anzunehmen. Antwortet es nicht (typisch für USB-Sticks), heißt es „nicht bestätigt“ statt „OK“.
+- **FAT-Zeitstempel** bleiben Ortszeit (wie Windows, Linux und The Sleuth Kit): Ein Foto von 14:15 erscheint auch
+  in Wien als 14:15. Ein kurzzeitiger Commit las sie als UTC (Anzeige und wiederhergestellte Dateien 1–2 Stunden
+  daneben); der Zeitachsen-Test läuft jetzt in jeder Zeitzone, ein neuer Test sichert die Anzeige ab.
+- Bestätigt an einem echten Windows 11 (Issue #2): Schattenkopien, NTFS-Änderungsjournal, Zeitachse,
+  123 178 Dateien aus der Schattenkopie ohne Fehler.
+
 ### Neu: Forensik und Überwachung
 - **NTFS-Änderungsjournal** (`$UsnJrnl`) in der Zeitachse: Erstellen, Ändern, Umbenennen, Löschen mit Zeitstempel.
 - **Hashlisten-Filter** `--known` (NSRL, hashdeep, sha256sum) für `undelete` und `carve`, auch in der Oberfläche.

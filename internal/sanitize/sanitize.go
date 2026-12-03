@@ -21,7 +21,8 @@ type Option struct {
 	Name        string `json:"name"`
 	Available   bool   `json:"available"`
 	Blocked     string `json:"blocked,omitempty"`
-	NIST        string `json:"nist"` // Clear / Purge
+	Unverified  bool   `json:"unverified,omitempty"` // Gerät beantwortet die Frage nach dem Befehl nicht – erst ein Versuch zeigt es
+	NIST        string `json:"nist"`                 // Clear / Purge
 	Description string `json:"description"`
 }
 
@@ -134,6 +135,20 @@ func Detect(d disk.Device) (*Caps, error) {
 			for i := range c.Options {
 				c.Options[i].Available = false
 				c.Options[i].Blocked = "Plattform erlaubt keine Laufwerksbefehle"
+			}
+		} else {
+			// Nachfragen statt annehmen: kann das Gerät SANITIZE wirklich? (USB-Sticks fast nie)
+			for i, kind := range []string{"crypto", "block", "overwrite"} {
+				ok, known := ata.SCSISanitizeSupported(d, kind)
+				switch {
+				case known && !ok:
+					c.Options[i].Available = false
+				case known && ok:
+					c.Options[i].Description = "vom Gerät bestätigt"
+				default:
+					c.Options[i].Unverified = true
+					c.Options[i].Description = "Gerät beantwortet die Abfrage nicht – erst ein Löschversuch zeigt, ob es SANITIZE kann"
+				}
 			}
 		}
 	}

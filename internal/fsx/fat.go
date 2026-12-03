@@ -190,7 +190,10 @@ func fatTime(d, t uint16) time.Time {
 	if d == 0 {
 		return time.Time{}
 	}
-	return time.Date(1980+int(d>>9), time.Month((d>>5)&0xf), int(d&0x1f), int(t>>11), int((t>>5)&0x3f), int(t&0x1f)*2, 0, time.UTC) // FAT speichert lokale Zeiten; TSK/bodyfile liest sie als UTC
+	return time.Date(1980+int(d>>9), time.Month((d>>5)&0xf), int(d&0x1f), int(t>>11), int((t>>5)&0x3f), int(t&0x1f)*2, 0, time.Local)
+	// FAT speichert die Ortszeit der Kamera/des Rechners ohne Zeitzone. Sie wird als Ortszeit des
+	// auswertenden Rechners gelesen – wie Windows, Linux (mount) und The Sleuth Kit (fls ohne -z) es tun.
+	// So zeigen Oberfläche, Zeitachse und wiederhergestellte Dateien die Uhrzeit, die auf dem Gerät stand.
 }
 
 func lfnPart(e []byte) []uint16 {

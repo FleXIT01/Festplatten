@@ -132,14 +132,33 @@ func cmdHWTest(args []string) error {
 			return "FEHLER", err.Error(), nil
 		}
 		caps = c
-		var av []string
+		var av, blocked, unverified []string
+		reason := ""
 		for _, o := range c.Options {
-			if o.Available && o.Blocked == "" && o.ID != "trim" {
-				av = append(av, o.ID)
+			if !o.Available || o.ID == "trim" {
+				continue
 			}
+			if o.Blocked != "" {
+				blocked = append(blocked, o.ID)
+				reason = o.Blocked
+				continue
+			}
+			if o.Unverified {
+				unverified = append(unverified, o.ID)
+				continue
+			}
+			av = append(av, o.ID)
 		}
-		if len(av) == 0 {
-			return "WARNUNG", "kein Verfahren nutzbar", c.Options
+		switch {
+		case len(av) == 0 && len(blocked) == 0 && len(unverified) > 0:
+			return "WARNUNG", "nicht bestätigt: " + strings.Join(unverified, ", ") + " – das Gerät beantwortet die Abfrage nicht (typisch für USB-Sticks); kein Hardware-Löschen nachweisbar, überschreiben verwenden", c.Options
+		case len(av) == 0 && len(blocked) > 0:
+			// Vorhanden, aber gesperrt (meist „frozen“ durch das BIOS) – das ist kein fehlendes Verfahren.
+			return "WARNUNG", fmt.Sprintf("vorhanden, aber gesperrt: %s – %s", strings.Join(blocked, ", "), reason), c.Options
+		case len(av) == 0:
+			return "WARNUNG", "kein Verfahren nutzbar (Laufwerk meldet keine Löschbefehle)", c.Options
+		case len(blocked) > 0:
+			return "OK", fmt.Sprintf("%s; gesperrt: %s – %s", strings.Join(av, ", "), strings.Join(blocked, ", "), reason), c.Options
 		}
 		return "OK", strings.Join(av, ", "), c.Options
 	})

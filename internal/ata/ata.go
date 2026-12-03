@@ -386,6 +386,43 @@ func SCSISanitize(d disk.Device, kind string, passes int) error {
 	return err
 }
 
+// SCSISanitizeSupported fragt per REPORT SUPPORTED OPERATION CODES (MAINTENANCE IN 0xA3/0x0C), ob das
+// Gerät SANITIZE mit der Dienstaktion kind („overwrite“, „block“, „crypto“) kann. known=false heißt: Das
+// Gerät beantwortet die Frage nicht (häufig bei USB-Brücken) – dann ist es weder bestätigt noch ausgeschlossen.
+func SCSISanitizeSupported(d disk.Device, kind string) (supported, known bool) {
+	sa := map[string]uint16{"overwrite": 1, "block": 2, "crypto": 3}[kind]
+	if sa == 0 {
+		return false, false
+	}
+	cdb := make([]byte, 12)
+	cdb[0] = 0xA3
+	cdb[1] = 0x0C
+	cdb[2] = 0x02 // Meldeoption 010: Befehl samt Dienstaktion
+	cdb[3] = 0x48 // SANITIZE
+	binary.BigEndian.PutUint16(cdb[4:], sa)
+	buf := make([]byte, 64)
+	binary.BigEndian.PutUint32(cdb[6:], uint32(len(buf)))
+	if _, err := SCSI(d.Fd(), cdb, DirIn, buf, shortTimeout); err != nil {
+		return false, false
+	}
+	return rsocSupport(buf)
+}
+
+// rsocSupport wertet das SUPPORT-Feld einer REPORT-SUPPORTED-OPERATION-CODES-Antwort (Meldeoption 1/2) aus:
+// 011/101 unterstützt, 001 nicht unterstützt, 000 „keine Auskunft“.
+func rsocSupport(b []byte) (supported, known bool) {
+	if len(b) < 2 {
+		return false, false
+	}
+	switch b[1] & 0x07 {
+	case 0x03, 0x05:
+		return true, true
+	case 0x01:
+		return false, true
+	}
+	return false, false
+}
+
 // SCSISanitizeProgress liest den Fortschritt per REQUEST SENSE.
 func SCSISanitizeProgress(d disk.Device) (SanitizeProgress, error) {
 	cdb := []byte{0x03, 0, 0, 0, 252, 0}
