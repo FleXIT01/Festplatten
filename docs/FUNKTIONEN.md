@@ -338,7 +338,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 
 | Befehl | auch | Beschreibung |
 |---|---|---|
-| `fpt bootsec` | bootsicherheit, firmware | Boot- und Firmware-Sicherheit: Secure Boot, EFI-Partition prüfen, Tasten zum Booten vom Stick |
+| `fpt bootsec` | bootsicherheit, secureboot | Boot- und Firmware-Sicherheit: Secure Boot, EFI-Partition prüfen, Tasten zum Booten vom Stick |
 | `fpt surface` | scan-surface, oberflaechentest | Oberflächentest mit Latenz-Histogramm, Bad-Block-Liste, Remap/Refresh |
 | `fpt bench` | benchmark | Geschwindigkeit messen (sequentiell, 4K zufällig, IOPS, Zugriffszeit) |
 | `fpt fakecheck` | echtheit, h2testw, f3 | Gefälschte USB-Sticks/SD-Karten erkennen (schnelle Rohprobe oder volle Prüfung) |

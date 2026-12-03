@@ -55,10 +55,12 @@ var commands []*command
 func register(c *command) { commands = append(commands, c) }
 
 func find(name string) *command {
-	for _, c := range commands {
+	for _, c := range commands { // ein echter Befehlsname geht immer vor einem Alias
 		if c.name == name {
 			return c
 		}
+	}
+	for _, c := range commands {
 		for _, a := range c.aliases {
 			if a == name {
 				return c

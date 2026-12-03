@@ -4,6 +4,11 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"  Rechte der Fernbedienung: alles (auch löschen) · retten (Daten retten, nichts löschen) · lesen (nur ansehen)": "  Remote control rights: alles (including erase) · retten (recover data, no erasing) · lesen (view only)",
+	"--rights: lesen, retten oder alles": "--rights: lesen, retten or alles",
+	"nicht erlaubt: „fpt %s“ braucht die Rechtestufe „%s“, diese Oberfläche hat „%s“":                             "not allowed: \"fpt %s\" needs the rights level \"%s\", this interface has \"%s\"",
+	"Rechte der Oberfläche: lesen (nur ansehen/Diagnose), retten (zusätzlich Daten retten), alles (auch löschen)": "rights of the interface: lesen (view/diagnostics only), retten (also recover data), alles (also erase)",
+	"Rechte":             "Rights",
 	"TEILWEISE":          "PARTIAL",
 	"OHNE LÖSCHNACHWEIS": "WITHOUT PROOF OF ERASURE",
 	"%s ausgeführt – das gibt Blöcke nur frei und ist keine nachweisbare Löschung (Zertifikat: OHNE LÖSCHNACHWEIS).":              "%s done – it only releases blocks and is no provable erasure (certificate: WITHOUT PROOF OF ERASURE).",

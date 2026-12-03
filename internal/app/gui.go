@@ -97,6 +97,7 @@ type guiServer struct {
 	quit     chan struct{}
 	tmp      string
 	allowed  map[string]bool // Fernbedienung: erlaubte Host-Angaben (eigene Adressen)
+	rights   string          // Rechtestufe: lesen, retten, alles
 }
 
 func (s *guiServer) activeJobs() int {
@@ -123,8 +124,12 @@ func cmdGUI(args []string) error {
 	deskEnv := fl.String("desktop-env", "", "intern: Sitzungsumgebung nach Rechteanforderung")
 	remote := fl.Bool("remote", false, "Fernbedienung: im Netz per HTTPS erreichbar, QR-Code für Handy/Laptop (z. B. im Live-System)")
 	listen := fl.String("listen", ":8444", "mit --remote: Adresse und Port")
+	rights := fl.String("rights", "alles", "Rechte der Oberfläche: lesen (nur ansehen/Diagnose), retten (zusätzlich Daten retten), alles (auch löschen)")
 	if _, err := parse(fl, args); err != nil {
 		return err
+	}
+	if rightsLevels[*rights] == 0 {
+		return fmt.Errorf("--rights: lesen, retten oder alles")
 	}
 	if *remote {
 		*noWindow = true
@@ -142,7 +147,7 @@ func cmdGUI(args []string) error {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	tmp, _ := os.MkdirTemp("", "fpt-gui-")
-	s := &guiServer{token: hex.EncodeToString(b), jobs: map[string]*job{}, quit: make(chan struct{}), tmp: tmp}
+	s := &guiServer{token: hex.EncodeToString(b), jobs: map[string]*job{}, quit: make(chan struct{}), tmp: tmp, rights: *rights}
 	s.restoreHistory()
 	defer os.RemoveAll(tmp)
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
@@ -361,6 +366,7 @@ func (s *guiServer) info(w http.ResponseWriter, r *http.Request) {
 		"version": fpt.Version, "admin": isAdmin(), "os": runtime.GOOS, "arch": runtime.GOARCH, "host": host,
 		"home": home, "certDir": certDir, "outDir": outDir, "assets": findAssets(""), "sep": string(filepath.Separator),
 		"beats": atomic.LoadInt32(&s.beats), // Lebenszeichen der geöffneten Oberfläche
+		"rights": s.rights,
 	})
 }
 
@@ -697,6 +703,10 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 	}
 	if c := find(req.Args[0]); c == nil || c.name == "gui" || c.name == "menu" {
 		http.Error(w, "Befehl nicht erlaubt", 400)
+		return
+	}
+	if err := rightsAllow(s.rights, req.Args); err != nil {
+		http.Error(w, err.Error(), 403)
 		return
 	}
 	exe, err := os.Executable()

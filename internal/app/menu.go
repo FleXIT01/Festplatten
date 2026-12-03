@@ -280,7 +280,12 @@ func runMenu() error {
 				runSub("serve", pickDevice("Laufwerk"))
 			}
 		case "20":
-			runSub("gui", "--remote")
+			ui.Println("  Rechte der Fernbedienung: alles (auch löschen) · retten (Daten retten, nichts löschen) · lesen (nur ansehen)")
+			r := strings.ToLower(ui.Ask("Rechte", "alles"))
+			if rightsLevels[r] == 0 {
+				r = "alles"
+			}
+			runSub("gui", "--remote", "--rights", r)
 		case "21":
 			m := ui.Ask("Verfahren (auto = passend zur Laufwerksart)", "auto")
 			if yesNo("Jedes ab jetzt angeschlossene Laufwerk wird gelöscht – starten?", false) {

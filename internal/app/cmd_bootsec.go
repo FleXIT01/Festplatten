@@ -15,7 +15,7 @@ import (
 )
 
 func init() {
-	register(&command{name: "bootsec", aliases: []string{"bootsicherheit", "firmware"}, group: "Diagnose",
+	register(&command{name: "bootsec", aliases: []string{"bootsicherheit", "secureboot"}, group: "Diagnose",
 		short: "Boot- und Firmware-Sicherheit: Secure Boot, EFI-Partition prüfen, Tasten zum Booten vom Stick",
 		usage: `bootsec [GERÄT] [--keys]
        Zeigt Secure-Boot-Status und Firmware-Version dieses Rechners. Mit GERÄT wird dessen

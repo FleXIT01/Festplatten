@@ -17,10 +17,25 @@ env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
-  # Kein Test-Job und kein macOS-Runner (Windows/macOS zählen doppelt/zehnfach): Die Mac-App
-  # entsteht unter Linux; ihren Apple-Silicon-Teil signiert Go beim Bauen ad hoc. Vor dem Release lokal
-  # scripts/check.sh und bei Bedarf den Workflow „Volltest“ manuell starten.
+  # Testfreigabe: Ohne grüne Tests wird nichts gebaut oder veröffentlicht (etwa 5 Linux-Minuten).
+  # Kein macOS-Runner (zählt zehnfach): Die Mac-App entsteht unter Linux; ihren Apple-Silicon-Teil signiert
+  # Go beim Bauen ad hoc. Vor dem Release trotzdem lokal scripts/check.sh (GUI-Tests, 9 Zielsysteme).
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+      - run: GOARCH=386 go test -count=1 ./...
+
   binaries:
+    needs: [pruefen]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -42,6 +57,7 @@ jobs:
           path: dist/
 
   live-iso:
+    needs: [pruefen]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
