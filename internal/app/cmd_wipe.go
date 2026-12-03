@@ -308,7 +308,13 @@ func cmdWipe(args []string) error {
 		if rEnd, err = ui.ParseSize(parts[1]); err != nil {
 			return err
 		}
+		if rStart < 0 || rEnd <= rStart {
+			return fmt.Errorf("--range %s: leerer oder umgekehrter Bereich – START muss kleiner als ENDE sein", *rangeS)
+		}
 	}
+	// Wer einen Bereich verlangt, bekommt IMMER eine Teillöschung – auch wenn der Bereich zufällig das ganze
+	// Laufwerk umfasst. Geräteweite Verfahren gibt es nur ohne --range/--part.
+	explicitRange := *rangeS != "" || *partWipe > 0
 	// --part N: nur diese Partition löschen (Teillöschung) – auf Byte-Bereich abbilden
 	if *partWipe > 0 {
 		if len(pos) != 1 {
@@ -321,13 +327,13 @@ func cmdWipe(args []string) error {
 		rStart, rEnd = rs, re
 		ui.Info("Teillöschung: nur Partition %d (Byte %d–%d, %s)", *partWipe, rStart, rEnd, ui.SI(rEnd-rStart))
 	}
-	if (rStart > 0 || rEnd > 0) && *quick {
+	if explicitRange && *quick {
 		return fmt.Errorf("--quick löscht Signaturen aller Partitionen und ist bei einer Teillöschung (--range/--part) nicht erlaubt")
 	}
-	if (rStart > 0 || rEnd > 0) && *removeHPA {
+	if explicitRange && *removeHPA {
 		return fmt.Errorf("--remove-hpa ändert das ganze Laufwerk und ist bei einer Teillöschung (--range/--part) nicht erlaubt")
 	}
-	if (rStart > 0 || rEnd > 0) && *sanFirst {
+	if explicitRange && *sanFirst {
 		return fmt.Errorf("--sanitize-first löscht das ganze Laufwerk und ist bei einer Teillöschung (--range/--part) nicht erlaubt")
 	}
 	// buildPlan erstellt den Löschplan – IMMER an den verlangten Bereich gebunden, damit Vorschau und
@@ -339,12 +345,8 @@ func cmdWipe(args []string) error {
 		} else {
 			pl = manualPlan(d, inf, m, vm, *sanFirst, *removeHPA)
 		}
-		end := rEnd
-		if end == 0 {
-			end = d.Size()
-		}
-		if rStart > 0 || end < d.Size() {
-			pl = pl.restrictToRange(rStart, end)
+		if explicitRange {
+			pl = pl.restrictToRange(rStart, rEnd)
 		}
 		return pl
 	}
@@ -364,6 +366,9 @@ func cmdWipe(args []string) error {
 			_, inf = openSim(p)
 		} else if inf, err = checkWritable(p, *forceSys); err != nil {
 			return err
+		}
+		if explicitRange && rEnd > inf.Size {
+			return fmt.Errorf("%s: Bereich endet bei Byte %d, das Laufwerk hat nur %d Byte – Bereich prüfen", inf.Path, rEnd, inf.Size)
 		}
 		targets = append(targets, target{inf.Path, inf})
 		ui.Println("  " + describe(inf))

@@ -826,8 +826,8 @@ grafische Oberfläche öffnet sich im Browser des Handys bzw. Laptops im selben 
 * Verbindung über **HTTPS** mit eigenem Zertifikat (der Browser warnt einmal – „Trotzdem fortfahren“),
   geschützt durch einen zufälligen Zugangsschlüssel im Link; fremde Adressen werden abgewiesen.
 * Wer den Link kennt, kann die Laufwerke bedienen – im Umfang der **Rechtestufe**: `--rights lesen` (nur ansehen
-  und Diagnose), `retten` (zusätzlich Daten retten; geschrieben werden nur neue Dateien) oder `alles` (auch
-  löschen; Standard). Menüpunkt 20 fragt danach. Der Server setzt die Stufe selbst durch. Trotzdem nur in
+  und Diagnose), `retten` (zusätzlich Daten retten; geschrieben werden nur neue Dateien – ein Laufwerk als Ziel,
+  etwa `rescue QUELLE /dev/sdb`, braucht `alles`) oder `alles` (auch löschen; Standard). Menüpunkt 20 fragt danach. Der Server setzt die Stufe selbst durch. Trotzdem nur in
   vertrauenswürdigen Netzen verwenden.
 * Auch auf jedem anderen Rechner möglich: `sudo fpt gui --remote [--listen :8444]`.
 * Geprüft: Live-System in einer VM mit `fpt.remote=1` gestartet, Oberfläche von außen über HTTPS geöffnet,

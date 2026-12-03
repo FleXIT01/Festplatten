@@ -64,3 +64,32 @@ func TestRescueForeignMapNeedsAccept(t *testing.T) {
 		t.Fatal("Quelle = Ziel wurde angenommen")
 	}
 }
+
+// Nachprüfung: Ziel an Ort und Stelle gekürzt oder mit Fremddaten überschrieben (gleiche Datei, gleiche
+// Zuordnung) – die Map darf dann nicht „vollständig gerettet“ bestätigen.
+func TestRescueTargetTruncatedInPlace(t *testing.T) {
+	for _, damage := range []string{"gekürzt", "genullt"} {
+		dir := t.TempDir()
+		src := filepath.Join(dir, "quelle.img")
+		data := make([]byte, 4<<20)
+		rand.Read(data)
+		os.WriteFile(src, data, 0o644)
+		dst := filepath.Join(dir, "ziel.img")
+		if code, out := runFpt(t, "rescue", src, dst); code != 0 {
+			t.Fatalf("erste Rettung: %s", out)
+		}
+		switch damage {
+		case "gekürzt":
+			os.Truncate(dst, 0)
+		case "genullt":
+			f, _ := os.OpenFile(dst, os.O_WRONLY, 0)
+			f.WriteAt(make([]byte, len(data)), 0)
+			f.Close()
+		}
+		code, out := runFpt(t, "rescue", src, dst)
+		got, _ := os.ReadFile(dst)
+		if code == 0 && !bytes.Equal(got, data) {
+			t.Fatalf("Ziel %s: Rettung meldet Erfolg, Abbild stimmt aber nicht:\n%s", damage, out)
+		}
+	}
+}

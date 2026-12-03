@@ -17,9 +17,24 @@ env:
   TAG: ${{ github.event.inputs.tag || github.ref_name }}
 
 jobs:
-  # Kein Test-Job mehr (Windows/macOS zählen doppelt/zehnfach): vor dem Release lokal
-  # scripts/check.sh und bei Bedarf den Workflow „Volltest“ manuell starten.
+  # Testfreigabe: ohne grüne Tests wird nichts gebaut oder veröffentlicht (nur Linux – günstig;
+  # Windows/macOS-Tests weiter über den Workflow „Volltest“ bei Bedarf).
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+      - run: GOARCH=386 go test -count=1 ./...
+
   binaries:
+    needs: [pruefen]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -41,6 +56,7 @@ jobs:
           path: dist/
 
   live-iso:
+    needs: [pruefen]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

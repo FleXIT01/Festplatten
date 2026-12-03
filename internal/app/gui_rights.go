@@ -52,6 +52,9 @@ func commandLevel(args []string) int {
 		return 1
 	case "image":
 		if len(args) > 1 && (args[1] == "create" || args[1] == "verify" || args[1] == "erstellen" || args[1] == "pruefen") {
+			if writesToDevice("image", args) {
+				return 3
+			}
 			return 2
 		}
 		return 3
@@ -62,9 +65,44 @@ func commandLevel(args []string) int {
 		return 3
 	case "undelete", "carve", "rescue", "repair", "photos", "dbrecover", "vss", "raid", "lvm", "search",
 		"unlock", "crack", "findkey", "keyshare", "serve":
+		if writesToDevice(c.name, args) {
+			return 3 // Ziel ist ein Laufwerk: überschreibt dessen Inhalt – das ist kein „Retten“ mehr
+		}
 		return 2
 	}
 	return 3
+}
+
+// writesToDevice erkennt Rettungs-/Sicherungsaufrufe, deren ZIEL ein Laufwerk ist: rescue QUELLE /dev/sdX,
+// image create QUELLE /dev/sdX oder ein Ausgabe-/Mapziel wie --out /dev/sdX. Gelesen werden darf jedes
+// Laufwerk; beschrieben wird es nur mit der Stufe „alles“.
+func writesToDevice(cmd string, args []string) bool {
+	var pos []string
+	for i := 1; i < len(args); i++ {
+		a := args[i]
+		if strings.HasPrefix(a, "-") {
+			name, val, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
+			switch name {
+			case "out", "o", "output", "map", "mapfile", "dest", "ziel":
+				if !hasVal && i+1 < len(args) {
+					i++
+					val = args[i]
+				}
+				if isDev(val) {
+					return true
+				}
+			}
+			continue
+		}
+		pos = append(pos, a)
+	}
+	switch cmd {
+	case "rescue": // rescue QUELLE ZIEL
+		return len(pos) > 1 && isDev(pos[1])
+	case "image": // image create QUELLE ZIEL
+		return len(pos) > 2 && isDev(pos[2])
+	}
+	return false
 }
 
 // rightsAllow prüft einen Aufruf gegen die Stufe; die Fehlermeldung nennt, was fehlt.

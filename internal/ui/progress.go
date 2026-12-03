@@ -69,7 +69,10 @@ func (p *Progress) Done() int64 { return atomic.LoadInt64(&p.done) }
 
 // Rate in Bytes/s.
 func (p *Progress) Rate() float64 {
-	el := time.Since(p.start).Seconds()
+	p.mu.Lock() // Reset kann parallel laufen (Sammelanzeige mehrerer Laufwerke)
+	start := p.start
+	p.mu.Unlock()
+	el := time.Since(start).Seconds()
 	if el <= 0 {
 		return 0
 	}
@@ -77,26 +80,20 @@ func (p *Progress) Rate() float64 {
 }
 
 func (p *Progress) render(final bool) {
-	done := p.Done()
-	rate := p.Rate()
-	var eta time.Duration
-	if rate > 0 && p.total > done {
-		eta = time.Duration(float64(p.total-done)/rate) * time.Second
-	}
-	extra, _ := p.extra.Load().(string)
+	label, done, total, rate, eta, extra := p.Snapshot()
 	if p.OnUpdate != nil {
-		p.OnUpdate(done, p.total, rate, eta, extra)
+		p.OnUpdate(done, total, rate, eta, extra)
 	}
 	if JSONProgress && !p.silent {
-		emitJSON([]progressJSON{{Label: p.Label, Done: done, Total: p.total, Rate: rate, ETA: int64(eta.Seconds()), Extra: extra, Final: final}})
+		emitJSON([]progressJSON{{Label: label, Done: done, Total: total, Rate: rate, ETA: int64(eta.Seconds()), Extra: extra, Final: final}})
 		return
 	}
 	if Quiet || p.silent {
 		return
 	}
 	pct := 0.0
-	if p.total > 0 {
-		pct = float64(done) * 100 / float64(p.total)
+	if total > 0 {
+		pct = float64(done) * 100 / float64(total)
 	}
 	const w = 28
 	fill := int(pct / 100 * w)
@@ -105,7 +102,7 @@ func (p *Progress) render(final bool) {
 	}
 	bar := strings.Repeat("█", fill) + strings.Repeat("░", w-fill)
 	line := fmt.Sprintf("\r%s %s %5.1f%%  %s / %s  %s/s  ETA %s %s",
-		p.Label, Cyan(bar), pct, SI(done), SI(p.total), SI(int64(rate)), Duration(eta), extra)
+		label, Cyan(bar), pct, SI(done), SI(total), SI(int64(rate)), Duration(eta), extra)
 	outMu.Lock()
 	fmt.Fprint(os.Stdout, line+"\x1b[K")
 	if final {

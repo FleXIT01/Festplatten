@@ -53,3 +53,21 @@ func TestPartialWipeStaysInRange(t *testing.T) {
 		}
 	}
 }
+
+// Randfälle aus der Nachprüfung: Ein ausdrücklich verlangter Bereich führt nie zu geräteweiten
+// Verfahren – auch nicht, wenn er das ganze Laufwerk umfasst; leere, umgekehrte und zu lange Bereiche
+// werden abgelehnt.
+func TestPartialWipeRangeEdgeCases(t *testing.T) {
+	t.Setenv("FPT_SIM", "1")
+	for _, r := range []string{"0:64M", "0:1M", "63M:64M"} {
+		code, out := runFpt(t, "wipe", "sim:nvme:edge", "--range", r, "--plan")
+		if code != 0 || strings.Contains(out, "Firmware-Löschung „") || !strings.Contains(out, "überschreiben") {
+			t.Fatalf("--range %s: Vorschau plant nicht nur Überschreiben:\n%s", r, out)
+		}
+	}
+	for _, r := range []string{"5M:5M", "10M:5M", "0:0", "0:200M", "60M:65M"} {
+		if code, out := runFpt(t, "wipe", "sim:nvme:edge", "--range", r, "--plan"); code == 0 {
+			t.Fatalf("--range %s angenommen:\n%s", r, out)
+		}
+	}
+}

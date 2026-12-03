@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
 
 func TestGUIRights(t *testing.T) {
 	cases := []struct {
@@ -13,6 +17,11 @@ func TestGUIRights(t *testing.T) {
 		{[]string{"cert", "verify", "a.json"}, 1}, {[]string{"cert", "save", "/dev/sdc"}, 2},
 		{[]string{"undelete", "/dev/sda", "--out", "x"}, 2}, {[]string{"rescue", "/dev/sda", "x.img"}, 2},
 		{[]string{"image", "create", "/dev/sda", "x.img"}, 2}, {[]string{"image", "restore", "x.img", "/dev/sda"}, 3},
+		{[]string{"rescue", "/dev/sda", "/dev/sdb"}, 3}, {[]string{"rescue", "/dev/sda", `\\.\PhysicalDrive2`, "--retries", "1"}, 3},
+		{[]string{"rescue", "--retries", "1", "/dev/sda", "/dev/sdb"}, 3}, {[]string{"rescue", "/dev/sda", "x.img", "--map", "/dev/sdb"}, 3},
+		{[]string{"retten", "/dev/sda", "/dev/sdb"}, 3}, {[]string{"image", "create", "/dev/sda", "/dev/sdb"}, 3},
+		{[]string{"unlock", "/dev/sda", "--out", "/dev/sdb"}, 3}, {[]string{"unlock", "/dev/sda", "--out=/dev/sdb"}, 3},
+		{[]string{"unlock", "/dev/sda", "--out", "x.img"}, 2}, {[]string{"carve", "/dev/sda", "-o", "/dev/sdb"}, 3},
 		{[]string{"mobile", "backup"}, 2}, {[]string{"mobile", "wipe"}, 3},
 		{[]string{"wipe", "/dev/sda"}, 3}, {[]string{"clean", "/dev/sda"}, 3}, {[]string{"sanitize", "/dev/sda"}, 3},
 		{[]string{"part", "delete", "/dev/sda", "1"}, 3}, {[]string{"clone", "a", "b"}, 3}, {[]string{"firmware", "x"}, 3},
@@ -46,5 +55,21 @@ func TestCommandNamesUnique(t *testing.T) {
 	}
 	if c := find("firmware"); c == nil || c.name != "firmware" {
 		t.Fatalf("fpt firmware startet %v", c)
+	}
+}
+
+// Die Ablehnung kommt in der Sprache der Browser-Oberfläche (die englische GUI schickt FPT_LANG=en mit),
+// auch wenn der Server selbst deutsch läuft.
+func TestGUIRightsMessageLanguage(t *testing.T) {
+	s := &guiServer{jobs: map[string]*job{}, rights: "retten"}
+	for _, c := range []struct{ body, want string }{
+		{`{"args":["rescue","/dev/sda","/dev/sdb"],"env":{"FPT_LANG":"en"}}`, `not allowed: "fpt rescue /dev/sda /dev/sdb" needs the rights level "alles"`},
+		{`{"args":["rescue","/dev/sda","/dev/sdb"]}`, "nicht erlaubt: „fpt rescue /dev/sda /dev/sdb“ braucht die Rechtestufe „alles“"},
+	} {
+		w := httptest.NewRecorder()
+		s.run(w, httptest.NewRequest("POST", "/api/run", strings.NewReader(c.body)))
+		if w.Code != 403 || !strings.Contains(w.Body.String(), c.want) {
+			t.Errorf("%s: %d %q, erwartet 403 mit %q", c.body, w.Code, w.Body.String(), c.want)
+		}
 	}
 }

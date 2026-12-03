@@ -701,12 +701,16 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "ungültige Anfrage", 400)
 		return
 	}
+	lang := req.Env["FPT_LANG"] // Sprache der Browser-Oberfläche – Ablehnungen in derselben Sprache melden
+	if lang == "" && ui.English {
+		lang = "en"
+	}
 	if c := find(req.Args[0]); c == nil || c.name == "gui" || c.name == "menu" {
-		http.Error(w, "Befehl nicht erlaubt", 400)
+		http.Error(w, ui.TEFor(lang, "Befehl nicht erlaubt"), 400)
 		return
 	}
 	if err := rightsAllow(s.rights, req.Args); err != nil {
-		http.Error(w, err.Error(), 403)
+		http.Error(w, ui.TEFor(lang, err.Error()), 403)
 		return
 	}
 	exe, err := os.Executable()

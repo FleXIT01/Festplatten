@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [2.4.0] – 2026-11-30
 
+### Nach zweiter externer Prüfung – Randfälle nachgestellt und geschlossen
+- **Teillöschung:** Ein leerer/umgekehrter Bereich (`--range 5M:5M`, `10M:5M`) und ein Bereich ab Byte 0 über das
+  Laufwerksende hinaus zeigten auf simulierter NVMe noch eine geräteweite Firmware-Löschung in der Vorschau. Jetzt
+  werden solche Bereiche abgewiesen, und jeder angegebene Bereich bleibt eine Teillöschung – auch einer, der das
+  ganze Laufwerk umfasst (`0:64M` → nur Überschreiben). Test mit acht Randfällen.
+- **Rettung fortsetzen:** Ein am selben Ort auf 0 Byte gekürztes oder genulltes Ziel ergab „Vollständig gerettet“.
+  Beim Fortsetzen prüft fpt jetzt Zielgröße und 16 gerettete Stellen gegen die Quelle (je ein Sektor, schont die
+  Quelle) und bricht bei Abweichung ab.
+- **Oberfläche, Stufe „retten“:** `rescue`/`image create` mit einem Laufwerk als Ziel und `--out`/`--map` auf ein
+  Laufwerk verlangen jetzt „alles“. Die Ablehnung erscheint in der Sprache der Oberfläche (englisch in der
+  englischen GUI).
+- **Forgejo-Release:** dieselbe Testfreigabe wie bei GitHub; ein Test prüft beide Workflows.
+
 ### Nach externer Prüfung (Stand 1505abe) – alle Befunde nachgestellt, behoben und mit Tests abgesichert
 - **Kritisch – Teillöschung:** `wipe --range/--part` konnte auf SSD/NVMe eine **geräteweite** Firmware-Löschung
   bzw. TRIM auslösen. Jetzt ist der Plan an den Bereich gebunden (schon in der Vorschau vor `LÖSCHEN`): nur

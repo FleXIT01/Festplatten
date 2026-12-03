@@ -1,6 +1,7 @@
 package rescue
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"strings"
@@ -272,6 +273,9 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 						ErrMapMismatch, o.MapFile, lm.Binding, o.Binding)
 				}
 			}
+			if err := checkTargetMatchesMap(src, dst, lm); err != nil {
+				return nil, err
+			}
 			m = lm
 			e.logf("Mapdatei geladen – Fortsetzung: %s bereits gerettet, %s offen", ui.SI(t[Finished]), ui.SI(t[NonTried]+t[NonTrimmed]+t[NonScraped]))
 		}
@@ -355,6 +359,68 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 		ErrAreas: e.m.Errors(), ReadErrs: e.readErrs, Elapsed: time.Since(t0)}
 	st.Completed = runErr == nil && st.Pending == 0
 	return st, runErr
+}
+
+// checkTargetMatchesMap prüft beim Fortsetzen, ob das Ziel noch enthält, was die Map als gerettet führt:
+// Es muss bis zum Ende des letzten geretteten Bereichs reichen, und Stichproben aus geretteten Bereichen
+// müssen mit der Quelle übereinstimmen. So fällt ein gekürztes, genulltes oder ausgetauschtes Ziel auf, auch
+// wenn es dieselbe Datei ist. Unlesbare Quellstellen werden übersprungen (sterbende Platte schonen).
+func checkTargetMatchesMap(src, dst disk.Device, m *Map) error {
+	var fin []Region
+	var total, maxEnd int64
+	for _, r := range m.Regions {
+		if r.Status == Finished && r.Size > 0 {
+			fin = append(fin, r)
+			total += r.Size
+			if r.End() > maxEnd {
+				maxEnd = r.End()
+			}
+		}
+	}
+	if total == 0 {
+		return nil
+	}
+	if dst.Size() < maxEnd {
+		return fmt.Errorf("%w: Die Map führt Daten bis Byte %d als gerettet, das Ziel ist aber nur %d Byte groß (gekürzt oder ersetzt?) – für einen Neuanfang die Mapdatei löschen",
+			ErrMapMismatch, maxEnd, dst.Size())
+	}
+	ss := int64(src.SectorSize())
+	if ss <= 0 {
+		ss = 512
+	}
+	const samples = 16
+	a, b := disk.AlignedBuf(int(ss)), disk.AlignedBuf(int(ss))
+	checked, wrong := 0, 0
+	for i := int64(0); i < samples; i++ {
+		want := total * i / samples // gleichmäßig über die geretteten Bytes verteilt
+		for _, r := range fin {
+			if want >= r.Size {
+				want -= r.Size
+				continue
+			}
+			off := (r.Pos + want) / ss * ss
+			if off < r.Pos {
+				off = r.Pos
+			}
+			n := ss // je Prüfstelle nur ein Sektor: schont eine schwache Quelle beim Fortsetzen
+			if r.End()-off < n {
+				break // kein ganzer Sektor mehr in diesem Bereich – Stelle überspringen
+			}
+			if _, err := src.ReadAt(a[:n], off); err != nil {
+				break // Quelle hier nicht lesbar – Stelle überspringen
+			}
+			checked++
+			if _, err := dst.ReadAt(b[:n], off); err != nil || !bytes.Equal(a[:n], b[:n]) {
+				wrong++
+			}
+			break
+		}
+	}
+	if wrong > 0 {
+		return fmt.Errorf("%w: An %d von %d Prüfstellen stimmt das Ziel nicht mit der Quelle überein, obwohl die Map sie als gerettet führt (Ziel überschrieben, gekürzt oder ausgetauscht?) – für einen Neuanfang die Mapdatei löschen",
+			ErrMapMismatch, wrong, checked)
+	}
+	return nil
 }
 
 // copyPass liest alle '?'-Bereiche blockweise; bei Fehlern wird übersprungen.

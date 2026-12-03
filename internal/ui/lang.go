@@ -148,6 +148,15 @@ func TE(msg string) string {
 	return te(msg, 0)
 }
 
+// TEFor übersetzt wie TE, aber für eine ausdrücklich gewählte Sprache statt der Prozesseinstellung –
+// für Antworten der Oberfläche an einen Browser, der eine andere Sprache als der Server anzeigt.
+func TEFor(lang, msg string) string {
+	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(lang)), "en") || msg == "" {
+		return msg
+	}
+	return te(msg, 0)
+}
+
 func te(msg string, depth int) string {
 	if e, ok := en[msg]; ok {
 		return e
