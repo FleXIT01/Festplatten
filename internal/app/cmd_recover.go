@@ -55,6 +55,7 @@ func cmdRescue(args []string) error {
 	c := find("rescue")
 	fs := flags(c)
 	mapf := fs.String("map", "", "Mapdatei (Standard: ZIEL.map) – ermöglicht Fortsetzen")
+	acceptMap := fs.Bool("accept-map", false, "fremde Mapdatei ohne Zuordnung (GNU ddrescue, ältere fpt-Version) ausdrücklich übernehmen")
 	retries := fs.Int("retries", 3, "Wiederholungen für defekte Sektoren")
 	bsS := fs.String("block", "64K", "Lesegröße in Phase 1")
 	reverse := fs.Bool("reverse", false, "Phase 1 rückwärts lesen")
@@ -129,6 +130,11 @@ func cmdRescue(args []string) error {
 		}
 	}
 	dstPath := disk.ResolvePath(pos[1])
+	_, statErr := os.Stat(dstPath)
+	targetNew := os.IsNotExist(statErr)
+	if same, _ := sameTarget(pos[0], dstPath); same {
+		return fmt.Errorf("Quelle und Ziel sind dasselbe – das würde die Quelle überschreiben")
+	}
 	var dst disk.Device
 	if _, err := os.Stat(dstPath); err != nil || !isDev(dstPath) {
 		dst, err = disk.Open(dstPath, disk.OpenOptions{Write: true, Create: true})
@@ -165,7 +171,8 @@ func cmdRescue(args []string) error {
 		prio = fsPriority(src)
 	}
 	p := ui.NewProgress("Rettung", src.Size())
-	st, err := rescue.Run(src, dst, rescue.Options{Priority: prio, MapFile: *mapf, Cmdline: "fpt " + strings.Join(append([]string{"rescue"}, args...), " "),
+	st, err := rescue.Run(src, dst, rescue.Options{Priority: prio, MapFile: *mapf,
+		Binding: rescueBinding(pos[0], src, dstPath), TargetNew: targetNew, AcceptMap: *acceptMap, Cmdline: "fpt " + strings.Join(append([]string{"rescue"}, args...), " "),
 		BlockSize: int(bs), Retries: *retries, Reverse: *reverse, NoScrape: *noScrape, NoTrim: *noTrim,
 		SlowRead: time.Duration(*slow) * time.Millisecond, FillBad: *fillBad, Stop: &Stop, Progress: p,
 		Recover: revive, HangTimeout: time.Duration(*hangSecs) * time.Second, MaxCycles: *maxCycles,

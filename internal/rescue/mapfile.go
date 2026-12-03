@@ -38,7 +38,10 @@ type Map struct {
 	CurStatus  byte
 	CurPass    int
 	Size       int64
+	Binding    string // Zuordnung zu Quelle und Ziel (Kommentarzeile, ddrescue ignoriert sie)
 }
+
+const bindingPrefix = "# fpt-zuordnung: "
 
 // NewMap erzeugt eine Karte mit einem unversuchten Bereich.
 func NewMap(size int64) *Map {
@@ -141,6 +144,9 @@ func (m *Map) Save(path, cmdline string) error {
 		b.WriteString("# Command line: " + cmdline + "\n")
 	}
 	b.WriteString("# Current time: " + time.Now().Format("2006-01-02 15:04:05") + "\n")
+	if m.Binding != "" {
+		b.WriteString(bindingPrefix + m.Binding + "\n")
+	}
 	b.WriteString("# current_pos  current_status  current_pass\n")
 	b.WriteString(fmt.Sprintf("0x%08X     %c               %d\n", m.CurrentPos, m.CurStatus, m.CurPass))
 	b.WriteString("#      pos        size  status\n")
@@ -166,6 +172,10 @@ func LoadMap(path string, size int64) (*Map, error) {
 	headerDone := false
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
+		if strings.HasPrefix(line+" ", bindingPrefix) {
+			m.Binding = strings.TrimSpace(strings.TrimPrefix(line, strings.TrimSpace(bindingPrefix)))
+			continue
+		}
 		if line == "" || strings.HasPrefix(line, "#") {
 			continue
 		}

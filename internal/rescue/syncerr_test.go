@@ -19,3 +19,18 @@ func TestRescueSyncErrorReported(t *testing.T) {
 		t.Fatalf("Sync-Fehler nicht gemeldet: %v", err)
 	}
 }
+
+// Die Map darf nichts als gerettet führen, was nicht dauerhaft auf dem Ziel liegt: Schlägt das Sync fehl,
+// bleibt die Map auf dem letzten sicheren Stand.
+func TestRescueMapNotAheadOfSync(t *testing.T) {
+	src := testutil.NewMemDisk(1 << 20)
+	dst := testutil.NewMemDisk(1 << 20)
+	dst.SyncErr = errors.New("E/A-Fehler")
+	mapFile := filepath.Join(t.TempDir(), "map")
+	Run(src, dst, Options{MapFile: mapFile})
+	if m, err := LoadMap(mapFile, src.Size()); err == nil {
+		if tot := m.Totals(); tot[Finished] > 0 {
+			t.Fatalf("Map führt %d Byte als gerettet, obwohl das Ziel nie synchronisiert wurde", tot[Finished])
+		}
+	}
+}

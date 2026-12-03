@@ -35,7 +35,17 @@ type Options struct {
 	// Priority: Bereichslisten (absolut, [Offset, Länge]), die vor allem anderen gelesen werden –
 	// z. B. zuerst Dateisystem-Metadaten, dann belegte Daten, dann der Rest.
 	Priority []PriorityArea
+	// Binding ordnet die Mapdatei Quelle und Ziel zu. Eine vorhandene Map mit anderer Zuordnung wird
+	// abgelehnt (z. B. Abbild verschoben, Map liegt noch da) – sonst gälte ein leeres Ziel als „gerettet“.
+	Binding string
+	// TargetNew: das Ziel wurde in diesem Lauf neu angelegt.
+	TargetNew bool
+	// AcceptMap: eine Map ohne Zuordnung (GNU ddrescue, ältere fpt-Version) ausdrücklich übernehmen.
+	AcceptMap bool
 }
+
+// ErrMapMismatch: die Mapdatei gehört nicht zu diesem Ziel.
+var ErrMapMismatch = errors.New("Mapdatei passt nicht zu Quelle/Ziel")
 
 // PriorityArea ist eine benannte Bereichsliste mit Vorrang.
 type PriorityArea struct {
@@ -85,6 +95,12 @@ func (e *engine) stopped() bool {
 
 func (e *engine) save(force bool) {
 	if force || time.Since(e.lastSave) > 20*time.Second {
+		// Erst das Ziel auf das Laufwerk bringen, dann den Stand vermerken: Die Map darf nie mehr als
+		// „gerettet“ führen, als tatsächlich dauerhaft geschrieben ist (Stromausfall).
+		if err := e.dst.Sync(); err != nil {
+			e.logf("Ziel nicht synchronisiert (%v) – Mapdatei bleibt auf dem letzten sicheren Stand", err)
+			return
+		}
 		if err := e.m.Save(e.o.MapFile, e.o.Cmdline); err != nil {
 			e.logf("Mapdatei speichern: %v", err)
 		}
@@ -242,8 +258,21 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 	var m *Map
 	if o.MapFile != "" {
 		if lm, err := LoadMap(o.MapFile, src.Size()); err == nil {
+			t := lm.Totals()
+			if done := t[Finished] + t[BadSector] + t[NonTrimmed] + t[NonScraped]; done > 0 {
+				switch {
+				case o.TargetNew:
+					return nil, fmt.Errorf("%w: %s führt %s als bereits bearbeitet, das Ziel wurde aber gerade neu angelegt (verschoben oder gelöscht?) – "+
+						"altes Ziel wieder an seinen Platz legen, oder für einen Neuanfang die Mapdatei löschen", ErrMapMismatch, o.MapFile, ui.SI(done))
+				case lm.Binding == "" && o.Binding != "" && !o.AcceptMap:
+					return nil, fmt.Errorf("%w: %s enthält keine Zuordnung (GNU ddrescue oder ältere fpt-Version) – nur wenn sicher ist, dass sie zu genau diesem Ziel gehört, mit --accept-map übernehmen",
+						ErrMapMismatch, o.MapFile)
+				case lm.Binding != "" && o.Binding != "" && lm.Binding != o.Binding:
+					return nil, fmt.Errorf("%w: %s gehört zu „%s“, jetzt ist es „%s“ – anderes Ziel? Dann eigene Mapdatei (--map) verwenden oder die alte löschen",
+						ErrMapMismatch, o.MapFile, lm.Binding, o.Binding)
+				}
+			}
 			m = lm
-			t := m.Totals()
 			e.logf("Mapdatei geladen – Fortsetzung: %s bereits gerettet, %s offen", ui.SI(t[Finished]), ui.SI(t[NonTried]+t[NonTrimmed]+t[NonScraped]))
 		}
 	}
@@ -256,6 +285,7 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 			m.Set(o.End, src.Size()-o.End, Finished)
 		}
 	}
+	m.Binding = o.Binding
 	e.m = m
 	t0 := time.Now()
 	if o.Progress != nil {
@@ -312,10 +342,10 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 		runErr = e.lost
 	}
 	e.m.CurStatus = Finished
-	e.save(true)
 	if err := dst.Sync(); err != nil && runErr == nil {
 		runErr = fmt.Errorf("Ziel nicht vollständig geschrieben (Sync: %v) – Abbild möglicherweise unvollständig, Rettung fortsetzen", err)
 	}
+	e.save(true) // synchronisiert erneut und schreibt den Stand nur, wenn das gelingt
 	if o.Progress != nil {
 		e.progress()
 		o.Progress.Finish()

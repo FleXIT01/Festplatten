@@ -1,0 +1,66 @@
+package app
+
+import (
+	"bytes"
+	"crypto/rand"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// Eine Mapdatei darf nur zu dem Abbild passen, für das sie geschrieben wurde. Wird das Abbild verschoben
+// (oder gelöscht) und die Map bleibt liegen, darf ein neuer Lauf nicht „vollständig gerettet“ melden,
+// während das neu angelegte Abbild nur Nullen enthält.
+func TestRescueMapBoundToTarget(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "quelle.img")
+	data := make([]byte, 4<<20)
+	rand.Read(data)
+	os.WriteFile(src, data, 0o644)
+	dst := filepath.Join(dir, "ziel.img")
+	if code, out := runFpt(t, "rescue", src, dst); code != 0 {
+		t.Fatalf("erste Rettung: %s", out)
+	}
+	if got, _ := os.ReadFile(dst); !bytes.Equal(got, data) {
+		t.Fatal("erste Rettung nicht bitgleich")
+	}
+	// Abbild woandershin verschieben, Map bleibt liegen
+	if err := os.Rename(dst, filepath.Join(dir, "verschoben.img")); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runFpt(t, "rescue", src, dst)
+	got, _ := os.ReadFile(dst)
+	if code == 0 && !bytes.Equal(got, data) {
+		t.Fatalf("Rettung meldet Erfolg, obwohl das neue Abbild nicht die Quelldaten enthält:\n%s", out)
+	}
+	if code != 0 && !strings.Contains(out, "Mapdatei") {
+		t.Fatalf("Abbruch ohne verständlichen Grund:\n%s", out)
+	}
+}
+
+// Fremde Map (GNU ddrescue, ohne fpt-Zuordnung) nur mit --accept-map; normales Fortsetzen geht weiter.
+func TestRescueForeignMapNeedsAccept(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "quelle.img")
+	data := make([]byte, 1<<20)
+	rand.Read(data)
+	os.WriteFile(src, data, 0o644)
+	dst := filepath.Join(dir, "ziel.img")
+	os.WriteFile(dst, data, 0o644) // Ziel existiert schon (z. B. mit ddrescue erstellt)
+	ddmap := "# Mapfile. Created by GNU ddrescue version 1.27\n0x00000000     +               1\n0x00000000  0x00100000  +\n"
+	os.WriteFile(dst+".map", []byte(ddmap), 0o644)
+	if code, out := runFpt(t, "rescue", src, dst); code == 0 || !strings.Contains(out, "--accept-map") {
+		t.Fatalf("fremde Map ohne Rückfrage übernommen:\n%s", out)
+	}
+	if code, out := runFpt(t, "rescue", src, dst, "--accept-map"); code != 0 {
+		t.Fatalf("mit --accept-map abgelehnt:\n%s", out)
+	}
+	// jetzt trägt die Map die Zuordnung – derselbe Befehl ohne Zusatz läuft wieder
+	if code, out := runFpt(t, "rescue", src, dst); code != 0 {
+		t.Fatalf("Fortsetzen mit eigener Map abgelehnt:\n%s", out)
+	}
+	if code, _ := runFpt(t, "rescue", src, src); code == 0 {
+		t.Fatal("Quelle = Ziel wurde angenommen")
+	}
+}
