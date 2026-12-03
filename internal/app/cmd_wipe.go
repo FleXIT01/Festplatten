@@ -756,12 +756,31 @@ func cmdSanitize(args []string) error {
 	_ = disk.RereadPartitions(d)
 	p := cert.NewPayload("sanitize", "Festplatten-Toolkit", fpt.Version)
 	p.Device = dev
-	p.Standard = fmt.Sprintf("NIST SP 800-88 Rev.1 Purge – %s", r.Name)
+	// Die Klasse folgt dem tatsächlich ausgeführten Verfahren (laut Verfahrensliste) – nicht pauschal „Purge“.
+	class := ""
+	for _, o := range caps.Options {
+		if o.ID == r.Method || o.ID == m {
+			class = o.NIST
+		}
+	}
+	noProof := class == "" || strings.HasPrefix(class, "–") || strings.Contains(class, "kein Nachweis")
+	switch {
+	case noProof:
+		p.Standard = "kein NIST-SP-800-88-Verfahren – " + r.Name + " gibt Blöcke nur frei, ohne Nachweis der Löschung"
+	default:
+		p.Standard = fmt.Sprintf("NIST SP 800-88: %s – %s", class, r.Name)
+	}
 	p.Result = "ERFOLGREICH"
-	if !r.Success {
+	switch {
+	case !r.Success:
 		p.Result = "FEHLGESCHLAGEN"
+	case noProof:
+		p.Result = "OHNE LÖSCHNACHWEIS"
 	}
 	p.Summary = []cert.KV{{K: "Verfahren", V: r.Name}, {K: "Dauer", V: ui.Duration(r.Finished.Sub(r.Started))}}
+	if r.Success && !noProof && r.Checked == 0 {
+		p.Summary = append(p.Summary, cert.KV{K: "Kontrolle", V: "Firmware meldet Erfolg – ohne Markerkontrolle nicht unabhängig bestätigt (--check)"})
+	}
 	if r.Error != "" {
 		p.Summary = append(p.Summary, cert.KV{K: "Fehler", V: r.Error})
 	}
@@ -787,6 +806,10 @@ func cmdSanitize(args []string) error {
 	writeCert(getCert(), p)
 	if !r.Success {
 		return fmt.Errorf("%s", r.Error)
+	}
+	if noProof {
+		ui.Warn("%s ausgeführt – das gibt Blöcke nur frei und ist keine nachweisbare Löschung (Zertifikat: OHNE LÖSCHNACHWEIS).", r.Name)
+		return nil
 	}
 	ui.OK("Hardware-Löschung abgeschlossen")
 	return nil

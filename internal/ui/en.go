@@ -4,6 +4,12 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"TEILWEISE":          "PARTIAL",
+	"OHNE LÖSCHNACHWEIS": "WITHOUT PROOF OF ERASURE",
+	"%s ausgeführt – das gibt Blöcke nur frei und ist keine nachweisbare Löschung (Zertifikat: OHNE LÖSCHNACHWEIS).":              "%s done – it only releases blocks and is no provable erasure (certificate: WITHOUT PROOF OF ERASURE).",
+	"Reinigung nicht bestätigt: Die Gegenprobe fand noch Dateireste (%s) – Laufwerk prüfen (fpt hwtest) oder physisch vernichten": "cleaning not confirmed: the recovery check still found file remnants (%s) – check the drive (fpt hwtest) or destroy it physically",
+	"Löschung erfolgreich, Neuanlage fehlgeschlagen (Zertifikat: TEILWEISE)":                                                      "erasure successful, re-creation failed (certificate: PARTIAL)",
+	"Partitionstabelle: %v": "Partition table: %v",
 	"%s ist gesperrt – ein anderer fpt-Vorgang schreibt gerade (nach %v aufgegeben)":                                                                                                                       "%s is locked – another fpt process is writing (gave up after %v)",
 	"Quelle und Ziel sind dieselbe Datei bzw. dasselbe Laufwerk – das würde die Quelle zerstören":                                                                                                          "source and target are the same file or drive – this would destroy the source",
 	"%s ist keine normale Datei – Images werden nur als Datei angelegt; auf ein Laufwerk schreibt „fpt clone“ (mit Schutzprüfungen)":                                                                       "%s is not a regular file – images are only created as files; to write to a drive use \"fpt clone\" (with safety checks)",
@@ -109,8 +115,7 @@ var en = map[string]string{
 	"Keine EFI-Systempartition gefunden (Legacy-/BIOS-Start oder reines Datenlaufwerk).":        "No EFI system partition found (legacy/BIOS boot or a pure data drive).",
 	"Mit „fpt bootsec GERÄT“ die EFI-Systempartition eines Datenträgers auf Bootloader prüfen.": "Use „fpt bootsec DEVICE“ to check a drive's EFI system partition for bootloaders.",
 	"Nur bekannte Bootloader-Namen – unauffällig (keine Garantie; nur eine Namensprüfung).":     "Only known bootloader names – inconspicuous (no guarantee; just a name check).",
-	"Partitionstabelle: %v":                                "partition table: %v",
-	"Tasten zum Booten vom USB-Stick (je nach Hersteller)": "Keys to boot from the USB stick (by manufacturer)",
+	"Tasten zum Booten vom USB-Stick (je nach Hersteller)":                                      "Keys to boot from the USB stick (by manufacturer)",
 	"bootsec [GERÄT] [--keys]\n       Zeigt Secure-Boot-Status und Firmware-Version dieses Rechners. Mit GERÄT wird dessen\n       EFI-Systempartition (ESP) auf Bootloader-Dateien geprüft – auffällige werden markiert.\n       --keys zeigt die Tastenkombinationen je Hersteller, um vom fpt-Stick zu booten.\n       Hinweis: Echte Firmware-Schädlinge (im BIOS-/UEFI-Flash) kann KEIN Datenträger-Werkzeug entfernen –\n       dafür ein BIOS-Update des Herstellers einspielen und Secure Boot einschalten. Die auf dem Datenträger\n       liegenden Bootteile (ESP) entfernt „fpt clean“ bzw. „fpt wipe“ dagegen vollständig.": "bootsec [DEVICE] [--keys]\n       Shows this computer's Secure Boot status and firmware version. With DEVICE, its\n       EFI system partition (ESP) is checked for bootloader files – suspicious ones are flagged.\n       --keys shows the key combinations per manufacturer to boot from the fpt stick.\n       Note: a true firmware threat (in the BIOS/UEFI flash) CANNOT be removed by any disk tool –\n       install a BIOS update from the manufacturer and enable Secure Boot. The on-disk boot parts\n       (ESP) are removed completely by „fpt clean“ or „fpt wipe“.",
 	"nur die Boot-Tastentabelle anzeigen":                                                                "only show the boot-key table",
 	"Gegenprobe bestanden: keine Dateireste mehr auffindbar.":                                            "Counter-check passed: no file remnants found.",

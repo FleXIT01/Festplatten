@@ -71,7 +71,7 @@ const EN = {
   'Keine Zertifikate in diesem Ordner. Sie entstehen beim sicheren Löschen.': 'No certificates in this folder. They are created by secure erasing.',
   'Datum': 'Date', 'Gerät': 'Device', 'Verfahren': 'Method', 'Ergebnis': 'Result', 'Signatur': 'Signature', 'Anzeigen / Drucken': 'View / print',
   'Nr.': 'No.', 'Prüfkette lückenlos und unverändert.': 'Proof chain complete and unchanged.', 'Prüfkette unterbrochen oder verändert.': 'Proof chain broken or altered.',
-  'gültig': 'valid', 'ungültig': 'invalid', 'ERFOLGREICH': 'SUCCESSFUL', 'FEHLGESCHLAGEN': 'FAILED',
+  'gültig': 'valid', 'ungültig': 'invalid', 'ERFOLGREICH': 'SUCCESSFUL', 'FEHLGESCHLAGEN': 'FAILED', 'TEILWEISE': 'PARTIAL', 'OHNE LÖSCHNACHWEIS': 'WITHOUT PROOF OF ERASURE',
   // Info
   'Diese Sitzung': 'This session', 'Rechner': 'Computer', 'System': 'System', 'Rechte': 'Privileges', 'Administrator/Root': 'Administrator/root',
   'eingeschränkt': 'limited', 'Rettungsziel': 'Recovery target', 'Bootbausteine': 'Boot components', 'Sicherheit': 'Security',

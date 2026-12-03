@@ -90,13 +90,15 @@ func cmdClean(args []string) error {
 	ui.OK("Ganzes Laufwerk überschrieben (%s, %d nicht beschreibbare Sektoren).", method.Name, len(r.BadSectors))
 
 	proofNote := "nicht durchgeführt"
+	proofFailed := false
 	if *proof {
 		found, note := recoveryProof(d, 0, d.Size())
 		proofNote = note
 		if found == 0 {
 			ui.OK("Gegenprobe bestanden: keine Dateireste mehr auffindbar.")
 		} else {
-			ui.Warn("Gegenprobe: %s", note)
+			proofFailed = true
+			ui.Err("Gegenprobe: %s", note)
 		}
 	}
 
@@ -116,21 +118,26 @@ func cmdClean(args []string) error {
 			ty = fmt.Sprintf("0x%02x", m)
 		}
 		p, err := t.Add(0, 0, ty, *label) // ganze Platte
+		if err == nil {
+			err = part.Write(d, t)
+		}
 		if err != nil {
-			return fmt.Errorf("Partition anlegen: %v", err)
-		}
-		if err := part.Write(d, t); err != nil {
-			return fmt.Errorf("Partitionstabelle schreiben: %v", err)
-		}
-		_ = disk.RereadPartitions(d)
-		tblDone = strings.ToUpper(kind) + " mit einer Partition"
-		ui.OK("Neue %s geschrieben.", tblDone)
-		if err := formatPartition(d, inf, t, p, *fsName, *label); err != nil {
-			ui.Err("Formatieren: %v", err)
-			fsDone = "nicht formatiert (" + err.Error() + ")"
+			// Die Löschung ist geschehen – das Zertifikat muss trotzdem entstehen, mit fehlgeschlagener Neuanlage.
+			ui.Err("Partitionstabelle: %v", err)
+			tblDone = "nicht angelegt (" + err.Error() + ")"
+			fsDone = "nicht angelegt"
 			fsFailed = true
 		} else {
-			fsDone = strings.ToLower(*fsName)
+			_ = disk.RereadPartitions(d)
+			tblDone = strings.ToUpper(kind) + " mit einer Partition"
+			ui.OK("Neue %s geschrieben.", tblDone)
+			if err := formatPartition(d, inf, t, p, *fsName, *label); err != nil {
+				ui.Err("Formatieren: %v", err)
+				fsDone = "nicht formatiert (" + err.Error() + ")"
+				fsFailed = true
+			} else {
+				fsDone = strings.ToLower(*fsName)
+			}
 		}
 	}
 
@@ -139,8 +146,28 @@ func cmdClean(args []string) error {
 	p := cert.NewPayload("disk-clean", "Festplatten-Toolkit", fpt.Version)
 	p.Device = deviceSection(d, inf)
 	p.Standard = "Reinigung: vollständiges Überschreiben + Neuanlage (kein Einhängen, keine Ausführung)"
+	// Löschung und Neuanlage getrennt ausweisen; das Gesamtergebnis sagt nicht mehr, als belegt ist.
+	erase := "ERFOLGREICH – ganzes Laufwerk überschrieben und geprüft"
+	if proofFailed {
+		erase = "FEHLGESCHLAGEN – die Gegenprobe fand noch Dateireste"
+	}
+	recreate := "ERFOLGREICH – " + tblDone + ", " + fsDone
+	switch {
+	case *keepTable:
+		recreate = "nicht verlangt (--keep-table)"
+	case fsFailed:
+		recreate = "FEHLGESCHLAGEN – Tabelle: " + tblDone + ", Dateisystem: " + fsDone
+	}
 	p.Result = "ERFOLGREICH"
+	switch {
+	case proofFailed:
+		p.Result = "FEHLGESCHLAGEN"
+	case fsFailed:
+		p.Result = "TEILWEISE"
+	}
 	p.Summary = []cert.KV{
+		{K: "Löschung", V: erase},
+		{K: "Neuanlage", V: recreate},
 		{K: "Überschrieben", V: method.Name + " über das ganze Laufwerk"},
 		{K: "Versteckte Bereiche (HPA)", V: hpaNote},
 		{K: "Nicht beschreibbare Sektoren", V: fmt.Sprint(len(r.BadSectors))},
@@ -154,8 +181,11 @@ func cmdClean(args []string) error {
 	writeCert(cm, p)
 
 	switch {
+	case proofFailed:
+		return fmt.Errorf("Reinigung nicht bestätigt: Die Gegenprobe fand noch Dateireste (%s) – Laufwerk prüfen (fpt hwtest) oder physisch vernichten", proofNote)
 	case fsFailed:
 		ui.Warn("Der Datenträger ist vollständig überschrieben und sauber, aber das neue Dateisystem fehlt – bitte mit „fpt part format“ oder beim Neuinstallieren anlegen.")
+		return fmt.Errorf("Löschung erfolgreich, Neuanlage fehlgeschlagen (Zertifikat: TEILWEISE)")
 	case *keepTable:
 		ui.OK("Fertig. Der Datenträger ist vollständig überschrieben und sauber (ohne neue Partition – z. B. für eine Neuinstallation).")
 	default:
