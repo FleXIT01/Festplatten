@@ -29,7 +29,13 @@ func TestCertSaveToFolder(t *testing.T) {
 	if len(dirs) != 1 {
 		t.Fatalf("erwartet ein Unterordner, gefunden %v", dirs)
 	}
-	srcFiles, _ := os.ReadDir(src)
+	all, _ := os.ReadDir(src)
+	var srcFiles []os.DirEntry
+	for _, e := range all {
+		if !strings.HasSuffix(e.Name(), ".lock") { // Sperrdatei der Prüfkette gehört nicht auf den Stick
+			srcFiles = append(srcFiles, e)
+		}
+	}
 	dstFiles, _ := os.ReadDir(dirs[0])
 	if len(srcFiles) != len(dstFiles) {
 		t.Fatalf("%d Dateien im Original, %d gesichert", len(srcFiles), len(dstFiles))
