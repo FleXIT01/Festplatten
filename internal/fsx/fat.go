@@ -190,7 +190,7 @@ func fatTime(d, t uint16) time.Time {
 	if d == 0 {
 		return time.Time{}
 	}
-	return time.Date(1980+int(d>>9), time.Month((d>>5)&0xf), int(d&0x1f), int(t>>11), int((t>>5)&0x3f), int(t&0x1f)*2, 0, time.Local)
+	return time.Date(1980+int(d>>9), time.Month((d>>5)&0xf), int(d&0x1f), int(t>>11), int((t>>5)&0x3f), int(t&0x1f)*2, 0, time.UTC) // FAT speichert lokale Zeiten; TSK/bodyfile liest sie als UTC
 }
 
 func lfnPart(e []byte) []uint16 {
