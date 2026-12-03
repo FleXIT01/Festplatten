@@ -97,7 +97,33 @@ type wipePlan struct {
 	caps        *sanitize.Caps
 	hpaActive   bool
 	reallocated int64
-	written     int64 // bisher vom Laufwerk geschriebene Bytes (SMART)
+	written     int64    // bisher vom Laufwerk geschriebene Bytes (SMART)
+	Partial     [2]int64 // Teillöschung: [Start, Ende) in Bytes; {0,0} = ganzes Laufwerk
+}
+
+// restrictToRange macht aus einem Plan einen Teillöschungs-Plan. Firmware-Löschungen (Sanitize, Secure
+// Erase, NVMe Format), TRIM über das Laufwerk und das Entfernen der HPA wirken immer auf das GANZE Gerät –
+// bei einer Teillöschung sind sie deshalb ausgeschlossen. Übrig bleibt Überschreiben genau des Bereichs.
+func (p *wipePlan) restrictToRange(start, end int64) *wipePlan {
+	src := p
+	if p.Overwrite == nil && p.Fallback != nil {
+		src = p.Fallback
+	}
+	q := *src
+	q.Hardware, q.HardwareN, q.Fallback = "", "", nil
+	q.Trim, q.RemoveHPA = false, false
+	if q.Overwrite == nil {
+		m := wipe.Methods["random"]
+		q.Overwrite = &m
+	}
+	if q.Verify == wipe.VerifyNone {
+		q.Verify = wipe.VerifyLast
+	}
+	q.Partial = [2]int64{start, end}
+	note := fmt.Sprintf("Teillöschung Byte %d–%d (%s): nur dieser Bereich wird überschrieben und geprüft (NIST „Clear“). "+
+		"Firmware-Löschung, TRIM und HPA-Entfernung wirken auf das ganze Laufwerk und sind deshalb ausgeschlossen.", start, end, ui.SI(end-start))
+	q.Notes = append([]string{note}, q.Notes...)
+	return &q
 }
 
 // hwUsable liefert das beste Firmware-Löschverfahren (TRIM zählt nicht) oder den Grund, warum keines geht.
@@ -321,6 +347,10 @@ func planSummary(orig, used *wipePlan, hw *sanitize.Result, hwOK bool, dev *cert
 		hidden = dev.HPA
 	}
 	cover := "Nutzbereich: ja · versteckte Bereiche (HPA): " + hidden
+	if used.Partial != [2]int64{} {
+		cover = fmt.Sprintf("NUR Byte %d–%d (Teillöschung, %s) · übriger Nutzbereich unverändert · versteckte Bereiche und Reserve: nicht erfasst",
+			used.Partial[0], used.Partial[1], ui.SI(used.Partial[1]-used.Partial[0]))
+	}
 	switch {
 	case hwOK:
 		cover += " · Reserve-/Over-Provisioning-Bereiche: ja (Firmware-Löschung)"

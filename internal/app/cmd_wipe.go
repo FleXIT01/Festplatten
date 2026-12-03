@@ -321,6 +321,33 @@ func cmdWipe(args []string) error {
 		rStart, rEnd = rs, re
 		ui.Info("Teillöschung: nur Partition %d (Byte %d–%d, %s)", *partWipe, rStart, rEnd, ui.SI(rEnd-rStart))
 	}
+	if (rStart > 0 || rEnd > 0) && *quick {
+		return fmt.Errorf("--quick löscht Signaturen aller Partitionen und ist bei einer Teillöschung (--range/--part) nicht erlaubt")
+	}
+	if (rStart > 0 || rEnd > 0) && *removeHPA {
+		return fmt.Errorf("--remove-hpa ändert das ganze Laufwerk und ist bei einer Teillöschung (--range/--part) nicht erlaubt")
+	}
+	if (rStart > 0 || rEnd > 0) && *sanFirst {
+		return fmt.Errorf("--sanitize-first löscht das ganze Laufwerk und ist bei einer Teillöschung (--range/--part) nicht erlaubt")
+	}
+	// buildPlan erstellt den Löschplan – IMMER an den verlangten Bereich gebunden, damit Vorschau und
+	// Ausführung übereinstimmen und eine Teillöschung nie geräteweite Verfahren auslöst.
+	buildPlan := func(d disk.Device, inf *disk.Info) *wipePlan {
+		var pl *wipePlan
+		if auto {
+			pl = makeAutoPlan(d, inf, vm)
+		} else {
+			pl = manualPlan(d, inf, m, vm, *sanFirst, *removeHPA)
+		}
+		end := rEnd
+		if end == 0 {
+			end = d.Size()
+		}
+		if rStart > 0 || end < d.Size() {
+			pl = pl.restrictToRange(rStart, end)
+		}
+		return pl
+	}
 	cm := getCert()
 	adminHint()
 	// Ziele prüfen
@@ -347,12 +374,7 @@ func cmdWipe(args []string) error {
 			continue
 		}
 		if pd, err := openRead(inf.Path, false); err == nil {
-			var pl *wipePlan
-			if auto {
-				pl = makeAutoPlan(pd, inf, vm)
-			} else {
-				pl = manualPlan(pd, inf, m, vm, *sanFirst, *removeHPA)
-			}
+			pl := buildPlan(pd, inf)
 			pd.Close()
 			ui.Printf("    Laufwerksart: %s\n    Vorgehen:     %s\n", pl.Class.Name, pl.describe())
 			if pl.Fallback != nil {
@@ -426,13 +448,9 @@ func cmdWipe(args []string) error {
 		}
 		var plan *wipePlan
 		if !*quick {
-			if auto {
-				plan = makeAutoPlan(d, t.inf, vm)
-			} else {
-				plan = manualPlan(d, t.inf, m, vm, *sanFirst, *removeHPA)
-			}
+			plan = buildPlan(d, t.inf)
 		}
-		if !d.IsFile() {
+		if !d.IsFile() && (plan == nil || plan.Partial == [2]int64{}) {
 			if id, err := ata.IdentifyATA(d); err == nil {
 				h := sanitize.CheckHPA(d, id)
 				if h.HPAActive {
