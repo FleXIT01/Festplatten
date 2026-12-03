@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/flock"
 	"io"
 	"os"
 	"os/user"
@@ -127,10 +128,32 @@ func Sealed(dir string) bool {
 	return err == nil
 }
 
+// lockCase sperrt die Akte prozessübergreifend: Letztes Glied lesen, anhängen und (beim Abschluss)
+// versiegeln laufen als Einheit – auch wenn mehrere fpt-Prozesse gleichzeitig Vermerke schreiben.
+func lockCase(dir string) (func(), error) {
+	mu.Lock()
+	unlock, err := flock.Lock(filepath.Join(dir, ".fpt-akte.lock"))
+	if err != nil {
+		mu.Unlock()
+		return nil, err
+	}
+	return func() { unlock(); mu.Unlock() }, nil
+}
+
 // Append hängt einen Eintrag an das Protokoll an.
 func Append(dir, typ, text string, data map[string]string) error {
-	mu.Lock()
-	defer mu.Unlock()
+	if _, err := os.Stat(dir); err != nil {
+		return err
+	}
+	unlock, err := lockCase(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return appendLocked(dir, typ, text, data)
+}
+
+func appendLocked(dir, typ, text string, data map[string]string) error {
 	if Sealed(dir) {
 		return errors.New("Fallakte ist abgeschlossen – keine weiteren Einträge möglich")
 	}
@@ -270,6 +293,11 @@ func sealMessage(s Seal) []byte {
 
 // Close schließt die Akte ab: letzter Eintrag + Ed25519-Signatur über den Endstand.
 func Close(dir string, key ed25519.PrivateKey) (*Seal, error) {
+	unlock, err := lockCase(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	if Sealed(dir) {
 		return nil, errors.New("Fallakte ist bereits abgeschlossen")
 	}
@@ -278,7 +306,7 @@ func Close(dir string, key ed25519.PrivateKey) (*Seal, error) {
 	} else if !r.OK() {
 		return nil, fmt.Errorf("Fallakte ist nicht unversehrt: %s", strings.Join(r.Problems, "; "))
 	}
-	if err := Append(dir, "abschluss", "Fallakte abgeschlossen", nil); err != nil {
+	if err := appendLocked(dir, "abschluss", "Fallakte abgeschlossen", nil); err != nil {
 		return nil, err
 	}
 	entries, _, err := read(dir)

@@ -68,7 +68,7 @@ func certFiles(dir string) ([]string, time.Time, error) {
 	var oldest time.Time
 	jsons := 0
 	for _, e := range ents {
-		if !e.Type().IsRegular() {
+		if !e.Type().IsRegular() || strings.HasSuffix(e.Name(), ".lock") {
 			continue
 		}
 		p := filepath.Join(dir, e.Name())

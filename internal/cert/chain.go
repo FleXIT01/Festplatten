@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/flock"
 	"os"
 	"path/filepath"
 	"sort"
@@ -68,6 +69,13 @@ func WriteChained(dir string, p *Payload) ([]string, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
+	// Kettenstand lesen, Zertifikat schreiben und Stand fortschreiben als Einheit – sonst bekämen zwei
+	// gleichzeitige Löschungen (Station, mehrere Prozesse) dieselbe Nummer und denselben Vorgänger.
+	unlock, err := flock.Lock(filepath.Join(dir, ".fpt-chain.lock"))
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	st := loadChainState(dir)
 	p.Chain = &ChainLink{Seq: st.Seq + 1, Prev: st.Last}
 	files, env, err := writeSigned(dir, p)

@@ -4,6 +4,7 @@ package ui
 // wie im Code (Standardsprache ist Deutsch). Platzhalter (%s, %d …) müssen in Anzahl und Reihenfolge
 // übereinstimmen (oder mit %[n]s umgestellt werden) – das prüft TestEnglishPlaceholders.
 var en = map[string]string{
+	"%s ist gesperrt – ein anderer fpt-Vorgang schreibt gerade (nach %v aufgegeben)":                                                                                                                       "%s is locked – another fpt process is writing (gave up after %v)",
 	"Quelle und Ziel sind dieselbe Datei bzw. dasselbe Laufwerk – das würde die Quelle zerstören":                                                                                                          "source and target are the same file or drive – this would destroy the source",
 	"%s ist keine normale Datei – Images werden nur als Datei angelegt; auf ein Laufwerk schreibt „fpt clone“ (mit Schutzprüfungen)":                                                                       "%s is not a regular file – images are only created as files; to write to a drive use \"fpt clone\" (with safety checks)",
 	"%s gibt es schon – bitte einen neuen Namen wählen oder die alte Datei zuerst löschen":                                                                                                                 "%s already exists – please choose a new name or delete the old file first",
