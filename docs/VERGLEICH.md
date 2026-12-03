@@ -20,7 +20,9 @@ behoben (siehe unten). Offen sind vor allem Dinge, die echte Hardware oder deine
 | ✅ **Fortsetzen nach Abbruch** | Abbruch-Tests: Löschen (3 Verfahren, bis 22 Unterbrechungen, simulierter Stromausfall) und Retten (bis 17 Unterbrechungen) – Ergebnis jedes Mal bitgenau. Keine Fehler gefunden; ein Umbau ist nicht nötig |
 | ✅ **Benchmarks** | `scripts/benchmark.sh`, Ergebnis in [BENCHMARKS.md](BENCHMARKS.md): Rettung gleichauf mit ddrescue, Löschen so schnell wie dd/shred, Carving ~45 % schneller als PhotoRec bei gleicher Trefferzahl |
 | 🧑 **Hardware-Validierung** ★★★ | ATA Secure Erase, Sanitize, DCO, Opal und Firmware-Update sind nur nach Spezifikation bzw. simuliert geprüft. Das ist die größte Lücke gegenüber Blancco/KillDisk. Abhilfe: `fpt hwtest` auf jedem Laufwerk, das vorbeikommt |
-| 🧑 **Windows-VM** ★★ | Schattenkopien eines echten Windows, Schreibschutz und Inventar unter Windows, NTFS-Änderungsjournal eines echten Windows (der Leser ist nur mit Einträgen im Windows-Format getestet – die Testimages haben kein Journal) |
+| ✅ **Windows 11 echt** (Issue #2) | Schattenkopien eines echten Windows 11 gelesen (umbenannte, gelöschte und geänderte Datei im alten Stand vorhanden, 123 178 Dateien ohne Fehler wiederhergestellt), NTFS-Änderungsjournal in der Zeitachse |
+| 🧑 **Schreibschutz unter Windows** ★★ | nur teilweise bestätigt (auf den Stick wurde nichts geschrieben, der Aufruf selbst ist aber nicht protokolliert) |
+| ✅/🧑 **Hardware** (Issue #1) | 9 Laufwerke ohne Löschen geprüft: Erkennung, SMART, HPA/DCO, Direktlesen in Ordnung. Offen: Löschbefehle mit `--destructive` an echten Laufwerken |
 
 ## 1. Sicher löschen
 Vergleich: Blancco Drive Eraser, KillDisk Industrial, WipeDrive, BitRaser, Certus
@@ -99,8 +101,8 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 
 ## Empfohlene Reihenfolge ab jetzt
 
-1. 🧑 `fpt hwtest` an echten Laufwerken – größter Gewinn an Glaubwürdigkeit.
-2. 🧑 Windows-VM: Schattenkopien, Schreibschutz, Änderungsjournal echt bestätigen.
+1. 🧑 `fpt hwtest --destructive` an echten Laufwerken, die ohnehin gelöscht werden – größter Gewinn an Glaubwürdigkeit.
+2. 🧑 Schreibschutz unter Windows von Hand bestätigen (Schattenkopien und Journal: ✅).
 3. 🧑 Repository aufräumen und veröffentlichen.
 4. Zertifikate nach NIST 800-88 Rev. 2 / IEEE 2883 benennen (klein).
 5. VeraCrypt: Serpent, Twofish, Kaskaden, Argon2id (wartet auf Testcontainer).
