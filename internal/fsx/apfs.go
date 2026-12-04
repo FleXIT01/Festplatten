@@ -32,6 +32,8 @@ type APFS struct {
 	volIdx    int
 	vek       crypt.SectorCipher // entschlüsselter Volume-Schlüssel (FileVault)
 	hint      string
+	viewXID   uint64 // ≠ 0: Stand eines Snapshots lesen
+	snapName  string
 }
 
 // fletcher64 nach Apple-Spezifikation (über Bytes 8..Ende).
@@ -103,6 +105,7 @@ func OpenAPFS(r ReaderAt, off int64) (*APFS, error) {
 	if err := a.selectVolume(0); err != nil {
 		return nil, err
 	}
+	a.preferDataVolume()
 	return a, nil
 }
 
@@ -121,6 +124,7 @@ func (a *APFS) selectVolume(i int) error {
 	a.volName = cstr(vb[704 : 704+256])
 	a.volUUID = append([]byte(nil), vb[240:256]...)
 	a.volIdx, a.vek = i, nil
+	a.viewXID, a.snapName = 0, ""
 	return nil
 }
 
@@ -128,7 +132,12 @@ func (a *APFS) selectVolume(i int) error {
 func (a *APFS) Volumes() int { return len(a.volumes) }
 
 // Kind liefert "APFS".
-func (a *APFS) Kind() string { return "APFS (" + a.volName + ")" }
+func (a *APFS) Kind() string {
+	if a.snapName != "" {
+		return "APFS (" + a.volName + ", Snapshot „" + a.snapName + "“)"
+	}
+	return "APFS (" + a.volName + ")"
+}
 
 type btEntry struct{ key, val []byte }
 
@@ -388,7 +397,7 @@ func (a *APFS) walkTree(ix *apIndex) {
 		p := oid
 		var fl uint32
 		if virtual {
-			p, fl = a.omapLookup(a.volOmap, oid, a.xid)
+			p, fl = a.omapLookup(a.volOmap, oid, a.lookupXID())
 		}
 		b := a.block(p)
 		if b != nil && fl&4 != 0 && a.vek != nil { // OMAP_VAL_ENCRYPTED

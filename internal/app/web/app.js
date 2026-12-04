@@ -149,8 +149,10 @@ const TASKS = [
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk, Partition oder Image', allowFile: 1 }, { k: 'part', type: 'number', label: 'Partitionsnummer (0 = alle)', def: 0, opt: 1 }, { k: 'all', type: 'check', label: 'Auch vorhandene Dateien anzeigen (komplette Kopie möglich)' }, { k: 'filter', type: 'text', label: 'Namensfilter', ph: 'z. B. *.jpg' , opt: 1 },
       { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }, { k: 'member', type: 'text', label: 'Weitere Mitglieder (btrfs-RAID, optional)', ph: 'b.img, c.img', opt: 1 },
       { k: 'deep', type: 'check', label: 'Tiefensuche: formatierte/verlorene Dateisysteme im ganzen Laufwerk finden (langsam)' },
-      { k: 'known', type: 'file', label: 'Bekannte Dateien ausblenden: Hashliste, z. B. NSRL (optional)', opt: 1 }],
-    args: v => { const a = ['undelete', v.dev, '--json']; if (+v.part > 0) a.push('--part=' + v.part); if (v.sector) a.push('--sector-size=' + v.sector); if (v.all) a.push('--all'); if (v.filter) a.push('--filter', v.filter); if (v.member) a.push('--member', v.member); if (v.deep) a.push('--deep'); if (v.known) a.push('--known', v.known); return a; }, meta: v => ({ dev: v.dev, all: v.all ? '1' : '', filter: v.filter || '', member: v.member || '', part: String(v.part || ''), sector: v.sector || '' }) },
+      { k: 'known', type: 'file', label: 'Bekannte Dateien ausblenden: Hashliste, z. B. NSRL (optional)', opt: 1 },
+      { k: 'snapshot', type: 'text', label: 'APFS-Snapshot (Name oder Transaktion, optional – Liste: fpt undelete QUELLE --snapshots)', ph: 'com.apple.TimeMachine.2026-11-30-101500.local', opt: 1 },
+      { k: 'apfsvol', type: 'text', label: 'APFS-Volume (Nummer oder Name, optional)', opt: 1 }],
+    args: v => { const a = ['undelete', v.dev, '--json']; if (+v.part > 0) a.push('--part=' + v.part); if (v.sector) a.push('--sector-size=' + v.sector); if (v.all) a.push('--all'); if (v.filter) a.push('--filter', v.filter); if (v.member) a.push('--member', v.member); if (v.deep) a.push('--deep'); if (v.known) a.push('--known', v.known); if (v.snapshot) a.push('--snapshot', v.snapshot); if (v.apfsvol) a.push('--apfs-volume', v.apfsvol); return a; }, meta: v => ({ dev: v.dev, all: v.all ? '1' : '', filter: v.filter || '', member: v.member || '', part: String(v.part || ''), sector: v.sector || '', snapshot: v.snapshot || '', apfsvol: v.apfsvol || '' }) },
   { id: 'repair', cat: 'rescue', icon: 'refresh', title: 'Bilder/Videos reparieren', desc: 'Abgeschnittene oder beschädigte Aufnahmen wieder öffenbar machen (JPEG, PNG, MP4) – häufig nach Datenrettung.',
     fields: [{ k: 'src', type: 'file', label: 'Datei oder Ordner mit geretteten Medien' }, { k: 'out', type: 'dir', label: 'Zielordner für reparierte Dateien', def: () => S.info.outDir + S.info.sep + 'repariert' },
       { k: 'ref', type: 'file', label: 'Heile Referenzaufnahme desselben Geräts (für Videos ohne Index, optional)', opt: 1 }],
@@ -933,7 +935,7 @@ async function previewFile(j, e) {
   openModal(`<header>${ic('eye')}<b style="word-break:break-all">${esc(e.path)}</b></header><div class="mb" id="pv"><div class="empty">Vorschau wird geladen …</div></div><footer><button onclick="closeModal()">Schließen</button></footer>`);
   let r;
   try {
-    r = await fetch('/api/preview', { method: 'POST', headers: { 'X-FPT-Token': T, 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: m.dev, member: m.member || '', part: m.part || '', sector: m.sector || '', key: e.key, env: S.jobEnv[j.id] || {} }) });
+    r = await fetch('/api/preview', { method: 'POST', headers: { 'X-FPT-Token': T, 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: m.dev, member: m.member || '', part: m.part || '', sector: m.sector || '', snapshot: m.snapshot || '', apfsvol: m.apfsvol || '', key: e.key, env: S.jobEnv[j.id] || {} }) });
   } catch (err) { r = null; }
   const box = $('#pv');
   if (!box) return;
@@ -1049,6 +1051,8 @@ function renderUndelete(box, j) {
       if (m.member) args.push('--member', m.member);
       if (m.part) args.push('--part=' + m.part);
       if (m.sector) args.push('--sector-size=' + m.sector);
+      if (m.snapshot) args.push('--snapshot', m.snapshot);
+      if (m.apfsvol) args.push('--apfs-volume', m.apfsvol);
       const r = await post('/api/run', { args, env: S.jobEnv[j.id] || {}, title: `Wiederherstellen (${st.sel.size} Dateien) – ${base(m.dev)}` });
       refreshJobs();
       location.hash = '#/job/' + r.id;

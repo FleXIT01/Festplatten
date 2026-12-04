@@ -43,6 +43,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   die Darstellungsreihenfolge aus den Bildnummern (POC). PCM-Ton wird übernommen, AAC-Ton entfällt (ohne
   Decoder nicht zerlegbar). Geprüft mit ffmpeg: jedes gerettete Bild gleicht dem Original, auch bei B-Frames
   und HEVC; unpassende Referenzen werden abgelehnt. Auch im Assistenten „Bilder/Videos reparieren“.
+- **APFS-Snapshots (Mac):** `fpt undelete QUELLE --snapshots` listet Volumes und Snapshots (lokale
+  Time-Machine-Sicherungen, Stand vor macOS-Updates); `--snapshot NAME|TRANSAKTION` zeigt, was der Snapshot
+  noch hat und der aktuelle Stand nicht mehr – seither gelöschte Dateien und ältere Fassungen geänderter –,
+  `--all` den ganzen Stand. `--apfs-volume` wählt ein anderes Volume; ohne Angabe öffnet fpt jetzt das
+  Datenvolume statt des schreibgeschützten Systemvolumes. Geprüft mit einem echten APFS-Image mit 512
+  Snapshots. Auch im Assistenten „Gelöschte Dateien suchen“; die Chance-Spalte ist jetzt übersetzt.
 
 ## [2.4.0] – 2026-11-30
 

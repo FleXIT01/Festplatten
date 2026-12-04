@@ -617,8 +617,8 @@ func (s *guiServer) preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Dev, Member, Key, Part, Sector string
-		Env                            map[string]string
+		Dev, Member, Key, Part, Sector, Snapshot, ApfsVol string
+		Env                                               map[string]string
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil || req.Dev == "" || req.Key == "" {
 		http.Error(w, "ungültige Anfrage", 400)
@@ -648,6 +648,12 @@ func (s *guiServer) preview(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Sector != "" {
 		args = append(args, "--sector-size="+req.Sector)
+	}
+	if req.Snapshot != "" {
+		args = append(args, "--snapshot", req.Snapshot)
+	}
+	if req.ApfsVol != "" {
+		args = append(args, "--apfs-volume", req.ApfsVol)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()

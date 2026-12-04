@@ -623,7 +623,7 @@ func (a *APFS) Unlock(password string) error {
 
 // checkKey prüft den Volume-Schlüssel am Wurzelknoten des Dateisystembaums.
 func (a *APFS) checkKey() bool {
-	p, fl := a.omapLookup(a.volOmap, a.rootTree, a.xid)
+	p, fl := a.omapLookup(a.volOmap, a.rootTree, a.lookupXID())
 	b := a.block(p)
 	if b == nil {
 		return false

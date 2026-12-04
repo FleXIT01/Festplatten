@@ -42,7 +42,9 @@ func init() {
 		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--list-types] [--dry-run]", run: cmdCarve})
 	register(&command{name: "undelete", aliases: []string{"wiederherstellen"}, group: "Datenrettung",
 		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS)",
-		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good] [--deep] [--member b.img,c.img]", run: cmdUndelete})
+		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good] [--deep] [--member b.img,c.img]\n" +
+			"       APFS: --snapshots listet Volumes und Snapshots (lokale Time-Machine-Sicherungen, Stand vor macOS-Updates),\n" +
+			"       --snapshot NAME zeigt und rettet, was seit dem Snapshot gelöscht oder geändert wurde; --apfs-volume N|NAME", run: cmdUndelete})
 	register(&command{name: "clone", aliases: []string{"klonen"}, group: "Klonen & Images",
 		short: "Laufwerk 1:1 klonen mit SHA-256-Verifikation",
 		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--used-only] [--force-system]", run: cmdClone})
@@ -380,6 +382,9 @@ func cmdUndelete(args []string) error {
 	bodyOut := fs.String("bodyfile", "", "Zeitstempel aller Einträge als Bodyfile (The Sleuth Kit: mactime, Autopsy, Plaso) – mit --all vollständig")
 	timeOut := fs.String("timeline", "", "Zeitachse als CSV (Excel/LibreOffice): jede Änderung, jeder Zugriff, jede Erstellung")
 	htmlOut := fs.String("timeline-html", "", "Zeitachse als durchsuchbare HTML-Seite (im Browser öffnen)")
+	apfsVol := fs.String("apfs-volume", "", "APFS: Volume nach Nummer oder Name (Standard: Datenvolume)")
+	snapSpec := fs.String("snapshot", "", "APFS: Inhalt dieses Snapshots (Name oder Transaktion) – zeigt, was seitdem gelöscht oder geändert wurde")
+	listSnaps := fs.Bool("snapshots", false, "APFS: Volumes und Snapshots (lokale Time-Machine-Sicherungen) auflisten")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -464,7 +469,7 @@ func cmdUndelete(args []string) error {
 	var usn []usnEntry      // NTFS-Änderungsjournal für die Zeitachse
 	var rescued [][2]string // bei aktiver Fallakte: gerettete Datei, Originalpfad
 	var lastErr error
-	opened, listed := 0, 0
+	opened, listed, apfsSeen := 0, 0, 0
 	for _, tg := range targets {
 		off := tg.key
 		fsys, err := fsx.OpenAny(tg.r, tg.off)
@@ -478,15 +483,46 @@ func cmdUndelete(args []string) error {
 			continue
 		}
 		opened++
-		if !*asJSON {
-			ui.Header(fmt.Sprintf("%s bei Offset %d", fsys.Kind(), off))
-		}
-		files, err := fsys.List(!*all, func(done, tot int64) {
+		progress := func(done, tot int64) {
 			ui.EmitProgress("Metadaten lesen", done, tot)
 			if !ui.Quiet && !ui.JSONProgress {
 				ui.Printf("\r  Metadaten lesen: %d / %d", done, tot)
 			}
-		})
+		}
+		var files []*fsx.FileEntry
+		fromSnapshot := false
+		if a, ok := fsys.(*fsx.APFS); ok && (*apfsVol != "" || *snapSpec != "" || *listSnaps) {
+			apfsSeen++
+			if *apfsVol != "" {
+				if err := a.FindVolume(*apfsVol); err != nil {
+					ui.Err("%v", err)
+					lastErr = err
+					continue
+				}
+			}
+			if *listSnaps {
+				listed++
+				printAPFSSnapshots(a, off)
+				continue
+			}
+			if *snapSpec != "" {
+				var snap *fsx.APFSSnapshot
+				files, snap, err = a.ListSnapshot(*snapSpec, !*all, progress)
+				if snap != nil && !*asJSON {
+					ui.Header(fmt.Sprintf("%s bei Offset %d", fsys.Kind(), off))
+					ui.Info("Snapshot vom %s – gezeigt wird, was seitdem gelöscht oder geändert wurde (--all: alles)", snap.Created.Local().Format("02.01.2006 15:04"))
+				}
+				fromSnapshot = true
+			}
+		} else if *snapSpec != "" || *listSnaps {
+			continue // Snapshots gibt es nur bei APFS
+		}
+		if !fromSnapshot {
+			if !*asJSON {
+				ui.Header(fmt.Sprintf("%s bei Offset %d", fsys.Kind(), off))
+			}
+			files, err = fsys.List(!*all, progress)
+		}
 		if !ui.Quiet {
 			ui.Println()
 		}
@@ -545,13 +581,13 @@ func cmdUndelete(args []string) error {
 			if *asJSON {
 				jsonOut = append(jsonOut, jsonEntry{Key: key, Path: f.Path, Size: f.Size, Modified: f.Modified, Deleted: f.Deleted, Chance: f.Chance, Note: f.Note, FS: fsys.Kind(), Offset: off})
 			}
-			ch := f.Chance
+			ch := ui.T(f.Chance)
 			switch {
-			case strings.HasPrefix(ch, "gut"):
+			case strings.HasPrefix(f.Chance, "gut"):
 				ch = ui.Green(ch)
-			case strings.HasPrefix(ch, "teil"):
+			case strings.HasPrefix(f.Chance, "teil"):
 				ch = ui.Yellow(ch)
-			case ch == "überschrieben":
+			case f.Chance == "überschrieben":
 				ch = ui.Red(ch)
 			}
 			mt := ""
@@ -595,6 +631,15 @@ func cmdUndelete(args []string) error {
 		}
 		return nil
 	}
+	if (*snapSpec != "" || *listSnaps || *apfsVol != "") && apfsSeen == 0 && opened > 0 {
+		return fmt.Errorf("kein APFS-Dateisystem gefunden – Volumes und Snapshots gibt es nur bei APFS")
+	}
+	if *listSnaps {
+		if listed == 0 && lastErr != nil {
+			return lastErr
+		}
+		return nil
+	}
 	ui.Printf("\n%d Dateien gefunden", total)
 	if knownHidden > 0 {
 		ui.Printf(" (%d bekannte Dateien laut Hashliste ausgeblendet)", knownHidden)
@@ -631,6 +676,40 @@ func cmdUndelete(args []string) error {
 		return fmt.Errorf("kein unterstütztes Dateisystem gefunden")
 	}
 	return nil
+}
+
+// printAPFSSnapshots listet die Volumes eines APFS-Containers und die Snapshots des gewählten Volumes.
+func printAPFSSnapshots(a *fsx.APFS, off int64) {
+	ui.Header(ui.Tf("APFS-Container bei Offset %d", off))
+	var rows [][]string
+	for _, v := range a.VolumeList() {
+		mark := ""
+		if v.Name == a.VolumeName() {
+			mark = "*"
+		}
+		enc := ""
+		if v.Encrypted {
+			enc = ui.T("verschlüsselt")
+		}
+		rows = append(rows, []string{fmt.Sprint(v.Index) + mark, v.Name, ui.T(v.Role), fmt.Sprint(v.Snapshots), enc})
+	}
+	ui.Table(os.Stdout, []string{"Nr.", "Volume", "Rolle", "Snapshots", ""}, rows)
+	snaps, err := a.Snapshots()
+	if err != nil {
+		ui.Warn("%v", err)
+		return
+	}
+	if len(snaps) == 0 {
+		ui.Info("Volume %q hat keine Snapshots", a.VolumeName())
+		return
+	}
+	ui.Printf("\n%s\n", ui.Tf("Snapshots von %q (älteste zuerst):", a.VolumeName()))
+	rows = nil
+	for _, s := range snaps {
+		rows = append(rows, []string{s.Created.Local().Format("02.01.2006 15:04:05"), fmt.Sprint(s.XID), s.Name})
+	}
+	ui.Table(os.Stdout, []string{"Erstellt", "Transaktion", "Name"}, rows)
+	ui.Info("Inhalt eines Snapshots: fpt undelete QUELLE --snapshot NAME [--out ORDNER]")
 }
 
 func cleanPath(p string) string {

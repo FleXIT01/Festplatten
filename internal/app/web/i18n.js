@@ -350,6 +350,13 @@ const EN = {
   'Ordner der Zentrale': 'Central server folder', 'fpt-live.iso für den Netzwerkstart (leer = nur Zertifikate sammeln)': 'fpt-live.iso for network boot (empty = only collect certificates)',
   'Verfahren der automatisch löschenden Rechner': 'Method for automatically erasing computers', 'Countdown vor dem Löschen (s)': 'Countdown before erasing (s)',
   'Rechner danach ausschalten': 'Power off afterwards', 'An Zentrale melden': 'Report to central server', 'fpts://… (aus „Zentrale für Flottenlöschung“)': 'fpts://… (from “Central server for fleet erasure”)',
+  'APFS-Snapshot (Name oder Transaktion, optional – Liste: fpt undelete QUELLE --snapshots)': 'APFS snapshot (name or transaction, optional – list: fpt undelete SOURCE --snapshots)',
+  'APFS-Volume (Nummer oder Name, optional)': 'APFS volume (number or name, optional)',
+  'überschrieben': 'overwritten',
+  'gut (Copy-on-Write-Kopie)': 'good (copy-on-write copy)', 'gut (Extents erhalten)': 'good (extents intact)', 'gut (leer)': 'good (empty)',
+  'gut (im Snapshot erhalten)': 'good (kept in snapshot)', 'gut (seit dem Snapshot gelöscht)': 'good (deleted since the snapshot)', 'gut (ältere Fassung im Snapshot)': 'good (older version in snapshot)',
+  'teilweise (Erweiterungs-Extents fehlen)': 'partial (overflow extents missing)', 'verloren (Blockzeiger gelöscht, keine Journal-Kopie)': 'lost (block pointers cleared, no journal copy)',
+  'verloren (Extents gelöscht)': 'lost (extents cleared)', 'verloren (Ressourcenzweig fehlt)': 'lost (resource fork missing)', 'verloren (keine Extents gefunden)': 'lost (no extents found)',
 };
 
 // Texte mit eingesetzten Werten

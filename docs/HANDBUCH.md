@@ -629,6 +629,30 @@ Partition mit Schattenkopien gesucht). In der Oberfläche: *Datenrettung → Fr�
 > `wmic shadowcopy call create Volume=X:\` ausführen, die Datei ändern, VHD trennen und mit dem
 > Ergebnis von `fpt vss list` zur Verfügung stellen.
 
+### Frühere Stände aus APFS-Snapshots (Mac)
+
+macOS legt auf APFS-Volumes **Snapshots** an: lokale Time-Machine-Sicherungen (stündlich, solange
+die Sicherungsplatte nicht angeschlossen ist), vor jedem macOS-Update und durch Sicherungsprogramme.
+Ein Snapshot hält den damaligen Stand des ganzen Volumes fest – Dateien, die seither gelöscht oder
+überschrieben wurden, sind darin unverändert lesbar, ganz ohne Carving.
+
+```bash
+fpt undelete mac.img --snapshots                     # Volumes und Snapshots mit Datum auflisten
+fpt undelete mac.img --snapshot com.apple.TimeMachine.2026-11-30-101500.local --out stand-30-11
+fpt undelete mac.img --snapshot 812345 --all --out alles   # per Transaktionsnummer, ganzer Stand
+fpt undelete mac.img --apfs-volume 0 --snapshots     # anderes Volume (Standard: das Datenvolume)
+```
+
+Ohne `--all` zeigt fpt nur, was der Snapshot **mehr** hat als der aktuelle Stand: Dateien, die
+seitdem gelöscht wurden (*gut (seit dem Snapshot gelöscht)*), und ältere Fassungen heute geänderter
+Dateien (*gut (ältere Fassung im Snapshot)*). Mit `--all` kommt der vollständige Stand des Snapshots.
+Bei FileVault fragt fpt nach dem Kennwort bzw. Wiederherstellungsschlüssel. In der Oberfläche:
+*Gelöschte Dateien suchen* → Feld *APFS-Snapshot*.
+
+> **Prüfstand:** geprüft mit einem echten APFS-Image mit 512 Snapshots (Testdaten von dissect.apfs):
+> jeder Snapshot liefert den damaligen Inhalt, die im aktuellen Stand gelöschte Datei wird erkannt
+> und gerettet.
+
 ## 5. Defektes Laufwerk retten
 
 Ein Laufwerk mit Lesefehlern, Klickgeräuschen oder sehr langsamen Bereichen sollte **nur einmal**

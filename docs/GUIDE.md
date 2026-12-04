@@ -179,6 +179,11 @@ wizard's password field.
 
 Supported: NTFS, FAT, exFAT, APFS, HFS+, ext2/3/4, XFS and btrfs.
 
+**Mac (APFS):** local Time Machine snapshots and snapshots taken before macOS updates still hold files
+that have since been deleted or changed. `fpt undelete SOURCE --snapshots` lists them; enter a snapshot
+name in the wizard's **APFS snapshot** field (or `--snapshot NAME`) to see and recover what the snapshot
+has that the current state no longer has.
+
 ---
 
 ## 6. Other common tasks
