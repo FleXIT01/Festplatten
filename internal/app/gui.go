@@ -1057,6 +1057,8 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 		ChainErr   string    `json:"chain_err,omitempty"`
 		Confidence string    `json:"confidence,omitempty"`
 		Level      string    `json:"level,omitempty"` // Einstufung nach NIST SP 800-88 Rev. 2 / IEEE 2883
+		Timestamp  string    `json:"timestamp,omitempty"`
+		TSBad      bool      `json:"ts_bad,omitempty"`
 		Smart      string    `json:"smart,omitempty"`
 		HPA        string    `json:"hpa,omitempty"`
 		DCO        string    `json:"dco,omitempty"`
@@ -1107,6 +1109,11 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 			if c.Technique != "" {
 				rw.Level += " – " + c.Technique
 			}
+		}
+		if inf, err := checkTimestamp(f, ""); err != nil {
+			rw.Timestamp, rw.TSBad = err.Error(), true
+		} else if inf != nil {
+			rw.Timestamp = inf.Time.Format("02.01.2006 15:04:05") + " UTC · " + inf.Signer
 		}
 		rw.Seq = chainSeq[f]
 		rw.ChainErr = chainErr[f]

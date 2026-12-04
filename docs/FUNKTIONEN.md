@@ -132,6 +132,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Krypto-Löschung (LUKS, BitLocker) | Verschlüsselte Laufwerke in Sekunden löschen: Die Schlüsselbereiche werden vernichtet, der Rest ist danach nur noch Zufall – auch mit Kennwort oder Wiederherstellungsschlüssel. | `fpt crypto-erase` |
 | Sammel-Löschbericht (PDF) | Viele Zertifikate aus einem Ordner zu einem PDF-Nachweis zusammenfassen – mit Firmenlogo (fpt config logo). | `fpt cert report` |
 | Prüfkette prüfen | Alle Löschzertifikate eines Ordners als lückenlose Kette prüfen: Signaturen, laufende Nummern und Vorgänger-Hashes. Fehlt oder ändert sich ein Zertifikat, wird die Stelle gemeldet. | `fpt cert chain` |
+| Zeitstempel für Zertifikat (RFC 3161) | Ein Zeitstempeldienst bestätigt mit seiner Signatur, wann das Zertifikat existierte. Gesendet wird nur die Prüfsumme (SHA-256) – nie der Inhalt. Der Zeitstempel liegt als .tsr neben dem Zertifikat. | `fpt cert timestamp` |
 | Zertifikate auf USB-Stick sichern | Kopiert alle Zertifikate auf einen USB-Stick, prüft jede Datei und die Prüfkette. Im Live-System unbedingt vor dem Ausschalten – es vergisst beim Ausschalten alles. Dort den Stick als Laufwerk wählen, sonst den Ordner des Sticks. | `fpt cert save` |
 | Löschstation | Jedes neu angeschlossene Laufwerk (Wechselrahmen, Dock, USB) wird automatisch gelöscht – mit Zertifikat und Etikett. Vorhandene Laufwerke bleiben unberührt; läuft, bis der Auftrag abgebrochen wird. | `fpt station --confirm-station` |
 | Etiketten drucken | Etiketten mit QR-Code für gelöschte Laufwerke – aus den Löschzertifikaten (A4-Bogen oder Etikettendrucker). | `fpt cert label` |
@@ -261,7 +262,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 89 Assistenten.
+Insgesamt 90 Assistenten.
 
 ---
 
@@ -293,7 +294,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt hpa` |  | Versteckte Bereiche (HPA/DCO) prüfen und entfernen |
 | `fpt shred` | datei-loeschen | Dateien/Ordner sicher löschen (inkl. Namen und Slack) |
 | `fpt wipe-free` | freespace | Freien Speicher überschreiben (Reste gelöschter Dateien) |
-| `fpt cert` | zertifikat | Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), auf USB-Stick sichern (save), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key) |
+| `fpt cert` | zertifikat | Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), auf USB-Stick sichern (save), Etiketten mit QR-Code drucken (label), Zeitstempel nach RFC 3161 (timestamp), Signaturschlüssel anzeigen (key) |
 
 ### Datenrettung
 

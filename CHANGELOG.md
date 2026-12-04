@@ -15,6 +15,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   JSON, PDF, HTML, Text und in der Zertifikatsübersicht der Oberfläche. Teillöschung, TRIM, fehlgeschlagene
   und nur eingeleitete Löschungen erhalten ausdrücklich keine Stufe; Vernichtung nennt die Grenze von IEEE 2883
   (Schreddern allein ist kein „Destruct“) und den Beleg einer vorherigen Purge-Löschung.
+- **Zeitstempel nach RFC 3161:** `--tsa URL` (oder `fpt config set tsa URL`) holt beim Erstellen eines Zertifikats
+  einen qualifizierbaren Zeitstempel; `fpt cert timestamp` ergänzt ihn nachträglich, `fpt cert verify` prüft
+  Hash, Signatur, Dienstzertifikat und – mit `--tsa-ca` oder dem Systemspeicher – die Vertrauenskette. Gesendet
+  wird nur der SHA-256. Eigene Umsetzung ohne Fremdbibliotheken, gegengeprüft mit OpenSSL in beide Richtungen
+  (OpenSSL als Dienst, OpenSSL prüft fpt-Zeitstempel). Neuer Assistent in der Oberfläche.
 
 ## [2.4.0] – 2026-11-30
 

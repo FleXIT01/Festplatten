@@ -19,7 +19,7 @@ func TestGUIRights(t *testing.T) {
 		{[]string{"list"}, 1}, {[]string{"smart", "/dev/sda"}, 1}, {[]string{"bootsec"}, 1},
 		{[]string{"hwtest", "/dev/sda"}, 1}, {[]string{"hwtest", "/dev/sda", "--destructive"}, 3},
 		{[]string{"surface", "/dev/sda"}, 1}, {[]string{"surface", "/dev/sda", "--mode", "write"}, 3}, {[]string{"surface", "x", "--mode=remap"}, 3},
-		{[]string{"cert", "verify", "a.json"}, 1}, {[]string{"cert", "save", "/dev/sdc"}, 2},
+		{[]string{"cert", "verify", "a.json"}, 1}, {[]string{"cert", "save", "/dev/sdc"}, 2}, {[]string{"cert", "timestamp", "a.json"}, 2},
 		{[]string{"undelete", "/dev/sda", "--out", "x"}, 2}, {[]string{"rescue", "/dev/sda", "x.img"}, 2},
 		{[]string{"image", "create", "/dev/sda", "x.img"}, 2}, {[]string{"image", "restore", "x.img", "/dev/sda"}, 3},
 		{[]string{"rescue", "/dev/sda", "/dev/sdb"}, 3}, {[]string{"rescue", "/dev/sda", `\\.\PhysicalDrive2`, "--retries", "1"}, 3},

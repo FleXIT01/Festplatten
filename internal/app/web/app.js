@@ -119,6 +119,9 @@ const TASKS = [
   { id: 'certchain', cat: 'wipe', icon: 'shield', title: 'Prüfkette prüfen', desc: 'Alle Löschzertifikate eines Ordners als lückenlose Kette prüfen: Signaturen, laufende Nummern und Vorgänger-Hashes. Fehlt oder ändert sich ein Zertifikat, wird die Stelle gemeldet.',
     fields: [{ k: 'dir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }, { k: 'pub', type: 'text', label: 'Öffentlicher Schlüssel der Organisation (Hex, optional)', opt: 1 }],
     target: 'none', args: v => { const a = ['cert', 'chain', v.dir]; if (v.pub) a.push('--pubkey', v.pub); return a; } },
+  { id: 'certts', cat: 'wipe', icon: 'shield', title: 'Zeitstempel für Zertifikat (RFC 3161)', desc: 'Ein Zeitstempeldienst bestätigt mit seiner Signatur, wann das Zertifikat existierte. Gesendet wird nur die Prüfsumme (SHA-256) – nie der Inhalt. Der Zeitstempel liegt als .tsr neben dem Zertifikat.',
+    fields: [{ k: 'file', type: 'file', label: 'Zertifikat (.json)' }, { k: 'tsa', type: 'text', label: 'Zeitstempeldienst (URL, leer = aus den Einstellungen)', opt: 1 }],
+    target: 'none', args: v => { const a = ['cert', 'timestamp', v.file]; if (v.tsa) a.push('--tsa', v.tsa); return a; } },
   { id: 'certsave', cat: 'wipe', icon: 'usb', title: 'Zertifikate auf USB-Stick sichern', desc: 'Kopiert alle Zertifikate auf einen USB-Stick, prüft jede Datei und die Prüfkette. Im Live-System unbedingt vor dem Ausschalten – es vergisst beim Ausschalten alles. Dort den Stick als Laufwerk wählen, sonst den Ordner des Sticks.',
     fields: [{ k: 'src', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }, { k: 'dev', type: 'disk', label: 'USB-Stick als Laufwerk (Linux und Live-System)', removable: 1, opt: 1 }, { k: 'to', type: 'dir', label: 'oder Ordner des USB-Sticks (z. B. E:\\ oder /Volumes/STICK)', opt: 1 }],
     target: 'none', args: v => ['cert', 'save', v.dev || v.to, '--dir', v.src] },
@@ -1057,6 +1060,7 @@ async function viewCerts(v, dir) {
       const det = [];
       if (c.level) det.push(`NIST 800-88 Rev. 2 / IEEE 2883: ${esc(c.level)}`);
       if (c.confidence) det.push(`Konfidenz: ${esc(c.confidence)}`);
+      if (c.timestamp) det.push(c.ts_bad ? `<span class="bad">RFC 3161: ${esc(c.timestamp)}</span>` : `RFC 3161: ${esc(c.timestamp)}`);
       if (c.smart) det.push(`SMART: ${esc(c.smart)}`);
       if (c.hpa) det.push(`HPA: ${esc(c.hpa)}`);
       if (c.dco) det.push(`DCO: ${esc(c.dco)}`);

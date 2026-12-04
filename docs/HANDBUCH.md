@@ -341,6 +341,27 @@ Prüfen: `fpt cert verify zertifikate/fpt-zertifikat-….json`. Den öffentliche
   vermerkt das Zertifikat, dass IEEE 2883 Schreddern allein für moderne HDD/SSD nicht als *Destruct*
   anerkennt – mit `--wipe-cert` eines Purge-Löschzertifikats ist die vorherige Löschung belegt.
 
+### Zeitstempel nach RFC 3161
+
+Die Signatur belegt, dass ein Zertifikat unverändert ist – aber nicht, **wann** es entstand (die Uhr des
+Rechners lässt sich verstellen). Ein Zeitstempeldienst (TSA) bestätigt das unabhängig: fpt schickt nur den
+SHA-256 der Zertifikatsdatei – nie ihren Inhalt – und legt die signierte Antwort als `.tsr` daneben. Das
+Zertifikat selbst bleibt unverändert, die Prüfkette ebenso.
+
+```bash
+fpt config set tsa https://zeitstempel.example/tsr   # Dienst einmal festlegen (oder --tsa URL je Aufruf)
+fpt wipe /dev/sdb --method auto                      # Zertifikat + Zeitstempel
+fpt cert timestamp zertifikate/fpt-zertifikat-….json # nachträglich, z. B. für ältere Zertifikate
+fpt cert verify zertifikate/fpt-zertifikat-….json --tsa-ca tsa-stamm.pem
+```
+
+`cert verify` prüft den Zeitstempel mit: Er muss zur Datei passen (Hash), vom Dienst signiert sein (Signatur,
+Dienstzertifikat mit Verwendungszweck „Zeitstempel“) und – mit `--tsa-ca` oder dem Zertifikatsspeicher des
+Systems – zu einer vertrauenswürdigen Stammstelle führen. Ist der Dienst nicht erreichbar, entsteht das
+Zertifikat trotzdem; fpt warnt und der Zeitstempel lässt sich später holen. In der Oberfläche:
+**Zeitstempel für Zertifikat (RFC 3161)**; die Zertifikatsübersicht zeigt Zeitpunkt und Dienst. Die `.tsr`
+lässt sich auch mit OpenSSL prüfen: `openssl ts -verify -in DATEI.tsr -data DATEI.json -CAfile tsa-stamm.pem`.
+
 ### Prüfkette über mehrere Löschungen
 
 Alle Zertifikate, die in denselben Ordner geschrieben werden, bilden eine fortlaufende **Prüfkette**:

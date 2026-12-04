@@ -11,7 +11,7 @@ func init() {
 	register(&command{name: "config", aliases: []string{"einstellungen"}, group: "Werkzeuge",
 		short: "Dauerhafte Einstellungen (Bearbeiter, Organisation, Firmenlogo, Zertifikatsordner, Zentrale)",
 		usage: `config                         (aktuelle Einstellungen anzeigen)
-       config set SCHLÜSSEL WERT       (operator, org, cert-dir, report, update-url)
+       config set SCHLÜSSEL WERT       (operator, org, cert-dir, report, update-url, tsa)
        config logo BILDDATEI           (Firmenlogo fürs Zertifikat setzen; ""=entfernen)
        Diese Werte sind die Vorgaben für alle Befehle; --operator usw. überschreiben sie einmalig.`,
 		run: cmdConfig})

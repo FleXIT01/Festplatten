@@ -1,10 +1,9 @@
 package app
 
 import (
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
-	"github.com/flexit01/festplatten/internal/fleet"
-	"github.com/flexit01/festplatten/internal/inventory"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,9 +15,12 @@ import (
 	"github.com/flexit01/festplatten/internal/cert"
 	"github.com/flexit01/festplatten/internal/config"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/fleet"
+	"github.com/flexit01/festplatten/internal/inventory"
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/sanitize"
 	"github.com/flexit01/festplatten/internal/smart"
+	"github.com/flexit01/festplatten/internal/tsa"
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/wipe"
 )
@@ -40,8 +42,9 @@ func init() {
 		usage: "shred DATEI|ORDNER ... [--method zero] [--verify] [--cert-dir DIR]", run: cmdShred})
 	register(&command{name: "wipe-free", aliases: []string{"freespace"}, group: "Sicher löschen", short: "Freien Speicher überschreiben (Reste gelöschter Dateien)",
 		usage: "wipe-free ORDNER [--random] [--passes N] [--cert-dir DIR]", run: cmdWipeFree})
-	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), auf USB-Stick sichern (save), Etiketten mit QR-Code drucken (label), Signaturschlüssel anzeigen (key)",
-		usage: "cert verify DATEI.json [--pubkey HEX] | cert chain ORDNER [--pubkey HEX] | cert save ZIEL [--dir ZERTIFIKATSORDNER] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert key\n" +
+	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), auf USB-Stick sichern (save), Etiketten mit QR-Code drucken (label), Zeitstempel nach RFC 3161 (timestamp), Signaturschlüssel anzeigen (key)",
+		usage: "cert verify DATEI.json [--pubkey HEX] [--tsa-ca STAMM.pem] | cert chain ORDNER [--pubkey HEX] | cert save ZIEL [--dir ZERTIFIKATSORDNER] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert timestamp DATEI.json … --tsa URL | cert key\n" +
+			"       cert timestamp: Zeitstempel nach RFC 3161 von einem Zeitstempeldienst (nur der SHA-256 wird gesendet), abgelegt als DATEI.tsr.\n" +
 			"       cert save ZIEL: ZIEL ist ein Ordner (z. B. E:\\ oder /Volumes/STICK) oder unter Linux/im Live-System ein USB-Stick\n" +
 			"       (/dev/sdc), der kurz eingehängt wird. Jede Datei wird nach dem Kopieren geprüft, danach die Prüfkette.", run: cmdCert})
 }
@@ -51,6 +54,7 @@ type certMeta struct {
 	report                                     string // Zentrale (fpts://…), an die Zertifikate gemeldet werden
 	computer, label                            bool   // Rechner-Inventar ins Zertifikat, Etikett erzeugen
 	logo                                       string // eingebettetes Firmenlogo (data-URI)
+	tsa                                        string // Zeitstempeldienst (RFC 3161), "" = keiner
 }
 
 func certFlags(fs interface {
@@ -77,8 +81,9 @@ func certFlags(fs interface {
 	report := fs.String("report", def("FPT_REPORT", cfg.Report), "Zertifikat an die Zentrale melden (fpts://HOST:PORT/TOKEN?fp=…, zeigt „fpt fleet server“ an)")
 	comp := fs.Bool("computer", false, "Rechnerdaten (Hersteller, Modell, Seriennummer, CPU, RAM, Akku) ins Zertifikat – wenn das Laufwerk in diesem Rechner eingebaut ist")
 	label := fs.Bool("label", false, "Etikett mit QR-Code zum Ausdrucken neben das Zertifikat legen")
+	tsaURL := fs.String("tsa", def("FPT_TSA", cfg.TSA), "Zeitstempeldienst nach RFC 3161 (URL) – bestätigt den Zeitpunkt des Zertifikats; gesendet wird nur dessen SHA-256")
 	return func() certMeta {
-		return certMeta{*dir, *op, *org, *cust, *asset, *notes, *report, *comp, *label, cfg.LogoDataURI}
+		return certMeta{*dir, *op, *org, *cust, *asset, *notes, *report, *comp, *label, cfg.LogoDataURI, *tsaURL}
 	}
 }
 
@@ -201,6 +206,17 @@ func writeCert(m certMeta, p *cert.Payload) {
 		}
 	}
 	ui.OK("Zertifikat: %s", strings.Join(files, ", "))
+	if m.tsa != "" {
+		for _, f := range files {
+			if strings.HasSuffix(f, ".json") {
+				if _, inf, err := timestampCert(f, m.tsa); err != nil {
+					ui.Warn("Zeitstempel nicht erhalten (Zertifikat bleibt gültig, später: fpt cert timestamp %s --tsa URL): %v", f, err)
+				} else {
+					ui.OK("Zeitstempel (RFC 3161): %s UTC von %s", inf.Time.Format("02.01.2006 15:04:05"), inf.Signer)
+				}
+			}
+		}
+	}
 	if runningLive() && m.report == "" {
 		ui.Warn("Live-System: Das Zertifikat liegt nur im Arbeitsspeicher und ist nach dem Ausschalten weg – jetzt mit Menüpunkt 24 bzw. „fpt cert save GERÄT“ auf einen zweiten USB-Stick sichern.")
 	}
@@ -1045,6 +1061,8 @@ func cmdCert(args []string) error {
 	}
 	srcDir := fs.String("dir", certDirDef, "save: Zertifikatsordner, der gesichert wird")
 	force := fs.Bool("force", false, "save: auch ein Laufwerk einhängen, das kein USB-/Wechseldatenträger ist")
+	tsaURL := fs.String("tsa", os.Getenv("FPT_TSA"), "timestamp: Zeitstempeldienst (URL, RFC 3161); Vorgabe: fpt config set tsa URL")
+	tsaCA := fs.String("tsa-ca", "", "verify: Stammzertifikat(e) des Zeitstempeldienstes (PEM) – sonst der Zertifikatsspeicher des Systems")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -1078,8 +1096,49 @@ func cmdCert(args []string) error {
 		if p.Device != nil {
 			ui.Printf("  Gerät:         %s  SN %s  %s\n", p.Device.Model, p.Device.Serial, ui.SI(p.Device.Size))
 		}
+		if c := p.Compliance; c != nil {
+			lvl := c.Level
+			if lvl == "" {
+				lvl = "keine Stufe"
+			}
+			ui.Printf("  Einstufung:    %s (%s)\n", lvl, c.NIST)
+		}
+		inf, err := checkTimestamp(pos[1], *tsaCA)
+		switch {
+		case err != nil:
+			return fmt.Errorf("Zeitstempel %s ungültig: %v", tsrPath(pos[1]), err)
+		case inf == nil:
+			ui.Info("kein Zeitstempel (RFC 3161) – nachträglich: fpt cert timestamp %s --tsa URL", pos[1])
+		case inf.Trusted:
+			ui.OK("Zeitstempel GÜLTIG: Zertifikat existierte am %s UTC (bestätigt von %s)", inf.Time.Format("02.01.2006 15:04:05"), inf.Signer)
+		default:
+			ui.OK("Zeitstempel passt zum Zertifikat: %s UTC (signiert von %s)", inf.Time.Format("02.01.2006 15:04:05"), inf.Signer)
+			ui.Warn("Zertifikatskette des Zeitstempeldienstes nicht bestätigt (%s) – Stammzertifikat mit --tsa-ca angeben", inf.TrustErr)
+		}
 		if *pub == "" {
 			ui.Info("Tipp: mit --pubkey prüfen, ob der Schlüssel Ihrer Organisation verwendet wurde.")
+		}
+		return nil
+	case "timestamp", "zeitstempel":
+		if err := need(pos, 2, c); err != nil {
+			return err
+		}
+		url := *tsaURL
+		if url == "" {
+			url = config.Load().TSA
+		}
+		if url == "" {
+			return fmt.Errorf("kein Zeitstempeldienst: --tsa URL angeben oder „fpt config set tsa URL“")
+		}
+		for _, f := range pos[1:] {
+			if _, _, err := cert.Verify(f, *pub); err != nil {
+				return fmt.Errorf("%s: %v – ein ungültiges Zertifikat bekommt keinen Zeitstempel", f, err)
+			}
+			out, inf, err := timestampCert(f, url)
+			if err != nil {
+				return fmt.Errorf("%s: %v", f, err)
+			}
+			ui.OK("%s: Zeitstempel %s UTC von %s → %s", filepath.Base(f), inf.Time.Format("02.01.2006 15:04:05"), inf.Signer, out)
 		}
 		return nil
 	case "label", "etikett", "etiketten":
@@ -1144,4 +1203,52 @@ func cmdCert(args []string) error {
 		return fmt.Errorf("Prüfkette unterbrochen oder verändert – siehe Meldungen oben")
 	}
 	return fmt.Errorf("unbekannter Unterbefehl %q (verify, chain, save, key, label, report)", pos[0])
+}
+
+// tsrPath: Ablage des Zeitstempels neben dem Zertifikat (DATEI.json → DATEI.tsr).
+func tsrPath(certFile string) string { return strings.TrimSuffix(certFile, ".json") + ".tsr" }
+
+// timestampCert holt einen RFC-3161-Zeitstempel für die Zertifikatsdatei (exakte Bytes) und legt die
+// Antwort als .tsr daneben. Das Zertifikat selbst bleibt unverändert (Signatur und Prüfkette).
+func timestampCert(certFile, url string) (string, *tsa.Info, error) {
+	b, err := os.ReadFile(certFile)
+	if err != nil {
+		return "", nil, err
+	}
+	resp, inf, err := tsa.Stamp(url, b, nil)
+	if err != nil {
+		return "", nil, err
+	}
+	out := tsrPath(certFile)
+	if err := os.WriteFile(out, resp, 0o644); err != nil {
+		return "", nil, err
+	}
+	return out, inf, nil
+}
+
+// checkTimestamp prüft einen vorhandenen Zeitstempel zur Zertifikatsdatei (nil, nil = keiner vorhanden).
+func checkTimestamp(certFile, caFile string) (*tsa.Info, error) {
+	resp, err := os.ReadFile(tsrPath(certFile))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	data, err := os.ReadFile(certFile)
+	if err != nil {
+		return nil, err
+	}
+	var roots *x509.CertPool
+	if caFile != "" {
+		pemData, err := os.ReadFile(caFile)
+		if err != nil {
+			return nil, err
+		}
+		roots = x509.NewCertPool()
+		if !roots.AppendCertsFromPEM(pemData) {
+			return nil, fmt.Errorf("%s enthält kein PEM-Zertifikat", caFile)
+		}
+	}
+	return tsa.Verify(resp, data, roots)
 }

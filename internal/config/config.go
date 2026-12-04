@@ -21,6 +21,7 @@ type Config struct {
 	Report       string `json:"report,omitempty"`
 	LogoDataURI  string `json:"logo,omitempty"` // data:image/...;base64,...
 	UpdateURL    string `json:"update_url,omitempty"`
+	TSA          string `json:"tsa,omitempty"` // Zeitstempeldienst (RFC 3161) für Zertifikate
 }
 
 // Path liefert den Ort der Einstellungsdatei (FPT_CONFIG überschreibt).
@@ -74,8 +75,10 @@ func (c *Config) Set(key, val string) error {
 		c.Report = val
 	case "update-url", "update":
 		c.UpdateURL = val
+	case "tsa", "zeitstempel":
+		c.TSA = val
 	default:
-		return fmt.Errorf("unbekannte Einstellung %q (operator, org, cert-dir, report, update-url, logo)", key)
+		return fmt.Errorf("unbekannte Einstellung %q (operator, org, cert-dir, report, update-url, tsa, logo)", key)
 	}
 	return nil
 }
@@ -112,6 +115,6 @@ func (c *Config) Masked() [][2]string {
 	}
 	return [][2]string{
 		{"Bearbeiter", c.Operator}, {"Organisation", c.Organization}, {"Zertifikatsordner", c.CertDir},
-		{"Zentrale", c.Report}, {"Update-URL", c.UpdateURL}, {"Logo", logo},
+		{"Zentrale", c.Report}, {"Update-URL", c.UpdateURL}, {"Zeitstempeldienst", c.TSA}, {"Logo", logo},
 	}
 }

@@ -48,8 +48,8 @@ func commandLevel(args []string) int {
 		}
 		return 1
 	case "cert":
-		if len(args) > 1 && (args[1] == "save" || args[1] == "sichern" || args[1] == "kopieren") {
-			return 2
+		if len(args) > 1 && (args[1] == "save" || args[1] == "sichern" || args[1] == "kopieren" || args[1] == "timestamp" || args[1] == "zeitstempel") {
+			return 2 // legt Dateien an bzw. fragt einen fremden Dienst an
 		}
 		return 1
 	case "image":
