@@ -26,6 +26,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   meist per TRIM genullt sind (auch im Assistenten der Oberfläche). Gelöschte Dateien mit genulltem Anfang
   heißen „Inhalt nur Nullen – auf SSDs typisch nach TRIM“; nach dem Carving nennt fpt den genullten Anteil der
   Fläche. Festplatten, Images und USB-Sticks bleiben ohne Hinweis.
+- **Rettungsberater `fpt advise`:** wertet SMART (schwebende/nicht korrigierbare/neu zugewiesene Sektoren,
+  CRC-Fehler, Temperatur, SSD-Zustand), Laufwerksart, eine Mapdatei und angegebene Geräusche aus und empfiehlt
+  die nächsten Schritte nach Dringlichkeit – mit passendem Befehl (z. B. `rescue --fs-first --direct
+  --power-cycle auto`) und einer „Nicht tun“-Liste. Liest nur; bei Klick- oder Schleifgeräuschen wird das
+  Laufwerk nicht angesprochen. Auch als Assistent in der Oberfläche; `rescue` verweist bei Fehlerbereichen
+  darauf.
 
 ## [2.4.0] – 2026-11-30
 

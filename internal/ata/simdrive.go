@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"sync"
 	"sync/atomic"
 )
@@ -30,6 +31,10 @@ type SimDrive struct {
 	DCOSectors                          uint64 // per DCO zusätzlich versteckte Sektoren
 	// NVMe-Eigenschaften
 	FormatCrypto bool
+	// SMART: Rohwerte je ATA-Attribut (z. B. 197 schwebende Sektoren); NVMe: kritische Warnung, Verschleiß
+	SmartRaw       map[int]uint64
+	NVMeCritical   byte
+	NVMePercentUse int
 
 	mu       sync.Mutex
 	data     []byte // gesamte native Kapazität (inkl. HPA/DCO-Bereich)
@@ -276,7 +281,27 @@ func (s *SimDrive) SimATA(r *Regs, ext bool, dir Dir, data []byte) error {
 		switch r.Feature {
 		case 0xDA:
 			r.LBA = 0xC24F00
-		case 0xD0, 0xD1, 0xD5:
+		case 0xD0: // SMART READ DATA
+			if len(data) >= 362 {
+				data[0] = 0x10
+				ids := make([]int, 0, len(s.SmartRaw))
+				for id := range s.SmartRaw {
+					ids = append(ids, id)
+				}
+				sort.Ints(ids)
+				for i, id := range ids {
+					if i >= 30 {
+						break
+					}
+					e := data[2+12*i:]
+					e[0], e[1], e[3], e[4] = byte(id), 1, 100, 100
+					v := s.SmartRaw[id]
+					for k := 0; k < 6; k++ {
+						e[5+k] = byte(v >> (8 * k))
+					}
+				}
+			}
+		case 0xD1, 0xD5:
 		case 0xD8, 0xD4:
 		default:
 			return abort(r.Command)
@@ -412,6 +437,7 @@ func (s *SimDrive) SimNVMeGetLog(lid uint8, nsid uint32, size int) ([]byte, erro
 	case 0x02:
 		binary.LittleEndian.PutUint16(b[1:], 273+35)
 		b[3], b[4] = 100, 10
+		b[0], b[5] = s.NVMeCritical, byte(s.NVMePercentUse)
 	case 0x81:
 		if s.sanDone {
 			binary.LittleEndian.PutUint16(b[0:], 0xFFFF)

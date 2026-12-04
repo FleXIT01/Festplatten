@@ -241,6 +241,9 @@ func cmdRescue(args []string) error {
 			ui.Warn("Abgeschlossen mit unlesbaren Bereichen. Weitere Versuche: gleicher Befehl mit --retries erhöhen.")
 		}
 		ui.Info("Nächste Schritte: 'fpt undelete %s' / 'fpt carve %s ORDNER' / 'fpt part scan %s'", dstPath, dstPath, dstPath)
+		if st.ErrAreas > 0 {
+			ui.Info("Vorgehen bei den Fehlerbereichen: fpt advise %s --map %s", pos[0], config.mapf)
+		}
 	}
 	return err
 }

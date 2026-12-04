@@ -154,6 +154,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Doppelte Dateien finden | Inhaltsgleiche Dateien in einem Ordner finden und auf Wunsch löschen (je Gruppe eine behalten). | `fpt photos dups` |
 | Stichwortsuche im Laufwerk | Nach Text oder einer Bytefolge in den Rohdaten suchen (auch in freiem Speicher) – forensische Suche. | `fpt search` |
 | Datenbank retten (SQLite) | Datensätze aus einer beschädigten SQLite-Datenbank auslesen, die ein normales Programm ablehnt (z. B. Chrome/Firefox-Verlauf, Handy-Apps). | `fpt dbrecover` |
+| Rettungsberater | Wie gehe ich vor? fpt wertet SMART, Laufwerksart, eine vorhandene Rettungskarte und Geräusche aus und empfiehlt die nächsten Schritte – samt passendem Befehl. Liest nur. | `fpt advise` |
 | Dateien per Signatur suchen | Fotos, Videos, Dokumente ohne Dateisystem finden (Carving). | `fpt carve` |
 | Defektes Laufwerk sichern | Schonendes Image mit Fehlerumgehung, fortsetzbar (Mapdatei). | `fpt rescue` |
 | Verlorene Partitionen suchen | Auch über Sicherungs-Bootsektoren; optional neue Tabelle schreiben. | `fpt part scan` |
@@ -262,7 +263,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 90 Assistenten.
+Insgesamt 91 Assistenten.
 
 ---
 
@@ -300,6 +301,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 
 | Befehl | auch | Beschreibung |
 |---|---|---|
+| `fpt advise` | berater, rescue-advice | Rettungsberater: aus SMART, Laufwerksart, Rettungskarte und Geräuschen die richtige Vorgehensweise ableiten |
 | `fpt crack` | kennwort-suchen, recover-password | Vergessenes Kennwort EIGENER verschlüsselter Laufwerke suchen (LUKS, BitLocker, VeraCrypt) – Wörterbuch + Regeln |
 | `fpt unlock` | entsperren | BitLocker (Vista–Win11), LUKS1/2, VeraCrypt/TrueCrypt und APFS-FileVault entschlüsseln – Analyse oder entschlüsseltes Image |
 | `fpt dbrecover` | db-retten | Beschädigte Datenbanken auslesen (SQLite) – rettet Datensätze, die ein Treiber ablehnt |

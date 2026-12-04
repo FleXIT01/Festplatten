@@ -33,7 +33,7 @@ func commandLevel(args []string) int {
 		return 3
 	}
 	switch c.name {
-	case "list", "info", "smart", "bootsec", "inventory", "vendor", "update":
+	case "list", "info", "smart", "advise", "bootsec", "inventory", "vendor", "update":
 		return 1
 	case "hwtest":
 		if has("--destructive") {

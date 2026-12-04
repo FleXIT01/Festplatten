@@ -64,6 +64,14 @@ func openSim(path string) (disk.Device, *disk.Info) {
 				s.Model, s.RPM = "FPT Simulated HDD", 7200
 			case "sshd":
 				s.Model, s.RPM = "ST1000LX015-1U7172 SSHD", 5400
+			case "pending": // sterbende Platte: schwebende, neu zugewiesene und unkorrigierbare Sektoren
+				s.SmartRaw = map[int]uint64{5: 40, 9: 31000, 194: 41, 197: 120, 198: 8}
+			case "crc": // Kabel-/Adapterproblem
+				s.SmartRaw = map[int]uint64{9: 1200, 194: 35, 199: 57}
+			case "hot":
+				s.SmartRaw = map[int]uint64{9: 1200, 194: 61}
+			case "worn": // NVMe verschlissen, nur noch lesbar
+				s.NVMeCritical, s.NVMePercentUse = 0x08, 103
 			case "stick":
 				s.NoATA, s.Model = true, "FPT Simulated Stick"
 			}

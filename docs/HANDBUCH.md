@@ -620,6 +620,35 @@ und so schonend wie möglich gelesen werden: zuerst ein Image, danach alle Rettu
 sudo fpt rescue /dev/sdc /mnt/gross/defekt.img
 ```
 
+### Wie gehe ich vor? – Rettungsberater
+
+Wer unsicher ist, ob ein Laufwerk noch normal gelesen werden darf, fragt zuerst den Rettungsberater.
+Er liest nur (SMART und eine vorhandene Mapdatei) und verändert nichts:
+
+```bash
+sudo fpt advise /dev/sdc                                  # SMART und Laufwerksart auswerten
+sudo fpt advise /dev/sdc --map /mnt/gross/defekt.img.map  # zusätzlich einen Rettungsvorgang
+fpt advise /dev/sdc --noise klicken                       # Geräusch angeben (keins, klicken, schleifen, piepen, summen)
+```
+
+Die Empfehlungen sind nach Dringlichkeit geordnet (STOPP, DRINGEND, WICHTIG, Hinweis, OK) und nennen,
+wo möglich, den passenden Befehl:
+
+- **Klicken, Schleifen, Piepen, Summen:** Strom trennen, Datenrettungslabor – bei einem Kopf- oder
+  Motorschaden zerstört jeder weitere Betrieb Daten. Bei solchen Geräuschen spricht der Berater das
+  Laufwerk gar nicht erst an.
+- **Defekte Sektoren (schwebend, nicht korrigierbar, neu zugewiesen):** sofort ein Image mit
+  `--fs-first`; bei vielen Fehlern direkt lesen (`--direct --timeout-ms 2000 --retries 1`) und hängende
+  Platten automatisch aus- und einschalten (`--power-cycle auto`).
+- **UDMA-CRC-Fehler:** Kabel oder Adapter tauschen, bevor gerettet wird.
+- **SMART nicht lesbar** (oft am USB-Adapter): wie ein gefährdetes Laufwerk behandeln.
+- **Mapdatei:** Fortschritt, offene Bereiche, Hinweis auf einen schwachen Lesekopf (viele verteilte
+  Fehlerbereiche bei wenig Fortschritt) und der Befehl für weitere Durchgänge.
+- **SSD/NVMe:** Hinweis auf TRIM bei gelöschten Dateien; bei kritischem Zustand sofort kopieren.
+
+Mit `--json` kommen die Empfehlungen maschinenlesbar. Endet `fpt rescue` mit Fehlerbereichen, nennt es
+den passenden `fpt advise`-Aufruf. In der Oberfläche: **Datenrettung → Rettungsberater**.
+
 Mit `--plan` zeigt derselbe Befehl Quelle, Ziel und benötigte Kapazität an und gleicht eine vorhandene
 Mapdatei lesend mit Quelle und Ziel ab. Der Rettungsassistent zeigt diese Vorschau vor der Startbestätigung.
 
