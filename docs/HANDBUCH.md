@@ -123,6 +123,14 @@ Quellen lassen sich verschachteln: `crypt:raid:md:a.img,b.img,c.img#1`.
 Laufwerks und löscht so, wie es für diese Art richtig ist. `fpt wipe GERÄT --plan` zeigt das Vorgehen
 vorher an, ohne etwas zu ändern.
 
+**Wie lange dauert das?** Vor dem Bestätigen nennt fpt für jedes Laufwerk die **geschätzte Dauer** (auch im
+Bestätigungsdialog der Oberfläche und mit `--plan`). Dafür liest fpt kurz an Anfang, Mitte und Ende – bei
+Festplatten ist der innere Rand nur halb so schnell wie der äußere – und rechnet Durchgänge und Prüfung
+hoch. Weil Schreiben langsamer sein kann als Lesen, steht eine Spanne da (Festplatte bis 10 %, SSD bis 40 %,
+USB-Stick bis 70 % langsamer). Firmware-Löschungen: die Angabe des Laufwerks selbst (ATA Secure Erase),
+Krypto-Löschung Sekunden. Bei mehreren Laufwerken kommt die Gesamtdauer dazu (mit `--parallel` zählt das
+langsamste).
+
 | Laufwerksart | Was fpt macht | Erreicht (NIST 800-88) |
 |---|---|---|
 | **Festplatte (HDD)** | versteckten Bereich (HPA) freilegen, Zufall + Nullen, beides vollständig geprüft | Clear – für die Weitergabe ausreichend |

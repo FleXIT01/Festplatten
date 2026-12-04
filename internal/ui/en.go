@@ -16,6 +16,23 @@ var en = func() map[string]string {
 }()
 
 var enPairs = [...][2]string{
+	{"Geschätzte Dauer:", "Estimated duration:"},
+	{"Geschätzte Gesamtdauer: %s", "Estimated total duration: %s"},
+	{"falls der Ersatzweg nötig wird: bis zu %s mehr", "if the fallback is needed: up to %s more"},
+	{"prüfen", "verify"},
+	{"ca. %s (%s; gemessenes Lesetempo %s/s)", "approx. %s (%s; measured read speed %s/s)"},
+	{"%s (%s; gemessenes Lesetempo %s/s)", "%s (%s; measured read speed %s/s)"},
+	{"unter 1 min (%s)", "under 1 min (%s)"},
+	{"unter 1 min", "under 1 min"},
+	{"bis %s", "up to %s"},
+	{"%d × schreiben", "%d × write"},
+	{"%d min", "%d min"},
+	{"%d h", "%d h"},
+	{"%d h %d min", "%d h %d min"},
+	{"Krypto-Löschung: Sekunden", "crypto erase: seconds"},
+	{"laut Laufwerk bis %d min", "up to %d min according to the drive"},
+	{"Blocklöschung: meist unter 5 min", "block erase: usually under 5 min"},
+	{"Firmware überschreibt einmal", "firmware overwrites once"},
 	{"Text zu lang für einen Strichcode", "text too long for a barcode"},
 	{"Zeichen %q ist in Code 128 (ASCII) nicht darstellbar", "character %q cannot be represented in Code 128 (ASCII)"},
 	{"cert verify DATEI.json [--pubkey HEX] [--tsa-ca STAMM.pem] | cert chain ORDNER [--pubkey HEX] | cert save ZIEL [--dir ZERTIFIKATSORDNER] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert timestamp DATEI.json … --tsa URL | cert key\n       cert export ORDNER|DATEI.json … [--out zertifikate.csv|zertifikate.json|-]: Liste für Excel, Inventar- und Ticketsysteme\n       (Inventarnr., Seriennr., Ergebnis, Stufe nach NIST 800-88, Signatur geprüft). cert report ORDNER: Sammelbericht (PDF).\n       cert timestamp: Zeitstempel nach RFC 3161 von einem Zeitstempeldienst (nur der SHA-256 wird gesendet), abgelegt als DATEI.tsr.\n       cert save ZIEL: ZIEL ist ein Ordner (z. B. E:\\ oder /Volumes/STICK) oder unter Linux/im Live-System ein USB-Stick\n       (/dev/sdc), der kurz eingehängt wird. Jede Datei wird nach dem Kopieren geprüft, danach die Prüfkette.", "cert verify FILE.json [--pubkey HEX] [--tsa-ca ROOT.pem] | cert chain FOLDER [--pubkey HEX] | cert save TARGET [--dir CERTIFICATE_FOLDER] | cert label FILE.json … [--out labels.html] [--format a4|62x29] | cert timestamp FILE.json … --tsa URL | cert key\n       cert export FOLDER|FILE.json … [--out certificates.csv|certificates.json|-]: list for Excel, asset and ticket systems\n       (asset no., serial no., result, NIST 800-88 level, signature checked). cert report FOLDER: summary report (PDF).\n       cert timestamp: RFC 3161 timestamp from a timestamp authority (only the SHA-256 is sent), stored as FILE.tsr.\n       cert save TARGET: TARGET is a folder (e.g. E:\\ or /Volumes/STICK) or, on Linux/in the live system, a USB stick\n       (/dev/sdc) that is mounted briefly. Every file is checked after copying, then the proof chain."},

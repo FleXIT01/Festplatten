@@ -146,7 +146,8 @@ Before selling, giving away or disposing of a drive, normal deleting or formatti
 5. **Operator**, **customer/order** and **asset number** are optional and appear in the certificate. Asset and serial number
    are also printed as **Code 128 barcodes** for hand scanners; **Certificate list (CSV/JSON)** exports all
    certificates of a folder for Excel or an asset system (`fpt cert export FOLDER --out list.csv`).
-6. Click **Run**, check the details and type the confirmation word.
+6. Click **Run**, check the details – the dialog also shows the procedure and the **estimated duration**
+   (measured read speed, passes and verification) – and type the confirmation word.
 7. Afterwards the **wipe certificate** (signed JSON plus **PDF**, HTML and text) is in
    `Documents/fpt-Zertifikate` and under **Certificates** in the sidebar. Certificates are always written
    in German.

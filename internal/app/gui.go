@@ -174,7 +174,7 @@ func cmdGUI(args []string) error {
 	mux.Handle("/static/", s.hostOnlyH(http.StripPrefix("/static/", http.FileServer(http.FS(static)))))
 	for p, h := range map[string]http.HandlerFunc{
 		"/api/info": s.info, "/api/disks": s.disks, "/api/disk": s.diskDetail, "/api/methods": s.methods,
-		"/api/browse": s.browse, "/api/run": s.run, "/api/jobs": s.listJobs, "/api/job": s.getJob, "/api/rescue-plan": s.rescuePlan,
+		"/api/browse": s.browse, "/api/run": s.run, "/api/jobs": s.listJobs, "/api/job": s.getJob, "/api/rescue-plan": s.rescuePlan, "/api/wipe-plan": s.wipePlanLines,
 		"/api/rescue-map":   s.rescueMap,
 		"/api/rescue-image": s.rescueImage, "/api/rescue-affected": s.rescueAffected,
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,

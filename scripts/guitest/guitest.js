@@ -193,6 +193,13 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
         await confirm.click();
       }
       await page.waitForTimeout(100);
+      if (id === 'wipe') { // Bestätigungsdialog nennt Vorgehen und geschätzte Dauer, bevor gelöscht wird
+        const want = lang === 'en' ? /Estimated duration:/ : /Geschätzte Dauer:/;
+        const plan = await page.waitForFunction(re => { const el = document.querySelector('#confPlan'); return el && new RegExp(re).test(el.textContent) && el.textContent; }, want.source, { timeout: 20000 }).then(h => h.jsonValue()).catch(() => '');
+        if (!plan) fail(`[${lang}] wipe: Bestätigungsdialog ohne geschätzte Dauer`);
+        else if (lang === 'en' && /Geschätzt|Vorgehen|Laufwerksart/.test(plan)) fail('[en] wipe: Dialog mit deutschem Vorgehen: ' + plan);
+        else ok(`[${lang}] Löschdialog nennt Vorgehen und Dauer`);
+      }
       if (await page.locator('#confIn').isVisible().catch(() => false)) {
         await page.fill('#confIn', 'LÖSCHEN');
         await page.click('#confOk');

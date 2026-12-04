@@ -21,6 +21,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   wird nur der SHA-256. Eigene Umsetzung ohne Fremdbibliotheken, gegengeprüft mit OpenSSL in beide Richtungen
   (OpenSSL als Dienst, OpenSSL prüft fpt-Zeitstempel). Neuer Assistent in der Oberfläche.
 
+- **Löschdauer vorher schätzen:** Vor dem Bestätigen nennt fpt je Laufwerk die geschätzte Dauer als Spanne –
+  aus kurz gemessenem Lesetempo (Anfang, Mitte, Ende), Durchgängen, Prüfung und der Laufwerksart; bei ATA
+  Secure Erase die Zeitangabe des Laufwerks, bei mehreren Laufwerken die Gesamtdauer. Auch im
+  Bestätigungsdialog der Oberfläche und mit `--plan`.
 - **Strichcodes und Zertifikatsliste:** PDF- und HTML-Zertifikate zeigen Inventar- und Seriennummer als
   Code-128-Strichcode (für Handscanner), das Etikett den Strichcode der Inventarnummer. Eigener Kodierer, geprüft
   durch Einscannen mit zbar – auch das gerasterte PDF. `fpt cert export ORDNER --out liste.csv|liste.json`

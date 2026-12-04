@@ -381,6 +381,7 @@ func cmdWipe(args []string) error {
 		inf  *disk.Info
 	}
 	var targets []target
+	var estLo, estHi time.Duration // geschätzte Gesamtdauer
 	ui.Header("Zu löschende Ziele")
 	for _, p := range pos {
 		var inf *disk.Info
@@ -403,10 +404,38 @@ func cmdWipe(args []string) error {
 		}
 		if pd, err := openRead(inf.Path, false); err == nil {
 			pl := buildPlan(pd, inf)
+			es, ee := int64(0), inf.Size
+			if explicitRange {
+				es, ee = rStart, rEnd
+			}
+			rate := 0.0
+			if dd, err := openRead(inf.Path, true); err == nil && !simEnabled(inf.Path) { // am Systemcache vorbei messen
+				rate = measureReadRate(dd, es, ee)
+				dd.Close()
+			}
+			if rate == 0 {
+				rate = measureReadRate(pd, es, ee)
+			}
 			pd.Close()
 			ui.Printf("    Laufwerksart: %s\n    Vorgehen:     %s\n", pl.Class.Name, pl.describe())
 			if pl.Fallback != nil {
 				ui.Printf("    falls nicht möglich: %s\n", pl.Fallback.describe())
+			}
+			if rate > 0 {
+				est := estimateWipe(pl, ee-es, rate, pct)
+				if t := est.text(rate); t != "" {
+					ui.Printf("    %s %s\n", ui.T("Geschätzte Dauer:"), t)
+					if *parallel { // gleichzeitig: das langsamste Laufwerk bestimmt die Dauer
+						if est.Min > estLo {
+							estLo = est.Min
+						}
+						if est.Max > estHi {
+							estHi = est.Max
+						}
+					} else {
+						estLo, estHi = estLo+est.Min, estHi+est.Max
+					}
+				}
 			}
 			for _, n := range pl.Notes {
 				ui.Info("    %s", n)
@@ -420,6 +449,9 @@ func cmdWipe(args []string) error {
 				}
 			}
 		}
+	}
+	if len(targets) > 1 && estHi > 0 {
+		ui.Info("Geschätzte Gesamtdauer: %s", durationSpan(estLo, estHi))
 	}
 	if *planOnly {
 		ui.Info("Nur Vorschau (--plan) – nichts wurde verändert.")

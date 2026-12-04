@@ -360,6 +360,7 @@ const EN = {
   'Zertifikatsliste (CSV/JSON)': 'Certificate list (CSV/JSON)',
   'Alle Zertifikate eines Ordners als Tabelle für Excel, Inventar- oder Ticketsystem: Inventarnr., Seriennr., Ergebnis, Stufe – Signaturen geprüft.': 'All certificates in a folder as a table for Excel, asset or ticket systems: asset no., serial no., result, level – signatures verified.',
   'Zieldatei (.csv für Excel, .json für Skripte)': 'Target file (.csv for Excel, .json for scripts)',
+  'Vorgehen und Dauer werden ermittelt …': 'Determining procedure and duration …',
 };
 
 // Texte mit eingesetzten Werten

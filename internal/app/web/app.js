@@ -576,7 +576,7 @@ async function startTask() {
     const target = t.cat === 'case' ? S.fall : v[t.target || 'dev'] || v.dev || v.path || '';
     const d = S.disks.find(d => d.path === target);
     if (d && d.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
-    const ok = await confirmDanger(t.title, target, d);
+    const ok = await confirmDanger(t.title, target, d, args[0] === 'wipe' ? args : null);
     if (!ok) return;
   }
   const env = {};
@@ -625,13 +625,18 @@ function confirmRescue(plan, resumeOnly) {
     $('#rescueConfirm').onclick = () => { $('#modal').onclose = null; closeModal(); resolve(true); };
   });
 }
-function confirmDanger(title, target, d) {
+function confirmDanger(title, target, d, planArgs) {
   return new Promise(res => {
     openModal(`<header>${ic('trash')}<b>${esc(title)}</b></header><div class="mb"><div class="badbox"><b>Alle Daten auf dem Ziel gehen unwiderruflich verloren.</b></div>
       <div class="kv"><span>Ziel</span><span class="mono">${esc(target)}</span>${d ? `<span>Modell</span><span>${esc(d.model || '')}</span><span>Größe</span><span>${sz(d.size)}</span><span>Seriennummer</span><span class="mono">${esc(d.serial || '–')}</span>` : ''}</div>
+      ${planArgs ? '<div id="confPlan" class="small" style="margin-top:8px">Vorgehen und Dauer werden ermittelt …</div>' : ''}
       <p>Zum Bestätigen <b>LÖSCHEN</b> eintippen:</p><input id="confIn" autocomplete="off"></div>
       <footer><button onclick="closeModal()">Abbrechen</button><button class="danger" id="confOk" disabled>Ausführen</button></footer>`);
     const i = $('#confIn'), b = $('#confOk');
+    if (planArgs) post('/api/wipe-plan', { args: planArgs, env: LANG === 'en' ? { FPT_LANG: 'en' } : {} }).then(r => {
+      const el = $('#confPlan');
+      if (el) el.innerHTML = (r.lines || []).map(l => `<div>${esc(l)}</div>`).join('');
+    }).catch(() => { const el = $('#confPlan'); if (el) el.remove(); });
     i.focus();
     i.oninput = () => b.disabled = i.value.trim().toUpperCase() !== 'LÖSCHEN';
     b.onclick = () => { $('#modal').onclose = null; closeModal(); res(true); };
