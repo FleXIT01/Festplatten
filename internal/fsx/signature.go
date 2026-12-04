@@ -48,14 +48,7 @@ func CheckContent(f *FileEntry) bool {
 	if strings.Contains(f.Note, "verschlüsselt") {
 		return false
 	}
-	ext := strings.ToLower(f.Name)
-	if i := strings.LastIndexByte(ext, '.'); i >= 0 {
-		ext = ext[i+1:]
-	} else {
-		return false
-	}
-	sigs, ok := extSigs[ext]
-	if !ok {
+	if _, known := extSigs[extOf(f.Name)]; !known {
 		return false
 	}
 	var head bytes.Buffer
@@ -64,10 +57,8 @@ func CheckContent(f *FileEntry) bool {
 	if len(b) < 8 {
 		return false
 	}
-	for _, s := range sigs {
-		if s.at+len(s.magic) <= len(b) && bytes.Equal(b[s.at:s.at+len(s.magic)], s.magic) {
-			return false
-		}
+	if _, match := HeadMatches(f.Name, b); match {
+		return false
 	}
 	f.Chance = "überschrieben"
 	if f.Note != "" {
@@ -79,4 +70,27 @@ func CheckContent(f *FileEntry) bool {
 		f.Note += "Dateianfang passt nicht zum Typ – Inhalt vermutlich überschrieben"
 	}
 	return true
+}
+
+func extOf(name string) string {
+	ext := strings.ToLower(name)
+	if i := strings.LastIndexByte(ext, '.'); i >= 0 {
+		return ext[i+1:]
+	}
+	return ""
+}
+
+// HeadMatches prüft, ob ein Dateianfang (mindestens 16 Byte) zur Endung des Namens passt.
+// known=false: Typ ohne bekannte Signatur – dann ist keine Aussage möglich.
+func HeadMatches(name string, head []byte) (known, match bool) {
+	sigs, ok := extSigs[extOf(name)]
+	if !ok {
+		return false, false
+	}
+	for _, s := range sigs {
+		if s.at+len(s.magic) <= len(head) && bytes.Equal(head[s.at:s.at+len(s.magic)], s.magic) {
+			return true, true
+		}
+	}
+	return true, false
 }

@@ -724,6 +724,24 @@ sudo fpt rescue /dev/sdb defekt.img --power-cycle 'cmd:curl -s "http://192.168.1
 
 ---
 
+### Kundenbericht nach der Rettung
+
+Für Kunden fasst `fpt rescue-report` das Ergebnis verständlich als PDF zusammen – ohne Fachbegriffe:
+
+```bash
+fpt rescue-report --map /mnt/gross/defekt.img.map --files /mnt/gross/gerettet \
+    --customer "Familie Muster" --order A-2026-117 --device /dev/sdc --list --out bericht.pdf
+```
+
+Der Bericht enthält Auftrag, Datenträger (Modell, Seriennummer, Kapazität, SMART-Zustand – mit `--device`
+gelesen oder mit `--model`/`--serial` angegeben), den gelesenen Anteil mit einer farbigen Übersicht über die
+ganze Fläche (gerettet, unlesbar, nicht gelesen), die geretteten Dateien nach Art (Fotos, Videos, Musik,
+Dokumente, E-Mails, Archive, Datenbanken) samt Größe und die Zahl der **vermutlich beschädigten** Dateien:
+Bei bekannten Typen prüft fpt, ob der Dateianfang zum Typ passt; nur Nullen, fremder Inhalt oder leere
+Dateien zählen als beschädigt. `--list` hängt eine Liste aller Dateien an, `--note` eine Anmerkung.
+Firmenname und Logo kommen aus den Einstellungen (`fpt config set organization …`, `fpt config logo …`).
+Mit `--json` kommt der Inhalt maschinenlesbar. In der Oberfläche: **Datenrettung → Kundenbericht (PDF)**.
+
 ## 6. Verschlüsselte Laufwerke
 
 ### BitLocker, LUKS und VeraCrypt

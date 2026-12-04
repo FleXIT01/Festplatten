@@ -32,6 +32,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   --power-cycle auto`) und einer „Nicht tun“-Liste. Liest nur; bei Klick- oder Schleifgeräuschen wird das
   Laufwerk nicht angesprochen. Auch als Assistent in der Oberfläche; `rescue` verweist bei Fehlerbereichen
   darauf.
+- **Kundenbericht `fpt rescue-report`:** PDF nach einer Rettung, verständlich für Kunden: Auftrag, Datenträger
+  samt SMART-Zustand, gelesener Anteil mit farbiger Übersicht über die Fläche, gerettete Dateien nach Art und
+  Größe, vermutlich beschädigte Dateien (Dateianfang passt nicht zum Typ, nur Nullen, leer), optional eine
+  Dateiliste als Anhang. Mit Firmenname und Logo aus den Einstellungen; `--json` für Skripte; Assistent in der
+  Oberfläche. Ein Laufwerk als Ziel wird abgelehnt.
 
 ## [2.4.0] – 2026-11-30
 

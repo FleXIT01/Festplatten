@@ -170,6 +170,13 @@ const TASKS = [
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'map', type: 'file', label: 'Mapdatei einer Rettung (optional)', opt: 1 },
       { k: 'noise', type: 'select', label: 'Geräusch des Laufwerks', def: '', options: [['', 'nicht angegeben'], ['keins', 'normal / keins'], ['klicken', 'Klicken'], ['schleifen', 'Schleifen / Kratzen'], ['piepen', 'Piepen'], ['summen', 'Summen ohne Hochlaufen']] }],
     args: v => { const a = ['advise', v.dev]; if (v.map) a.push('--map', v.map); if (v.noise) a.push('--noise', v.noise); return a; } },
+  { id: 'rescuereport', cat: 'rescue', icon: 'file', title: 'Kundenbericht (PDF)', desc: 'Nach einer Rettung: verständlicher Bericht für den Kunden – gelesener Anteil mit Übersicht, Datenträger, gerettete Dateien nach Art, vermutlich beschädigte Dateien. Mit Firmenlogo (fpt config logo).',
+    fields: [{ k: 'map', type: 'file', label: 'Mapdatei der Rettung', opt: 1 }, { k: 'files', type: 'dir', label: 'Ordner mit den geretteten Dateien', opt: 1 },
+      { k: 'dev', type: 'disk', label: 'Datenträger (falls noch angeschlossen)', opt: 1 }, { k: 'customer', type: 'text', label: 'Kunde', opt: 1 }, { k: 'order', type: 'text', label: 'Auftragsnummer', opt: 1 },
+      { k: 'note', type: 'text', label: 'Anmerkung für den Kunden', opt: 1 }, { k: 'list', type: 'check', label: 'Liste aller geretteten Dateien anhängen', def: false },
+      { k: 'out', type: 'save', label: 'Ziel-PDF', def: () => S.info.outDir + S.info.sep + 'datenrettungsbericht.pdf' }],
+    target: 'none', args: v => { const a = ['rescue-report', '--out', v.out]; if (v.map) a.push('--map', v.map); if (v.files) a.push('--files', v.files); if (v.dev) a.push('--device', v.dev);
+      if (v.customer) a.push('--customer', v.customer); if (v.order) a.push('--order', v.order); if (v.note) a.push('--note', v.note); if (v.list) a.push('--list'); return a; } },
   { id: 'carve', cat: 'rescue', icon: 'file', title: 'Dateien per Signatur suchen', desc: 'Fotos, Videos, Dokumente ohne Dateisystem finden (Carving).', fields: [{ k: 'dev', type: 'disk', label: 'Quelle', allowFile: 1 }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'carving' }, { k: 'sig', type: 'file', label: 'Eigene Signaturen (Datei, optional)', opt: 1 },
     { k: 'types', type: 'select', label: 'Dateitypen', def: '', options: [['', 'alle'], ['bilder', 'Bilder'], ['video', 'Videos'], ['audio', 'Audio'], ['dokumente', 'Dokumente'], ['office', 'Office'], ['raw', 'Kamera-RAW']] },
       { k: 'deep', type: 'check', label: 'Gründliche Suche: an jeder Byte-Position (rund 5× langsamer, findet auch versetzte und eingebettete Dateien)', def: false },

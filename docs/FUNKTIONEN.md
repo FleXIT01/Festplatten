@@ -155,6 +155,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Stichwortsuche im Laufwerk | Nach Text oder einer Bytefolge in den Rohdaten suchen (auch in freiem Speicher) – forensische Suche. | `fpt search` |
 | Datenbank retten (SQLite) | Datensätze aus einer beschädigten SQLite-Datenbank auslesen, die ein normales Programm ablehnt (z. B. Chrome/Firefox-Verlauf, Handy-Apps). | `fpt dbrecover` |
 | Rettungsberater | Wie gehe ich vor? fpt wertet SMART, Laufwerksart, eine vorhandene Rettungskarte und Geräusche aus und empfiehlt die nächsten Schritte – samt passendem Befehl. Liest nur. | `fpt advise` |
+| Kundenbericht (PDF) | Nach einer Rettung: verständlicher Bericht für den Kunden – gelesener Anteil mit Übersicht, Datenträger, gerettete Dateien nach Art, vermutlich beschädigte Dateien. Mit Firmenlogo (fpt config logo). | `fpt rescue-report --out` |
 | Dateien per Signatur suchen | Fotos, Videos, Dokumente ohne Dateisystem finden (Carving). | `fpt carve` |
 | Defektes Laufwerk sichern | Schonendes Image mit Fehlerumgehung, fortsetzbar (Mapdatei). | `fpt rescue` |
 | Verlorene Partitionen suchen | Auch über Sicherungs-Bootsektoren; optional neue Tabelle schreiben. | `fpt part scan` |
@@ -263,7 +264,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 91 Assistenten.
+Insgesamt 92 Assistenten.
 
 ---
 
@@ -318,6 +319,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt carve` | photorec | Dateien anhand Signaturen finden (auch ohne Dateisystem, exakte Längen) |
 | `fpt undelete` | wiederherstellen | Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS) |
 | `fpt repair` | reparieren | Abgeschnittene/beschädigte Bilder und Videos reparieren (JPEG, PNG, MP4) |
+| `fpt rescue-report` | kundenbericht | Kundenbericht nach einer Rettung als PDF: Ergebnis, Datenträger, gerettete Dateien nach Art |
 | `fpt search` | suchen, grep | Stichwort oder Bytefolge in einem Laufwerk/Image suchen (forensische Suche) |
 | `fpt serve` | freigeben | Laufwerke verschlüsselt übers Netzwerk freigeben (nur lesend) – Rettung von einem anderen Rechner |
 | `fpt vss` | schattenkopien | Windows-Schattenkopien („Vorherige Versionen“) auflisten und als Quelle lesen |

@@ -65,7 +65,7 @@ func commandLevel(args []string) int {
 			return 2
 		}
 		return 3
-	case "undelete", "carve", "rescue", "repair", "photos", "dbrecover", "vss", "raid", "lvm", "search",
+	case "undelete", "carve", "rescue", "rescue-report", "repair", "photos", "dbrecover", "vss", "raid", "lvm", "search",
 		"unlock", "crack", "findkey", "keyshare", "serve":
 		if writesToDevice(c.name, args) {
 			return 3 // Ziel ist ein Laufwerk: überschreibt dessen Inhalt – das ist kein „Retten“ mehr
