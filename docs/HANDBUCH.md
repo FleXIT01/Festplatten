@@ -1196,6 +1196,10 @@ Trockenlauf ohne echtes Laufwerk (simuliert): `FPT_SIM=1 fpt hwtest sim:ata --de
 * `--yes` beantwortet Rückfragen (auch Bestätigungswörter) – nur in geprüften Skripten verwenden.
 * `--json` liefert maschinenlesbare Ausgaben (`list`, `info`, `smart`, `surface`, `part show` …).
 * `--no-color` für Protokolldateien.
+* `--expect PFAD=SERIENNUMMER:GRÖSSE` bindet einen schreibenden Befehl an genau dieses Laufwerk: Steckt
+  unter dem Pfad beim Start ein anderes (anderer Wechselrahmen, neu vergebener Gerätename), bricht fpt vor
+  dem ersten Schreibzugriff ab. Ohne `--expect` vergleicht fpt mit dem Laufwerk, das es vor der Bestätigung
+  angezeigt hat; die Oberfläche gibt das im Bestätigungsdialog gezeigte Laufwerk automatisch mit.
 * Geheimnisse über Umgebungsvariablen, nie in der Befehlszeile:
   `FPT_KEY`, `FPT_KEYFILE`, `FPT_TOKEN`, `FPT_OPAL_PASSWORD`.
 * Rückgabewert: 0 = Erfolg, sonst Fehler.
@@ -1208,6 +1212,12 @@ Beispiel Löschstraße:
 for d in /dev/sdb /dev/sdc /dev/sdd; do
   fpt --yes --no-color wipe "$d" --method nist-random --remove-hpa --operator "$USER" --cert-dir /srv/zertifikate
 done
+```
+
+Mit fester Zuordnung (Seriennummer und Größe aus `fpt list --json`):
+
+```bash
+fpt --yes --expect /dev/sdb=WD-WCC4E1234567:1000204886016 wipe /dev/sdb --method auto --cert-dir /srv/zertifikate
 ```
 
 ---

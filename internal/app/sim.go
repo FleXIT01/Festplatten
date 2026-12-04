@@ -74,7 +74,7 @@ func openSim(path string) (disk.Device, *disk.Info) {
 		s.SetRaw(old)
 		simDrives[path] = s
 	}
-	inf := &disk.Info{Path: path, Name: path, Model: s.Model, Serial: "SIM0000001", Size: s.Size(), LogicalSector: 512,
+	inf := &disk.Info{Path: path, Name: path, Model: s.Model, Serial: s.SerialNumber(), Size: s.Size(), LogicalSector: 512,
 		PhysicalSector: 4096, Transport: s.Kind, RotationalKnown: true}
 	for _, o := range strings.Split(path, ":") {
 		switch o {

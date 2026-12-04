@@ -18,8 +18,9 @@ import (
 // prüfen, dass fpt eine lügende Firmware durch Kontrolllesen entlarvt.
 type SimDrive struct {
 	Kind  string // "ata" oder "nvme"
-	Model string
-	Lie   bool
+	Model  string
+	Serial string // leer: SIM0000001
+	Lie    bool
 	NoATA bool // kein ATA-Befehlsweg (USB-Stick, Kartenleser)
 	RPM   int  // Drehzahl im IDENTIFY (1 = SSD, Standard)
 	// ATA-Eigenschaften
@@ -165,11 +166,19 @@ func (s *SimDrive) erase(sectors uint64, fill []byte) {
 	}
 }
 
+// SerialNumber liefert die Seriennummer der Simulation (Standard SIM0000001).
+func (s *SimDrive) SerialNumber() string {
+	if s.Serial == "" {
+		return "SIM0000001"
+	}
+	return s.Serial
+}
+
 func (s *SimDrive) identify() []byte {
 	b := make([]byte, 512)
 	w := func(n int, v uint16) { binary.LittleEndian.PutUint16(b[n*2:], v) }
 	w(0, 0x0040)
-	putATAString(b[20:40], "SIM0000001")
+	putATAString(b[20:40], s.SerialNumber())
 	putATAString(b[46:54], "1.0")
 	putATAString(b[54:94], s.Model)
 	u := s.user
@@ -361,7 +370,7 @@ func (s *SimDrive) SimNVMeIdentify(cns, nsid uint32) ([]byte, error) {
 	switch cns {
 	case 1:
 		binary.LittleEndian.PutUint16(b[0:], 0x1e0f)
-		copy(b[4:24], "SIM0000001          ")
+		copy(b[4:24], fmt.Sprintf("%-20s", s.SerialNumber()))
 		copy(b[24:64], s.Model+"                                        ")
 		copy(b[64:72], "1.0     ")
 		binary.LittleEndian.PutUint16(b[256:], 1<<1|1<<4) // Format, Selbsttest

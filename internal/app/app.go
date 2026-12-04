@@ -114,6 +114,15 @@ func Run(args []string) int {
 			os.Setenv("FPT_LANG", a[7:])
 			continue
 		}
+		if a == "--expect" && i+1 < len(args) { // bestätigte Identität des Ziels: PFAD=SERIENNUMMER:GRÖSSE
+			if _, _, err := parseExpect(args[i+1]); err != nil {
+				ui.Err("%v", err)
+				return 2
+			}
+			os.Setenv(expectEnv, args[i+1])
+			i++
+			continue
+		}
 		if a == "--fall" && i+1 < len(args) { // aktive Fallakte für diesen Aufruf
 			activeCase = args[i+1]
 			i++
@@ -321,6 +330,9 @@ func openForWrite(path string, allowSystem bool, direct bool) (disk.Device, *dis
 			return nil, nil, disk.WriteGuard(path)
 		}
 		d, inf := openSim(path)
+		if err := ensureSameDrive(path, d, inf); err != nil {
+			return nil, inf, err
+		}
 		return d, inf, nil
 	}
 	inf, err := checkWritable(path, allowSystem)
@@ -329,6 +341,10 @@ func openForWrite(path string, allowSystem bool, direct bool) (disk.Device, *dis
 	}
 	d, err := disk.Open(path, disk.OpenOptions{Write: true, Direct: direct, Exclusive: true, PrepareWrite: true})
 	if err != nil {
+		return nil, inf, err
+	}
+	if err := ensureSameDrive(path, d, inf); err != nil {
+		d.Close()
 		return nil, inf, err
 	}
 	return d, inf, nil

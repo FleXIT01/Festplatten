@@ -558,6 +558,7 @@ async function startTask() {
     if (!ok) return;
   }
   const env = {};
+  if (danger) { const d = S.disks.find(d => d.path === (v[t.target || 'dev'] || v.dev)); if (d) env.FPT_EXPECT = `${d.path}=${d.serial || ''}:${d.size}`; } // bestätigtes Laufwerk: fpt prüft vor dem ersten Schreiben, ob es noch dasselbe ist
   for (const f of t.fields) if (f.env && v[f.k]) env[f.env] = v[f.k];
   if (t.needCase && !S.fall) { toast('Keine Fallakte aktiv – zuerst „Fallakte anlegen“ oder „Fallakte öffnen“.', 'bad'); return; }
   if (S.fall && args[0] !== 'fall') env.FPT_FALL = S.fall; // Fallakten-Befehle verwalten die Akte selbst

@@ -2,6 +2,15 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.5.0] – unveröffentlicht
+
+### Sicherheit beim Löschen
+- **Laufwerksidentität vor dem ersten Schreiben:** Zwischen Anzeige/Bestätigung und Start kann ein Laufwerk
+  getauscht worden sein (Wechselrahmen, Dock, neu vergebene Gerätenamen). Löschen, Hardware-Löschung, Reinigen
+  und alle anderen schreibenden Befehle vergleichen unmittelbar vor dem ersten Schreibzugriff Seriennummer und
+  Größe mit dem angezeigten Laufwerk und brechen bei Abweichung ab, ohne etwas zu schreiben. Die Oberfläche gibt
+  das im Bestätigungsdialog gezeigte Laufwerk mit; auf der Befehlszeile: `--expect PFAD=SERIENNUMMER:GRÖSSE`.
+
 ## [2.4.0] – 2026-11-30
 
 ### Nach vierter externer Prüfung (Stand 80107dd)

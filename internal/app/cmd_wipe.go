@@ -445,6 +445,12 @@ func cmdWipe(args []string) error {
 			return
 		}
 		defer d.Close()
+		// Zwischen Anzeige/Bestätigung und jetzt kann das Laufwerk getauscht worden sein (Wechselrahmen,
+		// Dock, neu vergebene Gerätenamen): vor dem ersten Schreibzugriff Seriennummer und Größe vergleichen.
+		if err := ensureSameDrive(t.path, d, t.inf); err != nil {
+			res.msg = err.Error()
+			return
+		}
 		dev := deviceSection(d, t.inf)
 		logf := func(f string, a ...interface{}) {
 			if multi == nil {

@@ -268,7 +268,7 @@ Insgesamt 89 Assistenten.
 ## 4. Kommandozeile
 
 `fpt BEFEHL --help` erklärt jeden Befehl mit allen Optionen. Deutsche Namen funktionieren auch (Spalte „auch“).
-Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--lang en`.
+Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--lang en`, `--expect PFAD=SERIENNUMMER:GRÖSSE` (schreibt nur, wenn unter dem Pfad noch genau dieses Laufwerk steckt).
 
 ### Laufwerke
 

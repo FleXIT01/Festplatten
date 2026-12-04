@@ -16,6 +16,14 @@ var en = func() map[string]string {
 }()
 
 var enPairs = [...][2]string{
+	{"%w: %s – %s. Es wurde nichts geschrieben; Laufwerk neu auswählen", "%w: %s – %s. Nothing was written; select the drive again"},
+	{"--expect erwartet PFAD=SERIENNUMMER:GRÖSSE, nicht %q", "--expect expects PATH=SERIAL:SIZE, not %q"},
+	{"--expect: Größe %q ist keine Byte-Zahl", "--expect: size %q is not a byte count"},
+	{"anderes Laufwerk als bestätigt", "different drive than confirmed"},
+	{"Seriennummer %s nicht mehr lesbar", "serial number %s no longer readable"},
+	{"Seriennummer jetzt %s statt %s", "serial number now %s instead of %s"},
+	{"Laufwerk meldet jetzt Seriennummer %s, bestätigt war eines ohne", "drive now reports serial number %s, the confirmed one had none"},
+	{"Größe jetzt %d statt %d Byte", "size now %d instead of %d bytes"},
 	{"Rettungsvorschau", "Recovery preview"},
 	{"Quelle: %s (%s)", "Source: %s (%s)"},
 	{"Ziel: %s", "Target: %s"},
