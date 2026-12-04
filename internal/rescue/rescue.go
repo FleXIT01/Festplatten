@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -239,9 +240,7 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 			o.MaxSkip = 1 << 20
 		}
 	}
-	// Erst die Map gegen das Ziel prüfen, DANN das Ziel verändern: Ein abgelehnter Fortsetzungsversuch darf
-	// das Ziel nicht vergrößern – sonst ginge ein gekürztes Ziel beim nächsten Versuch als vollständig durch.
-	origSize := dst.Size()
+
 	if o.Recover != nil {
 		if o.HangTimeout <= 0 {
 			o.HangTimeout = 30 * time.Second
@@ -251,29 +250,14 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 		}
 	}
 	e := &engine{src: src, dst: dst, o: o, ss: ss, buf: disk.AlignedBuf(o.BlockSize), marker: []byte("FPT-BADSECTOR!!\n")}
-	var m *Map
-	if o.MapFile != "" {
-		if lm, err := LoadMap(o.MapFile, src.Size()); err == nil {
-			t := lm.Totals()
-			if done := t[Finished] + t[BadSector] + t[NonTrimmed] + t[NonScraped]; done > 0 {
-				switch {
-				case o.TargetNew:
-					return nil, fmt.Errorf("%w: %s führt %s als bereits bearbeitet, das Ziel wurde aber gerade neu angelegt (verschoben oder gelöscht?) – "+
-						"altes Ziel wieder an seinen Platz legen, oder für einen Neuanfang die Mapdatei löschen", ErrMapMismatch, o.MapFile, ui.SI(done))
-				case lm.Binding == "" && o.Binding != "" && !o.AcceptMap:
-					return nil, fmt.Errorf("%w: %s enthält keine Zuordnung (GNU ddrescue oder ältere fpt-Version) – nur wenn sicher ist, dass sie zu genau diesem Ziel gehört, mit --accept-map übernehmen",
-						ErrMapMismatch, o.MapFile)
-				case lm.Binding != "" && o.Binding != "" && lm.Binding != o.Binding:
-					return nil, fmt.Errorf("%w: %s gehört zu „%s“, jetzt ist es „%s“ – anderes Ziel? Dann eigene Mapdatei (--map) verwenden oder die alte löschen",
-						ErrMapMismatch, o.MapFile, lm.Binding, o.Binding)
-				}
-			}
-			if err := checkTargetMatchesMap(src, dst, lm, origSize, o.Start, o.End); err != nil {
-				return nil, err
-			}
-			m = lm
-			e.logf("Mapdatei geladen – Fortsetzung: %s bereits gerettet, %s offen", ui.SI(t[Finished]), ui.SI(t[NonTried]+t[NonTrimmed]+t[NonScraped]))
-		}
+	// Ein abgelehnter Fortsetzungsversuch darf das Ziel nicht vergrößern.
+	m, err := LoadResumeMap(src, dst, o)
+	if err != nil {
+		return nil, err
+	}
+	if m != nil {
+		t := m.Totals()
+		e.logf("Mapdatei geladen – Fortsetzung: %s bereits gerettet, %s offen", ui.SI(t[Finished]), ui.SI(t[NonTried]+t[NonTrimmed]+t[NonScraped]))
 	}
 	if dst.IsFile() && dst.Size() < o.End {
 		if err := disk.Grow(dst, src.Size()); err != nil {
@@ -349,6 +333,10 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 		runErr = e.lost
 	}
 	e.m.CurStatus = Finished
+	e.logf("Ziel wird synchronisiert")
+	if o.Progress != nil {
+		ui.EmitProgress(ui.T("Ziel wird synchronisiert"), 0, 0)
+	}
 	if err := dst.Sync(); err != nil && runErr == nil {
 		runErr = fmt.Errorf("Ziel nicht vollständig geschrieben (Sync: %v) – Abbild möglicherweise unvollständig, Rettung fortsetzen", err)
 	}
@@ -362,6 +350,52 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 		ErrAreas: e.m.Errors(), ReadErrs: e.readErrs, Elapsed: time.Since(t0)}
 	st.Completed = runErr == nil && st.Pending == 0
 	return st, runErr
+}
+
+// LoadResumeMap prüft die vorhandene Map gegen Quelle und Ziel, ohne etwas zu schreiben.
+// Ist dst nil, existiert das Ziel noch nicht.
+func LoadResumeMap(src, dst disk.Device, o Options) (*Map, error) {
+	if o.MapFile == "" {
+		return nil, nil
+	}
+	st, err := os.Stat(o.MapFile)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("Mapdatei %s lesen: %w", o.MapFile, err)
+	}
+	if !st.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s ist keine normale Datei", o.MapFile)
+	}
+	m, err := LoadMap(o.MapFile, src.Size())
+	if err != nil {
+		return nil, fmt.Errorf("Mapdatei %s lesen: %w", o.MapFile, err)
+	}
+	t := m.Totals()
+	if done := t[Finished] + t[BadSector] + t[NonTrimmed] + t[NonScraped]; done > 0 {
+		switch {
+		case o.TargetNew || dst == nil:
+			return nil, fmt.Errorf("%w: %s führt %s als bereits bearbeitet, das Ziel wurde aber gerade neu angelegt (verschoben oder gelöscht?) – "+
+				"altes Ziel wieder an seinen Platz legen, oder für einen Neuanfang die Mapdatei löschen", ErrMapMismatch, o.MapFile, ui.SI(done))
+		case m.Binding == "" && o.Binding != "" && !o.AcceptMap:
+			return nil, fmt.Errorf("%w: %s enthält keine Zuordnung (GNU ddrescue oder ältere fpt-Version) – nur wenn sicher ist, dass sie zu genau diesem Ziel gehört, mit --accept-map übernehmen",
+				ErrMapMismatch, o.MapFile)
+		case m.Binding != "" && o.Binding != "" && m.Binding != o.Binding:
+			return nil, fmt.Errorf("%w: %s gehört zu „%s“, jetzt ist es „%s“ – anderes Ziel? Dann eigene Mapdatei (--map) verwenden oder die alte löschen",
+				ErrMapMismatch, o.MapFile, m.Binding, o.Binding)
+		}
+	}
+	if dst != nil {
+		end := o.End
+		if end <= 0 || end > src.Size() {
+			end = src.Size()
+		}
+		if err := checkTargetMatchesMap(src, dst, m, dst.Size(), o.Start, end); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
 }
 
 // checkTargetMatchesMap prüft beim Fortsetzen, ob das Ziel noch enthält, was die Map als gerettet führt.

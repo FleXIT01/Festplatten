@@ -33,7 +33,7 @@ import (
 func init() {
 	register(&command{name: "rescue", aliases: []string{"retten", "ddrescue"}, group: "Datenrettung",
 		short: "Defekte Laufwerke sichern: mehrphasig, Fehler umgehen, fortsetzbar (ddrescue-kompatibel)",
-		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad] [--direct] [--fs-first] [--write-block]\n" +
+		usage: "rescue QUELLE ZIEL.img|ZIELGERÄT [--plan] [--map DATEI] [--retries 3] [--block 64K] [--reverse] [--no-scrape] [--slow-ms 0] [--fill-bad] [--direct] [--fs-first] [--write-block]\n" +
 			"       [--power-cycle auto|usb-port:HUB:PORT|scsi-reattach|cmd:BEFEHL] [--power-off-secs 5] [--hang-secs 30] [--max-cycles 20]\n" +
 			"       --power-cycle: hängt oder verschwindet das Laufwerk, wird es aus-/eingeschaltet, wiedererkannt und die Rettung fortgesetzt", run: cmdRescue})
 	register(&command{name: "carve", aliases: []string{"photorec"}, group: "Datenrettung",
@@ -54,6 +54,7 @@ func init() {
 func cmdRescue(args []string) error {
 	c := find("rescue")
 	fs := flags(c)
+	planOnly := fs.Bool("plan", false, "Quelle, Zielkapazität und vorhandene Mapdatei prüfen, ohne zu schreiben")
 	mapf := fs.String("map", "", "Mapdatei (Standard: ZIEL.map) – ermöglicht Fortsetzen")
 	acceptMap := fs.Bool("accept-map", false, "fremde Mapdatei ohne Zuordnung (GNU ddrescue, ältere fpt-Version) ausdrücklich übernehmen")
 	retries := fs.Int("retries", 3, "Wiederholungen für defekte Sektoren")
@@ -80,6 +81,31 @@ func cmdRescue(args []string) error {
 	}
 	bs, err := ui.ParseSize(*bsS)
 	if err != nil {
+		return err
+	}
+	dstPath := disk.ResolvePath(pos[1])
+	targetDevice := disk.IsDeviceTarget(dstPath)
+	if *mapf == "" {
+		*mapf = rescueMapPath(dstPath, targetDevice)
+	}
+	if *planOnly {
+		plan, err := makeRescuePlan(pos[0], dstPath, *mapf, *acceptMap)
+		if err != nil {
+			return err
+		}
+		ui.Header("Rettungsvorschau")
+		ui.Info("Quelle: %s (%s)", plan.Source, ui.SI(plan.RequiredBytes))
+		ui.Info("Ziel: %s", plan.Target)
+		ui.Info("Benötigte Zielkapazität: %s", ui.SI(plan.RequiredBytes))
+		ui.Info("Mapdatei: %s", plan.MapFile)
+		if plan.Resume {
+			ui.Info("Fortsetzung möglich: %s bereits gerettet", ui.SI(plan.RescuedBytes))
+		} else {
+			ui.Info("Neuer Rettungsvorgang")
+		}
+		return nil
+	}
+	if err := checkRescuePaths(pos[0], dstPath, *mapf); err != nil {
 		return err
 	}
 	adminHint()
@@ -129,14 +155,10 @@ func cmdRescue(args []string) error {
 			return d, nil
 		}
 	}
-	dstPath := disk.ResolvePath(pos[1])
 	_, statErr := os.Stat(dstPath)
-	targetNew := os.IsNotExist(statErr)
-	if same, _ := sameTarget(pos[0], dstPath); same {
-		return fmt.Errorf("Quelle und Ziel sind dasselbe – das würde die Quelle überschreiben")
-	}
+	targetNew := !targetDevice && os.IsNotExist(statErr)
 	var dst disk.Device
-	if _, err := os.Stat(dstPath); err != nil || !isDev(dstPath) {
+	if !targetDevice {
 		dst, err = disk.Open(dstPath, disk.OpenOptions{Write: true, Create: true})
 		if err != nil {
 			return err
@@ -153,12 +175,6 @@ func cmdRescue(args []string) error {
 		dst = d
 	}
 	defer dst.Close()
-	if *mapf == "" {
-		*mapf = dstPath + ".map"
-		if isDev(dstPath) {
-			*mapf = "fpt-rescue.map"
-		}
-	}
 	ui.Info("Quelle: %s (%s)  →  Ziel: %s", src.Path(), ui.SI(src.Size()), dstPath)
 	ui.Info("Mapdatei: %s (Abbruch mit Strg+C, später mit gleichem Befehl fortsetzen)", *mapf)
 	if *wblock {

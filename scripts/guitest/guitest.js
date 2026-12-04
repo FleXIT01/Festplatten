@@ -157,7 +157,27 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       if (id === 'wipe') await page.evaluate(() => { W.val.method = 'zero'; W.val.verify = 'last'; renderTask($('#view')); });
       if (id === 'fzugang') await page.evaluate(() => { W.val.name = 'Testzugang'; renderTask($('#view')); });
       if (id === 'imgv') await page.evaluate(img => { W.val.file = img; renderTask($('#view')); }, img);
+      const rescueStatus = url => url.pathname === '/api/job' || url.pathname === '/api/stream';
+      let loadedPending = false;
+      if (id === 'rescue') {
+        await page.route(rescueStatus, async route => {
+          if (new URL(route.request().url()).pathname === '/api/stream') { await route.abort(); return; }
+          if (loadedPending) { await route.continue(); return; }
+          // Auftrag erscheint beim Öffnen noch laufend. Die Abschlussmeldung im Stream erreicht die Seite nicht.
+          const response = await route.fetch();
+          const job = await response.json();
+          loadedPending = true;
+          await route.fulfill({ response, json: { ...job, done: false } });
+        });
+      }
       await page.click('#startBtn');
+      if (id === 'rescue') {
+        const confirm = page.locator('#rescueConfirm');
+        await confirm.waitFor({ timeout: 10000 });
+        const target = await page.evaluate(() => W.val.dst);
+        if (fs.existsSync(target) || fs.existsSync(target + '.map')) fail('Rettungsvorschau hat das Ziel oder die Map angelegt');
+        await confirm.click();
+      }
       await page.waitForTimeout(100);
       if (await page.locator('#confIn').isVisible().catch(() => false)) {
         await page.fill('#confIn', 'LÖSCHEN');
@@ -165,9 +185,21 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       }
       await page.waitForFunction(() => /^#\/job\//.test(location.hash), null, { timeout: 10000 }).catch(() => {});
       const jid = await page.evaluate(() => (location.hash.match(/#\/job\/(.+)/) || [])[1]);
-      if (!jid) { fail(`[${lang}] ${id}: kein Auftrag gestartet (${await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | '))})`); continue; }
+      if (!jid) {
+        if (id === 'rescue') await page.unroute(rescueStatus);
+        fail(`[${lang}] ${id}: kein Auftrag gestartet (${await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | '))})`);
+        continue;
+      }
       let j;
       for (let i = 0; i < 240; i++) { j = await api('/api/job?id=' + jid); if (j.done) break; await new Promise(r => setTimeout(r, 250)); }
+      if (id === 'rescue') {
+        try {
+          await page.locator('#jstat .ok').waitFor({ timeout: 8000 });
+          if (!loadedPending) fail('Rettung: kein laufender Status vor der Statusprüfung angekommen');
+          else ok('Rettung trotz unterbrochenem Live-Stream als abgeschlossen angezeigt');
+        } catch (e) { fail('Rettung: Abschluss fehlt ohne Live-Stream'); }
+        finally { await page.unroute(rescueStatus); }
+      }
       const lines = (j.lines || []).join('\n');
       if (!j.done || j.code !== 0) { fail(`[${lang}] ${id}: Auftrag endete mit ${j.code}\n` + lines.split('\n').slice(-8).join('\n')); continue; }
       if (lang === 'en' && /[äöüß]/.test(lines.replace(/\/\S+/g, ''))) fail(`[en] ${id}: deutsche Meldungen im Auftrag:\n` + lines.split('\n').filter(l => /[äöüß]/.test(l)).slice(0, 8).join('\n'));

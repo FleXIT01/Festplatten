@@ -324,6 +324,7 @@ function navHTML() {
 }
 
 async function route() {
+  if (shownJob) { shownJob.close(); shownJob = null; }
   navHTML();
   const h = location.hash || '#/';
   const v = $('#view');
@@ -501,7 +502,7 @@ function renderTask(v) {
    <div class="row" style="margin:8px 0 4px"><div class="dicon" style="${danger ? 'background:var(--badbg);color:var(--bad)' : ''}">${ic(t.icon, 22)}</div><div><h1>${esc(t.title)}</h1><div class="mut">${esc(t.desc || '')}</div></div></div>
    <div class="grid" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start;margin-top:16px"><div class="card" id="form">`;
   for (const f of t.fields) if (!f.show || f.show(val)) h += fieldHTML(f, val);
-  h += `</div><div class="card"><h3>Zusammenfassung</h3><div id="sum"></div><div style="margin-top:14px" class="row"><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic('play')} ${danger ? 'Ausführen …' : 'Starten'}</button></div>
+  h += `</div><div class="card"><h3>Zusammenfassung</h3><div id="sum"></div><div style="margin-top:14px" class="row"><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic(t.id === 'rescue' ? 'eye' : 'play')} ${t.id === 'rescue' ? 'Vorschau' : danger ? 'Ausführen …' : 'Starten'}</button></div>
    ${danger ? '<p class="small" style="color:var(--bad);margin-top:10px">Achtung: Diese Aktion verändert bzw. löscht Daten unwiderruflich.</p>' : ''}${S.info.admin ? '' : '<p class="small warnbox" style="margin-top:10px">fpt läuft ohne Administrator-/Root-Rechte – Laufwerkszugriffe schlagen fehl.</p>'}</div></div>`;
   v.innerHTML = h;
   const upd = () => { readForm(); let txt; try { txt = 'fpt ' + taskArgs().map(a => /\s/.test(a) ? `"${a}"` : a).join(' '); } catch (e) { txt = '…'; } $('#sum').innerHTML = summaryHTML() + `<div class="cmd" style="margin-top:10px">${esc(txt)}</div>`; };
@@ -529,11 +530,12 @@ function summaryHTML() {
 }
 async function startTask() {
   readForm();
-  const t = W.t, v = W.val;
+  const task = W, t = W.t, v = { ...W.val }, hash = location.hash;
   for (const f of t.fields) {
     if (f.opt || f.type === 'check' || f.type === 'select' || (f.show && !f.show(v))) continue; // Auswahllisten haben immer eine gültige Wahl (auch „alle“/„nein“ = leer)
     if (f.type === 'disks' ? v[f.k].length < 2 : (v[f.k] === '' || v[f.k] == null)) { toast(`Bitte „${esc(f.label)}“ angeben.`, 'bad'); return; }
   }
+  const args = taskArgs();
   const danger = typeof t.danger === 'function' ? t.danger(v) : !!t.danger;
   if (danger) {
     const target = t.cat === 'case' ? S.fall : v[t.target || 'dev'] || v.dev || v.path || '';
@@ -545,14 +547,40 @@ async function startTask() {
   const env = {};
   for (const f of t.fields) if (f.env && v[f.k]) env[f.env] = v[f.k];
   if (t.needCase && !S.fall) { toast('Keine Fallakte aktiv – zuerst „Fallakte anlegen“ oder „Fallakte öffnen“.', 'bad'); return; }
-  if (S.fall && t.args(v)[0] !== 'fall') env.FPT_FALL = S.fall; // Fallakten-Befehle verwalten die Akte selbst // aktive Fallakte protokolliert den Auftrag
+  if (S.fall && args[0] !== 'fall') env.FPT_FALL = S.fall; // Fallakten-Befehle verwalten die Akte selbst
   try {
-    const r = await post('/api/run', { args: taskArgs(), env, title: t.title + (v.dev ? ' – ' + base(v.dev) : v.src ? ' – ' + base(v.src) : ''), json: !!t.json, kind: t.kind || '', meta: t.meta ? t.meta(v) : {} });
+    if (t.id === 'rescue') {
+      const start = $('#startBtn');
+      start.disabled = true;
+      try {
+        const plan = await post('/api/rescue-plan', { source: v.dev, target: v.dst, lang: LANG });
+        if (W !== task || location.hash !== hash || !(await confirmRescue(plan))) return;
+      } finally {
+        start.disabled = false;
+      }
+    }
+    if (W !== task || location.hash !== hash) return;
+    const r = await post('/api/run', { args, env, title: t.title + (v.dev ? ' – ' + base(v.dev) : v.src ? ' – ' + base(v.src) : ''), json: !!t.json, kind: t.kind || '', meta: t.meta ? t.meta(v) : {} });
     S.jobEnv[r.id] = env; // nur im Speicher dieser Seite (z. B. Kennwort für die spätere Wiederherstellung)
     if (t.after) t.after(v);
     refreshJobs();
     location.hash = '#/job/' + r.id;
   } catch (e) { toast('Start fehlgeschlagen: ' + esc(e.message), 'bad'); }
+}
+function confirmRescue(plan) {
+  return new Promise(resolve => {
+    const status = plan.resume ? `${tr('Fortsetzung möglich')} · ${sz(plan.rescued_bytes)} ${tr('bereits gerettet')}` : tr('Neuer Rettungsvorgang');
+    const overwrite = plan.target_device || (plan.target_exists && !plan.resume);
+    openModal(`<header>${ic('eye')}<b>Rettungsvorschau</b></header><div class="mb">
+      <div class="kv"><span>Quelle</span><span class="mono">${esc(plan.source)}</span>
+      <span>Ziel</span><span class="mono">${esc(plan.target)}</span>
+      <span>Benötigte Zielkapazität</span><span>${sz(plan.required_bytes)}</span>
+      <span>Mapdatei</span><span class="mono">${esc(plan.map_file)}</span></div>
+      <p>${esc(status)}</p>${overwrite ? '<p class="badbox">Daten auf dem Ziel werden überschrieben.</p>' : ''}
+      </div><footer><button onclick="closeModal()">Abbrechen</button><button id="rescueConfirm" class="${overwrite ? 'danger' : 'primary'}">Rettung starten</button></footer>`);
+    $('#modal').onclose = () => resolve(false);
+    $('#rescueConfirm').onclick = () => { $('#modal').onclose = null; closeModal(); resolve(true); };
+  });
 }
 function confirmDanger(title, target, d) {
   return new Promise(res => {
@@ -621,11 +649,13 @@ function pickFile(o) {
 
 // ---------- Aufträge ----------
 async function refreshJobs() {
-  try { S.jobs = (await api('/api/jobs')) || []; } catch (e) { return; }
+  try { S.jobs = (await api('/api/jobs', { cache: 'no-store' })) || []; } catch (e) { return; }
   for (const j of S.jobs) {
     if (j.done && S.seenDone[j.id] === false) toast(`${j.code === 0 ? '✔' : '✖'} <b>${esc(j.title)}</b><br><span class="mut small">${j.code === 0 ? 'abgeschlossen' : 'beendet mit Fehler ' + j.code}</span>`, j.code === 0 ? 'ok' : 'bad', () => location.hash = '#/job/' + j.id);
     S.seenDone[j.id] = j.done;
   }
+  const finished = shownJob && S.jobs.find(j => j.id === shownJob.id && j.done);
+  if (finished && shownJob.finish) shownJob.finish(finished);
   navHTML();
   if ((location.hash || '') === '#/jobs') viewJobs($('#view'));
 }
@@ -646,19 +676,22 @@ function viewJobs(v) {
      <div style="margin-top:8px">${progHTML(j.progress, j.done, j.code)}</div>${!j.done && j.last ? `<div class="mono small mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(j.last)}</div>` : ''}</div>`;
   v.innerHTML = h;
 }
-let ES = null;
+let shownJob = null;
 async function viewJob(v, id) {
-  if (ES) { ES.close(); ES = null; }
-  const j = await api('/api/job?id=' + id);
+  const view = { id, close: () => {} };
+  shownJob = view;
+  const jobURL = '/api/job?id=' + encodeURIComponent(id);
+  const j = await api(jobURL, { cache: 'no-store' }).catch(err => { if (shownJob === view) throw err; });
+  if (shownJob !== view) return;
   v.innerHTML = `<div class="row"><a href="#/jobs" class="btn ghost">← Aufträge</a></div><div class="row" style="margin:8px 0 12px"><h1 style="margin:0">${esc(j.title)}</h1><span class="spacer"></span><span id="jstat"></span>
      <button class="danger" id="jstop">${ic('stop')} Abbrechen</button><button id="jforget" class="ghost">Aus Liste entfernen</button></div>
      <div class="cmd" style="margin-bottom:12px">fpt ${esc(j.args.join(' '))}</div><div class="card" id="jprog"></div><div id="jresult"></div>
      <h2>Ausgabe</h2><pre class="log" id="jlog"></pre>`;
   const log = $('#jlog');
   log.textContent = '';
-  const gone = () => { if ($('#jprog') && $('#jlog') === log) return false; if (ES) { ES.close(); ES = null; } return true; }; // Ansicht verlassen
+  const current = () => shownJob === view && $('#jlog') === log;
   const setState = (prog, done, code) => {
-    if (gone()) return;
+    if (!current()) return;
     $('#jprog').innerHTML = progHTML(prog, done, code);
     $('#jstat').innerHTML = done ? `<span class="chip ${code === 0 ? 'ok' : 'bad'}">${code === 0 ? '✔ abgeschlossen' : '✖ Fehler ' + code}</span>` : '<span class="chip acc">läuft …</span>';
     $('#jstop').style.display = done ? 'none' : ''; $('#jforget').style.display = done ? '' : 'none';
@@ -667,11 +700,29 @@ async function viewJob(v, id) {
   $('#jstop').onclick = async () => { if (confirm('Vorgang abbrechen? Löschen und Rettung lassen sich später fortsetzen.')) await api('/api/stop?id=' + id); };
   $('#jforget').onclick = async () => { await api('/api/forget?id=' + id); await refreshJobs(); location.hash = '#/jobs'; };
   if (j.done) { log.textContent = (j.lines || []).join('\n'); onJobDone(j); return; }
-  ES = new EventSource('/api/stream?t=' + encodeURIComponent(T) + '&id=' + id);
-  let lastProg = null;
-  ES.addEventListener('line', e => { if (gone()) return; const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30; log.textContent += JSON.parse(e.data) + '\n'; if (atEnd) log.scrollTop = log.scrollHeight; });
-  ES.addEventListener('progress', e => { lastProg = JSON.parse(e.data); setState(lastProg, false, 0); });
-  ES.addEventListener('done', async e => { if (ES) { ES.close(); ES = null; } const code = +e.data; refreshJobs(); if ($('#jlog') !== log) return; setState(lastProg, true, code); const full = await api('/api/job?id=' + id); if ($('#jlog') === log) onJobDone(full); });
+  const stream = new EventSource('/api/stream?t=' + encodeURIComponent(T) + '&id=' + encodeURIComponent(id));
+  view.close = () => stream.close();
+  let done = false, loading = false, loaded = false;
+  view.finish = async summary => {
+    if (!current() || loaded || loading) return;
+    done = true;
+    stream.close();
+    setState(summary.progress, true, summary.code);
+    loading = true;
+    try {
+      const full = await api(jobURL, { cache: 'no-store' });
+      if (!current()) return;
+      log.textContent = (full.lines || []).join('\n');
+      onJobDone(full);
+      loaded = true;
+    } catch (e) {
+      // Bei einem Verbindungsfehler lädt die nächste Statusabfrage das Ergebnis erneut.
+    } finally { loading = false; }
+  };
+  stream.addEventListener('open', () => { if (current() && !done) log.textContent = ''; });
+  stream.addEventListener('line', e => { if (!current() || done) return; const atEnd = log.scrollTop + log.clientHeight >= log.scrollHeight - 30; log.textContent += JSON.parse(e.data) + '\n'; if (atEnd) log.scrollTop = log.scrollHeight; });
+  stream.addEventListener('progress', e => { if (!done) setState(JSON.parse(e.data), false, 0); });
+  stream.addEventListener('done', e => { view.finish({ code: +e.data }); refreshJobs(); });
 }
 function onJobDone(j) {
   if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);

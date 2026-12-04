@@ -171,7 +171,7 @@ func cmdGUI(args []string) error {
 	mux.Handle("/static/", s.hostOnlyH(http.StripPrefix("/static/", http.FileServer(http.FS(static)))))
 	for p, h := range map[string]http.HandlerFunc{
 		"/api/info": s.info, "/api/disks": s.disks, "/api/disk": s.diskDetail, "/api/methods": s.methods,
-		"/api/browse": s.browse, "/api/run": s.run, "/api/jobs": s.listJobs, "/api/job": s.getJob,
+		"/api/browse": s.browse, "/api/run": s.run, "/api/jobs": s.listJobs, "/api/job": s.getJob, "/api/rescue-plan": s.rescuePlan,
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/quit": s.quitH,
 	} {
@@ -738,6 +738,7 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 		title = "fpt " + strings.Join(req.Args, " ")
 	}
 	j := &job{ID: hex.EncodeToString(b), Title: title, Args: req.Args, Started: time.Now(), JSON: req.JSON, Kind: req.Kind, Meta: req.Meta, cmd: cmd}
+	j.addLine("$ fpt " + strings.Join(req.Args, " "))
 	outR, outW := io.Pipe()
 	errR, errW := io.Pipe()
 	cmd.Stdout, cmd.Stderr = outW, errW
@@ -749,7 +750,6 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 	s.jobs[j.ID] = j
 	s.order = append(s.order, j.ID)
 	s.mu.Unlock()
-	j.addLine("$ fpt " + strings.Join(req.Args, " "))
 	var wg sync.WaitGroup
 	reader := func(rd io.Reader, isStdout bool) {
 		defer wg.Done()
@@ -876,6 +876,16 @@ func (s *guiServer) stream(w http.ResponseWriter, r *http.Request) {
 	j.mu.Lock()
 	j.subs = append(j.subs, ch)
 	j.mu.Unlock()
+	defer func() {
+		j.mu.Lock()
+		defer j.mu.Unlock()
+		for i, sub := range j.subs {
+			if sub == ch {
+				j.subs = append(j.subs[:i], j.subs[i+1:]...)
+				break
+			}
+		}
+	}()
 	sent := 0
 	for {
 		j.mu.Lock()

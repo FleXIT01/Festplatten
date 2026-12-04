@@ -583,6 +583,9 @@ und so schonend wie möglich gelesen werden: zuerst ein Image, danach alle Rettu
 sudo fpt rescue /dev/sdc /mnt/gross/defekt.img
 ```
 
+Mit `--plan` zeigt derselbe Befehl Quelle, Ziel und benötigte Kapazität an und gleicht eine vorhandene
+Mapdatei lesend mit Quelle und Ziel ab. Der Rettungsassistent zeigt diese Vorschau vor der Startbestätigung.
+
 * Die Mapdatei (`defekt.img.map`, GNU-ddrescue-kompatibel) merkt sich, was gelesen ist. Abbrechen
   und später fortsetzen ist jederzeit möglich – einfach denselben Befehl erneut starten.
 * Die Mapdatei ist an **genau diese Quelle und dieses Ziel** gebunden. Wurde das Abbild verschoben oder
