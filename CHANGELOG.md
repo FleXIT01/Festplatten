@@ -37,6 +37,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Größe, vermutlich beschädigte Dateien (Dateianfang passt nicht zum Typ, nur Nullen, leer), optional eine
   Dateiliste als Anhang. Mit Firmenname und Logo aus den Einstellungen; `--json` für Skripte; Assistent in der
   Oberfläche. Ein Laufwerk als Ziel wird abgelehnt.
+- **Videos ohne Index reparieren (`fpt repair --ref`):** Ging Kamera oder Handy beim Filmen aus, fehlt der
+  Index (moov). Mit einer heilen Aufnahme desselben Geräts baut fpt ihn neu auf: Codec-Einstellungen, Zeitbasis
+  und Bildrate aus der Referenz, Bildgrenzen und Schlüsselbilder aus dem H.264-/HEVC-Datenstrom, bei B-Frames
+  die Darstellungsreihenfolge aus den Bildnummern (POC). PCM-Ton wird übernommen, AAC-Ton entfällt (ohne
+  Decoder nicht zerlegbar). Geprüft mit ffmpeg: jedes gerettete Bild gleicht dem Original, auch bei B-Frames
+  und HEVC; unpassende Referenzen werden abgelehnt. Auch im Assistenten „Bilder/Videos reparieren“.
 
 ## [2.4.0] – 2026-11-30
 

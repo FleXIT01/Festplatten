@@ -583,8 +583,26 @@ fpt repair /mnt/rettung/fotos            # ganzen Ordner, reparierte Dateien dan
 fpt repair bild.jpg --out repariert/     # einzeln, in einen Zielordner
 ```
 
-In der Oberfläche: *Daten retten → Bilder/Videos reparieren*. Grenze: Ein völlig fehlender MP4-Kopf (moov)
-lässt sich nur mit einer heilen Referenzaufnahme desselben Geräts rekonstruieren.
+In der Oberfläche: *Daten retten → Bilder/Videos reparieren*.
+
+#### Videos ohne Index (Kamera oder Handy beim Filmen ausgegangen)
+
+Geht ein Gerät während der Aufnahme aus (Akku leer, Speicherkarte gezogen), fehlt der Index (`moov`): Die
+Bilder sind in der Datei, aber kein Programm findet sie. Mit einer **heilen Aufnahme desselben Geräts mit
+denselben Einstellungen** (Auflösung, Bildrate, Codec) baut `fpt repair --ref` den Index neu auf:
+
+```bash
+fpt repair IMG_0815.MOV --ref IMG_0814.MOV --out repariert/
+fpt repair /mnt/rettung/videos --ref referenz.mp4    # alle Videos ohne Index im Ordner
+```
+
+Aus der Referenz übernimmt fpt die Codec-Einstellungen (SPS/PPS), Zeitbasis und Bildrate. Bildgrenzen und
+Schlüsselbilder liest es aus dem H.264- bzw. HEVC-Datenstrom selbst; bei B-Frames berechnet es die richtige
+Darstellungsreihenfolge aus den Bildnummern. Das letzte, beim Abbruch unvollständige Bild wird verworfen.
+Ton wird übernommen, wenn er unkomprimiert (PCM, z. B. bei vielen Videokameras im MOV-Format) vorliegt;
+komprimierter Ton (AAC, bei Handys üblich) lässt sich ohne Decoder nicht in Einzelstücke zerlegen – das
+Video ist dann stumm. Passt die Referenz nicht (anderes Gerät, andere Auflösung, anderer Codec), lehnt fpt
+ab, statt eine unbrauchbare Datei zu erzeugen. Dateien mit vorhandenem Index bleiben unverändert.
 
 ---
 

@@ -12,10 +12,12 @@ import (
 
 func init() {
 	register(&command{name: "repair", aliases: []string{"reparieren"}, group: "Datenrettung",
-		short: "Abgeschnittene/beschädigte Bilder und Videos reparieren (JPEG, PNG, MP4)",
-		usage: "repair DATEI|ORDNER [--out ZIEL] \n" +
+		short: "Abgeschnittene/beschädigte Bilder und Videos reparieren (JPEG, PNG, MP4/MOV – auch ohne Index)",
+		usage: "repair DATEI|ORDNER [--out ZIEL] [--ref REFERENZ.mp4]\n" +
 			"       Repariert abgeschnittene Aufnahmen (häufig nach Datenrettung): JPEG und PNG bekommen ihre\n" +
 			"       Abschlussmarke, Müll vor dem Bildanfang wird entfernt, bei MP4 die Atom-Länge korrigiert.\n" +
+			"       --ref: Videos ohne Index (Kamera/Handy beim Filmen ausgegangen) mit einer heilen Aufnahme\n" +
+			"       desselben Geräts mit denselben Einstellungen neu aufbauen (H.264/HEVC, PCM-Ton).\n" +
 			"       Ohne --out werden reparierte Dateien neben das Original gelegt (…-repariert.ext).",
 		run: cmdRepair})
 }
@@ -24,6 +26,7 @@ func cmdRepair(args []string) error {
 	c := find("repair")
 	fs := flags(c)
 	out := fs.String("out", "", "Zielordner (ohne: neben das Original)")
+	refFile := fs.String("ref", "", "heile Referenzaufnahme desselben Geräts (MP4/MOV) – baut fehlende Video-Indizes neu auf")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -53,11 +56,39 @@ func cmdRepair(args []string) error {
 			return err
 		}
 	}
+	if *refFile != "" {
+		if _, err := os.Stat(*refFile); err != nil {
+			return fmt.Errorf("Referenz: %v", err)
+		}
+	}
 	var ok, rep, fail int
 	for _, f := range files {
 		target := strings.TrimSuffix(f, filepath.Ext(f)) + "-repariert" + filepath.Ext(f)
 		if *out != "" {
 			target = filepath.Join(*out, filepath.Base(f))
+		}
+		if *refFile != "" && repair.NeedsIndex(f) {
+			info, err := repair.RebuildMP4(f, *refFile, target)
+			if err != nil {
+				ui.Warn("%s: %v", filepath.Base(f), err)
+				fail++
+				continue
+			}
+			ok++
+			rep++
+			reorder := ""
+			if info.Reordered {
+				reorder = ui.T(", B-Frames geordnet")
+			}
+			ui.Printf("  %s  [%s] %s\n", filepath.Base(f), info.Codec, ui.Tf("Index neu aufgebaut: %d Bilder (%d Schlüsselbilder), %.1f s%s", info.Frames, info.Keyframes, info.Seconds, reorder))
+			switch {
+			case info.AudioSamples > 0:
+				ui.Printf("      %s\n", ui.T("Ton (PCM) übernommen"))
+			case info.AudioNote != "":
+				ui.Printf("      %s\n", info.AudioNote)
+			}
+			ui.Printf("      → %s\n", target)
+			continue
 		}
 		r, err := repair.Repair(f, target)
 		if err != nil {
@@ -80,6 +111,9 @@ func cmdRepair(args []string) error {
 		_ = target
 	}
 	ui.OK("%d Mediendateien geprüft, %d repariert", ok, rep)
+	if ok == 0 && *refFile != "" && fail > 0 {
+		return fmt.Errorf("Video-Index ließ sich nicht neu aufbauen (siehe oben)")
+	}
 	if ok == 0 {
 		return fmt.Errorf("keine reparierbare Datei gefunden (JPEG, PNG, MP4)")
 	}

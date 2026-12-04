@@ -135,8 +135,8 @@ func repairPNG(b []byte, r *Result) []byte {
 	return out
 }
 
-// repairMP4: fehlende/abgeschnittene mdat-Größe korrigieren. Vollständige Rekonstruktion eines
-// fehlenden moov-Atoms (wie untrunc) ist nicht enthalten – dafür braucht es eine Referenzdatei.
+// repairMP4: fehlende/abgeschnittene mdat-Größe korrigieren. Ein fehlendes moov-Atom baut RebuildMP4
+// mit einer Referenzaufnahme neu auf (fpt repair --ref).
 func repairMP4(b []byte, r *Result) []byte {
 	// größtes Atom am Ende prüfen: steht dort mdat mit Größe 0 oder über das Dateiende hinaus,
 	// auf die tatsächliche Restlänge setzen
@@ -163,12 +163,15 @@ func repairMP4(b []byte, r *Result) []byte {
 		}
 		p += size
 	}
-	if !r.Repaired {
-		if hasAtom(b, "moov") {
+	switch {
+	case hasAtom(out, "moov"):
+		if !r.Repaired {
 			r.Action = "Struktur vollständig (moov vorhanden) – nichts zu reparieren"
-		} else {
-			r.Action = "moov-Atom fehlt – nur mit einer heilen Referenzaufnahme desselben Geräts rekonstruierbar (fpt repair --ref)"
 		}
+	case r.Repaired:
+		r.Action += "; Index (moov) fehlt – mit einer heilen Aufnahme desselben Geräts neu aufbauen (fpt repair DATEI --ref REFERENZ)"
+	default:
+		r.Action = "moov-Atom fehlt – nur mit einer heilen Referenzaufnahme desselben Geräts rekonstruierbar (fpt repair --ref)"
 	}
 	return out
 }

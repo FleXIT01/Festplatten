@@ -318,7 +318,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt rescue` | retten, ddrescue | Defekte Laufwerke sichern: mehrphasig, Fehler umgehen, fortsetzbar (ddrescue-kompatibel) |
 | `fpt carve` | photorec | Dateien anhand Signaturen finden (auch ohne Dateisystem, exakte Längen) |
 | `fpt undelete` | wiederherstellen | Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS) |
-| `fpt repair` | reparieren | Abgeschnittene/beschädigte Bilder und Videos reparieren (JPEG, PNG, MP4) |
+| `fpt repair` | reparieren | Abgeschnittene/beschädigte Bilder und Videos reparieren (JPEG, PNG, MP4/MOV – auch ohne Index) |
 | `fpt rescue-report` | kundenbericht | Kundenbericht nach einer Rettung als PDF: Ergebnis, Datenträger, gerettete Dateien nach Art |
 | `fpt search` | suchen, grep | Stichwort oder Bytefolge in einem Laufwerk/Image suchen (forensische Suche) |
 | `fpt serve` | freigeben | Laufwerke verschlüsselt übers Netzwerk freigeben (nur lesend) – Rettung von einem anderen Rechner |
