@@ -136,11 +136,12 @@ func cmdCryptoErase(args []string) error {
 	ok := verr != nil
 	p := cert.NewPayload("crypto-erase", "Festplatten-Toolkit", fpt.Version)
 	p.Device = deviceSection(d, inf)
-	p.Standard = "Kryptografisches Löschen (NIST SP 800-88 Rev.1, Abschnitt 2.6 „Cryptographic Erase“) – " + kind
+	p.Standard = "Kryptografisches Löschen (NIST SP 800-88 Rev. 2, „Cryptographic Erase“) – " + kind
 	p.Result = "ERFOLGREICH"
 	if !ok {
 		p.Result = "FEHLGESCHLAGEN"
 	}
+	p.Compliance = cryptoEraseCompliance(ok)
 	p.Summary = []cert.KV{{K: "Laufwerksart", V: cl.Name}, {K: "Verschlüsselung", V: fmt.Sprintf("%s ab Offset %d", kind, off)}}
 	for _, a := range areas {
 		p.Summary = append(p.Summary, cert.KV{K: "Vernichtet", V: fmt.Sprintf("%s – %s bei %d (Zufall)", a.What, ui.SI(a.Len), a.Off)})

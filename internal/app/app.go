@@ -91,7 +91,7 @@ func usage() {
 			ui.Printf("  %-14s %s\n", c.name, c.short)
 		}
 	}
-	ui.Printf("\nGlobale Optionen: --yes (Rückfragen bestätigen), --no-color, --json (wo unterstützt)\n")
+	ui.Printf("\nGlobale Optionen: --yes (Rückfragen bestätigen), --no-color, --json (wo unterstützt), --expect PFAD=SERIENNUMMER:GRÖSSE (nur dieses Laufwerk beschreiben)\n")
 	ui.Printf("Strg+C bricht geordnet ab (Fortsetzung bei wipe/rescue möglich).\n")
 }
 

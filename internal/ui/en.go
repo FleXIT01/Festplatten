@@ -16,6 +16,7 @@ var en = func() map[string]string {
 }()
 
 var enPairs = [...][2]string{
+	{"\nGlobale Optionen: --yes (Rückfragen bestätigen), --no-color, --json (wo unterstützt), --expect PFAD=SERIENNUMMER:GRÖSSE (nur dieses Laufwerk beschreiben)\n", "\nGlobal options: --yes (confirm prompts), --no-color, --json (where supported), --expect PATH=SERIAL:SIZE (write only to this drive), --lang en|de\n"},
 	{"%w: %s – %s. Es wurde nichts geschrieben; Laufwerk neu auswählen", "%w: %s – %s. Nothing was written; select the drive again"},
 	{"--expect erwartet PFAD=SERIENNUMMER:GRÖSSE, nicht %q", "--expect expects PATH=SERIAL:SIZE, not %q"},
 	{"--expect: Größe %q ist keine Byte-Zahl", "--expect: size %q is not a byte count"},
@@ -821,7 +822,6 @@ var enPairs = [...][2]string{
 	{"\n%d) Punkte %d: %s%s\n   %s\n   %s\n", "\n%d) Score %d: %s%s\n   %s\n   %s\n"},
 	{"\nAuswahl: ", "\nChoice: "},
 	{"\nEigene Folge: --method custom:00,FF,R,C  (Hex-Muster, R=Zufall, C=Komplement)", "\nCustom sequence: --method custom:00,FF,R,C  (hex pattern, R=random, C=complement)"},
-	{"\nGlobale Optionen: --yes (Rückfragen bestätigen), --no-color, --json (wo unterstützt)\n", "\nGlobal options: --yes (confirm prompts), --no-color, --json (where supported), --lang en|de\n"},
 	{"\nMBR-Typen: linux, ntfs, exfat, fat32, fat16, swap, lvm, raid, efi, hfs oder Hex (0x83)", "\nMBR types: linux, ntfs, exfat, fat32, fat16, swap, lvm, raid, efi, hfs or hex (0x83)"},
 	{"\nModus: SCHNELL (nur Strukturen) – Daten bleiben mit Rettungswerkzeugen auffindbar!\n", "\nMode: QUICK (structures only) – data remains recoverable with recovery tools!\n"},
 	{"\nOptionen:", "\nOptions:"},

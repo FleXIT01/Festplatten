@@ -188,6 +188,11 @@ func writeCert(m certMeta, p *cert.Payload) {
 		return
 	}
 	m.fill(p)
+	if c := p.Compliance; c != nil && p.Result != "ERFOLGREICH" && p.Result != "TEILWEISE" && c.Level != "" {
+		// Eine nicht gelungene Löschung erreicht keine Stufe – das Zertifikat behauptet keine. („TEILWEISE“ bei
+		// clean: gelöscht und geprüft, nur die Neuanlage fehlte – die Stufe der Löschung gilt.)
+		c.Level, c.Note = "", strings.TrimSuffix("Ergebnis „"+p.Result+"“ – keine Stufe erreicht; "+c.Note, "; ")
+	}
 	files, err := cert.WriteChained(m.dir, p)
 	if err != nil {
 		ui.Err("Zertifikat: %v", err)
@@ -555,6 +560,14 @@ func cmdWipe(args []string) error {
 		if !ok {
 			p.Result = "FEHLGESCHLAGEN"
 		}
+		switch {
+		case orig.Partial != [2]int64{}:
+			p.Compliance = partialCompliance()
+		case hwOK:
+			p.Compliance = sanitizeCompliance(orig.Hardware, level)
+		default:
+			p.Compliance = sanitizeCompliance("", level)
+		}
 		p.Summary = append(planSummary(orig, plan, hw, hwOK, dev, level, trimNote, sample), summarizeWipe(r, hw)...)
 		if hw != nil && ok {
 			if c := confidenceKV(hw.Checked, hw.Unchanged, dev.Size); c != nil {
@@ -782,6 +795,7 @@ func cmdSanitize(args []string) error {
 		p.Standard = fmt.Sprintf("NIST SP 800-88: %s – %s", class, r.Name)
 	}
 	p.Result = "ERFOLGREICH"
+	p.Compliance = sanitizeCompliance(m, class)
 	switch {
 	case !r.Success:
 		p.Result = "FEHLGESCHLAGEN"

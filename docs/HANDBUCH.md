@@ -331,6 +331,15 @@ Prüfen: `fpt cert verify zertifikate/fpt-zertifikat-….json`. Den öffentliche
   entstanden sind.
 * **HPA/DCO lückenlos**: versteckte Bereiche werden immer ausgewiesen – auch „nicht vorhanden“ bzw.
   „entfällt (kein ATA/SATA-Laufwerk)“ – samt nativer Kapazität, wenn sie von der sichtbaren abweicht.
+* **Einstufung nach NIST SP 800-88 Rev. 2 und IEEE 2883-2022**: Rev. 2 (September 2025) legt die Stufen
+  *Clear*, *Purge* und *Destroy* fest und verweist für die Verfahren je Datenträger auf IEEE 2883. Das
+  Zertifikat nennt die erreichte Stufe und das Verfahren in den Begriffen von IEEE 2883 (z. B. „Purge –
+  Block Erase (Firmware)“, „Clear – Overwrite“). Es behauptet nicht mehr, als belegt ist: Teillöschungen,
+  TRIM, fehlgeschlagene oder nur eingeleitete Löschungen erhalten **keine** Stufe; Überschreiben von
+  Flash-Speicher bleibt *Clear* (mit Hinweis auf nicht erfasste Reservebereiche); Krypto-Löschung von
+  LUKS/BitLocker ist *Purge* nur, wenn keine Schlüsselkopie existiert. Bei Vernichtung (`fpt destroy`)
+  vermerkt das Zertifikat, dass IEEE 2883 Schreddern allein für moderne HDD/SSD nicht als *Destruct*
+  anerkennt – mit `--wipe-cert` eines Purge-Löschzertifikats ist die vorherige Löschung belegt.
 
 ### Prüfkette über mehrere Löschungen
 

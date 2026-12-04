@@ -141,6 +141,7 @@ func cmdDestroy(args []string) error {
 		}
 		p.Summary = append(p.Summary, cert.KV{K: "Foto " + filepath.Base(ph), V: fmt.Sprintf("SHA-256 %s (%s)", h, ui.SI(n))})
 	}
+	purged := false
 	if *wipeCert != "" {
 		wp, _, err := cert.Verify(*wipeCert, "")
 		if err != nil {
@@ -151,7 +152,9 @@ func cmdDestroy(args []string) error {
 		}
 		p.Summary = append(p.Summary, cert.KV{K: "Vorherige Löschung", V: fmt.Sprintf("Zertifikat %s vom %s – %s, %s (Signatur gültig)",
 			wp.CertificateID, wp.Created.Format("02.01.2006"), wp.Standard, wp.Result)})
+		purged = wp.Result == "ERFOLGREICH" && wp.Compliance != nil && wp.Compliance.Level == "Purge"
 	}
+	p.Compliance = destroyCompliance(purged)
 	md := meta()
 	if md.dir == "" {
 		md.dir = "zertifikate"

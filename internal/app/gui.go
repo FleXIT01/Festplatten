@@ -1056,6 +1056,7 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 		Seq        int       `json:"seq,omitempty"`
 		ChainErr   string    `json:"chain_err,omitempty"`
 		Confidence string    `json:"confidence,omitempty"`
+		Level      string    `json:"level,omitempty"` // Einstufung nach NIST SP 800-88 Rev. 2 / IEEE 2883
 		Smart      string    `json:"smart,omitempty"`
 		HPA        string    `json:"hpa,omitempty"`
 		DCO        string    `json:"dco,omitempty"`
@@ -1099,6 +1100,12 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 		for _, kv := range p.Summary {
 			if kv.K == "Statistische Konfidenz" {
 				rw.Confidence = kv.V
+			}
+		}
+		if c := p.Compliance; c != nil && c.Level != "" {
+			rw.Level = c.Level
+			if c.Technique != "" {
+				rw.Level += " – " + c.Technique
 			}
 		}
 		rw.Seq = chainSeq[f]

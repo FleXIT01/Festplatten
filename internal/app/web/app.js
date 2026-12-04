@@ -1055,6 +1055,7 @@ async function viewCerts(v, dir) {
     for (const c of r.certs) {
       const seq = c.seq ? (c.chain_err ? `<span class="chip bad" title="${esc(c.chain_err)}">${c.seq} ⚠</span>` : `<span class="chip ok">${c.seq}</span>`) : '';
       const det = [];
+      if (c.level) det.push(`NIST 800-88 Rev. 2 / IEEE 2883: ${esc(c.level)}`);
       if (c.confidence) det.push(`Konfidenz: ${esc(c.confidence)}`);
       if (c.smart) det.push(`SMART: ${esc(c.smart)}`);
       if (c.hpa) det.push(`HPA: ${esc(c.hpa)}`);

@@ -10,6 +10,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   und alle anderen schreibenden Befehle vergleichen unmittelbar vor dem ersten Schreibzugriff Seriennummer und
   Größe mit dem angezeigten Laufwerk und brechen bei Abweichung ab, ohne etwas zu schreiben. Die Oberfläche gibt
   das im Bestätigungsdialog gezeigte Laufwerk mit; auf der Befehlszeile: `--expect PFAD=SERIENNUMMER:GRÖSSE`.
+- **Zertifikate nach NIST SP 800-88 Rev. 2 und IEEE 2883-2022:** Jedes Löschzertifikat trägt eine Einstufung
+  (Clear/Purge/Destroy nach Rev. 2 vom September 2025) und das Verfahren in den Begriffen von IEEE 2883 – in
+  JSON, PDF, HTML, Text und in der Zertifikatsübersicht der Oberfläche. Teillöschung, TRIM, fehlgeschlagene
+  und nur eingeleitete Löschungen erhalten ausdrücklich keine Stufe; Vernichtung nennt die Grenze von IEEE 2883
+  (Schreddern allein ist kein „Destruct“) und den Beleg einer vorherigen Purge-Löschung.
 
 ## [2.4.0] – 2026-11-30
 

@@ -174,6 +174,11 @@ func writeMobileCert(m certMeta, p *mobile.Phone, res *mobile.WipeResult) {
 		nist = "Purge (kryptografisch – Datenschlüssel verworfen)"
 	}
 	pl.Standard = res.Method + ", NIST SP 800-88 " + nist
+	pl.Compliance = &cert.Compliance{Level: levelOf(nist), Technique: "Werksreset", NIST: cert.NISTRef,
+		Note: "Einstufung nach Herstellerangabe zum Werksreset; IEEE 2883 legt für Smartphones kein eigenes Verfahren fest"}
+	if res.Encrypted {
+		pl.Compliance.Technique = "Cryptographic Erase (Werksreset, Datenschlüssel verworfen)"
+	}
 	pl.Result = "ERFOLGREICH"
 	status := "Werksreset ausgelöst"
 	if res.Manual {

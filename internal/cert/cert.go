@@ -86,10 +86,27 @@ type Payload struct {
 	Device        *DeviceSection   `json:"device,omitempty"`
 	Computer      *ComputerSection `json:"computer,omitempty"`
 	Standard      string           `json:"standard"`
-	Result        string           `json:"result"` // ERFOLGREICH / FEHLGESCHLAGEN
+	Compliance    *Compliance      `json:"compliance,omitempty"` // Einstufung nach NIST SP 800-88 Rev. 2 / IEEE 2883
+	Result        string           `json:"result"`               // ERFOLGREICH / FEHLGESCHLAGEN
 	Details       json.RawMessage  `json:"details,omitempty"`
 	Summary       []KV             `json:"summary,omitempty"`
 	Chain         *ChainLink       `json:"chain,omitempty"` // Position in der Prüfkette (mehrere Läufe)
+}
+
+// Bezugsdokumente der Einstufung. NIST SP 800-88 Rev. 2 (September 2025) beschreibt das Löschprogramm und die
+// Stufen; die Verfahren je Datenträger verweist sie (außer der kryptografischen Löschung) auf IEEE 2883.
+const (
+	NISTRef = "NIST SP 800-88 Rev. 2 (09/2025)"
+	IEEERef = "IEEE 2883-2022"
+)
+
+// Compliance ordnet eine Löschung den Normen zu – nur so weit, wie das Verfahren es trägt.
+type Compliance struct {
+	Level     string `json:"level"`               // Clear, Purge, Destroy; leer: keine Stufe erreicht
+	Technique string `json:"technique,omitempty"` // Verfahren in der Sprache von IEEE 2883 (Overwrite, Block Erase, Cryptographic Erase …)
+	NIST      string `json:"nist"`                // Bezug (NISTRef)
+	IEEE      string `json:"ieee,omitempty"`      // Bezug (IEEERef), leer, wenn IEEE 2883 das Verfahren nicht abdeckt
+	Note      string `json:"note,omitempty"`      // Einschränkung der Einstufung
 }
 
 // KV ist ein Schlüssel-Wert-Paar für die Darstellung.
@@ -376,6 +393,23 @@ func rows(p *Payload) [][2]string {
 		}
 	}
 	r = append(r, [2]string{"Verfahren / Standard", p.Standard})
+	if c := p.Compliance; c != nil {
+		lvl := c.Level
+		if lvl == "" {
+			lvl = "keine Stufe erreicht"
+		}
+		r = append(r, [2]string{"Einstufung (" + c.NIST + ")", lvl})
+		if c.IEEE != "" {
+			t := c.Level
+			if c.Technique != "" {
+				t += " – " + c.Technique
+			}
+			r = append(r, [2]string{"Verfahren nach " + c.IEEE, t})
+		}
+		if c.Note != "" {
+			r = append(r, [2]string{"Einschränkung der Einstufung", c.Note})
+		}
+	}
 	for _, kv := range p.Summary {
 		r = append(r, [2]string{kv.K, kv.V})
 	}

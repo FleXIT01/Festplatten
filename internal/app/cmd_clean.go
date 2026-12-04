@@ -149,6 +149,7 @@ func cmdClean(args []string) error {
 	p := cert.NewPayload("disk-clean", "Festplatten-Toolkit", fpt.Version)
 	p.Device = deviceSection(d, inf)
 	p.Standard = "Reinigung: vollständiges Überschreiben + Neuanlage (kein Einhängen, keine Ausführung)"
+	p.Compliance = sanitizeCompliance("", "Clear")
 	// Löschung und Neuanlage getrennt ausweisen; das Gesamtergebnis sagt nicht mehr, als belegt ist.
 	erase := "ERFOLGREICH – ganzes Laufwerk überschrieben und geprüft"
 	if proofFailed {
