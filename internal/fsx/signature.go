@@ -73,6 +73,10 @@ func CheckContent(f *FileEntry) bool {
 	if f.Note != "" {
 		f.Note += "; "
 	}
-	f.Note += "Dateianfang passt nicht zum Typ – Inhalt vermutlich überschrieben"
+	if bytes.Count(b, []byte{0}) == len(b) {
+		f.Note += "Inhalt nur Nullen – auf SSDs typisch nach TRIM, sonst überschrieben"
+	} else {
+		f.Note += "Dateianfang passt nicht zum Typ – Inhalt vermutlich überschrieben"
+	}
 	return true
 }

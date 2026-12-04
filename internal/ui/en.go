@@ -16,6 +16,8 @@ var en = func() map[string]string {
 }()
 
 var enPairs = [...][2]string{
+	{"%d %% der durchsuchten Fläche enthält nur Nullen – typisch für TRIM: Gelöschtes ist dort nicht mehr vorhanden, auch nicht mit anderen Programmen.", "%d %% of the scanned area contains only zeros – typical of TRIM: deleted data is no longer there, not even for other programs."},
+	{"%s ist eine %s: Nach dem Löschen gibt das Betriebssystem die Blöcke per TRIM frei, die SSD liefert dort meist nur noch Nullen – gelöschte Dateien sind dann nicht mehr rettbar. Laufwerk nicht weiter benutzen; Chancen bieten vor allem Papierkorb, Schattenkopien/Snapshots und Sicherungen.", "%s is an %s: after deletion the operating system releases the blocks via TRIM, and the SSD then usually returns only zeros there – deleted files can then no longer be recovered. Stop using the drive; the best chances are the recycle bin, shadow copies/snapshots and backups."},
 	{"%s enthält kein PEM-Zertifikat", "%s contains no PEM certificate"},
 	{"%s: %v – ein ungültiges Zertifikat bekommt keinen Zeitstempel", "%s: %v – an invalid certificate gets no timestamp"},
 	{"%s: Zeitstempel %s UTC von %s → %s", "%s: timestamp %s UTC from %s → %s"},

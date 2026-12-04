@@ -530,6 +530,13 @@ fpt undelete bild.img --only-good --out ziel
 Unterstützt: NTFS, FAT12/16/32, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS. Die Spalte „Chance“ zeigt,
 ob die Daten noch vollständig vorhanden sind (gut / teilweise überschrieben / überschrieben).
 
+**SSD und NVMe:** Nach dem Löschen gibt das Betriebssystem die Blöcke per **TRIM** frei; die SSD liefert
+dort danach meist nur noch Nullen – kein Programm kann diese Dateien zurückholen. fpt weist vor `undelete`
+und `carve` darauf hin (auch im Assistenten der Oberfläche), nennt bei gelöschten Dateien mit genulltem
+Anfang „Inhalt nur Nullen – typisch nach TRIM“ und meldet nach dem Carving, welcher Anteil der Fläche genullt
+war. Bei SSDs zuerst Papierkorb, Schattenkopien bzw. Snapshots und Sicherungen prüfen. USB-Sticks und
+Speicherkarten sind seltener betroffen (TRIM kommt über USB meist nicht an).
+
 * **btrfs und APFS** speichern Änderungen als Kopie – fpt findet dort zusätzlich **frühere Versionen**
   geänderter Dateien („frühere Version (Generation …)“).
 * **ext3/ext4** löscht die Blocklisten; fpt holt sie, wenn möglich, aus dem Journal zurück.

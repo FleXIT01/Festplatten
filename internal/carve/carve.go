@@ -60,6 +60,7 @@ type Stats struct {
 	PerType     map[string]int
 	Bytes       int64
 	Scanned     int64
+	ZeroBytes   int64 // davon nur Nullbytes (4-KiB-Blöcke) – bei SSDs Zeichen für TRIM
 	Elapsed     time.Duration
 	Rejected    int
 }
@@ -184,6 +185,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		if lim > n {
 			lim = n
 		}
+		st.ZeroBytes += zeroBytes(b[:lim])
 		var cs []cand
 		if aligned {
 			p0 := (o.Align - base%o.Align) % o.Align
@@ -444,4 +446,22 @@ func checkHealth(path, ext string) string {
 		return "teilweise"
 	}
 	return ""
+}
+
+var zeroBlock [4096]byte
+
+// zeroBytes zählt die Bytes in vollständig genullten 4-KiB-Blöcken.
+func zeroBytes(b []byte) int64 {
+	var z int64
+	for len(b) > 0 {
+		n := len(zeroBlock)
+		if n > len(b) {
+			n = len(b)
+		}
+		if bytes.Equal(b[:n], zeroBlock[:n]) {
+			z += int64(n)
+		}
+		b = b[n:]
+	}
+	return z
 }

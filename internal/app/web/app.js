@@ -542,7 +542,9 @@ function summaryHTML() {
     if (x === '' || x == null) continue;
     h += `<span>${esc(f.label)}</span><span>${esc(x)}</span>`;
   }
-  return h + '</div>';
+  h += '</div>';
+  if (['undelete', 'carve'].includes(t.id)) { const d = S.disks.find(d => d.path === v.dev); if (d && /SSD/.test(d.media || '')) h += '<p class="small warnbox" style="margin-top:10px">SSD: Gelöschte Blöcke gibt das Betriebssystem per TRIM frei – dort liefert die SSD meist nur noch Nullen. Laufwerk nicht weiter benutzen; Papierkorb, Schattenkopien und Sicherungen zuerst prüfen.</p>'; }
+  return h;
 }
 async function startTask() {
   readForm();

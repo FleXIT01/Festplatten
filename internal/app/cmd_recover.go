@@ -282,11 +282,12 @@ func cmdCarve(args []string) error {
 	if err != nil {
 		return err
 	}
-	src, err := disk.Open(pos[0], disk.OpenOptions{})
+	src, err := openRead(pos[0], false)
 	if err != nil {
 		return err
 	}
 	defer src.Close()
+	ssd := warnTrim(pos[0])
 	fm := carve.FormatByExt(listFlag(*types))
 	if *sigFile != "" {
 		sf, err := os.Open(*sigFile)
@@ -347,6 +348,9 @@ func cmdCarve(args []string) error {
 			ui.Printf("  %-8s %d\n", k, st.PerType[k])
 		}
 		ui.Printf("  Gesamt: %d Dateien, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
+		if ssd {
+			zeroShareHint(st.ZeroBytes, st.Scanned)
+		}
 		if !*dry {
 			ui.OK("Bericht: %s", filepath.Join(out, "fpt-carve-bericht.csv"))
 		}
@@ -427,11 +431,14 @@ func cmdUndelete(args []string) error {
 	if *asJSON {
 		ui.Quiet = true
 	}
-	src, err := disk.Open(pos[0], disk.OpenOptions{})
+	src, err := openRead(pos[0], false)
 	if err != nil {
 		return err
 	}
 	defer src.Close()
+	if !*asJSON {
+		warnTrim(pos[0])
+	}
 	if *sector != 0 {
 		if !src.IsFile() || !validImageSectorSize(*sector) {
 			return fmt.Errorf("Ungültige Sektorgröße für das Image")

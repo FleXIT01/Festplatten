@@ -2,6 +2,7 @@ package fsx
 
 import (
 	"io"
+	"strings"
 	"testing"
 )
 
@@ -37,5 +38,17 @@ func TestCheckContent(t *testing.T) {
 		if c.down && f.Chance != "überschrieben" {
 			t.Errorf("%s: Chance %q", c.name, f.Chance)
 		}
+	}
+}
+
+// Ein genullter Anfang (SSD nach TRIM) wird als solcher benannt, nicht als „überschrieben“ mit Fremddaten.
+func TestCheckContentZeroedNamesTrim(t *testing.T) {
+	f := &FileEntry{Name: "IMG_9.JPG", Deleted: true, Size: 4096, Chance: "gut", fs: fakeRec(make([]byte, 4096))}
+	if !CheckContent(f) || f.Chance != "überschrieben" || !strings.Contains(f.Note, "TRIM") {
+		t.Fatalf("genullte Datei: %q %q", f.Chance, f.Note)
+	}
+	g := &FileEntry{Name: "IMG_8.JPG", Deleted: true, Size: 4096, Chance: "gut", fs: fakeRec([]byte("Lorem ipsum dolor sit amet, consectetur"))}
+	if !CheckContent(g) || strings.Contains(g.Note, "TRIM") {
+		t.Fatalf("Fremddaten als TRIM gemeldet: %q", g.Note)
 	}
 }

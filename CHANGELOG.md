@@ -21,6 +21,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   wird nur der SHA-256. Eigene Umsetzung ohne Fremdbibliotheken, gegengeprüft mit OpenSSL in beide Richtungen
   (OpenSSL als Dienst, OpenSSL prüft fpt-Zeitstempel). Neuer Assistent in der Oberfläche.
 
+### Datenrettung
+- **TRIM-Hinweis bei SSD/NVMe:** `undelete` und `carve` warnen vor der Suche, dass gelöschte Blöcke auf SSDs
+  meist per TRIM genullt sind (auch im Assistenten der Oberfläche). Gelöschte Dateien mit genulltem Anfang
+  heißen „Inhalt nur Nullen – auf SSDs typisch nach TRIM“; nach dem Carving nennt fpt den genullten Anteil der
+  Fläche. Festplatten, Images und USB-Sticks bleiben ohne Hinweis.
+
 ## [2.4.0] – 2026-11-30
 
 ### Nach vierter externer Prüfung (Stand 80107dd)
