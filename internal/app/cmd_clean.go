@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"runtime"
 	"strings"
 
 	fpt "github.com/flexit01/festplatten"
@@ -46,7 +47,9 @@ func cmdClean(args []string) error {
 		return err
 	}
 	adminHint()
-	d, inf, err := openForWrite(pos[0], *forceSys, true)
+	// Unter Linux kann O_DIRECT bei Images eine größere Ausrichtung als die GPT- oder FAT-Sektorgröße verlangen.
+	direct := runtime.GOOS != "linux" || disk.IsDeviceTarget(pos[0])
+	d, inf, err := openForWrite(pos[0], *forceSys, direct)
 	if err != nil {
 		return err
 	}

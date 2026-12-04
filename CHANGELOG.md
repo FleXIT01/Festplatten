@@ -10,6 +10,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   „Vollständig gerettet“. Jetzt wird die Map vollständig geprüft, **bevor** das Ziel verändert wird; ein
   abgelehnter Versuch lässt das Ziel unangetastet, jeder weitere Versuch lehnt ebenso ab. Test mit zwei
   Versuchen hintereinander.
+- `fpt clean` verwendet unter Linux für Image-Dateien gepufferte Zugriffe. Damit gelingt die GPT- und FAT32-Neuanlage
+  auch auf Dateisystemen, deren Direktzugriff eine größere Ausrichtung als die Sektorgröße des Images verlangt.
 
 ### Nach dritter externer Prüfung (Stand db4cefd)
 - **Rettung fortsetzen – Datenintegrität:** Bei einem überwiegend aus Nullbytes bestehenden Abbild lagen alle
