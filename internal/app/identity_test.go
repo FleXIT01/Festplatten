@@ -37,6 +37,7 @@ func swapSim(t *testing.T, dev, serial string) {
 // Bestätigt wurde SIM0000001 – unter demselben Pfad steckt inzwischen ein anderes Laufwerk.
 // Löschen und Hardware-Löschung müssen vor dem ersten Schreibzugriff abbrechen und nichts verändern.
 func TestDestructiveRefusesSwappedDrive(t *testing.T) {
+	releaseSimsAfter(t)
 	for _, c := range []struct {
 		name string
 		dev  string
@@ -68,6 +69,7 @@ func TestDestructiveRefusesSwappedDrive(t *testing.T) {
 
 // Passt die Identität, läuft die Löschung wie gewohnt (kein Fehlalarm).
 func TestDestructiveAcceptsSameDrive(t *testing.T) {
+	releaseSimsAfter(t)
 	t.Setenv(expectEnv, "")
 	dev := "sim:ata:samew"
 	_, inf := openSim(dev)
@@ -88,6 +90,7 @@ func TestDestructiveAcceptsSameDrive(t *testing.T) {
 
 // Zwischen Anzeige und Schreiben getauscht – auch ohne Oberfläche: Seriennummer und Größe aus der Anzeige.
 func TestEnsureSameDriveAgainstShownInfo(t *testing.T) {
+	releaseSimsAfter(t)
 	t.Setenv("FPT_SIM", "1")
 	t.Setenv(expectEnv, "")
 	dev := "sim:ata:shown"

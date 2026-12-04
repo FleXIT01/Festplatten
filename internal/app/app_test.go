@@ -36,9 +36,40 @@ func TestMain(m *testing.M) {
 }
 
 // runFpt führt einen Befehl wie auf der Kommandozeile aus und liefert Exit-Code und Ausgabe.
+// simTracked: Tests, deren simulierte Laufwerke am Testende freigegeben werden. Jedes belegt 64 MB –
+// alle zusammen sprengen sonst den Adressraum des 32-Bit-Testlaufs.
+var simTracked = map[*testing.T]bool{}
+
+// releaseSimsAfter gibt am Testende alle simulierten Laufwerke frei, die der Test neu angelegt hat
+// (Tests laufen hier nicht parallel – t.Setenv verbietet das).
+func releaseSimsAfter(t *testing.T) {
+	if simTracked[t] {
+		return
+	}
+	simTracked[t] = true
+	simMu.Lock()
+	before := make(map[string]bool, len(simDrives))
+	for k := range simDrives {
+		before[k] = true
+	}
+	simMu.Unlock()
+	t.Cleanup(func() {
+		delete(simTracked, t)
+		simMu.Lock()
+		defer simMu.Unlock()
+		for k, s := range simDrives {
+			if !before[k] {
+				s.Close()
+				delete(simDrives, k)
+			}
+		}
+	})
+}
+
 func runFpt(t *testing.T, args ...string) (int, string) {
 	t.Helper()
 	t.Setenv("FPT_SIM", "1")
+	releaseSimsAfter(t)
 	r, w, _ := os.Pipe()
 	oldOut, oldErr := os.Stdout, os.Stderr
 	os.Stdout, os.Stderr = w, w

@@ -12,6 +12,7 @@ import (
 // Eine Teillöschung (--range / --part) darf NUR den angeforderten Bereich verändern – keine geräteweite
 // Firmware-Löschung, kein TRIM über das ganze Laufwerk. Geprüft an allen simulierten Laufwerksarten.
 func TestPartialWipeStaysInRange(t *testing.T) {
+	releaseSimsAfter(t)
 	for _, dev := range []string{"sim:nvme:pr1", "sim:ata:pr2", "sim:ata:hdd:pr3", "sim:ata:stick:pr4"} {
 		t.Setenv("FPT_SIM", "1")
 		d, _ := openSim(dev)

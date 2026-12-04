@@ -9,6 +9,7 @@ import (
 // Suche nach Gelöschtem auf einer SSD: vorher Hinweis auf TRIM; ist die Fläche großteils genullt,
 // nennt fpt den Anteil. Festplatten und Image-Dateien bekommen keinen Hinweis.
 func TestTrimWarningOnSSD(t *testing.T) {
+	releaseSimsAfter(t)
 	out := mustOK(t, "carve", "sim:nvme:trim1", filepath.Join(t.TempDir(), "o"), "--dry-run")
 	if !strings.Contains(out, "TRIM") || !strings.Contains(out, "NVMe-SSD") {
 		t.Fatalf("kein TRIM-Hinweis bei NVMe:\n%s", out)

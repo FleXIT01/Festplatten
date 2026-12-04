@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -30,9 +31,21 @@ func sh(t *testing.T, name string, args ...string) string {
 
 // extract kopiert eine Partition (Start/Größe in Sektoren) in eine eigene Datei für fsck.
 func extract(t *testing.T, img string, start, size int64) string {
-	b, _ := os.ReadFile(img)
+	// nur den Ausschnitt kopieren – das ganze Image im Speicher sprengt im 32-Bit-Lauf den Adressraum
+	src, err := os.Open(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer src.Close()
 	p := filepath.Join(t.TempDir(), fmt.Sprintf("p%d.img", start))
-	os.WriteFile(p, b[start*512:(start+size)*512], 0o644)
+	dst, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer dst.Close()
+	if _, err := io.Copy(dst, io.NewSectionReader(src, start*512, size*512)); err != nil {
+		t.Fatal(err)
+	}
 	return p
 }
 
