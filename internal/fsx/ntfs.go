@@ -1,6 +1,7 @@
 package fsx
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -27,16 +28,17 @@ type FileEntry struct {
 	Deleted  bool      `json:"deleted"`
 	Modified time.Time `json:"modified"`
 	// weitere Zeitstempel (für Zeitachsen/Bodyfile; leer, wenn das Dateisystem sie nicht führt)
-	Accessed time.Time `json:"accessed,omitempty"`
-	Changed  time.Time `json:"changed,omitempty"` // Metadaten geändert (ctime / MFT-Änderung)
-	Created  time.Time `json:"created,omitempty"`
-	Resident []byte    `json:"-"`
-	Runs     []Run     `json:"-"`
-	Chance   string    `json:"chance"` // gut / teilweise überschrieben / überschrieben / unbekannt
-	Note     string    `json:"note,omitempty"`
-	fs       Recoverer
-	xfsExt   []xfsExt
-	extra    interface{} // dateisystemspezifisch (z. B. APFS: Kompression, Verschlüsselung)
+	Accessed      time.Time `json:"accessed,omitempty"`
+	Changed       time.Time `json:"changed,omitempty"` // Metadaten geändert (ctime / MFT-Änderung)
+	Created       time.Time `json:"created,omitempty"`
+	Resident      []byte    `json:"-"`
+	Runs          []Run     `json:"-"`
+	Chance        string    `json:"chance"` // gut / teilweise überschrieben / überschrieben / unbekannt
+	Note          string    `json:"note,omitempty"`
+	fs            Recoverer
+	xfsExt        []xfsExt
+	extra         interface{} // dateisystemspezifisch (z. B. APFS: Kompression, Verschlüsselung)
+	ntfsDataKnown bool        // das unbenannte Datenattribut wurde gefunden
 }
 
 // Recoverer stellt Dateien eines Dateisystems wieder her.
@@ -511,6 +513,15 @@ type ntfsNode struct {
 
 // List liest alle Datensätze und liefert Dateien (deletedOnly: nur gelöschte).
 func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*FileEntry, error) {
+	return n.list(context.Background(), deletedOnly, true, progress)
+}
+
+// ListExisting liefert vorhandene Einträge für die Untersuchung eines Abbilds.
+func (n *NTFS) ListExisting(ctx context.Context) ([]*FileEntry, error) {
+	return n.list(ctx, false, false, nil)
+}
+
+func (n *NTFS) list(ctx context.Context, deletedOnly, includeDeleted bool, progress func(done, total int64)) ([]*FileEntry, error) {
 	hint := n.records
 	if hint > 1<<20 {
 		hint = 1 << 20
@@ -526,6 +537,9 @@ func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 	extData := map[uint64][]ext{}
 	var files []*FileEntry
 	for idx := int64(0); idx < n.records; idx++ {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		if progress != nil && idx%4096 == 0 {
 			progress(idx, n.records)
 		}
@@ -602,11 +616,12 @@ func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 		if !node.hasName || idx < 16 {
 			continue
 		}
-		if deletedOnly && inUse {
+		if deletedOnly && inUse || !includeDeleted && !inUse {
 			continue
 		}
 		fe = &FileEntry{ID: uint64(idx), Name: node.name, Dir: isDir, Deleted: !inUse, Modified: mtime, Accessed: atime, Changed: ctime, Created: crtime, Note: note, fs: n}
 		if dataAttr != nil {
+			fe.ntfsDataKnown = true
 			fe.Size = dataAttr.realSize
 			if dataAttr.nonRes {
 				fe.Runs = dataAttr.runs
@@ -630,6 +645,7 @@ func (n *NTFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 				case x.vcn == 0 && !hasFirst:
 					f.Runs = append([]Run(nil), x.runs...)
 					f.Size = x.size
+					f.ntfsDataKnown = true
 					hasFirst = true
 					if x.flags&0x0001 != 0 && x.compUnit > 0 && x.compUnit < 16 {
 						f.extra = ntfsCompressed{int64(1) << uint(x.compUnit)}

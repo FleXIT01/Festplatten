@@ -33,6 +33,21 @@ type Region struct {
 // End liefert das Ende (exklusiv).
 func (r Region) End() int64 { return r.Pos + r.Size }
 
+// ValidateLayout prüft, dass die Karte den gesamten Bytebereich genau einmal abdeckt.
+func (m *Map) ValidateLayout() error {
+	var pos int64
+	for _, r := range m.Regions {
+		if r.Pos != pos || r.Size <= 0 || r.Size > m.Size-pos || !strings.ContainsRune("+?-*/", rune(r.Status)) {
+			return fmt.Errorf("Mapdatei enthält ungültige Bereiche")
+		}
+		pos += r.Size
+	}
+	if m.Size <= 0 || pos != m.Size {
+		return fmt.Errorf("Mapdatei enthält ungültige Bereiche")
+	}
+	return nil
+}
+
 // Map ist die Bereichskarte eines Rettungsvorgangs.
 type Map struct {
 	Regions    []Region

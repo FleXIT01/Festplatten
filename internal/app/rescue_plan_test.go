@@ -101,3 +101,19 @@ func TestRescueResumeOnlyRequiresOriginalTargetAndMap(t *testing.T) {
 		t.Fatalf("Fortsetzen hat das Ziel angelegt: %v", err)
 	}
 }
+
+func TestRescueRejectsMapTemporaryPathAsTarget(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "quelle.img")
+	mapFile := filepath.Join(dir, "stand.map")
+	dst := mapFile + ".tmp"
+	args := []string{"rescue", src, dst, "--map=" + mapFile}
+	for _, invocation := range [][]string{append(args, "--plan"), args} {
+		if code, out := runFpt(t, invocation...); code == 0 || !strings.Contains(out, "Die temporäre Mapdatei") {
+			t.Fatalf("Kollision mit temporärer Mapdatei: %d %s", code, out)
+		}
+	}
+	if _, err := os.Stat(dst); !os.IsNotExist(err) {
+		t.Fatalf("Zieldatei wurde angelegt: %v", err)
+	}
+}

@@ -42,7 +42,7 @@ func cmdServe(args []string) error {
 	var devs []disk.Device
 	var infos []netdisk.DevInfo
 	for i, p := range paths {
-		d, err := disk.Open(p, disk.OpenOptions{Direct: true})
+		d, err := disk.Open(p, disk.OpenOptions{Direct: disk.IsDeviceTarget(p)})
 		if err != nil {
 			ui.Warn("%s: %v", p, err)
 			continue

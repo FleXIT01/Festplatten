@@ -99,6 +99,8 @@ type guiServer struct {
 	tmp      string
 	allowed  map[string]bool // Fernbedienung: erlaubte Host-Angaben (eigene Adressen)
 	rights   string          // Rechtestufe: lesen, retten, alles
+	writeMu  sync.Mutex
+	writers  map[string]guiWriteReservation
 }
 
 func (s *guiServer) activeJobs() int {
@@ -173,6 +175,8 @@ func cmdGUI(args []string) error {
 	for p, h := range map[string]http.HandlerFunc{
 		"/api/info": s.info, "/api/disks": s.disks, "/api/disk": s.diskDetail, "/api/methods": s.methods,
 		"/api/browse": s.browse, "/api/run": s.run, "/api/jobs": s.listJobs, "/api/job": s.getJob, "/api/rescue-plan": s.rescuePlan,
+		"/api/rescue-map":   s.rescueMap,
+		"/api/rescue-image": s.rescueImage, "/api/rescue-affected": s.rescueAffected,
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/quit": s.quitH,
 	} {
@@ -613,8 +617,8 @@ func (s *guiServer) preview(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Dev, Member, Key string
-		Env              map[string]string
+		Dev, Member, Key, Part, Sector string
+		Env                            map[string]string
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil || req.Dev == "" || req.Key == "" {
 		http.Error(w, "ungültige Anfrage", 400)
@@ -638,6 +642,12 @@ func (s *guiServer) preview(w http.ResponseWriter, r *http.Request) {
 	args := []string{"--no-color", "--yes", "undelete", req.Dev, "--all", "--select", sel, "--out", out, "--limit", "20M"}
 	if req.Member != "" {
 		args = append(args, "--member", req.Member)
+	}
+	if req.Part != "" {
+		args = append(args, "--part="+req.Part)
+	}
+	if req.Sector != "" {
+		args = append(args, "--sector-size="+req.Sector)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
@@ -711,6 +721,28 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, ui.TEFor(lang, "Befehl nicht erlaubt"), 400)
 		return
 	}
+	if c.name == "rescue" {
+		pos, _, _ := guiRescueArgs(c, req.Args)
+		if len(pos) > 0 && isRescueNetworkSource(pos[0]) {
+			address, token, err := networkRescueAddress(pos[0])
+			if err != nil {
+				http.Error(w, ui.TEFor(lang, err.Error()), 400)
+				return
+			}
+			for i, arg := range req.Args[1:] {
+				if arg == pos[0] {
+					req.Args[i+1] = address
+				}
+			}
+			req.Title = strings.ReplaceAll(req.Title, pos[0], address)
+			if token != "" {
+				if req.Env == nil {
+					req.Env = make(map[string]string)
+				}
+				req.Env["FPT_TOKEN"] = token
+			}
+		}
+	}
 	if err := rightsAllow(s.rights, req.Args); err != nil {
 		http.Error(w, ui.TEFor(lang, err.Error()), 403)
 		return
@@ -743,11 +775,17 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 	if c.name == "rescue" {
 		j.Kind = c.name
 	}
+	release, err := s.reserveWriteTargets(j.ID, j.Title, guiWritePaths(c, req.Args))
+	if err != nil {
+		http.Error(w, ui.TEFor(lang, err.Error()), http.StatusConflict)
+		return
+	}
 	j.addLine("$ fpt " + strings.Join(req.Args, " "))
 	outR, outW := io.Pipe()
 	errR, errW := io.Pipe()
 	cmd.Stdout, cmd.Stderr = outW, errW
 	if err := cmd.Start(); err != nil {
+		release()
 		http.Error(w, err.Error(), 500)
 		return
 	}
@@ -802,6 +840,8 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 		errW.Close()
 		wg.Wait()
 		j.mu.Lock()
+		s.captureRescueMap(j)
+		release()
 		j.Done = true
 		j.Ended = time.Now()
 		if err != nil {
@@ -951,6 +991,9 @@ func (s *guiServer) forget(w http.ResponseWriter, r *http.Request) {
 		j.mu.Unlock()
 		if done {
 			go forgetHistory(id)
+			if j.rescue != nil && j.rescue.HasMap {
+				_ = os.Remove(s.rescueSnapshotPath(id))
+			}
 			delete(s.jobs, id)
 			for i, x := range s.order {
 				if x == id {

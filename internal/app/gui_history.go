@@ -64,10 +64,10 @@ func loadHistory() []historyEntry {
 	return out
 }
 
-func saveHistory(list []historyEntry) {
+func saveHistory(list []historyEntry) bool {
 	p := historyPath()
 	if p == "" {
-		return
+		return false
 	}
 	if len(list) > historyMax {
 		list = list[len(list)-historyMax:]
@@ -76,15 +76,20 @@ func saveHistory(list []historyEntry) {
 	tmp := p + ".neu"
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
-		return
+		return false
 	}
 	enc := json.NewEncoder(f)
 	for _, e := range list {
-		_ = enc.Encode(e)
+		if err := enc.Encode(e); err != nil {
+			f.Close()
+			_ = os.Remove(tmp)
+			return false
+		}
 	}
 	if f.Close() == nil {
-		_ = os.Rename(tmp, p)
+		return os.Rename(tmp, p) == nil
 	}
+	return false
 }
 
 // remember nimmt einen abgeschlossenen Auftrag in den Verlauf auf (j ist gesperrt).
@@ -96,7 +101,14 @@ func (s *guiServer) remember(j *job) {
 	e := historyEntry{ID: j.ID, Title: j.Title, Args: j.Args, Started: j.Started, Ended: j.Ended, Code: j.Code, Meta: j.Meta, Lines: append([]string(nil), lines...), Rescue: j.rescue}
 	historyMu.Lock()
 	defer historyMu.Unlock()
-	saveHistory(append(loadHistory(), e))
+	list := append(loadHistory(), e)
+	if saveHistory(list) && len(list) > historyMax {
+		for _, old := range list[:len(list)-historyMax] {
+			if old.Rescue != nil && old.Rescue.HasMap {
+				_ = os.Remove(s.rescueSnapshotPath(old.ID))
+			}
+		}
+	}
 }
 
 // restoreHistory lädt frühere Aufträge als abgeschlossene Einträge in die Liste.
@@ -114,6 +126,10 @@ func (s *guiServer) restoreHistory() {
 		if len(e.Args) > 0 {
 			if c := find(e.Args[0]); c != nil && c.name == "rescue" {
 				j.Kind = c.name
+				pos, _, _ := guiRescueArgs(c, e.Args)
+				if e.Rescue != nil && len(pos) > 0 && isRescueNetworkSource(pos[0]) {
+					e.Rescue.Source = rescueSourcePath(pos[0])
+				}
 			}
 		}
 		s.jobs[e.ID] = j

@@ -592,6 +592,19 @@ zuletzt gespeicherten Stand gerettet, unlesbar oder offen sind. Bei unlesbaren o
 Die Rettung startet erst nach Bestätigung. Für die Kommandozeile verlangt `--resume-only` ebenfalls
 ein vorhandenes Ziel und eine passende Mapdatei.
 
+Die **Rettungskarte** zeigt die geretteten, unlesbaren und offenen Bereiche des ausgewählten Laufs.
+Ein Klick auf einen Abschnitt zeigt Startbyte und Länge der gespeicherten Bereiche. **Karte als CSV
+exportieren** lädt diesen Stand herunter. Er bleibt auch nach einer Fortsetzung im früheren Auftrag
+verfügbar.
+
+Mit **Dateien im geretteten Image suchen** wählst du im Rettungsergebnis eine Partition aus und öffnest
+die Dateisuche auf dem Abbild. Bei Teilrettungen kann fpt für NTFS die gespeicherten Bereiche mit dem
+unbenannten Datenstrom vorhandener Dateien abgleichen. Die Treffer sind möglicherweise beschädigt.
+Fehlen Metadaten oder sind sie unvollständig, meldet fpt eine unklare Zuordnung.
+
+Die Oberfläche reserviert Laufwerke, Images und Mapdateien, solange ein Auftrag darauf schreibt.
+Versucht ein weiterer Auftrag, dasselbe Ziel zu beschreiben, nennt fpt den laufenden Auftrag.
+
 * Die Mapdatei (`defekt.img.map`, GNU-ddrescue-kompatibel) merkt sich, was gelesen ist. Abbrechen
   und später fortsetzen ist jederzeit möglich – einfach denselben Befehl erneut starten.
 * Die Mapdatei ist an **genau diese Quelle und dieses Ziel** gebunden. Wurde das Abbild verschoben oder
@@ -809,6 +822,10 @@ fpt undelete "fpt://192.168.1.20:7777/0?fp=…" --all --out gerettet   # Token �
 ```
 
 Die Freigabe ist **nur lesend**, TLS-verschlüsselt und an den Zertifikats-Fingerabdruck gebunden.
+
+Der Netzwerkassistent zeigt vor dem Start eine Vorschau. **Rettung fortsetzen** übernimmt bei einem
+Netzwerkauftrag die Freigabeadresse, das Ziel und die Mapdatei. Nach einem Neustart der Oberfläche
+gibst du den Zugangsschlüssel der Freigabe erneut ein.
 
 ---
 

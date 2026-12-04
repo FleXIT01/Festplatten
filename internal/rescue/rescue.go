@@ -46,6 +46,12 @@ type Options struct {
 	AcceptMap bool
 	// ResumeOnly verlangt eine vorhandene Mapdatei und verhindert einen Neustart.
 	ResumeOnly bool
+	// MatchLegacyBinding erlaubt eine geprüfte Zuordnung aus einer älteren fpt-Version.
+	MatchLegacyBinding func(string) bool
+}
+
+func (o Options) matchesBinding(binding string) bool {
+	return binding == o.Binding || o.MatchLegacyBinding != nil && o.MatchLegacyBinding(binding)
 }
 
 // ErrMapMismatch: die Mapdatei gehört nicht zu diesem Ziel.
@@ -275,7 +281,7 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 	}
 	if m != nil {
 		counts := m.counts()
-		if m.Binding == o.Binding {
+		if o.matchesBinding(m.Binding) {
 			e.saved = &counts
 		}
 		e.logf("Mapdatei geladen – Fortsetzung: %s bereits gerettet, %s offen", ui.SI(counts.Rescued), ui.SI(counts.Pending))
@@ -408,7 +414,7 @@ func LoadResumeMap(src, dst disk.Device, o Options) (*Map, error) {
 		case m.Binding == "" && o.Binding != "" && !o.AcceptMap:
 			return nil, fmt.Errorf("%w: %s enthält keine Zuordnung (GNU ddrescue oder ältere fpt-Version) – nur wenn sicher ist, dass sie zu genau diesem Ziel gehört, mit --accept-map übernehmen",
 				ErrMapMismatch, o.MapFile)
-		case m.Binding != "" && o.Binding != "" && m.Binding != o.Binding:
+		case m.Binding != "" && o.Binding != "" && !o.matchesBinding(m.Binding):
 			return nil, fmt.Errorf("%w: %s gehört zu „%s“, jetzt ist es „%s“ – anderes Ziel? Dann eigene Mapdatei (--map) verwenden oder die alte löschen",
 				ErrMapMismatch, o.MapFile, m.Binding, o.Binding)
 		}
@@ -488,6 +494,9 @@ func checkTargetMatchesMap(src, dst disk.Device, m *Map, origSize, start, end in
 			return nil
 		}
 	}
+	if src == nil {
+		return nil // Bei der Untersuchung eines Abbilds ist nur das Ziel verfügbar.
+	}
 	ss := int64(src.SectorSize())
 	if ss <= 0 {
 		ss = 512
@@ -525,6 +534,11 @@ func checkTargetMatchesMap(src, dst disk.Device, m *Map, origSize, start, end in
 			ErrMapMismatch, wrong, checked)
 	}
 	return nil
+}
+
+// CheckSnapshotTarget prüft die Größe und vorhandene Zeugenstellen des Abbilds.
+func CheckSnapshotTarget(dst disk.Device, m *Map) error {
+	return checkTargetMatchesMap(nil, dst, m, dst.Size(), 0, m.Size)
 }
 
 // copyPass liest alle '?'-Bereiche blockweise; bei Fehlern wird übersprungen.

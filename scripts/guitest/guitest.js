@@ -15,7 +15,7 @@ const { once } = require('events');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), os = require('os'), zlib = require('zlib');
 
-let fails = 0, proc;
+let fails = 0, proc, share;
 const fail = (...a) => { fails++; console.log('✖', ...a); };
 const ok = (...a) => console.log('✔', ...a);
 
@@ -249,7 +249,9 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.locator('#resumeRescue').waitFor();
     const saved = await api('/api/job?id=' + partial.id);
     assert.equal(saved.code, 0);
-    assert.deepEqual(saved.rescue, { source, target, map_file: map, rescued_bytes: total - 1024, bad_bytes: 512, pending_bytes: 512 });
+    const snapshotSummary = ({ source, target, map_file, rescued_bytes, bad_bytes, pending_bytes, has_map }) =>
+      ({ source, target, map_file, rescued_bytes, bad_bytes, pending_bytes, has_map });
+    assert.deepEqual(snapshotSummary(saved.rescue), { source, target, map_file: map, rescued_bytes: total - 1024, bad_bytes: 512, pending_bytes: 512, has_map: true });
 
     const exited = once(proc, 'exit');
     proc.kill();
@@ -260,6 +262,24 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.locator('#jresult').getByText('Rettung unvollständig').waitFor();
     assert.equal(await page.locator('#jresult .kv span').filter({ hasText: /^512 B$/ }).count(), 2);
     assert.deepEqual((await api('/api/job?id=' + partial.id)).rescue, saved.rescue);
+    await page.locator('#rescueMap').click();
+    await page.locator('#rescueMapDetails').getByText('Unlesbar', { exact: true }).waitFor();
+    await page.locator('#rescueMapDetails').getByText('Offen', { exact: true }).waitFor();
+    const download = page.waitForEvent('download');
+    await page.locator('#exportRescueMap').click();
+    const csv = fs.readFileSync(await (await download).path(), 'utf8');
+    assert.match(csv, /0,512,unreadable\n512,512,pending/);
+    await page.locator('#modal').getByRole('button', { name: 'Schließen' }).click();
+    await page.locator('#rescueImage').click();
+    await page.locator('#rescuePart').getByText('Ganzes Image').waitFor({ state: 'attached' });
+    await page.locator('#browseRescuedFiles').click();
+    await page.locator('input[data-k="all"]').waitFor();
+    assert.ok(await page.locator('input[data-k="all"]').isChecked());
+    assert.equal(new URLSearchParams(new URL(page.url()).hash.split('?')[1]).get('dev'), target);
+    await page.locator('#startBtn').click();
+    await page.locator('#urec').waitFor();
+    await page.goto(url + '#/job/' + partial.id);
+    await page.locator('#resumeRescue').waitFor();
     const jobCount = (await api('/api/jobs')).length;
     const mapBefore = fs.readFileSync(map, 'utf8');
     await page.locator('#resumeRescue').click();
@@ -271,9 +291,57 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.locator('#jresult .chip.ok').filter({ hasText: /^Vollständig gerettet$/ }).waitFor();
     const resumedID = new URL(page.url()).hash.split('/').pop();
     const resumed = await api('/api/job?id=' + resumedID);
-    assert.deepEqual(resumed.rescue, { source, target, map_file: map, rescued_bytes: total, bad_bytes: 0, pending_bytes: 0 });
+    assert.deepEqual(snapshotSummary(resumed.rescue), { source, target, map_file: map, rescued_bytes: total, bad_bytes: 0, pending_bytes: 0, has_map: true });
     assert.deepEqual((await api('/api/job?id=' + partial.id)).rescue, saved.rescue);
-    ok('Rettungsergebnis übersteht den GUI-Neustart, Fortsetzung startet erst nach Bestätigung');
+    assert.equal(await (await fetch(new URL('/api/rescue-map?' + new URLSearchParams({ id: partial.id, format: 'csv', t: new URL(url).searchParams.get('t') }), url))).text(), csv);
+    ok('Rettungskarte, CSV und Dateisuche nach Neustart geprüft; Fortsetzung erhält den früheren Stand');
+
+    share = spawn(exe, ['--no-color', 'serve', img, '--listen', '127.0.0.1:0'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+    const connection = await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('keine Adresse der Netzwerkfreigabe')), 10000);
+      let output = '';
+      share.stdout.on('data', chunk => {
+        output += chunk;
+        const address = output.match(/fpt:\/\/[^\s]+\?fp=[0-9a-f]+&token=[0-9a-f]+\s/);
+        if (address) { clearTimeout(timer); resolve(new URL(address[0].trim())); }
+      });
+      share.once('error', e => { clearTimeout(timer); reject(e); });
+    });
+    connection.hostname = '127.0.0.1';
+    const token = connection.searchParams.get('token');
+    const localImage = path.join(tmp, 'netz.img');
+    await page.goto(url + '#/task/remote');
+    await page.locator('input[data-k="url"]').fill(connection.toString());
+    await page.locator('input[data-k="dst"]').fill(localImage);
+    await page.locator('#startBtn').click();
+    await page.locator('#rescueConfirm').click();
+    await page.locator('#jresult .chip.ok').filter({ hasText: /^Vollständig gerettet$/ }).waitFor();
+    const network = await api('/api/job?id=' + new URL(page.url()).hash.split('/').pop());
+    connection.searchParams.delete('token');
+    assert.equal(network.rescue.source, connection.toString());
+    assert.ok(!JSON.stringify(network).includes(token));
+    const networkMap = network.rescue.map_file;
+    const header = fs.readFileSync(networkMap, 'utf8').split('\n').filter(line => line.startsWith('#'));
+    fs.writeFileSync(networkMap, [...header, '0x0 ? 1', '0x0 0x200 -', `0x200 0x${(total - 512).toString(16)} +`, ''].join('\n'));
+    const remotePartial = await api('/api/run', {
+      args: ['rescue', connection.toString(), localImage, '--map=' + networkMap, '--resume-only', '--retries', '0'],
+      env: { FPT_TOKEN: token },
+    });
+    await page.goto(url + '#/job/' + remotePartial.id);
+    await page.locator('#resumeRescue').click();
+    await page.waitForURL(/#\/task\/remote\?/);
+    assert.equal(await page.locator('[data-k="url"]').inputValue(), connection.toString());
+    assert.equal(await page.locator('[data-k="dst"]').inputValue(), localImage);
+    assert.equal(await page.locator('[data-k="map"]').inputValue(), networkMap);
+    assert.equal(await page.locator('[data-k="tok"]').inputValue(), '');
+    await page.locator('[data-k="tok"]').fill(token);
+    await page.locator('#startBtn').click();
+    await page.locator('#rescueConfirm').click();
+    await page.locator('#jresult .chip.ok').filter({ hasText: /^Vollständig gerettet$/ }).waitFor();
+    const shareExited = once(share, 'exit');
+    share.kill();
+    await shareExited;
+    ok('Netzwerkrettung öffnet den richtigen Assistenten und setzt nach erneuter Anmeldung fort');
   }
   if (errors.length) fail('JavaScript-Fehler insgesamt: ' + errors.length + '\n     ' + [...new Set(errors)].join('\n     '));
   await browser.close();
@@ -281,4 +349,4 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
   fs.rmSync(tmp, { recursive: true, force: true });
   if (fails) { console.log(`\n${fails} Fehler im Oberflächentest`); process.exit(1); }
   console.log('\nOberflächentest aller Assistenten bestanden');
-})().catch(e => { console.error('FEHLER:', e); if (proc) proc.kill(); process.exit(1); });
+})().catch(e => { console.error('FEHLER:', e); if (share) share.kill(); if (proc) proc.kill(); process.exit(1); });

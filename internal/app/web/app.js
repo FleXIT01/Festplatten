@@ -143,11 +143,11 @@ const TASKS = [
   { id: 'wipefree', cat: 'wipe', icon: 'refresh', title: 'Freien Speicher überschreiben', desc: 'Reste bereits gelöschter Dateien beseitigen.', fields: [{ k: 'dir', type: 'dir', label: 'Laufwerk/Ordner' }, { k: 'random', type: 'check', label: 'Zufallsdaten statt Nullen' }], args: v => { const a = ['wipe-free', v.dir, '--cert-dir', S.info.certDir]; if (v.random) a.push('--random'); return a; } },
   // Datenrettung
   { id: 'undelete', cat: 'rescue', icon: 'search', title: 'Gelöschte Dateien suchen', desc: 'NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS – Ergebnisse auswählen und retten.', kind: 'undelete-scan', json: 1,
-    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk, Partition oder Image', allowFile: 1 }, { k: 'all', type: 'check', label: 'Auch vorhandene Dateien anzeigen (komplette Kopie möglich)' }, { k: 'filter', type: 'text', label: 'Namensfilter', ph: 'z. B. *.jpg' , opt: 1 },
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk, Partition oder Image', allowFile: 1 }, { k: 'part', type: 'number', label: 'Partitionsnummer (0 = alle)', def: 0, opt: 1 }, { k: 'all', type: 'check', label: 'Auch vorhandene Dateien anzeigen (komplette Kopie möglich)' }, { k: 'filter', type: 'text', label: 'Namensfilter', ph: 'z. B. *.jpg' , opt: 1 },
       { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }, { k: 'member', type: 'text', label: 'Weitere Mitglieder (btrfs-RAID, optional)', ph: 'b.img, c.img', opt: 1 },
       { k: 'deep', type: 'check', label: 'Tiefensuche: formatierte/verlorene Dateisysteme im ganzen Laufwerk finden (langsam)' },
       { k: 'known', type: 'file', label: 'Bekannte Dateien ausblenden: Hashliste, z. B. NSRL (optional)', opt: 1 }],
-    args: v => { const a = ['undelete', v.dev, '--json']; if (v.all) a.push('--all'); if (v.filter) a.push('--filter', v.filter); if (v.member) a.push('--member', v.member); if (v.deep) a.push('--deep'); if (v.known) a.push('--known', v.known); return a; }, meta: v => ({ dev: v.dev, all: v.all ? '1' : '', filter: v.filter || '', member: v.member || '' }) },
+    args: v => { const a = ['undelete', v.dev, '--json']; if (+v.part > 0) a.push('--part=' + v.part); if (v.sector) a.push('--sector-size=' + v.sector); if (v.all) a.push('--all'); if (v.filter) a.push('--filter', v.filter); if (v.member) a.push('--member', v.member); if (v.deep) a.push('--deep'); if (v.known) a.push('--known', v.known); return a; }, meta: v => ({ dev: v.dev, all: v.all ? '1' : '', filter: v.filter || '', member: v.member || '', part: String(v.part || ''), sector: v.sector || '' }) },
   { id: 'repair', cat: 'rescue', icon: 'refresh', title: 'Bilder/Videos reparieren', desc: 'Abgeschnittene oder beschädigte Aufnahmen wieder öffenbar machen (JPEG, PNG, MP4) – häufig nach Datenrettung.',
     fields: [{ k: 'src', type: 'file', label: 'Datei oder Ordner mit geretteten Medien' }, { k: 'out', type: 'dir', label: 'Zielordner für reparierte Dateien', def: () => S.info.outDir + S.info.sep + 'repariert' }],
     args: v => ['repair', v.src, '--out', v.out] },
@@ -307,7 +307,8 @@ const TASKS = [
   // Netzwerk
   { id: 'serve', cat: 'net', icon: 'net', title: 'Laufwerke im Netz freigeben', desc: 'Nur lesend, TLS-verschlüsselt – Rettung von einem anderen Rechner. Läuft bis „Abbrechen“.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk (leer = alle)', opt: 1 }, { k: 'listen', type: 'text', label: 'Adresse:Port', def: ':7777' }],
     args: v => v.dev ? ['serve', v.dev, '--listen', v.listen] : ['serve', '--all', '--listen', v.listen] },
-  { id: 'remote', cat: 'net', icon: 'net', title: 'Entferntes Laufwerk sichern', desc: 'Freigabe eines anderen Rechners als Image retten.', fields: [{ k: 'url', type: 'text', label: 'Adresse aus „fpt serve“', ph: 'fpt://192.168.1.20:7777/0?fp=…' }, { k: 'tok', type: 'password', env: 'FPT_TOKEN', label: 'Zugangsschlüssel (Token)', opt: 1 }, { k: 'dst', type: 'save', label: 'Ziel-Image', def: () => S.info.outDir + S.info.sep + 'netz-sicherung.img' }], args: v => ['rescue', v.url, v.dst] },
+  { id: 'remote', cat: 'net', icon: 'net', title: 'Entferntes Laufwerk sichern', desc: 'Freigabe eines anderen Rechners als Image retten.', fields: [{ k: 'url', type: 'text', label: 'Adresse aus „fpt serve“', ph: 'fpt://192.168.1.20:7777/0?fp=…' }, { k: 'tok', type: 'password', env: 'FPT_TOKEN', label: 'Zugangsschlüssel (Token)', opt: 1 }, { k: 'dst', type: 'save', label: 'Ziel-Image', def: () => S.info.outDir + S.info.sep + 'netz-sicherung.img' }, { k: 'map', type: 'save', label: 'Mapdatei', opt: 1 }],
+    args: v => ['rescue', v.url, v.dst, ...(v.map ? ['--map=' + v.map] : [])] },
   // Hersteller
   { id: 'vendor', cat: 'vendor', icon: 'chip', title: 'Hersteller & Firmware', desc: 'Firmware-Stand, Slots, passende Hersteller-Werkzeuge.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }], args: v => ['vendor', v.dev] },
   { id: 'fw', cat: 'vendor', icon: 'chip', danger: 1, title: 'Firmware-Update', desc: 'Nur mit offiziellem Image des Herstellers!', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'file', type: 'file', label: 'Firmware-Datei' }, { k: 'act', type: 'check', label: 'Sofort aktivieren' }], args: v => { const a = ['firmware', v.dev, '--file', v.file]; if (v.act) a.push('--activate'); return a; } },
@@ -446,15 +447,19 @@ function viewCategory(v, id) {
 // ---------- Assistent ----------
 let W = null; // aktueller Assistent: {task, v}
 function defVal(f) { return typeof f.def === 'function' ? f.def() : f.def; }
+function isRescueTask(id) { return id === 'rescue' || id === 'remote'; }
 function viewTask(v, id, q) {
   const t = TASKS.find(x => x.id === id);
   if (!t) { v.innerHTML = '<div class="empty">Unbekannte Aufgabe</div>'; return; }
   const val = {};
   for (const f of t.fields) val[f.k] = q[f.k] != null ? q[f.k] : (f.type === 'disks' || f.type === 'files' ? [] : defVal(f) ?? (f.type === 'check' ? false : ''));
   if (q.dev && t.fields.find(f => f.k === 'src') && !t.fields.find(f => f.k === 'dev')) val.src = q.dev;
-  W = { t, val, resumeOnly: id === 'rescue' && q.resume === '1' };
+  if (id === 'undelete' && /^(512|1024|2048|4096)$/.test(q.sector)) val.sector = q.sector;
+  const resumeOnly = isRescueTask(id) && q.resume === '1';
+  if (resumeOnly && id === 'remote') val.tok = S.jobEnv[q.job]?.FPT_TOKEN || '';
+  W = { t, val, resumeOnly };
   renderTask(v);
-  if (W.resumeOnly) startTask();
+  if (resumeOnly && (id !== 'remote' || val.tok)) startTask();
 }
 function diskOptions(f, cur) {
   let o = `<option value="">– bitte wählen –</option>`;
@@ -510,7 +515,7 @@ function renderTask(v) {
    <div class="row" style="margin:8px 0 4px"><div class="dicon" style="${danger ? 'background:var(--badbg);color:var(--bad)' : ''}">${ic(t.icon, 22)}</div><div><h1>${esc(t.title)}</h1><div class="mut">${esc(t.desc || '')}</div></div></div>
    <div class="grid" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start;margin-top:16px"><div class="card" id="form">`;
   for (const f of t.fields) if (!f.show || f.show(val)) h += fieldHTML(f, val);
-  h += `</div><div class="card"><h3>Zusammenfassung</h3><div id="sum"></div><div style="margin-top:14px" class="row"><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic(t.id === 'rescue' ? 'eye' : 'play')} ${t.id === 'rescue' ? 'Vorschau' : danger ? 'Ausführen …' : 'Starten'}</button></div>
+  h += `</div><div class="card"><h3>Zusammenfassung</h3><div id="sum"></div><div style="margin-top:14px" class="row"><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic(isRescueTask(t.id) ? 'eye' : 'play')} ${isRescueTask(t.id) ? 'Vorschau' : danger ? 'Ausführen …' : 'Starten'}</button></div>
    ${danger ? '<p class="small" style="color:var(--bad);margin-top:10px">Achtung: Diese Aktion verändert bzw. löscht Daten unwiderruflich.</p>' : ''}${S.info.admin ? '' : '<p class="small warnbox" style="margin-top:10px">fpt läuft ohne Administrator-/Root-Rechte – Laufwerkszugriffe schlagen fehl.</p>'}</div></div>`;
   v.innerHTML = h;
   const upd = () => { readForm(); let txt; try { txt = 'fpt ' + taskArgs().map(a => /\s/.test(a) ? `"${a}"` : a).join(' '); } catch (e) { txt = '…'; } $('#sum').innerHTML = summaryHTML() + `<div class="cmd" style="margin-top:10px">${esc(txt)}</div>`; };
@@ -557,11 +562,18 @@ async function startTask() {
   if (t.needCase && !S.fall) { toast('Keine Fallakte aktiv – zuerst „Fallakte anlegen“ oder „Fallakte öffnen“.', 'bad'); return; }
   if (S.fall && args[0] !== 'fall') env.FPT_FALL = S.fall; // Fallakten-Befehle verwalten die Akte selbst
   try {
-    if (t.id === 'rescue') {
+    if (isRescueTask(t.id)) {
       const start = $('#startBtn');
       start.disabled = true;
       try {
-        const plan = await post('/api/rescue-plan', { source: v.dev, target: v.dst, map_file: v.map, resume_only: task.resumeOnly, lang: LANG });
+        if (t.id === 'remote') {
+          const addr = new URL(v.url);
+          const pastedToken = addr.searchParams.get('token');
+          if (pastedToken) env.FPT_TOKEN = pastedToken;
+          addr.searchParams.delete('token');
+          args[1] = addr.toString();
+        }
+        const plan = await post('/api/rescue-plan', { source: args[1], target: v.dst, map_file: v.map, token: env.FPT_TOKEN, resume_only: task.resumeOnly, lang: LANG });
         if (W !== task || location.hash !== hash || !(await confirmRescue(plan, task.resumeOnly))) return;
       } finally {
         start.disabled = false;
@@ -733,18 +745,20 @@ async function viewJob(v, id) {
   stream.addEventListener('done', e => { view.finish({ code: +e.data }); refreshJobs(); });
 }
 function onJobDone(j) {
-  if (j.kind === 'rescue') renderRescueResult($('#jresult'), j.rescue);
+  if (j.kind === 'rescue') renderRescueResult($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
   else if (j.kind === 'undelete-scan') $('#jresult').innerHTML = '<div class="badbox" style="margin-top:12px">Die Suche ist fehlgeschlagen – Details in der Ausgabe (z. B. falsches Kennwort oder kein unterstütztes Dateisystem).</div>';
 }
 
-function renderRescueResult(box, report) {
+function renderRescueResult(box, job) {
+  const report = job.rescue;
   if (!report) {
     box.innerHTML = '<div class="card" style="margin-top:12px">Kein gespeicherter Rettungsstand verfügbar.</div>';
     return;
   }
   const remaining = report.bad_bytes > 0 || report.pending_bytes > 0;
-  const resumeParams = new URLSearchParams({ dev: report.source, dst: report.target, map: report.map_file, resume: '1' });
+  const remote = report.source.startsWith('fpt://');
+  const resumeParams = new URLSearchParams({ [remote ? 'url' : 'dev']: report.source, dst: report.target, map: report.map_file, resume: '1', job: job.id });
   box.innerHTML = `<div class="card" style="margin-top:12px">
     <div class="row"><h2 style="margin:0">Rettungsergebnis</h2><span class="spacer"></span>
       <span class="chip ${remaining ? 'warn' : 'ok'}">${remaining ? 'Rettung unvollständig' : 'Vollständig gerettet'}</span></div>
@@ -756,8 +770,142 @@ function renderRescueResult(box, report) {
       <span>Ziel</span><span class="mono">${esc(report.target)}</span>
       <span>Mapdatei</span><span class="mono">${esc(report.map_file)}</span>
     </div>
-    ${remaining ? `<a id="resumeRescue" class="btn primary" style="margin-top:12px" href="#/task/rescue?${esc(resumeParams)}">Rettung fortsetzen</a>` : ''}
+    <div class="row" style="margin-top:12px">
+      ${remaining ? `<a id="resumeRescue" class="btn primary" href="#/task/${remote ? 'remote' : 'rescue'}?${esc(resumeParams)}">Rettung fortsetzen</a>` : ''}
+      ${!report.target_device ? '<button id="rescueImage">Dateien im geretteten Image suchen</button>' : ''}
+      ${report.has_map ? '<button id="rescueMap">Rettungskarte</button>' : ''}
+    </div>
   </div>`;
+  if (box.querySelector('#rescueImage')) box.querySelector('#rescueImage').onclick = () => showRescueImage(job);
+  if (box.querySelector('#rescueMap')) box.querySelector('#rescueMap').onclick = () => showRescueMap(job);
+}
+
+function rescueJobQuery(job, values = {}) {
+  return new URLSearchParams({ id: job.id, lang: LANG, ...values });
+}
+
+async function showRescueImage(job) {
+  openModal(`<header>${ic('search')}<b>Dateien im geretteten Image suchen</b></header>
+    <div class="mb" id="rescueImageBody"><p>Partitionen werden gelesen …</p></div>
+    <footer><button onclick="closeModal()">Schließen</button></footer>`);
+  const box = $('#rescueImageBody');
+  try {
+    const data = await api('/api/rescue-image?' + rescueJobQuery(job));
+    const parts = data.parts.length ? data.parts : [{ index: 0 }];
+    box.innerHTML = `<label class="f" for="rescuePart">Partition</label>
+      <select id="rescuePart">${parts.map(p => {
+        const label = p.index ? `${tr('Partition')} ${p.index} · ${p.fs || p.type} · ${sz(p.size)}${p.label ? ' · ' + p.label : ''}` : tr('Ganzes Image');
+        return `<option value="${p.index}">${esc(label)}</option>`;
+      }).join('')}</select>
+      <div class="row" style="margin-top:12px">
+        <button id="browseRescuedFiles" class="primary">Dateien suchen</button>
+        ${job.rescue.has_map && (job.rescue.bad_bytes || job.rescue.pending_bytes) ? '<button id="checkAffected">Betroffene Dateien prüfen (NTFS)</button>' : ''}
+      </div><div id="affectedFiles"></div>`;
+    const select = box.querySelector('#rescuePart');
+    const affected = box.querySelector('#checkAffected');
+    const results = box.querySelector('#affectedFiles');
+    box.querySelector('#browseRescuedFiles').onclick = () => {
+      const query = new URLSearchParams({ dev: job.rescue.target, all: '1', part: select.value, sector: job.rescue.sector_size || '' });
+      closeModal();
+      location.hash = '#/task/undelete?' + query;
+    };
+    if (affected) {
+      const update = () => {
+        const part = parts.find(p => p.index === +select.value);
+        affected.disabled = !!part.fs && part.fs !== 'NTFS';
+        results.innerHTML = '';
+      };
+      select.onchange = update;
+      affected.onclick = () => showAffectedFiles(job, select.value, results, affected);
+      update();
+    }
+  } catch (e) { box.innerHTML = `<p class="badbox">${esc(e.message)}</p>`; }
+}
+
+async function showAffectedFiles(job, part, box, button) {
+  const pending = document.createElement('p');
+  pending.textContent = tr('NTFS-Metadaten werden geprüft …');
+  box.replaceChildren(pending);
+  button.disabled = true;
+  try {
+    const r = await api('/api/rescue-affected?' + rescueJobQuery(job, { part }));
+    if (box.firstChild !== pending) return;
+    const affected = r.files.filter(f => f.status !== 'unknown').length;
+    const incomplete = r.metadata_incomplete || affected !== r.files.length;
+    const labels = { unreadable: 'Unlesbare Bereiche', pending: 'Offene Bereiche', unknown: 'Zuordnung unklar' };
+    let visible = 100;
+    const draw = () => {
+      box.innerHTML = `<p><b>${affected}</b> <span>möglicherweise betroffene Dateien</span></p>
+        ${incomplete ? '<p class="warnbox">Zuordnung unklar. Teile der NTFS-Metadaten fehlen oder sind unvollständig.</p>' : ''}
+        ${r.files.length ? `<div class="rescue-scroll"><table><thead><tr><th>Pfad</th><th>Status</th></tr></thead><tbody>
+          ${r.files.slice(0, visible).map(f => `<tr><td class="mono">${esc(f.path)}</td><td>${esc(tr(labels[f.status]))}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${r.files.length > visible ? '<button id="affectedMore">Weitere Dateien anzeigen</button>' : ''}`;
+      const more = box.querySelector('#affectedMore');
+      if (more) more.onclick = () => { visible += 100; draw(); };
+    };
+    draw();
+  } catch (e) {
+    if (box.firstChild === pending) box.innerHTML = `<p class="badbox">${esc(e.message)}</p>`;
+  } finally {
+    if (box.firstChild === pending || box.childNodes.length) {
+      const select = box.closest('.mb')?.querySelector('#rescuePart');
+      if (select?.value === part) button.disabled = false;
+    }
+  }
+}
+
+async function showRescueMap(job) {
+  openModal(`<header>${ic('eye')}<b>Rettungskarte</b></header><div class="mb" id="rescueMapBody"><p>Rettungskarte wird geladen …</p></div>
+    <footer><button onclick="closeModal()">Schließen</button></footer>`);
+  const box = $('#rescueMapBody');
+  const endpoint = '/api/rescue-map?';
+  const labels = { rescued: 'Gerettet', unreadable: 'Unlesbar', pending: 'Offen' };
+  const exact = n => BigInt(n).toLocaleString(LANG);
+  try {
+    const data = await api(endpoint + rescueJobQuery(job));
+    box.innerHTML = `<div class="row rescue-legend">
+      ${Object.entries(labels).map(([status, label]) => `<span><i class="map-${status}"></i>${esc(tr(label))}</span>`).join('')}
+      <span class="spacer"></span><button id="exportRescueMap">Karte als CSV exportieren</button></div>
+      <div class="rescue-grid">${data.cells.map((status, i) => {
+        const label = tr('Abschnitt') + ' ' + (i + 1) + ' · ' + tr(labels[status]);
+        return `<button class="map-${esc(status)}" data-map-cell="${i}" aria-label="${esc(label)}" title="${esc(label)}" aria-pressed="false"></button>`;
+      }).join('')}</div>
+      <div id="rescueMapDetails"></div>`;
+    const cells = $$('[data-map-cell]', box);
+    const details = box.querySelector('#rescueMapDetails');
+    let selected;
+    async function showCell(cell, from = 0) {
+      selected = cell;
+      for (const b of cells) b.setAttribute('aria-pressed', String(b === cell));
+      details.textContent = tr('Bereiche werden geladen …');
+      try {
+        const r = await api(endpoint + rescueJobQuery(job, { cell: cell.dataset.mapCell, from }));
+        if (selected !== cell) return;
+        details.innerHTML = `<div class="rescue-scroll"><table><thead><tr><th>Startbyte</th><th>Länge (Bytes)</th><th>Status</th></tr></thead>
+          <tbody>${r.rows.map(row => `<tr><td class="mono">${esc(exact(row.offset))}</td><td>${esc(exact(row.size))}</td><td>${esc(tr(labels[row.status]))}</td></tr>`).join('')}</tbody></table></div>
+          <div class="row">${from > 0 ? '<button id="mapPrev">Vorherige Bereiche</button>' : ''}${r.more ? '<button id="mapNext">Weitere Bereiche</button>' : ''}</div>`;
+        const prev = details.querySelector('#mapPrev'), next = details.querySelector('#mapNext');
+        if (prev) prev.onclick = () => showCell(cell, Math.max(0, from - 128));
+        if (next) next.onclick = () => showCell(cell, from + r.rows.length);
+      } catch (e) {
+        if (selected === cell) details.innerHTML = `<p class="badbox">${esc(e.message)}</p>`;
+      }
+    }
+    for (const cell of cells) cell.onclick = () => showCell(cell);
+    const first = data.cells.findIndex(status => status !== 'rescued');
+    if (cells.length) showCell(cells[Math.max(first, 0)]);
+    box.querySelector('#exportRescueMap').onclick = async () => {
+      try {
+        const csv = await api(endpoint + rescueJobQuery(job, { format: 'csv' }));
+        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'rettung-' + job.id + '.csv';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (e) { toast(esc(e.message), 'bad'); }
+    };
+  } catch (e) { box.innerHTML = `<p class="badbox">${esc(e.message)}</p>`; }
 }
 
 // ---------- Vorschau gefundener Dateien ----------
@@ -767,7 +915,7 @@ async function previewFile(j, e) {
   openModal(`<header>${ic('eye')}<b style="word-break:break-all">${esc(e.path)}</b></header><div class="mb" id="pv"><div class="empty">Vorschau wird geladen …</div></div><footer><button onclick="closeModal()">Schließen</button></footer>`);
   let r;
   try {
-    r = await fetch('/api/preview', { method: 'POST', headers: { 'X-FPT-Token': T, 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: m.dev, member: m.member || '', key: e.key, env: S.jobEnv[j.id] || {} }) });
+    r = await fetch('/api/preview', { method: 'POST', headers: { 'X-FPT-Token': T, 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: m.dev, member: m.member || '', part: m.part || '', sector: m.sector || '', key: e.key, env: S.jobEnv[j.id] || {} }) });
   } catch (err) { r = null; }
   const box = $('#pv');
   if (!box) return;
@@ -828,7 +976,7 @@ function fileKind(p) {
 function isImg(p) { return /\.(jpg|jpeg|png|gif|bmp)$/i.test(p); }
 function renderUndelete(box, j) {
   const list = Array.isArray(j.result) ? j.result : [];
-  const st = { q: '', mode: 'del', sort: 'path', dir: 1, sel: new Set(), limit: 500, kind: '', minsz: 0, gallery: false };
+  const st = { q: '', mode: j.meta?.all ? 'all' : 'del', sort: 'path', dir: 1, sel: new Set(), limit: 500, kind: '', minsz: 0, gallery: false };
   S.results[j.id] = st;
   const kinds = [...new Set(list.map(e => fileKind(e.path)))].sort();
   const draw = () => {
@@ -881,6 +1029,8 @@ function renderUndelete(box, j) {
       const f = await post('/api/tempfile', [...st.sel].join('\n'));
       const args = ['undelete', m.dev, '--all', '--select', f.path, '--out', out];
       if (m.member) args.push('--member', m.member);
+      if (m.part) args.push('--part=' + m.part);
+      if (m.sector) args.push('--sector-size=' + m.sector);
       const r = await post('/api/run', { args, env: S.jobEnv[j.id] || {}, title: `Wiederherstellen (${st.sel.size} Dateien) – ${base(m.dev)}` });
       refreshJobs();
       location.hash = '#/job/' + r.id;

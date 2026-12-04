@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/netdisk"
 	"github.com/flexit01/festplatten/internal/rescue"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -43,10 +44,22 @@ func checkRescuePaths(source, target, mapFile string) error {
 	if same, _ := sameTarget(target, mapFile); same || (targetAbs != "" && targetAbs == mapAbs) {
 		return fmt.Errorf("Die Mapdatei darf nicht dieselbe Datei wie das Ziel sein")
 	}
+	tmp := mapFile + ".tmp"
+	tmpAbs, _ := filepath.Abs(tmp)
+	for _, path := range []string{source, target} {
+		pathAbs, _ := filepath.Abs(disk.ResolvePath(path))
+		if same, _ := sameTarget(path, tmp); same || tmpAbs != "" && tmpAbs == pathAbs {
+			return fmt.Errorf("Die temporäre Mapdatei darf weder Quelle noch Ziel sein")
+		}
+	}
 	return nil
 }
 
 func makeRescuePlan(source, target, mapFile string, acceptMap, resumeOnly bool) (*rescuePlan, error) {
+	return makeRescuePlanWithToken(source, target, mapFile, acceptMap, resumeOnly, os.Getenv("FPT_TOKEN"))
+}
+
+func makeRescuePlanWithToken(source, target, mapFile string, acceptMap, resumeOnly bool, token string) (*rescuePlan, error) {
 	plan := &rescuePlan{Target: target, TargetDevice: disk.IsDeviceTarget(target), MapFile: mapFile}
 	if plan.MapFile == "" {
 		plan.MapFile = rescueMapPath(target, plan.TargetDevice)
@@ -55,12 +68,18 @@ func makeRescuePlan(source, target, mapFile string, acceptMap, resumeOnly bool) 
 		return nil, err
 	}
 
-	src, err := disk.Open(source, disk.OpenOptions{})
+	var src disk.Device
+	var err error
+	if isRescueNetworkSource(source) {
+		src, err = netdisk.DialWithToken(source, token)
+	} else {
+		src, err = disk.Open(source, disk.OpenOptions{})
+	}
 	if err != nil {
 		return nil, err
 	}
 	defer src.Close()
-	plan.Source, plan.RequiredBytes = src.Path(), src.Size()
+	plan.Source, plan.RequiredBytes = rescueSourcePath(source), src.Size()
 
 	var dst disk.Device
 	st, statErr := os.Stat(target)
@@ -99,9 +118,9 @@ func makeRescuePlan(source, target, mapFile string, acceptMap, resumeOnly bool) 
 			return nil, fmt.Errorf("Ziel (%s) ist kleiner als die Quelle (%s)", ui.SI(dst.Size()), ui.SI(src.Size()))
 		}
 	}
-	m, err := rescue.LoadResumeMap(src, dst, rescue.Options{
-		MapFile: plan.MapFile, Binding: rescueBinding(source, src, target), AcceptMap: acceptMap, ResumeOnly: resumeOnly,
-	})
+	options := rescue.Options{MapFile: plan.MapFile, AcceptMap: acceptMap, ResumeOnly: resumeOnly}
+	setRescueBinding(&options, source, src, target)
+	m, err := rescue.LoadResumeMap(src, dst, options)
 	if err != nil {
 		return nil, err
 	}
@@ -121,6 +140,7 @@ func (s *guiServer) rescuePlan(w http.ResponseWriter, r *http.Request) {
 		Source     string `json:"source"`
 		Target     string `json:"target"`
 		MapFile    string `json:"map_file"`
+		Token      string `json:"token"`
 		Lang       string `json:"lang"`
 		ResumeOnly bool   `json:"resume_only"`
 	}
@@ -133,16 +153,19 @@ func (s *guiServer) rescuePlan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, ui.TEFor(req.Lang, err.Error()), http.StatusForbidden)
 		return
 	}
-	// Der Assistent wählt lokale Dateien und Laufwerke aus. Virtuelle Quellschemata bleiben der CLI vorbehalten.
+	// Lokale Dateien, Laufwerke und fpt-Freigaben werden lesend geöffnet.
 	source := disk.ResolvePath(req.Source)
-	if !disk.IsDeviceTarget(source) {
+	if !isRescueNetworkSource(source) && !disk.IsDeviceTarget(source) {
 		st, err := os.Stat(source)
 		if err != nil || !st.Mode().IsRegular() {
 			http.Error(w, ui.TEFor(req.Lang, "Datei oder Laufwerk als Quelle wählen"), http.StatusBadRequest)
 			return
 		}
 	}
-	plan, err := makeRescuePlan(source, disk.ResolvePath(req.Target), req.MapFile, false, req.ResumeOnly)
+	if req.Token == "" {
+		req.Token = os.Getenv("FPT_TOKEN")
+	}
+	plan, err := makeRescuePlanWithToken(source, disk.ResolvePath(req.Target), req.MapFile, false, req.ResumeOnly, req.Token)
 	if err != nil {
 		http.Error(w, ui.TEFor(req.Lang, err.Error()), http.StatusBadRequest)
 		return

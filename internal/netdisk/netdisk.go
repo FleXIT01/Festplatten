@@ -197,20 +197,32 @@ const chunk = 1 << 20
 
 // Dial verbindet sich: spec = fpt://HOST:PORT/INDEX?fp=FINGERABDRUCK[&token=…][&z=1]
 func Dial(spec string) (*Remote, error) {
+	return DialWithToken(spec, os.Getenv("FPT_TOKEN"))
+}
+
+// DialWithToken hält Anmeldedaten bei parallelen Verbindungen getrennt.
+func DialWithToken(spec, token string) (*Remote, error) {
 	u, err := url.Parse(spec)
-	if err != nil || u.Scheme != "fpt" {
+	if err != nil || u.Scheme != "fpt" || u.Hostname() == "" || u.User != nil {
 		return nil, fmt.Errorf("Adresse muss fpt://HOST:PORT/NR?fp=FINGERABDRUCK lauten")
 	}
 	q := u.Query()
 	fp := strings.ToLower(strings.ReplaceAll(q.Get("fp"), ":", ""))
 	tok := q.Get("token")
 	if tok == "" {
-		tok = os.Getenv("FPT_TOKEN")
+		tok = token
 	}
 	if fp == "" || tok == "" {
 		return nil, fmt.Errorf("Fingerabdruck (fp=…) und Zugangsschlüssel (token=… oder FPT_TOKEN) erforderlich – beide zeigt 'fpt serve' an")
 	}
-	idx, _ := strconv.Atoi(strings.Trim(u.Path, "/"))
+	idx := 0
+	if path := strings.Trim(u.Path, "/"); path != "" {
+		var err error
+		idx, err = strconv.Atoi(path)
+		if err != nil || idx < 0 {
+			return nil, fmt.Errorf("Ungültige Laufwerksnummer in der Rettungsadresse")
+		}
+	}
 	tlsCfg := &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12,
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
 			if len(raw) == 0 {
@@ -224,7 +236,10 @@ func Dial(spec string) (*Remote, error) {
 		}}
 	r := &Remote{base: "https://" + u.Host, token: tok, compress: q.Get("z") == "1", cache: map[int64][]byte{},
 		client: &http.Client{Timeout: 5 * time.Minute, Transport: &http.Transport{TLSClientConfig: tlsCfg, MaxIdleConnsPerHost: 4}}}
-	req, _ := http.NewRequest("GET", r.base+"/v1/devices", nil)
+	req, err := http.NewRequest("GET", r.base+"/v1/devices", nil)
+	if err != nil {
+		return nil, err
+	}
 	req.Header.Set("X-FPT-Token", tok)
 	resp, err := r.client.Do(req)
 	if err != nil {

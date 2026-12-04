@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/fall"
@@ -51,28 +52,56 @@ func init() {
 			"       E01 (forensisch, EnCase-kompatibel, MD5+SHA-1 im Abbild): --case --evidence --examiner --description --notes --segment-size 1.4G\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01, Ex01 oder Apple-DMG sein (Konvertierung).\n       --encrypt bzw. Endung .luks: verschlüsseltes Image (LUKS2, mit cryptsetup und als crypt:DATEI lesbar).", run: cmdImage})
 }
 
+type rescueCLIOptions struct {
+	planOnly   bool
+	mapf       string
+	acceptMap  bool
+	resumeOnly bool
+	retries    int
+	bsS        string
+	reverse    bool
+	noScrape   bool
+	noTrim     bool
+	fsFirst    bool
+	wblock     bool
+	slow       int
+	fillBad    bool
+	direct     bool
+	timeoutMs  int
+	powerSpec  string
+	powerOff   int
+	hangSecs   int
+	maxCycles  int
+}
+
+func rescueFlags(c *command) (*flag.FlagSet, *rescueCLIOptions) {
+	fs := flags(c)
+	options := &rescueCLIOptions{}
+	fs.BoolVar(&options.planOnly, "plan", false, "Quelle, Zielkapazität und vorhandene Mapdatei prüfen, ohne zu schreiben")
+	fs.StringVar(&options.mapf, "map", "", "Mapdatei (Standard: ZIEL.map) – ermöglicht Fortsetzen")
+	fs.BoolVar(&options.acceptMap, "accept-map", false, "fremde Mapdatei ohne Zuordnung (GNU ddrescue, ältere fpt-Version) ausdrücklich übernehmen")
+	fs.BoolVar(&options.resumeOnly, "resume-only", false, "vorhandenes Ziel und vorhandene Mapdatei zum Fortsetzen verlangen")
+	fs.IntVar(&options.retries, "retries", 3, "Wiederholungen für defekte Sektoren")
+	fs.StringVar(&options.bsS, "block", "64K", "Lesegröße in Phase 1")
+	fs.BoolVar(&options.reverse, "reverse", false, "Phase 1 rückwärts lesen")
+	fs.BoolVar(&options.noScrape, "no-scrape", false, "Scrape-Phase auslassen (schneller)")
+	fs.BoolVar(&options.noTrim, "no-trim", false, "Trim-Phase auslassen")
+	fs.BoolVar(&options.fsFirst, "fs-first", false, "zuerst Dateisystem-Metadaten, dann belegte Daten, freien Platz zuletzt (NTFS, ext, FAT, exFAT)")
+	fs.BoolVar(&options.wblock, "write-block", false, "Quelle vorher per Software schreibschützen (forensisch)")
+	fs.IntVar(&options.slow, "slow-ms", 0, "Blöcke langsamer als N ms zunächst überspringen (schont sterbende Platten)")
+	fs.BoolVar(&options.fillBad, "fill-bad", false, "unlesbare Sektoren im Ziel mit 'FPT-BADSECTOR' markieren")
+	fs.BoolVar(&options.direct, "direct", false, "direkter Laufwerksbefehl (ATA/NVMe/SCSI) mit kurzem Timeout statt Betriebssystem-Lesen – schont sterbende Platten")
+	fs.IntVar(&options.timeoutMs, "timeout-ms", 3000, "Timeout je Lesebefehl im --direct-Modus")
+	fs.StringVar(&options.powerSpec, "power-cycle", "", "hängendes Laufwerk aus- und einschalten: auto | usb-port:HUB:PORT | scsi-reattach | cmd:BEFEHL ({state} = off/on)")
+	fs.IntVar(&options.powerOff, "power-off-secs", 5, "so lange bleibt das Laufwerk beim Stromzyklus aus")
+	fs.IntVar(&options.hangSecs, "hang-secs", 30, "mit --power-cycle: Lesevorgang länger als N Sekunden gilt als Hänger")
+	fs.IntVar(&options.maxCycles, "max-cycles", 20, "mit --power-cycle: höchstens N Wiederbelebungen")
+	return fs, options
+}
+
 func cmdRescue(args []string) error {
 	c := find("rescue")
-	fs := flags(c)
-	planOnly := fs.Bool("plan", false, "Quelle, Zielkapazität und vorhandene Mapdatei prüfen, ohne zu schreiben")
-	mapf := fs.String("map", "", "Mapdatei (Standard: ZIEL.map) – ermöglicht Fortsetzen")
-	acceptMap := fs.Bool("accept-map", false, "fremde Mapdatei ohne Zuordnung (GNU ddrescue, ältere fpt-Version) ausdrücklich übernehmen")
-	resumeOnly := fs.Bool("resume-only", false, "vorhandenes Ziel und vorhandene Mapdatei zum Fortsetzen verlangen")
-	retries := fs.Int("retries", 3, "Wiederholungen für defekte Sektoren")
-	bsS := fs.String("block", "64K", "Lesegröße in Phase 1")
-	reverse := fs.Bool("reverse", false, "Phase 1 rückwärts lesen")
-	noScrape := fs.Bool("no-scrape", false, "Scrape-Phase auslassen (schneller)")
-	noTrim := fs.Bool("no-trim", false, "Trim-Phase auslassen")
-	fsFirst := fs.Bool("fs-first", false, "zuerst Dateisystem-Metadaten, dann belegte Daten, freien Platz zuletzt (NTFS, ext, FAT, exFAT)")
-	wblock := fs.Bool("write-block", false, "Quelle vorher per Software schreibschützen (forensisch)")
-	slow := fs.Int("slow-ms", 0, "Blöcke langsamer als N ms zunächst überspringen (schont sterbende Platten)")
-	fillBad := fs.Bool("fill-bad", false, "unlesbare Sektoren im Ziel mit 'FPT-BADSECTOR' markieren")
-	direct := fs.Bool("direct", false, "direkter Laufwerksbefehl (ATA/NVMe/SCSI) mit kurzem Timeout statt Betriebssystem-Lesen – schont sterbende Platten")
-	timeoutMs := fs.Int("timeout-ms", 3000, "Timeout je Lesebefehl im --direct-Modus")
-	powerSpec := fs.String("power-cycle", "", "hängendes Laufwerk aus- und einschalten: auto | usb-port:HUB:PORT | scsi-reattach | cmd:BEFEHL ({state} = off/on)")
-	powerOff := fs.Int("power-off-secs", 5, "so lange bleibt das Laufwerk beim Stromzyklus aus")
-	hangSecs := fs.Int("hang-secs", 30, "mit --power-cycle: Lesevorgang länger als N Sekunden gilt als Hänger")
-	maxCycles := fs.Int("max-cycles", 20, "mit --power-cycle: höchstens N Wiederbelebungen")
+	fs, config := rescueFlags(c)
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -80,17 +109,17 @@ func cmdRescue(args []string) error {
 	if err := need(pos, 2, c); err != nil {
 		return err
 	}
-	bs, err := ui.ParseSize(*bsS)
+	bs, err := ui.ParseSize(config.bsS)
 	if err != nil {
 		return err
 	}
 	dstPath := disk.ResolvePath(pos[1])
 	targetDevice := disk.IsDeviceTarget(dstPath)
-	if *mapf == "" {
-		*mapf = rescueMapPath(dstPath, targetDevice)
+	if config.mapf == "" {
+		config.mapf = rescueMapPath(dstPath, targetDevice)
 	}
-	if *planOnly {
-		plan, err := makeRescuePlan(pos[0], dstPath, *mapf, *acceptMap, *resumeOnly)
+	if config.planOnly {
+		plan, err := makeRescuePlan(pos[0], dstPath, config.mapf, config.acceptMap, config.resumeOnly)
 		if err != nil {
 			return err
 		}
@@ -106,7 +135,7 @@ func cmdRescue(args []string) error {
 		}
 		return nil
 	}
-	if err := checkRescuePaths(pos[0], dstPath, *mapf); err != nil {
+	if err := checkRescuePaths(pos[0], dstPath, config.mapf); err != nil {
 		return err
 	}
 	adminHint()
@@ -116,20 +145,20 @@ func cmdRescue(args []string) error {
 		return err
 	}
 	defer func() { src.Close() }()
-	if *direct {
-		dd, err := ata.NewDirect(src, time.Duration(*timeoutMs)*time.Millisecond)
+	if config.direct {
+		dd, err := ata.NewDirect(src, time.Duration(config.timeoutMs)*time.Millisecond)
 		if err != nil {
 			return fmt.Errorf("--direct: %v", err)
 		}
-		ui.Info("Direktmodus: %s-Lesebefehle, Timeout %d ms, ohne Wiederholungen des Betriebssystems", strings.ToUpper(dd.Mode()), *timeoutMs)
+		ui.Info("Direktmodus: %s-Lesebefehle, Timeout %d ms, ohne Wiederholungen des Betriebssystems", strings.ToUpper(dd.Mode()), config.timeoutMs)
 		defer func() {
 			ui.Info("Direktmodus: %d Fehler, %d Timeouts, %d Geräte-Resets", dd.Errors, dd.Timeouts, dd.Resets)
 		}()
 		src = dd
 	}
 	var revive func() (disk.Device, error)
-	if *powerSpec != "" {
-		cyc, err := power.New(*powerSpec, pos[0], time.Duration(*powerOff)*time.Second)
+	if config.powerSpec != "" {
+		cyc, err := power.New(config.powerSpec, pos[0], time.Duration(config.powerOff)*time.Second)
 		if err != nil {
 			return fmt.Errorf("--power-cycle: %v", err)
 		}
@@ -148,8 +177,8 @@ func cmdRescue(args []string) error {
 			if err != nil {
 				return nil, err
 			}
-			if *direct {
-				if dd, err := ata.NewDirect(d, time.Duration(*timeoutMs)*time.Millisecond); err == nil {
+			if config.direct {
+				if dd, err := ata.NewDirect(d, time.Duration(config.timeoutMs)*time.Millisecond); err == nil {
 					return dd, nil
 				}
 			}
@@ -161,7 +190,7 @@ func cmdRescue(args []string) error {
 	targetNew := !targetDevice && os.IsNotExist(statErr)
 	var dst disk.Device
 	if !targetDevice {
-		dst, err = disk.Open(dstPath, disk.OpenOptions{Write: true, Create: !*resumeOnly})
+		dst, err = disk.Open(dstPath, disk.OpenOptions{Write: true, Create: !config.resumeOnly})
 		if err != nil {
 			return err
 		}
@@ -178,27 +207,29 @@ func cmdRescue(args []string) error {
 	}
 	defer dst.Close()
 	ui.Info("Quelle: %s (%s)  →  Ziel: %s", src.Path(), ui.SI(src.Size()), dstPath)
-	ui.Info("Mapdatei: %s (Abbruch mit Strg+C, später mit gleichem Befehl fortsetzen)", *mapf)
-	if *wblock {
+	ui.Info("Mapdatei: %s (Abbruch mit Strg+C, später mit gleichem Befehl fortsetzen)", config.mapf)
+	if config.wblock {
 		if err := writeBlock(pos[0], true); err != nil {
 			return err
 		}
 	}
 	var prio []rescue.PriorityArea
-	if *fsFirst {
+	if config.fsFirst {
 		prio = fsPriority(src)
 	}
 	p := ui.NewProgress("Rettung", src.Size())
-	st, err := rescue.Run(src, dst, rescue.Options{Priority: prio, MapFile: *mapf,
-		Binding: rescueBinding(pos[0], src, dstPath), TargetNew: targetNew, AcceptMap: *acceptMap, ResumeOnly: *resumeOnly,
+	options := rescue.Options{Priority: prio, MapFile: config.mapf,
+		TargetNew: targetNew, AcceptMap: config.acceptMap, ResumeOnly: config.resumeOnly,
 		Cmdline:   "fpt " + strings.Join(append([]string{"rescue"}, args...), " "),
-		BlockSize: int(bs), Retries: *retries, Reverse: *reverse, NoScrape: *noScrape, NoTrim: *noTrim,
-		SlowRead: time.Duration(*slow) * time.Millisecond, FillBad: *fillBad, Stop: &Stop, Progress: p,
-		Recover: revive, HangTimeout: time.Duration(*hangSecs) * time.Second, MaxCycles: *maxCycles,
-		Log: func(f string, a ...interface{}) { ui.Println(); ui.Info(f, a...) }})
+		BlockSize: int(bs), Retries: config.retries, Reverse: config.reverse, NoScrape: config.noScrape, NoTrim: config.noTrim,
+		SlowRead: time.Duration(config.slow) * time.Millisecond, FillBad: config.fillBad, Stop: &Stop, Progress: p,
+		Recover: revive, HangTimeout: time.Duration(config.hangSecs) * time.Second, MaxCycles: config.maxCycles,
+		Log: func(f string, a ...interface{}) { ui.Println(); ui.Info(f, a...) }}
+	setRescueBinding(&options, pos[0], src, dstPath)
+	st, err := rescue.Run(src, dst, options)
 	if st != nil {
 		if ui.JSONProgress && st.Saved != nil {
-			emitRescueReport(pos[0], dstPath, *mapf, *st.Saved, src.Size())
+			emitRescueReport(pos[0], dstPath, config.mapf, *st.Saved, src.Size(), src.SectorSize())
 		}
 		ui.Header("Rettungsergebnis")
 		pct := float64(st.Rescued) * 100 / float64(src.Size())
@@ -327,6 +358,7 @@ func cmdUndelete(args []string) error {
 	c := find("undelete")
 	fs := flags(c)
 	partN := fs.Int("part", 0, "Partitionsnummer (0 = alle unterstützten)")
+	sector := fs.Int("sector-size", 0, "logische Sektorgröße eines rohen Images (0 = automatisch)")
 	offS := fs.String("offset", "", "Dateisystem-Offset in Bytes (statt --part)")
 	out := fs.String("out", "", "Zielordner für wiederhergestellte Dateien (ohne: nur auflisten)")
 	filter := fs.String("filter", "", "Dateinamenmuster, z. B. *.docx oder *urlaub*")
@@ -400,6 +432,12 @@ func cmdUndelete(args []string) error {
 		return err
 	}
 	defer src.Close()
+	if *sector != 0 {
+		if !src.IsFile() || !validImageSectorSize(*sector) {
+			return fmt.Errorf("Ungültige Sektorgröße für das Image")
+		}
+		src = imageSectorSize{Device: src, sector: *sector}
+	}
 	r := disk.NewAlignedReader(src)
 	var targets []udTarget
 	if *offS != "" {
