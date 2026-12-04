@@ -102,3 +102,41 @@ func TestRescueTargetTruncatedInPlace(t *testing.T) {
 		}
 	}
 }
+
+// Ältere Map ohne Zeugenstellen, Ziel am selben Ort auf 0 Byte gekürzt: Jeder Fortsetzungsversuch muss
+// ablehnen – auch der zweite. Vorher vergrößerte der erste (abgelehnte) Versuch das Ziel schon wieder auf
+// volle Größe, und der zweite meldete „Vollständig gerettet“ (so in der dritten Prüfung nachgestellt).
+func TestRescueOldMapTruncatedTargetRepeated(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "quelle.img")
+	data := make([]byte, 4<<20) // überwiegend Nullbytes – Stichproben aus der Quelle treffen fast nur Nullen
+	for _, off := range []int{123 << 12, 517 << 12, 901 << 12} {
+		rand.Read(data[off : off+4096])
+	}
+	os.WriteFile(src, data, 0o644)
+	dst := filepath.Join(dir, "ziel.img")
+	if code, out := runFpt(t, "rescue", src, dst); code != 0 {
+		t.Fatalf("erste Rettung: %s", out)
+	}
+	// Map wie von einer älteren fpt-Version: ohne Zeugenzeile
+	mp := dst + ".map"
+	b, _ := os.ReadFile(mp)
+	var keep []string
+	for _, l := range strings.Split(string(b), "\n") {
+		if !strings.HasPrefix(l, "# fpt-zeugen:") {
+			keep = append(keep, l)
+		}
+	}
+	os.WriteFile(mp, []byte(strings.Join(keep, "\n")), 0o644)
+	os.Truncate(dst, 0)
+	for try := 1; try <= 2; try++ {
+		code, out := runFpt(t, "rescue", src, dst)
+		got, _ := os.ReadFile(dst)
+		if code == 0 && !bytes.Equal(got, data) {
+			t.Fatalf("Versuch %d: Rettung meldet Erfolg, Abbild stimmt aber nicht:\n%s", try, out)
+		}
+		if st, _ := os.Stat(dst); st.Size() != 0 {
+			t.Fatalf("Versuch %d: abgelehnter Versuch hat das Ziel verändert (jetzt %d Byte)", try, st.Size())
+		}
+	}
+}

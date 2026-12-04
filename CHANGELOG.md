@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [2.4.0] – 2026-11-30
 
+### Nach vierter externer Prüfung (Stand 80107dd)
+- **Rettung fortsetzen, ältere Maps ohne Zeugenstellen:** Der erste Fortsetzungsversuch lehnte ein gekürztes
+  Ziel zwar ab, hatte es aber vorher schon wieder auf volle Größe gebracht – der zweite Versuch meldete dann
+  „Vollständig gerettet“. Jetzt wird die Map vollständig geprüft, **bevor** das Ziel verändert wird; ein
+  abgelehnter Versuch lässt das Ziel unangetastet, jeder weitere Versuch lehnt ebenso ab. Test mit zwei
+  Versuchen hintereinander.
+
 ### Nach dritter externer Prüfung (Stand db4cefd)
 - **Rettung fortsetzen – Datenintegrität:** Bei einem überwiegend aus Nullbytes bestehenden Abbild lagen alle
   Stichproben in Nullbereichen; ein gekürztes Ziel wurde vorher automatisch wieder vergrößert und galt erneut

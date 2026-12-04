@@ -239,15 +239,9 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 			o.MaxSkip = 1 << 20
 		}
 	}
-	origSize := dst.Size() // vor dem Vergrößern: ein gekürztes Ziel muss beim Fortsetzen auffallen
-	if dst.IsFile() && dst.Size() < o.End {
-		if err := disk.Grow(dst, src.Size()); err != nil {
-			return nil, err
-		}
-	}
-	if !dst.IsFile() && dst.Size() < o.End {
-		return nil, fmt.Errorf("Ziel (%s) ist kleiner als die Quelle (%s)", ui.SI(dst.Size()), ui.SI(o.End))
-	}
+	// Erst die Map gegen das Ziel prüfen, DANN das Ziel verändern: Ein abgelehnter Fortsetzungsversuch darf
+	// das Ziel nicht vergrößern – sonst ginge ein gekürztes Ziel beim nächsten Versuch als vollständig durch.
+	origSize := dst.Size()
 	if o.Recover != nil {
 		if o.HangTimeout <= 0 {
 			o.HangTimeout = 30 * time.Second
@@ -280,6 +274,14 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 			m = lm
 			e.logf("Mapdatei geladen – Fortsetzung: %s bereits gerettet, %s offen", ui.SI(t[Finished]), ui.SI(t[NonTried]+t[NonTrimmed]+t[NonScraped]))
 		}
+	}
+	if dst.IsFile() && dst.Size() < o.End {
+		if err := disk.Grow(dst, src.Size()); err != nil {
+			return nil, err
+		}
+	}
+	if !dst.IsFile() && dst.Size() < o.End {
+		return nil, fmt.Errorf("Ziel (%s) ist kleiner als die Quelle (%s)", ui.SI(dst.Size()), ui.SI(o.End))
 	}
 	if m == nil {
 		m = NewMap(src.Size())
