@@ -816,13 +816,20 @@ fpt undelete "crypt:/dev/sdb#3" --all --out gerettet         # direkt Dateien re
 * BitLocker: Kennwort, 48-stelliger Wiederherstellungsschlüssel oder `.BEK`-Datei
   (`FPT_KEYFILE=…/datei.BEK`). Unterstützt Vista bis Windows 11, auch „angehaltene“ Verschlüsselung.
 * LUKS1/LUKS2: Passphrase (PBKDF2, Argon2i/id).
-* VeraCrypt/TrueCrypt: Passwort. Unterstützt wird AES-256 im XTS-Modus mit PBKDF2-HMAC-SHA-512 oder
-  -SHA-256 (die VeraCrypt-Voreinstellung), ohne PIM. Ein VeraCrypt-Container hat keinen erkennbaren Kopf –
-  fpt erkennt ihn daran, dass sich der Kopf mit dem Passwort entschlüsseln lässt. Es wird zuerst das
-  normale, dann das **versteckte Volume** versucht; welches sich öffnet, hängt nur vom Passwort ab.
-  Mit **PIM** zusätzlich `FPT_PIM=N` setzen (bei `fpt crack` die Option `--pim N`). Ist der Hauptkopf
-  beschädigt, wird automatisch der Sicherungskopf am Ende des Volumes versucht.
-  Noch nicht unterstützt: Serpent, Twofish, Kaskaden, Argon2id und Systemverschlüsselung.
+* VeraCrypt/TrueCrypt: Passwort. Unterstützt werden **alle Verfahren des aktuellen VeraCrypt** im
+  XTS-Modus – die Einzelchiffren AES, Serpent, Twofish, Camellia und Kuznyechik sowie sämtliche
+  Kaskaden (z. B. AES-Twofish-Serpent) – mit Schlüsselableitung über PBKDF2-HMAC-SHA-512, -SHA-256,
+  -BLAKE2s-256, -Whirlpool oder -Streebog bzw. über **Argon2id**. Ein VeraCrypt-Container hat keinen
+  erkennbaren Kopf – fpt erkennt ihn daran, dass sich der Kopf mit dem Passwort entschlüsseln lässt.
+  Da Verfahren und Hash nicht im Kopf stehen, probiert fpt (wie VeraCrypt) alle Kombinationen durch
+  (die Hashfunktionen parallel). Es wird zuerst das normale, dann das **versteckte Volume** versucht;
+  welches sich öffnet, hängt nur vom Passwort ab. Mit **PIM** zusätzlich `FPT_PIM=N` setzen (bei
+  `fpt crack` die Option `--pim N`). Mit `fpt crack` lässt sich das Durchprobieren mit `--vc-hash`
+  (sha512, sha256, blake2s, whirlpool, streebog, argon2) und `--cipher` (z. B. `AES-Twofish`) auf ein
+  Verfahren eingrenzen – das ist deutlich schneller. Ist der Hauptkopf beschädigt, wird automatisch der
+  Sicherungskopf am Ende des Volumes versucht. Belegt mit echten VeraCrypt-Containern und mit VeraCrypts
+  eigenen Selbsttest-Prüfsummen für alle Verfahren. Noch nicht unterstützt: Systemverschlüsselung
+  (Bootlaufwerk).
 * Ohne `FPT_KEY` fragt fpt verdeckt nach dem Schlüssel. Ohne Terminal (Skripte) muss für VeraCrypt
   `FPT_KEY` gesetzt sein.
 

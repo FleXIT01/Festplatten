@@ -35,6 +35,7 @@ func cmdEncrypt(args []string) error {
 	sizeS := fs.String("size", "", "Größe des neuen Containers (nur bei Datei), z. B. 2G")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben")
 	veracrypt := fs.Bool("veracrypt", false, "VeraCrypt-Container anlegen (AES-256-XTS, SHA-512) statt LUKS2 – vom echten VeraCrypt zu öffnen")
+	vcCipher := fs.String("cipher", "AES", "VeraCrypt-Verfahren (AES, Serpent, Twofish, Camellia oder eine Kaskade wie AES-Twofish)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -79,10 +80,10 @@ func cmdEncrypt(args []string) error {
 		if !strings.HasSuffix(strings.ToLower(target), ".hc") && !strings.HasSuffix(strings.ToLower(target), ".vc") {
 			target += ".hc"
 		}
-		if err := fde.CreateVeraCrypt(target, []byte(pw), size); err != nil {
+		if err := fde.CreateVeraCryptOpts(target, []byte(pw), size, *vcCipher); err != nil {
 			return err
 		}
-		ui.OK("VeraCrypt-Container angelegt: %s (%s).", target, ui.SI(size))
+		ui.OK("VeraCrypt-Container angelegt: %s (%s, %s).", target, ui.SI(size), *vcCipher)
 		ui.Info("In VeraCrypt einhängen und einmalig formatieren; oder mit fpt öffnen: FPT_KEY=… fpt unlock %s", target)
 		return nil
 	}

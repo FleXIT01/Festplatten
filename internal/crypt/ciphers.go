@@ -14,6 +14,7 @@ import (
 	"hash"
 	"math/bits"
 	"strings"
+	"sync"
 )
 
 // HashByName liefert eine Hashfunktion (sha1, sha256, sha512, …).
@@ -35,29 +36,77 @@ func HashByName(name string) (func() hash.Hash, error) {
 
 // PBKDF2 nach RFC 8018.
 func PBKDF2(h func() hash.Hash, password, salt []byte, iter, keyLen int) []byte {
-	prf := hmac.New(h, password)
-	hl := prf.Size()
-	n := (keyLen + hl - 1) / hl
-	out := make([]byte, 0, n*hl)
-	buf := make([]byte, 4)
-	for i := 1; i <= n; i++ {
-		prf.Reset()
-		prf.Write(salt)
-		binary.BigEndian.PutUint32(buf, uint32(i))
-		prf.Write(buf)
-		u := prf.Sum(nil)
-		t := append([]byte(nil), u...)
-		for k := 1; k < iter; k++ {
-			prf.Reset()
-			prf.Write(u)
-			u = prf.Sum(u[:0])
-			for x := range t {
-				t[x] ^= u[x]
-			}
+	return NewPBKDF2Stream(h, password, salt, iter).Bytes(keyLen)
+}
+
+// PBKDF2Stream berechnet PBKDF2-Ausgabe blockweise nach Bedarf: Bytes(n) liefert stets
+// dasselbe wie PBKDF2(…, n), rechnet aber nur die noch fehlenden Blöcke – mehrere davon
+// gleichzeitig. Stop (falls gesetzt) wird regelmäßig gefragt und bricht die Rechnung ab;
+// Bytes liefert dann nil.
+type PBKDF2Stream struct {
+	h    func() hash.Hash
+	pw   []byte
+	salt []byte
+	iter int
+	size int
+	out  []byte
+	Stop func() bool
+}
+
+// NewPBKDF2Stream bereitet eine PBKDF2-Ableitung vor.
+func NewPBKDF2Stream(h func() hash.Hash, password, salt []byte, iter int) *PBKDF2Stream {
+	return &PBKDF2Stream{h: h, pw: password, salt: salt, iter: iter, size: h().Size()}
+}
+
+func (s *PBKDF2Stream) block(i int) []byte {
+	prf := hmac.New(s.h, s.pw)
+	var buf [4]byte
+	prf.Write(s.salt)
+	binary.BigEndian.PutUint32(buf[:], uint32(i))
+	prf.Write(buf[:])
+	u := prf.Sum(nil)
+	t := append([]byte(nil), u...)
+	for k := 1; k < s.iter; k++ {
+		if k&1023 == 0 && s.Stop != nil && s.Stop() {
+			return nil
 		}
-		out = append(out, t...)
+		prf.Reset()
+		prf.Write(u)
+		u = prf.Sum(u[:0])
+		for x := range t {
+			t[x] ^= u[x]
+		}
 	}
-	return out[:keyLen]
+	return t
+}
+
+// Bytes liefert die ersten n Bytes der Ableitung (nil nach Abbruch).
+func (s *PBKDF2Stream) Bytes(n int) []byte {
+	have := len(s.out) / s.size
+	need := (n + s.size - 1) / s.size
+	if need > have {
+		blocks := make([][]byte, need-have)
+		if len(blocks) == 1 {
+			blocks[0] = s.block(have + 1)
+		} else {
+			var wg sync.WaitGroup
+			for j := range blocks {
+				wg.Add(1)
+				go func(j int) {
+					defer wg.Done()
+					blocks[j] = s.block(have + 1 + j)
+				}(j)
+			}
+			wg.Wait()
+		}
+		for _, b := range blocks {
+			if b == nil {
+				return nil
+			}
+			s.out = append(s.out, b...)
+		}
+	}
+	return s.out[:n]
 }
 
 // SectorCipher entschlüsselt Sektoren (Daten in-place).
@@ -84,6 +133,44 @@ func NewXTS(key []byte) (SectorCipher, error) {
 		return nil, err
 	}
 	return &xts{a, b}, nil
+}
+
+// NewXTSBlocks erzeugt XTS aus zwei fertigen Blockchiffren mit 128-Bit-Block (Daten- und
+// Tweak-Schlüssel), etwa Serpent oder Twofish.
+func NewXTSBlocks(data, tweak cipher.Block) SectorCipher { return &xts{data, tweak} }
+
+// Cascade verschlüsselt mit mehreren Verfahren nacheinander (VeraCrypt-Kaskaden): beim
+// Verschlüsseln in Listenreihenfolge, beim Entschlüsseln rückwärts.
+type Cascade []SectorCipher
+
+func (c Cascade) EncryptSector(d []byte, s uint64) {
+	for _, x := range c {
+		x.EncryptSector(d, s)
+	}
+}
+
+func (c Cascade) DecryptSector(d []byte, s uint64) {
+	for i := len(c) - 1; i >= 0; i-- {
+		c[i].DecryptSector(d, s)
+	}
+}
+
+// BlockCipherByName liefert den Konstruktor einer 128-Bit-Blockchiffre: aes, serpent,
+// twofish, camellia, kuznyechik.
+func BlockCipherByName(name string) (func([]byte) (cipher.Block, error), error) {
+	switch strings.ToLower(name) {
+	case "aes":
+		return aes.NewCipher, nil
+	case "serpent":
+		return NewSerpent, nil
+	case "twofish":
+		return NewTwofish, nil
+	case "camellia":
+		return NewCamellia, nil
+	case "kuznyechik":
+		return NewKuznyechik, nil
+	}
+	return nil, fmt.Errorf("unbekannte Blockchiffre %q", name)
 }
 
 func mulAlpha(t *[16]byte) {

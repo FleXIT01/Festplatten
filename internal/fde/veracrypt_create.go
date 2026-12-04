@@ -20,6 +20,20 @@ import (
 // Das Kopfformat ist dasselbe, das der (gegen echtes VeraCrypt geprüfte) Leser
 // liest; Haupt- und Sicherungskopf werden unabhängig entschlüsselbar abgelegt.
 func CreateVeraCrypt(path string, pw []byte, size int64) error {
+	return CreateVeraCryptOpts(path, pw, size, "AES")
+}
+
+// CreateVeraCryptOpts legt einen VeraCrypt-Container mit wählbarem Verfahren an (AES,
+// Serpent, Twofish, Camellia oder einer der Kaskaden, die das echte VeraCrypt anlegt;
+// siehe VeraCryptCipherNames(true)). Schlüsselableitung PBKDF2-HMAC-SHA-512.
+func CreateVeraCryptOpts(path string, pw []byte, size int64, cipher string) error {
+	if cipher == "" {
+		cipher = "AES"
+	}
+	ea, ok := vcEAByName(cipher)
+	if !ok || !ea.create {
+		return fmt.Errorf("VeraCrypt legt das Verfahren %q nicht an (möglich: %v)", cipher, VeraCryptCipherNames(true))
+	}
 	const hdrArea = 2 * vcHiddenHeaderOffset // 131072
 	if size < 3*hdrArea {
 		return fmt.Errorf("VeraCrypt-Container braucht mindestens %d Bytes", 3*hdrArea)
@@ -32,7 +46,7 @@ func CreateVeraCrypt(path string, pw []byte, size int64) error {
 		return fmt.Errorf("Container zu klein für Daten")
 	}
 
-	mk := make([]byte, 64) // Hauptschlüssel (AES-256-XTS)
+	mk := make([]byte, 2*ea.keySize()) // Hauptschlüssel: Daten- + Tweak-Schlüssel aller Chiffren
 	if _, err := rand.Read(mk); err != nil {
 		return err
 	}
@@ -58,7 +72,7 @@ func CreateVeraCrypt(path string, pw []byte, size int64) error {
 		binary.BigEndian.PutUint64(h[52:60], uint64(dataLen))
 		binary.BigEndian.PutUint32(h[60:64], 0)   // Flags
 		binary.BigEndian.PutUint32(h[64:68], 512) // Sektorgröße
-		copy(h[192:192+64], mk)
+		copy(h[192:192+len(mk)], mk)
 		binary.BigEndian.PutUint32(h[8:12], crc32.ChecksumIEEE(h[192:448]))
 		binary.BigEndian.PutUint32(h[188:192], crc32.ChecksumIEEE(h[0:188]))
 		return h
@@ -70,8 +84,8 @@ func CreateVeraCrypt(path string, pw []byte, size int64) error {
 		if _, err := rand.Read(salt); err != nil {
 			return err
 		}
-		hk := crypt.PBKDF2(sha512.New, pw, salt, 500000, 64)
-		x, err := crypt.NewXTS(hk)
+		hk := crypt.PBKDF2(sha512.New, pw, salt, 500000, 2*ea.keySize())
+		x, err := ea.fromKey(hk)
 		if err != nil {
 			return err
 		}
@@ -121,7 +135,7 @@ func CreateVeraCrypt(path string, pw []byte, size int64) error {
 	}
 
 	// Datenbereich: verschlüsselte Nullen (unformatiert; in VeraCrypt formatieren).
-	dc, err := crypt.NewXTS(mk)
+	dc, err := ea.fromKey(mk)
 	if err != nil {
 		return err
 	}

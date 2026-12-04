@@ -60,6 +60,20 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Datenvolume statt des schreibgeschützten Systemvolumes. Geprüft mit einem echten APFS-Image mit 512
   Snapshots. Auch im Assistenten „Gelöschte Dateien suchen“; die Chance-Spalte ist jetzt übersetzt.
 
+### Verschlüsselung
+- **VeraCrypt vollständig:** fpt liest jetzt alle Verfahren des aktuellen VeraCrypt im XTS-Modus – die
+  Einzelchiffren **AES, Serpent, Twofish, Camellia und Kuznyechik** sowie sämtliche **Kaskaden**
+  (AES-Twofish, Serpent-Twofish-AES, Kuznyechik-Serpent-Camellia usw.) – mit Schlüsselableitung über
+  PBKDF2-HMAC-**SHA-512, -SHA-256, -BLAKE2s-256, -Whirlpool, -Streebog** oder über **Argon2id**, jeweils mit
+  PIM. Verfahren und Hash stehen nicht im Kopf, daher probiert fpt (wie VeraCrypt) alle Kombinationen durch,
+  die Hashfunktionen parallel. Serpent, Twofish, Camellia, Kuznyechik, Whirlpool, Streebog und BLAKE2s sind
+  neu und in reinem Go umgesetzt; geprüft gegen die offiziellen Testvektoren der jeweiligen Norm, gegen
+  libgcrypt und – für das Zusammenspiel von Chiffren, XTS, Schlüsselanordnung und Kaskadenreihenfolge –
+  bitgenau gegen VeraCrypts eigene Selbsttest-Prüfsummen aller 15 Verfahren. `fpt crack` kann das
+  Durchprobieren mit `--vc-hash` und `--cipher` auf ein Verfahren eingrenzen (viel schneller).
+  `fpt encrypt --veracrypt --cipher …` legt Container auch mit Serpent, Twofish, Camellia oder einer Kaskade
+  an. Noch offen: Systemverschlüsselung (Bootlaufwerk).
+
 ## [2.4.0] – 2026-11-30
 
 ### Nach vierter externer Prüfung (Stand 80107dd)

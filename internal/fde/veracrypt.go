@@ -8,24 +8,30 @@ import (
 	"fmt"
 	"hash"
 	"hash/crc32"
+	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/flexit01/festplatten/internal/crypt"
 	"github.com/flexit01/festplatten/internal/disk"
 )
 
-// VeraCrypt-/TrueCrypt-Container, lesend. Unterstützt werden AES-256 im
-// XTS-Modus (der Standard) mit PBKDF2-HMAC-SHA-512 oder -SHA-256, sowohl normale
-// als auch versteckte Volumes. Serpent, Twofish und Kaskaden sind nicht
-// implementiert. Der Kopf ist vollständig verschlüsselt und trägt keine
-// Signatur – ein Volume wird dadurch erkannt, dass sich der Kopf mit dem
-// Passwort entschlüsseln lässt und Magie und Prüfsummen stimmen.
+// VeraCrypt-/TrueCrypt-Container, lesend. Unterstützt werden alle Verfahren des aktuellen
+// VeraCrypt: AES, Serpent, Twofish, Camellia, Kuznyechik und ihre Kaskaden (XTS), Schlüssel-
+// ableitung über PBKDF2 mit HMAC-SHA-512, -SHA-256, -BLAKE2s-256, -Whirlpool, -Streebog oder
+// über Argon2id, jeweils mit PIM; normale und versteckte Volumes, Sicherungsköpfe. Der Kopf
+// ist vollständig verschlüsselt und trägt keine Signatur – ein Volume wird dadurch erkannt,
+// dass sich der Kopf mit dem Passwort entschlüsseln lässt und Magie und Prüfsummen stimmen.
+// Da Verfahren und Hash nicht im Kopf stehen, werden wie bei VeraCrypt alle Kombinationen
+// probiert (die Hashfunktionen parallel).
 //
 // Format laut VeraCrypt Volume Format Specification: 64 Byte Salz (unverschlüsselt),
 // danach 448 Byte verschlüsselter Kopf (XTS, Dateneinheit 0). Alle Kopffelder sind
 // Big-Endian. Die Dateneinheiten des Datenbereichs sind immer 512 Byte groß; ihre
 // Nummer (XTS-Tweak) ist die Byte-Position im Container geteilt durch 512 – der erste
 // Sektor des Datenbereichs bei Byte 131072 hat also die Nummer 256, nicht 0. Belegt
-// mit Containern, die mit dem echten VeraCrypt angelegt wurden (testdata/veracrypt).
+// mit Containern, die mit dem echten VeraCrypt angelegt wurden (testdata/veracrypt),
+// und mit VeraCrypts eigenen Selbsttest-Vektoren (veracrypt_ea_test.go).
 const (
 	vcSaltSize           = 64
 	vcEncHeaderSize      = 448
@@ -38,22 +44,93 @@ const (
 var ErrNoVeraCrypt = errors.New("kein VeraCrypt-Volume erkannt (falsches Passwort oder nicht unterstütztes Verfahren)")
 
 type vcPRF struct {
-	name string
-	new  func() hash.Hash
-	iter int
+	name  string
+	key   string // Kurzname für --hash / FPT_VC_HASH
+	new   func() hash.Hash
+	argon bool // Argon2id statt PBKDF2
 }
 
-// vcPRFs sind die unterstützten PBKDF2-Varianten für Nicht-System-Volumes.
-// Iterationszahl: ohne PIM (pim 0) 500000; mit PIM 15000 + pim·1000 (Spezifikation).
-func vcPRFs(pim int) []vcPRF {
-	iter := 500000
+// vcPRFList: alle Schlüsselableitungen in VeraCrypts Reihenfolge.
+var vcPRFList = []vcPRF{
+	{"HMAC-SHA-512", "sha512", sha512.New, false},
+	{"HMAC-SHA-256", "sha256", sha256.New, false},
+	{"HMAC-BLAKE2s-256", "blake2s", crypt.NewBlake2s256, false},
+	{"HMAC-Whirlpool", "whirlpool", crypt.NewWhirlpool, false},
+	{"HMAC-Streebog", "streebog", crypt.NewStreebog512, false},
+	{"Argon2id", "argon2", nil, true},
+}
+
+// vcIterations: PBKDF2-Durchläufe (Nicht-System-Volume) bzw. Argon2id-Zeit- und Speicherkosten
+// (KiB) nach VeraCrypts get_pkcs5_iteration_count/get_argon2_params.
+func vcIterations(p vcPRF, pim int) (iter int, memKiB int) {
+	if p.argon {
+		if pim <= 0 {
+			pim = 12
+		}
+		mib := 64 + (pim-1)*32
+		if mib > 1024 {
+			mib = 1024
+		}
+		if pim <= 31 {
+			iter = 3 + (pim-1)/3
+		} else {
+			iter = 13 + (pim - 31)
+		}
+		return iter, mib * 1024
+	}
 	if pim > 0 {
-		iter = 15000 + pim*1000
+		return 15000 + pim*1000, 0
 	}
-	return []vcPRF{
-		{"HMAC-SHA-512", sha512.New, iter},
-		{"HMAC-SHA-256", sha256.New, iter},
+	return 500000, 0
+}
+
+// VeraCryptOptions schränkt das Probieren ein: Hash (sha512, sha256, blake2s, whirlpool,
+// streebog, argon2) und Cipher (VeraCrypt-Name, z. B. „AES-Twofish“); leer = alle.
+type VeraCryptOptions struct {
+	PIM    int
+	Hash   string
+	Cipher string
+}
+
+// VeraCryptHashNames listet die Kurznamen der Schlüsselableitungen.
+func VeraCryptHashNames() []string {
+	var out []string
+	for _, p := range vcPRFList {
+		out = append(out, p.key)
 	}
+	return out
+}
+
+func (o VeraCryptOptions) prfs() ([]vcPRF, error) {
+	if o.Hash == "" {
+		return vcPRFList, nil
+	}
+	h := strings.ToLower(strings.NewReplacer("-", "", "hmac", "", "argon2id", "argon2", "blake2s256", "blake2s").Replace(o.Hash))
+	for _, p := range vcPRFList {
+		if p.key == h {
+			return []vcPRF{p}, nil
+		}
+	}
+	return nil, fmt.Errorf("unbekannter VeraCrypt-Hash %q (möglich: %s)", o.Hash, strings.Join(VeraCryptHashNames(), ", "))
+}
+
+func (o VeraCryptOptions) eas() ([]vcEA, error) {
+	if o.Cipher == "" {
+		// Nach Schlüssellänge: Einzelchiffren brauchen nur die ersten 64 Byte der Ableitung.
+		var out []vcEA
+		for n := 1; n <= 3; n++ {
+			for _, e := range vcEAs {
+				if len(e.ciphers) == n {
+					out = append(out, e)
+				}
+			}
+		}
+		return out, nil
+	}
+	if e, ok := vcEAByName(o.Cipher); ok {
+		return []vcEA{e}, nil
+	}
+	return nil, fmt.Errorf("unbekanntes VeraCrypt-Verfahren %q (möglich: %s)", o.Cipher, strings.Join(VeraCryptCipherNames(false), ", "))
 }
 
 // VeraCryptInfo beschreibt einen entschlüsselten Kopf (ohne Schlüsselmaterial).
@@ -67,42 +144,129 @@ type VeraCryptInfo struct {
 	SectorSize int
 }
 
-// vcParseHeader entschlüsselt den Kopf bei hdrOff und prüft Magie und CRC-32.
-// Bei Erfolg liefert es den entschlüsselten 448-Byte-Kopf und den PRF-Namen.
-func vcParseHeader(d disk.Device, hdrOff int64, pw []byte, pim int) ([]byte, vcPRF, error) {
-	salt := make([]byte, vcSaltSize)
-	if _, err := d.ReadAt(salt, hdrOff); err != nil {
-		return nil, vcPRF{}, err
+// vcCheckHeader prüft Magie und beide CRC-32 eines entschlüsselten Kopfes.
+func vcCheckHeader(buf []byte) bool {
+	magic := string(buf[0:4])
+	if magic != "VERA" && magic != "TRUE" {
+		return false
 	}
-	enc := make([]byte, vcEncHeaderSize)
-	if _, err := d.ReadAt(enc, hdrOff+vcSaltSize); err != nil {
-		return nil, vcPRF{}, err
+	// CRC-32 der Kopffelder (entschlüsselte Bytes 64..251 ⇒ buf[0:188]) bei buf[188:192].
+	if crc32.ChecksumIEEE(buf[0:188]) != binary.BigEndian.Uint32(buf[188:192]) {
+		return false
 	}
-	for _, prf := range vcPRFs(pim) {
-		// AES-256-XTS-Kopfschlüssel = 2 × 256 Bit = 64 Byte.
-		hk := crypt.PBKDF2(prf.new, pw, salt, prf.iter, 64)
-		x, err := crypt.NewXTS(hk)
+	// CRC-32 der Schlüssel (entschlüsselte Bytes 256..511 ⇒ buf[192:448]) bei buf[8:12].
+	return crc32.ChecksumIEEE(buf[192:448]) == binary.BigEndian.Uint32(buf[8:12])
+}
+
+// vcTryPRF leitet mit einer Hashfunktion den Kopfschlüssel ab und probiert alle Verfahren.
+func vcTryPRF(enc, salt, pw []byte, p vcPRF, pim int, eas []vcEA, stop func() bool) ([]byte, vcEA, bool) {
+	iter, mem := vcIterations(p, pim)
+	var key func(n int) []byte
+	if p.argon {
+		// Argon2id liefert immer 192 Byte (ARGON2_HEADER_KEYDATA_SIZE); die Länge geht in den Hash ein.
+		k, err := crypt.Argon2(crypt.Argon2id, pw, salt, uint32(iter), uint32(mem), 1, 192)
+		if err != nil {
+			return nil, vcEA{}, false
+		}
+		key = func(n int) []byte { return k[:n] }
+	} else {
+		st := crypt.NewPBKDF2Stream(p.new, pw, salt, iter)
+		st.Stop = stop
+		key = st.Bytes
+	}
+	maxNeed := 0
+	for _, ea := range eas {
+		if 2*ea.keySize() > maxNeed {
+			maxNeed = 2 * ea.keySize()
+		}
+	}
+	for _, ea := range eas {
+		n := 2 * ea.keySize()
+		if n > 64 {
+			n = maxNeed // ab den Kaskaden gleich alles (die Blöcke entstehen parallel)
+		}
+		k := key(n)
+		if k != nil {
+			k = k[:2*ea.keySize()]
+		}
+		if k == nil {
+			return nil, vcEA{}, false
+		}
+		c, err := ea.fromKey(k)
 		if err != nil {
 			continue
 		}
 		buf := make([]byte, vcEncHeaderSize)
 		copy(buf, enc)
-		x.DecryptSector(buf, 0) // Dateneinheit 0, Blöcke 0..27
-		magic := string(buf[0:4])
-		if magic != "VERA" && magic != "TRUE" {
-			continue
+		c.DecryptSector(buf, 0) // Dateneinheit 0, Blöcke 0..27
+		if vcCheckHeader(buf) {
+			return buf, ea, true
 		}
-		// CRC-32 der Kopffelder (entschlüsselte Bytes 64..251 ⇒ buf[0:188]) bei buf[188:192].
-		if crc32.ChecksumIEEE(buf[0:188]) != binary.BigEndian.Uint32(buf[188:192]) {
-			continue
-		}
-		// CRC-32 der Schlüssel (entschlüsselte Bytes 256..511 ⇒ buf[192:448]) bei buf[8:12].
-		if crc32.ChecksumIEEE(buf[192:448]) != binary.BigEndian.Uint32(buf[8:12]) {
-			continue
-		}
-		return buf, prf, nil
 	}
-	return nil, vcPRF{}, ErrNoVeraCrypt
+	return nil, vcEA{}, false
+}
+
+// vcParseHeader entschlüsselt den Kopf bei hdrOff und prüft Magie und CRC-32. Die
+// PBKDF2-Varianten laufen parallel; Argon2id (viel Speicher) erst danach.
+func vcParseHeader(d disk.Device, hdrOff int64, pw []byte, o VeraCryptOptions) ([]byte, vcPRF, vcEA, error) {
+	prfs, err := o.prfs()
+	if err != nil {
+		return nil, vcPRF{}, vcEA{}, err
+	}
+	eas, err := o.eas()
+	if err != nil {
+		return nil, vcPRF{}, vcEA{}, err
+	}
+	salt := make([]byte, vcSaltSize)
+	if _, err := d.ReadAt(salt, hdrOff); err != nil {
+		return nil, vcPRF{}, vcEA{}, err
+	}
+	enc := make([]byte, vcEncHeaderSize)
+	if _, err := d.ReadAt(enc, hdrOff+vcSaltSize); err != nil {
+		return nil, vcPRF{}, vcEA{}, err
+	}
+	type result struct {
+		buf []byte
+		p   vcPRF
+		ea  vcEA
+	}
+	var found atomic.Bool
+	var mu sync.Mutex
+	var res *result
+	run := func(list []vcPRF) {
+		var wg sync.WaitGroup
+		for _, p := range list {
+			wg.Add(1)
+			go func(p vcPRF) {
+				defer wg.Done()
+				if buf, ea, ok := vcTryPRF(enc, salt, pw, p, o.PIM, eas, found.Load); ok {
+					mu.Lock()
+					if res == nil {
+						res = &result{buf, p, ea}
+						found.Store(true)
+					}
+					mu.Unlock()
+				}
+			}(p)
+		}
+		wg.Wait()
+	}
+	var pb, ar []vcPRF
+	for _, p := range prfs {
+		if p.argon {
+			ar = append(ar, p)
+		} else {
+			pb = append(pb, p)
+		}
+	}
+	run(pb)
+	if res == nil && len(ar) > 0 {
+		run(ar)
+	}
+	if res == nil {
+		return nil, vcPRF{}, vcEA{}, ErrNoVeraCrypt
+	}
+	return res.buf, res.p, res.ea, nil
 }
 
 // OpenVeraCrypt öffnet ab off ein VeraCrypt-Volume ohne PIM. hidden wählt das
@@ -116,6 +280,11 @@ func OpenVeraCrypt(d disk.Device, off int64, pw []byte, hidden bool) (*Volume, e
 // Ende des Volumes versucht; er trägt dieselben Hauptschlüssel unter einem
 // anderen Salz.
 func OpenVeraCryptPIM(d disk.Device, off int64, pw []byte, hidden bool, pim int) (*Volume, error) {
+	return OpenVeraCryptOpts(d, off, pw, hidden, VeraCryptOptions{PIM: pim})
+}
+
+// OpenVeraCryptOpts öffnet ein VeraCrypt-Volume; o schränkt Hash und Verfahren ein.
+func OpenVeraCryptOpts(d disk.Device, off int64, pw []byte, hidden bool, o VeraCryptOptions) (*Volume, error) {
 	vlen := d.Size() - off
 	// Kandidaten: Haupt- und (falls das Volume groß genug ist) Sicherungskopf.
 	var cands []int64
@@ -132,10 +301,11 @@ func OpenVeraCryptPIM(d disk.Device, off int64, pw []byte, hidden bool, pim int)
 	}
 	var buf []byte
 	var prf vcPRF
+	var ea vcEA
 	var err error = ErrNoVeraCrypt
 	for _, hdrOff := range cands {
-		buf, prf, err = vcParseHeader(d, hdrOff, pw, pim)
-		if err == nil {
+		buf, prf, ea, err = vcParseHeader(d, hdrOff, pw, o)
+		if err == nil || err != ErrNoVeraCrypt {
 			break
 		}
 	}
@@ -153,8 +323,9 @@ func OpenVeraCryptPIM(d disk.Device, off int64, pw []byte, hidden bool, pim int)
 	if volSize == 0 || mkScope == 0 {
 		return nil, fmt.Errorf("VeraCrypt-Kopf unplausibel (Größe %d, Datenbeginn %d)", volSize, mkScope)
 	}
-	// AES-256-XTS: die ersten 64 Byte des Schlüsselmaterials (buf[192:448]).
-	dc, err := crypt.NewXTS(buf[192 : 192+64])
+	// Hauptschlüssel ab buf[192]: Datenschlüssel aller Chiffren, dann Tweak-Schlüssel.
+	mk := buf[192 : 192+2*ea.keySize()]
+	dc, err := ea.fromKey(mk)
 	if err != nil {
 		return nil, err
 	}
@@ -169,9 +340,9 @@ func OpenVeraCryptPIM(d disk.Device, off int64, pw []byte, hidden bool, pim int)
 	}
 	v := &Volume{
 		src: d, off: off + int64(mkScope), size: int64(volSize), sectorSize: vcDataUnit,
-		ivOffset: mkScope / vcDataUnit, c: dc, kind: kind, key: append([]byte(nil), buf[192:192+64]...),
-		Info: fmt.Sprintf("%s (AES-256-XTS, %s, %s), Datenbeginn %d, Größe %s",
-			name, prf.name, what, mkScope, siBytes(int64(volSize))),
+		ivOffset: mkScope / vcDataUnit, c: dc, kind: kind, key: append([]byte(nil), mk...),
+		Info: fmt.Sprintf("%s (%s-XTS, %s, %s), Datenbeginn %d, Größe %s",
+			name, ea.Name(), prf.name, what, mkScope, siBytes(int64(volSize))),
 	}
 	_ = hiddenSize
 	return v, nil

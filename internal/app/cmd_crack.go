@@ -39,6 +39,8 @@ func cmdCrack(args []string) error {
 	veracrypt := fs.Bool("veracrypt", false, "VeraCrypt/TrueCrypt-Container (kein erkennbarer Kopf – daher ausdrücklich angeben)")
 	hidden := fs.Bool("hidden", false, "nur das versteckte VeraCrypt-Volume probieren")
 	pim := fs.Int("pim", 0, "VeraCrypt-PIM (0 = Standard)")
+	vcHash := fs.String("vc-hash", "", "VeraCrypt: Schlüsselableitung festlegen (sha512, sha256, blake2s, whirlpool, streebog, argon2) – sonst alle")
+	vcCipher := fs.String("cipher", "", "VeraCrypt: Verfahren festlegen (z. B. AES, Serpent, AES-Twofish) – sonst alle")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -86,13 +88,14 @@ func cmdCrack(args []string) error {
 			}
 		case "VeraCrypt":
 			// Ohne --hidden sowohl das normale als auch das versteckte Volume probieren.
+			vo := fde.VeraCryptOptions{PIM: *pim, Hash: *vcHash, Cipher: *vcCipher}
 			if !*hidden {
-				if v, err := fde.OpenVeraCryptPIM(d, off, []byte(pw), false, *pim); err == nil {
+				if v, err := fde.OpenVeraCryptOpts(d, off, []byte(pw), false, vo); err == nil {
 					v.Close()
 					return true
 				}
 			}
-			if v, err := fde.OpenVeraCryptPIM(d, off, []byte(pw), true, *pim); err == nil {
+			if v, err := fde.OpenVeraCryptOpts(d, off, []byte(pw), true, vo); err == nil {
 				v.Close()
 				return true
 			}
