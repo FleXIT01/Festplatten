@@ -24,6 +24,7 @@ type historyEntry struct {
 	Code    int               `json:"code"`
 	Meta    map[string]string `json:"meta,omitempty"`
 	Lines   []string          `json:"lines"`
+	Rescue  *rescueJobReport  `json:"rescue,omitempty"`
 }
 
 // historyPath liefert die Verlaufsdatei (FPT_HISTORY überschreibt, leer = aus).
@@ -92,7 +93,7 @@ func (s *guiServer) remember(j *job) {
 	if len(lines) > historyLines {
 		lines = lines[len(lines)-historyLines:]
 	}
-	e := historyEntry{ID: j.ID, Title: j.Title, Args: j.Args, Started: j.Started, Ended: j.Ended, Code: j.Code, Meta: j.Meta, Lines: append([]string(nil), lines...)}
+	e := historyEntry{ID: j.ID, Title: j.Title, Args: j.Args, Started: j.Started, Ended: j.Ended, Code: j.Code, Meta: j.Meta, Lines: append([]string(nil), lines...), Rescue: j.rescue}
 	historyMu.Lock()
 	defer historyMu.Unlock()
 	saveHistory(append(loadHistory(), e))
@@ -109,7 +110,13 @@ func (s *guiServer) restoreHistory() {
 			meta = map[string]string{}
 		}
 		meta["verlauf"] = "1"
-		s.jobs[e.ID] = &job{ID: e.ID, Title: e.Title, Args: e.Args, Started: e.Started, Ended: e.Ended, Done: true, Code: e.Code, Meta: meta, lines: e.Lines}
+		j := &job{ID: e.ID, Title: e.Title, Args: e.Args, Started: e.Started, Ended: e.Ended, Done: true, Code: e.Code, Meta: meta, lines: e.Lines, rescue: e.Rescue}
+		if len(e.Args) > 0 {
+			if c := find(e.Args[0]); c != nil && c.name == "rescue" {
+				j.Kind = c.name
+			}
+		}
+		s.jobs[e.ID] = j
 		s.order = append(s.order, e.ID)
 	}
 }

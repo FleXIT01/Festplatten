@@ -169,10 +169,11 @@ const TASKS = [
       { k: 'known', type: 'file', label: 'Bekannte Dateien ausblenden: Hashliste, z. B. NSRL (optional)', opt: 1 }],
     args: v => { const a = ['carve', v.dev, v.out]; if (v.types) a.push('--types', v.types); if (v.sig) a.push('--signatures', v.sig); if (v.deep) a.push('--unaligned'); if (v.known) a.push('--known', v.known); return a; } },
   { id: 'rescue', cat: 'rescue', icon: 'life', title: 'Defektes Laufwerk sichern', desc: 'Schonendes Image mit Fehlerumgehung, fortsetzbar (Mapdatei).', fields: [{ k: 'dev', type: 'disk', label: 'Defektes Laufwerk', allowFile: 1 }, { k: 'dst', type: 'save', label: 'Ziel-Image', def: () => S.info.outDir + S.info.sep + 'rettung.img' },
+    { k: 'map', type: 'save', label: 'Mapdatei', opt: 1 },
     { k: 'retries', type: 'number', label: 'Wiederholungen', def: 3 }, { k: 'fsfirst', type: 'check', label: 'Zuerst Dateisystem-Metadaten und belegte Daten retten (empfohlen)', def: true }, { k: 'direct', type: 'check', label: 'Direktmodus (ATA/NVMe, kurze Timeouts) – empfohlen für sterbende Platten' }, { k: 'slow', type: 'number', label: 'Langsame Bereiche zunächst überspringen (ms, 0 = aus)', def: 0 },
     { k: 'power', type: 'select', label: 'Hängt das Laufwerk: automatisch wiederbeleben', def: '', options: [['', 'nein'], ['auto', 'USB-Port am Hub aus-/einschalten (Linux)'], ['scsi-reattach', 'abmelden und neu erkennen (Linux)'], ['cmd', 'eigener Befehl (Relais, smarte Steckdose)']] },
     { k: 'pcmd', type: 'text', label: 'Befehl ({state} = off/on)', ph: 'curl -s "http://steckdose/cm?cmnd=Power%20{state}"', opt: 1, show: v => v.power === 'cmd' }, { k: 'wb', type: 'check', label: 'Laufwerk vorher schreibschützen (forensisch)' }],
-    args: v => { const a = ['rescue', v.dev, v.dst, '--retries', String(v.retries)]; if (v.wb) a.push('--write-block'); if (v.fsfirst) a.push('--fs-first'); if (v.direct) a.push('--direct'); if (+v.slow > 0) a.push('--slow-ms', String(v.slow));
+    args: v => { const a = ['rescue', v.dev, v.dst, '--retries', String(v.retries)]; if (v.map) a.push('--map=' + v.map); if (v.wb) a.push('--write-block'); if (v.fsfirst) a.push('--fs-first'); if (v.direct) a.push('--direct'); if (+v.slow > 0) a.push('--slow-ms', String(v.slow));
       if (v.power === 'cmd' && v.pcmd) a.push('--power-cycle', 'cmd:' + v.pcmd); else if (v.power && v.power !== 'cmd') a.push('--power-cycle', v.power); return a; } },
   { id: 'pscan', cat: 'rescue', icon: 'pie', title: 'Verlorene Partitionen suchen', desc: 'Auch über Sicherungs-Bootsektoren; optional neue Tabelle schreiben.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', allowFile: 1 }, { k: 'deep', type: 'check', label: 'Tiefensuche (ganzes Laufwerk)' }, { k: 'write', type: 'select', label: 'Gefundene Partitionen schreiben', def: '', options: [['', 'nein, nur anzeigen'], ['gpt', 'als GPT'], ['mbr', 'als MBR']] }],
     danger: v => !!v.write, args: v => { const a = ['part', 'scan', v.dev]; if (v.deep) a.push('--deep'); if (v.write) a.push('--write', v.write); return a; } },
@@ -451,8 +452,9 @@ function viewTask(v, id, q) {
   const val = {};
   for (const f of t.fields) val[f.k] = q[f.k] != null ? q[f.k] : (f.type === 'disks' || f.type === 'files' ? [] : defVal(f) ?? (f.type === 'check' ? false : ''));
   if (q.dev && t.fields.find(f => f.k === 'src') && !t.fields.find(f => f.k === 'dev')) val.src = q.dev;
-  W = { t, val };
+  W = { t, val, resumeOnly: id === 'rescue' && q.resume === '1' };
   renderTask(v);
+  if (W.resumeOnly) startTask();
 }
 function diskOptions(f, cur) {
   let o = `<option value="">– bitte wählen –</option>`;
@@ -494,7 +496,13 @@ function fieldHTML(f, val) {
 function readForm() {
   for (const el of $$('[data-k]', $('#view'))) W.val[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value.trim();
 }
-function taskArgs() { const v = Object.assign({}, W.val); for (const f of W.t.fields) if (f.type === 'number' && v[f.k] !== '') v[f.k] = +v[f.k]; return W.t.args(v); }
+function taskArgs() {
+  const v = { ...W.val };
+  for (const f of W.t.fields) if (f.type === 'number' && v[f.k] !== '') v[f.k] = +v[f.k];
+  const args = W.t.args(v);
+  if (W.resumeOnly) args.push('--resume-only');
+  return args;
+}
 function renderTask(v) {
   const { t, val } = W;
   const danger = typeof t.danger === 'function' ? t.danger(val) : !!t.danger;
@@ -553,8 +561,8 @@ async function startTask() {
       const start = $('#startBtn');
       start.disabled = true;
       try {
-        const plan = await post('/api/rescue-plan', { source: v.dev, target: v.dst, lang: LANG });
-        if (W !== task || location.hash !== hash || !(await confirmRescue(plan))) return;
+        const plan = await post('/api/rescue-plan', { source: v.dev, target: v.dst, map_file: v.map, resume_only: task.resumeOnly, lang: LANG });
+        if (W !== task || location.hash !== hash || !(await confirmRescue(plan, task.resumeOnly))) return;
       } finally {
         start.disabled = false;
       }
@@ -567,7 +575,7 @@ async function startTask() {
     location.hash = '#/job/' + r.id;
   } catch (e) { toast('Start fehlgeschlagen: ' + esc(e.message), 'bad'); }
 }
-function confirmRescue(plan) {
+function confirmRescue(plan, resumeOnly) {
   return new Promise(resolve => {
     const status = plan.resume ? `${tr('Fortsetzung möglich')} · ${sz(plan.rescued_bytes)} ${tr('bereits gerettet')}` : tr('Neuer Rettungsvorgang');
     const overwrite = plan.target_device || (plan.target_exists && !plan.resume);
@@ -577,7 +585,7 @@ function confirmRescue(plan) {
       <span>Benötigte Zielkapazität</span><span>${sz(plan.required_bytes)}</span>
       <span>Mapdatei</span><span class="mono">${esc(plan.map_file)}</span></div>
       <p>${esc(status)}</p>${overwrite ? '<p class="badbox">Daten auf dem Ziel werden überschrieben.</p>' : ''}
-      </div><footer><button onclick="closeModal()">Abbrechen</button><button id="rescueConfirm" class="${overwrite ? 'danger' : 'primary'}">Rettung starten</button></footer>`);
+      </div><footer><button onclick="closeModal()">Abbrechen</button><button id="rescueConfirm" class="${overwrite ? 'danger' : 'primary'}">${resumeOnly ? 'Rettung fortsetzen' : 'Rettung starten'}</button></footer>`);
     $('#modal').onclose = () => resolve(false);
     $('#rescueConfirm').onclick = () => { $('#modal').onclose = null; closeModal(); resolve(true); };
   });
@@ -725,8 +733,31 @@ async function viewJob(v, id) {
   stream.addEventListener('done', e => { view.finish({ code: +e.data }); refreshJobs(); });
 }
 function onJobDone(j) {
-  if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
+  if (j.kind === 'rescue') renderRescueResult($('#jresult'), j.rescue);
+  else if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
   else if (j.kind === 'undelete-scan') $('#jresult').innerHTML = '<div class="badbox" style="margin-top:12px">Die Suche ist fehlgeschlagen – Details in der Ausgabe (z. B. falsches Kennwort oder kein unterstütztes Dateisystem).</div>';
+}
+
+function renderRescueResult(box, report) {
+  if (!report) {
+    box.innerHTML = '<div class="card" style="margin-top:12px">Kein gespeicherter Rettungsstand verfügbar.</div>';
+    return;
+  }
+  const remaining = report.bad_bytes > 0 || report.pending_bytes > 0;
+  const resumeParams = new URLSearchParams({ dev: report.source, dst: report.target, map: report.map_file, resume: '1' });
+  box.innerHTML = `<div class="card" style="margin-top:12px">
+    <div class="row"><h2 style="margin:0">Rettungsergebnis</h2><span class="spacer"></span>
+      <span class="chip ${remaining ? 'warn' : 'ok'}">${remaining ? 'Rettung unvollständig' : 'Vollständig gerettet'}</span></div>
+    <div class="kv" style="margin-top:12px">
+      <span>Gerettet</span><span>${sz(report.rescued_bytes)}</span>
+      <span>Unlesbar</span><span>${sz(report.bad_bytes)}</span>
+      <span>Offen</span><span>${sz(report.pending_bytes)}</span>
+      <span>Quelle</span><span class="mono">${esc(report.source)}</span>
+      <span>Ziel</span><span class="mono">${esc(report.target)}</span>
+      <span>Mapdatei</span><span class="mono">${esc(report.map_file)}</span>
+    </div>
+    ${remaining ? `<a id="resumeRescue" class="btn primary" style="margin-top:12px" href="#/task/rescue?${esc(resumeParams)}">Rettung fortsetzen</a>` : ''}
+  </div>`;
 }
 
 // ---------- Vorschau gefundener Dateien ----------

@@ -44,6 +44,8 @@ type Options struct {
 	TargetNew bool
 	// AcceptMap: eine Map ohne Zuordnung (GNU ddrescue, ältere fpt-Version) ausdrücklich übernehmen.
 	AcceptMap bool
+	// ResumeOnly verlangt eine vorhandene Mapdatei und verhindert einen Neustart.
+	ResumeOnly bool
 }
 
 // ErrMapMismatch: die Mapdatei gehört nicht zu diesem Ziel.
@@ -69,6 +71,18 @@ type Stats struct {
 	ReadErrs  int64         `json:"read_errors"`
 	Elapsed   time.Duration `json:"elapsed_ns"`
 	Completed bool          `json:"completed"`
+	Saved     *MapCounts    `json:"-"` // letzter sicher in der Map gespeicherter Stand
+}
+
+type MapCounts struct {
+	Rescued int64 `json:"rescued_bytes"`
+	Bad     int64 `json:"bad_bytes"`
+	Pending int64 `json:"pending_bytes"`
+}
+
+func (m *Map) counts() MapCounts {
+	t := m.Totals()
+	return MapCounts{Rescued: t[Finished], Bad: t[BadSector], Pending: t[NonTried] + t[NonTrimmed] + t[NonScraped]}
 }
 
 type engine struct {
@@ -79,6 +93,7 @@ type engine struct {
 	buf      []byte
 	readErrs int64
 	lastSave time.Time
+	saved    *MapCounts
 	marker   []byte
 	consec   int   // aufeinanderfolgende Lesefehler
 	cycles   int   // durchgeführte Wiederbelebungen
@@ -105,6 +120,9 @@ func (e *engine) save(force bool) {
 		}
 		if err := e.m.Save(e.o.MapFile, e.o.Cmdline); err != nil {
 			e.logf("Mapdatei speichern: %v", err)
+		} else if e.o.MapFile != "" {
+			counts := e.m.counts()
+			e.saved = &counts
 		}
 		e.lastSave = time.Now()
 	}
@@ -256,8 +274,11 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 		return nil, err
 	}
 	if m != nil {
-		t := m.Totals()
-		e.logf("Mapdatei geladen – Fortsetzung: %s bereits gerettet, %s offen", ui.SI(t[Finished]), ui.SI(t[NonTried]+t[NonTrimmed]+t[NonScraped]))
+		counts := m.counts()
+		if m.Binding == o.Binding {
+			e.saved = &counts
+		}
+		e.logf("Mapdatei geladen – Fortsetzung: %s bereits gerettet, %s offen", ui.SI(counts.Rescued), ui.SI(counts.Pending))
 	}
 	if dst.IsFile() && dst.Size() < o.End {
 		if err := disk.Grow(dst, src.Size()); err != nil {
@@ -345,9 +366,9 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 		e.progress()
 		o.Progress.Finish()
 	}
-	t := e.m.Totals()
-	st := &Stats{Rescued: t[Finished], Bad: t[BadSector], Pending: t[NonTried] + t[NonTrimmed] + t[NonScraped],
-		ErrAreas: e.m.Errors(), ReadErrs: e.readErrs, Elapsed: time.Since(t0)}
+	counts := e.m.counts()
+	st := &Stats{Rescued: counts.Rescued, Bad: counts.Bad, Pending: counts.Pending,
+		ErrAreas: e.m.Errors(), ReadErrs: e.readErrs, Elapsed: time.Since(t0), Saved: e.saved}
 	st.Completed = runErr == nil && st.Pending == 0
 	return st, runErr
 }
@@ -356,10 +377,16 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 // Ist dst nil, existiert das Ziel noch nicht.
 func LoadResumeMap(src, dst disk.Device, o Options) (*Map, error) {
 	if o.MapFile == "" {
+		if o.ResumeOnly {
+			return nil, fmt.Errorf("Zum Fortsetzen ist eine vorhandene Mapdatei erforderlich")
+		}
 		return nil, nil
 	}
 	st, err := os.Stat(o.MapFile)
 	if os.IsNotExist(err) {
+		if o.ResumeOnly {
+			return nil, fmt.Errorf("Mapdatei zum Fortsetzen fehlt: %s", o.MapFile)
+		}
 		return nil, nil
 	}
 	if err != nil {
@@ -373,7 +400,7 @@ func LoadResumeMap(src, dst disk.Device, o Options) (*Map, error) {
 		return nil, fmt.Errorf("Mapdatei %s lesen: %w", o.MapFile, err)
 	}
 	t := m.Totals()
-	if done := t[Finished] + t[BadSector] + t[NonTrimmed] + t[NonScraped]; done > 0 {
+	if done := t[Finished] + t[BadSector] + t[NonTrimmed] + t[NonScraped]; done > 0 || o.ResumeOnly {
 		switch {
 		case o.TargetNew || dst == nil:
 			return nil, fmt.Errorf("%w: %s führt %s als bereits bearbeitet, das Ziel wurde aber gerade neu angelegt (verschoben oder gelöscht?) – "+

@@ -46,7 +46,7 @@ func checkRescuePaths(source, target, mapFile string) error {
 	return nil
 }
 
-func makeRescuePlan(source, target, mapFile string, acceptMap bool) (*rescuePlan, error) {
+func makeRescuePlan(source, target, mapFile string, acceptMap, resumeOnly bool) (*rescuePlan, error) {
 	plan := &rescuePlan{Target: target, TargetDevice: disk.IsDeviceTarget(target), MapFile: mapFile}
 	if plan.MapFile == "" {
 		plan.MapFile = rescueMapPath(target, plan.TargetDevice)
@@ -74,6 +74,9 @@ func makeRescuePlan(source, target, mapFile string, acceptMap bool) (*rescuePlan
 			return nil, fmt.Errorf("%s ist keine normale Datei", target)
 		}
 	case os.IsNotExist(statErr):
+		if resumeOnly {
+			return nil, fmt.Errorf("Zieldatei zum Fortsetzen fehlt: %s", target)
+		}
 		dir := filepath.Dir(target)
 		parent, err := os.Stat(dir)
 		if err != nil {
@@ -97,7 +100,7 @@ func makeRescuePlan(source, target, mapFile string, acceptMap bool) (*rescuePlan
 		}
 	}
 	m, err := rescue.LoadResumeMap(src, dst, rescue.Options{
-		MapFile: plan.MapFile, Binding: rescueBinding(source, src, target), AcceptMap: acceptMap,
+		MapFile: plan.MapFile, Binding: rescueBinding(source, src, target), AcceptMap: acceptMap, ResumeOnly: resumeOnly,
 	})
 	if err != nil {
 		return nil, err
@@ -115,15 +118,18 @@ func (s *guiServer) rescuePlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Source string `json:"source"`
-		Target string `json:"target"`
-		Lang   string `json:"lang"`
+		Source     string `json:"source"`
+		Target     string `json:"target"`
+		MapFile    string `json:"map_file"`
+		Lang       string `json:"lang"`
+		ResumeOnly bool   `json:"resume_only"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil || req.Source == "" || req.Target == "" {
 		http.Error(w, "ungültige Anfrage", http.StatusBadRequest)
 		return
 	}
-	if err := rightsAllow(s.rights, []string{"rescue", req.Source, req.Target}); err != nil {
+	args := []string{"rescue", req.Source, req.Target, "--map=" + req.MapFile}
+	if err := rightsAllow(s.rights, args); err != nil {
 		http.Error(w, ui.TEFor(req.Lang, err.Error()), http.StatusForbidden)
 		return
 	}
@@ -136,7 +142,7 @@ func (s *guiServer) rescuePlan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	plan, err := makeRescuePlan(source, disk.ResolvePath(req.Target), "", false)
+	plan, err := makeRescuePlan(source, disk.ResolvePath(req.Target), req.MapFile, false, req.ResumeOnly)
 	if err != nil {
 		http.Error(w, ui.TEFor(req.Lang, err.Error()), http.StatusBadRequest)
 		return

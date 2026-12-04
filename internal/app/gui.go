@@ -64,6 +64,7 @@ type job struct {
 	mu     sync.Mutex
 	lines  []string
 	result bytes.Buffer
+	rescue *rescueJobReport
 	cmd    *exec.Cmd
 	subs   []chan struct{}
 }
@@ -705,7 +706,8 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 	if lang == "" && ui.English {
 		lang = "en"
 	}
-	if c := find(req.Args[0]); c == nil || c.name == "gui" || c.name == "menu" {
+	c := find(req.Args[0])
+	if c == nil || c.name == "gui" || c.name == "menu" {
 		http.Error(w, ui.TEFor(lang, "Befehl nicht erlaubt"), 400)
 		return
 	}
@@ -738,6 +740,9 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 		title = "fpt " + strings.Join(req.Args, " ")
 	}
 	j := &job{ID: hex.EncodeToString(b), Title: title, Args: req.Args, Started: time.Now(), JSON: req.JSON, Kind: req.Kind, Meta: req.Meta, cmd: cmd}
+	if c.name == "rescue" {
+		j.Kind = c.name
+	}
 	j.addLine("$ fpt " + strings.Join(req.Args, " "))
 	outR, outW := io.Pipe()
 	errR, errW := io.Pipe()
@@ -764,6 +769,11 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 					var items []json.RawMessage
 					if json.Unmarshal([]byte(line[len(ui.ProgressPrefix):]), &items) == nil {
 						j.Progress = items
+					}
+				case isStdout && c.name == "rescue" && strings.HasPrefix(line, rescueReportPrefix):
+					var report rescueJobReport
+					if json.Unmarshal([]byte(strings.TrimPrefix(line, rescueReportPrefix)), &report) == nil {
+						j.rescue = &report
 					}
 				case isStdout && j.JSON:
 					j.result.WriteString(line)
@@ -850,6 +860,9 @@ func (s *guiServer) getJob(w http.ResponseWriter, r *http.Request) {
 	defer j.mu.Unlock()
 	res := map[string]interface{}{"id": j.ID, "title": j.Title, "args": j.Args, "started": j.Started, "ended": j.Ended,
 		"done": j.Done, "code": j.Code, "progress": j.Progress, "kind": j.Kind, "meta": j.Meta, "lines": j.lines}
+	if j.Done && j.rescue != nil {
+		res["rescue"] = j.rescue
+	}
 	if j.JSON && j.Done {
 		res["result"] = json.RawMessage(bytes.TrimSpace(j.result.Bytes()))
 		if !json.Valid(res["result"].(json.RawMessage)) {

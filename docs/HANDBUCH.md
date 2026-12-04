@@ -586,6 +586,12 @@ sudo fpt rescue /dev/sdc /mnt/gross/defekt.img
 Mit `--plan` zeigt derselbe Befehl Quelle, Ziel und benötigte Kapazität an und gleicht eine vorhandene
 Mapdatei lesend mit Quelle und Ziel ab. Der Rettungsassistent zeigt diese Vorschau vor der Startbestätigung.
 
+Im Auftragsverlauf zeigt das Rettungsergebnis auch nach einem Neustart, wie viele Bytes laut dem
+zuletzt gespeicherten Stand gerettet, unlesbar oder offen sind. Bei unlesbaren oder offenen Bereichen
+öffnet **Rettung fortsetzen** die Vorschau mit derselben Quelle, demselben Ziel und derselben Mapdatei.
+Die Rettung startet erst nach Bestätigung. Für die Kommandozeile verlangt `--resume-only` ebenfalls
+ein vorhandenes Ziel und eine passende Mapdatei.
+
 * Die Mapdatei (`defekt.img.map`, GNU-ddrescue-kompatibel) merkt sich, was gelesen ist. Abbrechen
   und später fortsetzen ist jederzeit möglich – einfach denselben Befehl erneut starten.
 * Die Mapdatei ist an **genau diese Quelle und dieses Ziel** gebunden. Wurde das Abbild verschoben oder

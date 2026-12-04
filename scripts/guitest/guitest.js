@@ -11,6 +11,8 @@
 'use strict';
 const { chromium } = require('playwright');
 const { spawn } = require('child_process');
+const { once } = require('events');
+const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), os = require('os'), zlib = require('zlib');
 
 let fails = 0, proc;
@@ -26,15 +28,26 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
   const img = path.join(tmp, 'fat16.img');
   fs.writeFileSync(img, zlib.gunzipSync(fs.readFileSync('internal/fsx/testdata/fat16.img.gz')));
   const env = { ...process.env, FPT_SIM: '1', FPT_NO_ELEVATE: '1', HOME: tmp, USERPROFILE: tmp, FPT_KEY_DIR: path.join(tmp, 'schluessel'), FPT_HISTORY: path.join(tmp, 'verlauf.jsonl'), FPT_LANG: '' };
-  proc = spawn(exe, ['gui', '--no-window', '--no-color'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
-  const url = await new Promise((res, rej) => {
+  const startGUI = cwd => new Promise((res, rej) => {
+    proc = spawn(exe, ['gui', '--no-window', '--no-color'], { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] });
+    const timer = setTimeout(() => rej(new Error('keine Adresse von fpt gui')), 30000);
     let buf = '';
-    proc.stdout.on('data', d => { buf += d; const m = buf.match(/http:\/\/127\.0\.0\.1:\d+\/\?t=[0-9a-f]+/); if (m) res(m[0]); });
-    proc.on('exit', c => rej(new Error('fpt gui beendet: ' + c)));
-    setTimeout(() => rej(new Error('keine Adresse von fpt gui')), 30000);
+    proc.stdout.on('data', d => {
+      buf += d;
+      const m = buf.match(/http:\/\/127\.0\.0\.1:\d+\/\?t=[0-9a-f]+/);
+      if (m) { clearTimeout(timer); res(m[0]); }
+    });
+    proc.once('exit', c => { clearTimeout(timer); rej(new Error('fpt gui beendet: ' + c)); });
+    proc.once('error', e => { clearTimeout(timer); rej(e); });
   });
-  const token = url.split('?t=')[1], base = url.split('/?t=')[0];
-  const api = async p => (await fetch(base + p, { headers: { 'X-FPT-Token': token } })).json();
+  let url = await startGUI();
+  const api = async (p, body) => {
+    const base = new URL(url);
+    const headers = { 'X-FPT-Token': base.searchParams.get('t'), 'Content-Type': 'application/json' };
+    const response = await fetch(new URL(p, base), body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers });
+    if (!response.ok) throw new Error(await response.text());
+    return response.json();
+  };
 
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
@@ -53,7 +66,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
           case 'disks': W.val[f.k] = [img, img, 'missing']; break;
           case 'files': W.val[f.k] = [img]; break;
           case 'file': if (!f.opt) W.val[f.k] = img; break;
-          case 'save': W.val[f.k] = tmp + '/aus-' + id + '-' + f.k + (/E01/.test(f.label) ? '.E01' : '.img'); break;
+          case 'save': if (!f.opt) W.val[f.k] = tmp + '/aus-' + id + '-' + f.k + (/E01/.test(f.label) ? '.E01' : '.img'); break;
           case 'dir': W.val[f.k] = tmp + '/ordner-' + id + '-' + f.k; break;
           case 'password': W.val[f.k] = 'geheim'; break;
           case 'number': if ((W.val[f.k] === '' || W.val[f.k] == null) && !f.opt) W.val[f.k] = 1; break;
@@ -145,6 +158,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     ['hpa', 'sim:ata:r9'], ['clone', 'sim:ata:r10'], ['wipe', 'sim:ata:r11'], ['fzugang', 'sim:ata:r12'],
     ['pbak', 'sim:ata:r13'], ['imgv', 'sim:ata:r14'],
   ];
+  let fullRescue;
   for (const lang of ['de', 'en']) {
     await page.evaluate(l => localStorage.setItem('fptLang', l), lang);
     await page.goto(url);
@@ -204,6 +218,12 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       if (!j.done || j.code !== 0) { fail(`[${lang}] ${id}: Auftrag endete mit ${j.code}\n` + lines.split('\n').slice(-8).join('\n')); continue; }
       if (lang === 'en' && /[äöüß]/.test(lines.replace(/\/\S+/g, ''))) fail(`[en] ${id}: deutsche Meldungen im Auftrag:\n` + lines.split('\n').filter(l => /[äöüß]/.test(l)).slice(0, 8).join('\n'));
       ok(`[${lang}] Auftrag ${id} erfolgreich`);
+      if (id === 'rescue') {
+        await page.locator('#jresult').getByText('Vollständig gerettet').waitFor();
+        assert.equal(await page.locator('#resumeRescue').count(), 0);
+        assert.equal(j.rescue.rescued_bytes, fs.statSync(img).size);
+        fullRescue = j;
+      }
       if (id === 'undelete') { // Vorschau der ersten gefundenen Datei
         await page.waitForSelector('button[data-pv]', { timeout: 10000 }).catch(() => {});
         const pv = page.locator('button[data-pv]').first();
@@ -216,6 +236,44 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
         await page.evaluate(() => closeModal());
       }
     }
+  }
+  if (fullRescue) {
+    const { source, target, map_file } = fullRescue.rescue;
+    const map = path.join(tmp, 'Fortsetzung & Stand #1.map');
+    const total = fs.statSync(source).size;
+    const comments = fs.readFileSync(map_file, 'utf8').split('\n').filter(line => line.startsWith('#'));
+    // Zwei Sektoren für BadSector und NonTrimmed reservieren, die übrigen bleiben gerettet.
+    fs.writeFileSync(map, [...comments, '0x0 ? 1', '0x0 0x200 -', '0x200 0x200 *', `0x400 0x${(total - 1024).toString(16)} +`, ''].join('\n'));
+    const partial = await api('/api/run', { args: ['rescue', source, target, '--map=' + path.relative(process.cwd(), map), '--resume-only', '--no-trim', '--no-scrape', '--retries', '0'] });
+    await page.goto(url + '#/job/' + partial.id);
+    await page.locator('#resumeRescue').waitFor();
+    const saved = await api('/api/job?id=' + partial.id);
+    assert.equal(saved.code, 0);
+    assert.deepEqual(saved.rescue, { source, target, map_file: map, rescued_bytes: total - 1024, bad_bytes: 512, pending_bytes: 512 });
+
+    const exited = once(proc, 'exit');
+    proc.kill();
+    await exited;
+    url = await startGUI(tmp);
+    await page.goto(url + '#/jobs');
+    await page.locator(`[onclick="location.hash='#/job/${partial.id}'"]`).click();
+    await page.locator('#jresult').getByText('Rettung unvollständig').waitFor();
+    assert.equal(await page.locator('#jresult .kv span').filter({ hasText: /^512 B$/ }).count(), 2);
+    assert.deepEqual((await api('/api/job?id=' + partial.id)).rescue, saved.rescue);
+    const jobCount = (await api('/api/jobs')).length;
+    const mapBefore = fs.readFileSync(map, 'utf8');
+    await page.locator('#resumeRescue').click();
+    await page.locator('#rescueConfirm').waitFor();
+    for (const value of [source, target, map]) await page.locator('#modal').getByText(value, { exact: true }).waitFor();
+    assert.equal((await api('/api/jobs')).length, jobCount);
+    assert.equal(fs.readFileSync(map, 'utf8'), mapBefore);
+    await page.locator('#rescueConfirm').click();
+    await page.locator('#jresult .chip.ok').filter({ hasText: /^Vollständig gerettet$/ }).waitFor();
+    const resumedID = new URL(page.url()).hash.split('/').pop();
+    const resumed = await api('/api/job?id=' + resumedID);
+    assert.deepEqual(resumed.rescue, { source, target, map_file: map, rescued_bytes: total, bad_bytes: 0, pending_bytes: 0 });
+    assert.deepEqual((await api('/api/job?id=' + partial.id)).rescue, saved.rescue);
+    ok('Rettungsergebnis übersteht den GUI-Neustart, Fortsetzung startet erst nach Bestätigung');
   }
   if (errors.length) fail('JavaScript-Fehler insgesamt: ' + errors.length + '\n     ' + [...new Set(errors)].join('\n     '));
   await browser.close();
