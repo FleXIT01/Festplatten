@@ -17,12 +17,12 @@ import (
 // Mit Lie=true meldet die „Firmware“ Erfolg, löscht aber nichts – so lässt sich
 // prüfen, dass fpt eine lügende Firmware durch Kontrolllesen entlarvt.
 type SimDrive struct {
-	Kind  string // "ata" oder "nvme"
+	Kind   string // "ata" oder "nvme"
 	Model  string
 	Serial string // leer: SIM0000001
 	Lie    bool
-	NoATA bool // kein ATA-Befehlsweg (USB-Stick, Kartenleser)
-	RPM   int  // Drehzahl im IDENTIFY (1 = SSD, Standard)
+	NoATA  bool // kein ATA-Befehlsweg (USB-Stick, Kartenleser)
+	RPM    int  // Drehzahl im IDENTIFY (1 = SSD, Standard)
 	// ATA-Eigenschaften
 	SecuritySupported, Enhanced, Frozen bool
 	SanCrypto, SanBlock, SanOverwrite   bool
