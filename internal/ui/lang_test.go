@@ -45,3 +45,18 @@ func TestLang(t *testing.T) {
 		t.Fatalf("Fortschritt: %q", got)
 	}
 }
+
+// Die Übersetzungen stehen als Paarliste (siehe en.go); doppelte deutsche Schlüssel würde – anders als
+// bei einem Map-Literal – kein Compiler melden, und der spätere Eintrag gewänne still.
+func TestEnglishNoDuplicates(t *testing.T) {
+	seen := map[string]bool{}
+	for _, p := range enPairs {
+		if seen[p[0]] {
+			t.Errorf("doppelter Eintrag in en.go: %q", p[0])
+		}
+		seen[p[0]] = true
+		if p[1] == "" {
+			t.Errorf("leere englische Fassung für %q", p[0])
+		}
+	}
+}

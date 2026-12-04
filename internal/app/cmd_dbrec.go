@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/dbrec"
+	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -30,6 +31,9 @@ func cmdDBRecover(args []string) error {
 		return err
 	}
 	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	if err := disk.GuardOutput(*out); err != nil { // vor der Arbeit: Ausgabe auf ein Laufwerk nur mit vollen Rechten
 		return err
 	}
 	res, err := dbrec.RecoverSQLite(pos[0], *max)

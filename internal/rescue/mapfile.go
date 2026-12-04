@@ -4,6 +4,8 @@ package rescue
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"sort"
@@ -39,9 +41,83 @@ type Map struct {
 	CurPass    int
 	Size       int64
 	Binding    string // Zuordnung zu Quelle und Ziel (Kommentarzeile, ddrescue ignoriert sie)
+	// Witnesses sind Zeugenstellen: Sektoren mit echtem Inhalt (nicht nur Nullbytes), die fpt ins Ziel
+	// geschrieben hat, mit Prüfsumme. Beim Fortsetzen wird nur das Ziel an diesen Stellen gelesen – so
+	// fällt ein gekürztes, genulltes oder ausgetauschtes Ziel auch bei überwiegend leeren Daten auf,
+	// ohne die (womöglich sterbende) Quelle zusätzlich zu belasten. Kommentarzeile, ddrescue ignoriert sie.
+	Witnesses []Witness
+	wmask     uint64 // belegte Zeugen-Abschnitte
 }
 
-const bindingPrefix = "# fpt-zuordnung: "
+// Witness ist eine Zeugenstelle im Ziel.
+type Witness struct {
+	Pos int64
+	Len int
+	Sum string // SHA-256 (gekürzt) des geschriebenen Inhalts
+}
+
+const (
+	bindingPrefix = "# fpt-zuordnung: "
+	witnessPrefix = "# fpt-zeugen: "
+	witnessSlots  = 32 // je ein Zeuge in 32 gleich großen Abschnitten des Laufwerks
+)
+
+func witnessSum(b []byte) string {
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:12])
+}
+
+func (m *Map) witnessSlot(p int64) int {
+	if m.Size <= 0 {
+		return 0
+	}
+	s := int(p * witnessSlots / m.Size)
+	if s >= witnessSlots {
+		s = witnessSlots - 1
+	}
+	return s
+}
+
+// NoteWitness merkt sich aus gerade dauerhaft geschriebenen Daten je Abschnitt den ersten Sektor mit
+// echtem Inhalt. Kostet fast nichts: Ist ein Abschnitt belegt, wird er übersprungen.
+func (m *Map) NoteWitness(pos int64, data []byte, ss int) {
+	if m.Size <= 0 || ss <= 0 || len(m.Witnesses) >= witnessSlots {
+		return
+	}
+	for off := 0; off+ss <= len(data); {
+		p := pos + int64(off)
+		slot := m.witnessSlot(p)
+		if m.wmask&(1<<uint(slot)) != 0 {
+			if slot+1 >= witnessSlots {
+				return
+			}
+			next := (int64(slot+1)*m.Size + witnessSlots - 1) / witnessSlots // erster Byte des nächsten Abschnitts
+			skip := (next - pos + int64(ss) - 1) / int64(ss) * int64(ss)
+			if skip <= int64(off) {
+				skip = int64(off + ss)
+			}
+			if skip >= int64(len(data)) {
+				return
+			}
+			off = int(skip)
+			continue
+		}
+		if sec := data[off : off+ss]; !allZero(sec) {
+			m.Witnesses = append(m.Witnesses, Witness{Pos: p, Len: ss, Sum: witnessSum(sec)})
+			m.wmask |= 1 << uint(slot)
+		}
+		off += ss
+	}
+}
+
+func allZero(b []byte) bool {
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
+}
 
 // NewMap erzeugt eine Karte mit einem unversuchten Bereich.
 func NewMap(size int64) *Map {
@@ -147,6 +223,16 @@ func (m *Map) Save(path, cmdline string) error {
 	if m.Binding != "" {
 		b.WriteString(bindingPrefix + m.Binding + "\n")
 	}
+	if len(m.Witnesses) > 0 {
+		b.WriteString(witnessPrefix)
+		for i, w := range m.Witnesses {
+			if i > 0 {
+				b.WriteByte(' ')
+			}
+			fmt.Fprintf(&b, "0x%X:%d:%s", w.Pos, w.Len, w.Sum)
+		}
+		b.WriteString("\n")
+	}
 	b.WriteString("# current_pos  current_status  current_pass\n")
 	b.WriteString(fmt.Sprintf("0x%08X     %c               %d\n", m.CurrentPos, m.CurStatus, m.CurPass))
 	b.WriteString("#      pos        size  status\n")
@@ -174,6 +260,10 @@ func LoadMap(path string, size int64) (*Map, error) {
 		line := strings.TrimSpace(sc.Text())
 		if strings.HasPrefix(line+" ", bindingPrefix) {
 			m.Binding = strings.TrimSpace(strings.TrimPrefix(line, strings.TrimSpace(bindingPrefix)))
+			continue
+		}
+		if strings.HasPrefix(line+" ", witnessPrefix) {
+			m.parseWitnesses(strings.TrimPrefix(line, strings.TrimSpace(witnessPrefix)))
 			continue
 		}
 		if line == "" || strings.HasPrefix(line, "#") {
@@ -208,4 +298,21 @@ func LoadMap(path string, size int64) (*Map, error) {
 		m.Regions = append(m.Regions, Region{last.End(), size - last.End(), NonTried})
 	}
 	return m, sc.Err()
+}
+
+// parseWitnesses liest die Zeugenzeile; unlesbare Einträge werden übergangen (die Map bleibt nutzbar).
+func (m *Map) parseWitnesses(line string) {
+	for _, f := range strings.Fields(line) {
+		parts := strings.Split(f, ":")
+		if len(parts) != 3 || len(m.Witnesses) >= witnessSlots {
+			continue
+		}
+		p, e1 := strconv.ParseInt(parts[0], 0, 64)
+		n, e2 := strconv.Atoi(parts[1])
+		if e1 != nil || e2 != nil || p < 0 || n <= 0 || n > 1<<16 || len(parts[2]) != 24 {
+			continue
+		}
+		m.Witnesses = append(m.Witnesses, Witness{Pos: p, Len: n, Sum: parts[2]})
+		m.wmask |= 1 << uint(m.witnessSlot(p))
+	}
 }

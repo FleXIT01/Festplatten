@@ -157,7 +157,13 @@ func Open(path string, o OpenOptions) (Device, error) {
 	}
 	path = ResolvePath(path)
 	if isDevicePath(path) {
+		if o.Write && WriteGuard != nil {
+			return nil, WriteGuard(path)
+		}
 		return openDevice(path, o)
+	}
+	if o.Write && WriteGuard != nil && isDeviceFile(path) { // z. B. Verknüpfung auf ein Gerät (macOS)
+		return nil, WriteGuard(path)
 	}
 	return openFile(path, o)
 }
@@ -253,6 +259,37 @@ func AlignedBuf(n int) []byte {
 		off = align - r
 	}
 	return b[off : off+n : off+n]
+}
+
+// WriteGuard ist gesetzt, wenn der Prozess mit eingeschränkten Rechten läuft (Oberfläche mit Stufe
+// „lesen“ oder „retten“): Dann wird kein Laufwerk zum Schreiben geöffnet – gleich, wie der Pfad
+// geschrieben ist (Kurzform, Verknüpfung, Geräteknoten). Die Funktion liefert die Ablehnung.
+var WriteGuard func(path string) error
+
+// IsDeviceTarget meldet, ob ein Schreibzugriff auf p (so wie Open ihn auflöst) ein Laufwerk träfe.
+func IsDeviceTarget(p string) bool {
+	if p == "" {
+		return false
+	}
+	return isDeviceFile(p) || isDeviceFile(ResolvePath(p))
+}
+
+// isDeviceFile: Gerätepfad nach Systemregeln oder ein Geräteknoten (Verknüpfungen werden verfolgt).
+func isDeviceFile(p string) bool {
+	if isDevicePath(p) {
+		return true
+	}
+	st, err := os.Stat(p)
+	return err == nil && st.Mode()&os.ModeDevice != 0
+}
+
+// GuardOutput prüft ein Ausgabeziel, das direkt als Datei angelegt wird (Bericht, CSV, Image), gegen
+// WriteGuard. Normale Dateien sind immer erlaubt; Laufwerke nur ohne eingeschränkte Rechte.
+func GuardOutput(p string) error {
+	if WriteGuard == nil || p == "" || !isDeviceFile(p) {
+		return nil
+	}
+	return WriteGuard(p)
 }
 
 // ResolvePath wandelt Kurzformen in echte Pfade um:

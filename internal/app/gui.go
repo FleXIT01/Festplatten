@@ -727,6 +727,9 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	cmd.Env = append(cmd.Env, extra...)
+	// Rechtestufe zuletzt anhängen (bei doppelten Namen gilt der letzte Eintrag): Der Auftrag setzt sie
+	// beim tatsächlichen Schreiben selbst durch, auch wenn die Vorprüfung oben ein Ziel nicht erkennt.
+	cmd.Env = append(cmd.Env, "FPT_RIGHTS="+s.rights)
 	hideWindow(cmd)
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)

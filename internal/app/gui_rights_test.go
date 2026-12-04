@@ -2,8 +2,13 @@ package app
 
 import (
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/disk"
 )
 
 func TestGUIRights(t *testing.T) {
@@ -71,5 +76,67 @@ func TestGUIRightsMessageLanguage(t *testing.T) {
 		if w.Code != 403 || !strings.Contains(w.Body.String(), c.want) {
 			t.Errorf("%s: %d %q, erwartet 403 mit %q", c.body, w.Code, w.Body.String(), c.want)
 		}
+	}
+}
+
+// Die Vorprüfung erkennt Laufwerke so, wie disk.Open sie auflöst – nicht nur am Pfadanfang:
+// Kurzform („null“ → /dev/null), Verknüpfung auf ein Gerät, simuliertes Laufwerk.
+func TestGUIRightsResolvesDevicePaths(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix-Geräteknoten")
+	}
+	t.Setenv("FPT_SIM", "1")
+	link := filepath.Join(t.TempDir(), "harmlos.img")
+	if err := os.Symlink("/dev/null", link); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	t.Chdir(dir) // „null“ darf hier keine Datei sein
+	for _, args := range [][]string{
+		{"rescue", "quelle.img", link},
+		{"rescue", "quelle.img", "null"},
+		{"rescue", "quelle.img", "sim:ata:stick"},
+		{"unlock", "quelle.img", "--out", link},
+		{"dbrecover", "a.sqlite", "--out=" + link},
+	} {
+		if got := commandLevel(args); got != 3 {
+			t.Errorf("%v: Stufe %d, erwartet 3", args, got)
+		}
+	}
+	if got := commandLevel([]string{"rescue", "quelle.img", filepath.Join(dir, "neu.img")}); got != 2 {
+		t.Errorf("Rettung in neue Datei: Stufe %d, erwartet 2", got)
+	}
+}
+
+// Verbindlich ist die Stufe im Auftrag selbst: Auch wenn die Vorprüfung ein Ziel nicht erkennt (hier
+// nimmt sie „64K“ für die Quelle), öffnet ein Auftrag mit FPT_RIGHTS=retten kein Laufwerk zum Schreiben.
+func TestRightsEnforcedInJob(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix-Geräteknoten")
+	}
+	dir := t.TempDir()
+	src := filepath.Join(dir, "quelle.img")
+	os.WriteFile(src, make([]byte, 1<<20), 0o644)
+	link := filepath.Join(dir, "ziel.img")
+	if err := os.Symlink("/dev/null", link); err != nil {
+		t.Fatal(err)
+	}
+	sqlite := filepath.Join(dir, "a.sqlite")
+	os.WriteFile(sqlite, make([]byte, 4096), 0o644)
+	t.Setenv("FPT_RIGHTS", "retten")
+	for _, args := range [][]string{
+		{"rescue", "--block", "64K", src, link},
+		{"dbrecover", sqlite, "--out", link},
+	} {
+		code, out := runFpt(t, args...)
+		if code == 0 || !strings.Contains(out, "Schreiben auf Laufwerke erlaubt nur die Stufe „alles“") {
+			t.Errorf("%v mit Stufe „retten“: Code %d, Ausgabe:\n%s", args, code, out)
+		}
+	}
+	// Ohne eingeschränkte Stufe ist die Sperre wieder aus (Kommandozeile, Stufe „alles“).
+	t.Setenv("FPT_RIGHTS", "")
+	runFpt(t, "version")
+	if disk.WriteGuard != nil {
+		t.Fatal("Schreibsperre bleibt nach einem Auftrag ohne Rechtestufe aktiv")
 	}
 }

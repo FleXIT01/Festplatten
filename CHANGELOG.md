@@ -4,6 +4,27 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [2.4.0] – 2026-11-30
 
+### Nach dritter externer Prüfung (Stand db4cefd)
+- **Rettung fortsetzen – Datenintegrität:** Bei einem überwiegend aus Nullbytes bestehenden Abbild lagen alle
+  Stichproben in Nullbereichen; ein gekürztes Ziel wurde vorher automatisch wieder vergrößert und galt erneut
+  als „Vollständig gerettet“. Jetzt wird die Zielgröße **vor** dem Vergrößern gegen die Map geprüft, und fpt
+  vermerkt beim Retten bis zu 32 **Zeugenstellen** (Sektoren mit echtem Inhalt samt Prüfsumme, als
+  Kommentarzeile in der Map). Beim Fortsetzen wird nur das Ziel an diesen Stellen gelesen – ein gekürztes,
+  genulltes oder ausgetauschtes Ziel fällt so auch bei dünn verteilten Daten auf, ohne die Quelle zu belasten.
+  Maps ohne Zeugen (GNU ddrescue) werden weiter per Stichprobe gegen die Quelle geprüft. Bereiche außerhalb
+  von Start/Ende werden dabei nicht mehr fälschlich verglichen. Tests mit dünnen Daten und Gegenprobe.
+- **Oberfläche, Rechtestufen:** Laufwerke werden nicht mehr am Pfadanfang erkannt, sondern so aufgelöst wie
+  beim Öffnen (Kurzformen wie `sdb`, `disk2`, `3`, `E:`, Verknüpfungen, Geräteknoten). Zusätzlich setzt jeder
+  Auftrag die Stufe selbst durch: Mit `lesen`/`retten` öffnet er kein Laufwerk zum Schreiben – auch wenn die
+  Vorprüfung ein Ziel nicht erkennt (z. B. `rescue --block 64K bild.img /dev/sdb`).
+- **Englische Oberfläche ohne Administratorrechte:** die Hinweise „ohne Administrator-/Root-Rechte“ und „Keine
+  Laufwerke gefunden“ blieben deutsch. Übersetzt; der Browsertest prüft diesen Zustand jetzt mit (und die
+  Info-Seite, die er bisher übersah).
+- **Formatprüfung mit Go 1.27:** gofmt richtet das Übersetzungswörterbuch je nach Go-Version anders aus. Es
+  steht jetzt als Paarliste, die keine Version umformatiert (geprüft mit Go 1.24, 1.26.8 und 1.27.4); ein Test
+  meldet doppelte Einträge.
+- Race-Detector: Ein Test stellte die globale Zeitzone um (Datenrennen mit Timern) – umgebaut.
+
 ### Nach zweiter externer Prüfung – Randfälle nachgestellt und geschlossen
 - **Teillöschung:** Ein leerer/umgekehrter Bereich (`--range 5M:5M`, `10M:5M`) und ein Bereich ab Byte 0 über das
   Laufwerksende hinaus zeigten auf simulierter NVMe noch eine geräteweite Firmware-Löschung in der Vorschau. Jetzt

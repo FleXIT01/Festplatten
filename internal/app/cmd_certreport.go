@@ -9,6 +9,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/cert"
 	"github.com/flexit01/festplatten/internal/config"
+	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -59,6 +60,9 @@ func certReport(args []string, pub, out string) error {
 	}
 	title := "Löschbericht"
 	pdf := cert.RenderReportPDF(ps, title, cfg.Organization, logo)
+	if err := disk.GuardOutput(out); err != nil {
+		return err
+	}
 	if err := os.WriteFile(out, pdf, 0o644); err != nil {
 		return err
 	}

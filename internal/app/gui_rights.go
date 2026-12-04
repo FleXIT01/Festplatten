@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"strings"
+
+	"github.com/flexit01/festplatten/internal/disk"
 )
 
 // Rechtestufen der Oberfläche (vor allem für die Fernbedienung im Netz). Der Server setzt sie selbst durch –
@@ -73,9 +75,29 @@ func commandLevel(args []string) int {
 	return 3
 }
 
+// rightsWriteGuard liefert für eingeschränkte Stufen die Schreibsperre für Laufwerke (siehe disk.WriteGuard).
+// Die Oberfläche gibt ihre Stufe jedem Auftrag als FPT_RIGHTS mit; der Browser kann diese Variable nicht
+// setzen (jobEnvVars lässt nur eine feste Liste durch). So gilt die Stufe dort, wo wirklich geschrieben
+// wird – unabhängig davon, wie die Argumente aussehen.
+func rightsWriteGuard(rights string) func(string) error {
+	if rights != "lesen" && rights != "retten" {
+		return nil
+	}
+	return func(path string) error {
+		return fmt.Errorf("Rechtestufe „%s“: %s wird nicht beschrieben – Schreiben auf Laufwerke erlaubt nur die Stufe „alles“", rights, path)
+	}
+}
+
+// isDevTarget: Wäre p beim Schreiben ein Laufwerk? Wie disk.Open aufgelöst (Kurzformen wie „sdb“,
+// „disk2“, „3“ oder „E:“, Verknüpfungen, Geräteknoten) – nicht nur nach dem Pfadanfang.
+func isDevTarget(p string) bool {
+	return isDev(p) || simEnabled(p) || disk.IsDeviceTarget(p)
+}
+
 // writesToDevice erkennt Rettungs-/Sicherungsaufrufe, deren ZIEL ein Laufwerk ist: rescue QUELLE /dev/sdX,
 // image create QUELLE /dev/sdX oder ein Ausgabe-/Mapziel wie --out /dev/sdX. Gelesen werden darf jedes
-// Laufwerk; beschrieben wird es nur mit der Stufe „alles“.
+// Laufwerk; beschrieben wird es nur mit der Stufe „alles“. Das ist die frühe, verständliche Ablehnung;
+// verbindlich durchgesetzt wird die Stufe im Auftrag selbst (rightsWriteGuard).
 func writesToDevice(cmd string, args []string) bool {
 	var pos []string
 	for i := 1; i < len(args); i++ {
@@ -88,7 +110,7 @@ func writesToDevice(cmd string, args []string) bool {
 					i++
 					val = args[i]
 				}
-				if isDev(val) {
+				if isDevTarget(val) {
 					return true
 				}
 			}
@@ -98,9 +120,9 @@ func writesToDevice(cmd string, args []string) bool {
 	}
 	switch cmd {
 	case "rescue": // rescue QUELLE ZIEL
-		return len(pos) > 1 && isDev(pos[1])
+		return len(pos) > 1 && isDevTarget(pos[1])
 	case "image": // image create QUELLE ZIEL
-		return len(pos) > 2 && isDev(pos[2])
+		return len(pos) > 2 && isDevTarget(pos[2])
 	}
 	return false
 }

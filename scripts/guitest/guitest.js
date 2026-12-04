@@ -83,7 +83,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     for (const o of document.querySelectorAll(sel + ' select option')) if (o.value !== '' || o.textContent.trim()) out.push(o.textContent.trim());
     return out.join('\n');
   }, sel);
-  const germanLines = txt => [...new Set(txt.split('\n').map(s => s.trim()).filter(s => s && GERMAN.test(s) && !/guitest-|fat16|sim:|Festplatten-Toolkit|fpt-Z|fpt-R|^\/|^[A-Z]:\\/.test(s)))];
+  const germanLines = txt => [...new Set(txt.split('\n').map(s => s.trim()).filter(s => s && GERMAN.test(s) && !/guitest-|fat16|sim:|Festplatten-Toolkit|fpt-Z|fpt-R|“LÖSCHEN”|^\/|^[A-Z]:\\/.test(s)))];
 
   for (const lang of ['de', 'en']) {
     await page.goto(url);
@@ -113,13 +113,27 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
         if (g.length) fail(`[en] Kategorie ${c}: deutsche Texte:\n     ` + g.join('\n     '));
       }
     }
-    for (const h of ['#/', '#/jobs', '#/certs', '#/info']) {
+    for (const h of ['#/', '#/jobs', '#/certs', '#/about']) {
       await page.evaluate(h => { location.hash = h; }, h);
       await page.waitForTimeout(150);
       if (lang === 'en') {
         const g = germanLines(await visibleText('#view'));
         if (g.length) fail(`[en] Seite ${h}: deutsche Texte:\n     ` + g.join('\n     '));
       }
+    }
+    if (lang === 'en') {
+      // Zustände, die der Test als root sonst nie sieht: ohne Administratorrechte, keine Laufwerke
+      // (so in der zweiten externen Prüfung aufgefallen – der Hinweis blieb deutsch).
+      for (const h of ['#/', '#/task/wipe', '#/task/rescue', '#/about']) {
+        await page.evaluate(h => { S.info.admin = false; S.disks = []; renderBanner(); location.hash = h; }, h);
+        await page.waitForTimeout(150);
+        await page.evaluate(() => { S.info.admin = false; S.disks = []; renderBanner(); if (location.hash === '#/') renderDash($('#view')); });
+        await page.waitForTimeout(60);
+        const g = germanLines((await visibleText('#view')) + '\n' + (await visibleText('#banner')));
+        if (g.length) fail(`[en] ohne Administratorrechte ${h}: deutsche Texte:\n     ` + g.join('\n     '));
+      }
+      await page.goto(url); // echten Zustand wiederherstellen
+      await ready();
     }
     ok(`[${lang}] ${n} Assistenten und ${cats.length} Kategorien geöffnet`);
   }

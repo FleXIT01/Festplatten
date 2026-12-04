@@ -99,7 +99,8 @@ func usage() {
 func Run(args []string) int {
 	var rest []string
 	activeCase = os.Getenv("FPT_FALL")
-	ui.SetLang(os.Getenv("FPT_LANG")) // Standard: Deutsch (Österreich); Englisch mit --lang en
+	ui.SetLang(os.Getenv("FPT_LANG"))                           // Standard: Deutsch (Österreich); Englisch mit --lang en
+	disk.WriteGuard = rightsWriteGuard(os.Getenv("FPT_RIGHTS")) // Aufträge der Oberfläche mit eingeschränkten Rechten
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--lang" && i+1 < len(args) {
@@ -316,6 +317,9 @@ func stopped() bool { return atomic.LoadInt32(&Stop) != 0 }
 // openForWrite prüft Schutzregeln und öffnet ein Ziel zum Schreiben.
 func openForWrite(path string, allowSystem bool, direct bool) (disk.Device, *disk.Info, error) {
 	if simEnabled(path) {
+		if disk.WriteGuard != nil {
+			return nil, nil, disk.WriteGuard(path)
+		}
 		d, inf := openSim(path)
 		return d, inf, nil
 	}

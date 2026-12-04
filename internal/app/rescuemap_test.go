@@ -68,11 +68,20 @@ func TestRescueForeignMapNeedsAccept(t *testing.T) {
 // Nachprüfung: Ziel an Ort und Stelle gekürzt oder mit Fremddaten überschrieben (gleiche Datei, gleiche
 // Zuordnung) – die Map darf dann nicht „vollständig gerettet“ bestätigen.
 func TestRescueTargetTruncatedInPlace(t *testing.T) {
-	for _, damage := range []string{"gekürzt", "genullt"} {
+	for _, tc := range [][2]string{{"zufall", "gekürzt"}, {"zufall", "genullt"}, {"dünn", "gekürzt"}, {"dünn", "genullt"}} {
+		kind, damage := tc[0], tc[1]
 		dir := t.TempDir()
 		src := filepath.Join(dir, "quelle.img")
 		data := make([]byte, 4<<20)
-		rand.Read(data)
+		if kind == "zufall" {
+			rand.Read(data)
+		} else {
+			// überwiegend Nullbytes, Nutzdaten nur an drei kleinen Stellen – Stichproben aus der Quelle
+			// treffen dann fast sicher Nullbereiche (so in der zweiten Prüfung nachgestellt)
+			for _, off := range []int{123 << 12, 517 << 12, 901 << 12} {
+				rand.Read(data[off : off+4096])
+			}
+		}
 		os.WriteFile(src, data, 0o644)
 		dst := filepath.Join(dir, "ziel.img")
 		if code, out := runFpt(t, "rescue", src, dst); code != 0 {
@@ -89,7 +98,7 @@ func TestRescueTargetTruncatedInPlace(t *testing.T) {
 		code, out := runFpt(t, "rescue", src, dst)
 		got, _ := os.ReadFile(dst)
 		if code == 0 && !bytes.Equal(got, data) {
-			t.Fatalf("Ziel %s: Rettung meldet Erfolg, Abbild stimmt aber nicht:\n%s", damage, out)
+			t.Fatalf("Ziel %s (%s): Rettung meldet Erfolg, Abbild stimmt aber nicht:\n%s", damage, kind, out)
 		}
 	}
 }

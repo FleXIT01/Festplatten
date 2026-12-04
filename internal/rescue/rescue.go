@@ -239,6 +239,7 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 			o.MaxSkip = 1 << 20
 		}
 	}
+	origSize := dst.Size() // vor dem Vergrößern: ein gekürztes Ziel muss beim Fortsetzen auffallen
 	if dst.IsFile() && dst.Size() < o.End {
 		if err := disk.Grow(dst, src.Size()); err != nil {
 			return nil, err
@@ -273,7 +274,7 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 						ErrMapMismatch, o.MapFile, lm.Binding, o.Binding)
 				}
 			}
-			if err := checkTargetMatchesMap(src, dst, lm); err != nil {
+			if err := checkTargetMatchesMap(src, dst, lm, origSize, o.Start, o.End); err != nil {
 				return nil, err
 			}
 			m = lm
@@ -361,28 +362,68 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 	return st, runErr
 }
 
-// checkTargetMatchesMap prüft beim Fortsetzen, ob das Ziel noch enthält, was die Map als gerettet führt:
-// Es muss bis zum Ende des letzten geretteten Bereichs reichen, und Stichproben aus geretteten Bereichen
-// müssen mit der Quelle übereinstimmen. So fällt ein gekürztes, genulltes oder ausgetauschtes Ziel auf, auch
-// wenn es dieselbe Datei ist. Unlesbare Quellstellen werden übersprungen (sterbende Platte schonen).
-func checkTargetMatchesMap(src, dst disk.Device, m *Map) error {
+// checkTargetMatchesMap prüft beim Fortsetzen, ob das Ziel noch enthält, was die Map als gerettet führt.
+// So fällt ein gekürztes, genulltes oder ausgetauschtes Ziel auf, auch wenn es dieselbe Datei ist:
+//
+//  1. Größe: Das Ziel muss VOR dem automatischen Vergrößern (origSize) bis zum Ende des letzten geretteten
+//     Bereichs reichen – ein auf 0 Byte gekürztes Abbild wird sonst unbemerkt wieder aufgefüllt.
+//  2. Zeugenstellen (Maps von fpt): Das Ziel muss an jeder Stelle genau den Inhalt haben, den fpt dort
+//     geschrieben hat. Gelesen wird nur das Ziel; die Zeugen enthalten echte Daten, daher greift die
+//     Prüfung auch bei überwiegend leeren Laufwerken.
+//  3. Ohne Zeugen (Map von GNU ddrescue oder älterem fpt): 16 Stichproben gegen die Quelle, je ein Sektor;
+//     unlesbare Quellstellen werden übersprungen (sterbende Platte schonen).
+//
+// Geprüft wird nur der bearbeitete Bereich [start, end) – außerhalb führt die Map Bereiche nur pro forma
+// als erledigt.
+func checkTargetMatchesMap(src, dst disk.Device, m *Map, origSize, start, end int64) error {
 	var fin []Region
 	var total, maxEnd int64
 	for _, r := range m.Regions {
-		if r.Status == Finished && r.Size > 0 {
-			fin = append(fin, r)
-			total += r.Size
-			if r.End() > maxEnd {
-				maxEnd = r.End()
-			}
+		if r.Status != Finished || r.Size <= 0 {
+			continue
+		}
+		lo, hi := r.Pos, r.End()
+		if lo < start {
+			lo = start
+		}
+		if end > 0 && hi > end {
+			hi = end
+		}
+		if hi <= lo {
+			continue
+		}
+		fin = append(fin, Region{lo, hi - lo, Finished})
+		total += hi - lo
+		if hi > maxEnd {
+			maxEnd = hi
 		}
 	}
 	if total == 0 {
 		return nil
 	}
-	if dst.Size() < maxEnd {
+	if origSize < maxEnd {
 		return fmt.Errorf("%w: Die Map führt Daten bis Byte %d als gerettet, das Ziel ist aber nur %d Byte groß (gekürzt oder ersetzt?) – für einen Neuanfang die Mapdatei löschen",
-			ErrMapMismatch, maxEnd, dst.Size())
+			ErrMapMismatch, maxEnd, origSize)
+	}
+	if len(m.Witnesses) > 0 {
+		checked, wrong := 0, 0
+		for _, w := range m.Witnesses {
+			if m.StatusAt(w.Pos) != Finished || w.Pos+int64(w.Len) > origSize {
+				continue
+			}
+			b := disk.AlignedBuf(w.Len)
+			checked++
+			if _, err := dst.ReadAt(b, w.Pos); err != nil || witnessSum(b) != w.Sum {
+				wrong++
+			}
+		}
+		if wrong > 0 {
+			return fmt.Errorf("%w: An %d von %d Zeugenstellen enthält das Ziel nicht mehr, was fpt dort geschrieben hat (Ziel überschrieben, gekürzt oder ausgetauscht?) – für einen Neuanfang die Mapdatei löschen",
+				ErrMapMismatch, wrong, checked)
+		}
+		if checked > 0 {
+			return nil
+		}
 	}
 	ss := int64(src.SectorSize())
 	if ss <= 0 {
@@ -503,6 +544,7 @@ func (w *asyncWriter) handle(j wjob) {
 		}
 	} else {
 		w.e.m.Set(j.pos, int64(len(j.b)), Finished)
+		w.e.m.NoteWitness(j.pos, j.b, int(w.e.ss))
 	}
 	w.pool <- j.b
 }
@@ -648,6 +690,7 @@ func (e *engine) readSector(pos int64) bool {
 	if werr := e.write(pos, data); werr != nil {
 		return false
 	}
+	e.m.NoteWitness(pos, data, int(e.ss)) // gilt erst mit der nächsten (nach Sync gespeicherten) Map
 	return true
 }
 

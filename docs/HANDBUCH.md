@@ -589,6 +589,13 @@ sudo fpt rescue /dev/sdc /mnt/gross/defekt.img
   gelöscht, bricht fpt mit einer Erklärung ab, statt ein leeres Abbild als „gerettet“ zu melden. Eine Map
   von GNU ddrescue (oder einer älteren fpt-Version) übernimmt fpt nur mit `--accept-map`. Gespeichert wird
   der Stand erst, wenn die Daten wirklich auf dem Ziel liegen (nach dem Synchronisieren).
+* Beim Fortsetzen prüft fpt, ob das Ziel noch enthält, was die Map als gerettet führt: Es muss groß genug
+  sein (geprüft vor dem automatischen Vergrößern), und an bis zu 32 **Zeugenstellen** – Sektoren mit echtem
+  Inhalt, deren Prüfsumme fpt beim Retten in der Map vermerkt (Kommentarzeile, ddrescue ignoriert sie) –
+  muss genau das stehen, was fpt dort geschrieben hat. Dafür wird nur das Ziel gelesen, die Quelle wird
+  nicht zusätzlich belastet. Ein gekürztes, genulltes oder ausgetauschtes Abbild wird so auch dann erkannt,
+  wenn die Daten überwiegend aus Nullen bestehen. Bei Maps ohne Zeugen (ddrescue) vergleicht fpt
+  stattdessen 16 Stichproben mit der Quelle.
 * Quelle und Ziel dürfen nicht dasselbe sein – auch nicht über Verknüpfungen oder `/dev/disk/by-id/…`.
 * Phasen: schnelles Kopieren mit Sprüngen über Fehler → rückwärts → Ränder trimmen → einzelne
   Sektoren (Scrapen) → Wiederholungen (`--retries`).
@@ -827,8 +834,10 @@ grafische Oberfläche öffnet sich im Browser des Handys bzw. Laptops im selben 
   geschützt durch einen zufälligen Zugangsschlüssel im Link; fremde Adressen werden abgewiesen.
 * Wer den Link kennt, kann die Laufwerke bedienen – im Umfang der **Rechtestufe**: `--rights lesen` (nur ansehen
   und Diagnose), `retten` (zusätzlich Daten retten; geschrieben werden nur neue Dateien – ein Laufwerk als Ziel,
-  etwa `rescue QUELLE /dev/sdb`, braucht `alles`) oder `alles` (auch löschen; Standard). Menüpunkt 20 fragt danach. Der Server setzt die Stufe selbst durch. Trotzdem nur in
-  vertrauenswürdigen Netzen verwenden.
+  etwa `rescue QUELLE /dev/sdb`, braucht `alles`) oder `alles` (auch löschen; Standard). Menüpunkt 20 fragt
+  danach. Durchgesetzt wird die Stufe zweifach: Der Server lehnt erkennbar zu hohe Aufträge gleich ab, und
+  jeder Auftrag öffnet mit `lesen`/`retten` kein Laufwerk zum Schreiben – gleich, wie der Pfad geschrieben
+  ist (Kurzform wie `sdb`, Verknüpfung, Geräteknoten). Trotzdem nur in vertrauenswürdigen Netzen verwenden.
 * Auch auf jedem anderen Rechner möglich: `sudo fpt gui --remote [--listen :8444]`.
 * Geprüft: Live-System in einer VM mit `fpt.remote=1` gestartet, Oberfläche von außen über HTTPS geöffnet,
   Laufwerke der VM angezeigt, Beenden über die Oberfläche.
