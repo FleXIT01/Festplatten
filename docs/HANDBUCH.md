@@ -570,7 +570,10 @@ fpt carve /dev/sdb /mnt/ziel/carving --types bilder,office   # Dateien anhand ih
 
 Carving findet Dateien ohne Namen und Ordner; `fpt carve --list-types` zeigt Formate und Gruppen.
 Eigene Formate lassen sich in einer Textdatei beschreiben (`endung:name:hex[:offset[:maxMB[:endsignatur]]]`)
-und mit `fpt carve … --signatures meine.txt` hinzufügen.
+und mit `fpt carve … --signatures meine.txt` hinzufügen. Mit `--bifragment` setzt fpt zusätzlich JPEGs
+zusammen, die in zwei Bruchstücke mit einer Lücke zerfallen sind (auf vollen Datenträgern häufig); jede
+Zusammensetzung wird mit dem JPEG-Dekoder geprüft, nur ein fehlerfrei dekodierbares Bild gilt. Das ist
+gründlicher, aber deutlich langsamer und daher nicht voreingestellt.
 
 **Beschädigte Datenbanken:** `fpt dbrecover datei.sqlite --out tabelle.csv` liest Datensätze aus einer
 defekten SQLite-Datenbank (Browserverlauf, Handy-Apps, Mediatheken) seitenweise aus – auch wenn ein

@@ -60,6 +60,15 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Datenvolume statt des schreibgeschützten Systemvolumes. Geprüft mit einem echten APFS-Image mit 512
   Snapshots. Auch im Assistenten „Gelöschte Dateien suchen“; die Chance-Spalte ist jetzt übersetzt.
 
+### Datenrettung (Fortsetzung)
+- **Zweiteilige (zerstückelte) JPEGs zusammensetzen:** `fpt carve … --bifragment` stellt JPEG-Dateien
+  wieder her, die das Dateisystem in zwei blockausgerichtete Bruchstücke mit einer Lücke dazwischen gelegt
+  hat (typisch auf vollen Datenträgern). Eine beschränkte Suche setzt Kopf + erstes + zweites Bruchstück
+  zusammen und prüft jede Zusammensetzung mit dem JPEG-Dekoder – nur ein fehlerfrei und in den
+  angekündigten Maßen dekodierbares Bild wird angenommen, Fehltreffer sind damit ausgeschlossen. Nur für
+  Fundstellen, an denen das zusammenhängende Carving versagt; wegen des Aufwands ausdrücklich zuzuschalten.
+  Geprüft, indem ein echtes JPEG zerstückelt und wieder exakt zum Originalbild zusammengesetzt wird.
+
 ### Verschlüsselung
 - **VeraCrypt vollständig:** fpt liest jetzt alle Verfahren des aktuellen VeraCrypt im XTS-Modus – die
   Einzelchiffren **AES, Serpent, Twofish, Camellia und Kuznyechik** sowie sämtliche **Kaskaden**

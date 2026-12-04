@@ -29,17 +29,18 @@ import (
 
 // Options steuern das Carving.
 type Options struct {
-	OutDir   string
-	Formats  []Format
-	Align    int64 // 0 = Sektor; 1 = jede Position
-	Start    int64
-	End      int64
-	NoSkip   bool // eingebettete Dateien (z. B. Vorschaubilder) auch extrahieren
-	MinSize  int64
-	DryRun   bool
-	Progress *ui.Progress
-	Stop     *int32
-	OnFound  func(Found)
+	OutDir     string
+	Formats    []Format
+	Align      int64 // 0 = Sektor; 1 = jede Position
+	Start      int64
+	End        int64
+	NoSkip     bool // eingebettete Dateien (z. B. Vorschaubilder) auch extrahieren
+	MinSize    int64
+	DryRun     bool
+	Bifragment bool // zweiteilige (zerstückelte) JPEGs zusätzlich zusammenzusetzen versuchen
+	Progress   *ui.Progress
+	Stop       *int32
+	OnFound    func(Found)
 }
 
 // Found ist eine wiederhergestellte Datei.
@@ -264,6 +265,20 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 			}
 			l, kind := SafeLength(c.f, ar, c.off, max)
 			if l <= 0 || l < o.MinSize || !validateImage(ar, c.off, c.f.Ext) {
+				// Zusammenhängend nicht lesbar: evtl. ein zweiteilig gespeichertes JPEG.
+				if o.Bifragment && c.f.Ext == "jpg" && c.off >= skipUntil {
+					stop := func() bool { return o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 }
+					if fd, ok := tryBifragment(ar, c.off, max, o, st, stop); ok {
+						manifest = append(manifest, []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256})
+						if o.OnFound != nil {
+							o.OnFound(fd)
+						}
+						if c.off+fd.Size > skipUntil {
+							skipUntil = c.off + fd.Size
+						}
+						continue
+					}
+				}
 				st.Rejected++
 				continue
 			}
