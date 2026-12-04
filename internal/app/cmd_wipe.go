@@ -42,8 +42,10 @@ func init() {
 		usage: "shred DATEI|ORDNER ... [--method zero] [--verify] [--cert-dir DIR]", run: cmdShred})
 	register(&command{name: "wipe-free", aliases: []string{"freespace"}, group: "Sicher löschen", short: "Freien Speicher überschreiben (Reste gelöschter Dateien)",
 		usage: "wipe-free ORDNER [--random] [--passes N] [--cert-dir DIR]", run: cmdWipeFree})
-	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), auf USB-Stick sichern (save), Etiketten mit QR-Code drucken (label), Zeitstempel nach RFC 3161 (timestamp), Signaturschlüssel anzeigen (key)",
+	register(&command{name: "cert", aliases: []string{"zertifikat"}, group: "Sicher löschen", short: "Zertifikate prüfen (verify), ganze Prüfkette prüfen (chain), auf USB-Stick sichern (save), Etiketten mit QR-Code drucken (label), Liste als CSV/JSON (export), Zeitstempel nach RFC 3161 (timestamp), Signaturschlüssel anzeigen (key)",
 		usage: "cert verify DATEI.json [--pubkey HEX] [--tsa-ca STAMM.pem] | cert chain ORDNER [--pubkey HEX] | cert save ZIEL [--dir ZERTIFIKATSORDNER] | cert label DATEI.json … [--out etiketten.html] [--format a4|62x29] | cert timestamp DATEI.json … --tsa URL | cert key\n" +
+			"       cert export ORDNER|DATEI.json … [--out zertifikate.csv|zertifikate.json|-]: Liste für Excel, Inventar- und Ticketsysteme\n" +
+			"       (Inventarnr., Seriennr., Ergebnis, Stufe nach NIST 800-88, Signatur geprüft). cert report ORDNER: Sammelbericht (PDF).\n" +
 			"       cert timestamp: Zeitstempel nach RFC 3161 von einem Zeitstempeldienst (nur der SHA-256 wird gesendet), abgelegt als DATEI.tsr.\n" +
 			"       cert save ZIEL: ZIEL ist ein Ordner (z. B. E:\\ oder /Volumes/STICK) oder unter Linux/im Live-System ein USB-Stick\n" +
 			"       (/dev/sdc), der kurz eingehängt wird. Jede Datei wird nach dem Kopieren geprüft, danach die Prüfkette.", run: cmdCert})
@@ -1053,7 +1055,7 @@ func cmdCert(args []string) error {
 	c := find("cert")
 	fs := flags(c)
 	pub := fs.String("pubkey", "", "erwarteter öffentlicher Schlüssel (Hex)")
-	out := fs.String("out", "", "label: Ausgabedatei (Standard: fpt-etiketten.html)")
+	out := fs.String("out", "", "label/report/export: Ausgabedatei (export: .csv oder .json, - = Standardausgabe)")
 	format := fs.String("format", labelFormat(), "label: a4 (3 × 8 Etiketten 70 × 37 mm) oder 62x29 (Etikettendrucker)")
 	certDirDef := config.Load().CertDir
 	if certDirDef == "" {
@@ -1166,6 +1168,11 @@ func cmdCert(args []string) error {
 			return err
 		}
 		return certSave(pos[1], *srcDir, *force)
+	case "export", "exportieren":
+		if err := need(pos, 2, c); err != nil {
+			return err
+		}
+		return certExport(pos[1:], *pub, *out)
 	case "report", "bericht", "sammelbericht":
 		if err := need(pos, 2, c); err != nil {
 			return err

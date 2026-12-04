@@ -192,7 +192,7 @@ func TestAccessesFilterAndReport(t *testing.T) {
 	if c != 200 || !strings.Contains(b, "Löschnachweis") || !strings.Contains(b, "A-1") || !strings.Contains(b, "A-2") || strings.Contains(b, "B-1") {
 		t.Fatalf("Sammelbericht %d:\n%s", c, b)
 	}
-	if _, b := get("/etiketten.html?t=" + s.Token + "&kunde=Firma+Huber&format=62x29"); strings.Count(b, "<svg") != 2 || !strings.Contains(b, "A-2") {
+	if _, b := get("/etiketten.html?t=" + s.Token + "&kunde=Firma+Huber&format=62x29"); strings.Count(b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 45`) != 2 || strings.Count(b, `class="b"`) != 2 || !strings.Contains(b, "A-2") {
 		t.Fatalf("Etiketten:\n%s", b)
 	}
 	if _, b := get("/export.csv?t=" + s.Token + "&kunde=Gemeinde+Linz"); !strings.Contains(b, "B-1") || strings.Contains(b, "A-1") {

@@ -161,7 +161,8 @@ func TestWipeWithComputerAndLabels(t *testing.T) {
 		t.Fatalf("cert label:\n%s", out)
 	}
 	h, _ := os.ReadFile(sheet)
-	if strings.Count(string(h), "<svg") != 2 || !strings.Contains(string(h), "GELÖSCHT") || !strings.Contains(string(h), "62mm 29mm") {
+	// zwei QR-Codes, dazu der Strichcode der Inventarnummer INV-7
+	if strings.Count(string(h), "<svg") != 3 || !strings.Contains(string(h), "GELÖSCHT") || !strings.Contains(string(h), "62mm 29mm") {
 		t.Fatal("Etikettenbogen unvollständig")
 	}
 	// manipuliertes Zertifikat wird nicht etikettiert

@@ -13,13 +13,13 @@ import (
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
-// certReport baut aus mehreren Zertifikaten (Dateien oder Ordner) einen Sammel-Löschbericht als PDF.
-func certReport(args []string, pub, out string) error {
+// collectCerts sammelt Zertifikatsdateien aus Dateien und Ordnern (…zertifikat….json).
+func collectCerts(args []string) ([]string, error) {
 	var files []string
 	for _, a := range args {
 		st, err := os.Stat(a)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if st.IsDir() {
 			ents, _ := os.ReadDir(a)
@@ -33,7 +33,16 @@ func certReport(args []string, pub, out string) error {
 		}
 	}
 	if len(files) == 0 {
-		return fmt.Errorf("keine Zertifikate (…zertifikat….json) gefunden")
+		return nil, fmt.Errorf("keine Zertifikate (…zertifikat….json) gefunden")
+	}
+	return files, nil
+}
+
+// certReport baut aus mehreren Zertifikaten (Dateien oder Ordner) einen Sammel-Löschbericht als PDF.
+func certReport(args []string, pub, out string) error {
+	files, err := collectCerts(args)
+	if err != nil {
+		return err
 	}
 	var ps []*cert.Payload
 	var invalid int

@@ -497,10 +497,12 @@ th{width:34%;color:#57606a;font-weight:600}
 .sig{font-family:Consolas,monospace;font-size:.78em;word-break:break-all;background:#f6f8fa;padding:.8em;border-radius:6px}
 .signline{display:flex;gap:3em;margin-top:3em}.signline div{flex:1;border-top:1px solid #1f2328;padding-top:.3em;color:#57606a}
 pre{font-size:.75em;background:#f6f8fa;padding:1em;overflow:auto}
+.bcs{display:flex;gap:2em;flex-wrap:wrap;margin-top:1em}.bc{margin:0}.bc svg{display:block;max-width:100%}.bc figcaption{font-size:.8em;color:#57606a}
 @media print{details{display:none}body{margin:0}}
 </style></head><body>
 <div class="head"><div>` + logoHTML(p) + `<h1>Löschzertifikat</h1><div class="sub">` + html.EscapeString(kindName(p.Kind)) + `</div></div>
 <div class="badge">` + html.EscapeString(p.Result) + `</div></div>
+` + barcodesHTML(p) + `
 <table>` + tr.String() + `</table>
 <h3>Digitale Signatur</h3>
 <div class="sig">Algorithmus: Ed25519<br>Schlüssel-Fingerabdruck: ` + html.EscapeString(env.Fingerprint) + `<br>Öffentlicher Schlüssel: ` + html.EscapeString(env.PublicKey) + `<br>Signatur: ` + html.EscapeString(env.Signature) + `</div>

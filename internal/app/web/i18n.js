@@ -357,6 +357,9 @@ const EN = {
   'gut (im Snapshot erhalten)': 'good (kept in snapshot)', 'gut (seit dem Snapshot gelöscht)': 'good (deleted since the snapshot)', 'gut (ältere Fassung im Snapshot)': 'good (older version in snapshot)',
   'teilweise (Erweiterungs-Extents fehlen)': 'partial (overflow extents missing)', 'verloren (Blockzeiger gelöscht, keine Journal-Kopie)': 'lost (block pointers cleared, no journal copy)',
   'verloren (Extents gelöscht)': 'lost (extents cleared)', 'verloren (Ressourcenzweig fehlt)': 'lost (resource fork missing)', 'verloren (keine Extents gefunden)': 'lost (no extents found)',
+  'Zertifikatsliste (CSV/JSON)': 'Certificate list (CSV/JSON)',
+  'Alle Zertifikate eines Ordners als Tabelle für Excel, Inventar- oder Ticketsystem: Inventarnr., Seriennr., Ergebnis, Stufe – Signaturen geprüft.': 'All certificates in a folder as a table for Excel, asset or ticket systems: asset no., serial no., result, level – signatures verified.',
+  'Zieldatei (.csv für Excel, .json für Skripte)': 'Target file (.csv for Excel, .json for scripts)',
 };
 
 // Texte mit eingesetzten Werten

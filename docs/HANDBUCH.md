@@ -157,6 +157,7 @@ auch nur einer davon unverändert, gilt die Firmware-Löschung als gescheitert u
 sudo fpt wipe /dev/sdb --part 2          # nur Partition 2 löschen, Rest bleibt
 sudo fpt wipe /dev/sdb --proof           # nach dem Löschen Carving-Gegenprobe (0 Treffer = bewiesen)
 fpt cert report zertifikate --out loeschbericht.pdf   # viele Zertifikate → ein PDF-Nachweis (mit Logo)
+fpt cert export zertifikate --out zertifikate.csv     # Liste für Excel/Inventarsystem (.json für Skripte)
 ```
 
 **Teillöschung** (`--part`, `--range`): Gelöscht wird **nur** dieser Bereich, durch Überschreiben mit
@@ -170,6 +171,15 @@ Die Gegenprobe durchsucht den gelöschten Bereich anschließend wie ein Rettungs
 Ordners mit Firmenlogo (`fpt config logo`), Summen und Unterschriftenfeldern zusammen – praktisch für
 Wiederverkauf/ITAD. Automatisch beim Anschließen löscht die **Löschstation** (`fpt station`);
 zeitgesteuert über die Aufgabenplanung des Betriebssystems (cron, Aufgabenplanung, launchd).
+
+**Inventarnummer und Strichcodes:** Mit `--asset NR` (Assistent: *Inventarnummer*) trägt das Zertifikat die
+Inventarnummer des Kunden. PDF- und HTML-Zertifikat zeigen Inventar- und Seriennummer zusätzlich als
+**Strichcode (Code 128)** – ein Handscanner überträgt sie direkt ins Inventar- oder Entsorgungssystem; das
+Etikett bekommt den Strichcode der Inventarnummer unter dem QR-Code. Umlaute kann Code 128 nicht darstellen,
+solche Nummern stehen nur als Text da. `fpt cert export` (Assistent *Zertifikatsliste*) schreibt alle
+Zertifikate eines Ordners als CSV (Excel, Semikolon, UTF-8) oder JSON – mit Inventar- und Seriennummer,
+Ergebnis, Stufe nach NIST 800-88 und Technik nach IEEE 2883. Jede Signatur wird dabei geprüft; ein
+verändertes Zertifikat steht nur mit Dateiname und „ungültig“ in der Liste.
 
 ### Löschen oder vernichten?
 

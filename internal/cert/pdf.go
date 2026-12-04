@@ -45,6 +45,10 @@ func RenderPDF(p *Payload, env *Envelope) []byte {
 	} else {
 		y += 40
 	}
+	// Strichcodes (Inventar- und Seriennummer) links neben dem QR-Code
+	if by := barcodesPDF(d, p, left, 100, 300); by+6 > y {
+		y = by + 6
+	}
 	newPage := func() {
 		d.AddPage()
 		y = 60

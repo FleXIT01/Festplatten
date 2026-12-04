@@ -143,7 +143,9 @@ Before selling, giving away or disposing of a drive, normal deleting or formatti
    that no overwrite can reach) and checked with markers written beforehand; USB sticks and memory cards
    are overwritten once, fully verified and trimmed. More passes bring nothing on flash memory and only wear
    it out, so fpt asks for an explicit confirmation there.
-5. **Operator**, **customer/order** and **asset number** are optional and appear in the certificate.
+5. **Operator**, **customer/order** and **asset number** are optional and appear in the certificate. Asset and serial number
+   are also printed as **Code 128 barcodes** for hand scanners; **Certificate list (CSV/JSON)** exports all
+   certificates of a folder for Excel or an asset system (`fpt cert export FOLDER --out list.csv`).
 6. Click **Run**, check the details and type the confirmation word.
 7. Afterwards the **wipe certificate** (signed JSON plus **PDF**, HTML and text) is in
    `Documents/fpt-Zertifikate` and under **Certificates** in the sidebar. Certificates are always written

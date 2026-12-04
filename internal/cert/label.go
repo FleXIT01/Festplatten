@@ -5,6 +5,7 @@ import (
 	"html"
 	"strings"
 
+	"github.com/flexit01/festplatten/internal/barcode"
 	"github.com/flexit01/festplatten/internal/qr"
 )
 
@@ -34,7 +35,9 @@ func RenderLabels(ps []*Payload, format string) string {
 body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}
 .sheet{%s}
 .l{%s;box-sizing:border-box;padding:2mm 2.5mm;display:flex;gap:2mm;align-items:center;overflow:hidden}
-.l svg{flex:0 0 auto;width:22mm;height:22mm}
+.l>svg{flex:0 0 auto;width:22mm;height:22mm}
+.l.wb{flex-wrap:wrap;align-content:center;row-gap:1mm}.l.wb>svg{width:16mm;height:16mm}.l.wb .t{flex:1}
+.b{flex:0 0 100%%;text-align:center}.b svg{display:block;width:100%%;height:6mm}
 .t{font-size:7.2pt;line-height:1.25;min-width:0}
 .t b{font-size:9.5pt;display:block}
 .t .m{font-family:Consolas,monospace;font-size:6.6pt;word-break:break-all}
@@ -64,8 +67,12 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}
 			}
 		}
 		extra := strings.Trim(strings.Join([]string{p.Customer, p.AssetTag}, " · "), " ·")
-		fmt.Fprintf(&b, `<div class="l">%s<div class="t"><b class="%s">%s</b>%s<br>SN <span class="m">%s</span><br>%s · %s<br>%s<br><span class="m">%s</span></div></div>`,
-			svg, cls, e(res), e(trunc(model, 34)), e(serial), e(size), e(p.Created.Format("02.01.2006")), e(trunc(shortStd(p.Standard)+tern(extra != "", " · "+extra, ""), 40)), e(p.CertificateID[:8]))
+		cls2, bc := "l", ""
+		if m, err := barcode.Code128(strings.TrimSpace(p.AssetTag)); err == nil { // Inventarnummer zum Einscannen
+			cls2, bc = "l wb", `<div class="b">`+barcode.SVG(m, 1, 20)+`</div>`
+		}
+		fmt.Fprintf(&b, `<div class="%s">%s<div class="t"><b class="%s">%s</b>%s<br>SN <span class="m">%s</span><br>%s · %s<br>%s<br><span class="m">%s</span></div>%s</div>`,
+			cls2, svg, cls, e(res), e(trunc(model, 34)), e(serial), e(size), e(p.Created.Format("02.01.2006")), e(trunc(shortStd(p.Standard)+tern(extra != "", " · "+extra, ""), 40)), e(p.CertificateID[:8]), bc)
 	}
 	b.WriteString(`</div></body></html>`)
 	return b.String()

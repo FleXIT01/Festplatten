@@ -21,6 +21,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   wird nur der SHA-256. Eigene Umsetzung ohne Fremdbibliotheken, gegengeprüft mit OpenSSL in beide Richtungen
   (OpenSSL als Dienst, OpenSSL prüft fpt-Zeitstempel). Neuer Assistent in der Oberfläche.
 
+- **Strichcodes und Zertifikatsliste:** PDF- und HTML-Zertifikate zeigen Inventar- und Seriennummer als
+  Code-128-Strichcode (für Handscanner), das Etikett den Strichcode der Inventarnummer. Eigener Kodierer, geprüft
+  durch Einscannen mit zbar – auch das gerasterte PDF. `fpt cert export ORDNER --out liste.csv|liste.json`
+  (Assistent „Zertifikatsliste“) exportiert alle Zertifikate mit geprüfter Signatur für Excel, Inventar- und
+  Ticketsysteme; veränderte Zertifikate erscheinen nur als „ungültig“.
+
 ### Datenrettung
 - **TRIM-Hinweis bei SSD/NVMe:** `undelete` und `carve` warnen vor der Suche, dass gelöschte Blöcke auf SSDs
   meist per TRIM genullt sind (auch im Assistenten der Oberfläche). Gelöschte Dateien mit genulltem Anfang
