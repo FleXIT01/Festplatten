@@ -182,6 +182,13 @@ fpt --lang en raid detect nas1.img nas2.img missing nas4.img
   firmware that lies). Please help: `sudo fpt hwtest DEVICE [--destructive]` and submit the report as an issue.
 * macOS blocks direct drive commands for normal programs – use the live system.
 * APFS hardware encryption (T2/Apple Silicon) can only be unlocked on the device itself.
+* **ZFS is not read.** Its on-disk format (pools, vdevs, DMU/ZAP) is too large to implement cleanly without
+  bit-exact validation against real pools; fpt reads NTFS, ext2/3/4, XFS, HFS+, APFS, FAT/exFAT, btrfs,
+  LVM and RAID.
+* fpt cannot **move partitions** (shift the start and copy the data across) – it only converts MBR↔GPT with
+  positions unchanged. Moving is destructive and cannot be validated safely against real drives.
+* The live system does not set up **Wi-Fi** automatically; it uses wired LAN/Ethernet. Wi-Fi depends on
+  per-device drivers and firmware that cannot be verified in the VM.
 * Certificates and case files are always German (they are legal documents of the operator).
 
 ## Building

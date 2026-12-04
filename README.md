@@ -342,6 +342,14 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
   empfohlene Weg.
 * Unter Secure Boot starten vom Multiboot-Stick nur ISOs mit signiertem Kernel (wie bei Ventoy ohne
   eigene Schlüssel).
+* **ZFS** wird nicht gelesen. Das On-Disk-Format (Pools, vdevs, DMU/ZAP) ist zu umfangreich, um es ohne
+  bitgenaue Prüfung gegen echte Pools sauber umzusetzen; gelesen werden NTFS, ext2/3/4, XFS, HFS+, APFS,
+  FAT/exFAT, btrfs sowie LVM und RAID.
+* Partitionen **verschieben** (Anfang versetzen und die Daten umkopieren) kann fpt nicht – nur MBR↔GPT
+  umwandeln, wobei die Positionen gleich bleiben. Ein Verschieben ist destruktiv und lässt sich nicht
+  gefahrlos gegen echte Datenträger absichern.
+* Das Live-System richtet **WLAN** nicht automatisch ein; es nutzt LAN/Ethernet. WLAN hängt von Treibern
+  und Firmware des jeweiligen Geräts ab, die sich in der VM nicht prüfen lassen.
 * Das Live-System enthält einen Ubuntu-Kernel, GRUB, shim und BusyBox (GPL/BSD); Quellen sind über die
   jeweiligen Projekte bzw. Ubuntu erhältlich, Hinweise liegen in `boot-assets/*-LIZENZ.txt`.
 
