@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [2.5.0] – unveröffentlicht
+## [2.5.0] – 2026-12-04
 
 ### Sicherheit beim Löschen
 - **Laufwerksidentität vor dem ersten Schreiben:** Zwischen Anzeige/Bestätigung und Start kann ein Laufwerk

@@ -536,7 +536,7 @@ git push origin main
   bitgleich nachbaubar.
 * **GitHub Actions** laufen nur auf Knopfdruck (*Actions → Workflow → Run workflow*). Keiner nutzt einen
   macOS-Runner, der zehnfach zählen würde. Die Mac-App signiert Go beim Bauen selbst ad hoc.
-* **Release mit Live-ISO:** Ein Tag `vX.Y.Z` (`git tag v2.4.0 && git push origin v2.4.0`) startet
+* **Release mit Live-ISO:** Ein Tag `vX.Y.Z` (`git tag v2.5.0 && git push origin v2.5.0`) startet
   `release.yml`. Das kostet etwa 15 Linux-Minuten und legt alle Programme, das Live-ISO und die
   Prüfsummen in ein GitHub-Release.
 * Rote Läufe mit dem Hinweis „recent account payments have failed“ sind **kein Codefehler**. GitHub hat sie
