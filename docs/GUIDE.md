@@ -6,6 +6,31 @@ fpt starts in **German** by default. Switch to English with **EN/DE** at the bot
 (the choice is remembered); on the command line use `fpt --lang en …` or set `FPT_LANG=en`.
 The screenshots below show the German interface; the layout is identical in English.
 
+## Quick help: which problem?
+
+Find your situation on the left; the right-hand columns say what to do. The "Command" column is for the
+command line; in the interface use the path shown in the middle column.
+
+| Your situation | In the interface | Command |
+|---|---|---|
+| Deleted a file/folder by mistake, emptied the recycle bin | Data recovery → **Find deleted files** | `fpt undelete` |
+| Memory card/stick formatted, nothing visible anymore | Data recovery → **Find files by signature** (carving) | `fpt carve` |
+| Photos from a full card broke apart, only half readable | Carving with **"Reassemble two-part JPEGs"** | `fpt carve --bifragment` |
+| Laptop/PC broken, get the data off it | Data recovery → **Back up a failing drive**, then find files | `fpt rescue`, then `fpt undelete` |
+| Drive is clicking or very slow | **Back up a failing drive** (gentle, direct) – stop accessing it normally | `fpt rescue --direct --fs-first` |
+| Selling or disposing of a PC/drive | Secure erase → **Erase drive** (with certificate) | `fpt wipe --method auto` |
+| Remove individual files for good | Secure erase → **Erase files/folders** | `fpt shred` |
+| Move to a new, larger SSD | Clone & images → **Clone drive** | `fpt clone` |
+| Open an encrypted drive (BitLocker/LUKS/VeraCrypt/FileVault) | Encryption → **Decrypt** | `fpt unlock` |
+| Forgot your own password | Encryption → **Find password** | `fpt crack` |
+| Is the cheap stick really that big? | Diagnostics → **Fake check USB/SD** | `fpt fakecheck` |
+| Is the drive still healthy? | Diagnostics → **Health / SMART** | `fpt smart` |
+| Windows won't boot after cloning/rebuild | USB & start → **Windows boot repair** | `fpt bootrepair` |
+| Create a bootable USB stick | USB & start → **Create stick** | `fpt usb` |
+
+Each task is described in full below; complete worked examples with every step are in the
+[manual](HANDBUCH.md#durchgespielte-beispiele) (German).
+
 ## Contents
 
 1. [Download](#1-download)

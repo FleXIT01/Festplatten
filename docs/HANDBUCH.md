@@ -25,6 +25,122 @@ steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `f
 12. [Automatisierung](#12-automatisierung)
 13. [Fehlerbehebung](#13-fehlerbehebung)
 
+Dazu: [**Durchgespielte Beispiele**](#durchgespielte-beispiele) – sechs komplette Abläufe vom ersten
+bis zum letzten Schritt.
+
+---
+
+## Durchgespielte Beispiele
+
+Sechs häufige Aufgaben, jeweils von Anfang bis Ende. Die Beispiele nutzen die Kommandozeile (gut zum
+Mitlesen und Nachvollziehen); in der grafischen Oberfläche führt jeder Assistent durch dieselben
+Schritte und zeigt am Ende denselben Befehl an. Gerätenamen wie `/dev/sdb` sind Beispiele – das richtige
+Gerät zuerst mit `fpt list` ermitteln (Modell und Größe prüfen!). Unter Windows heißen Laufwerke
+`\\.\PhysicalDrive1`, unter macOS `/dev/disk4`.
+
+### Beispiel 1: Laufwerk vor dem Verkauf sicher löschen
+
+Ziel: eine gebrauchte Platte oder SSD so löschen, dass nichts wiederherstellbar ist, mit Nachweis.
+
+```bash
+fpt list --smart                              # 1) Welches Gerät? Modell und Größe merken
+fpt wipe /dev/sdb --method auto --plan        # 2) Was würde passieren? (ändert nichts)
+fpt wipe /dev/sdb --method auto \             # 3) Löschen mit Zertifikat
+    --operator "M. Huber" --customer "Auftrag 2025-042" --cert-dir zertifikate
+fpt cert verify zertifikate/*.json            # 4) Zertifikat prüfen
+```
+
+Was passiert: `--method auto` wählt das zur Laufwerksart passende Verfahren – Festplatten werden
+überschrieben, SSDs/NVMe per Firmware-Löschung (inkl. Reservebereiche) mit Markerkontrolle. fpt fragt
+vor dem Schreiben nach und vergleicht Seriennummer und Größe mit der Anzeige (Verwechslungsschutz).
+Danach liegt in `zertifikate/` ein signiertes Zertifikat (JSON + PDF) mit Einstufung nach NIST SP
+800-88 Rev. 2. Oberfläche: **Sicher löschen → Laufwerk löschen**.
+
+### Beispiel 2: Versehentlich gelöschte Fotos von einer Speicherkarte zurückholen
+
+Ziel: eine geleerte oder „formatierte“ SD-Karte nach Bildern durchsuchen.
+
+```bash
+fpt undelete /dev/sdc --filter "*.jpg" --out gerettet     # 1) Mit Namen, falls Dateisystem intakt
+fpt carve /dev/sdc gerettet --types bilder                # 2) Nichts gefunden? Nach Signatur suchen
+fpt carve /dev/sdc gerettet --types bilder --bifragment   # 3) Zerstückelte Fotos zusammensetzen
+```
+
+Was passiert: `undelete` findet gelöschte Dateien samt Namen, solange das Dateisystem (FAT/exFAT) die
+Einträge noch hat. Ist die Karte formatiert oder überschrieben, findet `carve` Bilder an ihrer Signatur –
+ohne Namen, dafür unabhängig vom Dateisystem. Auf vollen Karten zerfallen JPEGs oft in zwei Stücke;
+`--bifragment` setzt sie wieder zusammen und nimmt nur Bilder an, die der JPEG-Dekoder fehlerfrei liest.
+**Immer auf ein anderes Laufwerk** retten (`--out`), nie auf die Karte selbst. Oberfläche:
+**Datenrettung → Gelöschte Dateien suchen** bzw. **Dateien per Signatur suchen**.
+
+### Beispiel 3: Daten von einem defekten Laptop-Datenträger retten
+
+Ziel: eine klickende oder lesefehlerhafte Platte sichern und dann aus der Kopie Dateien holen.
+
+```bash
+fpt rescue /dev/sdb rettung.img --direct --fs-first --retries 3   # 1) Schonend sichern
+# … Lauf abgebrochen? Einfach denselben Befehl erneut – er setzt an der Mapdatei fort.
+fpt undelete rettung.img --all --out gerettet                     # 2) Aus der Kopie Dateien holen
+fpt rescue-report --out bericht.pdf --map rettung.img.map --files gerettet   # 3) Kundenbericht
+```
+
+Was passiert: `rescue` liest zuerst die guten Bereiche und die Dateisystem-Metadaten (`--fs-first`),
+schwierige Stellen zuletzt; `--direct` spricht das Laufwerk mit kurzem Timeout direkt an und schont so
+eine sterbende Platte. Die Mapdatei (`rettung.img.map`) macht den Lauf **fortsetzbar** – jederzeit
+abbrechen und später weiterlesen. Danach arbeitet man nur noch mit der Image-Datei, nie mehr mit dem
+Original. Oberfläche: **Datenrettung → Defektes Laufwerk sichern**.
+
+### Beispiel 4: VeraCrypt-Container anlegen – und ein vergessenes Kennwort suchen
+
+Ziel: einen verschlüsselten Container erstellen und zeigen, wie man ein vergessenes Kennwort (nur beim
+eigenen Container!) durchprobiert.
+
+```bash
+fpt encrypt tresor.hc --veracrypt --cipher AES-Twofish --size 2G   # 1) Container anlegen
+fpt crack tresor.hc --veracrypt --cipher AES-Twofish \             # 2) Kennwort suchen (eigener Container)
+    --wordlist woerter.txt --rules
+fpt unlock tresor.hc --out offen.img                               # 3) Mit Kennwort öffnen
+```
+
+Was passiert: `encrypt --veracrypt` legt einen echten VeraCrypt-Container an, den auch das Original-
+VeraCrypt öffnet; `--cipher` wählt Einzelchiffre oder Kaskade (AES, Serpent, Twofish, Camellia oder
+z. B. AES-Twofish). `crack` probiert Kennwörter aus einer Wortliste mit Regeln durch – gibt man
+`--cipher` an, muss fpt nicht alle Verfahren testen und ist viel schneller. Es gibt keine Hintertür:
+starke Zufallskennwörter bleiben praktisch unknackbar. Oberfläche: **Verschlüsselung → Verschlüsseln**
+bzw. **Kennwort suchen**.
+
+### Beispiel 5: Auf eine neue, größere SSD umziehen
+
+Ziel: eine alte Platte 1:1 auf eine neue SSD kopieren.
+
+```bash
+fpt list                                      # 1) Quelle (alt) und Ziel (neu) identifizieren
+fpt clone /dev/sda /dev/sdb --used-only       # 2) Klonen (nur belegte Bereiche = schneller)
+```
+
+Was passiert: `clone` kopiert die Quelle Bit für Bit auf das Ziel und prüft es danach per SHA-256
+(standardmäßig an). `--used-only` überspringt freien Platz der Dateisysteme (NTFS, ext, FAT, exFAT) und
+ist dadurch deutlich schneller. **Alles auf dem Ziel wird überschrieben.** Den zusätzlichen Platz einer
+größeren SSD schlägt man anschließend mit der Datenträgerverwaltung (Windows), dem Festplatten-
+dienstprogramm (Mac) oder GParted (Linux) der letzten Partition zu. Oberfläche: **Klonen & Images →
+Laufwerk klonen**.
+
+### Beispiel 6: Verschlüsseltes Laufwerk eines defekten Rechners öffnen
+
+Ziel: an die Daten einer BitLocker-/LUKS-/VeraCrypt-Platte, die als zweites Laufwerk angeschlossen ist.
+
+```bash
+fpt unlock /dev/sdb --info                                 # 1) Welche Verschlüsselung? Welche Partition?
+FPT_KEY='Kennwort' fpt undelete "crypt:/dev/sdb#2" --all --out gerettet   # 2) Entschlüsselt lesen
+FPT_KEY='Kennwort' fpt unlock /dev/sdb --part 2 --out offen.img           # 3) Oder ganzes Image
+```
+
+Was passiert: `unlock --info` zeigt das Verfahren (BitLocker, LUKS1/2, VeraCrypt, FileVault) und die
+Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere Befehl (`undelete`,
+`carve`, `image`) direkt durch die Verschlüsselung hindurch; den Schlüssel gibt man verdeckt ein oder
+über `FPT_KEY`. Bei BitLocker sind auch der 48-stellige Wiederherstellungsschlüssel oder eine
+`.BEK`-Datei (`FPT_KEYFILE`) möglich. Oberfläche: **Verschlüsselung → Entschlüsseln**.
+
 ---
 
 ## 1. Erste Schritte

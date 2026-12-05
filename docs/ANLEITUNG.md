@@ -18,6 +18,33 @@ verschlüsselte Laufwerke öffnen und startfähige USB-Sticks erstellen.
 
 ---
 
+## Schnellhilfe: Welches Problem?
+
+Finden Sie Ihre Lage in der linken Spalte – rechts steht, was zu tun ist. Die Spalte „Befehl“ ist für
+die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte.
+
+| Ihre Lage | In der Oberfläche | Befehl |
+|---|---|---|
+| Datei/Ordner versehentlich gelöscht, Papierkorb geleert | Datenrettung → **Gelöschte Dateien suchen** | `fpt undelete` |
+| Speicherkarte/Stick formatiert, nichts mehr sichtbar | Datenrettung → **Dateien per Signatur suchen** (Carving) | `fpt carve` |
+| Fotos von voller Karte zerstückelt, nur halb lesbar | Carving mit **„Zweiteilige JPEGs zusammensetzen“** | `fpt carve --bifragment` |
+| Laptop/PC defekt, Daten herunterholen | Datenrettung → **Defektes Laufwerk sichern**, danach Dateien suchen | `fpt rescue`, dann `fpt undelete` |
+| Festplatte klickt oder ist sehr langsam | **Defektes Laufwerk sichern** (schonend, direkt) – nicht mehr normal zugreifen | `fpt rescue --direct --fs-first` |
+| PC/Platte verkaufen oder entsorgen | Sicher löschen → **Laufwerk löschen** (mit Zertifikat) | `fpt wipe --method auto` |
+| Einzelne Dateien spurlos entfernen | Sicher löschen → **Dateien/Ordner löschen** | `fpt shred` |
+| Auf eine neue, größere SSD umziehen | Klonen & Images → **Laufwerk klonen** | `fpt clone` |
+| Verschlüsseltes Laufwerk öffnen (BitLocker/LUKS/VeraCrypt/FileVault) | Verschlüsselung → **Entschlüsseln** | `fpt unlock` |
+| Eigenes Kennwort vergessen | Verschlüsselung → **Kennwort suchen** | `fpt crack` |
+| Ist der billige Stick wirklich so groß? | Diagnose → **Fälschungstest USB/SD** | `fpt fakecheck` |
+| Ist die Platte noch gesund? | Diagnose → **Gesundheit / SMART** | `fpt smart` |
+| Windows startet nach Klonen/Umbau nicht mehr | USB & Start → **Windows-Startreparatur** | `fpt bootrepair` |
+| Bootfähigen USB-Stick erstellen | USB & Start → **Stick erstellen** | `fpt usb` |
+
+Jede dieser Aufgaben ist unten ausführlich beschrieben; ganz durchgespielte Beispiele mit allen
+Schritten stehen im [Handbuch](HANDBUCH.md#durchgespielte-beispiele).
+
+---
+
 ## Inhalt
 
 1. [Herunterladen](#1-herunterladen)
