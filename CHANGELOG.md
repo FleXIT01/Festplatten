@@ -106,6 +106,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
     1,7 GB Speicher anfordern (Abschneiden einer 64-Bit-Differenz). Jetzt lehnt das zentrale Sektorlesen
     solche Bereiche vorher ab – das schützt alle Leser; zusätzlich ist die GPT-Eintragsgröße nach oben begrenzt.
   - **mdadm:** zweite Stelle im selben Superblock (Gerätenummer ab 2³⁰), ebenfalls vom 32-Bit-Fuzzing gefunden.
+  - **GPT-Kopf:** Eine Kopfgröße ab 2³¹ wurde beim längeren 32-Bit-Fuzzing gefunden – `int(hs)` wurde negativ,
+    die Längenprüfung unterlief, und `parseGPTHeader` stürzte mit „slice bounds out of range“ ab. Der Vergleich
+    läuft jetzt in `uint64`.
 - **Fuzzing ausgebaut:** neuer Fuzzer für md-RAID-Superblöcke; `scripts/check.sh --voll` fuzzt zusätzlich als
   32-Bit-Programm (nur dort fallen „negativ gewordene“ Werte auf).
 - **Prüfskript:** Der gelegentliche Fehlschlag „go test (32 Bit)“ war ein Fehlalarm – die Krypto-Tests brauchen

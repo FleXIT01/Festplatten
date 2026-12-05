@@ -206,7 +206,9 @@ func parseGPTHeader(b []byte) *gptHeader {
 		return nil
 	}
 	hs := binary.LittleEndian.Uint32(b[12:])
-	if hs < 92 || int(hs) > len(b) {
+	// Vergleich in uint64: auf 32-Bit-Systemen würde int(hs) bei Werten ab 2³¹ negativ und die
+	// Prüfung unterlaufen – b[:hs] stürzte dann mit „slice bounds out of range“ ab.
+	if hs < 92 || uint64(hs) > uint64(len(b)) {
 		return nil
 	}
 	h := &gptHeader{raw: b[:hs]}
