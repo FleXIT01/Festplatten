@@ -16,6 +16,7 @@ var en = func() map[string]string {
 }()
 
 var enPairs = [...][2]string{
+	{"Keine Veröffentlichung gefunden – die installierte Fassung (%s) ist die neueste bekannte.", "No release found – the installed version (%s) is the latest known."},
 	{"Prüfe die Standardquelle (GitHub-Veröffentlichungen). Eine eigene Quelle: „fpt config set update-url <URL>“.", "Checking the default source (GitHub releases). Your own source: “fpt config set update-url <URL>”."},
 	{"Update-Quelle lieferte kein gültiges JSON: %v", "Update source returned invalid JSON: %v"},
 	{"Version anzeigen und online auf eine neuere Fassung prüfen (mit Neuerungen)", "Show the version and check online for a newer release (with release notes)"},

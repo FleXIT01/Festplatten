@@ -1141,7 +1141,8 @@ function viewAbout(v) {
       else if (r.newer) {
         ur.className = 'small';
         ur.innerHTML = `<div class="card ok" style="padding:10px 14px;margin-top:6px">${ic('shield')} <b>Neue Version ${esc(r.latest)} verfügbar</b> (installiert: ${esc(r.current)}).${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Herunterladen</a>` : ''}</div>${r.notes ? `<details style="margin-top:8px"><summary>Neuerungen</summary><pre class="mono small" style="white-space:pre-wrap;margin:6px 0">${esc(r.notes)}</pre></details>` : ''}`;
-      } else { ur.className = 'small ok'; ur.innerHTML = `${ic('shield')} fpt ist aktuell (${esc(r.current)}).`; }
+      } else if (!r.latest) { ur.className = 'small ok'; ur.innerHTML = `${ic('shield')} Keine Veröffentlichung gefunden – die installierte Fassung (${esc(r.current)}) ist die neueste bekannte.`; }
+      else { ur.className = 'small ok'; ur.innerHTML = `${ic('shield')} fpt ist aktuell (${esc(r.current)}).`; }
     } catch (e) { ur.className = 'small'; ur.textContent = 'Prüfung fehlgeschlagen (keine Verbindung?).'; }
     ub.disabled = false;
   };

@@ -132,6 +132,11 @@ func checkUpdate(url string) (*updateInfo, error) {
 		return nil, fmt.Errorf("Update-Prüfung fehlgeschlagen: %v", err)
 	}
 	defer resp.Body.Close()
+	// Die GitHub-Abfrage „neueste Veröffentlichung“ liefert 404, solange es noch keine gibt – das ist kein
+	// Fehler, sondern bedeutet: nichts Neueres vorhanden.
+	if resp.StatusCode == 404 && strings.Contains(url, "api.github.com") {
+		return &updateInfo{Current: fpt.Version, Latest: "", Newer: false}, nil
+	}
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("Update-Quelle antwortete mit %d", resp.StatusCode)
 	}
@@ -194,6 +199,8 @@ func cmdUpdate(args []string) error {
 				ui.Printf("  %s\n", line)
 			}
 		}
+	} else if info.Latest == "" {
+		ui.OK("Keine Veröffentlichung gefunden – die installierte Fassung (%s) ist die neueste bekannte.", info.Current)
 	} else {
 		ui.OK("fpt ist aktuell (%s).", info.Current)
 	}
