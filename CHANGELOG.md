@@ -127,6 +127,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   286 s → 15 s), und bei jedem Fehlschlag zeigt das Skript das betroffene Paket, den Test, Panics bzw.
   Zeitüberschreitungen und den Pfad zum vollständigen Protokoll. Dabei fiel eine fehlende englische
   Übersetzung einer Fehlermeldung aus der E01-Härtung auf – ergänzt.
+- **32-Bit: „out of memory“ bei VeraCrypt mit Argon2 behoben** (ließ den Release-Lauf für v2.5.0 scheitern):
+  Eine VeraCrypt-Argon2-Matrix belegt schon mit Standardwerten 416 MiB. `fpt crack --veracrypt` probiert
+  ein Kennwort je Prozessorkern gleichzeitig; zusammen mit dem Spielraum der Speicherbereinigung wuchs der
+  Speicher eines 32-Bit-Programms auf über 3,3 GB und sprengte dessen Adressraum (rund 4 GB). Große
+  Argon2-Matrizen (ab 64 MiB) laufen auf 32-Bit-Systemen jetzt nacheinander, und der Speicher der vorigen
+  wird vor der nächsten freigegeben – gemessen: Spitze 3382 MB → 832 MB. 64-Bit-Programme bleiben unverändert
+  parallel.
 
 ### Bedienung & Oberfläche
 - **Virtuelle Laufwerke werden standardmäßig ausgeblendet:** Loop-Geräte (darunter die `.snap`-Pakete von

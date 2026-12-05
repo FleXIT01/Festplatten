@@ -4,8 +4,22 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math/bits"
+	"runtime"
 	"sync"
 )
+
+// Auf 32-Bit-Systemen ist der Adressraum eines Prozesses auf rund 4 GB begrenzt. Eine
+// VeraCrypt-Argon2-Matrix belegt schon mit Standardwerten 416 MiB (bis 1 GiB); laufen mehrere
+// davon gleichzeitig (z. B. fpt crack mit einem Versuch je Kern) und lässt Gos Speicherbereinigung
+// den Heap bis zum Doppelten des lebenden Speichers wachsen, ist der Adressraum erschöpft
+// („out of memory“). Große Matrizen laufen dort daher nacheinander, und der Speicher der vorigen
+// wird vor dem Anlegen der nächsten freigegeben. 64-Bit-Systeme bleiben unverändert parallel.
+const (
+	is32Bit     = ^uintptr(0)>>32 == 0
+	argonBigKiB = 64 << 10 // ab 64 MiB gilt eine Matrix als groß
+)
+
+var argonBig sync.Mutex
 
 // Argon2-Typen (RFC 9106).
 const (
@@ -125,6 +139,11 @@ func Argon2(typ int, password, salt []byte, time, memKiB, threads uint32, keyLen
 	m := int(memKiB) / (4 * p) * (4 * p)
 	q := m / p
 	segLen := q / 4
+	if is32Bit && memKiB >= argonBigKiB {
+		argonBig.Lock()
+		defer argonBig.Unlock()
+		runtime.GC() // Matrix des vorigen Laufs zurückgeben, bevor die nächste entsteht
+	}
 	mem := make([]block, m)
 	at := func(lane, col int) *block { return &mem[lane*q+col] }
 	for l := 0; l < p; l++ {
