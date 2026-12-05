@@ -107,7 +107,8 @@ const EN = {
   'Bitte einen Zielordner auf einem anderen Laufwerk wählen.': 'Please choose a target folder on a different drive.',
   // Zertifikate
   'Keine Zertifikate in diesem Ordner. Sie entstehen beim sicheren Löschen.': 'No certificates in this folder. They are created by secure erasing.',
-  'Datum': 'Date', 'Gerät': 'Device', 'Verfahren': 'Method', 'Ergebnis': 'Result', 'Signatur': 'Signature', 'Anzeigen / Drucken': 'View / print',
+  'Datum': 'Date', 'Gerät': 'Device', 'Verfahren': 'Method', 'Ergebnis': 'Result', 'Signatur': 'Signature', 'Anzeigen / Drucken': 'View / print', 'PDF ⭳': 'PDF ⭳',
+  'Virtuelle Laufwerke': 'Virtual drives', 'Loop-/Snap-Geräte und eingehängte Abbilder (DMG/VHD) mitanzeigen': 'Also show loop/snap devices and mounted images (DMG/VHD)',
   'Nr.': 'No.', 'Prüfkette lückenlos und unverändert.': 'Proof chain complete and unchanged.', 'Prüfkette unterbrochen oder verändert.': 'Proof chain broken or altered.',
   'gültig': 'valid', 'ungültig': 'invalid', 'ERFOLGREICH': 'SUCCESSFUL', 'FEHLGESCHLAGEN': 'FAILED', 'TEILWEISE': 'PARTIAL', 'OHNE LÖSCHNACHWEIS': 'WITHOUT PROOF OF ERASURE',
   // Info

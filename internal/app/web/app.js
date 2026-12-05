@@ -1093,14 +1093,18 @@ async function viewCerts(v, dir) {
       if (c.dco) det.push(`DCO: ${esc(c.dco)}`);
       h += `<tr><td>${seq}</td><td class="small">${fmtDate(c.created)}</td><td>${esc(c.device || c.kind)}</td><td class="mono small">${esc(c.serial || '')}</td><td class="small">${esc(c.standard)}</td>
       <td><span class="chip ${/ERFOLG/.test(c.result) ? 'ok' : 'bad'}">${esc(c.result)}</span></td><td><span class="chip ${c.valid ? 'ok' : 'bad'}">${c.valid ? 'gültig' : 'ungültig'}</span></td>
-      <td class="row">${c.html ? `<button class="sm" data-open="${esc(c.html)}">Anzeigen / Drucken</button>` : ''}<button class="sm ghost" data-open="${esc(c.file)}">JSON</button></td></tr>`;
+      <td class="row">${c.html ? `<button class="sm" data-open="${esc(c.html)}">Anzeigen / Drucken</button>` : ''}${c.pdf ? `<button class="sm" data-open="${esc(c.pdf)}">PDF ⭳</button>` : ''}<button class="sm ghost" data-open="${esc(c.file)}">JSON</button></td></tr>`;
       if (det.length) h += `<tr class="sub"><td></td><td colspan="7" class="small mut">${det.join(' · ')}</td></tr>`;
     }
     h += '</tbody></table></div>';
   }
   v.innerHTML = h;
   $('#cdir').onclick = async () => { const d = await pickFile({ mode: 'dir', start: r.dir }); if (d) viewCerts(v, d); };
-  for (const b of $$('[data-open]')) b.onclick = () => window.open('/api/certfile?t=' + encodeURIComponent(T) + '&path=' + encodeURIComponent(b.dataset.open), '_blank');
+  for (const b of $$('[data-open]')) b.onclick = () => {
+    const p = b.dataset.open, url = '/api/certfile?t=' + encodeURIComponent(T) + '&path=' + encodeURIComponent(p);
+    if (/\.pdf$/i.test(p)) { const a = document.createElement('a'); a.href = url; a.download = p.split(/[\\/]/).pop(); document.body.appendChild(a); a.click(); a.remove(); }
+    else window.open(url, '_blank');
+  };
 }
 
 // ---------- Info ----------

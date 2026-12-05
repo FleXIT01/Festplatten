@@ -1,6 +1,8 @@
 package cert
 
 import (
+	"fmt"
+
 	"github.com/flexit01/festplatten/internal/pdf"
 	"github.com/flexit01/festplatten/internal/qr"
 )
@@ -49,7 +51,17 @@ func RenderPDF(p *Payload, env *Envelope) []byte {
 	if by := barcodesPDF(d, p, left, 100, 300); by+6 > y {
 		y = by + 6
 	}
+	// Fußzeile auf jeder Seite: Werkzeug, Zertifikat-ID und Seitennummer – damit auch lose
+	// Ausdrucke eindeutig einem Zertifikat zuzuordnen sind.
+	foot := func() {
+		d.Color(0.55, 0.58, 0.62)
+		d.Line(left, 822, right, 822, 0.4, 0.82)
+		d.Text(left, 832, pdf.Helvetica, 7.5, p.Tool+" "+p.ToolVersion+"  ·  Zertifikat "+p.CertificateID)
+		d.Text(right-48, 832, pdf.Helvetica, 7.5, fmt.Sprintf("Seite %d", d.Pages()))
+		d.Color(0, 0, 0)
+	}
 	newPage := func() {
+		foot()
 		d.AddPage()
 		y = 60
 	}
@@ -99,5 +111,6 @@ func RenderPDF(p *Payload, env *Envelope) []byte {
 		d.Line(x, sy, x+150, sy, 0.6, 0)
 		d.Text(x, sy+11, pdf.Helvetica, 8, s)
 	}
+	foot()
 	return d.Bytes()
 }

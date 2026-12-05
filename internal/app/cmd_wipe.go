@@ -75,6 +75,7 @@ func certFlags(fs interface {
 		certDirDef = "zertifikate"
 	}
 	dir := fs.String("cert-dir", certDirDef, "Ordner für Zertifikate (leer = keine)")
+	noCert := fs.Bool("no-cert", false, "kein Zertifikat erstellen (sonst entsteht bei jedem Auftrag eines)")
 	op := fs.String("operator", def("FPT_OPERATOR", cfg.Operator), "Bearbeiter (Zertifikat)")
 	org := fs.String("org", def("FPT_ORG", cfg.Organization), "Organisation (Zertifikat)")
 	cust := fs.String("customer", "", "Kunde/Auftrag (Zertifikat)")
@@ -85,7 +86,11 @@ func certFlags(fs interface {
 	label := fs.Bool("label", false, "Etikett mit QR-Code zum Ausdrucken neben das Zertifikat legen")
 	tsaURL := fs.String("tsa", def("FPT_TSA", cfg.TSA), "Zeitstempeldienst nach RFC 3161 (URL) – bestätigt den Zeitpunkt des Zertifikats; gesendet wird nur dessen SHA-256")
 	return func() certMeta {
-		return certMeta{*dir, *op, *org, *cust, *asset, *notes, *report, *comp, *label, cfg.LogoDataURI, *tsaURL}
+		d := *dir
+		if *noCert {
+			d = "" // ausdrücklich abgeschaltet
+		}
+		return certMeta{d, *op, *org, *cust, *asset, *notes, *report, *comp, *label, cfg.LogoDataURI, *tsaURL}
 	}
 }
 

@@ -16,6 +16,7 @@ var en = func() map[string]string {
 }()
 
 var enPairs = [...][2]string{
+	{"kein Zertifikat erstellen (sonst entsteht bei jedem Auftrag eines)", "do not create a certificate (otherwise every job produces one)"},
 	{"%d virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) ausgeblendet – Gerätepfad direkt eingeben oder „fpt config set show-virtual ja“", "%d virtual drives (loop/snap, mounted images) hidden – type the device path directly or run “fpt config set show-virtual yes”"},
 	{"%d virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) ausgeblendet – anzeigen mit „fpt list --all“", "%d virtual drives (loop/snap, mounted images) hidden – show them with “fpt list --all”"},
 	{"%q ist weder ja noch nein (ja/nein, an/aus, 1/0)", "%q is neither yes nor no (yes/no, on/off, 1/0)"},

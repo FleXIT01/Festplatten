@@ -1054,6 +1054,7 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 	type row struct {
 		File       string    `json:"file"`
 		HTML       string    `json:"html,omitempty"`
+		PDF        string    `json:"pdf,omitempty"`
 		Kind       string    `json:"kind"`
 		Created    time.Time `json:"created"`
 		Result     string    `json:"result"`
@@ -1133,6 +1134,9 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 		if h := strings.TrimSuffix(f, ".json") + ".html"; fileExistsApp(h) {
 			rw.HTML = h
 		}
+		if pf := strings.TrimSuffix(f, ".json") + ".pdf"; fileExistsApp(pf) {
+			rw.PDF = pf
+		}
 		out = append(out, rw)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
@@ -1144,11 +1148,13 @@ func fileExistsApp(p string) bool {
 	return err == nil
 }
 
-// certFile liefert eine Zertifikatsdatei (nur .html/.json/.txt aus einem Zertifikatsordner).
+// certFile liefert eine Zertifikatsdatei (nur .pdf/.html/.json/.txt aus einem Zertifikatsordner).
+// Mit ?download=1 (bei PDF immer) wird die Datei zum Herunterladen angeboten statt im Browser angezeigt.
 func (s *guiServer) certFile(w http.ResponseWriter, r *http.Request) {
 	p := filepath.Clean(r.URL.Query().Get("path"))
 	ext := strings.ToLower(filepath.Ext(p))
-	if ext != ".html" && ext != ".json" && ext != ".txt" || !strings.Contains(strings.ToLower(filepath.Base(p)), "zertifikat") {
+	ct := map[string]string{".pdf": "application/pdf", ".html": "text/html; charset=utf-8", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}[ext]
+	if ct == "" || !strings.Contains(strings.ToLower(filepath.Base(p)), "zertifikat") {
 		http.Error(w, "nicht erlaubt", 403)
 		return
 	}
@@ -1157,7 +1163,10 @@ func (s *guiServer) certFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 404)
 		return
 	}
-	ct := map[string]string{".html": "text/html; charset=utf-8", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}[ext]
 	w.Header().Set("Content-Type", ct)
+	// PDF immer als Download; andere Formate auf Wunsch (?download=1).
+	if ext == ".pdf" || r.URL.Query().Get("download") == "1" {
+		w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(p)+`"`)
+	}
 	w.Write(b)
 }
