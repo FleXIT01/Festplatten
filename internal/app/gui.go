@@ -440,6 +440,10 @@ func (s *guiServer) disks(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 500)
 		return
 	}
+	// Virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) nur mit ?all=1 oder per Einstellung – echte zuerst.
+	all := r.URL.Query().Get("all") == "1" || showVirtualDrives()
+	list, hidden := disk.Visible(list, all)
+	w.Header().Set("X-Hidden-Virtual", fmt.Sprint(hidden))
 	out := make([]diskRow, len(list))
 	var wg sync.WaitGroup
 	for i, d := range list {

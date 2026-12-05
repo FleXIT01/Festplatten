@@ -19,7 +19,7 @@ import (
 
 func init() {
 	register(&command{name: "list", aliases: []string{"ls", "laufwerke"}, group: "Laufwerke", short: "Alle Laufwerke anzeigen",
-		usage: "list [--json] [--smart]", run: cmdList})
+		usage: "list [--json] [--smart] [--all]", run: cmdList})
 	register(&command{name: "info", group: "Laufwerke", short: "Details: Partitionen, Identify, HPA/DCO, Löschfähigkeiten",
 		usage: "info GERÄT [--json]", run: cmdInfo})
 	register(&command{name: "smart", aliases: []string{"health"}, group: "Diagnose", short: "SMART/Health auslesen, Selbsttests (wie CrystalDiskInfo)",
@@ -37,10 +37,11 @@ func cmdList(args []string) error {
 	fs := flags(c)
 	asJSON := fs.Bool("json", false, "JSON-Ausgabe")
 	withSmart := fs.Bool("smart", false, "Gesundheitszustand mit anzeigen (langsamer)")
+	showAll := fs.Bool("all", false, "auch virtuelle Laufwerke zeigen (Loop-/Snap-Geräte, eingehängte Abbilder)")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
-	list, err := disk.List()
+	list, hidden, err := listDrives(*showAll)
 	if err != nil {
 		return err
 	}
@@ -82,6 +83,9 @@ func cmdList(args []string) error {
 		rows = append(rows, []string{d.Path, ui.SI(d.Size), d.MediaType(), strings.ToUpper(d.Transport), trunc(d.Model, 32), trunc(d.Serial, 20), health, mounts, sys})
 	}
 	ui.Table(os.Stdout, []string{"Gerät", "Größe", "Typ", "Bus", "Modell", "Seriennr.", "Zustand", "Eingehängt", ""}, rows)
+	if hidden > 0 {
+		ui.Info("%d virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) ausgeblendet – anzeigen mit „fpt list --all“", hidden)
+	}
 	return nil
 }
 

@@ -339,6 +339,7 @@ func List() ([]Info, error) {
 		if inf.Transport == "ata" {
 			inf.Transport = "sata"
 		}
+		inf.Virtual = inf.Transport == "vhd" // eingehängte VHD/VHDX-Datei
 		if sp := queryProperty(h, 7, 16); len(sp) >= 9 {
 			inf.RotationalKnown = true
 			inf.Rotational = sp[8] != 0

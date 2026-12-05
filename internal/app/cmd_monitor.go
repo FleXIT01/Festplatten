@@ -120,7 +120,7 @@ func cmdMonitor(args []string) error {
 		} else {
 			ds, _ := disk.List()
 			for _, d := range ds {
-				if d.Transport != "file" {
+				if d.Transport != "file" && !d.Virtual { // Loop/Snap/Abbilder haben kein SMART
 					targets = append(targets, d.Path)
 				}
 			}

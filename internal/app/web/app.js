@@ -383,7 +383,8 @@ function healthChip(hv, temp) {
   const k = hv === 'GUT' ? 'ok' : hv === 'VORSICHT' ? 'warn' : hv === 'SCHLECHT' ? 'bad' : '';
   return `<span class="chip ${k}">${esc(hv)}</span>` + (temp > 0 ? ` <span class="chip">${temp} °C</span>` : '');
 }
-async function loadDisks(smart) { S.disks = (await api('/api/disks' + (smart ? '?smart=1' : ''))) || []; if (smart) S.diskSmart = true; return S.disks; }
+async function loadDisks(smart) { const q = []; if (smart) q.push('smart=1'); if (S.showVirtual) q.push('all=1'); S.disks = (await api('/api/disks' + (q.length ? '?' + q.join('&') : ''))) || []; if (smart) S.diskSmart = true; return S.disks; }
+function toggleVirtual(on) { S.showVirtual = on; S.diskSmart = false; loadDisks(false).then(() => { renderDash($('#view')); loadDisks(true).then(() => { if ((location.hash || '#/') === '#/') renderDash($('#view')); }).catch(() => { }); }); }
 async function viewDashboard(v) {
   v.innerHTML = `<h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p><div class="empty">Laufwerke werden gelesen …</div>`;
   if (!S.disks.length || !S.diskSmart) { await loadDisks(false); renderDash(v); loadDisks(true).then(() => { if ((location.hash || '#/') === '#/') renderDash(v); }).catch(() => { }); }
@@ -393,7 +394,7 @@ function renderDash(v) {
   const total = S.disks.reduce((a, d) => a + d.size, 0);
   const running = S.jobs.filter(j => !j.done).length;
   const bad = S.disks.filter(d => d.health === 'SCHLECHT' || d.health === 'VORSICHT').length;
-  let h = `<div class="row"><div><h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p></div><span class="spacer"></span><button onclick="loadDisks(true).then(()=>renderDash($('#view')))">${ic('refresh')} Aktualisieren</button></div>
+  let h = `<div class="row"><div><h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p></div><span class="spacer"></span><label class="small mut" style="display:flex;align-items:center;gap:6px;cursor:pointer" title="Loop-/Snap-Geräte und eingehängte Abbilder (DMG/VHD) mitanzeigen"><input type="checkbox" ${S.showVirtual ? 'checked' : ''} onchange="toggleVirtual(this.checked)"> Virtuelle Laufwerke</label><button onclick="loadDisks(true).then(()=>renderDash($('#view')))">${ic('refresh')} Aktualisieren</button></div>
   <div class="grid g4" style="margin-bottom:18px">
     <div class="card stat"><span>Laufwerke</span><b>${S.disks.length}</b></div>
     <div class="card stat"><span>Gesamtkapazität</span><b>${sz(total)}</b></div>

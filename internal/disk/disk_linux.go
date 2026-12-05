@@ -433,8 +433,11 @@ func List() ([]Info, error) {
 				}
 			}
 		}
-		if inf.Model == "" && inf.Transport == "loop" {
-			inf.Model = "Loop: " + readStr(sys+"/loop/backing_file")
+		if inf.Transport == "loop" {
+			inf.Virtual = true
+			if inf.Model == "" {
+				inf.Model = loopModel(readStr(sys + "/loop/backing_file"))
+			}
 		}
 		subs, _ := os.ReadDir(sys)
 		for _, s := range subs {
@@ -464,6 +467,20 @@ func List() ([]Info, error) {
 		out = append(out, inf)
 	}
 	return out, nil
+}
+
+// loopModel beschreibt ein Loop-Gerät nach seiner Datei – Snap-Pakete eigens benannt, denn jedes
+// installierte Snap belegt ein eigenes Loop-Gerät.
+func loopModel(backing string) string {
+	backing = strings.TrimSuffix(backing, " (deleted)")
+	base := filepath.Base(backing)
+	switch {
+	case backing == "":
+		return "Loop-Gerät (ohne Datei)"
+	case strings.HasSuffix(base, ".snap"):
+		return "Snap-Paket " + strings.TrimSuffix(base, ".snap")
+	}
+	return "Loop: " + backing
 }
 
 func longestMountFor(path string, mounts map[string][]string) string {

@@ -16,6 +16,11 @@ var en = func() map[string]string {
 }()
 
 var enPairs = [...][2]string{
+	{"%d virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) ausgeblendet – Gerätepfad direkt eingeben oder „fpt config set show-virtual ja“", "%d virtual drives (loop/snap, mounted images) hidden – type the device path directly or run “fpt config set show-virtual yes”"},
+	{"%d virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) ausgeblendet – anzeigen mit „fpt list --all“", "%d virtual drives (loop/snap, mounted images) hidden – show them with “fpt list --all”"},
+	{"%q ist weder ja noch nein (ja/nein, an/aus, 1/0)", "%q is neither yes nor no (yes/no, on/off, 1/0)"},
+	{"auch virtuelle Laufwerke zeigen (Loop-/Snap-Geräte, eingehängte Abbilder)", "also show virtual drives (loop/snap devices, mounted images)"},
+	{"unbekannte Einstellung %q (operator, org, cert-dir, report, update-url, tsa, show-virtual, logo)", "unknown setting %q (operator, org, cert-dir, report, update-url, tsa, show-virtual, logo)"},
 	{"  dd if=LAUFWERK of=vc-kopf.bin bs=512 skip=62 count=1\n", "  dd if=DRIVE of=vc-header.bin bs=512 skip=62 count=1\n"},
 	{"  hashcat -m 13761 vc-kopf.bin wortliste.txt   # AES + SHA-256, Boot-Modus (BIOS-Start, Standard)\n", "  hashcat -m 13761 vc-header.bin wordlist.txt   # AES + SHA-256, boot mode (BIOS boot, default)\n"},
 	{"--system gehört zu --veracrypt und gilt für das ganze Laufwerk (ohne #PARTITION/@OFFSET)", "--system belongs with --veracrypt and applies to the whole drive (no #PARTITION/@OFFSET)"},

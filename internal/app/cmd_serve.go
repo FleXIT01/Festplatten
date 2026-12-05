@@ -30,7 +30,7 @@ func cmdServe(args []string) error {
 	}
 	paths := pos
 	if *all || len(paths) == 0 {
-		list, err := disk.List()
+		list, _, err := listDrives(false) // Loop-/Snap-Geräte nur, wenn per Einstellung gewünscht
 		if err != nil {
 			return err
 		}

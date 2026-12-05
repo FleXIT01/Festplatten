@@ -229,6 +229,7 @@ func List() ([]Info, error) {
 		case "":
 			inf.Transport = "unbekannt"
 		}
+		inf.Virtual = inf.Transport == "disk image" // eingehängtes DMG/ISO
 		if parts, ok := m["Partitions"].([]interface{}); ok {
 			for _, p := range parts {
 				pm, _ := p.(map[string]interface{})

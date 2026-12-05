@@ -22,6 +22,19 @@ type Config struct {
 	LogoDataURI  string `json:"logo,omitempty"` // data:image/...;base64,...
 	UpdateURL    string `json:"update_url,omitempty"`
 	TSA          string `json:"tsa,omitempty"` // Zeitstempeldienst (RFC 3161) für Zertifikate
+	// ShowVirtual: Loop-/Snap-Geräte und eingehängte Abbilder in Laufwerkslisten zeigen (Standard: aus)
+	ShowVirtual bool `json:"show_virtual,omitempty"`
+}
+
+// ParseBool deutet ja/nein-Angaben (ja, an, 1, true, yes, on bzw. nein, aus, 0, false, no, off).
+func ParseBool(v string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "ja", "an", "ein", "1", "true", "yes", "on":
+		return true, nil
+	case "nein", "aus", "0", "false", "no", "off", "":
+		return false, nil
+	}
+	return false, fmt.Errorf("%q ist weder ja noch nein (ja/nein, an/aus, 1/0)", v)
 }
 
 // Path liefert den Ort der Einstellungsdatei (FPT_CONFIG überschreibt).
@@ -77,8 +90,14 @@ func (c *Config) Set(key, val string) error {
 		c.UpdateURL = val
 	case "tsa", "zeitstempel":
 		c.TSA = val
+	case "show-virtual", "virtuelle", "virtuelle-laufwerke":
+		b, err := ParseBool(val)
+		if err != nil {
+			return err
+		}
+		c.ShowVirtual = b
 	default:
-		return fmt.Errorf("unbekannte Einstellung %q (operator, org, cert-dir, report, update-url, tsa, logo)", key)
+		return fmt.Errorf("unbekannte Einstellung %q (operator, org, cert-dir, report, update-url, tsa, show-virtual, logo)", key)
 	}
 	return nil
 }
@@ -116,5 +135,13 @@ func (c *Config) Masked() [][2]string {
 	return [][2]string{
 		{"Bearbeiter", c.Operator}, {"Organisation", c.Organization}, {"Zertifikatsordner", c.CertDir},
 		{"Zentrale", c.Report}, {"Update-URL", c.UpdateURL}, {"Zeitstempeldienst", c.TSA}, {"Logo", logo},
+		{"Virtuelle Laufwerke zeigen", yesNo(c.ShowVirtual)},
 	}
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "ja"
+	}
+	return "nein"
 }

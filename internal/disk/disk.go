@@ -42,6 +42,29 @@ type Info struct {
 	Partitions      []PartInfo `json:"partitions,omitempty"`
 	Mounts          []string   `json:"mounts,omitempty"`
 	Holders         []string   `json:"holders,omitempty"`
+	// Virtual: kein eigenes Gerät, sondern eine eingebundene Datei – unter Linux Loop-Geräte (z. B. jedes
+	// installierte Snap-Paket), unter Windows eingehängte VHD/VHDX, unter macOS eingehängte Abbilder (DMG).
+	// Solche Einträge blendet die Übersicht standardmäßig aus (siehe Visible).
+	Virtual bool `json:"virtual,omitempty"`
+}
+
+// Visible liefert die anzuzeigenden Laufwerke: echte Laufwerke immer, virtuelle (Loop/Snap, eingehängte
+// Abbilder) nur mit all – und dann hinter den echten. hidden zählt die ausgeblendeten Einträge.
+// Die Reihenfolge innerhalb beider Gruppen bleibt erhalten.
+func Visible(list []Info, all bool) (shown []Info, hidden int) {
+	shown = make([]Info, 0, len(list))
+	var virt []Info
+	for _, d := range list {
+		if d.Virtual {
+			virt = append(virt, d)
+			continue
+		}
+		shown = append(shown, d)
+	}
+	if !all {
+		return shown, len(virt)
+	}
+	return append(shown, virt...), 0
 }
 
 // MediaType gibt eine lesbare Medienart zurück.
@@ -51,6 +74,8 @@ func (i *Info) MediaType() string {
 		return "NVMe-SSD"
 	case i.Transport == "file":
 		return "Image-Datei"
+	case i.Virtual:
+		return "virtuell"
 	case i.RotationalKnown && i.Rotational:
 		return "HDD"
 	case i.RotationalKnown && !i.Rotational:

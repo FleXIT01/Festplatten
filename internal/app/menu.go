@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	fpt "github.com/flexit01/festplatten"
-	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/wipe"
 )
@@ -18,7 +17,7 @@ func init() {
 }
 
 func pickDevice(prompt string) string {
-	list, _ := disk.List()
+	list, hidden, _ := listDrives(false)
 	ui.Println()
 	for i, d := range list {
 		sys := ""
@@ -28,6 +27,9 @@ func pickDevice(prompt string) string {
 			sys = ui.Red(" [LIVE-STICK]")
 		}
 		ui.Printf("  %2d) %-22s %10s  %-8s %s%s\n", i+1, d.Path, ui.SI(d.Size), d.MediaType(), trunc(d.Model, 30), sys)
+	}
+	if hidden > 0 {
+		ui.Info("%d virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) ausgeblendet – Gerätepfad direkt eingeben oder „fpt config set show-virtual ja“", hidden)
 	}
 	s := ui.Ask(ui.T(prompt)+ui.T(" (Nummer, Gerätepfad oder Image-Datei)"), "")
 	if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= len(list) {
