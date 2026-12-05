@@ -89,6 +89,13 @@ func Unlock(d disk.Device, off int64) (*Volume, error) {
 	if s := os.Getenv("FPT_PIM"); s != "" {
 		pim, _ = strconv.Atoi(s)
 	}
+	// Ganzes Laufwerk mit MBR/Schutz-MBR: zuerst als VeraCrypt-Systemverschlüsselung (Kopf in Sektor 62).
+	if off == 0 && HasBootSignature(d) {
+		if v, err := OpenVeraCryptSystem(d, pw, VeraCryptOptions{PIM: pim}); err == nil {
+			ui.Info("%s", v.Info)
+			return v, nil
+		}
+	}
 	if v, err := OpenVeraCryptPIM(d, off, pw, false, pim); err == nil {
 		ui.Info("%s", v.Info)
 		return v, nil
@@ -96,6 +103,9 @@ func Unlock(d disk.Device, off int64) (*Volume, error) {
 	if v, err := OpenVeraCryptPIM(d, off, pw, true, pim); err == nil {
 		ui.Info("%s", v.Info)
 		return v, nil
+	}
+	if off == 0 && HasBootSignature(d) {
+		return nil, fmt.Errorf("weder LUKS, BitLocker noch VeraCrypt (auch nicht als Systemverschlüsselung) bei Offset 0 (oder falsches Passwort)")
 	}
 	return nil, fmt.Errorf("weder LUKS, BitLocker noch VeraCrypt bei Offset %d (oder falsches Passwort)", off)
 }

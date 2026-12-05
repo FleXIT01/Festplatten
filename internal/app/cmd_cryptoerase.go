@@ -19,9 +19,11 @@ import (
 func init() {
 	register(&command{name: "crypto-erase", aliases: []string{"krypto-loeschen", "krypto-löschen"}, group: "Sicher löschen",
 		short: "Verschlüsselte Laufwerke (LUKS, BitLocker, VeraCrypt) in Sekunden löschen: Schlüsselbereiche vernichten",
-		usage: `crypto-erase GERÄT[#PARTITION|@OFFSET] [--veracrypt] [--cert-dir DIR] [--operator NAME] …
+		usage: `crypto-erase GERÄT[#PARTITION|@OFFSET] [--veracrypt [--system]] [--cert-dir DIR] [--operator NAME] …
        Vernichtet bei LUKS Header und Schlüsselplätze, bei BitLocker die drei FVE-Metadatenblöcke, bei VeraCrypt
-       (--veracrypt) Haupt- und Sicherungsköpfe mit allen Salzen. Ohne sie ist
+       (--veracrypt) Haupt- und Sicherungsköpfe mit allen Salzen, bei der VeraCrypt-Systemverschlüsselung
+       (--veracrypt --system, ganzes Laufwerk) den Kopf in Sektor 62 – die Rettungsdisk enthält eine Kopie
+       dieses Kopfes und muss ebenfalls vernichtet werden. Ohne sie ist
        der verschlüsselte Inhalt auch mit Kennwort oder Wiederherstellungsschlüssel nicht mehr lesbar.
        Auf Flash-Speicher können alte Kopien der Schlüsselbereiche in Reserveblöcken bleiben – sicher nur mit
        starkem Kennwort; für NIST „Purge“ zusätzlich fpt wipe (automatisch: Firmware-Löschung).`,
@@ -33,6 +35,7 @@ func cmdCryptoErase(args []string) error {
 	fs := flags(c)
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben (nur von Live-Medium sinnvoll)")
 	veracrypt := fs.Bool("veracrypt", false, "VeraCrypt/TrueCrypt-Container (kein erkennbarer Kopf – Kopf- und Sicherungskopf-Bereiche vernichten)")
+	system := fs.Bool("system", false, "mit --veracrypt: VeraCrypt-Systemverschlüsselung (Windows-Bootlaufwerk; ganzes Laufwerk angeben)")
 	getCert := certFlags(fs)
 	pos, err := parse(fs, args)
 	if err != nil {
@@ -44,6 +47,9 @@ func cmdCryptoErase(args []string) error {
 	spec, sel := pos[0], ""
 	if i := strings.LastIndexAny(spec, "#@"); i > 0 {
 		spec, sel = spec[:i], spec[i:]
+	}
+	if *system && (!*veracrypt || sel != "") {
+		return fmt.Errorf("--system gehört zu --veracrypt und gilt für das ganze Laufwerk (ohne #PARTITION/@OFFSET)")
 	}
 	adminHint()
 	d, inf, err := openForWrite(spec, *forceSys, false)
@@ -57,7 +63,22 @@ func cmdCryptoErase(args []string) error {
 	}
 	var kind string
 	var areas []fde.KeyArea
-	if *veracrypt {
+	pw := os.Getenv("FPT_KEY")
+	// stillOpen: Lässt sich das Volume mit dem angegebenen Kennwort noch öffnen? (Kontrolle danach)
+	stillOpen := func() bool { return false }
+	if *system {
+		kind = "VeraCrypt-Systemverschlüsselung"
+		areas = []fde.KeyArea{fde.VeraCryptSystemKeyArea()}
+		if pw != "" {
+			stillOpen = func() bool { _, e := fde.OpenVeraCryptSystem(d, []byte(pw), fde.VeraCryptOptions{}); return e == nil }
+			if v, e := fde.OpenVeraCryptSystem(d, []byte(pw), fde.VeraCryptOptions{}); e == nil {
+				ui.Info("bestätigt: %s", v.Info)
+			} else {
+				ui.Warn("Mit dem angegebenen Kennwort nicht als VeraCrypt-Systemverschlüsselung zu öffnen: %v", e)
+			}
+		}
+		ui.Warn("Die VeraCrypt-Rettungsdisk (bzw. ihr ISO-Abbild) enthält eine Kopie des Kopfes – sie muss ebenfalls vernichtet werden, sonst lässt sich der Schlüssel mit dem alten Kennwort wiederherstellen.")
+	} else if *veracrypt {
 		volLen := d.Size() - off
 		if strings.HasPrefix(sel, "#") {
 			if n, e := strconv.Atoi(strings.TrimPrefix(sel, "#")); e == nil {
@@ -73,7 +94,15 @@ func cmdCryptoErase(args []string) error {
 		}
 		kind = "VeraCrypt/TrueCrypt"
 		areas = fde.VeraCryptKeyAreas(off, volLen)
-		if pw := os.Getenv("FPT_KEY"); pw != "" { // wenn Kennwort vorliegt: bestätigen, dass es wirklich VeraCrypt ist
+		if pw != "" { // wenn Kennwort vorliegt: bestätigen, dass es wirklich VeraCrypt ist
+			stillOpen = func() bool {
+				for _, hid := range []bool{false, true} {
+					if _, e := fde.OpenVeraCrypt(d, off, []byte(pw), hid); e == nil {
+						return true
+					}
+				}
+				return false
+			}
 			for _, hid := range []bool{false, true} {
 				if v, e := fde.OpenVeraCrypt(d, off, []byte(pw), hid); e == nil {
 					ui.Info("bestätigt: %s", v.Info)
@@ -133,7 +162,7 @@ func cmdCryptoErase(args []string) error {
 	}
 	// Kontrolle: Das Volume darf nicht mehr als verschlüsselt erkennbar sein
 	_, _, verr := fde.KeyAreas(d, off)
-	ok := verr != nil
+	ok := verr != nil && !stillOpen() // VeraCrypt hat keinen erkennbaren Kopf: mit Kennwort echt nachprüfen
 	p := cert.NewPayload("crypto-erase", "Festplatten-Toolkit", fpt.Version)
 	p.Device = deviceSection(d, inf)
 	p.Standard = "Kryptografisches Löschen (NIST SP 800-88 Rev. 2, „Cryptographic Erase“) – " + kind
@@ -155,6 +184,9 @@ func cmdCryptoErase(args []string) error {
 		p.Summary = append(p.Summary, cert.KV{K: "Kontrolle", V: "Verschlüsselung ist noch erkennbar – Schlüsselbereiche wurden nicht überschrieben"})
 	}
 	p.Summary = append(p.Summary, cert.KV{K: "Hinweis", V: "Die übrigen Daten bleiben verschlüsselt auf dem Laufwerk und sind ohne den vernichteten Schlüssel nur Zufall."})
+	if *system {
+		p.Summary = append(p.Summary, cert.KV{K: "Hinweis", V: "VeraCrypt-Rettungsdisk: enthält eine Kopie des Kopfes und ist gesondert zu vernichten."})
+	}
 	if cl.Flash {
 		p.Summary = append(p.Summary, cert.KV{K: "Hinweis", V: "Flash-Speicher: Alte Kopien der Schlüsselbereiche in Reserveblöcken sind nicht ausgeschlossen – Schutz dann nur durch das Kennwort."})
 	}

@@ -79,7 +79,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   bitgenau gegen VeraCrypts eigene Selbsttest-Prüfsummen aller 15 Verfahren. `fpt crack` kann das
   Durchprobieren mit `--vc-hash` und `--cipher` auf ein Verfahren eingrenzen (viel schneller).
   `fpt encrypt --veracrypt --cipher …` legt Container auch mit Serpent, Twofish, Camellia oder einer Kaskade
-  an. Noch offen: Systemverschlüsselung (Bootlaufwerk).
+  an.
+- **VeraCrypt-Systemverschlüsselung (Windows-Bootlaufwerk):** fpt erkennt und entschlüsselt jetzt auch
+  ein ganz mit VeraCrypt systemverschlüsseltes Laufwerk (Kennwort schon vor dem Windows-Start). Der Kopf
+  liegt in Sektor 62; die Schlüsselableitung nutzt die Boot-Rundenzahlen (SHA-256/BLAKE2s/Streebog
+  200 000, SHA-512/Whirlpool 500 000, mit PIM entsprechend), Argon2 gibt es hier nicht. Es wird nur der
+  tatsächlich verschlüsselte Bereich entschlüsselt. Dafür das ganze Laufwerk angeben: `fpt unlock /dev/sdX`
+  erkennt die Systemverschlüsselung automatisch, `fpt crack --veracrypt --system` sucht das Vorstart-Kennwort,
+  `fpt crypto-erase --veracrypt --system` vernichtet den Kopf in Sekunden (Hinweis: die Rettungsdisk enthält
+  eine Kopie). Geprüft gegen die echten VeraCrypt-System-Abbilder der cryptsetup-Testsammlung (MBR- und
+  EFI-Start). Nicht unterstützt: verstecktes Betriebssystem und die alte TrueCrypt-Systemverschlüsselung.
 
 ### Stabilität
 - **E01-Leser gegen manipulierte Köpfe gehärtet:** Ein beschädigtes/absichtlich falsches EnCase-E01-Abbild

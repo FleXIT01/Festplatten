@@ -18,12 +18,13 @@ import (
 func init() {
 	register(&command{name: "crack", aliases: []string{"kennwort-suchen", "recover-password"}, group: "Datenrettung",
 		short: "Vergessenes Kennwort EIGENER verschlüsselter Laufwerke suchen (LUKS, BitLocker, VeraCrypt) – Wörterbuch + Regeln",
-		usage: `crack GERÄT[#PARTITION] [--wordlist DATEI] [--mask ...] [--rules] [--jobs N] [--veracrypt [--hidden]]
+		usage: `crack GERÄT[#PARTITION] [--wordlist DATEI] [--mask ...] [--rules] [--jobs N] [--veracrypt [--hidden|--system]]
        Probiert Kennwörter aus einer Wortliste (mit optionalen Regeln) oder einer Maske durch. Nur für
        eigene Laufwerke bzw. mit Erlaubnis des Besitzers. Es gibt keine Hintertür: starke, zufällige
        Kennwörter bleiben praktisch unknackbar. Zum Auslagern an GPU-Werkzeuge: „fpt crack … --hash“.
        VeraCrypt/TrueCrypt haben keinen erkennbaren Kopf – daher --veracrypt angeben (ohne --hidden werden
-       normales und verstecktes Volume probiert).`,
+       normales und verstecktes Volume probiert). Ein mit VeraCrypt systemverschlüsseltes Windows-Laufwerk
+       (Kennwort beim Start): ganzes Laufwerk angeben und --veracrypt --system.`,
 		run: cmdCrack})
 }
 
@@ -38,6 +39,7 @@ func cmdCrack(args []string) error {
 	hashOnly := fs.Bool("hash", false, "nur den Kennwort-Hash für Hashcat/John ausgeben (nichts durchprobieren)")
 	veracrypt := fs.Bool("veracrypt", false, "VeraCrypt/TrueCrypt-Container (kein erkennbarer Kopf – daher ausdrücklich angeben)")
 	hidden := fs.Bool("hidden", false, "nur das versteckte VeraCrypt-Volume probieren")
+	system := fs.Bool("system", false, "VeraCrypt-Systemverschlüsselung (Windows-Bootlaufwerk; ganzes Laufwerk angeben)")
 	pim := fs.Int("pim", 0, "VeraCrypt-PIM (0 = Standard)")
 	vcHash := fs.String("vc-hash", "", "VeraCrypt: Schlüsselableitung festlegen (sha512, sha256, blake2s, whirlpool, streebog, argon2) – sonst alle")
 	vcCipher := fs.String("cipher", "", "VeraCrypt: Verfahren festlegen (z. B. AES, Serpent, AES-Twofish) – sonst alle")
@@ -61,6 +63,9 @@ func cmdCrack(args []string) error {
 	if err != nil {
 		return err
 	}
+	if *system && (!*veracrypt || *hidden || off != 0) {
+		return fmt.Errorf("--system gehört zu --veracrypt, ohne --hidden und für das ganze Laufwerk (ohne #PARTITION)")
+	}
 	kind := ""
 	switch {
 	case *veracrypt:
@@ -76,6 +81,9 @@ func cmdCrack(args []string) error {
 	ui.Warn("Nur für eigene Laufwerke oder mit Erlaubnis des Besitzers.")
 
 	if *hashOnly {
+		if *system {
+			return exportVCSystemHint()
+		}
 		return exportHash(d, off, kind)
 	}
 
@@ -89,6 +97,13 @@ func cmdCrack(args []string) error {
 		case "VeraCrypt":
 			// Ohne --hidden sowohl das normale als auch das versteckte Volume probieren.
 			vo := fde.VeraCryptOptions{PIM: *pim, Hash: *vcHash, Cipher: *vcCipher}
+			if *system {
+				if v, err := fde.OpenVeraCryptSystem(d, []byte(pw), vo); err == nil {
+					v.Close()
+					return true
+				}
+				return false
+			}
 			if !*hidden {
 				if v, err := fde.OpenVeraCryptOpts(d, off, []byte(pw), false, vo); err == nil {
 					v.Close()
@@ -256,6 +271,16 @@ func maskGen(mask string, maxLen int, emit func(string) bool) {
 			return
 		}
 	}
+}
+
+// exportVCSystemHint: Für die Systemverschlüsselung braucht hashcat den Kopf aus Sektor 62.
+func exportVCSystemHint() error {
+	ui.OK("VeraCrypt-Systemverschlüsselung: hashcat liest den Kopf aus Sektor 62 des Laufwerks.")
+	ui.Printf("  dd if=LAUFWERK of=vc-kopf.bin bs=512 skip=62 count=1\n")
+	ui.Printf("  hashcat -m 13761 vc-kopf.bin wortliste.txt   # AES + SHA-256, Boot-Modus (BIOS-Start, Standard)\n")
+	ui.Printf("  hashcat -m 13721 vc-kopf.bin wortliste.txt   # AES + SHA-512 (EFI-Start)\n")
+	ui.Info("Andere Verfahren: passenden hashcat-Modus wählen (Boot-Modus bei SHA-256/BLAKE2s/Streebog) – oder „fpt crack --veracrypt --system“ direkt.")
+	return nil
 }
 
 // exportHash gibt den Kennwort-Hash im Hashcat-Format aus (soweit unterstützt).

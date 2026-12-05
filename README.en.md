@@ -86,7 +86,7 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 | **Hardware erase** (NIST 800-88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize, NVMe Format, TRIM; **detects firmware that reports success without erasing** |
 | **Self-encrypting drives** | `fpt opal` | TCG Opal/Pyrite/Enterprise: status, **unlock/lock with password**, **PSID factory reset** |
 | **Erase per drive type** | `fpt wipe DEVICE` | HDD overwrite, SSD/NVMe **firmware erase with marker check**, stick/card once + TRIM; honest certificate (NIST Clear/Purge) |
-| **Crypto erase** | `fpt crypto-erase DEVICE#N` | LUKS, BitLocker and VeraCrypt (`--veracrypt`) in seconds – destroy the key areas |
+| **Crypto erase** | `fpt crypto-erase DEVICE#N` | LUKS, BitLocker and VeraCrypt (`--veracrypt`, system encryption with `--veracrypt --system`) in seconds – destroy the key areas |
 | **Clean an infected disk** | `fpt clean DEVICE [--fs fat32\|ntfs\|exfat\|ext4] [--proof]` | nothing is mounted or executed; overwrite the whole drive incl. boot sectors, EFI partition and HPA, recovery check, then a fresh partition + file system; certificate. Inside a laptop without removing the disk: boot the live stick, menu item 22 |
 | **Wipe certificates** | automatic | JSON + **PDF** + HTML + TXT, **Ed25519-signed**, verifiable with `fpt cert verify`; statistical confidence, SMART before/after, **proof chain** across all runs (`fpt cert chain`), save to a USB stick (`fpt cert save`) |
 | Files/folders, free space, quick wipe | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | including names and cluster slack |
@@ -102,7 +102,7 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 | **Deleted files with names** | `fpt undelete` | **NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS** – for btrfs and APFS also **earlier file versions** |
 | File carving | `fpt carve` | more than 40 file types with **exact file lengths**, about 1 s per GiB; `--unaligned` also finds files that start mid-sector |
 | Lost partitions, repair | `fpt part scan`, `fpt part fix`, `fpt part bootfix` | backup boot sectors/superblocks, GPT backup |
-| **Decryption** | `fpt unlock`, source `crypt:DEVICE#PART` | **BitLocker** Vista–Windows 11, **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, SHA-512/SHA-256, PIM, hidden volumes, backup header; create containers with `fpt encrypt --veracrypt`), **APFS FileVault** |
+| **Decryption** | `fpt unlock`, source `crypt:DEVICE#PART` | **BitLocker** Vista–Windows 11, **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, SHA-512/SHA-256, PIM, hidden volumes, backup header; **system encryption** of the Windows boot drive (header in sector 62); create containers with `fpt encrypt --veracrypt`), **APFS FileVault** |
 | **RAID reconstruction** | `fpt raid detect`, source `raid:…` | RAID 0/1/4/5/6/10/JBOD, md metadata (mdadm, Synology, QNAP), **missing disks**, **parameter search without metadata** |
 | **Windows shadow copies** | `fpt vss list`, source `vss:SOURCE#N` | earlier file states ("previous versions"), e.g. after ransomware |
 | **LVM2** (Synology SHR, QNAP) | `fpt lvm show`, source `lvm:PV1+PV2#VOLUME` | linear, striped and mirrored volumes across several PVs, also on RAID; checked against real lvm2 |

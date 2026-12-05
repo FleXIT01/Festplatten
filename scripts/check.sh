@@ -5,7 +5,8 @@
 #
 #   scripts/check.sh          schnell: Format, vet (alle Systeme), Tests, 32 Bit, Kreuzkompilieren, GUI
 #                             (Rauchtest; mit Node.js + Playwright zusätzlich alle Assistenten auf DE/EN)
-#   scripts/check.sh --voll   zusätzlich: Fuzzing (je 30 s, als 32-Bit-Programm je 15 s), Live-ISO bauen
+#   scripts/check.sh --voll   zusätzlich: Fuzzing (je 30 s, als 32-Bit-Programm je 15 s), Referenzabbilder
+#                             (VeraCrypt-Systemverschlüsselung, braucht Netz), Live-ISO bauen
 set -uo pipefail
 cd "$(dirname "$0")/.."
 VOLL=0; [ "${1:-}" = "--voll" ] && VOLL=1
@@ -79,6 +80,8 @@ if [ $VOLL = 1 ]; then
   for z in $ZIELE; do
     lauf "fuzz 386 ${z%%:*} ${z#*:}" env GOARCH=386 go test "./${z%%:*}" -run '^$' -fuzz "^${z#*:}\$" -fuzztime 15s
   done
+  schritt "Referenz: echte VeraCrypt-Systemverschlüsselung"
+  lauf "VeraCrypt-System gegen cryptsetup-Testabbilder" scripts/vc-system-refcheck.sh
   schritt "Live-ISO"
   if command -v xorriso >/dev/null && [ "$(id -u)" = 0 ]; then
     lauf "Live-ISO bauen" ./scripts/build-live.sh

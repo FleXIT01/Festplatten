@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/keyfind"
 )
@@ -107,6 +108,62 @@ func TestCrackVeraCrypt(t *testing.T) {
 	os.WriteFile(wl, []byte("abc\nxyz\n"), 0o644)
 	if code, _ := runFpt(t, "crack", vcCopy(t, "vc-normal.hc"), "--veracrypt", "--wordlist", wl); code == 0 {
 		t.Fatal("falsche Wortliste lieferte Erfolg")
+	}
+}
+
+// refSysImage kopiert ein echtes VeraCrypt-System-Testabbild (aus cryptsetup) in ein Temp-Verzeichnis.
+// Gesteuert über FPT_TCRYPT_IMAGES (sonst Skip) – scripts/vc-system-refcheck.sh lädt die Abbilder.
+func refSysImage(t *testing.T, name string) string {
+	t.Helper()
+	dir := os.Getenv("FPT_TCRYPT_IMAGES")
+	if dir == "" {
+		t.Skip("FPT_TCRYPT_IMAGES nicht gesetzt – scripts/vc-system-refcheck.sh")
+	}
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Skipf("Abbild fehlt: %v", err)
+	}
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// fpt crack --veracrypt --system findet das Vorstart-Kennwort einer echten VeraCrypt-Systemverschlüsselung.
+func TestCrackVeraCryptSystem(t *testing.T) {
+	img := refSysImage(t, "sys_vc_1_mbr_full-sha256-xts-aes")
+	dir := t.TempDir()
+	wl := filepath.Join(dir, "wl.txt")
+	os.WriteFile(wl, []byte("falsch1\naaaaaaaaaaaa\nfalsch2\n"), 0o644)
+	out := mustOK(t, "crack", img, "--veracrypt", "--system", "--wordlist", wl)
+	if !strings.Contains(out, "aaaaaaaaaaaa") || !strings.Contains(out, "gefunden") {
+		t.Fatalf("Systemkennwort nicht gefunden: %s", out)
+	}
+	// falsches Kennwort → kein Treffer
+	os.WriteFile(wl, []byte("abc\nxyz\n"), 0o644)
+	if code, _ := runFpt(t, "crack", img, "--veracrypt", "--system", "--wordlist", wl); code == 0 {
+		t.Fatal("falsche Wortliste lieferte Erfolg")
+	}
+}
+
+// fpt crypto-erase --veracrypt --system vernichtet den Systemkopf (Sektor 62) und macht das Laufwerk unlesbar.
+func TestCryptoEraseVeraCryptSystem(t *testing.T) {
+	img := refSysImage(t, "sys_vc_1_mbr_full-sha256-xts-aes")
+	t.Setenv("FPT_KEY", "aaaaaaaaaaaa")
+	out := mustOK(t, "crypto-erase", img, "--veracrypt", "--system", "--cert-dir", t.TempDir())
+	if !strings.Contains(out, "vernichtet") {
+		t.Fatalf("crypto-erase --system: %s", out)
+	}
+	// danach nicht mehr als Systemverschlüsselung zu öffnen
+	d, err := disk.Open(img, disk.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if v, err := fde.OpenVeraCryptSystem(d, []byte("aaaaaaaaaaaa"), fde.VeraCryptOptions{}); err == nil {
+		v.Close()
+		t.Fatal("Systemkopf nach Krypto-Löschung noch verwendbar")
 	}
 }
 

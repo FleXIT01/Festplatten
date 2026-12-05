@@ -421,10 +421,14 @@ eine USB-Platte einhängen (siehe 11.1) oder über das Netzwerk retten (`fpt ser
 | Eigenes vergessenes Passwort suchen | `fpt crack container.hc --veracrypt --wordlist woerter.txt --rules` (`--hidden`, `--pim N`) |
 | Hash für hashcat | `fpt crack container.hc --veracrypt --hash`, Modus 13721 bzw. 13751 |
 | In Sekunden unbrauchbar machen | `fpt crypto-erase GERÄT#N --veracrypt` (Haupt-, versteckter und Sicherungskopf) |
+| Windows-Bootlaufwerk (Systemverschlüsselung) | ganzes Laufwerk angeben: `fpt unlock /dev/sdX`; Passwort suchen `fpt crack /dev/sdX --veracrypt --system …`; löschen `fpt crypto-erase /dev/sdX --veracrypt --system` |
 
-Unterstützt: AES-256-XTS mit SHA-512 oder SHA-256 (VeraCrypt-Voreinstellung), PIM, verstecktes Volume,
-Sicherungskopf. **Noch nicht unterstützt:** Serpent, Twofish, Kaskaden, Argon2id und
-VeraCrypt-Systemverschlüsselung.
+Unterstützt: alle Verfahren des aktuellen VeraCrypt im XTS-Modus – AES, Serpent, Twofish, Camellia,
+Kuznyechik und alle Kaskaden, mit PBKDF2-HMAC-SHA-512/-SHA-256/-BLAKE2s/-Whirlpool/-Streebog **oder
+Argon2id** –, dazu PIM, verstecktes Volume, Sicherungskopf und die **VeraCrypt-Systemverschlüsselung**
+des Windows-Bootlaufwerks (Kopf in Sektor 62, Boot-Rundenzahlen; MBR- und EFI-Start, geprüft gegen die
+echten cryptsetup-Testabbilder). **Nicht unterstützt:** verstecktes Betriebssystem und die alte
+TrueCrypt-Systemverschlüsselung.
 
 In der Oberfläche: *Verschlüsselung → Verschlüsselten Container anlegen*, Haken „VeraCrypt“.
 

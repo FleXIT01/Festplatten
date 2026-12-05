@@ -947,8 +947,16 @@ fpt undelete "crypt:/dev/sdb#3" --all --out gerettet         # direkt Dateien re
   (sha512, sha256, blake2s, whirlpool, streebog, argon2) und `--cipher` (z. B. `AES-Twofish`) auf ein
   Verfahren eingrenzen – das ist deutlich schneller. Ist der Hauptkopf beschädigt, wird automatisch der
   Sicherungskopf am Ende des Volumes versucht. Belegt mit echten VeraCrypt-Containern und mit VeraCrypts
-  eigenen Selbsttest-Prüfsummen für alle Verfahren. Noch nicht unterstützt: Systemverschlüsselung
-  (Bootlaufwerk).
+  eigenen Selbsttest-Prüfsummen für alle Verfahren.
+* **VeraCrypt-Systemverschlüsselung** (ganzes Windows-Bootlaufwerk, Kennwort schon vor dem Start):
+  fpt erkennt sie am Kopf in Sektor 62 und entschlüsselt das Laufwerk mit dem Vorstart-Kennwort. Dafür
+  das **ganze Laufwerk** angeben (nicht eine Partition) – `fpt unlock /dev/sdX` bzw. `crypt:/dev/sdX`
+  probiert sie automatisch, wenn ein MBR/Schutz-MBR vorliegt. Die Schlüsselableitung nutzt die
+  Boot-Rundenzahlen (SHA-256/BLAKE2s/Streebog: 200 000; SHA-512/Whirlpool: 500 000; mit PIM
+  entsprechend angepasst); Argon2 gibt es hier nicht. Nur der tatsächlich verschlüsselte Bereich wird
+  entschlüsselt, ein noch nicht fertig verschlüsseltes Laufwerk bleibt im Klartextteil lesbar. Geprüft
+  gegen die echten VeraCrypt-System-Abbilder der cryptsetup-Testsammlung (MBR- und EFI-Start).
+  Nicht unterstützt: verstecktes Betriebssystem und die alte TrueCrypt-Systemverschlüsselung.
 * Ohne `FPT_KEY` fragt fpt verdeckt nach dem Schlüssel. Ohne Terminal (Skripte) muss für VeraCrypt
   `FPT_KEY` gesetzt sein.
 

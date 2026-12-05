@@ -146,7 +146,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Hardware-Löschung** (NIST 800‑88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize (Crypto/Block/Overwrite), NVMe Format, TRIM; Frozen-Aufhebung |
 | **Selbstverschlüsselnde Laufwerke** | `fpt opal` | TCG Opal/Opalite/Pyrite/Ruby/Enterprise: Status, **Entsperren/Sperren mit Kennwort** (sedutil-kompatibel oder Klartext, Sperrbereiche, Shadow-MBR), **PSID-Werksreset** |
 | **Löschen je Laufwerksart** | `fpt wipe GERÄT` | HDD überschreiben, SSD/NVMe per **Firmware-Löschung mit Markerkontrolle**, Stick/Karte einmal + TRIM; ehrliches Zertifikat (NIST Clear/Purge) |
-| **Krypto-Löschung** | `fpt crypto-erase GERÄT#N` | LUKS, BitLocker und VeraCrypt (`--veracrypt`) in Sekunden – Schlüsselbereiche vernichten |
+| **Krypto-Löschung** | `fpt crypto-erase GERÄT#N` | LUKS, BitLocker und VeraCrypt (`--veracrypt`, Systemverschlüsselung mit `--veracrypt --system`) in Sekunden – Schlüsselbereiche vernichten |
 | **Infizierte Platte reinigen** | `fpt clean GERÄT [--fs fat32\|ntfs\|exfat\|ext4] [--proof]` | nichts wird eingehängt oder ausgeführt; ganzes Laufwerk samt Bootsektoren, EFI-Partition und HPA überschreiben, Gegenprobe, dann frische Partition + Dateisystem; Zertifikat. Im Laptop ohne Ausbau über den Live-Stick (Menü 22) |
 | **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify`; statistische Konfidenz, SMART vorher/nachher, **Prüfkette** über alle Läufe (`fpt cert chain`), auf USB-Stick sichern (`fpt cert save`) |
 | Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
@@ -164,7 +164,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | File Carving | `fpt carve` | über 40 Dateitypen (Fotos, RAW, Video, Audio, Office, PDF, Archive, SQLite, EXE, Schriften …) mit **exakten Dateilängen**, ca. 1 s pro GiB; `--unaligned` auch für Dateien mitten im Sektor |
 | Verlorene Partitionen | `fpt part scan [--deep] [--write gpt\|mbr]` | auch über Sicherungs-Bootsektoren/-Superblöcke |
 | Reparatur | `fpt part fix`, `fpt part bootfix` | GPT aus Sicherung, NTFS/FAT32/exFAT-Bootsektoren |
-| **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, SHA-512/SHA-256, PIM, verstecktes Volume, Sicherungskopf; Container auch **anlegen** mit `fpt encrypt --veracrypt`), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
+| **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, SHA-512/SHA-256, PIM, verstecktes Volume, Sicherungskopf; **Systemverschlüsselung** des Windows-Bootlaufwerks (Kopf in Sektor 62); Container auch **anlegen** mit `fpt encrypt --veracrypt`), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
 | **RAID-Rekonstruktion** | `fpt raid detect`, Quelle `raid:…` | RAID 0/1/4/5/6/10/JBOD, md-Metadaten (mdadm, Synology, QNAP), **fehlende Platten**, **Parametersuche ohne Metadaten** |
 | **Windows-Schattenkopien** | `fpt vss list`, Quelle `vss:QUELLE#N` | frühere Dateistände („Vorherige Versionen“), z. B. nach Erpressungssoftware |
 | **LVM2** (Synology SHR, QNAP) | `fpt lvm show`, Quelle `lvm:PV1+PV2#VOLUME` | lineare, gestreifte und gespiegelte Volumes über mehrere PVs, auch auf RAID; gegen echtes lvm2 geprüft |
@@ -290,7 +290,9 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
   LZMA, HFS+ und APFS, auch mehrteilig per `hdiutil segment`; Workflow „Volltest“, `scripts/dmgcheck.sh`),
   LZO gegen lzop; WIM-Teilung von **wimlib** verifiziert und bitgleich entpackt; UDF gegen genisoimage.
 * Krypto gegen Normvektoren (RFC 7693, RFC 6070, RFC 3394, IEEE 1619, Argon2-Referenz) sowie
-  Referenzimages für LUKS (inkl. cryptsetup), BitLocker (12 Varianten) und APFS/FileVault.
+  Referenzimages für LUKS (inkl. cryptsetup), BitLocker (12 Varianten) und APFS/FileVault; die
+  **VeraCrypt-Systemverschlüsselung** gegen die echten System-Abbilder der cryptsetup-Testsammlung
+  (MBR- und EFI-Start, `scripts/vc-system-refcheck.sh`, in `scripts/check.sh --voll`).
 * **Mit echtem Linux-Kernel präpariert**: btrfs-Image im fpt-Live-System eingehängt, komprimiert (LZO,
   zlib) beschrieben, Dateien gelöscht und überschrieben – Rettung bitgenau inkl. alter Version.
 * **Hardwarepfade in QEMU** mit emulierter SATA- und NVMe-Hardware: SMART, HPA, Direktlesen,

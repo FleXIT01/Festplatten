@@ -60,9 +60,11 @@ var vcPRFList = []vcPRF{
 	{"Argon2id", "argon2", nil, true},
 }
 
-// vcIterations: PBKDF2-Durchläufe (Nicht-System-Volume) bzw. Argon2id-Zeit- und Speicherkosten
-// (KiB) nach VeraCrypts get_pkcs5_iteration_count/get_argon2_params.
-func vcIterations(p vcPRF, pim int) (iter int, memKiB int) {
+// vcIterations: PBKDF2-Durchläufe bzw. Argon2id-Zeit- und Speicherkosten (KiB) nach VeraCrypts
+// get_pkcs5_iteration_count/get_argon2_params. boot: Systemverschlüsselung (Vorstart-Anmeldung) –
+// dort nutzen SHA-256, BLAKE2s und Streebog 200 000 Runden bzw. PIM·2048 (SHA-512 und Whirlpool
+// bleiben unverändert).
+func vcIterations(p vcPRF, pim int, boot bool) (iter int, memKiB int) {
 	if p.argon {
 		if pim <= 0 {
 			pim = 12
@@ -78,6 +80,12 @@ func vcIterations(p vcPRF, pim int) (iter int, memKiB int) {
 		}
 		return iter, mib * 1024
 	}
+	if boot && (p.key == "sha256" || p.key == "blake2s" || p.key == "streebog") {
+		if pim > 0 {
+			return pim * 2048, 0
+		}
+		return 200000, 0
+	}
 	if pim > 0 {
 		return 15000 + pim*1000, 0
 	}
@@ -90,6 +98,8 @@ type VeraCryptOptions struct {
 	PIM    int
 	Hash   string
 	Cipher string
+	// System: Kopf einer Systemverschlüsselung (Bootlaufwerk) – andere Rundenzahlen, kein Argon2id.
+	System bool
 }
 
 // VeraCryptHashNames listet die Kurznamen der Schlüsselableitungen.
@@ -103,11 +113,17 @@ func VeraCryptHashNames() []string {
 
 func (o VeraCryptOptions) prfs() ([]vcPRF, error) {
 	if o.Hash == "" {
+		if o.System { // VeraCrypt bietet Argon2id für die Systemverschlüsselung nicht an
+			return vcPRFList[:len(vcPRFList)-1], nil
+		}
 		return vcPRFList, nil
 	}
 	h := strings.ToLower(strings.NewReplacer("-", "", "hmac", "", "argon2id", "argon2", "blake2s256", "blake2s").Replace(o.Hash))
 	for _, p := range vcPRFList {
 		if p.key == h {
+			if p.argon && o.System {
+				return nil, fmt.Errorf("Argon2id gibt es bei der VeraCrypt-Systemverschlüsselung nicht")
+			}
 			return []vcPRF{p}, nil
 		}
 	}
@@ -159,8 +175,8 @@ func vcCheckHeader(buf []byte) bool {
 }
 
 // vcTryPRF leitet mit einer Hashfunktion den Kopfschlüssel ab und probiert alle Verfahren.
-func vcTryPRF(enc, salt, pw []byte, p vcPRF, pim int, eas []vcEA, stop func() bool) ([]byte, vcEA, bool) {
-	iter, mem := vcIterations(p, pim)
+func vcTryPRF(enc, salt, pw []byte, p vcPRF, pim int, boot bool, eas []vcEA, stop func() bool) ([]byte, vcEA, bool) {
+	iter, mem := vcIterations(p, pim, boot)
 	var key func(n int) []byte
 	if p.argon {
 		// Argon2id liefert immer 192 Byte (ARGON2_HEADER_KEYDATA_SIZE); die Länge geht in den Hash ein.
@@ -239,7 +255,7 @@ func vcParseHeader(d disk.Device, hdrOff int64, pw []byte, o VeraCryptOptions) (
 			wg.Add(1)
 			go func(p vcPRF) {
 				defer wg.Done()
-				if buf, ea, ok := vcTryPRF(enc, salt, pw, p, o.PIM, eas, found.Load); ok {
+				if buf, ea, ok := vcTryPRF(enc, salt, pw, p, o.PIM, o.System, eas, found.Load); ok {
 					mu.Lock()
 					if res == nil {
 						res = &result{buf, p, ea}
