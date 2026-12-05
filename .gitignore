@@ -6,3 +6,5 @@ fpt-carve/
 /fpt
 /fpt.exe
 /tmp/
+hwtest-protokolle/
+.env
