@@ -123,6 +123,11 @@ func openLUKS1(d disk.Device, off int64, h []byte, pw []byte) (*Volume, error) {
 	if keyBytes <= 0 || keyBytes > 128 {
 		return nil, fmt.Errorf("unplausible Schlüssellänge")
 	}
+	// Wie bei den Schlüsselplätzen begrenzen: ein beschädigter Kopf mit 4 Milliarden Runden
+	// würde sonst stundenlang rechnen (auf 32 Bit wird der Wert zudem negativ).
+	if dIter <= 0 || dIter > 200000000 {
+		return nil, fmt.Errorf("unplausible Rundenzahl im LUKS-Kopf")
+	}
 	for slot := 0; slot < 8; slot++ {
 		s := h[208+48*slot:]
 		if binary.BigEndian.Uint32(s) != 0x00AC71F3 {

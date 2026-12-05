@@ -82,7 +82,11 @@ func openVHDX(path string, f io.ReaderAt, fsize int64) (*Device, error) {
 	for i := 0; i < cnt && 32+32*i+32 <= len(mt); i++ {
 		e := mt[32+32*i:]
 		item := make([]byte, 32)
-		if readFull(f, item[:minI(int(le32(e, 20)), 32)], metaOff+int64(le32(e, 16))) != nil {
+		il := int(le32(e, 20))
+		if il < 0 || il > 32 { // auf 32 Bit kann int(uint32) negativ werden
+			il = 32
+		}
+		if readFull(f, item[:il], metaOff+int64(le32(e, 16))) != nil {
 			continue
 		}
 		switch {
@@ -136,19 +140,13 @@ func vhdxParentPaths(b []byte) []string {
 		e := b[20+12*i:]
 		ko, vo := int(le32(e, 0)), int(le32(e, 4))
 		kl, vl := int(le16(e, 8)), int(le16(e, 10))
-		if ko+kl > len(b) || vo+vl > len(b) {
+		// Einzeln gegen die Länge prüfen: ko+kl könnte auf 32 Bit überlaufen, ko/vo dort negativ sein
+		if ko < 0 || vo < 0 || ko > len(b)-kl || vo > len(b)-vl {
 			continue
 		}
 		vals[utf16le(b[ko:ko+kl])] = utf16le(b[vo : vo+vl])
 	}
 	return []string{vals["relative_path"], vals["absolute_win32_path"], vals["volume_path"]}
-}
-
-func minI(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 func (v *vhdx) readAt(p []byte, off int64) error {

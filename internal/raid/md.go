@@ -28,6 +28,10 @@ type MDInfo struct {
 
 const mdMagic = 0xa92b4efc
 
+// mdMaxDisks ist die größte Mitgliederzahl, die ein md-Superblock überhaupt beschreiben kann:
+// Die Rollentabelle beginnt bei Byte 256 des 4-KiB-Superblocks (2 Byte je Gerät).
+const mdMaxDisks = (4096 - 256) / 2
+
 // ReadMD sucht md-Superblöcke (0.90, 1.0, 1.1, 1.2) auf einem Laufwerk.
 func ReadMD(d disk.Device) (*MDInfo, error) {
 	size := d.Size()
@@ -39,12 +43,16 @@ func ReadMD(d disk.Device) (*MDInfo, error) {
 		if err != nil || binary.LittleEndian.Uint32(b) != mdMagic {
 			return nil
 		}
+		var m *MDInfo
 		if v == "0.90" {
-			return parseMD090(b)
-		}
-		m := parseMD1(b)
-		if m != nil {
+			m = parseMD090(b)
+		} else if m = parseMD1(b); m != nil {
 			m.Version = v
+		}
+		// Unplausible Werte (beschädigt oder manipuliert) nicht übernehmen: Die Mitgliederzahl
+		// bestimmt später die Größe von Listen, negative Offsets/Größen ergeben sinnlose Lesezugriffe.
+		if m == nil || m.RaidDisks < 1 || m.RaidDisks > mdMaxDisks || m.Chunk < 0 || m.DataOffset < 0 || m.DataSize < 0 {
+			return nil
 		}
 		return m
 	}
@@ -75,7 +83,8 @@ func parseMD1(b []byte) *MDInfo {
 	devNum := int(le32(160))
 	maxDev := int(le32(220))
 	m.Role = -1
-	if devNum < maxDev && 256+2*devNum+2 <= len(b) {
+	// devNum >= 0: auf 32 Bit wird int(uint32) ab 2³¹ negativ – ohne die Prüfung negativer Index
+	if devNum >= 0 && devNum < maxDev && 256+2*devNum+2 <= len(b) {
 		r := binary.LittleEndian.Uint16(b[256+2*devNum:])
 		if r < 0xFFFE {
 			m.Role = int(r)

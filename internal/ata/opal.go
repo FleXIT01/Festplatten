@@ -306,7 +306,7 @@ func unpack(b []byte) (tsn, hsn uint32, payload []byte, outstanding uint32, err 
 	}
 	tsn, hsn = binary.BigEndian.Uint32(b[20:]), binary.BigEndian.Uint32(b[24:])
 	sl := int(binary.BigEndian.Uint32(b[20+24+8:]))
-	if 56+sl > len(b) {
+	if sl < 0 || sl > len(b)-56 { // sl < 0: int(uint32) ist auf 32 Bit ab 2³¹ negativ
 		return 0, 0, nil, 0, errors.New("Antwortlänge ungültig")
 	}
 	return tsn, hsn, b[56 : 56+sl], outstanding, nil

@@ -213,7 +213,7 @@ func (f *FS) fileEntry(ad longAD) (dir bool, size int64, exts []extent, data []b
 					if err != nil || len(nb) < 24 {
 						return dir, size, exts, nil, errors.New("Fortsetzung beschädigt")
 					}
-					ads = nb[24:minInt(len(nb), 24+int(le32(nb, 20)))]
+					ads = contADs(nb)
 					cont = true
 					break
 				}
@@ -242,7 +242,7 @@ func (f *FS) fileEntry(ad longAD) (dir bool, size int64, exts []extent, data []b
 					if err != nil || len(nb) < 24 {
 						return dir, size, exts, nil, errors.New("Fortsetzung beschädigt")
 					}
-					ads = nb[24:minInt(len(nb), 24+int(le32(nb, 20)))]
+					ads = contADs(nb)
 					cont = true
 					break
 				}
@@ -443,4 +443,14 @@ func hasHigh(b []byte) bool {
 		}
 	}
 	return false
+}
+
+// contADs liefert die Allokationsdeskriptoren eines Fortsetzungsblocks (Kopf 24 Byte, Länge bei 20).
+// Die Länge wird auf den gelesenen Block begrenzt; auf 32 Bit kann int(uint32) negativ werden.
+func contADs(nb []byte) []byte {
+	l := int(le32(nb, 20))
+	if l < 0 || l > len(nb)-24 {
+		l = len(nb) - 24
+	}
+	return nb[24 : 24+l]
 }

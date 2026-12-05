@@ -87,6 +87,26 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Produkt lief über den Zahlenbereich und wurde negativ). Die Werte werden jetzt einzeln begrenzt, und die
   Blockaufteilung lehnt eine unplausible Blockgröße ab, statt zu rechnen. Vom Dauerfuzzing gefunden, mit dem
   Fundeingang als Regressionsfall abgesichert.
+- **Systematische Prüfung auf Zahlen-Überläufe (besonders 32-Bit-Programme):** Alle Leser wurden nach
+  demselben Muster durchsucht – Werte aus dem Kopf einer Datei, die multipliziert werden oder auf 32-Bit-
+  Systemen (Windows/Linux 386, ARM) ab 2³¹ negativ werden. Sechs Stellen konnten mit absichtlich
+  beschädigten Daten abstürzen bzw. hängen und sind behoben, jede mit einem Test, der am alten Stand
+  nachweislich fehlschlägt:
+  - **mdadm-RAID-Superblock:** negative Gerätenummer bzw. Milliarden „Mitglieder“ (Absturz bzw. riesige
+    Speicheranforderung) – unplausible Werte werden jetzt verworfen.
+  - **VHDX-Elternpfade und -Metadaten**, **XFS-Verzeichnisblöcke**, **UDF-Fortsetzungsblöcke** (Windows-ISOs),
+    **TCG-Opal-Antworten**: Längen/Offsets werden einzeln begrenzt, bevor gerechnet wird.
+  - **LUKS1:** Ein Kopf mit 4 Milliarden Runden für die Schlüsselprüfung ließ fpt praktisch endlos rechnen –
+    jetzt gleich begrenzt wie die Schlüsselplätze.
+- **Fuzzing ausgebaut:** neuer Fuzzer für md-RAID-Superblöcke; `scripts/check.sh --voll` fuzzt zusätzlich als
+  32-Bit-Programm (nur dort fallen „negativ gewordene“ Werte auf).
+- **Prüfskript:** Der gelegentliche Fehlschlag „go test (32 Bit)“ war ein Fehlalarm – die Krypto-Tests brauchen
+  als 32-Bit-Programm fast die vollen 10 Minuten, die Go einem Testpaket standardmäßig gibt, und überschritten
+  sie unter Last (gemessen: 572 s im Paket `fde`). Das 32-Bit-Zeitlimit ist jetzt ausdrücklich gesetzt, das
+  simulierte Testlaufwerk kopiert am Stück statt Byte für Byte (RAID-Erkennungstest als 32-Bit-Programm:
+  286 s → 15 s), und bei jedem Fehlschlag zeigt das Skript das betroffene Paket, den Test, Panics bzw.
+  Zeitüberschreitungen und den Pfad zum vollständigen Protokoll. Dabei fiel eine fehlende englische
+  Übersetzung einer Fehlermeldung aus der E01-Härtung auf – ergänzt.
 
 ## [2.4.0] – 2026-11-30
 

@@ -359,7 +359,7 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
 
 ```bash
 scripts/check.sh                  # alle Prüfungen lokal (wie früher die CI) – vor jedem Push
-scripts/check.sh --voll           # zusätzlich Fuzzing und Live-ISO
+scripts/check.sh --voll           # zusätzlich Fuzzing (64 und 32 Bit) und Live-ISO
 go test ./...                     # nur Tests
 ./scripts/build.sh                # alle Programme nach dist/ (Legacy-Builds, wenn GO120 gesetzt ist)
 scripts/programm.sh               # startfertige Programme in Programm/ (wie der Workflow, nur kostenlos)

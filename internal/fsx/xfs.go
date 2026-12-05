@@ -352,10 +352,12 @@ func (x *XFS) parseDirData(b []byte) []xdirent {
 	end := len(b)
 	if magic == "XDB3" || magic == "XD2B" {
 		// Blockformat: Tail (count, stale) am Ende, davor Leaf-Einträge
+		// cnt begrenzen, bevor multipliziert wird (8*cnt läuft sonst auf 32 Bit über bzw. ist negativ)
 		cnt := int(be32(b, len(b)-8))
-		end = len(b) - 8 - 8*cnt
-		if end < hdr {
+		if cnt < 0 || cnt > (len(b)-8-hdr)/8 {
 			end = hdr
+		} else {
+			end = len(b) - 8 - 8*cnt
 		}
 	}
 	var out []xdirent

@@ -42,10 +42,15 @@ func (m *MemDisk) ReadAt(p []byte, off int64) (int, error) {
 	if off >= int64(len(m.Data)) {
 		return 0, errors.New("EOF")
 	}
-	for s := off / int64(m.SS); s*int64(m.SS) < off+int64(len(p)); s++ {
-		if m.BadRead[s] {
-			return 0, ErrIO
+	if len(m.BadRead) > 0 {
+		for s := off / int64(m.SS); s*int64(m.SS) < off+int64(len(p)); s++ {
+			if m.BadRead[s] {
+				return 0, ErrIO
+			}
 		}
+	}
+	if m.RealSize <= 0 { // Normalfall ohne Adressumbruch: am Stück kopieren (byteweise war es v. a. auf 32 Bit sehr langsam)
+		return copy(p, m.Data[off:]), nil
 	}
 	n := 0
 	for n < len(p) && off+int64(n) < int64(len(m.Data)) {
@@ -58,6 +63,16 @@ func (m *MemDisk) ReadAt(p []byte, off int64) (int, error) {
 func (m *MemDisk) WriteAt(p []byte, off int64) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.RealSize <= 0 && len(m.DropWrite) == 0 { // Normalfall: am Stück
+		if off >= int64(len(m.Data)) {
+			return 0, errors.New("hinter Ende")
+		}
+		n := copy(m.Data[off:], p)
+		if n < len(p) {
+			return n, errors.New("hinter Ende")
+		}
+		return n, nil
+	}
 	for i := 0; i < len(p); i++ {
 		o := off + int64(i)
 		if o >= int64(len(m.Data)) {

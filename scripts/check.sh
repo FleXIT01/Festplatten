@@ -5,7 +5,7 @@
 #
 #   scripts/check.sh          schnell: Format, vet (alle Systeme), Tests, 32 Bit, Kreuzkompilieren, GUI
 #                             (Rauchtest; mit Node.js + Playwright zusätzlich alle Assistenten auf DE/EN)
-#   scripts/check.sh --voll   zusätzlich: Fuzzing (je 30 s), Live-ISO bauen
+#   scripts/check.sh --voll   zusätzlich: Fuzzing (je 30 s, als 32-Bit-Programm je 15 s), Live-ISO bauen
 set -uo pipefail
 cd "$(dirname "$0")/.."
 VOLL=0; [ "${1:-}" = "--voll" ] && VOLL=1
@@ -13,7 +13,24 @@ FEHLER=0
 schritt() { printf '\n\033[1m== %s\033[0m\n' "$1"; }
 ok()      { printf '\033[32m✔ %s\033[0m\n' "$1"; }
 fehler()  { printf '\033[31m✖ %s\033[0m\n' "$1"; FEHLER=$((FEHLER+1)); }
-lauf()    { local name=$1; shift; if "$@" >/tmp/fpt-check.log 2>&1; then ok "$name"; else fehler "$name"; tail -30 /tmp/fpt-check.log; fi; }
+# lauf NAME BEFEHL…: Ausgabe in ein eigenes Protokoll; bei Fehlern das Wesentliche zeigen –
+# bei Go-Tests die fehlgeschlagenen Pakete und Tests, Panics und Zeitüberschreitungen samt Umgebung
+# (ein bloßes „tail“ schnitt früher genau den Paketnamen ab).
+LOGS=$(mktemp -d /tmp/fpt-check.XXXXXX)
+lauf() {
+  local name=$1; shift
+  local log; log="$LOGS/$(printf '%s' "$name" | tr -c 'A-Za-z0-9._-' '_').log"
+  if "$@" >"$log" 2>&1; then ok "$name"; return; fi
+  fehler "$name"
+  if grep -qE '^(--- FAIL|panic:|FAIL)' "$log"; then
+    grep -E -A15 '^--- FAIL|^panic:' "$log" | head -60
+    echo "Fehlgeschlagene Pakete:"
+    grep -E '^FAIL[[:space:]]' "$log" || echo "  (keine Paketzeile – siehe Protokoll)"
+  else
+    tail -30 "$log"
+  fi
+  echo "Vollständiges Protokoll: $log"
+}
 
 schritt "Format (gofmt)"
 f=$(gofmt -l . 2>/dev/null); [ -z "$f" ] && ok "gofmt" || { fehler "gofmt: $f"; }
@@ -25,7 +42,10 @@ done
 
 schritt "Tests"
 lauf "go test (64 Bit)" go test ./...
-lauf "go test (32 Bit)" env GOARCH=386 go test ./...
+# 32 Bit: Die VeraCrypt-Referenztests leiten Schlüssel mit den echten Rundenzahlen ab (bis 500 000 je
+# Verfahren); ohne 64-Bit-Register dauert das im Paket fde rund 8–9 Minuten. Unter Last überschritt es
+# Gos Standardlimit von 10 Minuten je Paket – daher ein ausdrückliches, großzügiges Limit.
+lauf "go test (32 Bit)" env GOARCH=386 go test -timeout 30m ./...
 # (Testdateien für Windows/macOS prüft „go vet“ oben mit)
 
 schritt "Kreuzkompilieren (alle Programme)"
@@ -46,11 +66,18 @@ else
 fi
 
 if [ $VOLL = 1 ]; then
+  ZIELE=$(for t in $(grep -rho '^func Fuzz[A-Za-z0-9_]*' --include=*_test.go internal | sort -u | sed 's/func //'); do
+    for pkg in $(grep -rl "^func $t(" --include=*_test.go internal | xargs -n1 dirname | sort -u); do echo "$pkg:$t"; done
+  done)
   schritt "Fuzzing (je 30 s)"
-  for t in $(grep -rho '^func Fuzz[A-Za-z0-9_]*' --include=*_test.go internal | sort -u | sed 's/func //'); do
-    for pkg in $(grep -rl "^func $t(" --include=*_test.go internal | xargs -n1 dirname | sort -u); do
-      lauf "fuzz $pkg $t" go test "./$pkg" -run '^$' -fuzz "^$t\$" -fuzztime 30s
-    done
+  for z in $ZIELE; do
+    lauf "fuzz ${z%%:*} ${z#*:}" go test "./${z%%:*}" -run '^$' -fuzz "^${z#*:}\$" -fuzztime 30s
+  done
+  # Als 32-Bit-Programm: Nur hier werden 32-Bit-Werte aus Dateiköpfen beim Umwandeln in int negativ –
+  # solche Abstürze kann das 64-Bit-Fuzzing grundsätzlich nicht finden (ohne Abdeckungsführung, daher kürzer).
+  schritt "Fuzzing als 32-Bit-Programm (je 15 s)"
+  for z in $ZIELE; do
+    lauf "fuzz 386 ${z%%:*} ${z#*:}" env GOARCH=386 go test "./${z%%:*}" -run '^$' -fuzz "^${z#*:}\$" -fuzztime 15s
   done
   schritt "Live-ISO"
   if command -v xorriso >/dev/null && [ "$(id -u)" = 0 ]; then
@@ -61,4 +88,4 @@ if [ $VOLL = 1 ]; then
 fi
 
 echo
-if [ $FEHLER = 0 ]; then printf '\033[32;1mAlles in Ordnung.\033[0m\n'; else printf '\033[31;1m%d Prüfung(en) fehlgeschlagen.\033[0m\n' $FEHLER; exit 1; fi
+if [ $FEHLER = 0 ]; then rm -rf "$LOGS"; printf '\033[32;1mAlles in Ordnung.\033[0m\n'; else printf '\033[31;1m%d Prüfung(en) fehlgeschlagen.\033[0m\n' $FEHLER; exit 1; fi

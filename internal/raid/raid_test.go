@@ -262,3 +262,62 @@ func TestMDSuperblock(t *testing.T) {
 	}
 	check(t, "md", c, data)
 }
+
+// Beschädigte md-Superblöcke dürfen weder abstürzen noch riesige Speicheranforderungen auslösen.
+// (Vorher: Gerätenummer ≥ 2³¹ ergab auf 32 Bit einen negativen Index; „raid_disks“ = 0xFFFFFFFF
+// ließ AssembleMD Listen mit 4 Milliarden Einträgen anlegen bzw. auf 32 Bit mit negativer Länge.)
+func TestMDSuperblockCorrupt(t *testing.T) {
+	sb := func(edit func(b []byte)) *testutil.MemDisk {
+		d := testutil.NewMemDisk(1 << 20)
+		b := d.Data[4096:]
+		binary.LittleEndian.PutUint32(b[0:], mdMagic)
+		binary.LittleEndian.PutUint32(b[4:], 1)
+		binary.LittleEndian.PutUint32(b[72:], 5)
+		binary.LittleEndian.PutUint32(b[88:], 128)
+		binary.LittleEndian.PutUint32(b[92:], 4)
+		binary.LittleEndian.PutUint32(b[220:], 4)
+		edit(b)
+		return d
+	}
+	cases := map[string]func(b []byte){
+		"Gerätenummer negativ (32 Bit)": func(b []byte) {
+			binary.LittleEndian.PutUint32(b[160:], 0xFFFFFF00)
+			binary.LittleEndian.PutUint32(b[220:], 0xFFFFFFFF)
+		},
+		"raid_disks riesig":   func(b []byte) { binary.LittleEndian.PutUint32(b[92:], 0xFFFFFFFF) },
+		"raid_disks null":     func(b []byte) { binary.LittleEndian.PutUint32(b[92:], 0) },
+		"Datenoffset negativ": func(b []byte) { binary.LittleEndian.PutUint64(b[128:], 1<<62) },
+	}
+	for name, edit := range cases {
+		t.Run(name, func(t *testing.T) {
+			d := sb(edit)
+			c, _, err := AssembleMD([]disk.Device{d}, []string{"a"})
+			if err == nil && (len(c.Members) == 0 || len(c.Members) > mdMaxDisks) {
+				t.Fatalf("unplausibler Verbund angenommen: %d Mitglieder", len(c.Members))
+			}
+		})
+	}
+}
+
+// FuzzMD: beliebige md-Superblöcke (v1.2 an Offset 4096) dürfen weder abstürzen noch einen
+// unplausibel großen Verbund liefern.
+func FuzzMD(f *testing.F) {
+	seed := make([]byte, 4096)
+	binary.LittleEndian.PutUint32(seed[0:], mdMagic)
+	binary.LittleEndian.PutUint32(seed[4:], 1)
+	binary.LittleEndian.PutUint32(seed[72:], 5)
+	binary.LittleEndian.PutUint32(seed[88:], 128)
+	binary.LittleEndian.PutUint32(seed[92:], 4)
+	binary.LittleEndian.PutUint32(seed[160:], 1)
+	binary.LittleEndian.PutUint32(seed[220:], 4)
+	binary.LittleEndian.PutUint16(seed[258:], 1)
+	f.Add(seed)
+	f.Fuzz(func(t *testing.T, sb []byte) {
+		d := testutil.NewMemDisk(1 << 16)
+		copy(d.Data[4096:8192], sb)
+		c, _, err := AssembleMD([]disk.Device{d}, []string{"a"})
+		if err == nil && (len(c.Members) == 0 || len(c.Members) > mdMaxDisks) {
+			t.Fatalf("unplausibler Verbund: %d Mitglieder", len(c.Members))
+		}
+	})
+}
