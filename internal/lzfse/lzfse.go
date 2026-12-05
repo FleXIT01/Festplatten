@@ -66,7 +66,8 @@ func Decode(src []byte, sizeHint int) ([]byte, error) {
 				return out, ErrCorrupt
 			}
 			n := int(binary.LittleEndian.Uint32(src[4:]))
-			if n < 0 || 8+n > len(src) {
+			// einzeln gegen die Restlänge prüfen: 8+n liefe auf 32 Bit bei n nahe 2³¹ über
+			if n < 0 || n > len(src)-8 {
 				return out, ErrCorrupt
 			}
 			out = append(out, src[8:8+n]...)
@@ -76,7 +77,7 @@ func Decode(src []byte, sizeHint int) ([]byte, error) {
 				return out, ErrCorrupt
 			}
 			raw, pay := int(binary.LittleEndian.Uint32(src[4:])), int(binary.LittleEndian.Uint32(src[8:]))
-			if pay < 0 || 12+pay > len(src) || raw < 0 || len(out)+raw > maxOutput {
+			if pay < 0 || pay > len(src)-12 || raw < 0 || raw > maxOutput-len(out) {
 				return out, ErrCorrupt
 			}
 			var err error
@@ -96,7 +97,7 @@ func Decode(src []byte, sizeHint int) ([]byte, error) {
 			if err != nil {
 				return out, err
 			}
-			if len(out)+int(h.rawBytes) > maxOutput {
+			if int64(len(out))+int64(h.rawBytes) > maxOutput { // int(uint32) wäre auf 32 Bit evtl. negativ
 				return out, ErrCorrupt
 			}
 			out, err = h.decode(out, src)

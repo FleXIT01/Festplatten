@@ -89,7 +89,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Fundeingang als Regressionsfall abgesichert.
 - **Systematische Prüfung auf Zahlen-Überläufe (besonders 32-Bit-Programme):** Alle Leser wurden nach
   demselben Muster durchsucht – Werte aus dem Kopf einer Datei, die multipliziert werden oder auf 32-Bit-
-  Systemen (Windows/Linux 386, ARM) ab 2³¹ negativ werden. Sechs Stellen konnten mit absichtlich
+  Systemen (Windows/Linux 386, ARM) ab 2³¹ negativ werden. Acht Stellen konnten mit absichtlich
   beschädigten Daten abstürzen bzw. hängen und sind behoben, jede mit einem Test, der am alten Stand
   nachweislich fehlschlägt:
   - **mdadm-RAID-Superblock:** negative Gerätenummer bzw. Milliarden „Mitglieder“ (Absturz bzw. riesige
@@ -98,6 +98,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
     **TCG-Opal-Antworten**: Längen/Offsets werden einzeln begrenzt, bevor gerechnet wird.
   - **LUKS1:** Ein Kopf mit 4 Milliarden Runden für die Schlüsselprüfung ließ fpt praktisch endlos rechnen –
     jetzt gleich begrenzt wie die Schlüsselplätze.
+  - **LZFSE- und xz-Entpacker** (APFS-Komprimierung, DMG, Carving): Vom neuen 32-Bit-Fuzzing gefunden –
+    eine Blocklänge nahe 2³¹ bzw. ein riesiger Rückverweis-Abstand ließ die Prüfung überlaufen. Behoben; die
+    Fundeingaben laufen als Regressionsfälle bei jedem Test mit.
 - **Fuzzing ausgebaut:** neuer Fuzzer für md-RAID-Superblöcke; `scripts/check.sh --voll` fuzzt zusätzlich als
   32-Bit-Programm (nur dort fallen „negativ gewordene“ Werte auf).
 - **Prüfskript:** Der gelegentliche Fehlschlag „go test (32 Bit)“ war ein Fehlalarm – die Krypto-Tests brauchen

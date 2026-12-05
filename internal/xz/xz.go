@@ -496,7 +496,7 @@ func (d *lzmaDec) decode(out []byte, r *rangeDec, want, limit, base int) ([]byte
 			probs := d.lit[lb : lb+0x300]
 			sym := uint32(1)
 			if d.state >= 7 {
-				mi := pos - int(d.rep[0]) - 1
+				mi := back(pos, d.rep[0])
 				if mi < 0 {
 					return out, ErrCorrupt
 				}
@@ -540,7 +540,7 @@ func (d *lzmaDec) decode(out []byte, r *rangeDec, want, limit, base int) ([]byte
 					} else {
 						d.state = 11
 					}
-					mi := pos - int(d.rep[0]) - 1
+					mi := back(pos, d.rep[0])
 					if mi < 0 || len(out) >= limit {
 						return out, ErrCorrupt
 					}
@@ -603,8 +603,9 @@ func (d *lzmaDec) decode(out []byte, r *rangeDec, want, limit, base int) ([]byte
 			d.rep[0] = dist
 		}
 		n := length + 2
-		src := base + pos - int(d.rep[0]) - 1
-		if src < base || (want >= 0 && len(out)-start+n > want) || len(out)+n > limit {
+		mi := back(pos, d.rep[0])
+		src := base + mi
+		if mi < 0 || (want >= 0 && len(out)-start+n > want) || len(out)+n > limit {
 			return out, ErrCorrupt
 		}
 		for i := 0; i < n; i++ {
@@ -647,4 +648,14 @@ func StreamLen(src []byte) (int, error) {
 		return 0, ErrCorrupt
 	}
 	return total, nil
+}
+
+// back liefert die Position pos-dist-1 eines Rückverweises oder -1, wenn er vor den Anfang zeigt.
+// Ohne int(dist) gerechnet: Abstände ab 2³¹ würden auf 32-Bit-Systemen negativ und der Verweis
+// damit scheinbar gültig (Absturz beim Kopieren).
+func back(pos int, dist uint32) int {
+	if pos < 0 || uint64(dist) >= uint64(pos) {
+		return -1
+	}
+	return pos - int(dist) - 1
 }
