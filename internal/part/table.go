@@ -180,6 +180,9 @@ type Table struct {
 }
 
 func readLBA(d disk.Device, lba uint64, ss int, n int) ([]byte, error) {
+	if ss <= 0 || lba > uint64(1<<62)/uint64(ss) { // Byte-Offset muss in int64 passen
+		return nil, fmt.Errorf("LBA %d außerhalb des Laufwerks", lba)
+	}
 	return disk.ReadSectors(d, int64(lba)*int64(ss), n*ss)
 }
 
@@ -225,7 +228,10 @@ func parseGPTHeader(b []byte) *gptHeader {
 }
 
 func readGPTEntries(d disk.Device, h *gptHeader, ss int) ([]byte, bool, error) {
-	if h.entrySize < 128 || h.numEntries == 0 || h.numEntries > 16384 {
+	// Eintragsgröße auch nach oben begrenzen (UEFI: 128·2ⁿ, real immer 128) und die Tabelle muss auf
+	// dem Laufwerk liegen – sonst forderte ein beschädigter Kopf vor dem Lesen bis zu Gigabytes Speicher an.
+	if h.entrySize < 128 || h.entrySize > 4096 || h.numEntries == 0 || h.numEntries > 16384 ||
+		h.entriesLBA >= uint64(d.Size())/uint64(ss) {
 		return nil, false, fmt.Errorf("unplausible GPT-Eintragsgröße/-anzahl")
 	}
 	total := int(h.numEntries) * int(h.entrySize)

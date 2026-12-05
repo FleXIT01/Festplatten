@@ -445,19 +445,24 @@ func ReadFull(d Device, p []byte, off int64) error {
 // ReadSectors liest Bytes an beliebiger Position, auch wenn das Gerät
 // Direct-I/O mit Ausrichtung verlangt.
 func ReadSectors(d Device, off int64, n int) ([]byte, error) {
+	if off < 0 || n < 0 { // nie Speicher für einen unmöglichen Lesezugriff anfordern
+		return nil, fmt.Errorf("ungültiger Lesebereich (Offset %d, Länge %d)", off, n)
+	}
 	ss := int64(d.SectorSize())
 	if ss <= 0 {
 		ss = 512
 	}
 	start := off / ss * ss
 	end := (off + int64(n) + ss - 1) / ss * ss
-	if end > d.Size() && d.Size() > 0 {
-		end = d.Size()
-		if end < off+int64(n) {
-			n = int(end - off)
-			if n <= 0 {
-				return nil, fmt.Errorf("Offset %d hinter Laufwerksende", off)
-			}
+	if size := d.Size(); size > 0 && end > size {
+		// Erst in 64 Bit prüfen, dann umwandeln: int(end-off) wäre auf 32-Bit-Systemen bei einem
+		// Offset weit hinter dem Ende abgeschnitten und konnte positiv werden (Gigabyte-Anforderung).
+		if off >= size {
+			return nil, fmt.Errorf("Offset %d hinter Laufwerksende", off)
+		}
+		end = size
+		if rem := end - off; rem < int64(n) {
+			n = int(rem)
 		}
 	}
 	buf := AlignedBuf(int(end - start))

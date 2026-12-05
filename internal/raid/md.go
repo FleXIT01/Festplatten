@@ -83,8 +83,9 @@ func parseMD1(b []byte) *MDInfo {
 	devNum := int(le32(160))
 	maxDev := int(le32(220))
 	m.Role = -1
-	// devNum >= 0: auf 32 Bit wird int(uint32) ab 2³¹ negativ – ohne die Prüfung negativer Index
-	if devNum >= 0 && devNum < maxDev && 256+2*devNum+2 <= len(b) {
+	// Ohne Rechnen gegen die Tabellenlänge prüfen: auf 32 Bit wird int(uint32) ab 2³¹ negativ und
+	// 2*devNum läuft schon ab 2³⁰ über (vom 32-Bit-Fuzzing gefunden).
+	if devNum >= 0 && devNum < maxDev && devNum < (len(b)-256)/2 {
 		r := binary.LittleEndian.Uint16(b[256+2*devNum:])
 		if r < 0xFFFE {
 			m.Role = int(r)

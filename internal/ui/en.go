@@ -16,6 +16,8 @@ var en = func() map[string]string {
 }()
 
 var enPairs = [...][2]string{
+	{"ungültiger Lesebereich (Offset %d, Länge %d)", "invalid read range (offset %d, length %d)"},
+	{"LBA %d außerhalb des Laufwerks", "LBA %d outside the drive"},
 	{"ungültige Blockgröße %d", "invalid block size %d"},
 	{"unplausible Rundenzahl im LUKS-Kopf", "implausible iteration count in LUKS header"},
 	{"Camellia: Schlüssel muss 16, 24 oder 32 Byte lang sein", "Camellia: key must be 16, 24 or 32 bytes long"},
