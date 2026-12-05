@@ -217,6 +217,9 @@ func (c *blockCache) put(k int64, v []byte) {
 
 // splitBlocks ruft fn für jeden Block-Abschnitt von [off, off+len(p)) auf.
 func splitBlocks(p []byte, off int64, bs int64, fn func(blk int64, inBlk int64, q []byte) error) error {
+	if bs <= 0 { // beschädigte/unplausible Blockgröße – nicht rechnen (Division/negative Länge)
+		return fmt.Errorf("ungültige Blockgröße %d", bs)
+	}
 	for len(p) > 0 {
 		blk := off / bs
 		in := off % bs

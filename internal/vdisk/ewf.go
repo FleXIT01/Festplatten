@@ -109,7 +109,11 @@ func openEWF(path string, f *os.File, fsize int64) (*Device, error) {
 			}
 			off = nx
 		}
-		if spc <= 0 || bps <= 0 || spc*bps > 64<<20 {
+		// Jeden Faktor einzeln begrenzen, bevor multipliziert wird: spc und bps sind
+		// 32-Bit-Werte aus dem Kopf; ihr Produkt könnte sonst int64 überlaufen und negativ
+		// werden (unplausibel, aber am > 64<<20 vorbei) – das ergäbe später eine negative
+		// Chunkgröße und einen Absturz beim Lesen.
+		if spc <= 0 || bps <= 0 || spc > 64<<20 || bps > 64<<20 || spc*bps > 64<<20 {
 			return nil, fmt.Errorf("EWF-Volume-Angaben fehlen oder sind unplausibel")
 		}
 		w.chunkSize = spc * bps

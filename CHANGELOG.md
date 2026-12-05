@@ -81,6 +81,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   `fpt encrypt --veracrypt --cipher …` legt Container auch mit Serpent, Twofish, Camellia oder einer Kaskade
   an. Noch offen: Systemverschlüsselung (Bootlaufwerk).
 
+### Stabilität
+- **E01-Leser gegen manipulierte Köpfe gehärtet:** Ein beschädigtes/absichtlich falsches EnCase-E01-Abbild
+  mit riesigen Werten für „Sektoren pro Chunk“ und „Bytes pro Sektor“ konnte beim Lesen abstürzen (das
+  Produkt lief über den Zahlenbereich und wurde negativ). Die Werte werden jetzt einzeln begrenzt, und die
+  Blockaufteilung lehnt eine unplausible Blockgröße ab, statt zu rechnen. Vom Dauerfuzzing gefunden, mit dem
+  Fundeingang als Regressionsfall abgesichert.
+
 ## [2.4.0] – 2026-11-30
 
 ### Nach vierter externer Prüfung (Stand 80107dd)
