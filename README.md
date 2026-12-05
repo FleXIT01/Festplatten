@@ -202,6 +202,7 @@ degradierten RAID 5 aus VHDX-Dateien.
 
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
+| **fpt-Live-Stick erstellen** | `fpt usb write fpt-live.iso GERÄT` | eigener Assistent in der Oberfläche („USB & Start → fpt-Live-Stick erstellen“): findet die `fpt-live.iso` selbst, nur noch Stick wählen |
 | ISO/IMG auf Stick | `fpt usb write` | verifiziert; erkennt Windows-ISOs automatisch |
 | **Windows-Installationsstick** | `fpt usb windows ISO GERÄT` | eigener **UDF-Leser**; FAT32 → UEFI mit Secure Boot, BIOS über GRUB; `install.wim` > 4 GiB wird **verlustfrei in .swm-Teile geteilt** |
 | **Multiboot-Stick** (Ventoy-Ersatz) | `fpt usb multiboot GERÄT` | ISOs in den Ordner `iso` kopieren – erscheinen automatisch im Menü; BIOS, UEFI, **Secure Boot** |
@@ -222,8 +223,11 @@ degradierten RAID 5 aus VHDX-Dateien.
   Fenster schließen beendet fpt. Übersicht aller Laufwerke mit Partitionsgrafik und Gesundheit,
   Laufwerksansicht mit SMART-Details, Assistenten für alle Aufgaben (mit Anzeige des entsprechenden
   Befehls), Dateiauswahl, mehrere Aufträge gleichzeitig mit Fortschritt, Restzeit und Benachrichtigung,
-  Ergebnisliste gelöschter Dateien mit Suche und Auswahl, Zertifikatsübersicht, Hell/Dunkel-Modus,
+  Ergebnisliste gelöschter Dateien mit Suche und Auswahl, Zertifikatsübersicht mit **PDF-Download**,
+  **Update-Prüfung** (Info & Hilfe), Hell/Dunkel-Modus,
   **Deutsch/Englisch** umschaltbar (Standard Deutsch; Befehlsausgaben auf Englisch mit `--lang en` bzw. `FPT_LANG=en`).
+  Virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) sind standardmäßig ausgeblendet; echte Laufwerke stehen
+  immer zuerst (zuschaltbar: Kästchen „Virtuelle Laufwerke“, `fpt list --all`, `fpt config set show-virtual ja`).
   Die GUI fordert Administratorrechte selbst an (Windows: UAC, macOS: Administratordialog, Linux: polkit). Sicherheit: nur lokal erreichbar,
   Zugangsschlüssel, Schutz vor DNS-Rebinding; Kennwörter werden nie in Befehlszeilen übergeben.
 * Geheimnisse für Skripte: `FPT_KEY` (Kennwort/Wiederherstellungsschlüssel), `FPT_KEYFILE` (.BEK),

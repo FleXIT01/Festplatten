@@ -302,6 +302,9 @@ const TASKS = [
   { id: 'pbak', cat: 'part', icon: 'file', title: 'Partitionstabelle sichern', desc: 'Speichert die Partitionstabelle als Datei – vor jeder Änderung empfehlenswert.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'file', type: 'save', label: 'Datei', def: () => S.info.outDir + S.info.sep + 'partitionstabelle.json' }], args: v => ['part', 'backup', v.dev, v.file] },
   { id: 'prest', cat: 'part', icon: 'refresh', danger: 1, title: 'Partitionstabelle wiederherstellen', desc: 'Schreibt eine zuvor gesicherte Partitionstabelle zurück auf das Laufwerk.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'file', type: 'file', label: 'Sicherung (.json)' }], args: v => ['part', 'restore', v.dev, v.file] },
   // USB & Start
+  { id: 'usblive', cat: 'usb', icon: 'boot', danger: 1, title: 'fpt-Live-Stick erstellen', desc: 'Bootfähiger USB-Stick, der jeden PC direkt in fpt startet – auch ohne Betriebssystem. Damit lassen sich das eingebaute Systemlaufwerk sicher löschen, Daten retten oder verschlüsselte Platten öffnen. Einfach den Stick wählen – die passende fpt-live.iso wird automatisch gesucht; wird keine gefunden, eine ISO auswählen (Doku: „Live-Stick“).',
+    fields: [{ k: 'iso', type: 'file', label: 'fpt-live.iso', ext: ['.iso'], def: () => S.info.liveIso || '', help: () => S.info.liveIso ? 'Automatisch gefunden – kann geändert werden.' : 'Keine fpt-live.iso gefunden. Eine fertige ISO auswählen oder nach HANDBUCH.md (scripts/build-live.sh) selbst bauen.' },
+      { k: 'dev', type: 'disk', label: 'USB-Stick (alle Daten gehen verloren)', write: 1, removable: 1 }], target: 'dev', args: v => ['usb', 'write', v.iso, v.dev] },
   { id: 'usbwin', cat: 'usb', icon: 'boot', danger: 1, title: 'Windows-Installationsstick', desc: 'Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt.', fields: [{ k: 'iso', type: 'file', label: 'Windows-ISO', ext: ['.iso'] }, { k: 'dev', type: 'disk', label: 'USB-Stick', write: 1, removable: 1 }], target: 'dev', args: v => ['usb', 'windows', v.iso, v.dev] },
   { id: 'usbw', cat: 'usb', icon: 'usb', danger: 1, title: 'ISO/Image auf Stick schreiben', desc: 'Linux-ISOs, fpt-Live usw. – verifiziert.', fields: [{ k: 'iso', type: 'file', label: 'ISO/IMG-Datei', ext: ['.iso', '.img', '.gz'] }, { k: 'dev', type: 'disk', label: 'USB-Stick', write: 1, removable: 1 }], target: 'dev', args: v => ['usb', 'write', v.iso, v.dev] },
   { id: 'usbmb', cat: 'usb', icon: 'boot', danger: 1, title: 'Multiboot-Stick', desc: 'Viele ISOs auf einem Stick, Menü automatisch (BIOS, UEFI, Secure Boot).', fields: [{ k: 'dev', type: 'disk', label: 'USB-Stick', write: 1, removable: 1 }, { k: 'isos', type: 'files', label: 'ISO-Dateien gleich mitkopieren', ext: ['.iso'], opt: 1 }, { k: 'label', type: 'text', label: 'Name', def: 'FPT-BOOT' }],
@@ -1114,6 +1117,7 @@ function viewAbout(v) {
    <div class="grid g2"><div class="card"><h3>Diese Sitzung</h3><div class="kv"><span>Rechner</span><span>${esc(i.host)}</span><span>System</span><span>${esc(i.os)} / ${esc(i.arch)}</span>
     <span>Rechte</span><span>${i.admin ? '<span class="chip ok">Administrator/Root</span>' : '<span class="chip warn">eingeschränkt</span>'}</span><span>Zertifikate</span><span class="mono small">${esc(i.certDir)}</span><span>Rettungsziel</span><span class="mono small">${esc(i.outDir)}</span>
     <span>Bootbausteine</span><span class="mono small">${esc(i.assets || 'nicht gefunden (nur für Multiboot/BIOS-Start nötig)')}</span></div></div>
+   <div class="card"><h3>Version & Aktualisierung</h3><p class="mut">Installiert: <b>${esc(i.version)}</b></p><div class="row" style="margin:6px 0"><button class="btn" id="updBtn">${ic('refresh')} Auf neue Version prüfen</button></div><div id="updRes" class="small mut">Die Prüfung fragt nur die Veröffentlichungen des Projekts ab – es werden keine persönlichen Daten gesendet.</div></div>
    <div class="card"><h3>Sicherheit</h3><ul style="margin:0;padding-left:18px"><li>Das Systemlaufwerk ist gegen Schreiben gesperrt.</li><li>Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“.</li><li>Rettungsfunktionen lesen nur von der Quelle.</li><li>Kennwörter werden nicht in Befehlszeilen übergeben.</li><li>Die Oberfläche ist nur von diesem Rechner aus erreichbar.</li></ul></div>
    <div class="card"><h3>Tipps</h3><ul style="margin:0;padding-left:18px"><li>Gelöschte Dateien nie auf dasselbe Laufwerk retten.</li><li>Defekte Platten zuerst als Image sichern („Defektes Laufwerk sichern“), dann am Image arbeiten.</li><li>SSDs: Hardware-Löschung (Sanitize) ist schneller und gründlicher als Überschreiben.</li><li>Schritt-für-Schritt-Anleitung und Handbuch: siehe „Erste Schritte“.</li></ul></div>
    <div class="card"><h3>Kommandozeile</h3><p class="mut">Jeder Assistent zeigt den entsprechenden Befehl – für Skripte und Wiederholung. Alle Befehle: <span class="mono">fpt help</span></p></div>
@@ -1127,6 +1131,19 @@ function viewAbout(v) {
     const r = await post('/api/run', { args: ['install-desktop'], title: 'Einrichten (Startmenü/Verknüpfung)' });
     refreshJobs();
     location.hash = '#/job/' + r.id;
+  };
+  const ub = $('#updBtn'), ur = $('#updRes');
+  if (ub) ub.onclick = async () => {
+    ub.disabled = true; ur.className = 'small mut'; ur.textContent = 'Prüfe …';
+    try {
+      const r = await api('/api/update');
+      if (r.error) { ur.className = 'small'; ur.innerHTML = `Prüfung nicht möglich: ${esc(r.error)}`; }
+      else if (r.newer) {
+        ur.className = 'small';
+        ur.innerHTML = `<div class="card ok" style="padding:10px 14px;margin-top:6px">${ic('shield')} <b>Neue Version ${esc(r.latest)} verfügbar</b> (installiert: ${esc(r.current)}).${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Herunterladen</a>` : ''}</div>${r.notes ? `<details style="margin-top:8px"><summary>Neuerungen</summary><pre class="mono small" style="white-space:pre-wrap;margin:6px 0">${esc(r.notes)}</pre></details>` : ''}`;
+      } else { ur.className = 'small ok'; ur.innerHTML = `${ic('shield')} fpt ist aktuell (${esc(r.current)}).`; }
+    } catch (e) { ur.className = 'small'; ur.textContent = 'Prüfung fehlgeschlagen (keine Verbindung?).'; }
+    ub.disabled = false;
   };
 }
 

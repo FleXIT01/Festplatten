@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/ata"
 	"github.com/flexit01/festplatten/internal/diag"
 	"github.com/flexit01/festplatten/internal/disk"
@@ -384,6 +385,34 @@ func cmdUSB(args []string) error {
 		return fmt.Errorf("unbekannter Unterbefehl %q (write, windows, kit, multiboot)", pos[0])
 	}
 	return nil
+}
+
+// findLiveISO sucht eine vorhandene fpt-live.iso an üblichen Orten (neben dem Programm, im
+// Bootbaustein-Ordner, im Benutzer-Download/-Home). Leer, wenn keine gefunden wird – dann hilft
+// der Assistent beim Beziehen bzw. Bauen.
+func findLiveISO() string {
+	exe, _ := os.Executable()
+	home, _ := os.UserHomeDir()
+	dirs := []string{
+		filepath.Dir(exe),
+		filepath.Join(filepath.Dir(exe), "boot-assets"),
+		"/fpt-assets", "/run/fpt-assets", "dist", "dist/boot-assets",
+	}
+	if home != "" {
+		dirs = append(dirs, home, filepath.Join(home, "Downloads"), filepath.Join(home, "Desktop"))
+	}
+	for _, d := range dirs {
+		if d == "" {
+			continue
+		}
+		for _, name := range []string{"fpt-live.iso", "fpt-live-" + fpt.Version + ".iso"} {
+			p := filepath.Join(d, name)
+			if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Size() > 0 {
+				return p
+			}
+		}
+	}
+	return ""
 }
 
 // findAssets sucht die GRUB-Bootbausteine (boot.img, core.img, Module).

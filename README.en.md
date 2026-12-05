@@ -133,6 +133,7 @@ RAID 5 made of VHDX files.
 
 | Function | Command | Notes |
 |---|---|---|
+| **Create fpt live stick** | `fpt usb write fpt-live.iso DEVICE` | dedicated wizard in the GUI (“USB & boot → Create fpt live stick”): finds the `fpt-live.iso` itself, then just pick the stick |
 | ISO/IMG to stick | `fpt usb write` | verified; detects Windows ISOs |
 | **Windows installation stick** | `fpt usb windows ISO DEVICE` | own **UDF reader**; UEFI with Secure Boot, BIOS via GRUB; `install.wim` > 4 GiB is split losslessly |
 | **Multiboot stick** | `fpt usb multiboot DEVICE` | copy ISOs into the `iso` folder; BIOS, UEFI, **Secure Boot** |

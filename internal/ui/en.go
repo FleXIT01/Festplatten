@@ -16,6 +16,10 @@ var en = func() map[string]string {
 }()
 
 var enPairs = [...][2]string{
+	{"Prüfe die Standardquelle (GitHub-Veröffentlichungen). Eine eigene Quelle: „fpt config set update-url <URL>“.", "Checking the default source (GitHub releases). Your own source: “fpt config set update-url <URL>”."},
+	{"Update-Quelle lieferte kein gültiges JSON: %v", "Update source returned invalid JSON: %v"},
+	{"Version anzeigen und online auf eine neuere Fassung prüfen (mit Neuerungen)", "Show the version and check online for a newer release (with release notes)"},
+	{"update [--check]\n       Zeigt die installierte Version. Mit --check wird die neueste Veröffentlichung abgefragt und verglichen –\n       standardmäßig aus dem GitHub-Projekt, oder aus einer eigenen Quelle (fpt config set update-url …).", "update [--check]\n       Shows the installed version. With --check the latest release is fetched and compared –\n       from the GitHub project by default, or from your own source (fpt config set update-url …)."},
 	{"kein Zertifikat erstellen (sonst entsteht bei jedem Auftrag eines)", "do not create a certificate (otherwise every job produces one)"},
 	{"%d virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) ausgeblendet – Gerätepfad direkt eingeben oder „fpt config set show-virtual ja“", "%d virtual drives (loop/snap, mounted images) hidden – type the device path directly or run “fpt config set show-virtual yes”"},
 	{"%d virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) ausgeblendet – anzeigen mit „fpt list --all“", "%d virtual drives (loop/snap, mounted images) hidden – show them with “fpt list --all”"},

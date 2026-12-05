@@ -128,6 +128,28 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Zeitüberschreitungen und den Pfad zum vollständigen Protokoll. Dabei fiel eine fehlende englische
   Übersetzung einer Fehlermeldung aus der E01-Härtung auf – ergänzt.
 
+### Bedienung & Oberfläche
+- **Virtuelle Laufwerke werden standardmäßig ausgeblendet:** Loop-Geräte (darunter die `.snap`-Pakete von
+  Ubuntu), eingehängte Abbilder (DMG/VHD) und ähnliche virtuelle Datenträger standen bisher in der Übersicht
+  oben – vor den echten Platten. Jetzt stehen **echte Laufwerke immer zuerst**, virtuelle sind standardmäßig
+  ausgeblendet. Zuschaltbar: in der Oberfläche das Kästchen **„Virtuelle Laufwerke“**, auf der Befehlszeile
+  `fpt list --all`, dauerhaft `fpt config set show-virtual ja` (oder `FPT_SHOW_VIRTUAL=1`). Loop-Rückdateien
+  heißen jetzt sprechend „Snap-Paket <Name>“. Ein Hinweis nennt die Zahl ausgeblendeter Laufwerke.
+- **Zertifikat bei jedem Auftrag, PDF direkt herunterladen:** Jeder Löschauftrag erzeugt weiterhin automatisch
+  ein Zertifikat; der neue, auffindbare Schalter **`--no-cert`** schaltet es ausdrücklich ab (bisher nur über
+  ein leeres `--cert-dir`). In der Zertifikatsübersicht der Oberfläche gibt es jetzt den Knopf **„PDF ⭳“**, der
+  das PDF-Zertifikat direkt herunterlädt. Das PDF trägt zudem eine **Fußzeile auf jeder Seite** (Werkzeug,
+  Version, Zertifikat-ID, Seitennummer), damit auch lose Ausdrucke eindeutig zuzuordnen sind.
+- **fpt-Live-Stick direkt in der Oberfläche:** Neuer Assistent **„USB & Start → fpt-Live-Stick erstellen“**. Er
+  sucht die passende `fpt-live.iso` selbst (neben dem Programm, im Download-Ordner, im Live-System unter
+  `/fpt-assets`) und füllt sie vor – dann nur noch den Stick wählen. Wird keine ISO gefunden, hilft der
+  Assistent beim Auswählen bzw. verweist aufs Selbstbauen (`scripts/build-live.sh`).
+- **Aktualisierung verbessert:** `fpt update --check` prüft jetzt **ohne Voreinstellung** die neueste
+  Veröffentlichung im GitHub-Projekt (eigene Quelle weiterhin über `fpt config set update-url`), zeigt die
+  **Neuerungen** der neuen Version an und meldet, ob eine neuere Fassung vorliegt. In der Oberfläche unter
+  **„Info & Hilfe → Version & Aktualisierung“** ein Knopf **„Auf neue Version prüfen“** mit Ergebnis und
+  Download-Link. Die Prüfung läuft nur auf Knopfdruck und sendet keine persönlichen Daten.
+
 ## [2.4.0] – 2026-11-30
 
 ### Nach vierter externer Prüfung (Stand 80107dd)

@@ -24,8 +24,8 @@ func init() {
 		usage: "support [--out fpt-support.zip]\n       Sammelt Version, Betriebssystem, Laufwerksliste und Einstellungen (ohne Geheimnisse) in eine ZIP-Datei.",
 		run:   cmdSupport})
 	register(&command{name: "update", aliases: []string{"version"}, group: "Werkzeuge",
-		short: "Version anzeigen und (wenn eine Update-URL eingestellt ist) auf neuere Fassung prüfen",
-		usage: "update [--check]\n       Zeigt die installierte Version. Mit --check und gesetzter Update-URL (fpt config set update-url …)\n       wird die neueste Version abgefragt und verglichen.",
+		short: "Version anzeigen und online auf eine neuere Fassung prüfen (mit Neuerungen)",
+		usage: "update [--check]\n       Zeigt die installierte Version. Mit --check wird die neueste Veröffentlichung abgefragt und verglichen –\n       standardmäßig aus dem GitHub-Projekt, oder aus einer eigenen Quelle (fpt config set update-url …).",
 		run:   cmdUpdate})
 }
 
@@ -93,6 +93,78 @@ func cmdSupport(args []string) error {
 	return nil
 }
 
+// defaultUpdateURL: ohne eigene Einstellung wird die neueste Veröffentlichung im GitHub-Projekt
+// abgefragt. Gesendet wird nur eine gewöhnliche Anfrage (keine Benutzer- oder Projektdaten).
+const defaultUpdateURL = "https://api.github.com/repos/flexit01/festplatten/releases/latest"
+
+// updateInfo ist das Ergebnis einer Update-Prüfung.
+type updateInfo struct {
+	Current string `json:"current"`
+	Latest  string `json:"latest"`
+	URL     string `json:"url"`
+	Notes   string `json:"notes,omitempty"`
+	Newer   bool   `json:"newer"`
+}
+
+// updateSource liefert die eingestellte Update-URL oder die Standardquelle.
+func updateSource() string {
+	if u := config.Load().UpdateURL; u != "" {
+		return u
+	}
+	return defaultUpdateURL
+}
+
+// checkUpdate fragt die Update-Quelle ab und vergleicht mit der laufenden Version.
+func checkUpdate(url string) (*updateInfo, error) {
+	if url == "" {
+		url = updateSource()
+	}
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return nil, err
+	}
+	// GitHub verlangt einen User-Agent; ein neutraler Name ohne Benutzer-/Projektdaten genügt.
+	req.Header.Set("User-Agent", "fpt-update-check")
+	req.Header.Set("Accept", "application/vnd.github+json")
+	cl := &http.Client{Timeout: 15 * time.Second}
+	resp, err := cl.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Update-Prüfung fehlgeschlagen: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("Update-Quelle antwortete mit %d", resp.StatusCode)
+	}
+	var raw map[string]interface{}
+	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err := json.Unmarshal(b, &raw); err != nil {
+		return nil, fmt.Errorf("Update-Quelle lieferte kein gültiges JSON: %v", err)
+	}
+	str := func(keys ...string) string {
+		for _, k := range keys {
+			if s, _ := raw[k].(string); s != "" {
+				return s
+			}
+		}
+		return ""
+	}
+	latest := strings.TrimPrefix(str("version", "tag_name"), "v")
+	if latest == "" {
+		return nil, fmt.Errorf("Update-Quelle lieferte keine Version")
+	}
+	notes := str("notes", "body")
+	if len(notes) > 1500 { // nur eine kurze Zusammenfassung zeigen
+		notes = notes[:1500] + "…"
+	}
+	return &updateInfo{
+		Current: fpt.Version,
+		Latest:  latest,
+		URL:     str("url", "html_url"),
+		Notes:   strings.TrimSpace(notes),
+		Newer:   newerVersion(latest, fpt.Version),
+	}, nil
+}
+
 func cmdUpdate(args []string) error {
 	c := find("update")
 	fs := flags(c)
@@ -104,44 +176,26 @@ func cmdUpdate(args []string) error {
 	if !*check {
 		return nil
 	}
-	url := config.Load().UpdateURL
-	if url == "" {
-		ui.Info("Keine Update-URL eingestellt. Mit „fpt config set update-url <URL>“ eine JSON-Quelle hinterlegen,")
-		ui.Info("die {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} liefert (z. B. eine GitHub-Releases-Datei).")
-		return nil
+	if config.Load().UpdateURL == "" {
+		ui.Info("Prüfe die Standardquelle (GitHub-Veröffentlichungen). Eine eigene Quelle: „fpt config set update-url <URL>“.")
 	}
-	cl := &http.Client{Timeout: 15 * time.Second}
-	resp, err := cl.Get(url)
+	info, err := checkUpdate("")
 	if err != nil {
-		return fmt.Errorf("Update-Prüfung fehlgeschlagen: %v", err)
+		return err
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return fmt.Errorf("Update-Quelle antwortete mit %d", resp.StatusCode)
-	}
-	var rel struct{ Version, URL string }
-	var raw map[string]interface{}
-	b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	_ = json.Unmarshal(b, &raw)
-	rel.Version, _ = raw["version"].(string)
-	if rel.Version == "" {
-		rel.Version, _ = raw["tag_name"].(string) // GitHub-Releases
-	}
-	rel.URL, _ = raw["url"].(string)
-	if rel.URL == "" {
-		rel.URL, _ = raw["html_url"].(string)
-	}
-	rel.Version = strings.TrimPrefix(rel.Version, "v")
-	if rel.Version == "" {
-		return fmt.Errorf("Update-Quelle lieferte keine Version")
-	}
-	if newerVersion(rel.Version, fpt.Version) {
-		ui.OK("Neue Version verfügbar: %s (installiert: %s)", rel.Version, fpt.Version)
-		if rel.URL != "" {
-			ui.Printf("  %s\n", rel.URL)
+	if info.Newer {
+		ui.OK("Neue Version verfügbar: %s (installiert: %s)", info.Latest, info.Current)
+		if info.URL != "" {
+			ui.Printf("  %s\n", info.URL)
+		}
+		if info.Notes != "" {
+			ui.Println("\nNeuerungen:")
+			for _, line := range strings.Split(info.Notes, "\n") {
+				ui.Printf("  %s\n", line)
+			}
 		}
 	} else {
-		ui.OK("fpt ist aktuell (%s).", fpt.Version)
+		ui.OK("fpt ist aktuell (%s).", info.Current)
 	}
 	return nil
 }

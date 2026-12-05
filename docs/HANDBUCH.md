@@ -162,11 +162,17 @@ Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere 
 3. Ohne Parameter erscheint das **Menü**; `fpt gui` öffnet die **grafische Oberfläche** (siehe Abschnitt 1.1).
    Per Doppelklick (ohne Terminal) startet fpt immer gleich die grafische Oberfläche.
 4. `fpt list --smart` zeigt alle Laufwerke mit Größe, Typ, Seriennummer und Gesundheitszustand.
-   Das Systemlaufwerk ist mit `SYSTEM` markiert und gegen Schreiben gesperrt.
+   Das Systemlaufwerk ist mit `SYSTEM` markiert und gegen Schreiben gesperrt. **Echte Laufwerke stehen immer
+   zuerst**; virtuelle (Loop-/Snap-Geräte, eingehängte Abbilder wie DMG/VHD) sind standardmäßig ausgeblendet –
+   zuschaltbar mit `fpt list --all`, in der Oberfläche über das Kästchen „Virtuelle Laufwerke“, dauerhaft mit
+   `fpt config set show-virtual ja` (oder `FPT_SHOW_VIRTUAL=1`).
 5. **Sprache:** Standard ist Deutsch (österreichische Schreibweise). Englisch für Oberfläche *und*
    Befehlsausgaben: in der GUI unten links **EN/DE**, auf der Kommandozeile `fpt --lang en BEFEHL …`
    oder dauerhaft die Umgebungsvariable `FPT_LANG=en`; im Live-System der Startmenüeintrag
    „English, US keyboard“ (Kernelparameter `fpt.lang=en`). Zertifikate und Fallakten bleiben deutsch.
+6. **Aktualisieren:** `fpt update` zeigt die Version, `fpt update --check` prüft online auf eine neuere
+   Fassung – ohne Voreinstellung aus dem GitHub-Projekt, mit Anzeige der Neuerungen; eine eigene Quelle legt
+   `fpt config set update-url URL` fest. In der Oberfläche unter *Info & Hilfe → Version & Aktualisierung*.
 
 ### 1.1 Grafische Oberfläche
 
@@ -449,8 +455,11 @@ sudo fpt wipe /dev/sdb --method nist-random --remove-hpa \
 * Mehrere Laufwerke gleichzeitig: `fpt wipe /dev/sdb /dev/sdc /dev/sdd --parallel`.
 
 Das Zertifikat entsteht als JSON (maschinenlesbar, signiert), **PDF** (direkt, ohne Browser; mit QR-Code
-der Zertifikatsnummer), HTML (druckbar) und TXT. Verbindlich ist die signierte JSON-Datei – PDF, HTML
-und TXT sind ihre lesbaren Fassungen.
+der Zertifikatsnummer und einer Fußzeile mit Werkzeug, Version, Zertifikat-ID und Seitennummer auf jeder
+Seite), HTML (druckbar) und TXT. Verbindlich ist die signierte JSON-Datei – PDF, HTML und TXT sind ihre
+lesbaren Fassungen. In der **Oberfläche** lädt der Knopf **„PDF ⭳“** in der Zertifikatsübersicht das PDF direkt
+herunter. Ein Zertifikat entsteht bei **jedem** Löschauftrag automatisch; ausdrücklich abschalten lässt es sich
+mit **`--no-cert`** (oder einem leeren `--cert-dir`).
 Prüfen: `fpt cert verify zertifikate/fpt-zertifikat-….json`. Den öffentlichen Schlüssel zeigt
 `fpt cert key`; mit `--pubkey` lässt sich gegen einen bekannten Schlüssel prüfen.
 
@@ -1114,7 +1123,10 @@ gibst du den Zugangsschlüssel der Freigabe erneut ein.
 `fpt-live.iso` startet auf PCs per BIOS und UEFI, auch mit **aktivem Secure Boot**:
 
 * CD/DVD: ISO brennen.
-* USB: `fpt usb write fpt-live.iso /dev/sdd` (oder mit jedem anderen ISO-Schreiber).
+* USB, Oberfläche (am einfachsten): Kategorie **„USB & Start“ → „fpt-Live-Stick erstellen“**. Der Assistent
+  sucht die passende `fpt-live.iso` selbst (neben dem Programm, im Download-Ordner, im Live-System unter
+  `/fpt-assets`); gefunden wird sie vorausgefüllt, sonst eine ISO auswählen. Dann nur noch den Stick wählen.
+* USB, Befehlszeile: `fpt usb write fpt-live.iso /dev/sdd` (oder mit jedem anderen ISO-Schreiber).
 * Nach dem Start erscheint direkt das fpt-Menü. Laufwerke werden **nicht eingehängt**.
 * `0` beendet das Menü und öffnet eine Shell; `exit` führt zurück, `poweroff -f` schaltet aus.
 * Das Live-System läuft **im Arbeitsspeicher**: Zertifikate (`/root/zertifikate`) sind nach dem Ausschalten

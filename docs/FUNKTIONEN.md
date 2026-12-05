@@ -232,6 +232,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
+| fpt-Live-Stick erstellen | Bootfähiger USB-Stick, der jeden PC direkt in fpt startet – auch ohne Betriebssystem. Damit lassen sich das eingebaute Systemlaufwerk sicher löschen, Daten retten oder verschlüsselte Platten öffnen. Einfach den Stick wählen – die passende fpt-live.iso wird automatisch gesucht; wird keine gefunden, eine ISO auswählen (Doku: „Live-Stick“). | `fpt usb write` |
 | Windows-Installationsstick | Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt. | `fpt usb windows` |
 | ISO/Image auf Stick schreiben | Linux-ISOs, fpt-Live usw. – verifiziert. | `fpt usb write` |
 | Multiboot-Stick | Viele ISOs auf einem Stick, Menü automatisch (BIOS, UEFI, Secure Boot). | `fpt usb multiboot` |
@@ -265,7 +266,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 93 Assistenten.
+Insgesamt 94 Assistenten.
 
 ---
 
@@ -369,7 +370,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt install-desktop` | desktop, verknuepfung, einrichten | fpt mit Symbol ins Startmenü/App-Menü eintragen (Start per Klick, ohne Terminal) |
 | `fpt hex` | hexdump | Hex-Ansicht und -Bearbeitung von Sektoren (Low-Level-Editor) |
 | `fpt support` |  | Support-Paket schnüren (Systeminfo, Laufwerksliste, Einstellungen) für Fehlerberichte |
-| `fpt update` | version | Version anzeigen und (wenn eine Update-URL eingestellt ist) auf neuere Fassung prüfen |
+| `fpt update` | version | Version anzeigen und online auf eine neuere Fassung prüfen (mit Neuerungen) |
 | `fpt gui` | web, oberflaeche, app | Grafische Oberfläche im eigenen Programmfenster (lokal, mit Zugangsschlüssel) |
 | `fpt menu` |  | Interaktives Menü (Standard ohne Befehl) |
 

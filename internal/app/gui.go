@@ -179,6 +179,7 @@ func cmdGUI(args []string) error {
 		"/api/rescue-image": s.rescueImage, "/api/rescue-affected": s.rescueAffected,
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/quit": s.quitH,
+		"/api/update": s.updateCheck,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}
@@ -369,7 +370,7 @@ func (s *guiServer) info(w http.ResponseWriter, r *http.Request) {
 	host, _ := os.Hostname()
 	writeJSON(w, map[string]interface{}{
 		"version": fpt.Version, "admin": isAdmin(), "os": runtime.GOOS, "arch": runtime.GOARCH, "host": host,
-		"home": home, "certDir": certDir, "outDir": outDir, "assets": findAssets(""), "sep": string(filepath.Separator),
+		"home": home, "certDir": certDir, "outDir": outDir, "assets": findAssets(""), "liveIso": findLiveISO(), "sep": string(filepath.Separator),
 		"beats":  atomic.LoadInt32(&s.beats), // Lebenszeichen der geöffneten Oberfläche
 		"rights": s.rights,
 	})
@@ -1169,4 +1170,15 @@ func (s *guiServer) certFile(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(p)+`"`)
 	}
 	w.Write(b)
+}
+
+// updateCheck fragt die Update-Quelle ab und meldet, ob eine neuere Version vorliegt.
+// Die Prüfung läuft nur auf Anfrage (Knopf in der Oberfläche), nie von selbst.
+func (s *guiServer) updateCheck(w http.ResponseWriter, r *http.Request) {
+	info, err := checkUpdate("")
+	if err != nil {
+		writeJSON(w, map[string]interface{}{"error": err.Error(), "current": fpt.Version})
+		return
+	}
+	writeJSON(w, info)
 }
