@@ -133,7 +133,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Speicher eines 32-Bit-Programms auf über 3,3 GB und sprengte dessen Adressraum (rund 4 GB). Große
   Argon2-Matrizen (ab 64 MiB) laufen auf 32-Bit-Systemen jetzt nacheinander, und der Speicher der vorigen
   wird vor der nächsten freigegeben – gemessen: Spitze 3382 MB → 832 MB. 64-Bit-Programme bleiben unverändert
-  parallel.
+  parallel. Außerdem setzen die GitHub-Workflows für den 32-Bit-Test jetzt dasselbe Zeitlimit wie
+  `scripts/check.sh` (30 min): Das Paket `fde` brauchte auf dem Runner 595 s – 5 s unter Gos Standardlimit.
 
 ### Bedienung & Oberfläche
 - **Virtuelle Laufwerke werden standardmäßig ausgeblendet:** Loop-Geräte (darunter die `.snap`-Pakete von
