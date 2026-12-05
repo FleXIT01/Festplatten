@@ -357,6 +357,7 @@ func OpenVeraCryptOpts(d disk.Device, off int64, pw []byte, hidden bool, o VeraC
 	v := &Volume{
 		src: d, off: off + int64(mkScope), size: int64(volSize), sectorSize: vcDataUnit,
 		ivOffset: mkScope / vcDataUnit, c: dc, kind: kind, key: append([]byte(nil), mk...),
+		Hash: prf.key,
 		Info: fmt.Sprintf("%s (%s-XTS, %s, %s), Datenbeginn %d, Größe %s",
 			name, ea.Name(), prf.name, what, mkScope, siBytes(int64(volSize))),
 	}

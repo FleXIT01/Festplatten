@@ -70,9 +70,13 @@ func cmdCryptoErase(args []string) error {
 		kind = "VeraCrypt-Systemverschlüsselung"
 		areas = []fde.KeyArea{fde.VeraCryptSystemKeyArea()}
 		if pw != "" {
-			stillOpen = func() bool { _, e := fde.OpenVeraCryptSystem(d, []byte(pw), fde.VeraCryptOptions{}); return e == nil }
 			if v, e := fde.OpenVeraCryptSystem(d, []byte(pw), fde.VeraCryptOptions{}); e == nil {
 				ui.Info("bestätigt: %s", v.Info)
+				h := v.Hash // Kontrolle danach gezielt mit genau diesem Verfahren
+				stillOpen = func() bool {
+					_, e := fde.OpenVeraCryptSystem(d, []byte(pw), fde.VeraCryptOptions{Hash: h})
+					return e == nil
+				}
 			} else {
 				ui.Warn("Mit dem angegebenen Kennwort nicht als VeraCrypt-Systemverschlüsselung zu öffnen: %v", e)
 			}
@@ -95,17 +99,14 @@ func cmdCryptoErase(args []string) error {
 		kind = "VeraCrypt/TrueCrypt"
 		areas = fde.VeraCryptKeyAreas(off, volLen)
 		if pw != "" { // wenn Kennwort vorliegt: bestätigen, dass es wirklich VeraCrypt ist
-			stillOpen = func() bool {
-				for _, hid := range []bool{false, true} {
-					if _, e := fde.OpenVeraCrypt(d, off, []byte(pw), hid); e == nil {
-						return true
-					}
-				}
-				return false
-			}
 			for _, hid := range []bool{false, true} {
 				if v, e := fde.OpenVeraCrypt(d, off, []byte(pw), hid); e == nil {
 					ui.Info("bestätigt: %s", v.Info)
+					// Kontrolle danach gezielt mit genau dieser Variante (Versteckt + Verfahren):
+					// erneut alle Verfahren zu probieren würde sonst auch Argon2 anstoßen und auf
+					// 32-Bit-Systemen unnötig viel Speicher belegen.
+					ho, ho2 := hid, fde.VeraCryptOptions{Hash: v.Hash}
+					stillOpen = func() bool { _, e := fde.OpenVeraCryptOpts(d, off, []byte(pw), ho, ho2); return e == nil }
 					break
 				}
 			}

@@ -81,7 +81,7 @@ func OpenVeraCryptSystem(d disk.Device, pw []byte, o VeraCryptOptions) (*Volume,
 	}
 	v := &Volume{
 		src: d, off: 0, size: size, sectorSize: vcDataUnit, ivOffset: 0, c: dc, kind: "veracrypt-system",
-		key: append([]byte(nil), mk...),
+		key: append([]byte(nil), mk...), Hash: prf.key,
 		// Außerhalb des verschlüsselten Bereichs (MBR/GPT, Bootlader, andere Partitionen) unverändert lassen.
 		mapSector: func(sec int64, _ []byte) (bool, error) {
 			pos := sec * vcDataUnit

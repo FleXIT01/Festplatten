@@ -24,7 +24,8 @@ type Volume struct {
 	kind      string
 	key       []byte
 	Info      string
-	rw        bool // selbst angelegter Container (CreateLUKS2): beschreibbar
+	Hash      string // VeraCrypt: Kurzname der erkannten Schlüsselableitung (sha512, …, argon2); sonst leer
+	rw        bool   // selbst angelegter Container (CreateLUKS2): beschreibbar
 	mu        sync.Mutex
 	buf       []byte
 }
