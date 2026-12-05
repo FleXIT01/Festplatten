@@ -328,4 +328,9 @@ xorriso -as mkisofs -quiet -iso-level 3 -V FPT_LIVE -o "$OUT/fpt-live.iso" \
   -c isolinux/boot.cat -b isolinux/isolinux.bin -no-emul-boot -boot-load-size 4 -boot-info-table \
   -eltorito-alt-boot -e boot/efiboot.img -no-emul-boot -isohybrid-gpt-basdat \
   "$ISO"
+# Über sudo gestartet: dist/ dem aufrufenden Benutzer zurückgeben – sonst kann er (bzw. der
+# nächste Schritt im Release-Workflow) dort nichts mehr anlegen, etwa das boot-assets-Archiv.
+if [ -n "${SUDO_UID:-}" ] && [ -n "${SUDO_GID:-}" ]; then
+  chown -R "$SUDO_UID:$SUDO_GID" "$OUT"
+fi
 echo "Fertig: $OUT/fpt-live.iso ($(du -h "$OUT/fpt-live.iso" | cut -f1)), Bootbausteine: $ASSETS"

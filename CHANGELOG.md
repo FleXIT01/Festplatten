@@ -135,6 +135,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   wird vor der nächsten freigegeben – gemessen: Spitze 3382 MB → 832 MB. 64-Bit-Programme bleiben unverändert
   parallel. Außerdem setzen die GitHub-Workflows für den 32-Bit-Test jetzt dasselbe Zeitlimit wie
   `scripts/check.sh` (30 min): Das Paket `fde` brauchte auf dem Runner 595 s – 5 s unter Gos Standardlimit.
+- **Release-Workflow, Live-ISO:** `scripts/build-live.sh` läuft als root; danach gehörte `dist/` root, und das
+  Packen der Multiboot-Bausteine (`boot-assets.tar.gz`) scheiterte mit „Permission denied“. Über `sudo`
+  gestartet, gibt das Skript `dist/` jetzt dem aufrufenden Benutzer zurück (auch lokal praktisch); der
+  Workflow setzt die Rechte zusätzlich ausdrücklich.
 
 ### Bedienung & Oberfläche
 - **Virtuelle Laufwerke werden standardmäßig ausgeblendet:** Loop-Geräte (darunter die `.snap`-Pakete von

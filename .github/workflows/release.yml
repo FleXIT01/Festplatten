@@ -70,7 +70,9 @@ jobs:
           go-version: stable
       - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod kbd console-data
       - run: sudo -E env "PATH=$PATH" VERSION="${TAG#v}" ./scripts/build-live.sh
-      - run: cd dist && tar czf boot-assets.tar.gz boot-assets
+      # build-live.sh läuft als root; dist/ gehört danach dem Runner-Benutzer nur, wenn das Skript es
+      # zurückgibt – hier zur Sicherheit ausdrücklich, sonst scheitert tar mit „Permission denied“.
+      - run: sudo chown -R "$(id -u):$(id -g)" dist && cd dist && tar czf boot-assets.tar.gz boot-assets
       - uses: actions/upload-artifact@v5
         with:
           name: live
