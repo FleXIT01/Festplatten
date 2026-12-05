@@ -176,9 +176,10 @@ Stop writing to the drive **immediately** (do not save or install anything on it
    `Documents/fpt-Rettung`).
 
 **Nothing found?** **Find files by signature** (carving) finds photos, videos, documents and archives
-even after formatting (without original names). After deleting a whole partition: **Find lost
-partitions**. Encrypted drives (BitLocker, FileVault, LUKS): enter the password or recovery key in the
-wizard's password field.
+even after formatting (without original names). On full drives photos often break into two fragments;
+the extra option **"Reassemble two-part JPEGs"** tries to join them back into a readable image (more
+thorough, but slower). After deleting a whole partition: **Find lost partitions**. Encrypted drives
+(BitLocker, FileVault, LUKS): enter the password or recovery key in the wizard's password field.
 
 Supported: NTFS, FAT, exFAT, APFS, HFS+, ext2/3/4, XFS and btrfs.
 

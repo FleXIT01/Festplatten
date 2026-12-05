@@ -59,8 +59,6 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   `--all` den ganzen Stand. `--apfs-volume` wählt ein anderes Volume; ohne Angabe öffnet fpt jetzt das
   Datenvolume statt des schreibgeschützten Systemvolumes. Geprüft mit einem echten APFS-Image mit 512
   Snapshots. Auch im Assistenten „Gelöschte Dateien suchen“; die Chance-Spalte ist jetzt übersetzt.
-
-### Datenrettung (Fortsetzung)
 - **Zweiteilige (zerstückelte) JPEGs zusammensetzen:** `fpt carve … --bifragment` stellt JPEG-Dateien
   wieder her, die das Dateisystem in zwei blockausgerichtete Bruchstücke mit einer Lücke dazwischen gelegt
   hat (typisch auf vollen Datenträgern). Eine beschränkte Suche setzt Kopf + erstes + zweites Bruchstück

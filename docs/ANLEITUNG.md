@@ -276,6 +276,9 @@ keine Fotos mehr aufnehmen). Jede neue Datei kann gelöschte Daten überschreibe
 
 * **Dateien per Signatur suchen** (Carving) findet Fotos, Videos, Dokumente und Archive auch dann,
   wenn das Dateisystem zerstört oder neu formatiert ist – allerdings ohne die ursprünglichen Namen.
+  Auf vollen Datenträgern zerfallen Fotos oft in zwei Bruchstücke; mit der Zusatzoption **„Zweiteilige
+  JPEGs zusammensetzen“** versucht fpt, sie wieder zu einem lesbaren Bild zu verbinden (gründlicher,
+  aber langsamer).
 * Nach versehentlichem Löschen einer ganzen Partition: **Verlorene Partitionen suchen**.
 * Verschlüsselte Laufwerke (BitLocker, FileVault, LUKS): Kennwort oder Wiederherstellungsschlüssel
   im Feld „Kennwort“ des Assistenten eintragen.
