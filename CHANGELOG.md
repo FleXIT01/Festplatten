@@ -5,6 +5,17 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Behoben
+- **Windows: Programmfenster zeigte „127.0.0.1 hat die Verbindung verweigert“:** fpt läuft nach der
+  UAC-Abfrage mit Administratorrechten und startet daraus Edge. Edge läuft aber nie mit Administratorrechten:
+  Es startet sich über den Explorer ohne diese Rechte neu, und der von fpt gestartete Prozess endet sofort. fpt
+  hielt das für „Fenster geschlossen“ und beendete sich – das neue Edge-Fenster fand niemanden mehr. Jetzt gilt
+  ein Browser-Prozess, der binnen 20 Sekunden nach dem Start endet, als übergeben; ob das Fenster offen ist,
+  entscheiden dann die Lebenszeichen der Seite. Beim Schließen meldet sich die Seite ab (`sendBeacon`), fpt endet
+  8 Sekunden später – außer sie wurde nur neu geladen. Laufen noch Aufträge, öffnet fpt das Fenster wie bisher
+  erneut. Nachgestellt unter Linux mit einem Browser-Starter, der sich genauso verhält: Der alte Stand beendet
+  sich sofort und die Seite ist nicht erreichbar, der neue bleibt erreichbar; Neuladen, Schließen sowie Schließen
+  bei laufendem Auftrag (Fenster öffnet sich neu, nach Auftragsende endet fpt beim Schließen) verhalten sich
+  richtig.
 - **Zertifikat-PDF in der Oberfläche:** Der Knopf „PDF ⭳“ überließ den Download dem Browser im App-Modus.
   Der hat keine eigene Download-Leiste und öffnete dafür je nach Chrome-Version und Fenstermanager ein
   Zusatzfenster bzw. einen Speichern-Dialog, der auch außerhalb des Bildschirms landen konnte. Jetzt legt fpt
