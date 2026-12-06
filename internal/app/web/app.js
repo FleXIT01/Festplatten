@@ -1201,6 +1201,9 @@ window.addEventListener('hashchange', route);
   } catch (e) { $('#view').innerHTML = `<div class="badbox">Verbindung zu fpt fehlgeschlagen: ${esc(e.message)}</div>`; return; }
   post('/api/heartbeat', {}).catch(() => { }); // sofort melden: Fenster ist geladen
   setInterval(() => post('/api/heartbeat', {}).catch(() => { }), 20000);
+  // Fenster wird geschlossen (oder neu geladen): fpt Bescheid geben. Unter Windows übergibt Edge das
+  // Fenster einem eigenen Prozess – fpt erkennt das Schließen dann nur an dieser Meldung.
+  window.addEventListener('pagehide', () => { try { navigator.sendBeacon('/api/bye?t=' + encodeURIComponent(T), ''); } catch (e) { } });
   renderBanner();
   await refreshJobs();
   await loadDisks(false).catch(() => { });

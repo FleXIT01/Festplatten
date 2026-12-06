@@ -93,8 +93,9 @@ type guiServer struct {
 	mu       sync.Mutex
 	jobs     map[string]*job
 	order    []string
-	lastBeat int64
+	lastBeat int64 // letztes Lebenszeichen der Oberfläche (Unix-Millisekunden)
 	beats    int32
+	byeAt    int64 // Seite wurde verlassen (Fenster zu oder neu geladen), Unix-Millisekunden
 	quit     chan struct{}
 	tmp      string
 	allowed  map[string]bool // Fernbedienung: erlaubte Host-Angaben (eigene Adressen)
@@ -178,7 +179,7 @@ func cmdGUI(args []string) error {
 		"/api/rescue-map":   s.rescueMap,
 		"/api/rescue-image": s.rescueImage, "/api/rescue-affected": s.rescueAffected,
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
-		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/quit": s.quitH,
+		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
 		"/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath,
 	} {
 		mux.HandleFunc(p, s.auth(h))
@@ -216,10 +217,17 @@ func cmdGUI(args []string) error {
 		}
 	}
 	winDone := make(chan struct{})
+	winStart := time.Now()
 	if win != nil {
 		go func() { _ = win.Wait(); close(winDone) }()
 	}
-	atomic.StoreInt64(&s.lastBeat, time.Now().Unix())
+	// Übergeben: Der gestartete Browser-Prozess hat sich gleich wieder beendet und das Fenster einem
+	// anderen Prozess überlassen. Edge tut das unter Windows immer, wenn fpt mit Administratorrechten
+	// läuft: Es startet sich über den Explorer ohne Administratorrechte neu, und der von fpt gestartete
+	// Prozess endet sofort. Dann zählen die Lebenszeichen der Seite statt des Prozessendes.
+	handedOff := false
+	start := time.Now()
+	atomic.StoreInt64(&s.lastBeat, start.UnixMilli())
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
@@ -228,12 +236,18 @@ func cmdGUI(args []string) error {
 			s.stopAll()
 			return nil
 		case <-winDone:
+			if !handedOff && time.Since(winStart) < windowHandoffTime {
+				handedOff = true
+				winDone = make(chan struct{}) // schließt nie: ab jetzt entscheiden die Lebenszeichen
+				continue
+			}
 			if s.activeJobs() == 0 {
 				return nil
 			}
 			// Fenster geschlossen, aber Aufträge laufen: Fenster erneut öffnen
 			ui.Warn("Fenster geschlossen, aber es laufen noch Aufträge – öffne es erneut.")
 			winDone = make(chan struct{})
+			winStart = time.Now()
 			if w2, err := openAppWindow(url, tmp); err == nil {
 				go func(c chan struct{}) { _ = w2.Wait(); close(c) }(winDone)
 			}
@@ -242,13 +256,47 @@ func cmdGUI(args []string) error {
 				s.stopAll()
 				return nil
 			}
-			// Standardbrowser: beenden, wenn die Seite geschlossen wurde und nichts mehr läuft
-			if win == nil && !*noWindow && !*noBrowser && atomic.LoadInt32(&s.beats) > 0 &&
-				time.Since(time.Unix(atomic.LoadInt64(&s.lastBeat), 0)) > 3*time.Minute && s.activeJobs() == 0 {
-				return nil
+			// Standardbrowser oder übergebenes Fenster: an den Lebenszeichen der Seite erkennen, ob sie zu ist
+			if (win == nil || handedOff) && !*noWindow && !*noBrowser && !*remote &&
+				pageGone(time.Now(), start, atomic.LoadInt64(&s.lastBeat), atomic.LoadInt64(&s.byeAt), atomic.LoadInt32(&s.beats)) {
+				if s.activeJobs() == 0 {
+					return nil
+				}
+				if handedOff && atomic.LoadInt64(&s.byeAt) >= atomic.LoadInt64(&s.lastBeat) {
+					ui.Warn("Fenster geschlossen, aber es laufen noch Aufträge – öffne es erneut.")
+					atomic.StoreInt64(&s.byeAt, 0)
+					atomic.StoreInt64(&s.lastBeat, time.Now().UnixMilli())
+					winStart = time.Now()
+					winDone = make(chan struct{})
+					if w2, err := openAppWindow(url, tmp); err == nil {
+						go func(c chan struct{}) { _ = w2.Wait(); close(c) }(winDone)
+						handedOff = false // der neue Prozess darf wieder übergeben
+					}
+				}
 			}
 		}
 	}
+}
+
+// windowHandoffTime: Endet der Browser-Prozess so schnell nach dem Start, hat er das Fenster
+// übergeben (siehe cmdGUI) und wurde nicht vom Benutzer geschlossen.
+const windowHandoffTime = 20 * time.Second
+
+// pageGone entscheidet anhand der Lebenszeichen, ob die Oberfläche geschlossen wurde (alle Zeiten in
+// Unix-Millisekunden): Die Seite meldet beim Verlassen „bye“ – kommt danach binnen 8 Sekunden kein
+// Lebenszeichen (das wäre ein Neuladen), ist sie zu. Ohne „bye“ (Absturz, Browser beendet) nach
+// 3 Minuten ohne Lebenszeichen; hat sich nie eine Seite gemeldet, nach 2 Minuten.
+func pageGone(now, start time.Time, lastBeat, byeAt int64, beats int32) bool {
+	n := now.UnixMilli()
+	switch {
+	case byeAt > 0 && byeAt >= lastBeat && n-byeAt >= 8000:
+		return true
+	case beats > 0 && n-lastBeat > 3*60*1000:
+		return true
+	case beats == 0 && now.Sub(start) > 2*time.Minute:
+		return true
+	}
+	return false
 }
 
 func (s *guiServer) stopAll() {
@@ -1019,9 +1067,19 @@ func (s *guiServer) forget(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *guiServer) heartbeat(w http.ResponseWriter, r *http.Request) {
-	atomic.StoreInt64(&s.lastBeat, time.Now().Unix())
+	atomic.StoreInt64(&s.lastBeat, time.Now().UnixMilli())
 	atomic.AddInt32(&s.beats, 1)
 	writeJSON(w, map[string]int{"active": s.activeJobs()})
+}
+
+// bye: Die Seite wird verlassen (Fenster geschlossen oder neu geladen) – per navigator.sendBeacon.
+func (s *guiServer) bye(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST erwartet", 405)
+		return
+	}
+	atomic.StoreInt64(&s.byeAt, time.Now().UnixMilli())
+	io.WriteString(w, "ok")
 }
 
 func (s *guiServer) quitH(w http.ResponseWriter, r *http.Request) {
