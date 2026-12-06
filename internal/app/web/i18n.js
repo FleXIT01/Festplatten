@@ -106,6 +106,8 @@ const EN = {
   'teilweise überschrieben': 'partly overwritten', 'unbekannt': 'unknown', 'vorhanden': 'existing', 'Suchen (Pfad oder Name) …': 'Search (path or name) …',
   'Bitte einen Zielordner auf einem anderen Laufwerk wählen.': 'Please choose a target folder on a different drive.',
   // Zertifikate
+  'PDF gespeichert in Downloads:': 'PDF saved to Downloads:', 'Öffnen': 'Open', 'Ordner öffnen': 'Open folder',
+  'Die Suche ist fehlgeschlagen.': 'The search failed.', 'Details in der Ausgabe unten.': 'Details in the output below.',
   'Keine Zertifikate in diesem Ordner. Sie entstehen beim sicheren Löschen.': 'No certificates in this folder. They are created by secure erasing.',
   'Datum': 'Date', 'Gerät': 'Device', 'Verfahren': 'Method', 'Ergebnis': 'Result', 'Signatur': 'Signature', 'Anzeigen / Drucken': 'View / print', 'PDF ⭳': 'PDF ⭳',
   'Virtuelle Laufwerke': 'Virtual drives', 'Loop-/Snap-Geräte und eingehängte Abbilder (DMG/VHD) mitanzeigen': 'Also show loop/snap devices and mounted images (DMG/VHD)',
@@ -382,7 +384,7 @@ const EN_RE = [
   [/^Festplatten-Toolkit (\S+) – sicher löschen, retten, entschlüsseln, klonen, diagnostizieren\. Freie Software unter der Apache-Lizenz 2\.0\.$/, 'Festplatten-Toolkit $1 – secure erase, recover, decrypt, clone, diagnose. Free software under the Apache License 2.0.'],
   [/^Eintrag „Festplatten-Toolkit“ im Anwendungsmenü anlegen – danach startet fpt per Klick, ohne Terminal\.$/, 'Add “Festplatten-Toolkit” to the application menu – then fpt starts with a click, without a terminal.'],
   [/^Verknüpfung im Startmenü und auf dem Desktop anlegen – danach startet fpt per Klick, ohne Terminal\.$/, 'Create Start menu and desktop shortcuts – then fpt starts with a click, without a terminal.'],
-  [/^Bitte „(.+)“ angeben\.$/, 'Please enter “$1”.'], [/^Start fehlgeschlagen: (.*)$/, 'Start failed: $1'], [/^Sektor (\d+) B$/, 'Sector $1 B'],
+  [/^Bitte „(.+)“ angeben\.$/, 'Please enter “$1”.'], [/^Start fehlgeschlagen: (.*)$/, 'Start failed: $1'], [/^PDF konnte nicht gespeichert werden: (.*)$/, 'Could not save the PDF: $1'], [/^Sektor (\d+) B$/, 'Sector $1 B'],
   [/^Es laufen noch (\d+) Aufträge – sie werden abgebrochen\. Beenden\?$/, '$1 jobs are still running – they will be cancelled. Quit?'], [/^fpt beenden\?$/, 'Quit fpt?'],
 ];
 

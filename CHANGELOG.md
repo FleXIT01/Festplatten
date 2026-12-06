@@ -2,6 +2,18 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben
+- **Zertifikat-PDF in der Oberfläche:** Der Knopf „PDF ⭳“ überließ den Download dem Browser im App-Modus.
+  Der hat keine eigene Download-Leiste und öffnete dafür je nach Chrome-Version und Fenstermanager ein
+  Zusatzfenster bzw. einen Speichern-Dialog, der auch außerhalb des Bildschirms landen konnte. Jetzt legt fpt
+  das PDF selbst im Download-Ordner des angemeldeten Benutzers ab (Linux: XDG-Download-Ordner) und zeigt den
+  Pfad mit „Öffnen“ und „Ordner öffnen“ – ohne Browser-Download, ohne Zusatzfenster. Bei der Fernbedienung
+  bleibt es beim normalen Download auf dem anderen Gerät.
+- **„Gelöschte Dateien suchen“ schlägt fehl:** Der rote Kasten verwies nur pauschal auf die Ausgabe. Er nennt
+  jetzt die tatsächlichen Gründe (z. B. „Partition 3: LUKS2-verschlüsselt – Kennwort angeben“).
+
 ## [2.5.0] – 2026-12-04
 
 ### Sicherheit beim Löschen
