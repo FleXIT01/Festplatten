@@ -179,7 +179,7 @@ func cmdGUI(args []string) error {
 		"/api/rescue-image": s.rescueImage, "/api/rescue-affected": s.rescueAffected,
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/quit": s.quitH,
-		"/api/update": s.updateCheck,
+		"/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}
@@ -373,6 +373,7 @@ func (s *guiServer) info(w http.ResponseWriter, r *http.Request) {
 		"home": home, "certDir": certDir, "outDir": outDir, "assets": findAssets(""), "liveIso": findLiveISO(), "sep": string(filepath.Separator),
 		"beats":  atomic.LoadInt32(&s.beats), // Lebenszeichen der geöffneten Oberfläche
 		"rights": s.rights,
+		"local":  s.allowed == nil, // lokale Oberfläche (nicht Fernbedienung)
 	})
 }
 

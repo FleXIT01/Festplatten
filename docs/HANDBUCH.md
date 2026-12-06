@@ -457,8 +457,10 @@ sudo fpt wipe /dev/sdb --method nist-random --remove-hpa \
 Das Zertifikat entsteht als JSON (maschinenlesbar, signiert), **PDF** (direkt, ohne Browser; mit QR-Code
 der Zertifikatsnummer und einer Fußzeile mit Werkzeug, Version, Zertifikat-ID und Seitennummer auf jeder
 Seite), HTML (druckbar) und TXT. Verbindlich ist die signierte JSON-Datei – PDF, HTML und TXT sind ihre
-lesbaren Fassungen. In der **Oberfläche** lädt der Knopf **„PDF ⭳“** in der Zertifikatsübersicht das PDF direkt
-herunter. Ein Zertifikat entsteht bei **jedem** Löschauftrag automatisch; ausdrücklich abschalten lässt es sich
+lesbaren Fassungen. In der **Oberfläche** legt der Knopf **„PDF ⭳“** in der Zertifikatsübersicht das PDF direkt
+im **Download-Ordner** ab (Linux: der XDG-Download-Ordner, sonst `~/Downloads`); ein Hinweis zeigt den Pfad
+mit „Öffnen“ und „Ordner öffnen“. Bei der Fernbedienung (Handy/Laptop) lädt der Browser des anderen Geräts
+die Datei wie gewohnt herunter. Ein Zertifikat entsteht bei **jedem** Löschauftrag automatisch; ausdrücklich abschalten lässt es sich
 mit **`--no-cert`** (oder einem leeren `--cert-dir`).
 Prüfen: `fpt cert verify zertifikate/fpt-zertifikat-….json`. Den öffentlichen Schlüssel zeigt
 `fpt cert key`; mit `--pubkey` lässt sich gegen einen bekannten Schlüssel prüfen.

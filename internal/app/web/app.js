@@ -779,7 +779,12 @@ async function viewJob(v, id) {
 function onJobDone(j) {
   if (j.kind === 'rescue') renderRescueResult($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
-  else if (j.kind === 'undelete-scan') $('#jresult').innerHTML = '<div class="badbox" style="margin-top:12px">Die Suche ist fehlgeschlagen – Details in der Ausgabe (z. B. falsches Kennwort oder kein unterstütztes Dateisystem).</div>';
+  else if (j.kind === 'undelete-scan') {
+    // Gründe (✖ Fehler, ⚠ Hinweise je Partition) direkt anzeigen statt nur auf die Ausgabe zu verweisen
+    const why = (j.lines || []).filter(l => /^\s*[✖⚠]/.test(l)).map(l => l.replace(/^\s*[✖⚠]\s*/, '')).slice(-8);
+    $('#jresult').innerHTML = '<div class="badbox" style="margin-top:12px"><b>Die Suche ist fehlgeschlagen.</b>' +
+      (why.length ? '<ul style="margin:6px 0 0 18px">' + why.map(w => `<li>${esc(w)}</li>`).join('') + '</ul>' : ' Details in der Ausgabe unten.') + '</div>';
+  }
 }
 
 function renderRescueResult(box, job) {
@@ -1103,11 +1108,33 @@ async function viewCerts(v, dir) {
   }
   v.innerHTML = h;
   $('#cdir').onclick = async () => { const d = await pickFile({ mode: 'dir', start: r.dir }); if (d) viewCerts(v, d); };
-  for (const b of $$('[data-open]')) b.onclick = () => {
+  for (const b of $$('[data-open]')) b.onclick = async () => {
     const p = b.dataset.open, url = '/api/certfile?t=' + encodeURIComponent(T) + '&path=' + encodeURIComponent(p);
-    if (/\.pdf$/i.test(p)) { const a = document.createElement('a'); a.href = url; a.download = p.split(/[\\/]/).pop(); document.body.appendChild(a); a.click(); a.remove(); }
-    else window.open(url, '_blank');
+    if (!/\.pdf$/i.test(p)) { window.open(url, '_blank'); return; }
+    if (S.info.local) {
+      // Lokal legt fpt das PDF selbst im Download-Ordner ab – das App-Fenster hat keine Download-Leiste
+      // und würde dafür ein Zusatzfenster bzw. einen Speichern-Dialog öffnen.
+      try {
+        const r = await api('/api/certsave?path=' + encodeURIComponent(p), { method: 'POST' });
+        certSaved(r.path, r.dir);
+      } catch (e) { toast('PDF konnte nicht gespeichert werden: ' + esc(e.message), 'bad'); }
+      return;
+    }
+    const a = document.createElement('a'); a.href = url; a.download = p.split(/[\\/]/).pop(); document.body.appendChild(a); a.click(); a.remove();
   };
+}
+
+// Hinweis nach dem Speichern eines Zertifikat-PDFs, mit „Öffnen“ und „Ordner öffnen“.
+function certSaved(path, dir) {
+  const open = q => api('/api/open?path=' + encodeURIComponent(q), { method: 'POST' }).catch(e => toast(esc(e.message), 'bad'));
+  const t = document.createElement('div');
+  t.className = 'toast ok';
+  t.innerHTML = `<div>PDF gespeichert in Downloads:<br><span class="mono small">${esc(path)}</span></div>
+    <div class="row" style="margin-top:8px"><button class="sm" data-a="file">Öffnen</button><button class="sm ghost" data-a="dir">Ordner öffnen</button></div>`;
+  $('[data-a=file]', t).onclick = e => { e.stopPropagation(); open(path); t.remove(); };
+  $('[data-a=dir]', t).onclick = e => { e.stopPropagation(); open(dir); t.remove(); };
+  $('#toasts').append(t);
+  setTimeout(() => t.remove(), 15000);
 }
 
 // ---------- Info ----------
