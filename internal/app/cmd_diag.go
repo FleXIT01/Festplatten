@@ -315,7 +315,11 @@ func cmdUSB(args []string) error {
 				return err
 			}
 		}
-		return usbWrite(iso, pos[1], *assets, *splitMB, *noVerify, *raw)
+		if err := usbWrite(iso, pos[1], *assets, *splitMB, *noVerify, *raw); err != nil {
+			return err
+		}
+		ui.Info("Fertig. So startest du davon: Stick am Ziel-PC anstecken, einschalten und das Startmenü öffnen (meist F12, F11, F8 oder Esc; Mac: Alt-Taste halten) und den USB-Stick wählen. Secure Boot darf eingeschaltet bleiben.")
+		return nil
 	case "write", "schreiben":
 		if err := need(pos, 3, c); err != nil {
 			return err
