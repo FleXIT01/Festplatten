@@ -153,6 +153,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Frühere Versionen (Schattenkopien) | Windows-Schattenkopien eines NTFS-Laufwerks auflisten. Danach als Quelle „vss:LAUFWERK#Nr“ in „Gelöschte Dateien suchen“ verwenden (Feld „Datei…“ bzw. eintippen). | `fpt vss list` |
 | Fotos nach Datum sortieren | Gerettete Fotos nach Aufnahmedatum (EXIF) in Jahr/Monat-Ordner einsortieren, Duplikate überspringen. | `fpt photos sort` |
 | Doppelte Dateien finden | Inhaltsgleiche Dateien in einem Ordner finden und auf Wunsch löschen (je Gruppe eine behalten). | `fpt photos dups` |
+| Datenkarte | Zeigt, wo auf dem Datenträger Text, Fotos/Videos/Archive, Verschlüsseltes und Leeres liegt – ohne Dateisystem, auch nach Formatieren oder Löschen. Hilft zu entscheiden, ob sich Carving lohnt, und findet verschlüsselte Bereiche. Liest nur. | `fpt datamap` |
 | Stichwortsuche im Laufwerk | Nach Text oder einer Bytefolge in den Rohdaten suchen (auch in freiem Speicher) – forensische Suche. | `fpt search` |
 | Datenbank retten (SQLite) | Datensätze aus einer beschädigten SQLite-Datenbank auslesen, die ein normales Programm ablehnt (z. B. Chrome/Firefox-Verlauf, Handy-Apps). | `fpt dbrecover` |
 | Rettungsberater | Wie gehe ich vor? fpt wertet SMART, Laufwerksart, eine vorhandene Rettungskarte und Geräusche aus und empfiehlt die nächsten Schritte – samt passendem Befehl. Liest nur. | `fpt advise` |
@@ -267,7 +268,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 95 Assistenten.
+Insgesamt 96 Assistenten.
 
 ---
 
@@ -308,6 +309,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt advise` | berater, rescue-advice | Rettungsberater: aus SMART, Laufwerksart, Rettungskarte und Geräuschen die richtige Vorgehensweise ableiten |
 | `fpt crack` | kennwort-suchen, recover-password | Vergessenes Kennwort EIGENER verschlüsselter Laufwerke suchen (LUKS, BitLocker, VeraCrypt) – Wörterbuch + Regeln |
 | `fpt unlock` | entsperren | BitLocker (Vista–Win11), LUKS1/2, VeraCrypt/TrueCrypt und APFS-FileVault entschlüsseln – Analyse oder entschlüsseltes Image |
+| `fpt datamap` | datenkarte, entropy | Datenkarte: wo auf dem Datenträger Text, Fotos/Videos, Verschlüsseltes, Leeres liegt |
 | `fpt dbrecover` | db-retten | Beschädigte Datenbanken auslesen (SQLite) – rettet Datensätze, die ein Treiber ablehnt |
 | `fpt encrypt` | verschluesseln, verschlüsseln | Laufwerk, Partition oder neue Containerdatei mit LUKS2 (AES-256) oder VeraCrypt verschlüsseln |
 | `fpt vault` | tresor | Verschlüsselter Datei-Tresor (Ordner hinein/heraus), optional mit verborgenem zweiten Tresor |

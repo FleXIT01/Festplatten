@@ -1,0 +1,179 @@
+package app
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/flexit01/festplatten/internal/datamap"
+	"github.com/flexit01/festplatten/internal/ui"
+)
+
+func init() {
+	register(&command{name: "datamap", aliases: []string{"datenkarte", "entropy"}, group: "Datenrettung",
+		short: "Datenkarte: wo auf dem Datenträger Text, Fotos/Videos, Verschlüsseltes, Leeres liegt",
+		usage: `datamap QUELLE [--html KARTE.html] [--png KARTE.png] [--csv BEREICHE.csv] [--quick] [--start 0] [--end 0] [--json]
+       Teilt Laufwerk oder Abbild in 64-KiB-Blöcke und bestimmt je Block die Art der Daten – ohne
+       Dateisystem, auch nach Formatieren oder Löschen: Nullen, gelöschter Flash (FF), fast leer/Muster,
+       Text, Binärdaten, komprimiert (Fotos, Videos, ZIP/Office), zufällig/verschlüsselt, nicht lesbar.
+       Grundlage: Entropie und χ²-Test der Bytehäufigkeiten. Zeigt Anteile und die größten Bereiche;
+       --html schreibt eine Karte mit Legende (Position beim Zeigen mit der Maus), --png nur das Bild,
+       --csv alle Bereiche. --quick wertet nur eine gleichmäßige Stichprobe von 65 536 Blöcken aus
+       (Minuten statt Stunden). Nützlich vor dem Carving (wo lohnt es sich?), zum Erkennen verschlüsselter
+       Bereiche und zur Sichtkontrolle nach dem Löschen. Liest nur.`,
+		run: cmdDatamap})
+}
+
+func cmdDatamap(args []string) error {
+	c := find("datamap")
+	fs := flags(c)
+	htmlOut := fs.String("html", "", "Karte als HTML-Seite schreiben")
+	pngOut := fs.String("png", "", "Karte als PNG-Bild schreiben")
+	csvOut := fs.String("csv", "", "alle Bereiche als CSV schreiben")
+	quick := fs.Bool("quick", false, "nur Stichprobe (65 536 gleichmäßig verteilte Blöcke)")
+	startS := fs.String("start", "0", "Startoffset (Bytes)")
+	endS := fs.String("end", "0", "Endoffset (0 = Ende)")
+	asJSON := fs.Bool("json", false, "JSON-Ausgabe")
+	pos, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	start, err := ui.ParseSize(*startS)
+	if err != nil {
+		return err
+	}
+	end, err := ui.ParseSize(*endS)
+	if err != nil {
+		return err
+	}
+	d, err := openRead(pos[0], false)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	size := d.Size()
+	if end <= 0 || end > size {
+		end = size
+	}
+	if start < 0 || start >= end {
+		return fmt.Errorf("leerer Bereich (Start %d, Ende %d)", start, end)
+	}
+	var step int64
+	if *quick {
+		const samples = 65536
+		step = (end - start + samples - 1) / samples
+		step = (step + datamap.Block - 1) / datamap.Block * datamap.Block
+	}
+	var csvW *bufio.Writer
+	if *csvOut != "" {
+		f, err := os.Create(*csvOut)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		csvW = bufio.NewWriter(f)
+		csvW.WriteString(datamap.CSVHeader)
+	}
+	if !*asJSON {
+		ui.Header("Datenkarte " + pos[0])
+	}
+	t0 := time.Now()
+	opt := datamap.Options{Start: start, End: end, Step: step, Stop: stopped}
+	var p *ui.Progress
+	if !*asJSON { // JSON-Ausgabe ohne Fortschrittsbalken
+		p = ui.NewProgress("Auswerten", end-start)
+		opt.Progress = p.Set
+	}
+	if csvW != nil {
+		opt.OnRegion = func(r datamap.Region) { csvW.WriteString(datamap.CSVRow(r)) }
+	}
+	m, err := datamap.Scan(d, size, opt)
+	if p != nil {
+		p.Finish()
+	}
+	if err != nil {
+		return err
+	}
+	if csvW != nil {
+		if err := csvW.Flush(); err != nil {
+			return err
+		}
+	}
+	if *htmlOut != "" {
+		if err := writeFileWith(*htmlOut, func(f *os.File) error { return m.WriteHTML(f, pos[0], time.Now()) }); err != nil {
+			return err
+		}
+	}
+	if *pngOut != "" {
+		if err := writeFileWith(*pngOut, func(f *os.File) error { return m.WritePNG(f) }); err != nil {
+			return err
+		}
+	}
+	scanned := m.Scanned()
+	if *asJSON {
+		shares := map[string]int64{}
+		for k := datamap.Class(0); k < datamap.NumClasses; k++ {
+			shares[k.Key()] = m.Bytes[k]
+		}
+		var regs []map[string]interface{}
+		for _, r := range m.Largest {
+			regs = append(regs, map[string]interface{}{"start": r.Start, "end": r.End, "class": r.Class.Key()})
+		}
+		printJSON(map[string]interface{}{"source": pos[0], "size": size, "start": start, "end": end, "step": m.Step,
+			"blocks": m.Blocks, "block": datamap.Block, "bytes": shares, "largest": regs, "stopped": m.Stopped})
+		return nil
+	}
+	if m.Step > datamap.Block {
+		ui.Info("Stichprobe: %d Blöcke, je %s einer – Anteile hochgerechnet", m.Blocks, ui.Bytes(m.Step))
+	}
+	var rows [][]string
+	for k := datamap.Class(0); k < datamap.NumClasses; k++ {
+		if m.Bytes[k] == 0 {
+			continue
+		}
+		pc := float64(m.Bytes[k]) * 100 / float64(scanned)
+		bar := strings.Repeat("█", int(pc/5+0.5))
+		rows = append(rows, []string{ui.T(k.Name()), fmt.Sprintf("%5.1f %%", pc), ui.Bytes(m.Bytes[k]), bar})
+	}
+	ui.Table(os.Stdout, []string{ui.T("Art"), ui.T("Anteil"), ui.T("Größe"), ""}, rows)
+	ui.Printf("\n%s\n", ui.T("Größte zusammenhängende Bereiche:"))
+	for i, r := range m.Largest {
+		if i >= 12 || i >= 3 && (r.End-r.Start)*200 < scanned { // ab 0,5 % (die ersten drei immer)
+			break
+		}
+		ui.Printf("  %-24s %14d – %-14d (%s)\n", ui.T(r.Class.Name()), r.Start, r.End, ui.Bytes(r.End-r.Start))
+	}
+	ui.Printf("\n%s\n", ui.T("Deutung:"))
+	for k := datamap.Class(0); k < datamap.NumClasses; k++ {
+		if m.Bytes[k]*100 >= scanned { // ab 1 %
+			ui.Printf("  • %s: %s\n", ui.T(k.Name()), ui.T(k.Hint()))
+		}
+	}
+	if m.Stopped {
+		ui.Warn("Abgebrochen – nur der Anfang wurde ausgewertet.")
+	}
+	ui.OK("Ausgewertet: %s in %s", ui.Bytes(scanned), time.Since(t0).Round(time.Second))
+	for _, f := range []string{*htmlOut, *pngOut, *csvOut} {
+		if f != "" {
+			ui.Info("Geschrieben: %s", f)
+		}
+	}
+	return nil
+}
+
+func writeFileWith(path string, fn func(*os.File) error) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	if err := fn(f); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
+}

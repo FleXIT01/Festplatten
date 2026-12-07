@@ -156,7 +156,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     ['undelete', 'sim:ata:r1'], ['carve', 'sim:ata:r2'], ['pscan', 'sim:ata:r3'], ['imgc', 'sim:ata:r4'],
     ['rescue', 'sim:ata:r5'], ['smart', 'sim:ata:r6'], ['info', 'sim:ata:r7'], ['caps', 'sim:nvme:r8'],
     ['hpa', 'sim:ata:r9'], ['clone', 'sim:ata:r10'], ['wipe', 'sim:ata:r11'], ['fzugang', 'sim:ata:r12'],
-    ['pbak', 'sim:ata:r13'], ['imgv', 'sim:ata:r14'],
+    ['pbak', 'sim:ata:r13'], ['imgv', 'sim:ata:r14'], ['datamap', 'sim:ata:r15'],
   ];
   let fullRescue;
   for (const lang of ['de', 'en']) {
@@ -164,7 +164,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.goto(url);
     await ready();
     for (const [id, sim] of runs) {
-      if (lang === 'en' && !['smart', 'wipe', 'undelete'].includes(id)) continue;
+      if (lang === 'en' && !['smart', 'wipe', 'undelete', 'datamap'].includes(id)) continue;
       const have = await page.evaluate(id => !!TASKS.find(t => t.id === id), id);
       if (!have) { fail(`Aufgabe ${id} gibt es nicht`); continue; }
       await fill(id, sim);
@@ -230,6 +230,19 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
         assert.equal(await page.locator('#resumeRescue').count(), 0);
         assert.equal(j.rescue.rescued_bytes, fs.statSync(img).size);
         fullRescue = j;
+      }
+      if (id === 'datamap') { // Karte erscheint eingebettet im Auftrag, mit Bild und Legende
+        const fr = page.frameLocator('#jresult iframe');
+        try {
+          await fr.locator('#map').waitFor({ timeout: 10000 });
+          const legend = await fr.locator('table').first().textContent();
+          if (!/Nullen|%/.test(legend)) fail(`[${lang}] Datenkarte: Legende fehlt: ${legend}`);
+          else ok(`[${lang}] Datenkarte eingebettet angezeigt`);
+        } catch (e) {
+          const src = await page.locator('#jresult iframe').getAttribute('src').catch(() => '');
+          const r = src ? await page.evaluate(async u => { const x = await fetch(u); return x.status + ' ' + (await x.text()).slice(0, 200); }, src) : 'kein iframe';
+          fail(`[${lang}] Datenkarte nicht im Auftrag angezeigt: ${src} → ${r}`);
+        }
       }
       if (id === 'undelete') { // Vorschau der ersten gefundenen Datei
         await page.waitForSelector('button[data-pv]', { timeout: 10000 }).catch(() => {});

@@ -10,6 +10,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Veröffentlichungsseite.
 
 ### Neu
+- **Datenkarte (`fpt datamap`): was liegt wo auf dem Datenträger?** Ordnet jeden 64-KiB-Block ohne
+  Dateisystem einer Art zu – Nullen, gelöschter Flash, Muster, Text, Binärdaten, komprimiert (Fotos, Videos,
+  ZIP/Office), zufällig/verschlüsselt, nicht lesbar – über Entropie und χ²-Test. Zeigt Anteile und die größten
+  Bereiche; `--html` schreibt eine Karte mit Legende (Position beim Zeigen mit der Maus), `--png`/`--csv`
+  Bild bzw. Bereichsliste, `--quick` eine Stichprobe (1 TB in rund 10 s). In der Oberfläche *Daten retten →
+  Datenkarte*, die Karte erscheint direkt im Auftrag. Gemessen an echten Daten: 97–100 % richtig je Art;
+  xz/7z ist von Verschlüsseltem nicht unterscheidbar und wird ehrlich als „zufällig/verschlüsselt“ geführt.
 - **Teilrettung beschädigter Dateien (`fpt repair`): nur das Kaputte wird ersetzt, alles andere bleibt
   bitgenau.** JPEG mit Neustartmarken: jeder Abschnitt wird einzeln geprüft, nur beschädigte werden grau;
   JPEG ohne Marken: alles bis zum ersten defekten Bildblock bleibt, der Rest wird grau aufgefüllt. PNG:
