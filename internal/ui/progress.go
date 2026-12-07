@@ -21,13 +21,22 @@ type Progress struct {
 	extra   atomic.Value // string
 	stopped bool
 	silent  bool
+	hist    []progSample // für die Restzeit: Stand der jüngeren Vergangenheit
 	// Callback für GUI/Fernsteuerung (optional)
 	OnUpdate func(done, total int64, rate float64, eta time.Duration, extra string)
 }
 
+// clock: Uhr (in Tests ersetzbar).
+var clock = time.Now
+
+type progSample struct {
+	t    time.Time
+	done int64
+}
+
 // NewProgress erstellt einen Fortschrittsbalken.
 func NewProgress(label string, total int64) *Progress {
-	p := &Progress{Label: TE(label), total: total, start: time.Now()}
+	p := &Progress{Label: TE(label), total: total, start: clock()}
 	p.extra.Store("")
 	return p
 }
@@ -38,8 +47,9 @@ func (p *Progress) Reset(label string, total int64) {
 	p.Label = TE(label)
 	p.total = total
 	atomic.StoreInt64(&p.done, 0)
-	p.start = time.Now()
+	p.start = clock()
 	p.last = time.Time{}
+	p.hist = nil
 	p.stopped = false
 	p.mu.Unlock()
 }
@@ -53,13 +63,14 @@ func (p *Progress) Add(n int64) { p.Set(atomic.AddInt64(&p.done, n)) }
 // Set setzt den absoluten Fortschritt.
 func (p *Progress) Set(v int64) {
 	atomic.StoreInt64(&p.done, v)
-	now := time.Now()
+	now := clock()
 	p.mu.Lock()
 	if now.Sub(p.last) < 250*time.Millisecond && v < p.total {
 		p.mu.Unlock()
 		return
 	}
 	p.last = now
+	p.record(now, v)
 	p.mu.Unlock()
 	p.render(false)
 }
@@ -72,7 +83,7 @@ func (p *Progress) Rate() float64 {
 	p.mu.Lock() // Reset kann parallel laufen (Sammelanzeige mehrerer Laufwerke)
 	start := p.start
 	p.mu.Unlock()
-	el := time.Since(start).Seconds()
+	el := clock().Sub(start).Seconds()
 	if el <= 0 {
 		return 0
 	}
@@ -123,15 +134,67 @@ func (p *Progress) Finish() {
 	p.render(true)
 }
 
-// Snapshot liefert den aktuellen Zustand für Sammelanzeigen.
+// recentWindow: Zeitraum für Rate und Restzeit – das jüngste Viertel der Laufzeit, mind. 5 s.
+// Der Durchschnitt seit Beginn hinkt hinterher: Am Anfang einer Platte liegen die meisten Dateien
+// (langsam), dahinter oft nur Leere (schnell); Festplatten lesen außen doppelt so schnell wie innen.
+func recentWindow(elapsed time.Duration) time.Duration {
+	w := elapsed / 4
+	if w < 5*time.Second {
+		w = 5 * time.Second
+	}
+	return w
+}
+
+// record merkt sich den Stand (mu gehalten) und verwirft, was nie mehr gebraucht wird.
+func (p *Progress) record(now time.Time, v int64) {
+	if n := len(p.hist); n > 0 && now.Sub(p.hist[n-1].t) < time.Second {
+		return // ein Stand je Sekunde genügt
+	}
+	p.hist = append(p.hist, progSample{now, v})
+	from := now.Add(-recentWindow(now.Sub(p.start)))
+	k := 0
+	for k+1 < len(p.hist) && !p.hist[k+1].t.After(from) {
+		k++
+	}
+	if k > 0 {
+		p.hist = append(p.hist[:0], p.hist[k:]...)
+	}
+}
+
+// recentRate: Bytes/s im jüngsten Zeitraum (0: noch zu wenig Verlauf).
+func (p *Progress) recentRate(now time.Time, done int64) float64 {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	from := now.Add(-recentWindow(now.Sub(p.start)))
+	if !p.start.Before(from) {
+		return 0 // noch kürzer als das Fenster: Durchschnitt ist dasselbe
+	}
+	for _, s := range p.hist {
+		if !s.t.Before(from) {
+			if dt := now.Sub(s.t).Seconds(); dt >= 1 && done >= s.done {
+				return float64(done-s.done) / dt
+			}
+			break
+		}
+	}
+	return 0
+}
+
+// Snapshot liefert den aktuellen Zustand für Sammelanzeigen. Rate und Restzeit beziehen sich
+// während des Laufs auf die jüngere Vergangenheit, am Ende auf den Durchschnitt.
 func (p *Progress) Snapshot() (label string, done, total int64, rate float64, eta time.Duration, extra string) {
 	p.mu.Lock()
 	label, total = p.Label, p.total
 	p.mu.Unlock()
 	done = p.Done()
 	rate = p.Rate()
+	if total > done {
+		if r := p.recentRate(clock(), done); r > 0 {
+			rate = r
+		}
+	}
 	if rate > 0 && total > done {
-		eta = time.Duration(float64(total-done)/rate) * time.Second
+		eta = time.Duration(float64(total-done) / rate * float64(time.Second)).Round(time.Second)
 	}
 	extra, _ = p.extra.Load().(string)
 	return

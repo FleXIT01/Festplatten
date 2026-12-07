@@ -335,23 +335,36 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 				max = src.Size() - c.off
 			}
 			l, kind := SafeLength(c.f, ar, c.off, max)
-			if l <= 0 || l < o.MinSize || !validateImage(ar, c.off, c.f.Ext) {
-				// Zusammenhängend nicht lesbar: evtl. ein zweiteilig gespeichertes JPEG.
-				if o.Bifragment && c.f.Ext == "jpg" && c.off >= skipUntil {
-					stop := func() bool { return o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 }
-					if fd, ok := tryBifragment(ar, c.off, max, o, st, stop); ok {
-						manifest = append(manifest, []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256})
-						if o.OnFound != nil {
-							o.OnFound(fd)
-						}
-						if c.off+fd.Size > skipUntil {
-							skipUntil = c.off + fd.Size
-						}
-						continue
-					}
+			// Evtl. ein zweiteilig gespeichertes JPEG: zusammenhängend nicht lesbar oder ohne Ende-Marke.
+			bifrag := func() bool {
+				if !o.Bifragment || c.f.Ext != "jpg" || c.off < skipUntil {
+					return false
 				}
-				st.Rejected++
+				stop := func() bool { return o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 }
+				fd, ok := tryBifragment(ar, c.off, max, o, st, stop)
+				if !ok {
+					return false
+				}
+				manifest = append(manifest, []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256})
+				if o.OnFound != nil {
+					o.OnFound(fd)
+				}
+				if c.off+fd.Size > skipUntil {
+					skipUntil = c.off + fd.Size
+				}
+				return true
+			}
+			if l <= 0 || l < o.MinSize || !validateImage(ar, c.off, c.f.Ext) {
+				if !bifrag() {
+					st.Rejected++
+				}
 				continue
+			}
+			if o.Bifragment && c.f.Ext == "jpg" {
+				// Ohne Ende-Marke zuerst zusammensetzen; sonst bleibt das abgeschnittene Bild.
+				if _, whole := jpegScan(ar, c.off, max); !whole && bifrag() {
+					continue
+				}
 			}
 			ext := c.f.Ext
 			if kind != "" {
