@@ -2,7 +2,11 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.5.1] – 2026-12-07
+
+Schwerpunkt Datenrettung: Carving um ein Vielfaches schneller und fortsetzbar, neue Rettung über
+Vorschaubilder (hilft auch, wenn die Fotos selbst schon überschrieben sind), fpt-Live-Stick ohne
+Vorbereitung direkt aus der Oberfläche.
 
 ### Schneller
 - **Carving („Dateien per Signatur suchen“) um ein Vielfaches schneller, v. a. an USB-Sticks:** Bei Laufwerken
