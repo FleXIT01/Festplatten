@@ -18,6 +18,7 @@ command line; in the interface use the path shown in the middle column.
 | Photos, videos, Office files from a full card broke apart, only half readable | **Find files by signature** – reassembles fragments by itself | `fpt carve` |
 | Recovered photo/Office document won't open or only half | Data recovery → **Repair images/videos** – intact parts stay bit-exact | `fpt repair` |
 | Not sure whether anything is left on the card/drive (or whether it is encrypted) | Data recovery → **Data map** – shows in minutes where photos, text, encrypted and empty data lie | `fpt datamap --quick` |
+| Deleted document already overwritten – are there remnants left? | Data recovery → **Analyse file slack** – remnants behind the end of existing files | `fpt slack` |
 | Photos deleted and already overwritten (Windows/Linux) | Data recovery → **Recover thumbnails (Windows/Linux)** | `fpt thumbs` |
 | Carving was interrupted (power cut, stick pulled) | Job → **Resume carving** | `fpt carve … --resume` |
 | Laptop/PC broken, get the data off it | Data recovery → **Back up a failing drive**, then find files | `fpt rescue`, then `fpt undelete` |

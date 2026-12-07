@@ -10,6 +10,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Veröffentlichungsseite.
 
 ### Neu
+- **Datei-Slack auswerten (`fpt slack`):** Hinter dem Ende jeder Datei bleibt der Rest ihres letzten
+  Clusters ungenutzt und enthält oft Reste gelöschter, längst überschriebener Dateien, die weder undelete
+  noch Carving finden. fpt liest diesen Slack für alle vorhandenen Dateien (NTFS, FAT, exFAT, ext2/3/4),
+  zeigt Text (auch UTF-16) und Art der Daten, erkennt Dateianfänge und legt Bericht (CSV), Textfunde,
+  alle Slack-Inhalte und Bruchstücke ab. In der Oberfläche *Daten retten → Datei-Slack auswerten*.
+  Geprüft an echten Abbildern (mkfs.vfat/mtools, mkfs.ntfs/ntfscp, mkfs.ext4) und an der Speicherkarte
+  einer Canon-Kamera aus dem NPS-Testkorpus (12 von 34 Fotos mit Resten früherer Bilddaten).
 - **Datenkarte (`fpt datamap`): was liegt wo auf dem Datenträger?** Ordnet jeden 64-KiB-Block ohne
   Dateisystem einer Art zu – Nullen, gelöschter Flash, Muster, Text, Binärdaten, komprimiert (Fotos, Videos,
   ZIP/Office), zufällig/verschlüsselt, nicht lesbar – über Entropie und χ²-Test. Zeigt Anteile und die größten

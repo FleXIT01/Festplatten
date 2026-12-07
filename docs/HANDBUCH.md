@@ -824,6 +824,46 @@ ist von Verschlüsseltem nicht zu unterscheiden** (beides sieht wie reiner Zufal
 rund 1 GB/s je Kern (das Laufwerk ist fast immer langsamer); `--quick` wertet 65 536 gleichmäßig verteilte
 Blöcke aus – 1 TB in etwa 10 Sekunden.
 
+### Datei-Slack: Reste überschriebener Dateien
+
+Ein Dateisystem vergibt Platz nur in ganzen **Clustern** (meist 4 KiB, auf Speicherkarten 32–128 KiB).
+Hinter dem Ende jeder Datei bleibt der Rest ihres letzten Clusters ungenutzt – und enthält oft noch, was
+vorher dort stand. Diese Reste gehören zu Dateien, die längst gelöscht **und überschrieben** sind; weder
+`undelete` noch Carving finden sie, denn ihr Anfang und ihr Verzeichniseintrag sind weg. Der Slack bleibt
+erhalten, solange die neue Datei besteht.
+
+```bash
+fpt slack /dev/sdb --out slack/           # alle Partitionen
+fpt slack karte.img --part 1 --out slack/ # eine Partition
+```
+
+fpt bestimmt für jede vorhandene Datei (NTFS, FAT12/16/32, exFAT, ext2/3/4) den letzten Cluster und liest
+den Rest dahinter. Es meldet, wie viele Dateien Slack mit Inhalt haben, welcher Art er ist (Text,
+komprimiert – z. B. Reste früherer Fotos –, Binärdaten), zeigt gefundenen **Text** (auch Windows-UTF-16)
+und erkennt **Dateianfänge** an Sektorgrenzen (JPEG, PDF, ZIP …). Mit `--out`:
+
+| Datei | Inhalt |
+|---|---|
+| `slack-bericht.csv` | je Datei: Lage, Größe, Art, erkannte Signatur, Textvorschau, Position in `slack.bin` |
+| `slack-text.txt` | jeder Textfund mit Byte-Position und zugehöriger Datei |
+| `slack.bin` | alle Slack-Inhalte am Stück (für `fpt search`, Hex-Ansicht oder eigene Werkzeuge) |
+| `fragmente/` | Bruchstücke ab einem erkannten Dateianfang – meist unvollständig, also **Hypothese** |
+
+In der Oberfläche: *Daten retten → Datei-Slack auswerten*.
+
+**Wo lohnt es sich?** Wo der Rest des Clusters beim Schreiben nicht überschrieben wird: **Windows**
+(NTFS, FAT, exFAT – es schreibt nur die Sektoren der Datei, der Rest des Clusters bleibt), **Kameras und
+Handys auf Speicherkarten** (große Cluster). **Linux** schreibt bei 4-KiB-Clustern immer ganze Seiten und
+nullt damit den Rest – dort ist der Slack meist leer (fpt meldet das). Gemessen: auf der Speicherkarte
+einer Canon-Kamera (öffentlicher NPS-Testkorpus) haben 12 von 34 Fotos zusammen 112 KB Slack mit Resten
+früherer Bilddaten; auf mit mtools beschriebenen FAT-Abbildern steht der alte Inhalt vollständig im Slack;
+auf von Linux beschriebenen NTFS- und ext4-Abbildern ist er genullt.
+
+**Genauigkeit der Textsuche:** Text muss gültiges UTF-8 bzw. UTF-16 sein, zu mindestens 80 % aus
+Buchstaben, Ziffern und Leerzeichen bestehen und Wörter in üblicher Schreibung enthalten – in 64 MiB
+Zufallsdaten (wie komprimierte Fotoreste) ergibt das 4 Scheinfunde. Übersprungen werden NTFS-komprimierte
+und Dateien mit Lücken (sparse), weil ihr letzter Cluster nicht eindeutig ist.
+
 ### Abgeschnittene Fotos und Videos reparieren
 
 Gerettete Aufnahmen sind oft am Ende abgeschnitten und lassen sich dann nicht öffnen. `fpt repair` ergänzt
