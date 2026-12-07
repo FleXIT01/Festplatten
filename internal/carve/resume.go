@@ -42,6 +42,17 @@ type carveState struct {
 	ZeroBytes  int64  `json:"zero_bytes"`
 	JournalLen int64  `json:"journal_len"`
 	ElapsedNS  int64  `json:"elapsed_ns"`
+	// Zusammensetzen (--fragments): zurückgestellte Funde und gefundene Verzeichnisse
+	Pending []pendingFrag `json:"pending,omitempty"`
+	Moovs   []int64       `json:"moovs,omitempty"`
+	Eocds   []int64       `json:"eocds,omitempty"`
+}
+
+// pendingFrag ist ein Fund, der am Ende zusammengesetzt wird.
+type pendingFrag struct {
+	Off int64  `json:"off"`
+	Fmt string `json:"fmt"`
+	Max int64  `json:"max"`
 }
 
 // Unfinished meldet, ob im Ordner ein abgebrochener Lauf liegt, und wie weit er kam (Bytes ab Start).
@@ -111,8 +122,12 @@ func optionsKey(o Options) string {
 	}
 	sort.Strings(fs)
 	h := sha256.Sum256([]byte(strings.Join(fs, ",")))
-	return fmt.Sprintf("align=%d start=%d end=%d noskip=%t min=%d bifrag=%t dry=%t types=%x",
+	k := fmt.Sprintf("align=%d start=%d end=%d noskip=%t min=%d bifrag=%t dry=%t types=%x",
 		o.Align, o.Start, o.End, o.NoSkip, o.MinSize, o.Bifragment, o.DryRun, h[:8])
+	if o.Fragments {
+		k += " frag"
+	}
+	return k
 }
 
 // journal schreibt Funde laufend mit (eine CSV-Zeile je Fund, wie im Bericht).
@@ -140,7 +155,7 @@ func openJournal(dir string, keep int64) (*journal, [][]string, error) {
 			return nil, nil, err
 		}
 		r := csv.NewReader(io.LimitReader(f, keep))
-		r.FieldsPerRecord = 7
+		r.FieldsPerRecord = -1 // 7 Spalten (bis 2.5) oder 9 (mit Klasse und Nachweis)
 		if rows, err = r.ReadAll(); err != nil {
 			f.Close()
 			return nil, nil, fmt.Errorf("Fundliste unlesbar: %v", err)
@@ -175,10 +190,23 @@ func (j *journal) close() { j.f.Close() }
 
 // rowFound macht aus einer Berichtszeile wieder einen Fund.
 func rowFound(r []string) (Found, error) {
+	if len(r) != 7 && len(r) != 9 {
+		return Found{}, fmt.Errorf("Fundliste: ungültige Zeile %q", strings.Join(r, ","))
+	}
 	off, err1 := strconv.ParseInt(r[0], 10, 64)
 	size, err2 := strconv.ParseInt(r[1], 10, 64)
 	if err1 != nil || err2 != nil {
 		return Found{}, fmt.Errorf("Fundliste: ungültige Zeile %q", strings.Join(r, ","))
 	}
-	return Found{Offset: off, Size: size, Ext: r[2], Type: r[3], Health: r[4], Path: r[5], SHA256: r[6]}, nil
+	fd := Found{Offset: off, Size: size, Ext: r[2], Type: r[3], Health: r[4], Path: r[5], SHA256: r[6]}
+	if len(r) == 9 {
+		fd.Class, fd.Proof = r[7], r[8]
+	}
+	if fd.Class == "" {
+		fd.Class = ClassOriginal
+		if fd.Health == "zusammengesetzt" {
+			fd.Class = ClassReconstructed
+		}
+	}
+	return fd, nil
 }

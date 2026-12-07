@@ -169,7 +169,8 @@ func tryBifragment(src Reader, off, max int64, o Options, st *Stats, stop func()
 	}
 	sum := sha256.Sum256(buf)
 	fd := Found{Offset: off, Size: int64(len(buf)), Ext: "jpg", Type: "JPEG (zweiteilig zusammengesetzt)",
-		SHA256: hex.EncodeToString(sum[:]), Health: "zusammengesetzt"}
+		SHA256: hex.EncodeToString(sum[:]), Health: "zusammengesetzt", Class: ClassReconstructed,
+		Proof: "2 Bruchstücke; JPEG-Dekoder fehlerfrei, Maße wie im Kopf"}
 	if !o.DryRun {
 		dir := filepath.Join(o.OutDir, "bild", "jpg")
 		if err := os.MkdirAll(dir, 0o755); err == nil {

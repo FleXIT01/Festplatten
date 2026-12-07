@@ -15,7 +15,7 @@ command line; in the interface use the path shown in the middle column.
 |---|---|---|
 | Deleted a file/folder by mistake, emptied the recycle bin | Data recovery → **Find deleted files** | `fpt undelete` |
 | Memory card/stick formatted, nothing visible anymore | Data recovery → **Find files by signature** (carving) | `fpt carve` |
-| Photos from a full card broke apart, only half readable | Carving with **"Reassemble two-part JPEGs"** | `fpt carve --bifragment` |
+| Photos, videos, Office files from a full card broke apart, only half readable | **Find files by signature** – reassembles fragments by itself | `fpt carve` |
 | Photos deleted and already overwritten (Windows/Linux) | Data recovery → **Recover thumbnails (Windows/Linux)** | `fpt thumbs` |
 | Carving was interrupted (power cut, stick pulled) | Job → **Resume carving** | `fpt carve … --resume` |
 | Laptop/PC broken, get the data off it | Data recovery → **Back up a failing drive**, then find files | `fpt rescue`, then `fpt undelete` |
@@ -204,9 +204,10 @@ Stop writing to the drive **immediately** (do not save or install anything on it
    `Documents/fpt-Rettung`).
 
 **Nothing found?** **Find files by signature** (carving) finds photos, videos, documents and archives
-even after formatting (without original names). On full drives photos often break into two fragments;
-the extra option **"Reassemble two-part JPEGs"** tries to join them back into a readable image (more
-thorough, but slower). After deleting a whole partition: **Find lost partitions**. Encrypted drives
+even after formatting (without original names). On full drives files often break into several fragments;
+fpt reassembles photos (JPEG), videos (MP4/MOV) and ZIP/Office files by itself. Every file in the result
+list and report is marked **original** (found in one piece), **reconstructed** (reassembled and proven by
+a check) or **hypothesis** (plausible but unproven – look at it before handing it on). After deleting a whole partition: **Find lost partitions**. Encrypted drives
 (BitLocker, FileVault, LUKS): enter the password or recovery key in the wizard's password field.
 
 Supported: NTFS, FAT, exFAT, APFS, HFS+, ext2/3/4, XFS and btrfs.

@@ -27,7 +27,7 @@ die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte
 |---|---|---|
 | Datei/Ordner versehentlich gelöscht, Papierkorb geleert | Datenrettung → **Gelöschte Dateien suchen** | `fpt undelete` |
 | Speicherkarte/Stick formatiert, nichts mehr sichtbar | Datenrettung → **Dateien per Signatur suchen** (Carving) | `fpt carve` |
-| Fotos von voller Karte zerstückelt, nur halb lesbar | Carving mit **„Zweiteilige JPEGs zusammensetzen“** | `fpt carve --bifragment` |
+| Fotos, Videos, Office-Dateien von voller Karte zerstückelt, nur halb lesbar | **Dateien per Signatur suchen** – setzt Bruchstücke von selbst zusammen | `fpt carve` |
 | Fotos gelöscht und schon überschrieben (Windows/Linux) | Datenrettung → **Vorschaubilder retten (Windows/Linux)** | `fpt thumbs` |
 | Carving abgebrochen (Strom weg, Stick abgezogen) | Auftrag → **Carving fortsetzen** | `fpt carve … --resume` |
 | Laptop/PC defekt, Daten herunterholen | Datenrettung → **Defektes Laufwerk sichern**, danach Dateien suchen | `fpt rescue`, dann `fpt undelete` |
@@ -306,9 +306,11 @@ keine Fotos mehr aufnehmen). Jede neue Datei kann gelöschte Daten überschreibe
 
 * **Dateien per Signatur suchen** (Carving) findet Fotos, Videos, Dokumente und Archive auch dann,
   wenn das Dateisystem zerstört oder neu formatiert ist – allerdings ohne die ursprünglichen Namen.
-  Auf vollen Datenträgern zerfallen Fotos oft in zwei Bruchstücke; mit der Zusatzoption **„Zweiteilige
-  JPEGs zusammensetzen“** versucht fpt, sie wieder zu einem lesbaren Bild zu verbinden (gründlicher,
-  aber langsamer).
+  Auf vollen Datenträgern zerfallen Dateien oft in mehrere Bruchstücke. fpt setzt Fotos (JPEG), Videos
+  (MP4/MOV) und ZIP-/Office-Dateien (docx, xlsx, …) von selbst wieder zusammen. In der Ergebnisliste und
+  im Bericht steht bei jeder Datei, woher sie stammt: **Original** (am Stück gefunden), **rekonstruiert**
+  (zusammengesetzt und durch eine Prüfung belegt) oder **Hypothese** (plausibel, aber nicht bewiesen –
+  vor Weitergabe ansehen).
 * Nach versehentlichem Löschen einer ganzen Partition: **Verlorene Partitionen suchen**.
 * Verschlüsselte Laufwerke (BitLocker, FileVault, LUKS): Kennwort oder Wiederherstellungsschlüssel
   im Feld „Kennwort“ des Assistenten eintragen.

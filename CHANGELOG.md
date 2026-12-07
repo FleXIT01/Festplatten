@@ -10,6 +10,22 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Veröffentlichungsseite.
 
 ### Neu
+- **Carving setzt zerstückelte Dateien wieder zusammen – ohne Dateisystem und ohne KI.** Auf vollen
+  Datenträgern liegen Dateien oft in mehreren Bruchstücken; am Stück gelesen sind sie kaputt. Jetzt setzt
+  `fpt carve` sie von selbst zusammen: **Videos (MP4/MOV, H.264/H.265)** über das Inhaltsverzeichnis der
+  Datei (Lage und Größe jedes Bildes), **ZIP und Office-Dateien** (docx, xlsx, pptx, odt, jar, apk, epub)
+  über das zentrale Verzeichnis und die CRC-32 jedes Eintrags, **JPEG-Fotos** über die Huffman-Daten,
+  die genaue Zahl der Bildblöcke und die Neustartmarken. Bruchstückgrenzen liegen an Clustergrenzen; ist
+  das Dateisystem noch erkennbar (FAT, exFAT, NTFS, ext), nimmt fpt dessen Clustergröße. Auch Dateien,
+  die über das Ende des Datenträgers hinaus weiter vorne fortgesetzt sind, und Bruchstücke von nur 4 KiB.
+  Bewiesen an echten FAT32-Abbildern (mkfs.vfat, Dateien voll geschrieben, jede zweite gelöscht, Testdateien
+  hineinkopiert und gelöscht): 6 von 6 bitgenau (Lücken mit Text/Nullen) bzw. 5 von 6 plus eine als
+  Hypothese gekennzeichnete (Lücken mit Zufallsdaten) – vorher 1 von 6. Abschaltbar mit `--no-fragments`.
+- **Herkunft jeder geretteten Datei: Original, rekonstruiert oder Hypothese.** Bericht
+  (`fpt-carve-bericht.csv`, Spalten `klasse` und `nachweis`), Zusammenfassung und Kundenbericht
+  (`fpt rescue-report`) zeigen, ob eine Datei unverändert am Stück gefunden wurde, zusammengesetzt bzw.
+  repariert und durch eine Prüfung belegt ist (Dekoder, Prüfsumme, Inhaltsverzeichnis) – oder nur
+  plausibel ist; dann nennt der Nachweis die unsicheren Stellen.
 - **fpt aktualisiert sich selbst** – in der Oberfläche mit *Jetzt aktualisieren* (Info & Hilfe → Version &
   Aktualisierung), auf der Kommandozeile mit `fpt update --install`. fpt wählt die passende Datei (Windows/
   Linux/macOS, Prozessor, Oberflächen- oder Konsolenfassung, Fassung für ältere Systeme, macOS-App →
