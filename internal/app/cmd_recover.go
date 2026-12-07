@@ -39,7 +39,8 @@ func init() {
 			"       --power-cycle: hängt oder verschwindet das Laufwerk, wird es aus-/eingeschaltet, wiedererkannt und die Rettung fortgesetzt", run: cmdRescue})
 	register(&command{name: "carve", aliases: []string{"photorec"}, group: "Datenrettung",
 		short: "Dateien anhand Signaturen finden (auch ohne Dateisystem, exakte Längen)",
-		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--bifragment] [--list-types] [--dry-run]", run: cmdCarve})
+		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--bifragment] [--list-types] [--dry-run] [--resume|--restart]\n" +
+			"       Abgebrochen (angehalten, Stick abgezogen, Absturz)? Derselbe Befehl mit --resume macht dort weiter, wo er war.", run: cmdCarve})
 	register(&command{name: "undelete", aliases: []string{"wiederherstellen"}, group: "Datenrettung",
 		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS)",
 		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good] [--deep] [--member b.img,c.img]\n" +
@@ -266,6 +267,8 @@ func cmdCarve(args []string) error {
 	sigFile := fs.String("signatures", "", "eigene Signaturen aus einer Datei laden (endung:name:hex[:offset[:maxMB[:endsignatur]]])")
 	knownS := fs.String("known", "", "bekannte Dateien entfernen: Hashliste(n), z. B. NSRL (NSRLFile.txt), hashdeep, sha256sum – Komma-getrennt")
 	bifrag := fs.Bool("bifragment", false, "zweiteilig (zerstückelt) gespeicherte JPEGs zusätzlich zusammensetzen – gründlicher, aber langsamer")
+	resume := fs.Bool("resume", false, "abgebrochenen Lauf im selben Ausgabeordner fortsetzen (gleiche Quelle und Einstellungen)")
+	restart := fs.Bool("restart", false, "abgebrochenen Lauf im Ausgabeordner verwerfen und neu beginnen")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -325,11 +328,24 @@ func cmdCarve(args []string) error {
 		}
 		ui.Info("Hashliste: %d bekannte Werte – bekannte Dateien werden entfernt", known.Len())
 	}
-	st, err := carve.Run(src, carve.Options{OutDir: out, Formats: fm, Align: align, NoSkip: *noSkip, MinSize: minSize, DryRun: *dry, Bifragment: *bifrag, Progress: p, Stop: &Stop})
+	if !*dry {
+		ui.Info("Der Stand wird laufend im Zielordner gesichert – nach einem Abbruch geht es mit --resume dort weiter.")
+	}
+	if *resume {
+		if next, size, ok := carve.Unfinished(out); ok {
+			ui.Info("Setze fort bei %s von %s", ui.SI(next), ui.SI(size))
+		}
+	}
+	st, err := carve.Run(src, carve.Options{OutDir: out, Formats: fm, Align: align, NoSkip: *noSkip, MinSize: minSize, DryRun: *dry, Bifragment: *bifrag, Progress: p, Stop: &Stop, Resume: *resume, Restart: *restart})
 	if st != nil && known != nil && !*dry {
 		kept := st.Files[:0]
 		removed := 0
 		for _, f := range st.Files {
+			if _, serr := os.Stat(f.Path); os.IsNotExist(serr) { // schon im früheren Teil entfernt
+				st.PerType[f.Ext]--
+				st.Bytes -= f.Size
+				continue
+			}
 			if ok, _ := known.MatchFile(f.Path); ok {
 				if os.Remove(f.Path) == nil {
 					removed++
@@ -359,6 +375,12 @@ func cmdCarve(args []string) error {
 		}
 		if !*dry {
 			ui.OK("Bericht: %s", filepath.Join(out, "fpt-carve-bericht.csv"))
+		}
+		if st.Unfinished || errors.Is(err, carve.ErrDeviceGone) {
+			ui.Warn("Nicht fertig – der Stand ist gesichert. Weitermachen: derselbe Befehl mit --resume (in der Oberfläche: „Fortsetzen“).")
+			if err == nil {
+				err = errors.New("Carving angehalten")
+			}
 		}
 	}
 	return err

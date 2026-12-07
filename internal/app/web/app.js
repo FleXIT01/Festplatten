@@ -749,7 +749,7 @@ async function viewJob(v, id) {
     $('#jstop').style.display = done ? 'none' : ''; $('#jforget').style.display = done ? '' : 'none';
   };
   setState(j.progress, j.done, j.code);
-  $('#jstop').onclick = async () => { if (confirm('Vorgang abbrechen? Löschen und Rettung lassen sich später fortsetzen.')) await api('/api/stop?id=' + id); };
+  $('#jstop').onclick = async () => { if (confirm('Vorgang abbrechen? Löschen, Rettung und Carving lassen sich später fortsetzen.')) await api('/api/stop?id=' + id); };
   $('#jforget').onclick = async () => { await api('/api/forget?id=' + id); await refreshJobs(); location.hash = '#/jobs'; };
   if (j.done) { log.textContent = (j.lines || []).join('\n'); onJobDone(j); return; }
   const stream = new EventSource('/api/stream?t=' + encodeURIComponent(T) + '&id=' + encodeURIComponent(id));
@@ -777,6 +777,7 @@ async function viewJob(v, id) {
   stream.addEventListener('done', e => { view.finish({ code: +e.data }); refreshJobs(); });
 }
 function onJobDone(j) {
+  if (j.args && j.args[0] === 'carve' && j.code !== 0 && (j.lines || []).some(l => !l.startsWith('$') && /--resume/.test(l))) renderCarveResume($('#jresult'), j);
   if (j.kind === 'rescue') renderRescueResult($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
   else if (j.kind === 'undelete-scan') {
@@ -785,6 +786,22 @@ function onJobDone(j) {
     $('#jresult').innerHTML = '<div class="badbox" style="margin-top:12px"><b>Die Suche ist fehlgeschlagen.</b>' +
       (why.length ? '<ul style="margin:6px 0 0 18px">' + why.map(w => `<li>${esc(w)}</li>`).join('') + '</ul>' : ' Details in der Ausgabe unten.') + '</div>';
   }
+}
+
+// Abgebrochenes Carving: dort weitermachen, wo es war (oder bewusst neu beginnen).
+function renderCarveResume(box, job) {
+  const fresh = (job.lines || []).some(l => !l.startsWith('$') && /--restart/.test(l));
+  box.innerHTML = `<div class="card" style="margin-top:12px"><div class="row"><h2 style="margin:0">Suche nicht fertig</h2><span class="spacer"></span><span class="chip warn">fortsetzbar</span></div>
+    <p class="small">Der Stand ist im Zielordner gesichert. „Fortsetzen“ macht dort weiter, wo die Suche aufgehört hat – die schon gefundenen Dateien bleiben. Gleiche Quelle anstecken (der Laufwerksname darf sich ändern).</p>
+    <div class="row"><button class="primary" id="carveResume">${ic('play')} Carving fortsetzen</button>${fresh ? '<button id="carveRestart">Neu beginnen</button>' : ''}</div></div>`;
+  const again = async flag => {
+    const args = job.args.filter(a => a !== '--resume' && a !== '--restart').concat(flag);
+    const r = await post('/api/run', { args, env: LANG === 'en' ? { FPT_LANG: 'en' } : {}, title: job.title, json: false, kind: job.kind || '', meta: job.meta || {} });
+    await refreshJobs();
+    location.hash = '#/job/' + r.id;
+  };
+  box.querySelector('#carveResume').onclick = () => again('--resume');
+  if (fresh) box.querySelector('#carveRestart').onclick = () => { if (confirm('Den abgebrochenen Stand verwerfen und von vorne suchen?')) again('--restart'); };
 }
 
 function renderRescueResult(box, job) {
