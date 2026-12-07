@@ -12,10 +12,13 @@ import (
 
 func init() {
 	register(&command{name: "repair", aliases: []string{"reparieren"}, group: "Datenrettung",
-		short: "Abgeschnittene/beschädigte Bilder und Videos reparieren (JPEG, PNG, MP4/MOV – auch ohne Index)",
+		short: "Beschädigte Bilder, Videos und Archive reparieren (JPEG, PNG, MP4/MOV, ZIP/Office)",
 		usage: "repair DATEI|ORDNER [--out ZIEL] [--ref REFERENZ.mp4]\n" +
 			"       Repariert abgeschnittene Aufnahmen (häufig nach Datenrettung): JPEG und PNG bekommen ihre\n" +
 			"       Abschlussmarke, Müll vor dem Bildanfang wird entfernt, bei MP4 die Atom-Länge korrigiert.\n" +
+			"       Teilrettung: JPEG mit Neustartmarken – nur beschädigte Abschnitte werden grau, der Rest bleibt\n" +
+			"       unverändert; PNG und ungepackte ZIP-Einträge – einzelne gekippte Bits über die CRC-32 zurück;\n" +
+			"       ZIP/docx/xlsx/… – alle Einträge mit stimmender Prüfsumme in ein neues Archiv (auch ohne Verzeichnis).\n" +
 			"       --ref: Videos ohne Index (Kamera/Handy beim Filmen ausgegangen) mit einer heilen Aufnahme\n" +
 			"       desselben Geräts mit denselben Einstellungen neu aufbauen (H.264/HEVC, PCM-Ton).\n" +
 			"       Ohne --out werden reparierte Dateien neben das Original gelegt (…-repariert.ext).",
@@ -115,7 +118,7 @@ func cmdRepair(args []string) error {
 		return fmt.Errorf("Video-Index ließ sich nicht neu aufbauen (siehe oben)")
 	}
 	if ok == 0 {
-		return fmt.Errorf("keine reparierbare Datei gefunden (JPEG, PNG, MP4)")
+		return fmt.Errorf("keine reparierbare Datei gefunden (JPEG, PNG, MP4, ZIP/Office)")
 	}
 	return nil
 }

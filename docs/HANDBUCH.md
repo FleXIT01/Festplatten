@@ -798,6 +798,30 @@ fpt repair bild.jpg --out repariert/     # einzeln, in einen Zielordner
 
 In der Oberfläche: *Daten retten → Bilder/Videos reparieren*.
 
+#### Teilrettung: beschädigte Fotos, PNG und ZIP/Office-Dateien
+
+Ist mitten in der Datei etwas kaputt (fehlerhafter Sektor, überschriebener Bereich), rettet `fpt repair`
+so viel wie nachweisbar heil ist – und verändert dabei nichts, was nicht kaputt ist:
+
+| Format | Was fpt tut | Nachweis |
+|---|---|---|
+| JPEG **mit** Neustartmarken (viele Kameras, Handys) | Jeder Abschnitt zwischen zwei Marken wird einzeln geprüft: Er muss genau die vorgesehene Zahl an Bildblöcken ergeben und genau an der nächsten Marke enden. Kaputte Abschnitte werden grau ersetzt, alle anderen Bytes bleiben unverändert. | Dekoder (Bild öffnet, Maße stimmen) |
+| JPEG **ohne** Neustartmarken | Alles bis zum ersten nicht mehr dekodierbaren Bildblock bleibt bitgenau, der Rest wird grau aufgefüllt. | Dekoder |
+| PNG | Einzelne gekippte Bits werden über die CRC-32 jedes Blocks gefunden und zurückgekippt (auch ein Bit im Prüfsummenfeld selbst). | CRC-32 stimmt danach |
+| ZIP, docx, xlsx, pptx, odt, jar, apk, epub | Alle Einträge mit stimmender CRC-32 kommen in ein neues, gültiges Archiv – auch wenn das zentrale Verzeichnis zerstört oder abgeschnitten ist (dann über die lokalen Köpfe). Bei ungepackten Einträgen wird ein gekipptes Bit korrigiert. Kaputte Einträge werden mit Namen gemeldet und weggelassen. | CRC-32 je Eintrag |
+
+```bash
+fpt repair urlaub.jpg              # → urlaub-repariert.jpg, Meldung: „2 von 30 Bildabschnitten … grau ersetzt“
+fpt repair bericht.docx            # → bericht-repariert.docx mit allen heilen Teilen
+```
+
+Grenzen: Ein Bitfehler lässt sich nur bei **einem** gekippten Bit je Prüfsummenbereich eindeutig
+zurückrechnen; bei gepackten (Deflate-)Einträgen gibt es keine Bitreparatur, der Eintrag fällt weg. Ein
+JPEG-Abschnitt, dessen Schaden zufällig wieder gültige Daten ergibt, lässt sich nicht erkennen – er bleibt
+als Störstreifen in seiner Bildzeile sichtbar (gemessen an einem echten Bild mit 30 Abschnitten und 5
+Schadstellen: 2 erkannt und grau, 3 als Störstreifen; der Rest bitgenau). Geprüft mit `unzip -t`,
+ImageMagick und Pillow.
+
 #### Videos ohne Index (Kamera oder Handy beim Filmen ausgegangen)
 
 Geht ein Gerät während der Aufnahme aus (Akku leer, Speicherkarte gezogen), fehlt der Index (`moov`): Die

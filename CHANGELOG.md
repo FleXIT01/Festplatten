@@ -10,6 +10,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Veröffentlichungsseite.
 
 ### Neu
+- **Teilrettung beschädigter Dateien (`fpt repair`): nur das Kaputte wird ersetzt, alles andere bleibt
+  bitgenau.** JPEG mit Neustartmarken: jeder Abschnitt wird einzeln geprüft, nur beschädigte werden grau;
+  JPEG ohne Marken: alles bis zum ersten defekten Bildblock bleibt, der Rest wird grau aufgefüllt. PNG:
+  einzelne gekippte Bits werden über die CRC-32 zurückgerechnet (bitgenau). **ZIP und Office-Dateien**
+  (docx, xlsx, pptx, odt, jar, apk, epub) neu: alle Einträge mit stimmender CRC-32 kommen in ein neues
+  Archiv – auch ohne zentrales Verzeichnis –, bei ungepackten Einträgen wird ein gekipptes Bit korrigiert,
+  kaputte werden namentlich gemeldet. Gegengeprüft mit `unzip -t`, ImageMagick und Pillow.
 - **Carving setzt zerstückelte Dateien wieder zusammen – ohne Dateisystem und ohne KI.** Auf vollen
   Datenträgern liegen Dateien oft in mehreren Bruchstücken; am Stück gelesen sind sie kaputt. Jetzt setzt
   `fpt carve` sie von selbst zusammen: **Videos (MP4/MOV, H.264/H.265)** über das Inhaltsverzeichnis der
