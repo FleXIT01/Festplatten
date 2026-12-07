@@ -225,7 +225,7 @@ degradierten RAID 5 aus VHDX-Dateien.
   Laufwerksansicht mit SMART-Details, Assistenten für alle Aufgaben (mit Anzeige des entsprechenden
   Befehls), Dateiauswahl, mehrere Aufträge gleichzeitig mit Fortschritt, Restzeit und Benachrichtigung,
   Ergebnisliste gelöschter Dateien mit Suche und Auswahl, Zertifikatsübersicht mit **PDF-Download**,
-  **Update-Prüfung** (Info & Hilfe), Hell/Dunkel-Modus,
+  **Update-Prüfung und Selbst-Aktualisierung** (Info & Hilfe), Hell/Dunkel-Modus,
   **Deutsch/Englisch** umschaltbar (Standard Deutsch; Befehlsausgaben auf Englisch mit `--lang en` bzw. `FPT_LANG=en`).
   Virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) sind standardmäßig ausgeblendet; echte Laufwerke stehen
   immer zuerst (zuschaltbar: Kästchen „Virtuelle Laufwerke“, `fpt list --all`, `fpt config set show-virtual ja`).

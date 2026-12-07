@@ -2,6 +2,27 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben
+- **„Auf neue Version …“ in der Oberfläche öffnete nur ein Fenster mit Rohdaten (JSON):** Der Link zeigte auf
+  die Programmierschnittstelle von GitHub statt auf die Seite der Veröffentlichung. Jetzt führt er zur
+  Veröffentlichungsseite.
+
+### Neu
+- **fpt aktualisiert sich selbst** – in der Oberfläche mit *Jetzt aktualisieren* (Info & Hilfe → Version &
+  Aktualisierung), auf der Kommandozeile mit `fpt update --install`. fpt wählt die passende Datei (Windows/
+  Linux/macOS, Prozessor, Oberflächen- oder Konsolenfassung, Fassung für ältere Systeme, macOS-App →
+  Universal), prüft sie gegen `SHA256SUMS.txt`, startet sie probeweise (`version` muss die neue Nummer melden)
+  und ersetzt erst dann das Programm. Bei falscher Prüfsumme, falscher Version oder fehlendem Schreibrecht
+  bleibt die alte Fassung unverändert und die Oberfläche nennt den Grund samt Link zur Download-Seite.
+  Danach startet die Oberfläche neu – gleiches Fenster, gleicher Zugang, die Seite lädt die neue Fassung von
+  selbst. Unter Windows wird die laufende Datei beiseite gelegt und beim nächsten Start aufgeräumt.
+  Bewiesen: Browser-Test im echten Chromium (2.5.1 → 99.0.0 über einen Test-Server: geladen, geprüft,
+  ersetzt, neu gestartet, gleiche Prozessnummer, kein Neuladen in Schleife) und gegen das echte GitHub
+  (2.5.0 → 2.5.1, Prüfsumme gleich der veröffentlichten). Hinweis: Wer noch 2.5.1 oder älter hat, lädt
+  einmal von Hand – ab dieser Fassung geht es von selbst.
+
 ## [2.5.1] – 2026-12-07
 
 Schwerpunkt Datenrettung: Carving um ein Vielfaches schneller und fortsetzbar, neue Rettung über

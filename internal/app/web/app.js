@@ -778,6 +778,7 @@ async function viewJob(v, id) {
   stream.addEventListener('done', e => { view.finish({ code: +e.data }); refreshJobs(); });
 }
 function onJobDone(j) {
+  if (j.args && j.args[0] === 'update' && j.args.includes('--install') && j.code === 0 && !(j.meta && j.meta.verlauf)) restartAfterUpdate($('#jresult'));
   if (j.args && j.args[0] === 'carve' && j.code !== 0 && (j.lines || []).some(l => !l.startsWith('$') && /--resume/.test(l))) renderCarveResume($('#jresult'), j);
   if (j.kind === 'rescue') renderRescueResult($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
@@ -787,6 +788,28 @@ function onJobDone(j) {
     $('#jresult').innerHTML = '<div class="badbox" style="margin-top:12px"><b>Die Suche ist fehlgeschlagen.</b>' +
       (why.length ? '<ul style="margin:6px 0 0 18px">' + why.map(w => `<li>${esc(w)}</li>`).join('') + '</ul>' : ' Details in der Ausgabe unten.') + '</div>';
   }
+}
+
+// Nach dem Aktualisieren: fpt mit der neuen Fassung neu starten (gleiche Adresse) und die Seite neu laden.
+async function restartAfterUpdate(box) {
+  const old = S.info && S.info.version;
+  box.innerHTML = `<div class="card ok" style="margin-top:12px"><b>${ic('refresh')} Aktualisiert – fpt startet neu …</b><p class="small mut" id="rsMsg" style="margin:6px 0 0">Das Fenster lädt gleich neu.</p></div>`;
+  let r;
+  try { r = await post('/api/restart', {}); } catch (e) { r = { error: e.message }; }
+  if (r && r.error) {
+    box.innerHTML = `<div class="card" style="margin-top:12px"><b>Aktualisiert.</b><p class="small" style="margin:6px 0">${esc(r.error)}</p><button class="primary" id="rsAgain">${ic('refresh')} Jetzt neu starten</button></div>`;
+    $('#rsAgain').onclick = () => restartAfterUpdate(box);
+    return;
+  }
+  for (let i = 0; i < 120; i++) {
+    await new Promise(res => setTimeout(res, 500));
+    try {
+      const info = await api('/api/info');
+      if (info && info.version && info.version !== old) { location.reload(); return; }
+    } catch (e) { /* alte Fassung schon beendet, neue noch nicht bereit */ }
+  }
+  const m = $('#rsMsg');
+  if (m) m.textContent = 'Die neue Fassung meldet sich nicht – bitte fpt von Hand neu starten.';
 }
 
 // Abgebrochenes Carving: dort weitermachen, wo es war (oder bewusst neu beginnen).
@@ -1185,7 +1208,19 @@ function viewAbout(v) {
       if (r.error) { ur.className = 'small'; ur.innerHTML = `Prüfung nicht möglich: ${esc(r.error)}`; }
       else if (r.newer) {
         ur.className = 'small';
-        ur.innerHTML = `<div class="card ok" style="padding:10px 14px;margin-top:6px">${ic('shield')} <b>Neue Version ${esc(r.latest)} verfügbar</b> (installiert: ${esc(r.current)}).${r.url ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">Herunterladen</a>` : ''}</div>${r.notes ? `<details style="margin-top:8px"><summary>Neuerungen</summary><pre class="mono small" style="white-space:pre-wrap;margin:6px 0">${esc(r.notes)}</pre></details>` : ''}`;
+        const page = r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">Seite der Veröffentlichung</a>` : '';
+        ur.innerHTML = `<div class="card ok" style="padding:10px 14px;margin-top:6px">${ic('shield')} <b>Neue Version ${esc(r.latest)} verfügbar</b> (installiert: ${esc(r.current)}).
+          ${r.install ? `<div class="row" style="margin-top:8px"><button class="primary" id="updInstall">${ic('refresh')} Jetzt aktualisieren</button></div><p class="small mut" style="margin:6px 0 0">Lädt ${esc(r.asset)}, prüft die Prüfsumme, testet die neue Fassung und startet fpt neu. ${page}</p>`
+            : `<p class="small" style="margin:6px 0 0">${esc(r.installProblem || '')} ${page}</p>`}</div>${r.notes ? `<details style="margin-top:8px"><summary>Neuerungen</summary><pre class="mono small" style="white-space:pre-wrap;margin:6px 0">${esc(r.notes)}</pre></details>` : ''}`;
+        const ib2 = $('#updInstall');
+        if (ib2) ib2.onclick = async () => {
+          ib2.disabled = true;
+          try {
+            const j = await post('/api/run', { args: ['update', '--install'], title: 'fpt aktualisieren' });
+            refreshJobs();
+            location.hash = '#/job/' + j.id;
+          } catch (e) { ib2.disabled = false; toast('Aktualisieren nicht möglich: ' + e.message); }
+        };
       } else if (!r.latest) { ur.className = 'small ok'; ur.innerHTML = `${ic('shield')} Keine Veröffentlichung gefunden – die installierte Fassung (${esc(r.current)}) ist die neueste bekannte.`; }
       else { ur.className = 'small ok'; ur.innerHTML = `${ic('shield')} fpt ist aktuell (${esc(r.current)}).`; }
     } catch (e) { ur.className = 'small'; ur.textContent = 'Prüfung fehlgeschlagen (keine Verbindung?).'; }

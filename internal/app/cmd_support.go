@@ -24,8 +24,8 @@ func init() {
 		usage: "support [--out fpt-support.zip]\n       Sammelt Version, Betriebssystem, Laufwerksliste und Einstellungen (ohne Geheimnisse) in eine ZIP-Datei.",
 		run:   cmdSupport})
 	register(&command{name: "update", aliases: []string{"version"}, group: "Werkzeuge",
-		short: "Version anzeigen und online auf eine neuere Fassung prüfen (mit Neuerungen)",
-		usage: "update [--check]\n       Zeigt die installierte Version. Mit --check wird die neueste Veröffentlichung abgefragt und verglichen –\n       standardmäßig aus dem GitHub-Projekt, oder aus einer eigenen Quelle (fpt config set update-url …).",
+		short: "Version anzeigen, online auf eine neuere Fassung prüfen und selbst aktualisieren",
+		usage: "update [--check|--install]\n       Zeigt die installierte Version. Mit --check wird die neueste Veröffentlichung abgefragt und verglichen –\n       standardmäßig aus dem GitHub-Projekt, oder aus einer eigenen Quelle (fpt config set update-url …).\n       Mit --install wird die passende neue Fassung geladen, gegen SHA256SUMS.txt geprüft, probeweise\n       gestartet und erst dann an die Stelle des Programms gesetzt.",
 		run:   cmdUpdate})
 }
 
@@ -104,6 +104,12 @@ type updateInfo struct {
 	URL     string `json:"url"`
 	Notes   string `json:"notes,omitempty"`
 	Newer   bool   `json:"newer"`
+	// Selbst aktualisieren (nur wenn Newer): passende Datei bzw. warum es nicht geht
+	Asset          string `json:"asset,omitempty"`
+	Install        bool   `json:"install"`
+	InstallProblem string `json:"installProblem,omitempty"`
+
+	assets map[string]string // Dateiname → Download-Adresse
 }
 
 // updateSource liefert die eingestellte Update-URL oder die Standardquelle.
@@ -157,28 +163,47 @@ func checkUpdate(url string) (*updateInfo, error) {
 	if latest == "" {
 		return nil, fmt.Errorf("Update-Quelle lieferte keine Version")
 	}
+	assets := map[string]string{}
+	if list, ok := raw["assets"].([]interface{}); ok {
+		for _, a := range list {
+			if m, ok := a.(map[string]interface{}); ok {
+				n, _ := m["name"].(string)
+				u, _ := m["browser_download_url"].(string)
+				if n != "" && strings.HasPrefix(u, "http") {
+					assets[n] = u
+				}
+			}
+		}
+	}
 	notes := str("notes", "body")
 	if len(notes) > 1500 { // nur eine kurze Zusammenfassung zeigen
 		notes = notes[:1500] + "…"
 	}
-	return &updateInfo{
+	info := &updateInfo{
 		Current: fpt.Version,
 		Latest:  latest,
-		URL:     str("url", "html_url"),
+		URL:     str("html_url", "url"), // GitHub: „url“ ist die API-Adresse, „html_url“ die Seite zum Herunterladen
 		Notes:   strings.TrimSpace(notes),
 		Newer:   newerVersion(latest, fpt.Version),
-	}, nil
+		assets:  assets,
+	}
+	if info.Newer {
+		p := planInstall(info)
+		info.Asset, info.Install, info.InstallProblem = p.Asset, p.Problem == "", p.Problem
+	}
+	return info, nil
 }
 
 func cmdUpdate(args []string) error {
 	c := find("update")
 	fs := flags(c)
 	check := fs.Bool("check", false, "online auf eine neuere Version prüfen")
+	install := fs.Bool("install", false, "neuere Version herunterladen, Prüfsumme prüfen und das Programm ersetzen")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
 	ui.Printf("%s %s (%s/%s)\n", fpt.AppName, fpt.Version, runtime.GOOS, runtime.GOARCH)
-	if !*check {
+	if !*check && !*install {
 		return nil
 	}
 	if config.Load().UpdateURL == "" {
@@ -187,6 +212,10 @@ func cmdUpdate(args []string) error {
 	info, err := checkUpdate("")
 	if err != nil {
 		return err
+	}
+	if info.Newer && *install {
+		ui.OK("Neue Version verfügbar: %s (installiert: %s)", info.Latest, info.Current)
+		return installUpdate(info)
 	}
 	if info.Newer {
 		ui.OK("Neue Version verfügbar: %s (installiert: %s)", info.Latest, info.Current)

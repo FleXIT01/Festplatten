@@ -67,8 +67,11 @@ func httpGet(url string) (*http.Response, error) {
 }
 
 // fetchSums lädt SHA256SUMS.txt einer Veröffentlichung.
-func fetchSums(base string) (map[string]string, error) {
-	resp, err := httpGet(base + "/SHA256SUMS.txt")
+func fetchSums(base string) (map[string]string, error) { return fetchSumsURL(base + "/SHA256SUMS.txt") }
+
+// fetchSumsURL lädt und liest eine SHA256SUMS.txt.
+func fetchSumsURL(url string) (map[string]string, error) {
+	resp, err := httpGet(url)
 	if err != nil {
 		return nil, err
 	}

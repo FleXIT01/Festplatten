@@ -102,6 +102,7 @@ type guiServer struct {
 	rights   string          // Rechtestufe: lesen, retten, alles
 	writeMu  sync.Mutex
 	writers  map[string]guiWriteReservation
+	restart  func() error // Neustart nach dem Aktualisieren (nil: nicht möglich, z. B. Fernbedienung)
 }
 
 func (s *guiServer) activeJobs() int {
@@ -148,17 +149,34 @@ func cmdGUI(args []string) error {
 			return nil // erhöhte Instanz übernimmt
 		}
 	}
+	cleanupOldExe()
+	exePath, _ := selfExe() // vor einem Aktualisieren festhalten: danach liegt dort die neue Fassung
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
-	tmp, _ := os.MkdirTemp("", "fpt-gui-")
-	s := &guiServer{token: hex.EncodeToString(b), jobs: map[string]*job{}, quit: make(chan struct{}), tmp: tmp, rights: *rights}
-	s.restoreHistory()
-	defer os.RemoveAll(tmp)
+	token := hex.EncodeToString(b)
 	addr := fmt.Sprintf("127.0.0.1:%d", *port)
 	if *remote {
 		addr = *listen
 	}
-	ln, err := net.Listen("tcp", addr)
+	// Neustart nach dem Aktualisieren: dieselbe Adresse, derselbe Zugangsschlüssel und derselbe
+	// Arbeitsordner (Profil des offenen Fensters) – das Fenster lädt nur neu.
+	resumed := false
+	if v := os.Getenv(guiResumeEnv); v != "" && !*remote {
+		os.Unsetenv(guiResumeEnv)
+		if f := strings.Split(v, "\t"); len(f) == 3 && f[0] != "" && f[1] != "" {
+			addr, token, resumed = f[0], f[1], true
+			_ = os.MkdirAll(f[2], 0o700)
+			guiResumeTmp = f[2]
+		}
+	}
+	tmp := guiResumeTmp
+	if tmp == "" {
+		tmp, _ = os.MkdirTemp("", "fpt-gui-")
+	}
+	s := &guiServer{token: token, jobs: map[string]*job{}, quit: make(chan struct{}), tmp: tmp, rights: *rights}
+	s.restoreHistory()
+	defer os.RemoveAll(tmp)
+	ln, err := listenRetry(addr, resumed)
 	if err != nil {
 		return err
 	}
@@ -180,7 +198,7 @@ func cmdGUI(args []string) error {
 		"/api/rescue-image": s.rescueImage, "/api/rescue-affected": s.rescueAffected,
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
-		"/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath,
+		"/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/restart": s.restartH,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}
@@ -198,12 +216,20 @@ func cmdGUI(args []string) error {
 	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = srv.Serve(ln) }()
 	defer srv.Close()
+	if !*remote && exePath != "" {
+		s.restart = func() error {
+			env := append(os.Environ(), guiResumeEnv+"="+s.host+"\t"+s.token+"\t"+tmp, "FPT_NO_ELEVATE=1")
+			return restartSelf(exePath, os.Args, env, func() { srv.Close() })
+		}
+	}
 
 	if !*remote {
 		ui.OK("Oberfläche läuft: %s", url)
 	}
 	var win *exec.Cmd
 	switch {
+	case resumed:
+		ui.Info("Neu gestartet nach dem Aktualisieren – das offene Fenster lädt neu.")
 	case *remote:
 	case *noWindow || *noBrowser:
 		ui.Info("Nur von diesem Rechner erreichbar. Beenden mit Strg+C.")
@@ -1240,4 +1266,45 @@ func (s *guiServer) updateCheck(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, info)
+}
+
+// guiResumeEnv übergibt beim Neustart nach dem Aktualisieren Adresse, Zugangsschlüssel und
+// Arbeitsordner (durch Tabulator getrennt) an die neue Fassung.
+const guiResumeEnv = "FPT_GUI_RESUME"
+
+var guiResumeTmp string
+
+// listenRetry: Nach einem Neustart kann die alte Fassung den Port noch kurz belegen (Windows).
+func listenRetry(addr string, retry bool) (net.Listener, error) {
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		ln, err := net.Listen("tcp", addr)
+		if err == nil || !retry || time.Now().After(deadline) {
+			return ln, err
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// restartH startet die Oberfläche mit der (eben aktualisierten) Programmdatei neu.
+func (s *guiServer) restartH(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST erwartet", 405)
+		return
+	}
+	if s.restart == nil {
+		writeJSON(w, map[string]string{"error": ui.T("Neustart hier nicht möglich – fpt bitte von Hand neu starten.")})
+		return
+	}
+	if n := s.activeJobs(); n > 0 {
+		writeJSON(w, map[string]string{"error": fmt.Sprintf(ui.T("Es läuft noch %d Auftrag – Neustart danach."), n)})
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+	go func() {
+		time.Sleep(300 * time.Millisecond)
+		if err := s.restart(); err != nil {
+			ui.Warn("Neustart fehlgeschlagen: %v", err)
+		}
+	}()
 }

@@ -172,7 +172,12 @@ Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere 
    „English, US keyboard“ (Kernelparameter `fpt.lang=en`). Zertifikate und Fallakten bleiben deutsch.
 6. **Aktualisieren:** `fpt update` zeigt die Version, `fpt update --check` prüft online auf eine neuere
    Fassung – ohne Voreinstellung aus dem GitHub-Projekt, mit Anzeige der Neuerungen; eine eigene Quelle legt
-   `fpt config set update-url URL` fest. In der Oberfläche unter *Info & Hilfe → Version & Aktualisierung*.
+   `fpt config set update-url URL` fest. `fpt update --install` aktualisiert fpt selbst: lädt die passende
+   Datei (System, Prozessor, Oberflächen- oder Konsolenfassung, ältere Systeme), prüft sie gegen
+   `SHA256SUMS.txt`, startet sie probeweise und ersetzt erst dann das Programm – schlägt ein Schritt fehl,
+   bleibt die alte Fassung unverändert. In der Oberfläche unter *Info & Hilfe → Version & Aktualisierung →
+   Jetzt aktualisieren*; danach startet fpt von selbst neu und das Fenster lädt die neue Fassung.
+   Liegt fpt in einem Ordner ohne Schreibrecht, sagt fpt das und verweist auf die Download-Seite.
 
 ### 1.1 Grafische Oberfläche
 
@@ -1506,7 +1511,7 @@ fpt search beweis.img 504b0304 --hex         # Bytefolge (hier: ZIP-Signatur)
 
 `fpt config` speichert Vorgaben (Bearbeiter, Organisation, **Firmenlogo**, Zertifikatsordner, Zentrale), die
 für alle Befehle gelten; `fpt support` schnürt ein Support-Paket, `fpt update --check` prüft auf neue
-Versionen. Für Sektor-Ansicht und Bearbeitung auf Byte-Ebene gibt es `fpt hex`.
+Versionen, `fpt update --install` aktualisiert selbst. Für Sektor-Ansicht und Bearbeitung auf Byte-Ebene gibt es `fpt hex`.
 
 ### Hardware-Prüfung mit Protokoll (`fpt hwtest`)
 
