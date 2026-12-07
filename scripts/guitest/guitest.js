@@ -156,7 +156,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     ['undelete', 'sim:ata:r1'], ['carve', 'sim:ata:r2'], ['pscan', 'sim:ata:r3'], ['imgc', 'sim:ata:r4'],
     ['rescue', 'sim:ata:r5'], ['smart', 'sim:ata:r6'], ['info', 'sim:ata:r7'], ['caps', 'sim:nvme:r8'],
     ['hpa', 'sim:ata:r9'], ['clone', 'sim:ata:r10'], ['wipe', 'sim:ata:r11'], ['fzugang', 'sim:ata:r12'],
-    ['pbak', 'sim:ata:r13'], ['imgv', 'sim:ata:r14'], ['datamap', 'sim:ata:r15'],
+    ['pbak', 'sim:ata:r13'], ['imgv', 'sim:ata:r14'], ['datamap', 'sim:ata:r15'], ['slack', 'sim:ata:r16'],
   ];
   let fullRescue;
   for (const lang of ['de', 'en']) {

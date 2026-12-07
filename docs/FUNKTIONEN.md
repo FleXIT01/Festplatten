@@ -154,6 +154,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Fotos nach Datum sortieren | Gerettete Fotos nach Aufnahmedatum (EXIF) in Jahr/Monat-Ordner einsortieren, Duplikate überspringen. | `fpt photos sort` |
 | Doppelte Dateien finden | Inhaltsgleiche Dateien in einem Ordner finden und auf Wunsch löschen (je Gruppe eine behalten). | `fpt photos dups` |
 | Datenkarte | Zeigt, wo auf dem Datenträger Text, Fotos/Videos/Archive, Verschlüsseltes und Leeres liegt – ohne Dateisystem, auch nach Formatieren oder Löschen. Hilft zu entscheiden, ob sich Carving lohnt, und findet verschlüsselte Bereiche. Liest nur. | `fpt datamap` |
+| Datei-Slack auswerten | Hinter dem Ende jeder Datei bleibt der Rest ihres letzten Clusters ungenutzt – dort stehen oft noch Reste gelöschter, längst überschriebener Dateien (Text, Fotoanfänge). Findet, was undelete und Carving nicht mehr finden. Liest nur. | `fpt slack` |
 | Stichwortsuche im Laufwerk | Nach Text oder einer Bytefolge in den Rohdaten suchen (auch in freiem Speicher) – forensische Suche. | `fpt search` |
 | Datenbank retten (SQLite) | Datensätze aus einer beschädigten SQLite-Datenbank auslesen, die ein normales Programm ablehnt (z. B. Chrome/Firefox-Verlauf, Handy-Apps). | `fpt dbrecover` |
 | Rettungsberater | Wie gehe ich vor? fpt wertet SMART, Laufwerksart, eine vorhandene Rettungskarte und Geräusche aus und empfiehlt die nächsten Schritte – samt passendem Befehl. Liest nur. | `fpt advise` |
@@ -268,7 +269,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 96 Assistenten.
+Insgesamt 97 Assistenten.
 
 ---
 
@@ -327,6 +328,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt rescue-report` | kundenbericht | Kundenbericht nach einer Rettung als PDF: Ergebnis, Datenträger, gerettete Dateien nach Art |
 | `fpt search` | suchen, grep | Stichwort oder Bytefolge in einem Laufwerk/Image suchen (forensische Suche) |
 | `fpt serve` | freigeben | Laufwerke verschlüsselt übers Netzwerk freigeben (nur lesend) – Rettung von einem anderen Rechner |
+| `fpt slack` | dateislack | Datei-Slack auswerten: Reste alter Dateien hinter dem Ende vorhandener Dateien |
 | `fpt thumbs` | vorschaubilder, thumbcache | Vorschaubilder aus Windows und Linux retten – zeigt auch längst gelöschte und überschriebene Fotos |
 | `fpt vss` | schattenkopien | Windows-Schattenkopien („Vorherige Versionen“) auflisten und als Quelle lesen |
 | `fpt writeblock` | schreibschutz | Software-Schreibschutz für ein Laufwerk (forensisch: vor dem Sichern nichts verändern) |

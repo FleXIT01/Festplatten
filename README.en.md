@@ -101,6 +101,7 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 | Image dying drives | `fpt rescue` | 5 phases, **ddrescue-compatible map file**, resumable; **direct mode** with own short timeouts; **power-cycles hanging drives** (USB hub port, relay) and continues |
 | **Deleted files with names** | `fpt undelete` | **NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS** – for btrfs and APFS also **earlier file versions** |
 | File carving | `fpt carve` | more than 40 file types with **exact file lengths**, about 1 s per GiB; `--unaligned` also finds files that start mid-sector; **resumable** after an interruption (`--resume`) |
+| File slack | `fpt slack` | remnants of overwritten files behind the end of existing files (NTFS, FAT, exFAT, ext): text incl. UTF-16, file starts as fragments |
 | Data map | `fpt datamap` | what lies where – text, photos/videos, encrypted, empty, read errors – without a file system, via entropy and χ² test; HTML map, `--quick`: 1 TB in about 10 s |
 | **Thumbnails** | `fpt thumbs` | Windows (thumbcache Vista to 11) and Linux (GNOME/KDE/XFCE, **with the name of the original**), also from **deleted remnants** across the whole drive – shows photos whose original was overwritten long ago |
 | Lost partitions, repair | `fpt part scan`, `fpt part fix`, `fpt part bootfix` | backup boot sectors/superblocks, GPT backup |

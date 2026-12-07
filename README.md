@@ -162,6 +162,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Gelöschte Dateien mit Namen** | `fpt undelete` | **NTFS, FAT12/16/32, exFAT, ext2/3/4** (auch über das Journal), **XFS, btrfs, HFS+, APFS** – bei btrfs und APFS auch **alle früheren Dateiversionen** aus Copy-on-Write-Knoten; Bewertung der Wiederherstellungschance |
 | Komprimierte Dateien | automatisch | APFS (zlib, LZVN, LZFSE), btrfs (zlib, LZO, **zstd**) – alle Decoder selbst implementiert |
 | File Carving | `fpt carve` | über 40 Dateitypen (Fotos, RAW, Video, Audio, Office, PDF, Archive, SQLite, EXE, Schriften …) mit **exakten Dateilängen**, ca. 1 s pro GiB; `--unaligned` auch für Dateien mitten im Sektor; **fortsetzbar** nach Abbruch (`--resume`) |
+| Datei-Slack | `fpt slack` | Reste überschriebener Dateien hinter dem Ende vorhandener Dateien (NTFS, FAT, exFAT, ext): Text auch UTF-16, Dateianfänge als Bruchstücke |
 | Datenkarte | `fpt datamap` | was wo liegt – Text, Fotos/Videos, Verschlüsseltes, Leeres, Lesefehler – ohne Dateisystem, per Entropie und χ²-Test; HTML-Karte, `--quick`: 1 TB in rund 10 s |
 | **Vorschaubilder** | `fpt thumbs` | Windows (thumbcache Vista bis 11) und Linux (GNOME/KDE/XFCE, **mit Name des Originals**), auch aus **gelöschten Resten** auf dem ganzen Laufwerk – zeigt Fotos, deren Original längst überschrieben ist |
 | Verlorene Partitionen | `fpt part scan [--deep] [--write gpt\|mbr]` | auch über Sicherungs-Bootsektoren/-Superblöcke |
