@@ -13,6 +13,8 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"os"
+
+	"github.com/flexit01/festplatten/internal/carve"
 )
 
 // Result beschreibt das Ergebnis einer Reparatur.
@@ -44,8 +46,14 @@ func Repair(in, out string) (*Result, error) {
 		r.Kind, fixed = "png", repairPNG(b, r)
 	case len(b) > 8 && bytes.Equal(b[4:8], []byte("ftyp")):
 		r.Kind, fixed = "mp4", repairMP4(b, r)
+	case len(b) > 30 && bytes.Equal(b[:4], []byte("PK\x03\x04")):
+		r.Kind = "zip"
+		var err error
+		if fixed, err = repairZIP(b, r); err != nil {
+			return nil, err
+		}
 	default:
-		return nil, fmt.Errorf("Format nicht erkannt oder nicht reparierbar (JPEG, PNG, MP4)")
+		return nil, fmt.Errorf("Format nicht erkannt oder nicht reparierbar (JPEG, PNG, MP4, ZIP/Office)")
 	}
 	if fixed == nil {
 		fixed = b
@@ -54,7 +62,11 @@ func Repair(in, out string) (*Result, error) {
 	if err := os.WriteFile(out, fixed, 0o644); err != nil {
 		return nil, err
 	}
-	r.Openable = decodable(fixed)
+	if r.Kind == "zip" {
+		r.Openable = zipIntact(fixed)
+	} else {
+		r.Openable = decodable(fixed)
+	}
 	return r, nil
 }
 
@@ -73,6 +85,20 @@ func repairJPEG(b []byte, r *Result) []byte {
 	if bytes.HasSuffix(b, []byte{0xFF, 0xD9}) && decodable(b) {
 		r.Action += "bereits vollständig"
 		return b
+	}
+	// Teilrettung: jeden Abschnitt zwischen Neustartmarken einzeln prüfen, nur beschädigte grau
+	// ersetzen; ohne Marken ab der Fehlerstelle grau auffüllen.
+	if out, rs, err := carve.ResyncJPEG(b); err == nil {
+		r.Repaired = true
+		switch {
+		case rs.Restart:
+			r.Action += fmt.Sprintf("%d von %d Bildabschnitten beschädigt und grau ersetzt, die übrigen unverändert (Neustartmarken)", rs.Bad, rs.Sections)
+		case rs.GrayFrom >= 0:
+			r.Action += fmt.Sprintf("ab Bildblock %d von %d beschädigt oder abgeschnitten – Rest grau aufgefüllt, davor unverändert", rs.GrayFrom, rs.MCUs)
+		default:
+			r.Action += "Bilddaten heil, Abschluss ergänzt"
+		}
+		return out
 	}
 	// Scandaten: ab SOS (FFDA) bis zum letzten vollständigen MCU – wir schneiden am letzten
 	// Byte vor einem abgeschnittenen Restmarker und hängen EOI an.
@@ -102,6 +128,8 @@ func repairPNG(b []byte, r *Result) []byte {
 	p := sig
 	lastGood := sig
 	sawIEND := false
+	b = append([]byte(nil), b...)
+	flips, crcFix := 0, 0
 	for p+8 <= len(b) {
 		ln := int(binary.BigEndian.Uint32(b[p:]))
 		if ln < 0 || p+12+ln > len(b) {
@@ -110,7 +138,17 @@ func repairPNG(b []byte, r *Result) []byte {
 		typ := string(b[p+4 : p+8])
 		crc := binary.BigEndian.Uint32(b[p+8+ln : p+12+ln])
 		if crc32.ChecksumIEEE(b[p+4:p+8+ln]) != crc {
-			break
+			// ein gekipptes Bit? Die Prüfsumme sagt, welches.
+			at, crcOnly := fixSingleBit(b[p+4:p+8+ln], crc)
+			switch {
+			case crcOnly:
+				binary.BigEndian.PutUint32(b[p+8+ln:], crc32.ChecksumIEEE(b[p+4:p+8+ln]))
+				crcFix++
+			case at >= 0:
+				flips++
+			default:
+				goto cut
+			}
 		}
 		p += 12 + ln
 		lastGood = p
@@ -118,6 +156,18 @@ func repairPNG(b []byte, r *Result) []byte {
 			sawIEND = true
 			break
 		}
+	}
+cut:
+	if flips+crcFix > 0 {
+		r.Repaired = true
+		r.Action += fmt.Sprintf("%d gekippte(s) Bit(s) über die CRC-32 gefunden und zurückgesetzt", flips+crcFix)
+		if crcFix > 0 {
+			r.Action += fmt.Sprintf(" (davon %d in der Prüfsumme selbst)", crcFix)
+		}
+		if sawIEND && lastGood == p {
+			return b[:lastGood]
+		}
+		r.Action += "; "
 	}
 	if sawIEND && lastGood == p {
 		r.Action = "bereits vollständig"
@@ -131,7 +181,7 @@ func repairPNG(b []byte, r *Result) []byte {
 	out = append(out, iend...)
 	out = append(out, crc[:]...)
 	r.Repaired = true
-	r.Action = "PNG an der letzten heilen Stelle beschnitten und Abschluss (IEND) ergänzt"
+	r.Action += "PNG an der letzten heilen Stelle beschnitten und Abschluss (IEND) ergänzt"
 	return out
 }
 

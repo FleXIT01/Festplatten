@@ -299,7 +299,7 @@ const EN = {
   'Festplatte: überschreiben. SSD, NVMe, Hybridplatte: Firmware-Löschung inkl. Reservebereiche mit Markerkontrolle, sonst einmal überschreiben + TRIM. USB-Stick/Speicherkarte: einmal überschreiben, vollständig prüfen, TRIM.': 'Hard disk: overwrite. SSD, NVMe, hybrid disk: firmware erase including spare areas with marker check, otherwise overwrite once + TRIM. USB stick/memory card: overwrite once, verify fully, TRIM.',
   'Tiefensuche: formatierte/verlorene Dateisysteme im ganzen Laufwerk finden (langsam)': 'Deep scan: find formatted/lost file systems across the whole drive (slow)',
   'Bilder/Videos reparieren': 'Repair images/videos',
-  'Abgeschnittene oder beschädigte Aufnahmen wieder öffenbar machen (JPEG, PNG, MP4) – häufig nach Datenrettung.': 'Make truncated or damaged media openable again (JPEG, PNG, MP4) – common after data recovery.',
+  'Abgeschnittene oder beschädigte Aufnahmen und Archive wieder öffenbar machen (JPEG, PNG, MP4, ZIP/Office) – heile Teile bleiben unverändert.': 'Make truncated or damaged media and archives openable again (JPEG, PNG, MP4, ZIP/Office) – intact parts stay unchanged.',
   'Datei oder Ordner mit geretteten Medien': 'File or folder with recovered media',
   'Zielordner für reparierte Dateien': 'Target folder for repaired files',
   'Gute Chance wählen': 'Select good chance', 'Miniaturen': 'Thumbnails', 'Liste': 'List', 'alle Typen': 'all types', 'jede Größe': 'any size',
