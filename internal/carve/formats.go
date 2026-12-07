@@ -100,12 +100,22 @@ func scanFor(r Reader, off, max int64, marker []byte, last bool, stopAt []byte) 
 // ---------- Format-Parser ----------
 
 func jpegLen(r Reader, off, max int64) (int64, string) {
+	n, _ := jpegScan(r, off, max)
+	return n, ""
+}
+
+// jpegScan liefert die Länge eines JPEG und ob es mit EOI (FFD9) endet. Ohne EOI endet es dort,
+// wo die Entropiedaten erkennbar aufhören: an einer Markierung, die mitten im Bild nicht
+// vorkommen darf (etwa der Anfang der nächsten Datei), oder vor einem leeren MiB.
+// Das abgeschnittene Bild wird so trotzdem gerettet, ohne bis zu 100 MB weiterzulesen
+// und ohne die folgende Datei zu verschlucken.
+func jpegScan(r Reader, off, max int64) (int64, bool) {
 	// Segmente bis SOS laufen, dann nach EOI (FFD9) suchen
 	pos := off + 2
 	for i := 0; i < 1000; i++ {
 		h := rd(r, pos, 4)
 		if len(h) < 4 || h[0] != 0xFF {
-			return 0, ""
+			return 0, false
 		}
 		m := h[1]
 		if m == 0xD8 || m == 0x01 || (m >= 0xD0 && m <= 0xD7) {
@@ -114,7 +124,7 @@ func jpegLen(r Reader, off, max int64) (int64, string) {
 		}
 		l := int64(binary.BigEndian.Uint16(h[2:]))
 		if l < 2 {
-			return 0, ""
+			return 0, false
 		}
 		if m == 0xDA { // Start of Scan
 			pos += 2 + l
@@ -122,27 +132,54 @@ func jpegLen(r Reader, off, max int64) (int64, string) {
 		}
 		pos += 2 + l
 		if pos-off > max {
-			return 0, ""
+			return 0, false
 		}
 	}
 	// Entropiedaten: FFD9 suchen, FF00 und RSTn überspringen
 	const chunk = 1 << 20
+	var prev []byte
 	for p := pos; p < off+max; p += chunk - 1 {
 		b := rd(r, p, chunk)
 		if len(b) < 2 {
 			break
 		}
+		if len(b) == chunk && allZero(b) {
+			// dahinter nur noch leerer Bereich: bei den letzten Bilddaten enden
+			end := p
+			if prev != nil {
+				end = p - chunk + 1 + int64(len(bytes.TrimRight(prev, "\x00")))
+			}
+			return end - off, false
+		}
+		prev = b
 		for i := 0; i+1 < len(b); i++ {
 			if b[i] != 0xFF {
 				continue
 			}
 			nx := b[i+1]
 			if nx == 0xD9 {
-				return p + int64(i) + 2 - off, ""
+				return p + int64(i) + 2 - off, true
+			}
+			if !jpegInScan(nx) {
+				return p + int64(i) - off, false
 			}
 		}
 	}
-	return 0, ""
+	return 0, false
+}
+
+// jpegInScan: darf FF nx innerhalb der Bilddaten stehen? Erlaubt sind Stopfbyte (00), Füllbytes
+// (FF), Neustartmarken (D0–D7) und die Segmente zwischen den Durchgängen progressiver JPEGs.
+func jpegInScan(nx byte) bool {
+	switch {
+	case nx == 0x00, nx == 0xFF:
+		return true
+	case nx >= 0xC0 && nx <= 0xCF, nx >= 0xDA && nx <= 0xEF, nx == 0xFE:
+		return true
+	case nx >= 0xD0 && nx <= 0xD7:
+		return true
+	}
+	return false // u. a. FFD8: hier beginnt ein neues Bild
 }
 
 func pngLen(r Reader, off, max int64) (int64, string) {
@@ -297,29 +334,26 @@ func pdfContinues(b []byte) bool {
 	return bytes.HasPrefix(b[j:], []byte("obj"))
 }
 
-func zipLen(r Reader, off, max int64) (int64, string) {
-	// End of Central Directory suchen
+// zipScanEnd sucht ab from das nächste „End of Central Directory“ (Rückfall, wenn sich ein
+// Eintrag nicht ablaufen lässt) und liefert dessen Ende (0: keins).
+func zipScanEnd(r Reader, from, end int64) int64 {
 	const chunk = 1 << 20
 	sig := []byte("PK\x05\x06")
-	kind := ""
-	for p := off; p < off+max; p += chunk - 22 {
+	for p := from; p < end; p += chunk - 22 {
 		b := rd(r, p, chunk)
 		if len(b) < 22 {
 			break
 		}
-		if kind == "" && p == off {
-			kind = zipKind(b)
-		}
 		if i := bytes.Index(b, sig); i >= 0 {
 			e := rd(r, p+int64(i), 22)
 			if len(e) < 22 {
-				return 0, ""
+				return 0
 			}
 			cl := int64(binary.LittleEndian.Uint16(e[20:]))
-			return p + int64(i) + 22 + cl - off, kind
+			return p + int64(i) + 22 + cl
 		}
 	}
-	return 0, ""
+	return 0
 }
 
 func zipKind(b []byte) string {
@@ -847,28 +881,6 @@ func tiffLen(r Reader, off, max int64) (int64, string) {
 		return 0, ""
 	}
 	return end, ""
-}
-
-func flacLen(r Reader, off, max int64) (int64, string) {
-	// Metadatenblöcke, dann Frames bis zur nächsten Signatur
-	pos := off + 4
-	for i := 0; i < 128; i++ {
-		h := rd(r, pos, 4)
-		if len(h) < 4 {
-			return 0, ""
-		}
-		l := int64(h[1])<<16 | int64(h[2])<<8 | int64(h[3])
-		pos += 4 + l
-		if h[0]&0x80 != 0 {
-			break
-		}
-	}
-	// STREAMINFO enthält Samples, aber keine Bytelänge: bis zur nächsten Datei-Signatur
-	n := scanFor(r, pos, max-(pos-off), []byte("fLaC"), false, nil)
-	if n > 4 {
-		return pos - off + n - 4, ""
-	}
-	return 0, ""
 }
 
 // Formats ist die Liste aller unterstützten Typen.

@@ -20,6 +20,27 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   denselben SHA-256-Werten und Zuständen; ein Test vergleicht das Ergebnis mit und ohne Puffer auch bei
   Lesefehlern. PDF: eine im Rest des Clusters liegende überschriebene Altversion wird nicht mehr angehängt, und
   ein abgeschnittenes PDF wird nach höchstens 256 MiB ohne Objekt (bzw. sofort bei Nullen) verworfen.
+- **Carving: abgeschnittene und beschädigte Dateien kosten kein Lesen mehr bis weit dahinter.** FLAC las bis
+  zum nächsten FLAC (bis 2 GB), ein ZIP/Office-Dokument ohne Inhaltsverzeichnis bis zum nächsten (bis 4 GB),
+  ein JPEG ohne Ende-Marke bis zum nächsten Ende-Marker (bis 100 MB) – und die dahinterliegenden Dateien galten
+  als Teil davon und wurden übersprungen. Jetzt: FLAC wird Rahmen für Rahmen geprüft (Kopf-CRC-8, Daten-CRC-16,
+  Anzahl der Abtastwerte aus STREAMINFO) und endet exakt bzw. beim letzten heilen Rahmen; ZIP wird Eintrag für
+  Eintrag abgelaufen (lokale Köpfe, Deflate-Daten, nachgestellte Größen, Inhaltsverzeichnis, ZIP64) und endet
+  am Ende des Inhaltsverzeichnisses bzw. nach dem letzten heilen Eintrag; JPEG endet an der ersten Markierung,
+  die mitten im Bild nicht vorkommen darf (z. B. Anfang des nächsten Fotos), oder vor leerem Bereich. Mit
+  „zweiteilige JPEGs zusammensetzen“ wird zuerst das Zusammensetzen versucht, sonst bleibt das abgeschnittene
+  Bild. Gemessen an einem 2-GiB-Abbild mit je 4 halbierten JPEGs, ZIPs und FLACs: vorher 4 Funde mit 1,01 GB
+  (ein 100-MB-„JPEG“ und drei 302-MB-„FLAC“, die übrigen 8 Dateien verschluckt), jetzt alle 12 Dateien mit
+  zusammen 4 MB. Exakte Längen geprüft an FLAC von ffmpeg (16/24 Bit, mono/stereo/5.1) und ZIP von Go, Info-ZIP
+  (auch ZIP64 und Datenstrom von stdin) sowie ZIP in ZIP.
+- **Restzeit realistischer (alle Fortschrittsanzeigen):** Rate und Restzeit beruhten auf dem Durchschnitt seit
+  Beginn. Beim Carving liegen die Dateien meist vorne (Herausschreiben und Prüfen bremsen), dahinter ist es
+  schnell – die Restzeit war dann lange viel zu hoch; Festplatten lesen außen etwa doppelt so schnell wie innen
+  – die Restzeit war zu niedrig. Jetzt zählt das jüngste Viertel der Laufzeit (mind. 5 s); am Ende zeigt fpt
+  weiterhin den Durchschnitt. Durchgespielt (Test mit simulierter Uhr, 64 GB): Dateien im ersten Viertel bei
+  50 % Fortschritt +2 % statt +106 % Abweichung, bei 75 % ±0 statt +71 %; Festplatte bei 90 % −12 % statt
+  −32 %; gleichmäßige Geschwindigkeit unverändert exakt. Am echten Carving-Lauf (gedrosseltes Laufwerk, Fotos
+  im ersten Viertel) bei 50 %: +16 % statt +60 %.
 
 ### Neu
 - **fpt-Live-Stick ohne Vorbereitung:** Fehlte die `fpt-live.iso`, blieb der Assistent „fpt-Live-Stick
