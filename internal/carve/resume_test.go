@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -50,15 +51,32 @@ func reportBody(t *testing.T, dir string) string {
 	return strings.ReplaceAll(string(b), dir, "DIR")
 }
 
-// goneDev: ab einem Zeitpunkt liefert das Laufwerk ab Offset from nichts mehr (abgezogen).
+// goneDev: Sobald ein Lesezugriff die Stelle at erreicht, gilt das Laufwerk als abgezogen und
+// liefert ab Offset from nichts mehr. Der Auslöser hängt an der Leseposition, nicht an der
+// zeitlichen Reihenfolge von Fundmeldungen – so ist der Test auf jedem Rechner gleich.
 type goneDev struct {
 	*testutil.MemDisk
+	at   int64
 	from int64
 	gone *int32
+	mu   sync.Mutex
+	fail int64 // kleinste Stelle, an der ein Lesen wirklich scheiterte (0: keine)
 }
 
 func (d *goneDev) ReadAt(p []byte, off int64) (int, error) {
+	if d.at > 0 && off >= d.at {
+		atomic.CompareAndSwapInt32(d.gone, 0, 1)
+	}
 	if atomic.LoadInt32(d.gone) != 0 && off+int64(len(p)) > d.from {
+		at := off
+		if at < d.from {
+			at = d.from
+		}
+		d.mu.Lock()
+		if d.fail == 0 || at < d.fail {
+			d.fail = at
+		}
+		d.mu.Unlock()
 		return 0, errors.New("E/A-Fehler (Gerät entfernt)")
 	}
 	return d.MemDisk.ReadAt(p, off)
@@ -138,13 +156,8 @@ func TestCarveResume(t *testing.T) {
 	t.Run("Stick abgezogen", func(t *testing.T) {
 		dir := t.TempDir()
 		var gone int32
-		d := &goneDev{MemDisk: m, from: 70<<20 + 12345, gone: &gone}
-		n := 0
-		st, err := Run(d, Options{OutDir: dir, Formats: resumeFormats(), OnFound: func(Found) {
-			if n++; n == 6 {
-				atomic.StoreInt32(&gone, 1)
-			}
-		}})
+		d := &goneDev{MemDisk: m, at: 64 << 20, from: 70<<20 + 12345, gone: &gone}
+		st, err := Run(d, Options{OutDir: dir, Formats: resumeFormats()})
 		if !errors.Is(err, ErrDeviceGone) {
 			t.Fatalf("erwartet ErrDeviceGone, war %v", err)
 		}
@@ -152,11 +165,12 @@ func TestCarveResume(t *testing.T) {
 			t.Fatal("Lauf mit Nullen zu Ende gebracht")
 		}
 		next, _, ok := Unfinished(dir)
-		if !ok || next > d.from {
-			t.Fatalf("Stand %d hinter der ersten unlesbaren Stelle %d", next, d.from)
+		if !ok || d.fail != d.from || next > d.from {
+			t.Fatalf("Stand %d hinter der ersten unlesbaren Stelle %d", next, d.fail)
 		}
 		t.Logf("abgezogen: Stand bei %d MiB, %d Funde bis dahin, Fehler: %v", next>>20, len(st.Files), err)
 		atomic.StoreInt32(&gone, 0) // wieder angesteckt
+		d.at = 0
 		st2, err := Run(d, Options{OutDir: dir, Formats: resumeFormats(), Resume: true})
 		if err != nil {
 			t.Fatal(err)
