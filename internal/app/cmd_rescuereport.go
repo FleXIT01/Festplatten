@@ -2,15 +2,18 @@ package app
 
 import (
 	"encoding/base64"
+	"encoding/csv"
 	"fmt"
 	"io"
 	iofs "io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/carve"
 	"github.com/flexit01/festplatten/internal/config"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
@@ -63,11 +66,14 @@ type reportMap struct {
 }
 
 type reportFiles struct {
-	Count   int          `json:"count"`
-	Bytes   int64        `json:"bytes"`
-	Damaged int          `json:"damaged"`
-	Cats    []reportCat  `json:"categories"`
-	List    []reportFile `json:"list,omitempty"`
+	Count   int   `json:"count"`
+	Bytes   int64 `json:"bytes"`
+	Damaged int   `json:"damaged"`
+	// Aus dem Carving-Bericht: zusammengesetzt/repariert und belegt bzw. nur plausibel.
+	Reconstructed int          `json:"reconstructed,omitempty"`
+	Hypotheses    int          `json:"hypotheses,omitempty"`
+	Cats          []reportCat  `json:"categories"`
+	List          []reportFile `json:"list,omitempty"`
 }
 
 type reportCat struct {
@@ -80,7 +86,50 @@ type reportCat struct {
 type reportFile struct {
 	Path   string `json:"path"`
 	Size   int64  `json:"size"`
-	Status string `json:"status"` // ok, beschädigt, leer, ungeprüft
+	Status string `json:"status"`          // ok, beschädigt, leer, ungeprüft
+	Class  string `json:"class,omitempty"` // rekonstruiert, hypothese (leer = Originaldaten)
+}
+
+// carveClasses liest die Klassen (rekonstruiert/Hypothese) aus allen Carving-Berichten unter
+// root. Schlüssel: Ordner des Berichts + Dateiname (die Dateinamen sind je Lauf eindeutig).
+func carveClasses(root string) map[string]string {
+	m := map[string]string{}
+	_ = filepath.WalkDir(root, func(p string, e iofs.DirEntry, err error) error {
+		if err != nil || e.IsDir() || e.Name() != "fpt-carve-bericht.csv" {
+			return nil
+		}
+		f, err := os.Open(p)
+		if err != nil {
+			return nil
+		}
+		defer f.Close()
+		r := csv.NewReader(f)
+		r.FieldsPerRecord = -1
+		rows, _ := r.ReadAll()
+		for i, row := range rows {
+			if i == 0 || len(row) < 9 || row[7] == "" || row[7] == carve.ClassOriginal {
+				continue
+			}
+			m[filepath.Join(filepath.Dir(p), path.Base(filepath.ToSlash(row[5])))] = row[7]
+		}
+		return nil
+	})
+	return m
+}
+
+// classOf sucht die Klasse einer geretteten Datei: Bericht in einem der Elternordner.
+func classOf(m map[string]string, root, p string) string {
+	if len(m) == 0 {
+		return ""
+	}
+	for d := filepath.Dir(p); ; d = filepath.Dir(d) {
+		if c, ok := m[filepath.Join(d, filepath.Base(p))]; ok {
+			return c
+		}
+		if d == root || d == filepath.Dir(d) || len(d) < len(root) {
+			return ""
+		}
+	}
 }
 
 const reportBarCells = 100
@@ -116,6 +165,7 @@ func scanRecovered(root string, list bool) (*reportFiles, error) {
 	}
 	out := &reportFiles{}
 	cats := map[string]*reportCat{}
+	classes := carveClasses(root)
 	err = filepath.WalkDir(root, func(p string, e iofs.DirEntry, err error) error {
 		if err != nil || e.IsDir() || !e.Type().IsRegular() || strings.HasPrefix(e.Name(), "fpt-") {
 			return nil
@@ -162,9 +212,16 @@ func scanRecovered(root string, list bool) (*reportFiles, error) {
 			c.Damaged++
 			out.Damaged++
 		}
+		class := classOf(classes, root, p)
+		switch class {
+		case carve.ClassReconstructed:
+			out.Reconstructed++
+		case carve.ClassHypothesis:
+			out.Hypotheses++
+		}
 		if list {
 			rel, _ := filepath.Rel(root, p)
-			out.List = append(out.List, reportFile{filepath.ToSlash(rel), inf.Size(), status})
+			out.List = append(out.List, reportFile{filepath.ToSlash(rel), inf.Size(), status, class})
 		}
 		return nil
 	})
@@ -246,6 +303,12 @@ func reportSummary(r *rescueReport) []string {
 			s = append(s, ui.T("Bei einer Datei passt der Inhalt nicht zum Dateityp oder sie ist leer – sie ist vermutlich beschädigt, liegt aber trotzdem bei."))
 		case f.Damaged > 1:
 			s = append(s, ui.Tf("Bei %d Dateien passt der Inhalt nicht zum Dateityp oder sie sind leer – sie sind vermutlich beschädigt, liegen aber trotzdem bei.", f.Damaged))
+		}
+		if f.Reconstructed > 0 {
+			s = append(s, ui.Tf("%d Dateien wurden aus Bruchstücken zusammengesetzt oder repariert; eine Prüfung (Dekoder, Prüfsumme oder Inhaltsverzeichnis der Datei) belegt das Ergebnis.", f.Reconstructed))
+		}
+		if f.Hypotheses > 0 {
+			s = append(s, ui.Tf("%d Dateien sind Hypothesen: plausibel zusammengesetzt, aber nicht eindeutig belegt – sie sind in der Liste gekennzeichnet und nicht als Original zu verwenden.", f.Hypotheses))
 		}
 	}
 	if d := r.Device; d != nil && (d.Health == "SCHLECHT" || d.Health == "VORSICHT") {
@@ -565,9 +628,16 @@ func renderRescueReport(r *rescueReport, logo []byte) []byte {
 			if it.Status == "beschädigt" || it.Status == "leer" {
 				d.Color(0.81, 0.13, 0.18)
 			}
-			d.Text(left, y, pdf.Courier, 7.5, trunc(it.Path, 92))
-			d.Text(right-110, y, pdf.Helvetica, 7.5, ui.SI(it.Size))
-			d.Text(right-50, y, pdf.Helvetica, 7.5, ui.T(it.Status))
+			d.Text(left, y, pdf.Courier, 7.5, trunc(it.Path, 88))
+			d.Text(right-125, y, pdf.Helvetica, 7.5, ui.SI(it.Size))
+			st := ui.T(it.Status)
+			switch it.Class {
+			case carve.ClassReconstructed:
+				st += " · " + ui.T("rekonstruiert")
+			case carve.ClassHypothesis:
+				st += " · " + ui.T("Hypothese")
+			}
+			d.Text(right-75, y, pdf.Helvetica, 7.5, st)
 			d.Color(0, 0, 0)
 			y += 10
 		}

@@ -39,7 +39,7 @@ func init() {
 			"       --power-cycle: hängt oder verschwindet das Laufwerk, wird es aus-/eingeschaltet, wiedererkannt und die Rettung fortgesetzt", run: cmdRescue})
 	register(&command{name: "carve", aliases: []string{"photorec"}, group: "Datenrettung",
 		short: "Dateien anhand Signaturen finden (auch ohne Dateisystem, exakte Längen)",
-		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--bifragment] [--list-types] [--dry-run] [--resume|--restart]\n" +
+		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--bifragment] [--no-fragments] [--list-types] [--dry-run] [--resume|--restart]\n" +
 			"       Abgebrochen (angehalten, Stick abgezogen, Absturz)? Derselbe Befehl mit --resume macht dort weiter, wo er war.", run: cmdCarve})
 	register(&command{name: "undelete", aliases: []string{"wiederherstellen"}, group: "Datenrettung",
 		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS)",
@@ -267,6 +267,7 @@ func cmdCarve(args []string) error {
 	sigFile := fs.String("signatures", "", "eigene Signaturen aus einer Datei laden (endung:name:hex[:offset[:maxMB[:endsignatur]]])")
 	knownS := fs.String("known", "", "bekannte Dateien entfernen: Hashliste(n), z. B. NSRL (NSRLFile.txt), hashdeep, sha256sum – Komma-getrennt")
 	bifrag := fs.Bool("bifragment", false, "zweiteilig (zerstückelt) gespeicherte JPEGs zusätzlich zusammensetzen – gründlicher, aber langsamer")
+	noFrag := fs.Bool("no-fragments", false, "zerstückelte Videos (MP4/MOV), ZIP/Office-Dateien und JPEGs NICHT aus Bruchstücken zusammensetzen")
 	resume := fs.Bool("resume", false, "abgebrochenen Lauf im selben Ausgabeordner fortsetzen (gleiche Quelle und Einstellungen)")
 	restart := fs.Bool("restart", false, "abgebrochenen Lauf im Ausgabeordner verwerfen und neu beginnen")
 	pos, err := parse(fs, args)
@@ -336,7 +337,7 @@ func cmdCarve(args []string) error {
 			ui.Info("Setze fort bei %s von %s", ui.SI(next), ui.SI(size))
 		}
 	}
-	st, err := carve.Run(src, carve.Options{OutDir: out, Formats: fm, Align: align, NoSkip: *noSkip, MinSize: minSize, DryRun: *dry, Bifragment: *bifrag, Progress: p, Stop: &Stop, Resume: *resume, Restart: *restart})
+	st, err := carve.Run(src, carve.Options{OutDir: out, Formats: fm, Align: align, NoSkip: *noSkip, MinSize: minSize, DryRun: *dry, Bifragment: *bifrag, Fragments: !*noFrag, Progress: p, Stop: &Stop, Resume: *resume, Restart: *restart})
 	if st != nil && known != nil && !*dry {
 		kept := st.Files[:0]
 		removed := 0
@@ -370,6 +371,7 @@ func cmdCarve(args []string) error {
 			ui.Printf("  %-8s %d\n", k, st.PerType[k])
 		}
 		ui.Printf("  Gesamt: %d Dateien, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
+		printClasses(st.Files)
 		if ssd {
 			zeroShareHint(st.ZeroBytes, st.Scanned)
 		}
@@ -384,6 +386,23 @@ func cmdCarve(args []string) error {
 		}
 	}
 	return err
+}
+
+// printClasses zeigt, wie viele Funde unverändert gelesen, belegt rekonstruiert oder nur
+// Hypothese sind – damit niemand eine zusammengesetzte Datei für das Original hält.
+func printClasses(fs []carve.Found) {
+	n := map[string]int{}
+	for _, f := range fs {
+		n[f.Class]++
+	}
+	if len(fs) == 0 {
+		return
+	}
+	ui.Printf("  Herkunft: %d Originaldaten · %d rekonstruiert (belegt) · %d Hypothese (unbelegt)\n",
+		n[carve.ClassOriginal]+n[""], n[carve.ClassReconstructed], n[carve.ClassHypothesis])
+	if n[carve.ClassHypothesis] > 0 {
+		ui.Warn("Hypothesen sind plausibel zusammengesetzt, aber nicht bewiesen – Spalte „nachweis“ im Bericht nennt die unsicheren Stellen.")
+	}
 }
 
 func cmdUndelete(args []string) error {

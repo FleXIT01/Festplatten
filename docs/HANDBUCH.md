@@ -63,13 +63,14 @@ Ziel: eine geleerte oder „formatierte“ SD-Karte nach Bildern durchsuchen.
 ```bash
 fpt undelete /dev/sdc --filter "*.jpg" --out gerettet     # 1) Mit Namen, falls Dateisystem intakt
 fpt carve /dev/sdc gerettet --types bilder                # 2) Nichts gefunden? Nach Signatur suchen
-fpt carve /dev/sdc gerettet --types bilder --bifragment   # 3) Zerstückelte Fotos zusammensetzen
+fpt carve /dev/sdc gerettet --types bilder --bifragment   # 3) Zusätzlich zweiteilige Fotos ohne Struktur
 ```
 
 Was passiert: `undelete` findet gelöschte Dateien samt Namen, solange das Dateisystem (FAT/exFAT) die
 Einträge noch hat. Ist die Karte formatiert oder überschrieben, findet `carve` Bilder an ihrer Signatur –
-ohne Namen, dafür unabhängig vom Dateisystem. Auf vollen Karten zerfallen JPEGs oft in zwei Stücke;
-`--bifragment` setzt sie wieder zusammen und nimmt nur Bilder an, die der JPEG-Dekoder fehlerfrei liest.
+ohne Namen, dafür unabhängig vom Dateisystem. Auf vollen Karten zerfallen Dateien oft in Bruchstücke;
+`carve` setzt JPEGs, Videos und ZIP/Office-Dateien von selbst wieder zusammen (siehe Carving).
+`--bifragment` probiert für übrige JPEGs zusätzlich jede Lücke durch (langsam).
 **Immer auf ein anderes Laufwerk** retten (`--out`), nie auf die Karte selbst. Oberfläche:
 **Datenrettung → Gelöschte Dateien suchen** bzw. **Dateien per Signatur suchen**.
 
@@ -702,10 +703,30 @@ fpt carve /dev/sdb /mnt/ziel/carving --types bilder,office   # Dateien anhand ih
 
 Carving findet Dateien ohne Namen und Ordner; `fpt carve --list-types` zeigt Formate und Gruppen.
 Eigene Formate lassen sich in einer Textdatei beschreiben (`endung:name:hex[:offset[:maxMB[:endsignatur]]]`)
-und mit `fpt carve … --signatures meine.txt` hinzufügen. Mit `--bifragment` setzt fpt zusätzlich JPEGs
-zusammen, die in zwei Bruchstücke mit einer Lücke zerfallen sind (auf vollen Datenträgern häufig); jede
-Zusammensetzung wird mit dem JPEG-Dekoder geprüft, nur ein fehlerfrei dekodierbares Bild gilt. Das ist
-gründlicher, aber deutlich langsamer und daher nicht voreingestellt.
+und mit `fpt carve … --signatures meine.txt` hinzufügen.
+
+**Zerstückelte Dateien zusammensetzen (Standard).** Auf vollen Datenträgern legt das Dateisystem eine
+Datei in mehreren Bruchstücken ab; am Stück gelesen ist sie dann kaputt. `carve` setzt sie ohne
+Dateisystem wieder zusammen – Bruchstückgrenzen liegen immer an Clustergrenzen (Vielfache von 4 KiB;
+ist das Dateisystem im Abbild noch erkennbar – FAT, exFAT, NTFS, ext –, nimmt fpt dessen echte
+Clustergröße). Geprüft wird mit dem, was das Format selbst mitbringt:
+
+| Format | Prüfung | Ergebnis |
+|---|---|---|
+| MP4/MOV (H.264, H.265) | Lage und Größe jedes Videobilds laut Inhaltsverzeichnis (`stco`/`co64`, `stsz`), Kette der NAL-Köpfe | rekonstruiert; Hypothese, wenn Grenzen mitten in Bilddaten nicht eindeutig sind |
+| ZIP, docx/xlsx/pptx, odt, jar, apk, epub | Zentrales Verzeichnis, CRC-32 und Größe jedes Eintrags | rekonstruiert (Prüfsumme belegt jedes Byte der Einträge) |
+| JPEG (Baseline) | Huffman-Daten lückenlos, genaue Zahl der Bildblöcke, Neustartmarken in Folge, Dekoder | rekonstruiert mit Neustartmarken; ohne sie Hypothese |
+
+Videos, deren Inhaltsverzeichnis woanders liegt, und ZIP-Dateien werden während der Suche vorgemerkt
+und am Ende zusammengesetzt (auch das übersteht einen Abbruch mit `--resume`). Was nicht eindeutig
+gelingt, wird wie bisher am Stück gespeichert. Jede Datei trägt im Bericht (`fpt-carve-bericht.csv`)
+die Spalten `klasse` – **original**, **rekonstruiert** oder **hypothese** – und `nachweis` (womit sie
+belegt ist bzw. welche Stellen unsicher sind); die Zusammenfassung zählt die drei Klassen, der
+Kundenbericht (`fpt rescue-report`) ebenso. `--no-fragments` schaltet das Zusammensetzen ab.
+Gemessen auf echten FAT32-Abbildern mit zerstückelt gespeicherten und gelöschten Dateien (Lücken mit
+Text, Nullen und Zufallsdaten, Bruchstücke ab 4 KiB): 6 von 6 bzw. 5 von 6 Dateien bitgenau, die sechste
+als Hypothese gekennzeichnet – ohne Zusammensetzen 1 von 6. Mit `--bifragment` probiert fpt bei übrigen
+JPEGs zusätzlich jede Lücke zwischen zwei Bruchstücken durch (langsam, daher nicht voreingestellt).
 
 Carving merkt sich laufend seinen Stand im Zielordner (`fpt-carve-stand.json`, Funde in
 `fpt-carve-funde.csv`). Wird es abgebrochen – Strg+C, Stromausfall, Stick abgezogen –, geht es mit

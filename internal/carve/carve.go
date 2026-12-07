@@ -40,6 +40,10 @@ type Options struct {
 	MinSize    int64
 	DryRun     bool
 	Bifragment bool // zweiteilige (zerstückelte) JPEGs zusätzlich zusammenzusetzen versuchen
+	// Fragments setzt zerstückelte Dateien zusammen: JPEG (beliebig viele Stücke), MP4/MOV
+	// (über das Inhaltsverzeichnis), ZIP/Office (über das zentrale Verzeichnis und CRC-32).
+	Fragments  bool
+	FragWindow int64 // Suchfenster je Grenze (0 = 1 GiB für Videos/Archive, 32 MiB für Fotos)
 	Progress   *ui.Progress
 	Stop       *int32
 	OnFound    func(Found)
@@ -58,6 +62,48 @@ type Found struct {
 	Path   string `json:"path"`
 	SHA256 string `json:"sha256"`
 	Health string `json:"health,omitempty"` // "heil", "beschädigt", "teilweise" oder "" (nicht geprüft)
+	// Class sagt, woher die Bytes stammen (ClassOriginal, ClassReconstructed, ClassHypothesis);
+	// Proof nennt den Nachweis bzw. was unsicher ist.
+	Class string `json:"klasse"`
+	Proof string `json:"nachweis,omitempty"`
+}
+
+// Klassen geretteter Dateien – getrennt nach Herkunft der Bytes, damit niemand eine
+// berechnete Datei für das Original hält:
+//   - original: unverändert an einem Stück vom Datenträger gelesen (Position belegt). Ob die
+//     Datei vollständig ist, sagt Health.
+//   - rekonstruiert: zusammengesetzt oder repariert, und eine unabhängige Prüfung belegt das
+//     Ergebnis (Dekoder, Prüfsumme, Inhaltsverzeichnis der Datei).
+//   - hypothese: zusammengesetzt oder ergänzt, aber nicht eindeutig belegbar – plausibel,
+//     nicht bewiesen. Proof nennt die unsicheren Stellen.
+const (
+	ClassOriginal      = "original"
+	ClassReconstructed = "rekonstruiert"
+	ClassHypothesis    = "hypothese"
+)
+
+// ClassLabel liefert die lesbare Bezeichnung einer Klasse.
+func ClassLabel(c string) string {
+	switch c {
+	case ClassReconstructed:
+		return "Rekonstruiert (belegt)"
+	case ClassHypothesis:
+		return "Hypothese (unbelegt)"
+	}
+	return "Originaldaten"
+}
+
+// healthProof beschreibt den Nachweis bei unverändert gelesenen Dateien.
+func healthProof(h string) string {
+	switch h {
+	case "heil":
+		return "Inhalt vollständig geprüft"
+	case "teilweise":
+		return "Anfang lesbar, Rest fehlt oder ist fremd"
+	case "beschädigt":
+		return "Inhalt fehlerhaft"
+	}
+	return ""
 }
 
 // Stats je Typ.
@@ -214,6 +260,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 				manifest = append(manifest, r)
 			}
 			state.JournalLen = old.JournalLen
+			state.Pending, state.Moovs, state.Eocds = old.Pending, old.Moovs, old.Eocds
 			startBase, skipUntil = old.Next, old.SkipUntil
 			st.Rejected, st.ZeroBytes = old.Rejected, old.ZeroBytes
 			prevElapsed = time.Duration(old.ElapsedNS)
@@ -237,7 +284,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		defer jr.close()
 	}
 	record := func(fd Found) {
-		row := []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256}
+		row := []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256, fd.Class, fd.Proof}
 		manifest = append(manifest, row)
 		if jr != nil {
 			jr.add(row)
@@ -248,6 +295,16 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 	if noCache {
 		ar = disk.NewAlignedReader(src)
 	}
+	var geo fsGeoms
+	if o.Fragments {
+		geo = readGeometry(ar, src.Size())
+	}
+	jpegFails := 0
+	wantMoov, wantEocd := false, false // Verzeichnisse nur merken, wenn das Format gesucht wird
+	for _, f := range o.Formats {
+		wantMoov = wantMoov || f.Ext == "mp4"
+		wantEocd = wantEocd || f.Ext == "zip"
+	} // erfolglose Foto-Zusammensetzungen in Folge (verkleinert das Suchfenster)
 	// Zustandsprüfung (z. B. Bild vollständig dekodieren) läuft parallel; die Funde
 	// werden trotzdem in derselben Reihenfolge übernommen wie früher.
 	var pend []*pendingFound
@@ -384,6 +441,33 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 			lim = n
 		}
 		st.ZeroBytes += zeroBytes(b[:lim])
+		if o.Fragments && !o.DryRun {
+			// Inhaltsverzeichnisse (MP4) und Verzeichnis-Enden (ZIP) merken: Sie liegen bei
+			// zerstückelten Dateien oft weit vom Anfang entfernt.
+			// über lim hinaus lesen, damit eine Kennung auf der Blockgrenze nicht verloren geht
+			ov := lim + 8
+			if ov > n {
+				ov = n
+			}
+			for i := 0; wantMoov && len(state.Moovs) < 1<<16; {
+				k := bytes.Index(b[i:ov], []byte("moov"))
+				if k < 0 || int64(i+k-4) >= lim {
+					break
+				}
+				if p := i + k - 4; p >= 0 && isMoovAt(b[p:]) {
+					state.Moovs = append(state.Moovs, base+int64(p))
+				}
+				i += k + 1
+			}
+			for i := 0; wantEocd && len(state.Eocds) < 1<<16; {
+				k := bytes.Index(b[i:ov], []byte("PK\x05\x06"))
+				if k < 0 || int64(i+k) >= lim {
+					break
+				}
+				state.Eocds = append(state.Eocds, base+int64(i+k))
+				i += k + 1
+			}
+		}
 		var cs []cand
 		if aligned {
 			p0 := (o.Align - base%o.Align) % o.Align
@@ -460,13 +544,49 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 			if c.off+max > src.Size() {
 				max = src.Size() - c.off
 			}
+			if o.Fragments && !o.DryRun && deferFrag(ar, c.f, c.off, max) {
+				// Zerstückelt (oder Inhaltsverzeichnis weiter hinten): am Ende zusammensetzen.
+				state.Pending = append(state.Pending, pendingFrag{Off: c.off, Fmt: c.f.Ext, Max: max})
+				continue
+			}
 			l, kind := SafeLength(c.f, ar, c.off, max)
-			// Evtl. ein zweiteilig gespeichertes JPEG: zusammenhängend nicht lesbar oder ohne Ende-Marke.
+			// Evtl. ein zerstückelt gespeichertes JPEG: zusammenhängend nicht lesbar oder ohne Ende-Marke.
 			bifrag := func() bool {
-				if !o.Bifragment || c.f.Ext != "jpg" || c.off < skipUntil {
+				if !(o.Bifragment || o.Fragments) || c.f.Ext != "jpg" || c.off < skipUntil {
 					return false
 				}
 				stop := func() bool { return o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 }
+				if o.Fragments && !o.DryRun {
+					win := o.FragWindow
+					if win <= 0 {
+						win = 32 << 20
+						if jpegFails > 50 {
+							win = 2 << 20 // viele Fehlschläge: überschriebene statt zerstückelte Fotos
+						}
+					}
+					if r, ok := reassembleJPEG(ar, src.Size(), c.off, geo.opts(c.off, win), stop); ok && r.frags > 1 {
+						jpegFails = 0
+						fd, err := writeFragFound(ar, r, c.off, "jpg", "JPEG (aus Bruchstücken zusammengesetzt)", c.f.Group, o.OutDir)
+						if err != nil {
+							return false
+						}
+						st.Files = append(st.Files, fd)
+						st.PerType["jpg"]++
+						st.Bytes += fd.Size
+						record(fd)
+						if o.OnFound != nil {
+							o.OnFound(fd)
+						}
+						if e := c.off + r.m.ext[0].Len; e > skipUntil {
+							skipUntil = e
+						}
+						return true
+					}
+					jpegFails++
+					if !o.Bifragment {
+						return false
+					}
+				}
 				fd, ok := tryBifragment(ar, c.off, max, o, st, stop)
 				if !ok {
 					return false
@@ -486,7 +606,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 				}
 				continue
 			}
-			if o.Bifragment && c.f.Ext == "jpg" {
+			if (o.Bifragment || o.Fragments) && c.f.Ext == "jpg" {
 				// Ohne Ende-Marke zuerst zusammensetzen; sonst bleibt das abgeschnittene Bild.
 				if _, whole := jpegScan(ar, c.off, max); !whole && bifrag() {
 					continue
@@ -499,7 +619,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 			if ext == "riff" {
 				ext = "avi"
 			}
-			fd := Found{Offset: c.off, Size: l, Ext: ext, Type: c.f.Name}
+			fd := Found{Offset: c.off, Size: l, Ext: ext, Type: c.f.Name, Class: ClassOriginal}
 			if !o.DryRun {
 				dir := filepath.Join(o.OutDir, c.f.Group, ext)
 				_ = os.MkdirAll(dir, 0o755)
@@ -514,6 +634,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 				sem <- struct{}{}
 				go func() {
 					pf.fd.Health = checkHealth(pf.fd.Path, pf.fd.Ext)
+					pf.fd.Proof = healthProof(pf.fd.Health)
 					<-sem
 					close(pf.done)
 				}()
@@ -533,6 +654,53 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		}
 	}
 	flush(true)
+	if o.Fragments && !o.DryRun && !stopped && len(state.Pending) > 0 {
+		claims, err := runPending(ar, src, o, geo, &state, st, add)
+		if err != nil {
+			return st, err
+		}
+		if len(claims) > 0 && !o.NoSkip {
+			// Funde mitten in einem weiteren Bruchstück einer zusammengesetzten Datei sind deren
+			// Teile (z. B. lokale ZIP-Köpfe) – nicht ein zweites Mal als eigene Datei liefern.
+			in := func(f Found) bool {
+				if f.Class != ClassOriginal {
+					return false
+				}
+				for _, c := range claims {
+					if f.Offset >= c.Disk && f.Offset < c.Disk+c.Len {
+						return true
+					}
+				}
+				return false
+			}
+			drop := map[int64]bool{}
+			kept := st.Files[:0]
+			for _, f := range st.Files {
+				if in(f) {
+					drop[f.Offset] = true
+					st.PerType[f.Ext]--
+					if st.PerType[f.Ext] <= 0 {
+						delete(st.PerType, f.Ext)
+					}
+					st.Bytes -= f.Size
+					if f.Path != "" {
+						os.Remove(f.Path)
+					}
+					continue
+				}
+				kept = append(kept, f)
+			}
+			st.Files = kept
+			rows := manifest[:0]
+			for _, r := range manifest {
+				if off, err := strconv.ParseInt(r[0], 10, 64); err == nil && drop[off] && (len(r) < 8 || r[7] == ClassOriginal || r[7] == "") {
+					continue
+				}
+				rows = append(rows, r)
+			}
+			manifest = rows
+		}
+	}
 	if o.Progress != nil {
 		o.Progress.Finish()
 	}
@@ -547,7 +715,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		f, err := os.Create(filepath.Join(o.OutDir, "fpt-carve-bericht.csv"))
 		if err == nil {
 			w := csv.NewWriter(f)
-			_ = w.Write([]string{"offset", "groesse", "endung", "typ", "zustand", "datei", "sha256"})
+			_ = w.Write([]string{"offset", "groesse", "endung", "typ", "zustand", "datei", "sha256", "klasse", "nachweis"})
 			_ = w.WriteAll(manifest) // WriteAll meldet Fehler auch über w.Error()
 			w.Flush()
 			if err := w.Error(); err != nil {
