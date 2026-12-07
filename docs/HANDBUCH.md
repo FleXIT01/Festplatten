@@ -785,6 +785,45 @@ wird geprüft und als **heil**, **teilweise** oder **beschädigt** vermerkt (Spa
 Ist das Dateisystem ganz zerstört, findet `fpt undelete GERÄT --deep` verlorene oder überschriebene
 Dateisysteme im ganzen Laufwerk (langsamer, aber gründlich) – in der Oberfläche der Schalter „Tiefensuche“.
 
+### Datenkarte: Was liegt wo auf dem Datenträger?
+
+Bevor man stundenlang sucht: `fpt datamap` zeigt in wenigen Minuten, **welche Art von Daten** wo liegt –
+ohne Dateisystem, also auch nach Formatieren, Löschen oder bei unbekanntem Format. Jeder 64-KiB-Block
+wird einer Art zugeordnet:
+
+| Art | Woran erkannt | Bedeutung für die Rettung |
+|---|---|---|
+| Nullen / FF | nur 0x00 bzw. 0xFF | leer, gelöscht oder nach TRIM – hier ist nichts mehr |
+| fast leer/Muster | Entropie unter 2 Bit/Byte | Füllmuster, spärliche Verwaltungsdaten |
+| Text | ≥ 90 % druckbare Zeichen (ASCII, UTF-8, UTF-16) | Dokumente, Protokolle, Quelltext – Suche und Carving |
+| Binärdaten | mittlere Entropie oder ungleich verteilte Bytes | Programme, Datenbanken, Dateisystem, unkomprimierte Bilder/Töne |
+| komprimiert | Entropie ≥ 7, χ² über der Zufallsgrenze | Fotos, Videos, Musik, ZIP/Office, gzip/zstd – **Carving lohnt sich** |
+| zufällig/verschlüsselt | Entropie ≥ 7, χ² wie reiner Zufall | BitLocker, VeraCrypt, LUKS, FileVault – oder xz/7z |
+| nicht lesbar | Lesefehler | zuerst mit `fpt rescue` sichern |
+
+```bash
+fpt datamap /dev/sdb --quick --html karte.html      # Stichprobe: Minuten, auch bei mehreren TB
+fpt datamap abbild.img --html karte.html --csv bereiche.csv   # lückenlos, alle Bereiche als CSV
+fpt datamap /dev/sdb --start 1G --end 20G --png karte.png
+```
+
+Die HTML-Karte zeigt jeden Bereich als farbigen Bildpunkt (von links oben = Anfang bis rechts unten = Ende),
+dazu Legende, Anteile und die größten zusammenhängenden Bereiche; zeigt man mit der Maus auf die Karte,
+nennt sie Byte-Position und Art. In der Oberfläche: *Daten retten → Datenkarte* – die Karte erscheint
+direkt im Auftrag.
+
+Typische Fragen, die sie beantwortet: *Ist auf der formatierten Karte noch etwas?* (viel „komprimiert“ →
+Carving starten) · *Ist das Laufwerk verschlüsselt?* (große violette Fläche ohne erkennbares Dateisystem →
+`fpt unlock` bzw. `fpt findkey`) · *Hat die Löschung alles erfasst?* (nur Nullen/FF/Muster) · *Wo sind die
+Lesefehler?*
+
+**Wie sicher ist die Einordnung?** Gemessen an einem Abbild aus echten Daten (je 8 MiB): Nullen, FF, Text,
+bzip2, JPEG, AES-verschlüsselt, WAV jeweils 100 % richtig; gzip 98 %, zstd 97 %, Programme 98 %. **xz/7z
+ist von Verschlüsseltem nicht zu unterscheiden** (beides sieht wie reiner Zufall aus) – deshalb heißt die Art
+„zufällig/verschlüsselt“. Von 2000 Zufallsblöcken wird höchstens einer falsch eingeordnet. Geschwindigkeit
+rund 1 GB/s je Kern (das Laufwerk ist fast immer langsamer); `--quick` wertet 65 536 gleichmäßig verteilte
+Blöcke aus – 1 TB in etwa 10 Sekunden.
+
 ### Abgeschnittene Fotos und Videos reparieren
 
 Gerettete Aufnahmen sind oft am Ende abgeschnitten und lassen sich dann nicht öffnen. `fpt repair` ergänzt

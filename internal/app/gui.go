@@ -198,7 +198,7 @@ func cmdGUI(args []string) error {
 		"/api/rescue-image": s.rescueImage, "/api/rescue-affected": s.rescueAffected,
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
-		"/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/restart": s.restartH,
+		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/restart": s.restartH,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}
@@ -1254,6 +1254,40 @@ func (s *guiServer) certFile(w http.ResponseWriter, r *http.Request) {
 	if ext == ".pdf" || r.URL.Query().Get("download") == "1" {
 		w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(p)+`"`)
 	}
+	w.Write(b)
+}
+
+// datamapHTML liefert die Karte eines fertigen Datenkarten-Auftrags – nur die Datei, die dieser
+// Auftrag selbst geschrieben hat (Pfad aus seinen Argumenten), keine beliebigen Dateien.
+func (s *guiServer) datamapHTML(w http.ResponseWriter, r *http.Request) {
+	j := s.jobByID(r)
+	if j == nil {
+		http.Error(w, "unbekannter Auftrag", 404)
+		return
+	}
+	j.mu.Lock()
+	args, done, code := append([]string(nil), j.Args...), j.Done, j.Code
+	j.mu.Unlock()
+	path := ""
+	for i := 0; i+1 < len(args); i++ {
+		if args[i] == "--html" {
+			path = args[i+1]
+		}
+	}
+	// Nur nach erfolgreichem Ende: dann hat dieser Auftrag die Datei eben selbst geschrieben.
+	if len(args) == 0 || args[0] != "datamap" || !done || code != 0 || path == "" {
+		http.Error(w, "keine Datenkarte", 404)
+		return
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		http.Error(w, err.Error(), 404)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	// Nur in der eigenen Oberfläche einbettbar (Auftragsansicht), sonst wie überall gesperrt.
+	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'self'")
 	w.Write(b)
 }
 

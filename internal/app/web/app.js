@@ -168,7 +168,11 @@ const TASKS = [
   { id: 'photodups', cat: 'rescue', icon: 'copy', title: 'Doppelte Dateien finden', desc: 'Inhaltsgleiche Dateien in einem Ordner finden und auf Wunsch löschen (je Gruppe eine behalten).',
     fields: [{ k: 'dir', type: 'dir', label: 'Ordner' }, { k: 'del', type: 'check', label: 'Duplikate löschen (je Gruppe die erste behalten)' }],
     target: 'none', args: v => { const a = ['photos', 'dups', v.dir]; if (v.del) a.push('--delete'); return a; } },
-    { id: 'search', cat: 'rescue', icon: 'search', title: 'Stichwortsuche im Laufwerk', desc: 'Nach Text oder einer Bytefolge in den Rohdaten suchen (auch in freiem Speicher) – forensische Suche.',
+    { id: 'datamap', cat: 'rescue', icon: 'disk', title: 'Datenkarte', desc: 'Zeigt, wo auf dem Datenträger Text, Fotos/Videos/Archive, Verschlüsseltes und Leeres liegt – ohne Dateisystem, auch nach Formatieren oder Löschen. Hilft zu entscheiden, ob sich Carving lohnt, und findet verschlüsselte Bereiche. Liest nur.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk, Partition oder Abbild', allowFile: 1 }, { k: 'quick', type: 'check', label: 'Schnell: gleichmäßige Stichprobe (Minuten statt Stunden) – für die erste Übersicht', def: true },
+      { k: 'out', type: 'save', label: 'Karte speichern (HTML)', def: () => S.info.outDir + S.info.sep + 'datenkarte.html' }],
+    target: 'none', args: v => { const a = ['datamap', v.dev, '--html', v.out]; if (v.quick) a.push('--quick'); return a; } },
+  { id: 'search', cat: 'rescue', icon: 'search', title: 'Stichwortsuche im Laufwerk', desc: 'Nach Text oder einer Bytefolge in den Rohdaten suchen (auch in freiem Speicher) – forensische Suche.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }, { k: 'pat', type: 'text', label: 'Suchbegriff oder Hex-Folge' }, { k: 'hex', type: 'check', label: 'Als Hex-Folge (z. B. 504b0304)' }, { k: 'ic', type: 'check', label: 'Groß-/Kleinschreibung ignorieren' }, { k: 'u16', type: 'check', label: 'Auch als Windows-Text (UTF-16)' }],
     target: 'none', args: v => { const a = ['search', v.dev, v.pat]; if (v.hex) a.push('--hex'); if (v.ic) a.push('--ignore-case'); if (v.u16) a.push('--utf16'); return a; } },
     { id: 'dbrec', cat: 'rescue', icon: 'file', title: 'Datenbank retten (SQLite)', desc: 'Datensätze aus einer beschädigten SQLite-Datenbank auslesen, die ein normales Programm ablehnt (z. B. Chrome/Firefox-Verlauf, Handy-Apps).', fields: [{ k: 'file', type: 'file', label: 'SQLite-Datei' }, { k: 'out', type: 'save', label: 'Ergebnis als CSV', def: () => S.info.outDir + S.info.sep + 'datenbank.csv' }], target: 'none', args: v => ['dbrecover', v.file, '--out', v.out] },
@@ -780,6 +784,11 @@ async function viewJob(v, id) {
 function onJobDone(j) {
   if (j.args && j.args[0] === 'update' && j.args.includes('--install') && j.code === 0 && !(j.meta && j.meta.verlauf)) restartAfterUpdate($('#jresult'));
   if (j.args && j.args[0] === 'carve' && j.code !== 0 && (j.lines || []).some(l => !l.startsWith('$') && /--resume/.test(l))) renderCarveResume($('#jresult'), j);
+  if (j.args && j.args[0] === 'datamap' && j.code === 0) {
+    const src = '/api/datamap?t=' + encodeURIComponent(T) + '&id=' + encodeURIComponent(j.id);
+    $('#jresult').innerHTML = `<div class="card" style="margin-top:12px;padding:0;overflow:hidden"><iframe src="${src}" title="Datenkarte" style="width:100%;height:760px;border:0;background:#fff"></iframe></div>
+      <div class="row" style="margin-top:8px"><a class="btn ghost" href="${src}" target="_blank">In eigenem Fenster öffnen</a></div>`;
+  }
   if (j.kind === 'rescue') renderRescueResult($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
   else if (j.kind === 'undelete-scan') {
