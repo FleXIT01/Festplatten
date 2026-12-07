@@ -179,8 +179,62 @@ func gifLen(r Reader, off, max int64) (int64, string) {
 	return n, ""
 }
 
+// pdfLen sucht das Ende eines PDF: das erste „%%EOF“, auf das keine
+// inkrementelle Aktualisierung folgt (neues Objekt „12 0 obj“, „xref“ oder
+// Kommentar). Früher wurde bis zum nächsten PDF-Anfang (bis 2 GiB) weitergelesen
+// und das letzte „%%EOF“ davor genommen – das kostete je PDF bis zu 2 GiB
+// Lesezugriffe und schloss bei überschriebenen Altversionen fremde Daten mit ein.
 func pdfLen(r Reader, off, max int64) (int64, string) {
-	n := scanFor(r, off, max, []byte("%%EOF"), true, []byte("%PDF-"))
+	const chunk = 1 << 20
+	eof, stopAt := []byte("%%EOF"), []byte("%PDF-")
+	var n int64
+	lastObj := off
+	ov := int64(len(eof) + len(stopAt))
+scan:
+	for pos := off; pos < off+max; pos += chunk - ov {
+		l := int64(chunk)
+		if pos+l > off+max {
+			l = off + max - pos
+		}
+		b := rd(r, pos, int(l))
+		if len(b) == 0 {
+			break
+		}
+		start := 0
+		if pos == off {
+			start = 1
+		}
+		lim := len(b)
+		if i := bytes.Index(b[start:], stopAt); i >= 0 {
+			lim = start + i
+		}
+		// Abgeschnittene PDF (Ende überschrieben) nicht bis 2 GiB weiterverfolgen: Ein
+		// PDF enthält keine MiB Nullen am Stück und spätestens alle paar MiB ein Objekt.
+		if pos > off && (allZero(b[:lim]) || pos-lastObj > pdfObjGap) {
+			break
+		}
+		if bytes.Contains(b[:lim], []byte("obj")) {
+			lastObj = pos
+		}
+		for from := 0; from < lim; {
+			i := bytes.Index(b[from:lim], eof)
+			if i < 0 {
+				break
+			}
+			e := pos + int64(from+i+len(eof))
+			from += i + 1
+			if e-off <= n {
+				continue // schon im vorigen Block gesehen (Überlappung)
+			}
+			n = e - off
+			if !pdfContinues(rd(r, e, 64)) {
+				break scan
+			}
+		}
+		if lim < len(b) || int64(len(b)) < l {
+			break
+		}
+	}
 	if n == 0 {
 		return 0, ""
 	}
@@ -194,6 +248,53 @@ func pdfLen(r Reader, off, max int64) (int64, string) {
 		}
 	}
 	return n, ""
+}
+
+// pdfObjGap: so weit darf ein PDF ohne „obj“ weiterlaufen (große Bild- oder
+// Videoströme), bevor die Suche nach dem Ende aufgibt.
+const pdfObjGap = 256 << 20
+
+func allZero(b []byte) bool {
+	for len(b) >= len(zeroBlock) {
+		if !bytes.Equal(b[:len(zeroBlock)], zeroBlock[:]) {
+			return false
+		}
+		b = b[len(zeroBlock):]
+	}
+	for _, c := range b {
+		if c != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// pdfContinues meldet, ob nach einem „%%EOF“ eine inkrementelle Aktualisierung
+// desselben PDF folgt.
+func pdfContinues(b []byte) bool {
+	i := 0
+	for i < len(b) && i < 32 && (b[i] == '\r' || b[i] == '\n' || b[i] == ' ' || b[i] == '\t' || b[i] == '\f') {
+		i++
+	}
+	b = b[i:]
+	if bytes.HasPrefix(b, []byte("xref")) || (len(b) > 0 && b[0] == '%' && !bytes.HasPrefix(b, []byte("%PDF-"))) {
+		return true
+	}
+	// „<Zahl> <Zahl> obj“
+	j := 0
+	for k := 0; k < 2; k++ {
+		d := j
+		for j < len(b) && b[j] >= '0' && b[j] <= '9' {
+			j++
+		}
+		if j == d || j >= len(b) || (b[j] != ' ' && b[j] != '\r' && b[j] != '\n') {
+			return false
+		}
+		for j < len(b) && (b[j] == ' ' || b[j] == '\r' || b[j] == '\n') {
+			j++
+		}
+	}
+	return bytes.HasPrefix(b[j:], []byte("obj"))
 }
 
 func zipLen(r Reader, off, max int64) (int64, string) {

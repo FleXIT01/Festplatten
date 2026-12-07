@@ -17,6 +17,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -78,6 +79,32 @@ func validateImage(src Reader, off int64, ext string) bool {
 
 // forceIndexScan schaltet für Tests auf die alte Suche je Format (Vergleich).
 var forceIndexScan bool
+
+// noCache schaltet für Tests den Lesepuffer ab (Vergleich).
+var noCache bool
+
+// pendingFound ist ein Fund, dessen Zustandsprüfung noch läuft.
+type pendingFound struct {
+	fd   Found
+	done chan struct{}
+}
+
+// healthWorkers begrenzt die gleichzeitigen Zustandsprüfungen (Speicher: ein
+// dekodiertes Foto belegt einige 10 MB).
+func healthWorkers() int {
+	n := runtime.NumCPU()
+	lim := 4
+	if strconv.IntSize == 32 {
+		lim = 2
+	}
+	if n > lim {
+		n = lim
+	}
+	if n < 1 {
+		n = 1
+	}
+	return n
+}
 
 // noAnchor schaltet für Tests die Anker-Optimierung ab (Vergleich).
 var noAnchor bool
@@ -145,7 +172,41 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		}
 	}
 	st := &Stats{PerType: map[string]int{}}
-	ar := disk.NewAlignedReader(src)
+	var manifest [][]string
+	cr := newCacheReader(src)
+	var ar Reader = cr
+	if noCache {
+		ar = disk.NewAlignedReader(src)
+	}
+	// Zustandsprüfung (z. B. Bild vollständig dekodieren) läuft parallel; die Funde
+	// werden trotzdem in derselben Reihenfolge übernommen wie früher.
+	var pend []*pendingFound
+	sem := make(chan struct{}, healthWorkers())
+	add := func(fd Found) {
+		st.Files = append(st.Files, fd)
+		st.PerType[fd.Ext]++
+		st.Bytes += fd.Size
+		manifest = append(manifest, []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256})
+		if o.OnFound != nil {
+			o.OnFound(fd)
+		}
+	}
+	flush := func(wait bool) {
+		for len(pend) > 0 {
+			if wait {
+				<-pend[0].done
+			} else {
+				select {
+				case <-pend[0].done:
+				default:
+					return
+				}
+			}
+			add(pend[0].fd)
+			pend = pend[1:]
+		}
+	}
+	defer flush(true)
 	t0 := time.Now()
 	const chunk = 16 << 20
 	maxMagic := 0
@@ -162,7 +223,6 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 	groups := buildGroups(o.Formats)
 	aligned := o.Align >= 8 && !forceIndexScan
 	var skipUntil int64
-	var manifest [][]string
 	for base := o.Start / 512 * 512; base < o.End; base += chunk {
 		if o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 {
 			break
@@ -171,8 +231,19 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		if base+n > src.Size() {
 			n = src.Size() - base
 		}
+		if !o.NoSkip && base+min64(chunk, n) <= skipUntil {
+			// Der ganze Block liegt in einer bereits gefundenen Datei (z. B. Video): Funde
+			// darin würden ohnehin übersprungen – nicht ein zweites Mal lesen.
+			st.Scanned = base + min64(chunk, n) - o.Start
+			if o.Progress != nil {
+				o.Progress.Set(st.Scanned)
+			}
+			continue
+		}
 		b := buf[:n]
+		cr.setChunk(base, b)
 		if err := disk.ReadFull(src, b, base); err != nil {
+			cr.setChunk(0, nil) // nur vollständig gelesene Blöcke als Puffer verwenden
 			ss := int64(src.SectorSize())
 			for s := int64(0); s+ss <= n; s += ss {
 				if disk.ReadFull(src, b[s:s+ss], base+s) != nil {
@@ -299,25 +370,30 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 					return st, fmt.Errorf("Schreiben von %s: %v", fd.Path, err)
 				}
 				fd.SHA256 = h
-				fd.Health = checkHealth(fd.Path, ext)
-			}
-			st.Files = append(st.Files, fd)
-			st.PerType[ext]++
-			st.Bytes += l
-			manifest = append(manifest, []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256})
-			if o.OnFound != nil {
-				o.OnFound(fd)
+				pf := &pendingFound{fd: fd, done: make(chan struct{})}
+				pend = append(pend, pf)
+				sem <- struct{}{}
+				go func() {
+					pf.fd.Health = checkHealth(pf.fd.Path, pf.fd.Ext)
+					<-sem
+					close(pf.done)
+				}()
+				flush(false)
+			} else {
+				add(fd)
 			}
 			if c.off+l > skipUntil {
 				skipUntil = c.off + l
 			}
 		}
+		flush(false)
 		st.Scanned = base + lim - o.Start
 		if o.Progress != nil {
 			o.Progress.Set(st.Scanned)
 			o.Progress.SetExtra(fmt.Sprintf(" | %d Dateien (%s)", len(st.Files), ui.SI(st.Bytes)))
 		}
 	}
+	flush(true)
 	if o.Progress != nil {
 		o.Progress.Finish()
 	}
