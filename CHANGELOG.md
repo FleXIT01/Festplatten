@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Schneller
+- **Carving („Dateien per Signatur suchen“) um ein Vielfaches schneller, v. a. an USB-Sticks:** Bei Laufwerken
+  liest fpt ohne Zwischenspeicher des Betriebssystems, jeder Lesezugriff kostet am USB-Stick einige
+  Millisekunden. Die Längenbestimmung las aber in winzigen Stücken – eine MP3-Datei kostete rund 10 000
+  Zugriffe zu 4 Byte –, jede gefundene Datei wurde zweimal gelesen, und ein PDF las bis zum nächsten PDF weiter
+  (bis 2 GiB je PDF). Jetzt: Lesepuffer für Längenbestimmung, Prüfung und Herausschreiben (32 MiB, liest in
+  großen Stücken, nutzt den gerade durchsuchten Block mit), Blöcke innerhalb einer schon gefundenen Datei
+  (z. B. Video) werden nicht ein zweites Mal gelesen, das PDF-Ende ist das erste `%%EOF` ohne nachfolgende
+  Aktualisierung, und die Bildprüfung („heil/beschädigt“) läuft parallel auf bis zu 4 Kernen. Gemessen an einem
+  2-GiB-Abbild mit Fotos, MP3, PDF, Office und Videos als Blockgerät: Lesezugriffe 413 345 → 1 789, gelesene
+  Menge 2,9 → 1,05 × Laufwerksgröße, Dauer 29 s → 7,5 s; hochgerechnet auf einen USB-Stick (0,5 ms je Zugriff,
+  30 MB/s) 7 min 19 s → 1 min 23 s je 2 GiB, also 64 GB in gut 40 statt rund 4 Stunden (bei langsamerem
+  Zugriff wie unter Windows entsprechend mehr). Die Funde sind gleich: dieselben 393 Dateien mit
+  denselben SHA-256-Werten und Zuständen; ein Test vergleicht das Ergebnis mit und ohne Puffer auch bei
+  Lesefehlern. PDF: eine im Rest des Clusters liegende überschriebene Altversion wird nicht mehr angehängt, und
+  ein abgeschnittenes PDF wird nach höchstens 256 MiB ohne Objekt (bzw. sofort bei Nullen) verworfen.
+
 ### Behoben
 - **Windows: Programmfenster zeigte „127.0.0.1 hat die Verbindung verweigert“:** fpt läuft nach der
   UAC-Abfrage mit Administratorrechten und startet daraus Edge. Edge läuft aber nie mit Administratorrechten:
