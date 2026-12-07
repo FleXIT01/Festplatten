@@ -28,6 +28,8 @@ die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte
 | Datei/Ordner versehentlich gelöscht, Papierkorb geleert | Datenrettung → **Gelöschte Dateien suchen** | `fpt undelete` |
 | Speicherkarte/Stick formatiert, nichts mehr sichtbar | Datenrettung → **Dateien per Signatur suchen** (Carving) | `fpt carve` |
 | Fotos von voller Karte zerstückelt, nur halb lesbar | Carving mit **„Zweiteilige JPEGs zusammensetzen“** | `fpt carve --bifragment` |
+| Fotos auf Windows-PC gelöscht und schon überschrieben | Datenrettung → **Vorschaubilder retten (Windows)** | `fpt thumbs` |
+| Carving abgebrochen (Strom weg, Stick abgezogen) | Auftrag → **Carving fortsetzen** | `fpt carve … --resume` |
 | Laptop/PC defekt, Daten herunterholen | Datenrettung → **Defektes Laufwerk sichern**, danach Dateien suchen | `fpt rescue`, dann `fpt undelete` |
 | Festplatte klickt oder ist sehr langsam | **Defektes Laufwerk sichern** (schonend, direkt) – nicht mehr normal zugreifen | `fpt rescue --direct --fs-first` |
 | PC/Platte verkaufen oder entsorgen | Sicher löschen → **Laufwerk löschen** (mit Zertifikat) | `fpt wipe --method auto` |

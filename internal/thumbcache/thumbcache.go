@@ -1,0 +1,202 @@
+// Package thumbcache liest den Vorschaubild-Speicher des Windows-Explorers (thumbcache_*.db,
+// Windows Vista bis 11). Windows legt von jedem im Explorer angesehenen Bild, Video oder
+// Dokument ein Vorschaubild ab – bis 2560 Pixel breit. Es bleibt oft erhalten, wenn die
+// Originaldatei längst gelöscht und überschrieben ist.
+//
+// Gesucht wird nicht nur entlang der Dateistruktur, sondern nach jedem Eintrag („CMMM“):
+// so werden auch alte Einträge im freien Bereich der Datei gefunden, Reste gelöschter
+// Cache-Dateien und Einträge direkt auf einem Laufwerk ohne Dateisystem.
+//
+// Format: libwtcdb, „Windows Explorer Thumbnail Cache database format“ (J. B. Metz).
+package thumbcache
+
+import (
+	"bytes"
+	"encoding/binary"
+	"fmt"
+	"io"
+	"strings"
+	"unicode/utf16"
+)
+
+var le = binary.LittleEndian
+
+// Entry ist ein Vorschaubild.
+type Entry struct {
+	Offset  int64  // Beginn des Eintrags („CMMM“) in der Quelle
+	Version int    // 20 Vista, 21 Windows 7, 30 Windows 8 bis 11
+	Hash    uint64 // Kennung des Originals (ThumbnailCacheId)
+	ID      string
+	DataOff int64
+	DataLen int64
+	Ext     string // jpg, png, bmp
+	Width   int
+	Height  int
+}
+
+const (
+	maxData = 64 << 20
+	maxID   = 4096
+	maxPad  = 1 << 20
+)
+
+// layouts: Kopfgröße und Stelle der drei Größenfelder je Format-Version.
+var layouts = []struct{ hdr, at, ver int }{
+	{56, 16, 30}, // Windows 8, 8.1, 10, 11
+	{48, 16, 21}, // Windows 7
+	{56, 24, 20}, // Windows Vista (mit Dateiendung im Kopf)
+}
+
+// parse prüft, ob bei b (ab „CMMM“, mind. 64 Byte) ein Eintrag beginnt.
+func parse(h []byte) (hdr, ids, pad, data int64, ver int, ok bool) {
+	size := int64(le.Uint32(h[4:]))
+	for _, l := range layouts {
+		ids = int64(le.Uint32(h[l.at:]))
+		pad = int64(le.Uint32(h[l.at+4:]))
+		data = int64(le.Uint32(h[l.at+8:]))
+		hdr = int64(l.hdr)
+		if ids%2 != 0 || ids > maxID || pad > maxPad || data > maxData {
+			continue
+		}
+		if size == hdr+ids+pad+data && size > hdr {
+			return hdr, ids, pad, data, l.ver, true
+		}
+	}
+	return 0, 0, 0, 0, 0, false
+}
+
+func imageKind(b []byte) string {
+	switch {
+	case len(b) >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF:
+		return "jpg"
+	case len(b) >= 8 && bytes.Equal(b[:8], []byte("\x89PNG\r\n\x1a\n")):
+		return "png"
+	case len(b) >= 26 && b[0] == 'B' && b[1] == 'M':
+		return "bmp"
+	}
+	return ""
+}
+
+// size liefert Breite und Höhe aus dem Bildkopf (ohne das Bild zu dekodieren).
+func size(kind string, b []byte) (w, h int) {
+	switch kind {
+	case "bmp":
+		if len(b) >= 26 {
+			w, h = int(int32(le.Uint32(b[18:]))), int(int32(le.Uint32(b[22:])))
+			if h < 0 {
+				h = -h // von oben nach unten gespeichert
+			}
+		}
+	case "png":
+		if len(b) >= 24 {
+			w, h = int(binary.BigEndian.Uint32(b[16:])), int(binary.BigEndian.Uint32(b[20:]))
+		}
+	case "jpg":
+		for p := 2; p+9 < len(b); {
+			if b[p] != 0xFF {
+				return
+			}
+			m := b[p+1]
+			l := int(binary.BigEndian.Uint16(b[p+2:]))
+			if m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC {
+				return int(binary.BigEndian.Uint16(b[p+7:])), int(binary.BigEndian.Uint16(b[p+5:]))
+			}
+			p += 2 + l
+		}
+	}
+	return
+}
+
+func utf16String(b []byte) string {
+	u := make([]uint16, len(b)/2)
+	for i := range u {
+		u[i] = le.Uint16(b[2*i:])
+	}
+	s := string(utf16.Decode(u))
+	return strings.TrimRight(s, "\x00")
+}
+
+// Scan sucht in r (Länge n) alle Vorschaubilder und ruft fn für jedes mit seinen Bilddaten auf.
+// progress (optional) erhält die bereits durchsuchte Länge.
+func Scan(r io.ReaderAt, n int64, fn func(Entry, []byte) error, progress func(int64)) error {
+	const chunk = 16 << 20
+	sig := []byte("CMMM")
+	buf := make([]byte, chunk+64)
+	head := make([]byte, 64)
+	for base := int64(0); base < n; base += chunk {
+		k := int64(len(buf))
+		if base+k > n {
+			k = n - base
+		}
+		got, _ := r.ReadAt(buf[:k], base)
+		b := buf[:got]
+		lim := int64(got)
+		if lim > chunk {
+			lim = chunk
+		}
+		for from := 0; ; {
+			i := bytes.Index(b[from:], sig)
+			if i < 0 || int64(from+i) >= lim {
+				break
+			}
+			off := base + int64(from+i)
+			from += i + 1
+			var h []byte
+			if from-1+64 <= len(b) {
+				h = b[from-1 : from-1+64]
+			} else if m, _ := r.ReadAt(head, off); m == 64 {
+				h = head
+			} else {
+				continue
+			}
+			hdr, ids, pad, dl, ver, ok := parse(h)
+			if !ok || dl == 0 || off+hdr+ids+pad+dl > n {
+				continue
+			}
+			idb := make([]byte, ids)
+			if _, err := r.ReadAt(idb, off+hdr); err != nil && err != io.EOF {
+				continue
+			}
+			data := make([]byte, dl)
+			if m, _ := r.ReadAt(data, off+hdr+ids+pad); int64(m) != dl {
+				continue
+			}
+			kind := imageKind(data)
+			if kind == "" {
+				continue
+			}
+			e := Entry{Offset: off, Version: ver, Hash: le.Uint64(h[8:]), ID: utf16String(idb),
+				DataOff: off + hdr + ids + pad, DataLen: dl, Ext: kind}
+			e.Width, e.Height = size(kind, data)
+			if err := fn(e, data); err != nil {
+				return err
+			}
+			if end := e.DataOff + dl - base; end > int64(from) && end <= int64(len(b)) {
+				from = int(end) // nicht innerhalb der Bilddaten weitersuchen
+			}
+		}
+		if progress != nil {
+			progress(base + lim)
+		}
+	}
+	return nil
+}
+
+// IsCacheFile meldet, ob b der Anfang einer thumbcache-Datei ist.
+func IsCacheFile(b []byte) bool {
+	return len(b) >= 24 && string(b[:4]) == "CMMM" && le.Uint32(b[4:]) >= 20 && le.Uint32(b[4:]) <= 40
+}
+
+// Name schlägt einen Dateinamen vor: Kennung des Originals, Größe, Endung.
+func (e Entry) Name() string {
+	id := strings.Map(func(r rune) rune {
+		if r < 0x20 || strings.ContainsRune(`<>:"/\|?*`, r) {
+			return '_'
+		}
+		return r
+	}, e.ID)
+	if id == "" || len(id) > 40 {
+		id = fmt.Sprintf("%016x", e.Hash)
+	}
+	return fmt.Sprintf("%s_%dx%d.%s", id, e.Width, e.Height, e.Ext)
+}

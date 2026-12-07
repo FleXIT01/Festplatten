@@ -702,6 +702,27 @@ zusammen, die in zwei Bruchstücke mit einer Lücke zerfallen sind (auf vollen D
 Zusammensetzung wird mit dem JPEG-Dekoder geprüft, nur ein fehlerfrei dekodierbares Bild gilt. Das ist
 gründlicher, aber deutlich langsamer und daher nicht voreingestellt.
 
+Carving merkt sich laufend seinen Stand im Zielordner (`fpt-carve-stand.json`, Funde in
+`fpt-carve-funde.csv`). Wird es abgebrochen – Strg+C, Stromausfall, Stick abgezogen –, geht es mit
+`fpt carve QUELLE ZIEL --resume` dort weiter; `--restart` beginnt bewusst neu. fpt prüft vorher, ob
+Quelle (Größe, erstes MiB) und Einstellungen noch dieselben sind. Antwortet das Laufwerk mitten drin
+gar nicht mehr (vier ganze 16-MiB-Blöcke unlesbar), hält fpt an, statt die restliche Platte als
+„Lesefehler“ durchzuarbeiten.
+
+**Vorschaubilder aus Windows (`fpt thumbs`):** Der Explorer legt von jedem angesehenen Foto, Video und
+Dokument ein Vorschaubild in `thumbcache_*.db` ab (Vista bis Windows 11, bis 2560 Pixel). Diese
+Datenbanken liegen woanders als die Originale und werden oft nicht mit überschrieben – sind die Fotos
+selbst längst weg, ist das Vorschaubild häufig noch da.
+
+```bash
+fpt thumbs /dev/sdb /mnt/ziel/vorschau            # ganzes Laufwerk, auch gelöschte Datenbank-Reste
+fpt thumbs gerettet/Users/anna /mnt/ziel/vorschau # nur vorhandene thumbcache-Dateien in einem Ordner
+```
+
+fpt speichert jedes Bild einmal (Duplikate nach SHA-256 weg) und schreibt `fpt-vorschaubilder.csv`
+mit Fundstelle, Windows-Version, Kennung und Größe. Vorschaubilder zeigen den Inhalt, nicht den
+Dateinamen; die Kennung im Namen verbindet die Größen desselben Originals.
+
 **Beschädigte Datenbanken:** `fpt dbrecover datei.sqlite --out tabelle.csv` liest Datensätze aus einer
 defekten SQLite-Datenbank (Browserverlauf, Handy-Apps, Mediatheken) seitenweise aus – auch wenn ein
 normales Programm sie ablehnt. Outlook-PST/OST und Exchange-EDB rettet man als ganze Datei (Carving bzw.

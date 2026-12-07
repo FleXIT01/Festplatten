@@ -2288,4 +2288,13 @@ var enPairs = [...][2]string{
 	{"„Festplatten-Toolkit“ erscheint jetzt im Anwendungsmenü. Beim Start fragt fpt nach dem Kennwort (Administratorrechte).", "\"Festplatten-Toolkit\" now appears in the application menu. On start fpt asks for the password (administrator rights)."},
 	{"„Festplatten-Toolkit“ steht jetzt im Startmenü und auf dem Desktop.", "\"Festplatten-Toolkit\" is now in the Start menu and on the desktop."},
 	{"„auto“ gibt es nur unter Linux – sonst cmd:BEFEHL für ein Relais/eine smarte Steckdose verwenden", "\"auto\" is only available on Linux – otherwise use cmd:COMMAND for a relay/smart plug"},
+	{"Durchsuche %s (%s) nach Vorschaubildern – auch gelöschte Bereiche …", "Searching %s (%s) for thumbnails – deleted areas too …"},
+	{"Keine thumbcache-Datei im Ordner gefunden. Tipp: das ganze Laufwerk angeben – dann werden auch gelöschte Reste durchsucht.", "No thumbcache file found in the folder. Tip: give the whole drive – then deleted remnants are searched too."},
+	{"Vorschaubilder aus dem Windows-Explorer retten – zeigt auch längst gelöschte und überschriebene Fotos", "Recover thumbnails from Windows Explorer – shows even long deleted and overwritten photos"},
+	{"Vorschaubilder zeigen den Inhalt, nicht den Dateinamen. Die Kennung im Dateinamen verbindet Bilder derselben Datei in verschiedenen Größen.", "Thumbnails show the content, not the file name. The identifier in the file name links pictures of the same file in different sizes."},
+	{"thumbs QUELLE [AUSGABEORDNER]\n       QUELLE: Laufwerk oder Abbild (durchsucht alles, auch gelöschte Bereiche), eine thumbcache_*.db\n       oder ein Ordner (z. B. ein geretteter Benutzerordner). Windows legt die Vorschaubilder unter\n       %LocalAppData%\\Microsoft\\Windows\\Explorer ab (Vista bis 11, bis 2560 Pixel).", "thumbs SOURCE [OUTPUT_FOLDER]\n       SOURCE: drive or image (searches everything, deleted areas too), a thumbcache_*.db\n       or a folder (e.g. a recovered user folder). Windows keeps the thumbnails in\n       %LocalAppData%\\Microsoft\\Windows\\Explorer (Vista to 11, up to 2560 pixels)."},
+	{"  %d Vorschaubilder gefunden, %d verschiedene gespeichert in %s (%d doppelt)\n", "  %d thumbnails found, %d distinct saved in %s (%d duplicates)\n"},
+	{"Lese %s", "Reading %s"},
+	{"abgebrochen nach %d Vorschaubildern", "cancelled after %d thumbnails"},
+	{" | %d gefunden", " | %d found"},
 }
