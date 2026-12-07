@@ -21,6 +21,21 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Lesefehlern. PDF: eine im Rest des Clusters liegende überschriebene Altversion wird nicht mehr angehängt, und
   ein abgeschnittenes PDF wird nach höchstens 256 MiB ohne Objekt (bzw. sofort bei Nullen) verworfen.
 
+### Neu
+- **fpt-Live-Stick ohne Vorbereitung:** Fehlte die `fpt-live.iso`, blieb der Assistent „fpt-Live-Stick
+  erstellen“ stehen; Multiboot- und Windows-Sticks meldeten fehlende Bootbausteine. Jetzt lädt fpt beides
+  selbst aus der Veröffentlichung der eigenen Version (sonst der neuesten): `fpt-live.iso` (ca. 65 MB) bzw.
+  `boot-assets.tar.gz` (ca. 6 MB), jeweils geprüft gegen `SHA256SUMS.txt` derselben Veröffentlichung (falsche
+  Prüfsumme: Datei wird verworfen, der Stick nicht beschrieben), abgelegt im Zwischenspeicher (Windows
+  `%LocalAppData%\fpt`, Linux `~/.cache/fpt`); beim nächsten Mal wird nur verglichen, ohne Internet die früher
+  geladene Fassung verwendet. Neu: `fpt usb live GERÄT [--iso DATEI]` und `fpt usb fetch` (vorab laden). Im
+  Assistenten ist das ISO-Feld jetzt optional – nur noch den Stick wählen. Selbst bauen
+  (`scripts/build-live.sh`) braucht Debian/Ubuntu, Root, rund ein Dutzend Pakete und einen Linux-Kernel und
+  geht unter Windows/macOS nicht; die geladene ISO ist dieselbe, reproduzierbar gebaute. Geprüft: echter
+  Download von GitHub (ISO und Bausteine, Prüfsummen stimmen), Live- und Multiboot-Stick auf ein Loop-Gerät
+  geschrieben und in QEMU (BIOS) gestartet – fpt-Menü bzw. GRUB-Menü erscheinen; Tests für Download,
+  Wiederverwendung, offline, manipulierte Prüfsumme und unzulässige Pfade im Archiv.
+
 ### Behoben
 - **Windows: Programmfenster zeigte „127.0.0.1 hat die Verbindung verweigert“:** fpt läuft nach der
   UAC-Abfrage mit Administratorrechten und startet daraus Edge. Edge läuft aber nie mit Administratorrechten:

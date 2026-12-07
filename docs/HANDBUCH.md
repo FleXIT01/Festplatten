@@ -1125,10 +1125,16 @@ gibst du den Zugangsschlüssel der Freigabe erneut ein.
 `fpt-live.iso` startet auf PCs per BIOS und UEFI, auch mit **aktivem Secure Boot**:
 
 * CD/DVD: ISO brennen.
-* USB, Oberfläche (am einfachsten): Kategorie **„USB & Start“ → „fpt-Live-Stick erstellen“**. Der Assistent
-  sucht die passende `fpt-live.iso` selbst (neben dem Programm, im Download-Ordner, im Live-System unter
-  `/fpt-assets`); gefunden wird sie vorausgefüllt, sonst eine ISO auswählen. Dann nur noch den Stick wählen.
-* USB, Befehlszeile: `fpt usb write fpt-live.iso /dev/sdd` (oder mit jedem anderen ISO-Schreiber).
+* USB, Oberfläche (am einfachsten): Kategorie **„USB & Start“ → „fpt-Live-Stick erstellen“**, nur den Stick
+  wählen. Der Assistent sucht die passende `fpt-live.iso` selbst (neben dem Programm, im Download-Ordner, im
+  Live-System unter `/fpt-assets`). Liegt keine bereit, **lädt fpt sie beim Start selbst** aus der
+  Veröffentlichung der eigenen Version (ca. 65 MB; ist die nicht veröffentlicht, aus der neuesten), prüft sie
+  gegen `SHA256SUMS.txt` derselben Veröffentlichung und legt sie im Zwischenspeicher ab (Windows
+  `%LocalAppData%\fpt`, Linux `~/.cache/fpt`, macOS `~/Library/Caches/fpt`) – beim nächsten Mal wird nur die
+  Prüfsumme verglichen. Ohne Internet wird eine früher geladene ISO verwendet; sonst eine ISO auswählen.
+* USB, Befehlszeile: `fpt usb live /dev/sdd` (ISO automatisch, wie oben) bzw. `fpt usb live /dev/sdd --iso
+  fpt-live.iso` oder `fpt usb write fpt-live.iso /dev/sdd` (oder mit jedem anderen ISO-Schreiber).
+  `fpt usb fetch` lädt ISO und Bootbausteine vorab (z. B. bevor es ohne Internet weitergeht).
 * Nach dem Start erscheint direkt das fpt-Menü. Laufwerke werden **nicht eingehängt**.
 * `0` beendet das Menü und öffnet eine Shell; `exit` führt zurück, `poweroff -f` schaltet aus.
 * Das Live-System läuft **im Arbeitsspeicher**: Zertifikate (`/root/zertifikate`) sind nach dem Ausschalten
@@ -1139,7 +1145,9 @@ gibst du den Zugangsschlüssel der Freigabe erneut ein.
 * Startet der Rechner nicht vom Stick: [Praxis-Leitfaden, Abschnitt 4](PRAXIS.md#4-einen-rechner-vom-stick-starten).
 * Netzwerk wird per DHCP eingerichtet (für `fpt serve`).
 
-Selbst bauen: `sudo ./scripts/build-live.sh` (Debian/Ubuntu; benötigte Pakete im Kopf des Skripts).
+Selbst bauen: `sudo ./scripts/build-live.sh` (Debian/Ubuntu; benötigte Pakete im Kopf des Skripts). Das
+braucht Root, rund ein Dutzend Pakete und einen Linux-Kernel und geht unter Windows und macOS nicht – deshalb
+lädt fpt die fertige, reproduzierbar gebaute ISO aus der Veröffentlichung.
 
 ### Live-System per Handy oder Laptop bedienen
 
@@ -1169,7 +1177,8 @@ sudo fpt usb multiboot /dev/sdd --iso fpt-live.iso,ubuntu.iso
 Weitere ISOs einfach in den Ordner `iso` auf dem Stick kopieren – sie erscheinen beim nächsten Start
 automatisch im Menü. Startet per BIOS und UEFI, mit Secure Boot für ISOs mit signiertem Kernel.
 Die Bootbausteine (`boot-assets`) sucht fpt neben dem Programm bzw. im Live-System unter
-`/fpt-assets`; sonst `--assets ORDNER` angeben.
+`/fpt-assets`; fehlen sie, lädt fpt `boot-assets.tar.gz` aus der Veröffentlichung (ca. 6 MB, Prüfsumme wird
+geprüft) und entpackt es in den Zwischenspeicher. Eigene Bausteine: `--assets ORDNER`.
 
 ### 9.3 Windows-Installationsstick
 
@@ -1526,5 +1535,5 @@ fpt --yes --expect /dev/sdb=WD-WCC4E1234567:1000204886016 wipe /dev/sdb --method
 | `undelete` findet nichts | Partition prüfen (`--part`), `part scan --deep`, sonst `carve` |
 | „falsches Kennwort“ bei FileVault | auch den Wiederherstellungsschlüssel probieren; Hinweis wird angezeigt |
 | Opal: „Authentifizierung gesperrt“ | zu viele Fehlversuche – Laufwerk aus- und wieder einschalten |
-| Stick startet nicht im BIOS-Modus | Bootbausteine fehlen (`--assets`); UEFI-Start nutzen |
+| Stick startet nicht im BIOS-Modus | Bootbausteine fehlten und konnten nicht geladen werden (kein Internet): `fpt usb fetch` mit Internet, dann Stick neu erstellen; oder `--assets`; sonst UEFI-Start nutzen |
 | Unerwarteter Fehler | fpt schreibt einen Absturzbericht; bitte mit der Ausgabe melden |

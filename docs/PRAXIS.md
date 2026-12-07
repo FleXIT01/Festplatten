@@ -80,8 +80,10 @@ ausbauen lässt.
 
 ### 3.1 Das ISO beschaffen
 
-* **Fertig:** `fpt-live.iso` aus einem GitHub-Release (Seite *Releases*, sobald eine Version mit Tag
-  veröffentlicht ist).
+* **Automatisch (empfohlen):** Nichts tun – „fpt-Live-Stick erstellen“ in der Oberfläche bzw.
+  `fpt usb live GERÄT` lädt die passende `fpt-live.iso` selbst aus der Veröffentlichung und prüft die
+  SHA-256-Prüfsumme. Vorab (für später ohne Internet): `fpt usb fetch`.
+* **Fertig von Hand:** `fpt-live.iso` aus einem GitHub-Release (Seite *Releases*).
 * **Selbst bauen** (Debian/Ubuntu, ca. 2–5 Minuten):
 
   ```bash
@@ -101,10 +103,10 @@ Der Stick wird **komplett überschrieben**. 1 GB genügt.
 
 | System | So geht's |
 |---|---|
-| **Oberfläche (alle)** | *USB & Start → ISO/Image auf Stick schreiben*, ISO und Stick wählen. fpt prüft nach dem Schreiben jedes Byte. |
-| **Linux** | `lsblk -o NAME,SIZE,MODEL,TRAN` (Stick hat `TRAN usb`), dann `sudo ./Programm/Linux/fpt usb write dist/fpt-live.iso /dev/sdX` |
-| **macOS** | `diskutil list` (Stick: „external, physical“), dann `sudo …/fpt usb write fpt-live.iso disk4` |
-| **Windows** | Oberfläche (siehe oben). Kommandozeile als Administrator: `fpt usb write fpt-live.iso 2` |
+| **Oberfläche (alle)** | *USB & Start → fpt-Live-Stick erstellen*, nur den Stick wählen (ISO wird gefunden oder geladen). fpt prüft nach dem Schreiben jedes Byte. |
+| **Linux** | `lsblk -o NAME,SIZE,MODEL,TRAN` (Stick hat `TRAN usb`), dann `sudo ./Programm/Linux/fpt usb live /dev/sdX` (eigene ISO: `--iso dist/fpt-live.iso`) |
+| **macOS** | `diskutil list` (Stick: „external, physical“), dann `sudo …/fpt usb live disk4` |
+| **Windows** | Oberfläche (siehe oben). Kommandozeile als Administrator: `fpt usb live 2` |
 
 Systemlaufwerke lehnt fpt von sich aus ab. Trotzdem gilt die goldene Regel: Größe und Modell prüfen.
 

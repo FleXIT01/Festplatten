@@ -47,7 +47,7 @@ Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts inst
 | **Infizierte Platte** reinigen, auch im Laptop ohne Ausbau | *Sicher löschen → Infizierte Platte sicher reinigen* | `fpt clean GERÄT` | [Praxis 5](docs/PRAXIS.md#5-auftrag-infizierte-platte-reinigen) |
 | **Gelöschte Dateien** zurückholen | *Datenrettung → Gelöschte Dateien suchen* | `fpt undelete QUELLE --out ZIEL` | [Praxis 9](docs/PRAXIS.md#9-auftrag-daten-retten) |
 | **Defekte Platte** retten | *Datenrettung → Defektes Laufwerk sichern* | `fpt rescue GERÄT abbild.img` | [Praxis 9](docs/PRAXIS.md#9-auftrag-daten-retten) |
-| Rechner startet nicht / Platte im Laptop bearbeiten | — | **Live-Stick** `fpt usb write fpt-live.iso GERÄT` | [Praxis 3–4](docs/PRAXIS.md#3-live-stick-erstellen) |
+| Rechner startet nicht / Platte im Laptop bearbeiten | — | **Live-Stick** `fpt usb live GERÄT` | [Praxis 3–4](docs/PRAXIS.md#3-live-stick-erstellen) |
 | BitLocker, LUKS, **VeraCrypt** öffnen oder anlegen | *Verschlüsselung* | `fpt unlock`, `fpt encrypt --veracrypt` | [Praxis 10](docs/PRAXIS.md#10-veracrypt-in-der-praxis) |
 | Verdacht auf **BIOS-/Boot-Schädling**, Boot-Taste unbekannt | *Diagnose → Boot- & Firmware-Sicherheit* | `fpt bootsec`, `fpt bootsec --keys` | [Praxis 7](docs/PRAXIS.md#7-verdacht-auf-bios-uefi-schädling) |
 | Auf neue SSD umziehen | *Klonen & Images* | `fpt clone QUELLE ZIEL` | [Anleitung 6](docs/ANLEITUNG.md#auf-eine-neue-festplatte-oder-ssd-umziehen-klonen) |
@@ -121,7 +121,7 @@ Gut zu wissen:
 | `fpt-macos-universal` / `fpt-macos-arm64` / `fpt-macos-amd64` | macOS 11+ für das Terminal (Universal / Apple Silicon / Intel) |
 | `fpt-macos-legacy-amd64` | macOS 10.13 – 10.15 |
 | `fpt-live.iso` | **bootfähiges Rettungssystem** (CD/DVD/USB, BIOS + UEFI + Secure Boot) |
-| `boot-assets/` | Bootbausteine für Multiboot- und Windows-Sticks (liegen auch im Live-ISO unter `/fpt-assets`) |
+| `boot-assets/` | Bootbausteine für Multiboot- und Windows-Sticks (liegen auch im Live-ISO unter `/fpt-assets`; fehlen sie, lädt fpt sie automatisch) |
 
 Laufwerkszugriff braucht **Administrator-** (Windows: „Als Administrator ausführen“) bzw.
 **Root-Rechte** (`sudo`). Dateien und Images lassen sich ohne besondere Rechte bearbeiten.
@@ -202,7 +202,7 @@ degradierten RAID 5 aus VHDX-Dateien.
 
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
-| **fpt-Live-Stick erstellen** | `fpt usb write fpt-live.iso GERÄT` | eigener Assistent in der Oberfläche („USB & Start → fpt-Live-Stick erstellen“): findet die `fpt-live.iso` selbst, nur noch Stick wählen |
+| **fpt-Live-Stick erstellen** | `fpt usb live GERÄT` | eigener Assistent in der Oberfläche („USB & Start → fpt-Live-Stick erstellen“): findet die `fpt-live.iso` selbst oder lädt sie (Prüfsumme wird geprüft), nur noch Stick wählen |
 | ISO/IMG auf Stick | `fpt usb write` | verifiziert; erkennt Windows-ISOs automatisch |
 | **Windows-Installationsstick** | `fpt usb windows ISO GERÄT` | eigener **UDF-Leser**; FAT32 → UEFI mit Secure Boot, BIOS über GRUB; `install.wim` > 4 GiB wird **verlustfrei in .swm-Teile geteilt** |
 | **Multiboot-Stick** (Ventoy-Ersatz) | `fpt usb multiboot GERÄT` | ISOs in den Ordner `iso` kopieren – erscheinen automatisch im Menü; BIOS, UEFI, **Secure Boot** |

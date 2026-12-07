@@ -123,9 +123,10 @@ In a terminal this also works: `sudo ./fpt-linux-amd64 --lang en gui`.
 
 ### Computer no longer boots (live system)
 
-1. On a working computer download `fpt-live.iso` and start fpt.
-2. **USB & boot** → **Write ISO/image to stick** → choose the ISO file and the USB stick → **Run**
-   (the stick is erased).
+1. On a working computer (with internet) start fpt.
+2. **USB & boot** → **Create fpt live stick** → just choose the USB stick → **Run** (the stick is erased).
+   fpt downloads `fpt-live.iso` itself (about 65 MB) and verifies it; an ISO already at hand is used
+   automatically.
 3. Plug the stick into the broken computer and open the **boot menu** when switching on (depending on
    the vendor **F12**, **F11**, **F8**, **Esc** or **F9**), then choose the USB stick.
 4. The live system starts straight into fpt (text menu, German keyboard). For English with a US keyboard

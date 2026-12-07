@@ -27,9 +27,11 @@ func init() {
 		usage: "fakecheck GERÄT (schnell, datenerhaltend) | fakecheck ORDNER (voller Schreib-/Lesetest)", run: cmdFake})
 	register(&command{name: "usb", group: "USB & Hersteller",
 		short: "Bootfähige Sticks: ISO/IMG (verifiziert), Windows-Installation, Multiboot, fpt-Werkzeugstick",
-		usage: "usb write IMAGE.iso GERÄT [--no-verify] [--raw] | usb kit GERÄT|ORDNER [--label FPT]\n" +
+		usage: "usb live GERÄT [--iso fpt-live.iso]   (fpt-Live-Stick; fehlt die ISO, wird sie geladen und geprüft)\n" +
+			"       usb write IMAGE.iso GERÄT [--no-verify] [--raw] | usb kit GERÄT|ORDNER [--label FPT]\n" +
 			"       usb windows WINDOWS.iso GERÄT [--assets ORDNER]   (Windows-Installationsstick: UEFI + BIOS, install.wim > 4 GiB wird geteilt)\n" +
-			"       usb multiboot GERÄT [--iso a.iso,b.iso] [--assets ORDNER]   (Multiboot-Stick: ISOs in Ordner 'iso' kopieren, Menü automatisch)", run: cmdUSB})
+			"       usb multiboot GERÄT [--iso a.iso,b.iso] [--assets ORDNER]   (Multiboot-Stick: ISOs in Ordner 'iso' kopieren, Menü automatisch)\n" +
+			"       usb fetch   (fpt-live.iso und Bootbausteine vorab herunterladen und prüfen)", run: cmdUSB})
 }
 
 func cmdSurface(args []string) error {
@@ -282,51 +284,43 @@ func cmdUSB(args []string) error {
 	noVerify := fs.Bool("no-verify", false, "Verifikation überspringen")
 	label := fs.String("label", "FPT-BOOT", "Datenträgername")
 	bin := fs.String("bin-dir", "", "Ordner mit fpt-Binaries für alle Plattformen (Standard: Programmordner)")
-	assets := fs.String("assets", "", "Bootbausteine für multiboot (Standard: boot-assets neben fpt bzw. /fpt-assets im Live-System)")
-	isos := fs.String("iso", "", "ISO-Dateien gleich mitkopieren (Komma-getrennt)")
+	assets := fs.String("assets", "", "Bootbausteine für multiboot/windows (Standard: boot-assets neben fpt, /fpt-assets im Live-System, sonst automatisch geladen)")
+	isos := fs.String("iso", "", "multiboot: ISO-Dateien gleich mitkopieren (Komma-getrennt); live: zu schreibende fpt-live.iso")
 	splitMB := fs.Int("split-size", 3800, "windows: Teilgröße für install.swm in MiB")
 	raw := fs.Bool("raw", false, "write: auch Windows-ISOs 1:1 schreiben (statt Installationsstick)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
+	if len(pos) == 1 && (pos[0] == "fetch" || pos[0] == "laden") {
+		iso, err := ensureLiveISO()
+		if err != nil {
+			return err
+		}
+		a, err := ensureAssets(*assets)
+		if err != nil {
+			return err
+		}
+		ui.OK("Bereit: %s und Bootbausteine in %s", iso, a)
+		return nil
+	}
 	if err := need(pos, 2, c); err != nil {
 		return err
 	}
 	switch pos[0] {
+	case "live":
+		iso := strings.TrimSpace(*isos)
+		if iso == "" {
+			if iso, err = ensureLiveISO(); err != nil {
+				return err
+			}
+		}
+		return usbWrite(iso, pos[1], *assets, *splitMB, *noVerify, *raw)
 	case "write", "schreiben":
 		if err := need(pos, 3, c); err != nil {
 			return err
 		}
-		hybrid, efi, note, err := usb.InspectISO(pos[1])
-		if err != nil {
-			return err
-		}
-		if !hybrid && !*raw {
-			if _, werr := usb.InspectWindowsISO(pos[1]); werr == nil {
-				ui.Info("Windows-Installationsmedium erkannt – erstelle bootfähigen Installationsstick (statt 1:1-Kopie; --raw erzwingt die Kopie).")
-				return usbWindows(pos[1], pos[2], findAssets(*assets), "WIN-SETUP", *splitMB)
-			}
-		}
-		ui.Info("%s", note)
-		_ = efi
-		d, inf, err := openForWrite(pos[2], false, true)
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		if !ui.ConfirmDestructive(describe(inf)+" wird mit "+pos[1]+" überschrieben", "JA") {
-			return fmt.Errorf("abgebrochen")
-		}
-		r, err := usb.WriteImage(pos[1], d, !*noVerify)
-		_ = disk.RereadPartitions(d)
-		if err != nil {
-			return err
-		}
-		ui.OK("Stick geschrieben: %s in %s, SHA-256 %s", ui.SI(r.Bytes), ui.Duration(r.Elapsed), r.SHA256)
-		if r.Verified {
-			ui.OK("Verifikation erfolgreich")
-		}
+		return usbWrite(pos[1], pos[2], *assets, *splitMB, *noVerify, *raw)
 	case "kit":
 		target := pos[1]
 		if st, err := os.Stat(target); err == nil && st.IsDir() {
@@ -360,9 +354,12 @@ func cmdUSB(args []string) error {
 		if lbl == "FPT-BOOT" {
 			lbl = "WIN-SETUP"
 		}
-		return usbWindows(pos[1], pos[2], findAssets(*assets), lbl, *splitMB)
+		return usbWindows(pos[1], pos[2], biosAssets(*assets), lbl, *splitMB)
 	case "multiboot", "ventoy":
-		a := findAssets(*assets)
+		a, err := ensureAssets(*assets)
+		if err != nil {
+			return err
+		}
 		d, inf, err := openForWrite(pos[1], false, false)
 		if err != nil {
 			return err
@@ -382,9 +379,53 @@ func cmdUSB(args []string) error {
 		}
 		ui.OK("Multiboot-Stick fertig (BIOS + UEFI). Weitere ISOs einfach in den Ordner 'iso' kopieren – das Menü erkennt sie automatisch.")
 	default:
-		return fmt.Errorf("unbekannter Unterbefehl %q (write, windows, kit, multiboot)", pos[0])
+		return fmt.Errorf("unbekannter Unterbefehl %q (live, write, windows, kit, multiboot, fetch)", pos[0])
 	}
 	return nil
+}
+
+// usbWrite schreibt ein ISO/Image verifiziert auf den Stick (Windows-ISOs als Installationsstick).
+func usbWrite(iso, dev, assets string, splitMB int, noVerify, raw bool) error {
+	hybrid, _, note, err := usb.InspectISO(iso)
+	if err != nil {
+		return err
+	}
+	if !hybrid && !raw {
+		if _, werr := usb.InspectWindowsISO(iso); werr == nil {
+			ui.Info("Windows-Installationsmedium erkannt – erstelle bootfähigen Installationsstick (statt 1:1-Kopie; --raw erzwingt die Kopie).")
+			return usbWindows(iso, dev, biosAssets(assets), "WIN-SETUP", splitMB)
+		}
+	}
+	ui.Info("%s", note)
+	d, inf, err := openForWrite(dev, false, true)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if !ui.ConfirmDestructive(describe(inf)+" wird mit "+iso+" überschrieben", "JA") {
+		return fmt.Errorf("abgebrochen")
+	}
+	r, err := usb.WriteImage(iso, d, !noVerify)
+	_ = disk.RereadPartitions(d)
+	if err != nil {
+		return err
+	}
+	ui.OK("Stick geschrieben: %s in %s, SHA-256 %s", ui.SI(r.Bytes), ui.Duration(r.Elapsed), r.SHA256)
+	if r.Verified {
+		ui.OK("Verifikation erfolgreich")
+	}
+	return nil
+}
+
+// biosAssets: Bootbausteine für den BIOS-Start eines Windows-Sticks – vorhanden oder geladen;
+// klappt das nicht, startet der Stick eben nur per UEFI (Warnung folgt in usbWindows).
+func biosAssets(a string) string {
+	p, err := ensureAssets(a)
+	if err != nil {
+		ui.Warn("%v", err)
+		return ""
+	}
+	return p
 }
 
 // findLiveISO sucht eine vorhandene fpt-live.iso an üblichen Orten (neben dem Programm, im
@@ -421,7 +462,8 @@ func findAssets(a string) string {
 		return a
 	}
 	exe, _ := os.Executable()
-	for _, cand := range []string{filepath.Join(filepath.Dir(exe), "boot-assets"), "/fpt-assets", "/run/fpt-assets", "dist/boot-assets"} {
+	// zuletzt: früher automatisch geladene (fpt usb fetch bzw. Live-/Multiboot-Stick)
+	for _, cand := range []string{filepath.Join(filepath.Dir(exe), "boot-assets"), "/fpt-assets", "/run/fpt-assets", "dist/boot-assets", filepath.Join(fptCacheDir(), "boot-assets")} {
 		if _, err := os.Stat(filepath.Join(cand, "core.img")); err == nil {
 			return cand
 		}
