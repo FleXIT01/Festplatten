@@ -164,9 +164,10 @@ Im Terminal geht auch: `sudo ./fpt-linux-amd64 gui`.
 Wenn Windows nicht mehr startet oder Sie ein Laufwerk ohne installiertes System bearbeiten möchten,
 starten Sie fpt direkt von einem USB-Stick:
 
-1. Auf einem funktionierenden Rechner `fpt-live.iso` herunterladen und fpt starten.
-2. **USB & Start** → **ISO/Image auf Stick schreiben** → ISO-Datei und USB-Stick wählen →
-   **Ausführen** (der Stick wird dabei gelöscht).
+1. Auf einem funktionierenden Rechner (mit Internet) fpt starten.
+2. **USB & Start** → **fpt-Live-Stick erstellen** → nur den USB-Stick wählen → **Ausführen** (der Stick wird
+   dabei gelöscht). Die `fpt-live.iso` lädt fpt dabei selbst (ca. 65 MB) und prüft sie; eine schon
+   vorhandene ISO wird automatisch verwendet.
 3. Den Stick in den defekten Rechner stecken und beim Einschalten das **Startmenü** öffnen
    (je nach Hersteller **F12**, **F11**, **F8**, **Esc** oder **F9**), dann den USB-Stick wählen.
 4. Das Live-System startet mit deutscher Tastatur direkt in fpt (Menü in Textform; die Befehle

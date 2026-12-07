@@ -232,7 +232,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
-| fpt-Live-Stick erstellen | Bootfähiger USB-Stick, der jeden PC direkt in fpt startet – auch ohne Betriebssystem. Damit lassen sich das eingebaute Systemlaufwerk sicher löschen, Daten retten oder verschlüsselte Platten öffnen. Einfach den Stick wählen – die passende fpt-live.iso wird automatisch gesucht; wird keine gefunden, eine ISO auswählen (Doku: „Live-Stick“). | `fpt usb write` |
+| fpt-Live-Stick erstellen | Bootfähiger USB-Stick, der jeden PC direkt in fpt startet – auch ohne Betriebssystem. Damit lassen sich das eingebaute Systemlaufwerk sicher löschen, Daten retten oder verschlüsselte Platten öffnen. Einfach den Stick wählen – liegt keine fpt-live.iso bereit, lädt fpt sie selbst (ca. 65 MB) und prüft die Prüfsumme. | `fpt usb live` |
 | Windows-Installationsstick | Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt. | `fpt usb windows` |
 | ISO/Image auf Stick schreiben | Linux-ISOs, fpt-Live usw. – verifiziert. | `fpt usb write` |
 | Multiboot-Stick | Viele ISOs auf einem Stick, Menü automatisch (BIOS, UEFI, Secure Boot). | `fpt usb multiboot` |
