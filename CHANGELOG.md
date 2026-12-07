@@ -43,6 +43,19 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   im ersten Viertel) bei 50 %: +16 % statt +60 %.
 
 ### Neu
+- **Carving fortsetzen:** Eine lange Suche (z. B. 64 GB am USB-Stick) begann nach einem Abbruch wieder bei
+  null. Jetzt sichert fpt alle 10 s den Stand im Zielordner (`fpt-carve-stand.json`) und schreibt die Funde
+  laufend mit; `fpt carve … --resume` (in der Oberfläche: Knopf „Carving fortsetzen“ am abgebrochenen Auftrag)
+  macht dort weiter. Geprüft wird, dass es dasselbe Laufwerk ist (Größe und Anfang – der Laufwerksname darf
+  sich ändern) und dieselben Einstellungen. Wird der Stick abgezogen, liest fpt nicht mehr Nullen bis zum
+  Ende, sondern hält an; der Stand liegt dann vor dem ersten unlesbaren Block, damit nichts fehlt. Ohne
+  `--resume` wird ein abgebrochener Lauf nicht versehentlich überschrieben (`--restart` beginnt bewusst neu).
+  Geprüft: angehalten (Strg+C bzw. „Abbrechen“), hart beendet (`kill -9`, wie ein Absturz) und „Stick
+  abgezogen“ – jedes Mal nach dem Fortsetzen exakt derselbe Bericht wie bei einem Lauf am Stück (2031 Fotos
+  auf 2 GiB, im Test zusätzlich JPEG/MP3/PDF), keine Datei doppelt; anderes Laufwerk oder andere Typen werden
+  abgelehnt. Fortschritt und Restzeit zählen nach dem Fortsetzen nur den neuen Teil.
+- **Oberfläche:** Statt „(--yes gesetzt, Bestätigung übersprungen)“ steht nach der LÖSCHEN-Bestätigung
+  „In der Oberfläche bestätigt“.
 - **fpt-Live-Stick ohne Vorbereitung:** Fehlte die `fpt-live.iso`, blieb der Assistent „fpt-Live-Stick
   erstellen“ stehen; Multiboot- und Windows-Sticks meldeten fehlende Bootbausteine. Jetzt lädt fpt beides
   selbst aus der Veröffentlichung der eigenen Version (sonst der neuesten): `fpt-live.iso` (ca. 65 MB) bzw.

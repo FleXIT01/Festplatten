@@ -712,7 +712,7 @@ func (s *guiServer) preview(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, exe, args...)
-	cmd.Env = append(append(os.Environ(), "FPT_NO_ELEVATE=1"), extra...)
+	cmd.Env = append(append(os.Environ(), "FPT_NO_ELEVATE=1", "FPT_GUI=1"), extra...)
 	hideWindow(cmd)
 	msg, runErr := cmd.CombinedOutput()
 	var file string
@@ -814,7 +814,7 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 	}
 	args := append([]string{"--no-color", "--yes"}, req.Args...)
 	cmd := exec.Command(exe, args...)
-	cmd.Env = append(os.Environ(), "FPT_PROGRESS=json", "FPT_NO_ELEVATE=1")
+	cmd.Env = append(os.Environ(), "FPT_PROGRESS=json", "FPT_NO_ELEVATE=1", "FPT_GUI=1")
 	extra, err := jobEnvVars(req.Env)
 	if err != nil {
 		http.Error(w, err.Error(), 400)

@@ -22,6 +22,7 @@ type Progress struct {
 	stopped bool
 	silent  bool
 	hist    []progSample // für die Restzeit: Stand der jüngeren Vergangenheit
+	base    int64        // beim Fortsetzen schon erledigt (zählt nicht zur Rate)
 	// Callback für GUI/Fernsteuerung (optional)
 	OnUpdate func(done, total int64, rate float64, eta time.Duration, extra string)
 }
@@ -50,8 +51,20 @@ func (p *Progress) Reset(label string, total int64) {
 	p.start = clock()
 	p.last = time.Time{}
 	p.hist = nil
+	p.base = 0
 	p.stopped = false
 	p.mu.Unlock()
+}
+
+// Resume setzt einen fortgesetzten Lauf auf v: die Anzeige beginnt dort, Rate und Restzeit
+// zählen nur, was ab jetzt geschafft wird.
+func (p *Progress) Resume(v int64) {
+	p.mu.Lock()
+	p.base = v
+	p.start = clock()
+	p.hist = nil
+	p.mu.Unlock()
+	atomic.StoreInt64(&p.done, v)
 }
 
 // SetExtra setzt einen Zusatztext (z. B. Fehlerzähler).
@@ -81,13 +94,13 @@ func (p *Progress) Done() int64 { return atomic.LoadInt64(&p.done) }
 // Rate in Bytes/s.
 func (p *Progress) Rate() float64 {
 	p.mu.Lock() // Reset kann parallel laufen (Sammelanzeige mehrerer Laufwerke)
-	start := p.start
+	start, base := p.start, p.base
 	p.mu.Unlock()
 	el := clock().Sub(start).Seconds()
 	if el <= 0 {
 		return 0
 	}
-	return float64(p.Done()) / el
+	return float64(p.Done()-base) / el
 }
 
 func (p *Progress) render(final bool) {

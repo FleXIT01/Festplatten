@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/csv"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"image"
 	_ "image/gif"  // Registrierung
@@ -42,6 +43,10 @@ type Options struct {
 	Progress   *ui.Progress
 	Stop       *int32
 	OnFound    func(Found)
+	// Resume setzt einen abgebrochenen Lauf im selben Ausgabeordner fort. Ohne Resume wird ein
+	// dort liegender abgebrochener Lauf nicht überschrieben (Fehler ErrUnfinished), außer mit Restart.
+	Resume  bool
+	Restart bool
 }
 
 // Found ist eine wiederhergestellte Datei.
@@ -65,6 +70,8 @@ type Stats struct {
 	ZeroBytes   int64 // davon nur Nullbytes (4-KiB-Blöcke) – bei SSDs Zeichen für TRIM
 	Elapsed     time.Duration
 	Rejected    int
+	Resumed     int64 // fortgesetzt: so viel war schon erledigt
+	Unfinished  bool  // angehalten: Stand gesichert, fortsetzbar
 }
 
 func validateImage(src Reader, off int64, ext string) bool {
@@ -173,6 +180,69 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 	}
 	st := &Stats{PerType: map[string]int{}}
 	var manifest [][]string
+	// Fortsetzen: Stand und laufend mitgeschriebene Funde im Ausgabeordner
+	var jr *journal
+	var state carveState
+	startBase := o.Start / 512 * 512
+	var skipUntil int64
+	var prevElapsed time.Duration
+	if !o.DryRun {
+		state = carveState{Version: 1, Size: src.Size(), Head: headHash(src), Options: optionsKey(o)}
+		old, err := readState(o.OutDir)
+		switch {
+		case err == nil && o.Resume:
+			if old.Size != state.Size || old.Head != state.Head {
+				return nil, fmt.Errorf("der abgebrochene Lauf in %s gehört zu einem anderen Laufwerk (Größe bzw. Anfang verschieden)", o.OutDir)
+			}
+			if old.Options != state.Options {
+				return nil, fmt.Errorf("der abgebrochene Lauf in %s lief mit anderen Einstellungen (Typen, Ausrichtung …) – bitte dieselben wählen", o.OutDir)
+			}
+			j, rows, err := openJournal(o.OutDir, old.JournalLen)
+			if err != nil {
+				return nil, err
+			}
+			jr = j
+			for _, r := range rows {
+				fd, err := rowFound(r)
+				if err != nil {
+					jr.close()
+					return nil, err
+				}
+				st.Files = append(st.Files, fd)
+				st.PerType[fd.Ext]++
+				st.Bytes += fd.Size
+				manifest = append(manifest, r)
+			}
+			state.JournalLen = old.JournalLen
+			startBase, skipUntil = old.Next, old.SkipUntil
+			st.Rejected, st.ZeroBytes = old.Rejected, old.ZeroBytes
+			prevElapsed = time.Duration(old.ElapsedNS)
+			st.Resumed = old.Next - o.Start
+			if o.Progress != nil {
+				o.Progress.Resume(st.Resumed)
+			}
+		case err == nil && !o.Restart:
+			return nil, fmt.Errorf("%w: %s (Stand %s von %s) – fortsetzen mit --resume oder neu beginnen mit --restart",
+				ErrUnfinished, o.OutDir, ui.SI(old.Next-o.Start), ui.SI(old.Size))
+		case o.Resume:
+			return nil, fmt.Errorf("in %s liegt kein abgebrochener Lauf zum Fortsetzen", o.OutDir)
+		}
+		if jr == nil {
+			j, _, err := openJournal(o.OutDir, 0)
+			if err != nil {
+				return nil, err
+			}
+			jr = j
+		}
+		defer jr.close()
+	}
+	record := func(fd Found) {
+		row := []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256}
+		manifest = append(manifest, row)
+		if jr != nil {
+			jr.add(row)
+		}
+	}
 	cr := newCacheReader(src)
 	var ar Reader = cr
 	if noCache {
@@ -186,7 +256,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		st.Files = append(st.Files, fd)
 		st.PerType[fd.Ext]++
 		st.Bytes += fd.Size
-		manifest = append(manifest, []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256})
+		record(fd)
 		if o.OnFound != nil {
 			o.OnFound(fd)
 		}
@@ -222,10 +292,39 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 	// einem je Format. Ohne Ausrichtung (--unaligned) bleibt die SIMD-Suche je Format.
 	groups := buildGroups(o.Formats)
 	aligned := o.Align >= 8 && !forceIndexScan
-	var skipUntil int64
-	for base := o.Start / 512 * 512; base < o.End; base += chunk {
+	// checkpoint sichert den Stand: alles vor next ist fertig und mitgeschrieben.
+	lastState := time.Now()
+	checkpoint := func(next int64) error {
+		if jr == nil {
+			return nil
+		}
+		flush(true)
+		n, err := jr.sync()
+		if err != nil {
+			return fmt.Errorf("Fundliste im Ausgabeordner: %v", err)
+		}
+		state.Next, state.SkipUntil, state.JournalLen = next, skipUntil, n
+		state.Rejected, state.ZeroBytes = st.Rejected, st.ZeroBytes
+		state.ElapsedNS = int64(prevElapsed + time.Since(t0))
+		lastState = time.Now()
+		return writeState(o.OutDir, &state)
+	}
+	if st.Resumed > 0 {
+		st.Scanned = st.Resumed
+	}
+	stopped := false
+	dead := 0          // Blöcke in Folge, von denen kein einziger Sektor lesbar war
+	errStreak := false // Blöcke mit Lesefehlern in Folge: Stand liegt vor dem ersten davon
+	base := startBase
+	for ; base < o.End; base += chunk {
 		if o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 {
+			stopped = true
 			break
+		}
+		if !errStreak && time.Since(lastState) >= stateEvery {
+			if err := checkpoint(base); err != nil {
+				return st, err
+			}
 		}
 		n := int64(chunk + 4096)
 		if base+n > src.Size() {
@@ -243,15 +342,42 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 		b := buf[:n]
 		cr.setChunk(base, b)
 		if err := disk.ReadFull(src, b, base); err != nil {
+			if !errStreak {
+				// Stand vor dem fehlerhaften Block: stirbt das Laufwerk gerade, geht es hier weiter.
+				if err := checkpoint(base); err != nil {
+					return st, err
+				}
+				errStreak = true
+			}
 			cr.setChunk(0, nil) // nur vollständig gelesene Blöcke als Puffer verwenden
 			ss := int64(src.SectorSize())
+			good := false
 			for s := int64(0); s+ss <= n; s += ss {
 				if disk.ReadFull(src, b[s:s+ss], base+s) != nil {
 					for i := s; i < s+ss; i++ {
 						b[i] = 0
 					}
+				} else {
+					good = true
 				}
 			}
+			if !good {
+				dead++
+				if dead >= deadChunks {
+					// Laufwerk antwortet gar nicht mehr (abgezogen, abgeschaltet): nicht mit Nullen
+					// „fertig“ werden. Der Stand vor dem ersten fehlerhaften Block bleibt stehen.
+					flush(true)
+					st.Elapsed = prevElapsed + time.Since(t0)
+					if jr == nil {
+						return st, fmt.Errorf("Laufwerk antwortet nicht mehr (abgezogen?) – ab %s ist nichts mehr lesbar", ui.SI(base))
+					}
+					return st, fmt.Errorf("%w (fortsetzbar ab %s)", ErrDeviceGone, ui.SI(state.Next-o.Start))
+				}
+			} else {
+				dead = 0
+			}
+		} else {
+			dead, errStreak = 0, false
 		}
 		lim := int64(chunk)
 		if lim > n {
@@ -345,7 +471,7 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 				if !ok {
 					return false
 				}
-				manifest = append(manifest, []string{strconv.FormatInt(fd.Offset, 10), strconv.FormatInt(fd.Size, 10), fd.Ext, fd.Type, fd.Health, fd.Path, fd.SHA256})
+				record(fd)
 				if o.OnFound != nil {
 					o.OnFound(fd)
 				}
@@ -410,7 +536,13 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 	if o.Progress != nil {
 		o.Progress.Finish()
 	}
-	st.Elapsed = time.Since(t0)
+	st.Elapsed = prevElapsed + time.Since(t0)
+	if stopped {
+		if err := checkpoint(base); err != nil {
+			return st, err
+		}
+		st.Unfinished = true
+	}
 	if !o.DryRun {
 		f, err := os.Create(filepath.Join(o.OutDir, "fpt-carve-bericht.csv"))
 		if err == nil {
@@ -425,9 +557,20 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 			}
 			f.Close()
 		}
+		if !stopped && st.ReportError == "" {
+			jr.close()
+			clearState(o.OutDir) // vollständig: Bericht ersetzt Stand und Fundliste
+		}
 	}
 	return st, nil
 }
+
+// deadChunks: so viele Blöcke (je 16 MiB) ganz ohne lesbaren Sektor in Folge gelten als
+// „Laufwerk weg“.
+const deadChunks = 4
+
+// ErrDeviceGone: Das Laufwerk liefert gar nichts mehr; der Stand ist gesichert.
+var ErrDeviceGone = errors.New("Laufwerk antwortet nicht mehr (abgezogen?) – Stand gesichert, später mit --resume fortsetzen")
 
 func extract(src Reader, off, l int64, path string) (string, error) {
 	f, err := os.Create(path)
