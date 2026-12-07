@@ -350,6 +350,65 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await shareExited;
     ok('Netzwerkrettung öffnet den richtigen Assistenten und setzt nach erneuter Anmeldung fort');
   }
+  // fpt-Live-Stick wie ein Einsteiger: keine ISO vorhanden → fpt lädt sie selbst (hier von einem
+  // lokalen Veröffentlichungs-Server), prüft die Prüfsumme, schreibt den (simulierten) Stick und
+  // verifiziert ihn. Vorher derselbe Ablauf mit falscher Prüfsumme: dann darf nichts geschrieben werden.
+  {
+    const rel = path.join(tmp, 'veroeffentlichung');
+    fs.mkdirSync(rel);
+    const iso = require('crypto').randomBytes(3 << 20);
+    const isoSum = require('crypto').createHash('sha256').update(iso).digest('hex');
+    let sums = '0'.repeat(64) + '  fpt-live.iso\n';
+    const server = require('http').createServer((req, res) => {
+      if (req.url === '/SHA256SUMS.txt') { res.end(sums); return; }
+      if (req.url === '/fpt-live.iso') { res.setHeader('Content-Length', iso.length); res.end(iso); return; }
+      res.statusCode = 404; res.end();
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const exited = once(proc, 'exit');
+    proc.kill();
+    await exited;
+    env.FPT_RELEASE_URL = `http://127.0.0.1:${server.address().port}`;
+    url = await startGUI(tmp); // Arbeitsordner ohne dist/fpt-live.iso, HOME ohne Downloads
+    const cached = path.join(tmp, '.cache', 'fpt', 'fpt-live.iso');
+    const live = async (sim, wantOK) => {
+      await page.evaluate(l => localStorage.setItem('fptLang', l), 'de');
+      await page.goto(url);
+      await ready();
+      if (await page.evaluate(() => S.info.liveIso || '')) fail('Live-Stick: ISO schon vorhanden – Download wird nicht geprüft');
+      const cmd = await fill('usblive', sim);
+      if (cmd !== 'fpt usb live ' + sim) fail('Live-Stick: Befehl ohne automatische ISO: ' + cmd);
+      await page.click('#startBtn');
+      await page.waitForTimeout(100);
+      if (await page.locator('#confIn').isVisible().catch(() => false)) {
+        await page.fill('#confIn', 'LÖSCHEN');
+        await page.click('#confOk');
+      }
+      await page.waitForFunction(() => /^#\/job\//.test(location.hash), null, { timeout: 10000 }).catch(() => {});
+      const jid = await page.evaluate(() => (location.hash.match(/#\/job\/(.+)/) || [])[1]);
+      if (!jid) { fail('Live-Stick: kein Auftrag gestartet'); return; }
+      let j;
+      for (let i = 0; i < 240; i++) { j = await api('/api/job?id=' + jid); if (j.done) break; await new Promise(r => setTimeout(r, 250)); }
+      const lines = (j.lines || []).join('\n');
+      if (!wantOK) {
+        if (j.code === 0 || !/Prüfsumme von fpt-live\.iso stimmt nicht/.test(lines) || /Stick geschrieben/.test(lines)) fail('Live-Stick: falsche Prüfsumme nicht abgewiesen:\n' + lines.split('\n').slice(-6).join('\n'));
+        else if (fs.existsSync(cached)) fail('Live-Stick: verworfene ISO liegt im Zwischenspeicher');
+        else ok('Live-Stick: Download mit falscher Prüfsumme verworfen, Stick nicht beschrieben');
+        return;
+      }
+      const okAll = j.code === 0 && /fpt-live\.iso geladen und geprüft/.test(lines) && lines.includes('Stick geschrieben') && lines.includes(isoSum) && /Verifikation erfolgreich/.test(lines) && /Startmenü/.test(lines);
+      if (!okAll) { fail(`Live-Stick: Auftrag endete mit ${j.code}\n` + lines.split('\n').slice(-10).join('\n')); return; }
+      if (!fs.existsSync(cached) || !fs.readFileSync(cached).equals(iso)) fail('Live-Stick: geladene ISO weicht ab');
+      await page.locator('#jstat .ok').waitFor({ timeout: 8000 }).catch(() => fail('Live-Stick: Erfolg nicht angezeigt'));
+      ok('Live-Stick: ISO selbst geladen, Prüfsumme geprüft, Stick geschrieben und verifiziert (SHA-256 gleich)');
+    };
+    await live('sim:ata:stick:usb:l1', false);
+    sums = isoSum + '  fpt-live.iso\n';
+    await live('sim:ata:stick:usb:l2', true);
+    server.close();
+  }
+
   if (errors.length) fail('JavaScript-Fehler insgesamt: ' + errors.length + '\n     ' + [...new Set(errors)].join('\n     '));
   await browser.close();
   proc.kill();

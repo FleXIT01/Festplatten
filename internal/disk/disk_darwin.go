@@ -95,6 +95,9 @@ func FlushCache(d Device) error {
 	if d.IsFile() {
 		return d.Sync()
 	}
+	if d.Fd() == 0 || SimulatedFd(d.Fd()) {
+		return d.Sync()
+	}
 	_ = d.Sync()
 	return ioctlPtr(d.Fd(), dkiocSynchronize, nil)
 }
