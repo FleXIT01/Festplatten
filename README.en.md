@@ -100,7 +100,8 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 |---|---|---|
 | Image dying drives | `fpt rescue` | 5 phases, **ddrescue-compatible map file**, resumable; **direct mode** with own short timeouts; **power-cycles hanging drives** (USB hub port, relay) and continues |
 | **Deleted files with names** | `fpt undelete` | **NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS** – for btrfs and APFS also **earlier file versions** |
-| File carving | `fpt carve` | more than 40 file types with **exact file lengths**, about 1 s per GiB; `--unaligned` also finds files that start mid-sector |
+| File carving | `fpt carve` | more than 40 file types with **exact file lengths**, about 1 s per GiB; `--unaligned` also finds files that start mid-sector; **resumable** after an interruption (`--resume`) |
+| **Windows thumbnails** | `fpt thumbs` | thumbcache Vista to 11, also from **deleted remnants** across the whole drive – shows photos whose original was overwritten long ago |
 | Lost partitions, repair | `fpt part scan`, `fpt part fix`, `fpt part bootfix` | backup boot sectors/superblocks, GPT backup |
 | **Decryption** | `fpt unlock`, source `crypt:DEVICE#PART` | **BitLocker** Vista–Windows 11, **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, SHA-512/SHA-256, PIM, hidden volumes, backup header; **system encryption** of the Windows boot drive (header in sector 62); create containers with `fpt encrypt --veracrypt`), **APFS FileVault** |
 | **RAID reconstruction** | `fpt raid detect`, source `raid:…` | RAID 0/1/4/5/6/10/JBOD, md metadata (mdadm, Synology, QNAP), **missing disks**, **parameter search without metadata** |
