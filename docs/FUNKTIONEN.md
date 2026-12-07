@@ -157,7 +157,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Datenbank retten (SQLite) | Datensätze aus einer beschädigten SQLite-Datenbank auslesen, die ein normales Programm ablehnt (z. B. Chrome/Firefox-Verlauf, Handy-Apps). | `fpt dbrecover` |
 | Rettungsberater | Wie gehe ich vor? fpt wertet SMART, Laufwerksart, eine vorhandene Rettungskarte und Geräusche aus und empfiehlt die nächsten Schritte – samt passendem Befehl. Liest nur. | `fpt advise` |
 | Kundenbericht (PDF) | Nach einer Rettung: verständlicher Bericht für den Kunden – gelesener Anteil mit Übersicht, Datenträger, gerettete Dateien nach Art, vermutlich beschädigte Dateien. Mit Firmenlogo (fpt config logo). | `fpt rescue-report --out` |
-| Vorschaubilder retten (Windows) | Windows merkt sich von jedem im Explorer angesehenen Foto, Video oder Dokument ein Vorschaubild (bis 2560 Pixel). Es bleibt oft erhalten, wenn das Original längst gelöscht und überschrieben ist. Durchsucht das ganze Laufwerk – auch gelöschte Reste. Zeigt den Inhalt, nicht den Dateinamen. | `fpt thumbs` |
+| Vorschaubilder retten (Windows/Linux) | Windows und Linux merken sich von jedem angesehenen Foto, Video oder Dokument ein Vorschaubild. Es bleibt oft erhalten, wenn das Original längst gelöscht und überschrieben ist. Durchsucht das ganze Laufwerk – auch gelöschte Reste. Bei Linux steht sogar der Name des Originals dabei. | `fpt thumbs` |
 | Dateien per Signatur suchen | Fotos, Videos, Dokumente ohne Dateisystem finden (Carving). | `fpt carve` |
 | Defektes Laufwerk sichern | Schonendes Image mit Fehlerumgehung, fortsetzbar (Mapdatei). | `fpt rescue` |
 | Verlorene Partitionen suchen | Auch über Sicherungs-Bootsektoren; optional neue Tabelle schreiben. | `fpt part scan` |
@@ -325,7 +325,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt rescue-report` | kundenbericht | Kundenbericht nach einer Rettung als PDF: Ergebnis, Datenträger, gerettete Dateien nach Art |
 | `fpt search` | suchen, grep | Stichwort oder Bytefolge in einem Laufwerk/Image suchen (forensische Suche) |
 | `fpt serve` | freigeben | Laufwerke verschlüsselt übers Netzwerk freigeben (nur lesend) – Rettung von einem anderen Rechner |
-| `fpt thumbs` | vorschaubilder, thumbcache | Vorschaubilder aus dem Windows-Explorer retten – zeigt auch längst gelöschte und überschriebene Fotos |
+| `fpt thumbs` | vorschaubilder, thumbcache | Vorschaubilder aus Windows und Linux retten – zeigt auch längst gelöschte und überschriebene Fotos |
 | `fpt vss` | schattenkopien | Windows-Schattenkopien („Vorherige Versionen“) auflisten und als Quelle lesen |
 | `fpt writeblock` | schreibschutz | Software-Schreibschutz für ein Laufwerk (forensisch: vor dem Sichern nichts verändern) |
 

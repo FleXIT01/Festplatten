@@ -709,19 +709,37 @@ Quelle (Größe, erstes MiB) und Einstellungen noch dieselben sind. Antwortet da
 gar nicht mehr (vier ganze 16-MiB-Blöcke unlesbar), hält fpt an, statt die restliche Platte als
 „Lesefehler“ durchzuarbeiten.
 
-**Vorschaubilder aus Windows (`fpt thumbs`):** Der Explorer legt von jedem angesehenen Foto, Video und
-Dokument ein Vorschaubild in `thumbcache_*.db` ab (Vista bis Windows 11, bis 2560 Pixel). Diese
-Datenbanken liegen woanders als die Originale und werden oft nicht mit überschrieben – sind die Fotos
-selbst längst weg, ist das Vorschaubild häufig noch da.
+**Vorschaubilder (`fpt thumbs`):** Windows und Linux legen von jedem angesehenen Foto, Video und
+Dokument ein Vorschaubild ab – Windows in `thumbcache_*.db` (Vista bis 11, bis 2560 Pixel), Linux
+(GNOME, KDE, XFCE …) als PNG in `~/.cache/thumbnails`. Diese Ablagen liegen woanders als die
+Originale und werden beim Löschen meist nicht mit gelöscht – sind die Fotos selbst längst
+überschrieben, ist das Vorschaubild häufig noch da.
 
 ```bash
-fpt thumbs /dev/sdb /mnt/ziel/vorschau            # ganzes Laufwerk, auch gelöschte Datenbank-Reste
-fpt thumbs gerettet/Users/anna /mnt/ziel/vorschau # nur vorhandene thumbcache-Dateien in einem Ordner
+fpt thumbs /dev/sdb /mnt/ziel/vorschau            # ganzes Laufwerk, auch gelöschte Reste
+fpt thumbs gerettet/Users/anna /mnt/ziel/vorschau # nur vorhandene Vorschaubild-Dateien in einem Ordner
 ```
 
 fpt speichert jedes Bild einmal (Duplikate nach SHA-256 weg) und schreibt `fpt-vorschaubilder.csv`
-mit Fundstelle, Windows-Version, Kennung und Größe. Vorschaubilder zeigen den Inhalt, nicht den
-Dateinamen; die Kennung im Namen verbindet die Größen desselben Originals.
+mit Fundstelle, System, Kennung und Größe. Windows-Vorschaubilder zeigen den Inhalt, nicht den
+Dateinamen; die Kennung im Namen verbindet die Größen desselben Originals. Linux-Vorschaubilder
+nennen Pfad und Änderungszeit des Originals – die Datei heißt dann z. B. `Urlaub 1.jpg_256x192.png`.
+Gemessen (ext4, 5 Fotos gelöscht, danach das Laufwerk zu 100 % vollgeschrieben): Carving fand noch 1
+Foto heil und 1 Bruchstück, `fpt thumbs` alle 5 als Vorschaubild samt Namen.
+
+**Was geht noch, wenn schon überschrieben wurde?** Ein überschriebener Sektor ist bei heutigen
+Festplatten weg – auch Labore lesen den alten Inhalt nicht mehr aus (Versuche mit Rastermikroskop
+trafen einzelne Bits kaum besser als Raten). Bei SSDs liegt der alte Inhalt zwar noch eine Weile in
+Flash-Zellen, ist über die Schnittstelle aber nicht mehr erreichbar; nach TRIM liefert die SSD Nullen.
+Was bleibt, sind **Kopien an anderer Stelle** – fpt sucht sie gezielt:
+
+| Wo eine Kopie liegen kann | fpt |
+|---|---|
+| Vorschaubilder (Windows, Linux) | `fpt thumbs` |
+| Schattenkopien (Windows), Snapshots (APFS/Time Machine lokal), frühere Versionen (btrfs, APFS) | `fpt vss list` → Quelle `vss:LAUFWERK#Nr`; `fpt undelete --snapshots` / `--snapshot NAME` |
+| Nicht überschriebene Teile: Rest des Clusters, Dateien in Auslagerungsdatei und Caches | `fpt carve` (findet auch Teile, Status „teilweise“) |
+| Ältere Fassungen derselben Datei im freien Bereich (Office speichert über eine neue Datei) | `fpt carve`, `fpt undelete` |
+| Sicherungen, Cloud, Handy, Mail-Anhänge, Kamera-Karte | außerhalb des Laufwerks – zuerst dort suchen |
 
 **Beschädigte Datenbanken:** `fpt dbrecover datei.sqlite --out tabelle.csv` liest Datensätze aus einer
 defekten SQLite-Datenbank (Browserverlauf, Handy-Apps, Mediatheken) seitenweise aus – auch wenn ein
