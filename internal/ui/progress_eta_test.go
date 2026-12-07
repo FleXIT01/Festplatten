@@ -34,7 +34,7 @@ func TestETARealistic(t *testing.T) {
 		now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 		clock = func() time.Time { return now }
 		p := NewProgress("x", total)
-		var ts []time.Duration // Zeitpunkt je Prozent
+		var ts []time.Duration        // Zeitpunkt je Prozent
 		var etas, avg []time.Duration // neu bzw. früher (Durchschnitt seit Beginn)
 		var done float64
 		const step = time.Second
