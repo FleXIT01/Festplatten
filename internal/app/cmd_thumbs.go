@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/flexit01/festplatten/internal/thumbcache"
 	"github.com/flexit01/festplatten/internal/ui"
@@ -20,11 +21,12 @@ import (
 
 func init() {
 	register(&command{name: "thumbs", aliases: []string{"vorschaubilder", "thumbcache"}, group: "Datenrettung",
-		short: "Vorschaubilder aus dem Windows-Explorer retten – zeigt auch längst gelöschte und überschriebene Fotos",
+		short: "Vorschaubilder aus Windows und Linux retten – zeigt auch längst gelöschte und überschriebene Fotos",
 		usage: `thumbs QUELLE [AUSGABEORDNER]
        QUELLE: Laufwerk oder Abbild (durchsucht alles, auch gelöschte Bereiche), eine thumbcache_*.db
        oder ein Ordner (z. B. ein geretteter Benutzerordner). Windows legt die Vorschaubilder unter
-       %LocalAppData%\Microsoft\Windows\Explorer ab (Vista bis 11, bis 2560 Pixel).`,
+       %LocalAppData%\Microsoft\Windows\Explorer ab (Vista bis 11, bis 2560 Pixel), Linux
+       (GNOME, KDE, XFCE …) unter ~/.cache/thumbnails – dort samt Pfad des Originals.`,
 		run: cmdThumbs})
 }
 
@@ -32,6 +34,8 @@ var errThumbsStopped = errors.New("abgebrochen")
 
 func thumbsWindows(v int) string {
 	switch v {
+	case 0:
+		return "Linux"
 	case 20:
 		return "Vista"
 	case 21:
@@ -63,9 +67,9 @@ func cmdThumbs(args []string) error {
 	}
 	defer rep.Close()
 	w := csv.NewWriter(rep)
-	_ = w.Write([]string{"quelle", "offset", "windows", "kennung", "breite", "hoehe", "typ", "groesse", "datei", "sha256"})
+	_ = w.Write([]string{"quelle", "offset", "system", "kennung", "original_geaendert", "breite", "hoehe", "typ", "groesse", "datei", "sha256"})
 	seen := map[string]string{}
-	total, dups := 0, 0
+	total, dups, origs := 0, 0, 0
 	save := func(src string) func(thumbcache.Entry, []byte) error {
 		return func(e thumbcache.Entry, data []byte) error {
 			if atomic.LoadInt32(&Stop) != 0 {
@@ -87,7 +91,14 @@ func cmdThumbs(args []string) error {
 				}
 				seen[sum] = name
 			}
-			return w.Write([]string{src, strconv.FormatInt(e.Offset, 10), thumbsWindows(e.Version), e.ID,
+			mt := ""
+			if !e.MTime.IsZero() {
+				mt = e.MTime.Format(time.RFC3339)
+			}
+			if e.Version == 0 {
+				origs++
+			}
+			return w.Write([]string{src, strconv.FormatInt(e.Offset, 10), thumbsWindows(e.Version), e.ID, mt,
 				strconv.Itoa(e.Width), strconv.Itoa(e.Height), e.Ext, strconv.FormatInt(e.DataLen, 10), name, sum})
 		}
 	}
@@ -106,19 +117,23 @@ func cmdThumbs(args []string) error {
 			}
 			defer f.Close()
 			head := make([]byte, 24)
-			if n, _ := io.ReadFull(f, head); !thumbcache.IsCacheFile(head[:n]) {
-				return nil
-			}
+			n, _ := io.ReadFull(f, head)
 			fi, err := f.Stat()
 			if err != nil {
 				return nil
 			}
-			files++
-			ui.Info("Lese %s", p)
+			switch {
+			case thumbcache.IsCacheFile(head[:n]):
+				files++
+				ui.Info("Lese %s", p)
+			case thumbcache.IsPNG(head[:n]) && fi.Size() <= 16<<20: // Linux-Vorschaubild?
+			default:
+				return nil
+			}
 			return thumbcache.Scan(f, fi.Size(), save(p), nil)
 		})
-		if files == 0 && err == nil {
-			ui.Warn("Keine thumbcache-Datei im Ordner gefunden. Tipp: das ganze Laufwerk angeben – dann werden auch gelöschte Reste durchsucht.")
+		if files == 0 && total == 0 && err == nil {
+			ui.Warn("Keine Vorschaubilder im Ordner gefunden. Tipp: das ganze Laufwerk angeben – dann werden auch gelöschte Reste durchsucht.")
 		}
 	default:
 		dev, oerr := openRead(src, false)
@@ -139,8 +154,11 @@ func cmdThumbs(args []string) error {
 		err = werr
 	}
 	ui.Printf("  %d Vorschaubilder gefunden, %d verschiedene gespeichert in %s (%d doppelt)\n", total, len(seen), out, dups)
-	if total > 0 {
-		ui.Info("Vorschaubilder zeigen den Inhalt, nicht den Dateinamen. Die Kennung im Dateinamen verbindet Bilder derselben Datei in verschiedenen Größen.")
+	if total > origs {
+		ui.Info("Vorschaubilder aus Windows zeigen den Inhalt, nicht den Dateinamen. Die Kennung im Dateinamen verbindet Bilder derselben Datei in verschiedenen Größen.")
+	}
+	if origs > 0 {
+		ui.Info("%d Vorschaubilder aus Linux nennen Pfad und Änderungszeit des Originals (Spalten kennung und original_geaendert in fpt-vorschaubilder.csv).", origs)
 	}
 	if errors.Is(err, errThumbsStopped) {
 		return fmt.Errorf("abgebrochen nach %d Vorschaubildern", total)

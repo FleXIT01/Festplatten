@@ -16,7 +16,7 @@ command line; in the interface use the path shown in the middle column.
 | Deleted a file/folder by mistake, emptied the recycle bin | Data recovery → **Find deleted files** | `fpt undelete` |
 | Memory card/stick formatted, nothing visible anymore | Data recovery → **Find files by signature** (carving) | `fpt carve` |
 | Photos from a full card broke apart, only half readable | Carving with **"Reassemble two-part JPEGs"** | `fpt carve --bifragment` |
-| Photos deleted on a Windows PC and already overwritten | Data recovery → **Recover thumbnails (Windows)** | `fpt thumbs` |
+| Photos deleted and already overwritten (Windows/Linux) | Data recovery → **Recover thumbnails (Windows/Linux)** | `fpt thumbs` |
 | Carving was interrupted (power cut, stick pulled) | Job → **Resume carving** | `fpt carve … --resume` |
 | Laptop/PC broken, get the data off it | Data recovery → **Back up a failing drive**, then find files | `fpt rescue`, then `fpt undelete` |
 | Drive is clicking or very slow | **Back up a failing drive** (gentle, direct) – stop accessing it normally | `fpt rescue --direct --fs-first` |

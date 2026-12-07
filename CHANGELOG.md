@@ -43,14 +43,18 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   im ersten Viertel) bei 50 %: +16 % statt +60 %.
 
 ### Neu
-- **Vorschaubilder aus Windows retten (`fpt thumbs`, Oberfläche: Datenrettung → „Vorschaubilder retten
-  (Windows)“):** Der Explorer speichert von jedem angesehenen Foto, Video und Dokument ein Vorschaubild in
-  `thumbcache_*.db` (bis 2560 Pixel). Diese Datenbanken liegen anderswo als die Originale – sind die Fotos
-  gelöscht und überschrieben, ist das Vorschaubild oft noch da. fpt liest die Datenbanken von Vista, 7, 8,
-  8.1, 10 und 11 und durchsucht auf Wunsch das ganze Laufwerk Byte für Byte, findet also auch Einträge aus
-  gelöschten Datenbanken; Bilder werden einmal gespeichert (SHA-256), dazu `fpt-vorschaubilder.csv`.
-  Geprüft an echten Datenbanken von Vista, 7, 8.1, 10 und 11 (alle JPEG/PNG dekodierbar, BMP mit gültigem Kopf)
-  und an einem NTFS-Abbild: Datenbank gelöscht, dann 100 MB darübergeschrieben – fpt fand noch 85 Vorschaubilder.
+- **Vorschaubilder retten – Windows und Linux (`fpt thumbs`, Oberfläche: Datenrettung → „Vorschaubilder
+  retten (Windows/Linux)“):** Windows und Linux speichern von jedem angesehenen Foto, Video und Dokument ein
+  Vorschaubild – Windows in `thumbcache_*.db` (bis 2560 Pixel), Linux (GNOME, KDE, XFCE …) als PNG in
+  `~/.cache/thumbnails`, dort samt Pfad und Änderungszeit des Originals. Diese Ablagen liegen anderswo als
+  die Originale – sind die Fotos gelöscht und überschrieben, ist das Vorschaubild oft noch da. fpt liest die
+  Datenbanken von Vista, 7, 8, 8.1, 10 und 11 sowie Linux-Vorschaubilder (jeder PNG-Block per CRC geprüft) und
+  durchsucht auf Wunsch das ganze Laufwerk Byte für Byte, findet also auch Reste gelöschter Ablagen; Bilder
+  werden einmal gespeichert (SHA-256), dazu `fpt-vorschaubilder.csv`. Geprüft an echten Datenbanken von
+  Vista, 7, 8.1, 10 und 11 (alle JPEG/PNG dekodierbar, BMP mit gültigem Kopf), an echten Vorschaubildern von
+  tumbler (XFCE) und an Abbildern: NTFS, Datenbank gelöscht und 100 MB darübergeschrieben – noch 85
+  Vorschaubilder; ext4, 5 Fotos gelöscht und das Laufwerk danach zu 100 % vollgeschrieben – Carving fand 1
+  Foto heil und 1 Bruchstück, `fpt thumbs` alle 5 samt Namen.
 - **Carving fortsetzen:** Eine lange Suche (z. B. 64 GB am USB-Stick) begann nach einem Abbruch wieder bei
   null. Jetzt sichert fpt alle 10 s den Stand im Zielordner (`fpt-carve-stand.json`) und schreibt die Funde
   laufend mit; `fpt carve … --resume` (in der Oberfläche: Knopf „Carving fortsetzen“ am abgebrochenen Auftrag)

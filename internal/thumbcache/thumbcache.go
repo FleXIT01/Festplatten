@@ -1,7 +1,8 @@
-// Package thumbcache liest den Vorschaubild-Speicher des Windows-Explorers (thumbcache_*.db,
-// Windows Vista bis 11). Windows legt von jedem im Explorer angesehenen Bild, Video oder
-// Dokument ein Vorschaubild ab – bis 2560 Pixel breit. Es bleibt oft erhalten, wenn die
-// Originaldatei längst gelöscht und überschrieben ist.
+// Package thumbcache liest Vorschaubild-Speicher: den des Windows-Explorers (thumbcache_*.db,
+// Windows Vista bis 11) und den von Linux-Oberflächen (freedesktop.org, siehe freedesktop.go).
+// Windows legt von jedem im Explorer angesehenen Bild, Video oder Dokument ein Vorschaubild
+// ab – bis 2560 Pixel breit. Es bleibt oft erhalten, wenn die Originaldatei längst gelöscht
+// und überschrieben ist.
 //
 // Gesucht wird nicht nur entlang der Dateistruktur, sondern nach jedem Eintrag („CMMM“):
 // so werden auch alte Einträge im freien Bereich der Datei gefunden, Reste gelöschter
@@ -15,7 +16,9 @@ import (
 	"encoding/binary"
 	"fmt"
 	"io"
+	"path"
 	"strings"
+	"time"
 	"unicode/utf16"
 )
 
@@ -23,10 +26,11 @@ var le = binary.LittleEndian
 
 // Entry ist ein Vorschaubild.
 type Entry struct {
-	Offset  int64  // Beginn des Eintrags („CMMM“) in der Quelle
-	Version int    // 20 Vista, 21 Windows 7, 30 Windows 8 bis 11
-	Hash    uint64 // Kennung des Originals (ThumbnailCacheId)
-	ID      string
+	Offset  int64     // Beginn des Eintrags („CMMM“) in der Quelle
+	Version int       // 20 Vista, 21 Windows 7, 30 Windows 8 bis 11, 0 Linux (freedesktop.org)
+	Hash    uint64    // Kennung des Originals (ThumbnailCacheId)
+	ID      string    // Windows: Kennung des Originals; Linux: dessen Pfad
+	MTime   time.Time // Linux: Änderungszeit des Originals
 	DataOff int64
 	DataLen int64
 	Ext     string // jpg, png, bmp
@@ -122,6 +126,7 @@ func Scan(r io.ReaderAt, n int64, fn func(Entry, []byte) error, progress func(in
 	const chunk = 16 << 20
 	sig := []byte("CMMM")
 	buf := make([]byte, chunk+64)
+	nextC, nextP := -1, -1 // nächste Fundstelle je Signatur im aktuellen Block (-1: neu suchen)
 	head := make([]byte, 64)
 	for base := int64(0); base < n; base += chunk {
 		k := int64(len(buf))
@@ -134,13 +139,44 @@ func Scan(r io.ReaderAt, n int64, fn func(Entry, []byte) error, progress func(in
 		if lim > chunk {
 			lim = chunk
 		}
+		nextC, nextP = -1, -1
 		for from := 0; ; {
-			i := bytes.Index(b[from:], sig)
-			if i < 0 || int64(from+i) >= lim {
+			if nextC < from && nextC != -2 {
+				if nextC = bytes.Index(b[from:], sig); nextC >= 0 {
+					nextC += from
+				} else {
+					nextC = -2 // keine mehr in diesem Block
+				}
+			}
+			if nextP < from && nextP != -2 {
+				if nextP = bytes.Index(b[from:], pngSig); nextP >= 0 {
+					nextP += from
+				} else {
+					nextP = -2
+				}
+			}
+			i := nextC
+			if i < 0 || (nextP >= 0 && nextP < i) {
+				i = nextP
+			}
+			if i < 0 || int64(i) >= lim {
 				break
 			}
-			off := base + int64(from+i)
-			from += i + 1
+			off := base + int64(i)
+			from = i + 1
+			if i == nextP {
+				e, data, ok := pngThumb(r, off, n)
+				if !ok {
+					continue
+				}
+				if err := fn(e, data); err != nil {
+					return err
+				}
+				if end := e.DataOff + e.DataLen - base; end > int64(from) && end <= int64(len(b)) {
+					from = int(end)
+				}
+				continue
+			}
 			var h []byte
 			if from-1+64 <= len(b) {
 				h = b[from-1 : from-1+64]
@@ -195,6 +231,18 @@ func (e Entry) Name() string {
 		}
 		return r
 	}, e.ID)
+	if e.Version == 0 && e.ID != "" { // Linux: Name des Originals
+		id = strings.Map(func(r rune) rune {
+			if r < 0x20 || strings.ContainsRune(`<>:"/\|?*`, r) {
+				return '_'
+			}
+			return r
+		}, path.Base(e.ID))
+		if len(id) > 120 {
+			id = strings.ToValidUTF8(id[:120], "")
+		}
+		return fmt.Sprintf("%s_%dx%d.%s", id, e.Width, e.Height, e.Ext)
+	}
 	if id == "" || len(id) > 40 {
 		id = fmt.Sprintf("%016x", e.Hash)
 	}
