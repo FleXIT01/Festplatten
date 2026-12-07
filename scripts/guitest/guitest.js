@@ -28,8 +28,8 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
   const img = path.join(tmp, 'fat16.img');
   fs.writeFileSync(img, zlib.gunzipSync(fs.readFileSync('internal/fsx/testdata/fat16.img.gz')));
   const env = { ...process.env, FPT_SIM: '1', FPT_NO_ELEVATE: '1', HOME: tmp, USERPROFILE: tmp, FPT_KEY_DIR: path.join(tmp, 'schluessel'), FPT_HISTORY: path.join(tmp, 'verlauf.jsonl'), FPT_LANG: '' };
-  const startGUI = cwd => new Promise((res, rej) => {
-    proc = spawn(exe, ['gui', '--no-window', '--no-color'], { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const startGUI = (cwd, bin = exe) => new Promise((res, rej) => {
+    proc = spawn(bin, ['gui', '--no-window', '--no-color'], { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] });
     const timer = setTimeout(() => rej(new Error('keine Adresse von fpt gui')), 30000);
     let buf = '';
     proc.stdout.on('data', d => {
@@ -406,6 +406,75 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await live('sim:ata:stick:usb:l1', false);
     sums = isoSum + '  fpt-live.iso\n';
     await live('sim:ata:stick:usb:l2', true);
+    server.close();
+  }
+
+  // Selbst aktualisieren wie ein Anwender: „Auf neue Version prüfen“ → „Jetzt aktualisieren“.
+  // fpt lädt die passende Datei vom (lokalen) Veröffentlichungs-Server, prüft SHA256SUMS.txt,
+  // startet die neue Fassung probeweise, ersetzt sich und startet auf derselben Adresse neu –
+  // das Fenster lädt neu und zeigt die neue Version. Die Programmdatei des Tests bleibt unberührt
+  // (es wird eine Kopie aktualisiert).
+  {
+    const crypto = require('crypto');
+    const { execFileSync } = require('child_process');
+    const dir = path.join(tmp, 'aktualisieren');
+    fs.mkdirSync(dir);
+    const oldExe = path.join(dir, 'fpt');
+    fs.copyFileSync(exe, oldExe);
+    fs.chmodSync(oldExe, 0o755);
+    const neuExe = path.join(dir, 'neu');
+    execFileSync('go', ['build', '-trimpath', '-ldflags', '-X github.com/flexit01/festplatten.Version=99.0.0', '-o', neuExe, './cmd/fpt'], { stdio: 'inherit' });
+    const neu = fs.readFileSync(neuExe);
+    const arch = { x64: 'amd64', arm64: 'arm64', ia32: '386', arm: 'armv7' }[process.arch];
+    const asset = `fpt-linux-${arch}`;
+    const sum = crypto.createHash('sha256').update(neu).digest('hex');
+    const server = require('http').createServer((req, res) => {
+      const base = `http://127.0.0.1:${server.address().port}`;
+      if (req.url === '/latest') {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ tag_name: 'v99.0.0', url: base + '/api/releases/1', html_url: base + '/releases/tag/v99.0.0', body: 'Testveröffentlichung',
+          assets: [{ name: asset, browser_download_url: base + '/dl/' + asset }, { name: 'SHA256SUMS.txt', browser_download_url: base + '/dl/SHA256SUMS.txt' }] }));
+      } else if (req.url === '/dl/' + asset) res.end(neu);
+      else if (req.url === '/dl/SHA256SUMS.txt') res.end(`${sum}  ${asset}\n`);
+      else { res.statusCode = 404; res.end(); }
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    env.FPT_CONFIG = path.join(dir, 'einstellungen.json');
+    execFileSync(oldExe, ['--no-color', 'config', 'set', 'update-url', `http://127.0.0.1:${server.address().port}/latest`], { env, stdio: 'ignore' });
+    const exited = once(proc, 'exit');
+    proc.kill();
+    await exited;
+    url = await startGUI(tmp, oldExe);
+    const pid = proc.pid;
+    let loads = 0;
+    page.on('load', () => loads++);
+    await page.evaluate(l => localStorage.setItem('fptLang', l), 'de');
+    await page.goto(url + '#/about');
+    await ready();
+    const before = await page.evaluate(() => S.info.version);
+    await page.click('#updBtn');
+    const inst = page.locator('#updInstall');
+    await inst.waitFor({ timeout: 15000 }).catch(() => {});
+    const card = await page.locator('#updRes').textContent();
+    if (!(await inst.count())) fail('Aktualisieren: kein Knopf „Jetzt aktualisieren“: ' + card);
+    else if (/api\/releases/.test(await page.locator('#updRes').innerHTML())) fail('Aktualisieren: Link zeigt auf die API-Adresse');
+    else {
+      await inst.click();
+      const ok2 = await page.waitForFunction(() => typeof S !== 'undefined' && S.info && S.info.version === '99.0.0', null, { timeout: 90000 }).then(() => true).catch(() => false);
+      const bin = fs.readFileSync(oldExe);
+      if (!ok2) fail(`Aktualisieren: Oberfläche zeigt nicht die neue Version (vorher ${before}, Fehler: ${await page.evaluate(() => ($('#jresult') || {}).textContent || '')})`);
+      else if (!bin.equals(neu)) fail('Aktualisieren: Programmdatei nicht ersetzt');
+      else if (proc.pid !== pid || proc.exitCode !== null) fail('Aktualisieren: Prozess nicht an Ort und Stelle neu gestartet');
+      else {
+        const n = loads;
+        await page.waitForTimeout(4000);
+        const again = await api('/api/info');
+        if (loads !== n) fail('Aktualisieren: Seite lädt nach dem Neustart wiederholt neu');
+        else if (again.version !== '99.0.0') fail('Aktualisieren: neue Fassung antwortet nicht');
+        else ok(`Aktualisieren in der Oberfläche: ${before} → 99.0.0 geladen, geprüft, ersetzt und neu gestartet (gleiches Fenster, gleicher Zugang)`);
+      }
+    }
     server.close();
   }
 

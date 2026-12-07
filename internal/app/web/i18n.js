@@ -16,6 +16,9 @@ const EN = {
   'Rettung starten': 'Start recovery',
   'Rettung fortsetzen': 'Resume recovery',
   'Suche nicht fertig': 'Search not finished',
+  'Jetzt aktualisieren': 'Update now', 'Seite der Veröffentlichung': 'Release page', 'fpt aktualisieren': 'Update fpt',
+  'Aktualisiert – fpt startet neu …': 'Updated – fpt is restarting …', 'Das Fenster lädt gleich neu.': 'The window will reload in a moment.',
+  'Aktualisiert.': 'Updated.', 'Jetzt neu starten': 'Restart now', 'Die neue Fassung meldet sich nicht – bitte fpt von Hand neu starten.': 'The new build does not respond – please restart fpt manually.',
   'Vorschaubilder retten (Windows/Linux)': 'Recover thumbnails (Windows/Linux)',
   'Windows und Linux merken sich von jedem angesehenen Foto, Video oder Dokument ein Vorschaubild. Es bleibt oft erhalten, wenn das Original längst gelöscht und überschrieben ist. Durchsucht das ganze Laufwerk – auch gelöschte Reste. Bei Linux steht sogar der Name des Originals dabei.': 'Windows and Linux keep a thumbnail of every photo, video or document viewed. It often survives after the original was deleted and overwritten long ago. Searches the whole drive – deleted remnants too. On Linux even the name of the original is included.',
   'Quelle (Laufwerk, Abbild oder Vorschaubild-Datei)': 'Source (drive, image or thumbnail file)',
@@ -396,6 +399,9 @@ const EN_RE = [
   [/^Eintrag „Festplatten-Toolkit“ im Anwendungsmenü anlegen – danach startet fpt per Klick, ohne Terminal\.$/, 'Add “Festplatten-Toolkit” to the application menu – then fpt starts with a click, without a terminal.'],
   [/^Verknüpfung im Startmenü und auf dem Desktop anlegen – danach startet fpt per Klick, ohne Terminal\.$/, 'Create Start menu and desktop shortcuts – then fpt starts with a click, without a terminal.'],
   [/^Bitte „(.+)“ angeben\.$/, 'Please enter “$1”.'], [/^Start fehlgeschlagen: (.*)$/, 'Start failed: $1'], [/^PDF konnte nicht gespeichert werden: (.*)$/, 'Could not save the PDF: $1'], [/^Sektor (\d+) B$/, 'Sector $1 B'],
+  [/^Neue Version (\S+) verfügbar$/, 'New version $1 available'], [/^\(installiert: (\S+)\)\.$/, '(installed: $1).'],
+  [/^Lädt (\S+), prüft die Prüfsumme, testet die neue Fassung und startet fpt neu\.$/, 'Downloads $1, verifies the checksum, tests the new build and restarts fpt.'],
+  [/^Aktualisieren nicht möglich: (.*)$/, 'Update not possible: $1'], [/^Prüfung nicht möglich: (.*)$/, 'Check not possible: $1'], [/^fpt ist aktuell \((\S+)\)\.$/, 'fpt is up to date ($1).'],
   [/^Es laufen noch (\d+) Aufträge – sie werden abgebrochen\. Beenden\?$/, '$1 jobs are still running – they will be cancelled. Quit?'], [/^fpt beenden\?$/, 'Quit fpt?'],
 ];
 

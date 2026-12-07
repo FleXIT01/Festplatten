@@ -372,7 +372,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt install-desktop` | desktop, verknuepfung, einrichten | fpt mit Symbol ins Startmenü/App-Menü eintragen (Start per Klick, ohne Terminal) |
 | `fpt hex` | hexdump | Hex-Ansicht und -Bearbeitung von Sektoren (Low-Level-Editor) |
 | `fpt support` |  | Support-Paket schnüren (Systeminfo, Laufwerksliste, Einstellungen) für Fehlerberichte |
-| `fpt update` | version | Version anzeigen und online auf eine neuere Fassung prüfen (mit Neuerungen) |
+| `fpt update` | version | Version anzeigen, online auf eine neuere Fassung prüfen und selbst aktualisieren |
 | `fpt gui` | web, oberflaeche, app | Grafische Oberfläche im eigenen Programmfenster (lokal, mit Zugangsschlüssel) |
 | `fpt menu` |  | Interaktives Menü (Standard ohne Befehl) |
 
