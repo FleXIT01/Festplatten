@@ -29,7 +29,7 @@ func testBMP(w, h int) []byte {
 	binary.LittleEndian.PutUint32(b[10:], 54)
 	binary.LittleEndian.PutUint32(b[14:], 40)
 	binary.LittleEndian.PutUint32(b[18:], uint32(w))
-	binary.LittleEndian.PutUint32(b[22:], uint32(-h&0xFFFFFFFF))
+	binary.LittleEndian.PutUint32(b[22:], uint32(int32(-h)))
 	binary.LittleEndian.PutUint16(b[26:], 1)
 	binary.LittleEndian.PutUint16(b[28:], 32)
 	return b
