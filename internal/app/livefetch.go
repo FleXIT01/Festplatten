@@ -195,7 +195,11 @@ func ensureLiveISO() (string, error) {
 		return p, nil
 	}
 	dest := filepath.Join(fptCacheDir(), "fpt-live.iso")
-	ui.Info("Keine fpt-live.iso gefunden – lade sie aus der Veröffentlichung (ca. 65 MB, Prüfsumme wird geprüft) …")
+	if fileExistsApp(dest) {
+		ui.Info("Prüfe die früher geladene fpt-live.iso gegen die Veröffentlichung …")
+	} else {
+		ui.Info("Keine fpt-live.iso gefunden – lade sie aus der Veröffentlichung (ca. 65 MB, Prüfsumme wird geprüft) …")
+	}
 	if _, err := fetchReleaseFile("fpt-live.iso", dest); err != nil {
 		if st, serr := os.Stat(dest); serr == nil && st.Size() > 0 {
 			ui.Warn("Konnte nicht prüfen, ob es eine neuere gibt (%v) – verwende die früher geladene %s", err, dest)
@@ -214,8 +218,12 @@ func ensureAssets(a string) (string, error) {
 	}
 	cache := fptCacheDir()
 	dir := filepath.Join(cache, "boot-assets")
-	ui.Info("Bootbausteine (GRUB) nicht gefunden – lade sie aus der Veröffentlichung (ca. 6 MB, Prüfsumme wird geprüft) …")
 	tgz := filepath.Join(cache, "boot-assets.tar.gz")
+	if fileExistsApp(tgz) {
+		ui.Info("Prüfe die früher geladenen Bootbausteine gegen die Veröffentlichung …")
+	} else {
+		ui.Info("Bootbausteine (GRUB) nicht gefunden – lade sie aus der Veröffentlichung (ca. 6 MB, Prüfsumme wird geprüft) …")
+	}
 	sum, err := fetchReleaseFile("boot-assets.tar.gz", tgz)
 	if err != nil {
 		if fileExistsApp(filepath.Join(dir, "core.img")) {

@@ -55,7 +55,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   geht unter Windows/macOS nicht; die geladene ISO ist dieselbe, reproduzierbar gebaute. Geprüft: echter
   Download von GitHub (ISO und Bausteine, Prüfsummen stimmen), Live- und Multiboot-Stick auf ein Loop-Gerät
   geschrieben und in QEMU (BIOS) gestartet – fpt-Menü bzw. GRUB-Menü erscheinen; Tests für Download,
-  Wiederverwendung, offline, manipulierte Prüfsumme und unzulässige Pfade im Archiv.
+  Wiederverwendung, offline, manipulierte Prüfsumme und unzulässige Pfade im Archiv. Zusätzlich in der
+  Oberfläche mit echtem Browser durchgespielt (Stick wählen → LÖSCHEN bestätigen → Download mit Fortschritt
+  und Restzeit → Schreiben → Verifikation; Stick-Inhalt bit-genau gleich der ISO), einmal mit leerem und
+  einmal mit gefülltem Zwischenspeicher. Danach zeigt fpt, wie man vom Stick startet (Startmenü-Taste,
+  Secure Boot darf an bleiben); mit schon geladener ISO heißt es „Prüfe die früher geladene …“ statt
+  „Keine fpt-live.iso gefunden“; doppeltes „(optional)“ im Feldnamen entfernt.
 
 ### Behoben
 - **Windows: Programmfenster zeigte „127.0.0.1 hat die Verbindung verweigert“:** fpt läuft nach der
