@@ -3,6 +3,8 @@ package ata
 import (
 	"sync"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/disk"
 )
 
 // Simulator ersetzt ein echtes Laufwerk auf Befehlsebene: alle ATA-, SCSI- und
@@ -26,6 +28,8 @@ func RegisterSimulator(fd uintptr, s Simulator) func() {
 	sims.Store(fd, s)
 	return func() { sims.Delete(fd) }
 }
+
+func init() { disk.SimulatedFd = func(fd uintptr) bool { return simFor(fd) != nil } }
 
 func simFor(fd uintptr) Simulator {
 	if fd == 0 {

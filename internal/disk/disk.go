@@ -143,6 +143,11 @@ func (d *dev) PhysicalSectorSize() int                  { return d.phys }
 func (d *dev) Path() string                             { return d.path }
 func (d *dev) IsFile() bool                             { return d.isFile }
 func (d *dev) Direct() bool                             { return d.direct }
+
+// SimulatedFd meldet, ob ein Gerätedeskriptor zu einem simulierten Laufwerk gehört (FPT_SIM, Tests);
+// das ata-Paket trägt seine Simulatoren ein. Solche Deskriptoren dürfen nie an den Kernel gehen.
+var SimulatedFd = func(uintptr) bool { return false }
+
 func (d *dev) Fd() uintptr {
 	if d.isFile {
 		return 0
