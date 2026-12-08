@@ -2,17 +2,11 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [2.6.0] – 2026-12-08
+## [2.6.1] – 2026-12-08
 
-Schwerpunkt Datenrettung in der Tiefe und Selbst-Aktualisierung: fpt aktualisiert sich ab jetzt selbst
-(von 2.5.x einmal von Hand laden), liest ZFS-Pools, setzt zerstückelte Dateien zusammen, rettet beschädigte
-Dateien teilweise, wertet Datei-Slack aus, zeigt eine Datenkarte des Datenträgers und kennzeichnet jede
-gerettete Datei als Original, rekonstruiert oder Hypothese.
+Fehlerbehebungen für die Oberfläche: Fallakte und Handy-Fernbedienung.
 
 ### Behoben
-- **„Auf neue Version …“ in der Oberfläche öffnete nur ein Fenster mit Rohdaten (JSON):** Der Link zeigte auf
-  die Programmierschnittstelle von GitHub statt auf die Seite der Veröffentlichung. Jetzt führt er zur
-  Veröffentlichungsseite.
 - **Fallakte in der Oberfläche nach Neustart „verschwunden“:** Die Oberfläche läuft bei jedem Start auf einem
   neuen Port, die aktive Fallakte lag aber nur im Browser-Speicher dieses Ports. *Prüfen und Bericht* (ebenso
   Beweismittel, Übergabe, Vermerk, Abschließen) zeigte dann eine leere Karte und nach *Starten* nur „Keine
@@ -27,6 +21,17 @@ gerettete Datei als Original, rekonstruiert oder Hypothese.
   (Kabel anstecken oder USB-Tethering einschalten), erkennt neue Adressen laufend und zeigt dafür den
   QR-Code; die Adresse wird erlaubt und ins Zertifikat aufgenommen.
 
+## [2.6.0] – 2026-12-08
+
+Schwerpunkt Datenrettung in der Tiefe und Selbst-Aktualisierung: fpt aktualisiert sich ab jetzt selbst
+(von 2.5.x einmal von Hand laden), liest ZFS-Pools, setzt zerstückelte Dateien zusammen, rettet beschädigte
+Dateien teilweise, wertet Datei-Slack aus, zeigt eine Datenkarte des Datenträgers und kennzeichnet jede
+gerettete Datei als Original, rekonstruiert oder Hypothese.
+
+### Behoben
+- **„Auf neue Version …“ in der Oberfläche öffnete nur ein Fenster mit Rohdaten (JSON):** Der Link zeigte auf
+  die Programmierschnittstelle von GitHub statt auf die Seite der Veröffentlichung. Jetzt führt er zur
+  Veröffentlichungsseite.
 ### Neu
 - **fpt aktualisiert sich selbst** – in der Oberfläche mit *Jetzt aktualisieren* (Info & Hilfe → Version &
   Aktualisierung), auf der Kommandozeile mit `fpt update --install`. fpt wählt die passende Datei (Windows/
