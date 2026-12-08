@@ -159,8 +159,8 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
 | Image von sterbenden Laufwerken | `fpt rescue` | 5 Phasen, **ddrescue-kompatible Mapdatei**, fortsetzbar; **Direktmodus** (`--direct`): ATA/NVMe/SCSI-Lesebefehle mit eigenen kurzen Timeouts und Geräte-Reset |
-| **Gelöschte Dateien mit Namen** | `fpt undelete` | **NTFS, FAT12/16/32, exFAT, ext2/3/4** (auch über das Journal), **XFS, btrfs, HFS+, APFS** – bei btrfs und APFS auch **alle früheren Dateiversionen** aus Copy-on-Write-Knoten; Bewertung der Wiederherstellungschance |
-| Komprimierte Dateien | automatisch | APFS (zlib, LZVN, LZFSE), btrfs (zlib, LZO, **zstd**) – alle Decoder selbst implementiert |
+| **Gelöschte Dateien mit Namen** | `fpt undelete` | **NTFS, FAT12/16/32, exFAT, ext2/3/4** (auch über das Journal), **XFS, btrfs, ZFS, HFS+, APFS** – bei btrfs, ZFS und APFS auch **frühere Dateiversionen** (Copy-on-Write, ZFS: Snapshots und ältere Transaktionen, per Prüfsumme bestätigt); Bewertung der Wiederherstellungschance |
+| Komprimierte Dateien | automatisch | APFS (zlib, LZVN, LZFSE), btrfs (zlib, LZO, **zstd**), ZFS (lz4, lzjb, gzip, zle, zstd) – alle Decoder selbst implementiert |
 | File Carving | `fpt carve` | über 40 Dateitypen (Fotos, RAW, Video, Audio, Office, PDF, Archive, SQLite, EXE, Schriften …) mit **exakten Dateilängen**, ca. 1 s pro GiB; `--unaligned` auch für Dateien mitten im Sektor; **fortsetzbar** nach Abbruch (`--resume`) |
 | Datei-Slack | `fpt slack` | Reste überschriebener Dateien hinter dem Ende vorhandener Dateien (NTFS, FAT, exFAT, ext): Text auch UTF-16, Dateianfänge als Bruchstücke |
 | Datenkarte | `fpt datamap` | was wo liegt – Text, Fotos/Videos, Verschlüsseltes, Leeres, Lesefehler – ohne Dateisystem, per Entropie und χ²-Test; HTML-Karte, `--quick`: 1 TB in rund 10 s |
@@ -179,6 +179,8 @@ QCOW2, VDI, EnCase **E01** und **Ex01** (EWF2, jeweils auch mehrteilig) und **Ap
 LZFSE, xz/LZMA, auch mehrteilig `.dmgpart`).
 **btrfs über mehrere Laufwerke** (RAID0/1/10/5/6 innerhalb von btrfs) wird automatisch zusammengesetzt –
 auch mit fehlenden Platten (RAID1/5: eine, RAID6: zwei – über P/Q-Parität); Mitglieder als Images mit `--member`.
+**ZFS** (TrueNAS, Proxmox, FreeBSD): Einzelplatte, Spiegel und Stripe ohne ZFS-Treiber, alle Datasets und
+zvols, Snapshots und gelöschte Dateien aus älteren Transaktionsständen – jeder Block per Prüfsumme bestätigt.
 Quellen lassen sich verschachteln, z. B.
 `fpt undelete "crypt:raid:5,64K,ls:a.vhdx,b.vhdx,missing#2"` – BitLocker-Partition auf einem
 degradierten RAID 5 aus VHDX-Dateien.
@@ -351,9 +353,8 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
   empfohlene Weg.
 * Unter Secure Boot starten vom Multiboot-Stick nur ISOs mit signiertem Kernel (wie bei Ventoy ohne
   eigene Schlüssel).
-* **ZFS** wird nicht gelesen. Das On-Disk-Format (Pools, vdevs, DMU/ZAP) ist zu umfangreich, um es ohne
-  bitgenaue Prüfung gegen echte Pools sauber umzusetzen; gelesen werden NTFS, ext2/3/4, XFS, HFS+, APFS,
-  FAT/exFAT, btrfs sowie LVM und RAID.
+* **ZFS** wird gelesen (Einzelplatte, Spiegel, Stripe), **RAID-Z/dRAID und verschlüsselte Datasets
+  aber nicht** – fpt meldet beides ausdrücklich.
 * Partitionen **verschieben** (Anfang versetzen und die Daten umkopieren) kann fpt nicht – nur MBR↔GPT
   umwandeln, wobei die Positionen gleich bleiben. Ein Verschieben ist destruktiv und lässt sich nicht
   gefahrlos gegen echte Datenträger absichern.
@@ -402,7 +403,7 @@ internal/rescue/    Rettungs-Imaging mit Mapdatei
 internal/imaging/   Klonen, Images
 internal/carve/     File Carving
 internal/datamap/   Datenkarte (Entropie, χ²)
-internal/fsx/       Dateisysteme: NTFS, FAT, exFAT, ext, XFS, btrfs, HFS+, APFS; FAT32-Formatierer/-Schreiber
+internal/fsx/       Dateisysteme: NTFS, FAT, exFAT, ext, XFS, btrfs, ZFS, HFS+, APFS; FAT32-Formatierer/-Schreiber
 internal/part/      MBR/GPT, Suche, Reparatur
 internal/vdisk/     VHD, VHDX, VMDK, QCOW2, VDI, E01, DMG
 internal/raid/      RAID-Rekonstruktion und -Erkennung

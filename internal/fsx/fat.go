@@ -490,7 +490,7 @@ type Lister interface {
 	Kind() string
 }
 
-// OpenAny öffnet NTFS, FAT12/16/32, exFAT, ext2/3/4, XFS, btrfs, HFS+ oder APFS automatisch.
+// OpenAny öffnet NTFS, FAT12/16/32, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+ oder APFS automatisch.
 func OpenAny(r ReaderAt, off int64) (Lister, error) {
 	inf := Detect(r, off)
 	if inf == nil {

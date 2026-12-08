@@ -45,7 +45,8 @@ Vergleich: R-Studio, UFS Explorer, DMDE, ReclaiMe, Disk Drill, PhotoRec
 | **Fragmentierte Dateien** beim Carving zusammensetzen | ReclaiMe, R-Studio | ★★ | ★★★ |
 | Video-Reparatur mit Referenzdatei (MP4/MOV) | Disk Drill, untrunc | ★★ | ★★ |
 | Weitere Carving-Typen (heute 45, PhotoRec ~480) – nur nach Bedarf | PhotoRec | ★ | ★ je Typ |
-| ZFS (TrueNAS) → ReFS → F2FS | UFS Explorer, R-Studio | ★★ | ★★★ je System |
+| ✅ ZFS (Einzelplatte, Spiegel, Stripe; Snapshots, gelöschte Dateien aus älteren Transaktionen) – offen: RAID-Z, native Verschlüsselung | UFS Explorer, R-Studio, Klennet ZFS Recovery | – | – |
+| ReFS → F2FS | UFS Explorer, R-Studio | ★★ | ★★★ je System |
 | Windows Storage Spaces, Apple Fusion Drive | R-Studio, UFS Explorer | ★ | ★★★ |
 | EFS-verschlüsselte NTFS-Dateien entschlüsseln (mit Schlüssel) | EnCase, Passware | ★ | ★★ |
 
@@ -106,4 +107,4 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 3. 🧑 Repository aufräumen und veröffentlichen.
 4. Zertifikate nach NIST 800-88 Rev. 2 / IEEE 2883 benennen (klein).
 5. VeraCrypt: Serpent, Twofish, Kaskaden, Argon2id (wartet auf Testcontainer).
-6. Groß: fragmentiertes Carving, ZFS, Partitionen verschieben.
+6. Groß: fragmentiertes Carving, ZFS-RAID-Z, Partitionen verschieben.

@@ -99,7 +99,7 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 | Function | Command | Notes |
 |---|---|---|
 | Image dying drives | `fpt rescue` | 5 phases, **ddrescue-compatible map file**, resumable; **direct mode** with own short timeouts; **power-cycles hanging drives** (USB hub port, relay) and continues |
-| **Deleted files with names** | `fpt undelete` | **NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS** – for btrfs and APFS also **earlier file versions** |
+| **Deleted files with names** | `fpt undelete` | **NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+, APFS** – for btrfs, ZFS and APFS also **earlier file versions** (ZFS: snapshots and older transactions, confirmed by checksum) |
 | File carving | `fpt carve` | more than 40 file types with **exact file lengths**, about 1 s per GiB; `--unaligned` also finds files that start mid-sector; **resumable** after an interruption (`--resume`) |
 | File slack | `fpt slack` | remnants of overwritten files behind the end of existing files (NTFS, FAT, exFAT, ext): text incl. UTF-16, file starts as fragments |
 | Data map | `fpt datamap` | what lies where – text, photos/videos, encrypted, empty, read errors – without a file system, via entropy and χ² test; HTML map, `--quick`: 1 TB in about 10 s |
@@ -186,9 +186,8 @@ fpt --lang en raid detect nas1.img nas2.img missing nas4.img
   firmware that lies). Please help: `sudo fpt hwtest DEVICE [--destructive]` and submit the report as an issue.
 * macOS blocks direct drive commands for normal programs – use the live system.
 * APFS hardware encryption (T2/Apple Silicon) can only be unlocked on the device itself.
-* **ZFS is not read.** Its on-disk format (pools, vdevs, DMU/ZAP) is too large to implement cleanly without
-  bit-exact validation against real pools; fpt reads NTFS, ext2/3/4, XFS, HFS+, APFS, FAT/exFAT, btrfs,
-  LVM and RAID.
+* **ZFS** is read (single disk, mirror, stripe), but **not RAID-Z/dRAID or encrypted datasets** – fpt
+  reports both explicitly.
 * fpt cannot **move partitions** (shift the start and copy the data across) – it only converts MBR↔GPT with
   positions unchanged. Moving is destructive and cannot be validated safely against real drives.
 * The live system does not set up **Wi-Fi** automatically; it uses wired LAN/Ethernet. Wi-Fi depends on

@@ -319,7 +319,7 @@ keine Fotos mehr aufnehmen). Jede neue Datei kann gelöschte Daten überschreibe
   im Feld „Kennwort“ des Assistenten eintragen.
 
 Unterstützt werden NTFS, FAT, exFAT (Windows, USB-Sticks, Kameras), APFS und HFS+ (Mac),
-ext2/3/4, XFS und btrfs (Linux, NAS).
+ext2/3/4, XFS, btrfs und ZFS (Linux, NAS wie Synology, TrueNAS, Proxmox).
 
 ---
 

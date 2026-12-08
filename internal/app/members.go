@@ -72,4 +72,13 @@ func init() {
 		}
 		return out
 	}
+	fsx.ZFSMembers = func(guid uint64) []fsx.ReaderAt {
+		var out []fsx.ReaderAt
+		for _, m := range collectMembers() {
+			if fsx.ZFSPoolGUID(m) == guid {
+				out = append(out, m)
+			}
+		}
+		return out
+	}
 }

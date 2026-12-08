@@ -678,7 +678,7 @@ fpt undelete bild.img --all --out ziel      # alle Dateien (auch nicht gelöscht
 fpt undelete bild.img --only-good --out ziel
 ```
 
-Unterstützt: NTFS, FAT12/16/32, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS. Die Spalte „Chance“ zeigt,
+Unterstützt: NTFS, FAT12/16/32, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+, APFS. Die Spalte „Chance“ zeigt,
 ob die Daten noch vollständig vorhanden sind (gut / teilweise überschrieben / überschrieben).
 
 **SSD und NVMe:** Nach dem Löschen gibt das Betriebssystem die Blöcke per **TRIM** frei; die SSD liefert
@@ -690,8 +690,11 @@ Speicherkarten sind seltener betroffen (TRIM kommt über USB meist nicht an).
 
 * **btrfs und APFS** speichern Änderungen als Kopie – fpt findet dort zusätzlich **frühere Versionen**
   geänderter Dateien („frühere Version (Generation …)“).
+* **ZFS** ebenso: gelöschte Dateien und frühere Versionen kommen aus Snapshots und älteren
+  Transaktionsständen; jeder Block wird per Prüfsumme bestätigt (siehe „ZFS“ weiter unten).
 * **ext3/ext4** löscht die Blocklisten; fpt holt sie, wenn möglich, aus dem Journal zurück.
-* Komprimierte Dateien (APFS: zlib/LZVN/LZFSE, btrfs: zlib/LZO/zstd) werden automatisch entpackt.
+* Komprimierte Dateien (APFS: zlib/LZVN/LZFSE, btrfs: zlib/LZO/zstd, ZFS: lz4/lzjb/gzip/zle/zstd) werden
+  automatisch entpackt.
 
 Findet `undelete` nichts (Dateisystem zerstört oder überschrieben), bleiben:
 
@@ -1244,6 +1247,40 @@ fpt image create "raid:5,64K,ls:a.img,b.img,c.img" raid.img  # zusammengesetztes
   RAID1 und RAID5 verkraften eine, RAID6 zwei fehlende Platten. Wie viele Geräte gefunden wurden,
   steht im Dateisystemnamen (z. B. „btrfs – 2 von 4 Geräten“).
 
+### ZFS (TrueNAS, Proxmox, FreeBSD, Ubuntu)
+
+fpt liest ZFS-Pools selbst – ohne ZFS-Treiber, ohne Import, auch unter Windows und macOS, und nur
+lesend (der Pool wird nicht verändert, auch nicht als „importiert“ markiert):
+
+```bash
+fpt undelete /dev/sdb --all --out gerettet                 # alle Dateien aller Datasets
+fpt undelete /dev/sdb --out gerettet                       # nur Gelöschtes und frühere Versionen
+fpt undelete platte1.img --member platte2.img --all --out gerettet   # Spiegel/Stripe aus Images
+```
+
+* **Aufbau:** Einzelplatten, **Spiegel** (mirror) und Stripes daraus. Fehlt bei einem Spiegel eine Platte,
+  genügt die andere; ist eine Kopie beschädigt, nimmt fpt die Kopie mit passender Prüfsumme. Weitere
+  Mitglieder sucht fpt unter allen angeschlossenen Laufwerken, bei Images mit `--member`.
+  **RAID-Z/dRAID** wird nicht gelesen – fpt meldet das klar.
+* **Alle Datasets** erscheinen unter ihrem Namen (`/daten/…`, `/home/…`), **ZFS-Volumes** (zvol, z. B.
+  VM-Platten) als eine Datei `NAME.zvol`, die sich wieder als Quelle öffnen lässt.
+* **Gelöscht und frühere Versionen:** ZFS überschreibt nie an Ort und Stelle. fpt durchsucht alle
+  **Snapshots** und die älteren **Transaktionsstände** (je nach Sektorgröße 32 bis 128 Uberblocks) und meldet
+  „gelöscht – noch in Snapshot @… enthalten“ bzw. „… in Transaktion N …“. Die Chance „gut (Prüfsumme
+  stimmt)“ ist ein **Nachweis**: jeder Block wurde per ZFS-Prüfsumme bestätigt, nicht nur vermutet.
+* **Prüfsummen:** fletcher2/4, SHA-256 und SHA-512/256 werden nachgerechnet; eine Datei mit falscher
+  Prüfsumme wird trotzdem gerettet, aber mit Fehlermeldung („Block mit falscher Prüfsumme …“).
+* **Kompression:** lz4, lzjb, gzip-1…9, zle, zstd. Unterstützt auch eingebettete Kleinstdateien,
+  1-MiB-Records, große Dnodes und System-Attribute (`xattr=sa`) sowie alte Pools (zfs-fuse, Version 23).
+* **Nicht lesbar:** natively **verschlüsselte Datasets** (werden benannt, z. B. „verschlüsselt (nicht
+  lesbar): tank/privat“), Pools mit entfernten Geräten (device_removal) nur eingeschränkt, Big-Endian-Pools
+  (SPARC).
+
+Geprüft mit echten Pools: zfs-fuse 0.7 (Pool-Version 23, lzjb/gzip/zle, Spiegel, Snapshot) und OpenZFS
+2.2.2 im Linux-Kernel (lz4, zstd, gzip, 1M-Records, SA, Verschlüsselung, gelöschte Dateien) – alle
+Dateien bitgenau per SHA-256 gegen die Originale; ein Spiegel mit zerstörter Platte 1 liefert über
+Platte 2 alles richtig. Die Erzeuger der Testpools liegen unter `scripts/zfstest/`.
+
 ### LVM (Synology SHR, QNAP, Linux-Server)
 
 Viele NAS legen über dem RAID noch **LVM2** an (Synology **SHR** besteht aus md-RAID + LVM, QNAP
@@ -1544,7 +1581,7 @@ Kennwörter erscheinen nie im Protokoll.
 ### Zeitachse (Timeline)
 
 Alle Zeitstempel eines Dateisystems – geändert (m), letzter Zugriff (a), Metadaten geändert (c),
-erstellt (b) – auch von gelöschten Dateien, für NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+ und APFS:
+erstellt (b) – auch von gelöschten Dateien, für NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+ und APFS:
 
 ```bash
 fpt undelete beweis.E01 --all --timeline zeitachse.csv     # chronologisch, für Excel/LibreOffice
