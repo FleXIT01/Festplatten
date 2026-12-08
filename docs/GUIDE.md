@@ -213,7 +213,7 @@ list and report is marked **original** (found in one piece), **reconstructed** (
 a check) or **hypothesis** (plausible but unproven – look at it before handing it on). After deleting a whole partition: **Find lost partitions**. Encrypted drives
 (BitLocker, FileVault, LUKS): enter the password or recovery key in the wizard's password field.
 
-Supported: NTFS, FAT, exFAT, APFS, HFS+, ext2/3/4, XFS and btrfs.
+Supported: NTFS, FAT, exFAT, APFS, HFS+, ext2/3/4, XFS, btrfs and ZFS (single disk, mirror, stripe – not RAID-Z).
 
 **Mac (APFS):** local Time Machine snapshots and snapshots taken before macOS updates still hold files
 that have since been deleted or changed. `fpt undelete SOURCE --snapshots` lists them; enter a snapshot

@@ -148,7 +148,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
-| Gelöschte Dateien suchen | NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS – Ergebnisse auswählen und retten. | `fpt undelete` |
+| Gelöschte Dateien suchen | NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+, APFS – Ergebnisse auswählen und retten. | `fpt undelete` |
 | Bilder/Videos reparieren | Abgeschnittene oder beschädigte Aufnahmen und Archive wieder öffenbar machen (JPEG, PNG, MP4, ZIP/Office) – heile Teile bleiben unverändert. | `fpt repair` |
 | Frühere Versionen (Schattenkopien) | Windows-Schattenkopien eines NTFS-Laufwerks auflisten. Danach als Quelle „vss:LAUFWERK#Nr“ in „Gelöschte Dateien suchen“ verwenden (Feld „Datei…“ bzw. eintippen). | `fpt vss list` |
 | Fotos nach Datum sortieren | Gerettete Fotos nach Aufnahmedatum (EXIF) in Jahr/Monat-Ordner einsortieren, Duplikate überspringen. | `fpt photos sort` |
@@ -323,7 +323,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt raid` |  | RAID 0/1/4/5/6/10/JBOD rekonstruieren – auch ohne Metadaten und mit fehlenden Platten |
 | `fpt rescue` | retten, ddrescue | Defekte Laufwerke sichern: mehrphasig, Fehler umgehen, fortsetzbar (ddrescue-kompatibel) |
 | `fpt carve` | photorec | Dateien anhand Signaturen finden (auch ohne Dateisystem, exakte Längen) |
-| `fpt undelete` | wiederherstellen | Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS) |
+| `fpt undelete` | wiederherstellen | Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+, APFS) |
 | `fpt repair` | reparieren | Beschädigte Bilder, Videos und Archive reparieren (JPEG, PNG, MP4/MOV, ZIP/Office) |
 | `fpt rescue-report` | kundenbericht | Kundenbericht nach einer Rettung als PDF: Ergebnis, Datenträger, gerettete Dateien nach Art |
 | `fpt search` | suchen, grep | Stichwort oder Bytefolge in einem Laufwerk/Image suchen (forensische Suche) |

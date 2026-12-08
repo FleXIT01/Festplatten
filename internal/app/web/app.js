@@ -56,7 +56,7 @@ const P = {
 };
 const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n] || P.info}"/></svg>`;
 const mediaIcon = d => /USB|SD|Wechsel/i.test(d.media || '') || d.removable ? 'usb' : /SSD|NVMe/.test(d.media || '') ? 'ssd' : /Image/.test(d.media || '') ? 'file' : 'hdd';
-const FS_COL = { NTFS: 'var(--p1)', FAT32: 'var(--p3)', FAT16: 'var(--p3)', FAT12: 'var(--p3)', exFAT: 'var(--p6)', ext4: 'var(--p2)', ext3: 'var(--p2)', ext2: 'var(--p2)', XFS: 'var(--p2)', btrfs: 'var(--p2)', 'HFS+': 'var(--p4)', APFS: 'var(--p4)', BitLocker: 'var(--p5)', LUKS: 'var(--p5)', verschlüsselt: 'var(--p5)', swap: 'var(--p7)' };
+const FS_COL = { NTFS: 'var(--p1)', FAT32: 'var(--p3)', FAT16: 'var(--p3)', FAT12: 'var(--p3)', exFAT: 'var(--p6)', ext4: 'var(--p2)', ext3: 'var(--p2)', ext2: 'var(--p2)', XFS: 'var(--p2)', btrfs: 'var(--p2)', ZFS: 'var(--p2)', 'HFS+': 'var(--p4)', APFS: 'var(--p4)', BitLocker: 'var(--p5)', LUKS: 'var(--p5)', verschlüsselt: 'var(--p5)', swap: 'var(--p7)' };
 const fsCol = f => { if (!f) return 'var(--p7)'; for (const k in FS_COL) if (f.toLowerCase().startsWith(k.toLowerCase())) return FS_COL[k]; return 'var(--p7)'; };
 
 // ---------- Aufgaben (Assistenten) ----------
@@ -148,9 +148,9 @@ const TASKS = [
   { id: 'shred', cat: 'wipe', icon: 'file', danger: 1, title: 'Dateien/Ordner sicher löschen', desc: 'Inhalt, Namen und Reste überschreiben.', fields: [{ k: 'path', type: 'file', label: 'Datei oder Ordner', allowDir: 1 }, { k: 'verify', type: 'check', label: 'Verifizieren', def: true }, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }], args: v => { const a = ['shred', v.path, '--cert-dir', v.certdir]; if (v.verify) a.push('--verify'); return a; } },
   { id: 'wipefree', cat: 'wipe', icon: 'refresh', title: 'Freien Speicher überschreiben', desc: 'Reste bereits gelöschter Dateien beseitigen.', fields: [{ k: 'dir', type: 'dir', label: 'Laufwerk/Ordner' }, { k: 'random', type: 'check', label: 'Zufallsdaten statt Nullen' }], args: v => { const a = ['wipe-free', v.dir, '--cert-dir', S.info.certDir]; if (v.random) a.push('--random'); return a; } },
   // Datenrettung
-  { id: 'undelete', cat: 'rescue', icon: 'search', title: 'Gelöschte Dateien suchen', desc: 'NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS – Ergebnisse auswählen und retten.', kind: 'undelete-scan', json: 1,
+  { id: 'undelete', cat: 'rescue', icon: 'search', title: 'Gelöschte Dateien suchen', desc: 'NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+, APFS – Ergebnisse auswählen und retten.', kind: 'undelete-scan', json: 1,
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk, Partition oder Image', allowFile: 1 }, { k: 'part', type: 'number', label: 'Partitionsnummer (0 = alle)', def: 0, opt: 1 }, { k: 'all', type: 'check', label: 'Auch vorhandene Dateien anzeigen (komplette Kopie möglich)' }, { k: 'filter', type: 'text', label: 'Namensfilter', ph: 'z. B. *.jpg' , opt: 1 },
-      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }, { k: 'member', type: 'text', label: 'Weitere Mitglieder (btrfs-RAID, optional)', ph: 'b.img, c.img', opt: 1 },
+      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }, { k: 'member', type: 'text', label: 'Weitere Mitglieder (btrfs-RAID, ZFS-Spiegel, optional)', ph: 'b.img, c.img', opt: 1 },
       { k: 'deep', type: 'check', label: 'Tiefensuche: formatierte/verlorene Dateisysteme im ganzen Laufwerk finden (langsam)' },
       { k: 'known', type: 'file', label: 'Bekannte Dateien ausblenden: Hashliste, z. B. NSRL (optional)', opt: 1 },
       { k: 'snapshot', type: 'text', label: 'APFS-Snapshot (Name oder Transaktion, optional – Liste: fpt undelete QUELLE --snapshots)', ph: 'com.apple.TimeMachine.2026-11-30-101500.local', opt: 1 },

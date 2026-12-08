@@ -96,7 +96,7 @@ func loadGz(t *testing.T, p string) []byte {
 }
 
 func TestChaosCorruptedImages(t *testing.T) {
-	imgs := []string{"fat12.img.gz", "fat16.img.gz", "ex.img.gz", "e4.img.gz", "ntfs.img.gz", "xfs.img.gz", "btrfs.img.gz"}
+	imgs := []string{"fat12.img.gz", "fat16.img.gz", "ex.img.gz", "e4.img.gz", "ntfs.img.gz", "xfs.img.gz", "btrfs.img.gz", "zfs-fuse.img.gz"}
 	rounds := 40
 	if testing.Short() {
 		rounds = 8

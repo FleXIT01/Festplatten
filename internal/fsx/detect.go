@@ -219,6 +219,9 @@ func detectBuf(b []byte) *Info {
 		bs := int64(le16(b, 0x8080))
 		return &Info{Type: "ISO9660", Size: int64(le32(b, 0x8050)) * bs, BlockSize: int(bs), Label: cstr(b[0x8028:0x8048])}
 	}
+	if inf := zfsInfo(b); inf != nil {
+		return inf
+	}
 	if len(b) >= 1024 && string(b[512:520]) == "EFI PART" {
 		return &Info{Type: "GPT-Laufwerk", Note: "enthält eigene Partitionstabelle"}
 	}

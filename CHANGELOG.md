@@ -10,6 +10,14 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Veröffentlichungsseite.
 
 ### Neu
+- **ZFS lesen (TrueNAS, Proxmox, FreeBSD, Ubuntu) – ohne ZFS-Treiber, nur lesend:** `fpt undelete` und alle
+  Rettungswege öffnen jetzt ZFS-Pools aus Einzelplatte, Spiegel oder Stripe (weitere Mitglieder werden
+  automatisch gesucht, bei Images `--member`). Alle Datasets und zvols, Kompression lz4/lzjb/gzip/zle/zstd,
+  eingebettete Blöcke, Gang-Blöcke, große Dnodes, System-Attribute, alte Pools (Version 23). **Gelöschte
+  Dateien und frühere Versionen** kommen aus Snapshots und älteren Transaktionsständen; jeder Block wird per
+  ZFS-Prüfsumme bestätigt (fletcher2/4, SHA-256, SHA-512/256), beim Spiegel wird die richtige Kopie gewählt.
+  RAID-Z und verschlüsselte Datasets werden klar gemeldet, nicht gelesen. Geprüft an echten Pools aus
+  zfs-fuse und OpenZFS 2.2 (Linux-Kernel): alle Dateien bitgenau, Spiegel mit zerstörter Platte vollständig.
 - **Datei-Slack auswerten (`fpt slack`):** Hinter dem Ende jeder Datei bleibt der Rest ihres letzten
   Clusters ungenutzt und enthält oft Reste gelöschter, längst überschriebener Dateien, die weder undelete
   noch Carving finden. fpt liest diesen Slack für alle vorhandenen Dateien (NTFS, FAT, exFAT, ext2/3/4),

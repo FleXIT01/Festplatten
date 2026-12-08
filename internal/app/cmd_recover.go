@@ -42,7 +42,7 @@ func init() {
 		usage: "carve QUELLE AUSGABEORDNER [--types jpg,pdf,office,...] [--unaligned] [--no-skip] [--bifragment] [--no-fragments] [--list-types] [--dry-run] [--resume|--restart]\n" +
 			"       Abgebrochen (angehalten, Stick abgezogen, Absturz)? Derselbe Befehl mit --resume macht dort weiter, wo er war.", run: cmdCarve})
 	register(&command{name: "undelete", aliases: []string{"wiederherstellen"}, group: "Datenrettung",
-		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, HFS+, APFS)",
+		short: "Gelöschte Dateien MIT Namen retten (NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+, APFS)",
 		usage: "undelete QUELLE [--part N|--offset BYTES] [--out ORDNER] [--filter *.docx] [--all] [--only-good] [--deep] [--member b.img,c.img]\n" +
 			"       APFS: --snapshots listet Volumes und Snapshots (lokale Time-Machine-Sicherungen, Stand vor macOS-Updates),\n" +
 			"       --snapshot NAME zeigt und rettet, was seit dem Snapshot gelöscht oder geändert wurde; --apfs-volume N|NAME", run: cmdUndelete})
@@ -414,7 +414,7 @@ func cmdUndelete(args []string) error {
 	out := fs.String("out", "", "Zielordner für wiederhergestellte Dateien (ohne: nur auflisten)")
 	filter := fs.String("filter", "", "Dateinamenmuster, z. B. *.docx oder *urlaub*")
 	all := fs.Bool("all", false, "auch nicht gelöschte Dateien (Kopie ganzer Laufwerke)")
-	members := fs.String("member", "", "weitere Mitglieder mehrteiliger Dateisysteme (btrfs-RAID), Komma-getrennt")
+	members := fs.String("member", "", "weitere Mitglieder mehrteiliger Dateisysteme (btrfs-RAID, ZFS-Spiegel/-Stripe), Komma-getrennt")
 	good := fs.Bool("only-good", false, "nur Dateien mit guter Wiederherstellungschance")
 	asJSON := fs.Bool("json", false, "Ergebnisliste als JSON (für Skripte und die GUI)")
 	selFile := fs.String("select", "", "nur diese Dateien retten: Textdatei mit je einem Pfad (oder Pfad#ID) pro Zeile")
@@ -567,6 +567,11 @@ func cmdUndelete(args []string) error {
 		}
 		if !ui.Quiet {
 			ui.Println()
+		}
+		if z, ok := fsys.(*fsx.ZFS); ok {
+			for _, w := range z.Warnings {
+				ui.Warn("%s", ui.TE(w))
+			}
 		}
 		if err != nil {
 			ui.Err("%v", err)
