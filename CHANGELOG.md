@@ -2,7 +2,12 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.6.0] – 2026-12-08
+
+Schwerpunkt Datenrettung in der Tiefe und Selbst-Aktualisierung: fpt aktualisiert sich ab jetzt selbst
+(von 2.5.x einmal von Hand laden), liest ZFS-Pools, setzt zerstückelte Dateien zusammen, rettet beschädigte
+Dateien teilweise, wertet Datei-Slack aus, zeigt eine Datenkarte des Datenträgers und kennzeichnet jede
+gerettete Datei als Original, rekonstruiert oder Hypothese.
 
 ### Behoben
 - **„Auf neue Version …“ in der Oberfläche öffnete nur ein Fenster mit Rohdaten (JSON):** Der Link zeigte auf
@@ -10,6 +15,18 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Veröffentlichungsseite.
 
 ### Neu
+- **fpt aktualisiert sich selbst** – in der Oberfläche mit *Jetzt aktualisieren* (Info & Hilfe → Version &
+  Aktualisierung), auf der Kommandozeile mit `fpt update --install`. fpt wählt die passende Datei (Windows/
+  Linux/macOS, Prozessor, Oberflächen- oder Konsolenfassung, Fassung für ältere Systeme, macOS-App →
+  Universal), prüft sie gegen `SHA256SUMS.txt`, startet sie probeweise (`version` muss die neue Nummer melden)
+  und ersetzt erst dann das Programm. Bei falscher Prüfsumme, falscher Version oder fehlendem Schreibrecht
+  bleibt die alte Fassung unverändert und die Oberfläche nennt den Grund samt Link zur Download-Seite.
+  Danach startet die Oberfläche neu – gleiches Fenster, gleicher Zugang, die Seite lädt die neue Fassung von
+  selbst. Unter Windows wird die laufende Datei beiseite gelegt und beim nächsten Start aufgeräumt.
+  Bewiesen: Browser-Test im echten Chromium (2.5.1 → 99.0.0 über einen Test-Server: geladen, geprüft,
+  ersetzt, neu gestartet, gleiche Prozessnummer, kein Neuladen in Schleife) und gegen das echte GitHub
+  (2.5.0 → 2.5.1, Prüfsumme gleich der veröffentlichten). Hinweis: Wer noch 2.5.1 oder älter hat, lädt
+  einmal von Hand – ab dieser Fassung geht es von selbst.
 - **ZFS lesen (TrueNAS, Proxmox, FreeBSD, Ubuntu) – ohne ZFS-Treiber, nur lesend:** `fpt undelete` und alle
   Rettungswege öffnen jetzt ZFS-Pools aus Einzelplatte, Spiegel oder Stripe (weitere Mitglieder werden
   automatisch gesucht, bei Images `--member`). Alle Datasets und zvols, Kompression lz4/lzjb/gzip/zle/zstd,
@@ -55,18 +72,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   (`fpt rescue-report`) zeigen, ob eine Datei unverändert am Stück gefunden wurde, zusammengesetzt bzw.
   repariert und durch eine Prüfung belegt ist (Dekoder, Prüfsumme, Inhaltsverzeichnis) – oder nur
   plausibel ist; dann nennt der Nachweis die unsicheren Stellen.
-- **fpt aktualisiert sich selbst** – in der Oberfläche mit *Jetzt aktualisieren* (Info & Hilfe → Version &
-  Aktualisierung), auf der Kommandozeile mit `fpt update --install`. fpt wählt die passende Datei (Windows/
-  Linux/macOS, Prozessor, Oberflächen- oder Konsolenfassung, Fassung für ältere Systeme, macOS-App →
-  Universal), prüft sie gegen `SHA256SUMS.txt`, startet sie probeweise (`version` muss die neue Nummer melden)
-  und ersetzt erst dann das Programm. Bei falscher Prüfsumme, falscher Version oder fehlendem Schreibrecht
-  bleibt die alte Fassung unverändert und die Oberfläche nennt den Grund samt Link zur Download-Seite.
-  Danach startet die Oberfläche neu – gleiches Fenster, gleicher Zugang, die Seite lädt die neue Fassung von
-  selbst. Unter Windows wird die laufende Datei beiseite gelegt und beim nächsten Start aufgeräumt.
-  Bewiesen: Browser-Test im echten Chromium (2.5.1 → 99.0.0 über einen Test-Server: geladen, geprüft,
-  ersetzt, neu gestartet, gleiche Prozessnummer, kein Neuladen in Schleife) und gegen das echte GitHub
-  (2.5.0 → 2.5.1, Prüfsumme gleich der veröffentlichten). Hinweis: Wer noch 2.5.1 oder älter hat, lädt
-  einmal von Hand – ab dieser Fassung geht es von selbst.
+
 
 ## [2.5.1] – 2026-12-07
 
