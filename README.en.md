@@ -50,6 +50,8 @@ Permanent setup (Start menu, desktop or application menu, with icon): in the int
 
 Good to know:
 
+* **Updating:** from 2.6.0 on fpt updates itself (*Info & help → Version & updates → Update now* or
+  `fpt update --install`, with checksum verification). From 2.5.x or older, download once by hand.
 * **Rights:** fpt asks for the administrator password itself using the system's dialog. If refused, it
   keeps running with limited functions (images and files still work). In a terminal `sudo fpt gui` works.
 * **Window:** fpt opens its own app window with Edge, Chrome, Chromium or Brave (Edge always exists on

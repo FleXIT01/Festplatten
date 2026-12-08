@@ -93,6 +93,9 @@ Danach startet fpt wie jedes andere Programm per Klick, ohne Terminal.
 
 Gut zu wissen:
 
+* **Aktualisieren:** ab 2.6.0 aktualisiert sich fpt selbst (*Info & Hilfe → Version & Aktualisierung →
+  Jetzt aktualisieren* bzw. `fpt update --install`, mit Prüfsummenkontrolle). Von 2.5.x oder älter einmal
+  von Hand herunterladen.
 * **Rechte:** Für den Zugriff auf Laufwerke fragt fpt beim Start selbst mit dem Dialog des Systems
   nach dem Administratorkennwort. Wird abgelehnt, läuft es eingeschränkt weiter (Images und Dateien
   gehen trotzdem). Im Terminal geht weiterhin `sudo fpt gui`.

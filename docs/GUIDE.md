@@ -76,6 +76,12 @@ release has been published). You only need **one** file:
 
 fpt is **a single program** without installation. It changes nothing on your system until you run a task.
 
+**Updating to a new version:** when a newer version exists, the interface shows a notice. Under
+*Info & help → Version & updates* click **Update now**: fpt downloads the matching file, checks it against the
+published checksums and restarts – the window stays open and then shows the new version. If anything fails,
+the old version stays untouched. **Exception:** if you still have version 2.5.x or older, download the new
+version **once by hand** (as above) – from 2.6.0 on it updates itself.
+
 
 ---
 

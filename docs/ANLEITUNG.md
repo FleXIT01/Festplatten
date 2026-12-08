@@ -98,6 +98,12 @@ Systeme. Sie brauchen nur **eine** Datei:
 fpt ist **ein einziges Programm** ohne Installation. Es verändert nichts am System, solange Sie
 keine Aufgabe ausführen.
 
+**Auf eine neue Version aktualisieren:** Gibt es eine neuere Fassung, zeigt die Oberfläche einen Hinweis.
+Unter *Info & Hilfe → Version & Aktualisierung* auf **Jetzt aktualisieren** klicken: fpt lädt die passende
+Datei, prüft sie per Prüfsumme, startet neu – das Fenster bleibt offen und zeigt danach die neue Version.
+Geht etwas schief, bleibt die alte Fassung unverändert. **Ausnahme:** Wer noch Version 2.5.x oder älter hat,
+lädt die neue Version **einmal von Hand** (wie oben beschrieben) – ab 2.6.0 geht es von selbst.
+
 ---
 
 ## 2. Installieren und starten
