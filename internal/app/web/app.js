@@ -68,6 +68,11 @@ const CATS = [
   ['wipe', 'Sicher löschen', 'trash'], ['rescue', 'Datenrettung', 'life'], ['crypt', 'Verschlüsselung', 'lock'], ['case', 'Fallakte', 'shield'], ['raid', 'RAID & NAS', 'raid'],
   ['image', 'Klonen & Images', 'copy'], ['part', 'Partitionen', 'pie'], ['usb', 'USB & Start', 'boot'], ['diag', 'Diagnose', 'pulse'], ['net', 'Netzwerk', 'net'], ['vendor', 'Hersteller & Firmware', 'chip'],
 ];
+// Fallakte, auf die sich ein Fallakten-Assistent bezieht: vorbelegt mit der aktiven Fallakte,
+// ohne aktive Fallakte direkt hier auswählbar (wird damit aktiv).
+const casesDir = () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Fallakten');
+const CASE_FIELD = { k: 'fall', type: 'dir', label: 'Ordner der Fallakte', def: () => S.fall || casesDir(),
+  help: () => S.fall ? '' : 'Keine Fallakte aktiv – Ordner einer vorhandenen Fallakte auswählen (enthält fall.json). Sie wird damit aktiv.' };
 const TASKS = [
   // Sicher löschen
   { id: 'mobinfo', cat: 'wipe', icon: 'chip', title: 'Smartphone: Infos', desc: 'Angeschlossene Handys erkennen (Android per USB-Debugging, iPhone per „Vertrauen“) und Gerätedaten anzeigen.',
@@ -263,29 +268,29 @@ const TASKS = [
       { k: 'skip', type: 'check', label: 'Lesefehler überspringen (unlesbare Bereiche werden im Abbild vermerkt)' }, { k: 'wb', type: 'check', label: 'Laufwerk vorher schreibschützen (forensisch)' }],
     args: v => { const a = ['image', 'create', v.src, v.dst, '--segment-size', v.seg]; if (v.wb) a.push('--write-block'); for (const [k, f] of [['case', 'case'], ['evidence', 'evidence'], ['examiner', 'examiner'], ['descr', 'description'], ['notes', 'notes']]) if (v[k]) a.push('--' + f, v[k]); if (v.skip) a.push('--skip-errors'); return a; } },
   { id: 'fneu', cat: 'case', icon: 'shield', title: 'Fallakte anlegen', desc: 'Ordner mit fälschungssicherem Protokoll (Hash-Kette) – danach werden alle Aufträge darin vermerkt.',
-    fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Fallakte', def: () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Fallakten') + S.info.sep + 'Fall-' + new Date().toISOString().slice(0, 10) },
+    fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Fallakte', def: () => casesDir() + S.info.sep + 'Fall-' + new Date().toISOString().slice(0, 10) },
       { k: 'az', type: 'text', label: 'Aktenzeichen / Fallnummer' }, { k: 'titel', type: 'text', label: 'Titel', opt: 1 }, { k: 'bearb', type: 'text', label: 'Bearbeiter', opt: 1 },
       { k: 'org', type: 'text', label: 'Organisation', opt: 1 }, { k: 'beschr', type: 'text', label: 'Beschreibung', opt: 1 }],
     args: v => { const a = ['fall', 'neu', v.dir, '--az', v.az]; for (const [k, f] of [['titel', 'titel'], ['bearb', 'bearbeiter'], ['org', 'org'], ['beschr', 'beschreibung']]) if (v[k]) a.push('--' + f, v[k]); return a; },
     after: v => setCase(v.dir) },
-  { id: 'foffen', cat: 'case', icon: 'folder', title: 'Fallakte öffnen', desc: 'Vorhandene Fallakte prüfen und aktivieren.', fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Fallakte', def: () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Fallakten') }],
+  { id: 'foffen', cat: 'case', icon: 'folder', title: 'Fallakte öffnen', desc: 'Vorhandene Fallakte prüfen und aktivieren.', fields: [{ k: 'dir', type: 'dir', label: 'Ordner der Fallakte', def: () => casesDir() }],
     args: v => ['fall', 'zeigen', v.dir], after: v => setCase(v.dir) },
   { id: 'fbeweis', cat: 'case', icon: 'file', title: 'Beweismittel erfassen', desc: 'Nummer, Beschreibung, Seriennummer, Zustand.', needCase: 1,
-    fields: [{ k: 'nr', type: 'text', label: 'Beweismittelnummer', ph: 'B-01' }, { k: 'beschr', type: 'text', label: 'Beschreibung', ph: 'USB-Stick, blau, 32 GB' },
+    fields: [CASE_FIELD, { k: 'nr', type: 'text', label: 'Beweismittelnummer', ph: 'B-01' }, { k: 'beschr', type: 'text', label: 'Beschreibung', ph: 'USB-Stick, blau, 32 GB' },
       { k: 'sn', type: 'text', label: 'Seriennummer', opt: 1 }, { k: 'zust', type: 'text', label: 'Zustand', ph: 'versiegelt, unbeschädigt', opt: 1 }],
-    args: v => { const a = ['fall', 'beweis', S.fall, '--nr', v.nr, '--beschreibung', v.beschr]; if (v.sn) a.push('--seriennr', v.sn); if (v.zust) a.push('--zustand', v.zust); return a; } },
+    args: v => { const a = ['fall', 'beweis', v.fall, '--nr', v.nr, '--beschreibung', v.beschr]; if (v.sn) a.push('--seriennr', v.sn); if (v.zust) a.push('--zustand', v.zust); return a; }, after: v => setCase(v.fall) },
   { id: 'fuebergabe', cat: 'case', icon: 'copy', title: 'Übergabe protokollieren', desc: 'Wer hat das Beweismittel wann an wen gegeben (Chain of Custody).', needCase: 1,
-    fields: [{ k: 'nr', type: 'text', label: 'Beweismittelnummer', ph: 'B-01' }, { k: 'von', type: 'text', label: 'Übergeben von' }, { k: 'an', type: 'text', label: 'Übergeben an' },
+    fields: [CASE_FIELD, { k: 'nr', type: 'text', label: 'Beweismittelnummer', ph: 'B-01' }, { k: 'von', type: 'text', label: 'Übergeben von' }, { k: 'an', type: 'text', label: 'Übergeben an' },
       { k: 'grund', type: 'text', label: 'Anlass', opt: 1 }, { k: 'zust', type: 'text', label: 'Zustand', opt: 1 }],
-    args: v => { const a = ['fall', 'uebergabe', S.fall, '--nr', v.nr, '--von', v.von, '--an', v.an]; if (v.grund) a.push('--grund', v.grund); if (v.zust) a.push('--zustand', v.zust); return a; } },
-  { id: 'fnotiz', cat: 'case', icon: 'file', title: 'Vermerk', desc: 'Freier Eintrag ins Protokoll.', needCase: 1, fields: [{ k: 'text', type: 'text', label: 'Text' }], args: v => ['fall', 'notiz', S.fall, v.text] },
-  { id: 'fbericht', cat: 'case', icon: 'cert', title: 'Prüfen und Bericht', desc: 'Hash-Kette prüfen und druckbaren Bericht (bericht.html) erzeugen.', needCase: 1, fields: [], args: v => ['fall', 'bericht', S.fall] },
+    args: v => { const a = ['fall', 'uebergabe', v.fall, '--nr', v.nr, '--von', v.von, '--an', v.an]; if (v.grund) a.push('--grund', v.grund); if (v.zust) a.push('--zustand', v.zust); return a; }, after: v => setCase(v.fall) },
+  { id: 'fnotiz', cat: 'case', icon: 'file', title: 'Vermerk', desc: 'Freier Eintrag ins Protokoll.', needCase: 1, fields: [CASE_FIELD, { k: 'text', type: 'text', label: 'Text' }], args: v => ['fall', 'notiz', v.fall, v.text], after: v => setCase(v.fall) },
+  { id: 'fbericht', cat: 'case', icon: 'cert', title: 'Prüfen und Bericht', desc: 'Hash-Kette prüfen und druckbaren Bericht (bericht.html) erzeugen.', needCase: 1, fields: [CASE_FIELD], args: v => ['fall', 'bericht', v.fall], after: v => setCase(v.fall) },
   { id: 'ftl', cat: 'case', icon: 'list', title: 'Zeitachse erstellen', desc: 'Alle Zeitstempel (geändert, Zugriff, Metadaten, erstellt) als CSV und Bodyfile für mactime/Autopsy/Plaso.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk, Partition oder Image', allowFile: 1 }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'zeitachse' },
       { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei FileVault/BitLocker/LUKS)', opt: 1 }],
     args: v => ['undelete', v.dev, '--all', '--bodyfile', v.out + S.info.sep + 'bodyfile.txt', '--timeline', v.out + S.info.sep + 'zeitachse.csv', '--timeline-html', v.out + S.info.sep + 'zeitachse.html'] },
-  { id: 'fende', cat: 'case', icon: 'lock', danger: 1, title: 'Fallakte abschließen', desc: 'Letzter Eintrag und digitale Signatur – danach unveränderlich.', needCase: 1, fields: [], target: 'fall',
-    args: v => ['fall', 'abschliessen', S.fall], after: () => setCase('') },
+  { id: 'fende', cat: 'case', icon: 'lock', danger: 1, title: 'Fallakte abschließen', desc: 'Letzter Eintrag und digitale Signatur – danach unveränderlich.', needCase: 1, fields: [CASE_FIELD], target: 'fall',
+    args: v => ['fall', 'abschliessen', v.fall], after: v => { if (v.fall === S.fall) setCase(''); } },
   { id: 'imgr', cat: 'image', icon: 'copy', danger: 1, title: 'Image zurückspielen', desc: 'Image auf ein Laufwerk schreiben, mit Verifikation.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }, { k: 'dev', type: 'disk', label: 'Ziel-Laufwerk', write: 1 }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei verschlüsselten Images)', opt: 1 }], args: v => ['image', 'restore', v.file, v.dev, '--verify'] },
   { id: 'wblock', cat: 'image', icon: 'shield', title: 'Schreibschutz', desc: 'Laufwerk per Software schreibschützen, bevor es untersucht oder gesichert wird (Linux, Windows) – ersetzt keinen Hardware-Writeblocker.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'mode', type: 'select', label: 'Aktion', def: 'on', options: [['on', 'Schreibschutz setzen'], ['off', 'Schreibschutz aufheben'], ['status', 'Status anzeigen']] }],
     args: v => { const a = ['writeblock', v.dev]; if (v.mode === 'off') a.push('--off'); if (v.mode === 'status') a.push('--status'); return a; } },
@@ -399,7 +404,8 @@ async function loadDisks(smart) { const q = []; if (smart) q.push('smart=1'); if
 function toggleVirtual(on) { S.showVirtual = on; S.diskSmart = false; loadDisks(false).then(() => { renderDash($('#view')); loadDisks(true).then(() => { if ((location.hash || '#/') === '#/') renderDash($('#view')); }).catch(() => { }); }); }
 async function viewDashboard(v) {
   v.innerHTML = `<h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p><div class="empty">Laufwerke werden gelesen …</div>`;
-  if (!S.disks.length || !S.diskSmart) { await loadDisks(false); renderDash(v); loadDisks(true).then(() => { if ((location.hash || '#/') === '#/') renderDash(v); }).catch(() => { }); }
+  // Während die Laufwerke gelesen werden, kann schon eine andere Seite offen sein – dann nicht überschreiben.
+  if (!S.disks.length || !S.diskSmart) { await loadDisks(false); if ((location.hash || '#/') !== '#/') return; renderDash(v); loadDisks(true).then(() => { if ((location.hash || '#/') === '#/') renderDash(v); }).catch(() => { }); }
   else renderDash(v);
 }
 function renderDash(v) {
@@ -584,9 +590,13 @@ async function startTask() {
     if (f.type === 'disks' ? v[f.k].length < 2 : (v[f.k] === '' || v[f.k] == null)) { toast(`Bitte „${esc(f.label)}“ angeben.`, 'bad'); return; }
   }
   const args = taskArgs();
+  if (t.needCase) { // gewählter Ordner muss eine Fallakte sein – sonst klare Meldung statt fehlgeschlagenem Auftrag
+    const c = await api('/api/case?check=' + encodeURIComponent(v.fall)).catch(() => ({ ok: true }));
+    if (!c.ok) { toast(`${tr('Im Ordner')} <span class="mono">${esc(v.fall)}</span> ${tr('liegt keine Fallakte (fall.json fehlt). Bitte den Ordner der Fallakte auswählen oder zuerst „Fallakte anlegen“.')}`, 'bad'); return; }
+  }
   const danger = typeof t.danger === 'function' ? t.danger(v) : !!t.danger;
   if (danger) {
-    const target = t.cat === 'case' ? S.fall : v[t.target || 'dev'] || v.dev || v.path || '';
+    const target = t.cat === 'case' ? v.fall || S.fall : v[t.target || 'dev'] || v.dev || v.path || '';
     const d = S.disks.find(d => d.path === target);
     if (d && d.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
     const ok = await confirmDanger(t.title, target, d, args[0] === 'wipe' ? args : null);
@@ -595,7 +605,6 @@ async function startTask() {
   const env = {};
   if (danger) { const d = S.disks.find(d => d.path === (v[t.target || 'dev'] || v.dev)); if (d) env.FPT_EXPECT = `${d.path}=${d.serial || ''}:${d.size}`; } // bestätigtes Laufwerk: fpt prüft vor dem ersten Schreiben, ob es noch dasselbe ist
   for (const f of t.fields) if (f.env && v[f.k]) env[f.env] = v[f.k];
-  if (t.needCase && !S.fall) { toast('Keine Fallakte aktiv – zuerst „Fallakte anlegen“ oder „Fallakte öffnen“.', 'bad'); return; }
   if (S.fall && args[0] !== 'fall') env.FPT_FALL = S.fall; // Fallakten-Befehle verwalten die Akte selbst
   try {
     if (isRescueTask(t.id)) {
@@ -1245,6 +1254,7 @@ function viewAbout(v) {
 function setCase(dir) {
   S.fall = dir || '';
   if (S.fall) localStorage.setItem('fptFall', S.fall); else localStorage.removeItem('fptFall');
+  post('/api/case', { dir: S.fall }).catch(() => { }); // in fpt gespeichert: bleibt über Neustarts aktiv (neuer Port = neuer Browser-Speicher)
   renderBanner();
 }
 function renderBanner() {
@@ -1265,6 +1275,7 @@ window.addEventListener('hashchange', route);
   try {
     [S.info, S.methods] = await Promise.all([api('/api/info'), api('/api/methods')]); S.methods = S.methods || [];
   } catch (e) { $('#view').innerHTML = `<div class="badbox">Verbindung zu fpt fehlgeschlagen: ${esc(e.message)}</div>`; return; }
+  try { const c = await api('/api/case'); S.fall = c.dir || ''; if (S.fall) localStorage.setItem('fptFall', S.fall); else localStorage.removeItem('fptFall'); } catch (e) { } // aktive Fallakte aus fpt (gilt über Neustarts)
   post('/api/heartbeat', {}).catch(() => { }); // sofort melden: Fenster ist geladen
   setInterval(() => post('/api/heartbeat', {}).catch(() => { }), 20000);
   // Fenster wird geschlossen (oder neu geladen): fpt Bescheid geben. Unter Windows übergibt Edge das
