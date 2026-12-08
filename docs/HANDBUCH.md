@@ -1560,6 +1560,9 @@ Eine Fallakte ist ein Ordner mit den Fallangaben und einem Protokoll, in dem jed
 des vorherigen enthält (Hash-Kette). Nachträgliches Ändern, Löschen, Umsortieren oder Einfügen fällt
 beim Prüfen auf; beim Abschluss wird der Endstand mit dem fpt-Schlüssel (Ed25519) signiert.
 In der Oberfläche: Rubrik **Fallakte** – ist eine Akte aktiv, wird jeder Auftrag automatisch vermerkt.
+Die aktive Fallakte bleibt auch nach einem Neustart von fpt aktiv. Ist keine aktiv, fragen *Beweismittel
+erfassen*, *Übergabe protokollieren*, *Vermerk*, *Prüfen und Bericht* und *Fallakte abschließen* nach dem
+Ordner der Fallakte (er enthält `fall.json`) – sie wird damit aktiv.
 
 ```bash
 fpt fall neu ~/Fälle/AZ-4711 --az "AZ 4711/26" --titel "Laptop Firma X" --bearbeiter "A. Muster"

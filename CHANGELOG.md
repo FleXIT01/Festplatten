@@ -13,6 +13,14 @@ gerettete Datei als Original, rekonstruiert oder Hypothese.
 - **„Auf neue Version …“ in der Oberfläche öffnete nur ein Fenster mit Rohdaten (JSON):** Der Link zeigte auf
   die Programmierschnittstelle von GitHub statt auf die Seite der Veröffentlichung. Jetzt führt er zur
   Veröffentlichungsseite.
+- **Fallakte in der Oberfläche nach Neustart „verschwunden“:** Die Oberfläche läuft bei jedem Start auf einem
+  neuen Port, die aktive Fallakte lag aber nur im Browser-Speicher dieses Ports. *Prüfen und Bericht* (ebenso
+  Beweismittel, Übergabe, Vermerk, Abschließen) zeigte dann eine leere Karte und nach *Starten* nur „Keine
+  Fallakte aktiv“. Jetzt speichert fpt die aktive Fallakte selbst, und diese Assistenten haben ein Feld
+  *Ordner der Fallakte* – vorbelegt mit der aktiven Akte, sonst direkt auswählbar. Ein Ordner ohne
+  `fall.json` wird vor dem Start gemeldet.
+- **Oberfläche sprang zurück zur Übersicht:** Wer gleich nach dem Start eine Aufgabe öffnete, während die
+  Laufwerke noch gelesen wurden, sah danach wieder die Übersicht. Jetzt bleibt die geöffnete Seite stehen.
 
 ### Neu
 - **fpt aktualisiert sich selbst** – in der Oberfläche mit *Jetzt aktualisieren* (Info & Hilfe → Version &

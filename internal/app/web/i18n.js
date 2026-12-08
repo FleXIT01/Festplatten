@@ -161,7 +161,8 @@ const EN = {
   'Keine Laufwerke gefunden.': 'No drives found.',
   'starten.': '.', 'Aktive Fallakte:': 'Active case file:', '– alle Aufträge werden dort protokolliert.': '– all jobs are logged there.',
   'Systemlaufwerk – aus Sicherheitsgründen gesperrt.': 'System drive – locked for safety.',
-  'Keine Fallakte aktiv – zuerst „Fallakte anlegen“ oder „Fallakte öffnen“.': 'No case file active – first “Create case file” or “Open case file”.',
+  'Keine Fallakte aktiv – Ordner einer vorhandenen Fallakte auswählen (enthält fall.json). Sie wird damit aktiv.': 'No case file active – select the folder of an existing case file (contains fall.json). It then becomes active.',
+  'Im Ordner': 'The folder', 'liegt keine Fallakte (fall.json fehlt). Bitte den Ordner der Fallakte auswählen oder zuerst „Fallakte anlegen“.': 'contains no case file (fall.json missing). Please select the case file folder or first “Create case file”.',
   // Felder (allgemein)
   'Bearbeiter': 'Examiner', 'Kunde / Auftrag': 'Customer / order', 'Inventarnummer': 'Asset tag', 'Laufwerk': 'Drive', 'Verifikation': 'Verification',
   'Zertifikatsordner': 'Certificate folder', 'Quelle': 'Source', 'Zielordner': 'Target folder', 'Datei': 'File', 'Modus': 'Mode', 'Benutzer': 'User',

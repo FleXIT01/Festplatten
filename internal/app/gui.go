@@ -199,6 +199,7 @@ func cmdGUI(args []string) error {
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
 		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/restart": s.restartH,
+		"/api/case": s.caseH,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}

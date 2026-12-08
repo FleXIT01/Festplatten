@@ -27,7 +27,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'guitest-'));
   const img = path.join(tmp, 'fat16.img');
   fs.writeFileSync(img, zlib.gunzipSync(fs.readFileSync('internal/fsx/testdata/fat16.img.gz')));
-  const env = { ...process.env, FPT_SIM: '1', FPT_NO_ELEVATE: '1', HOME: tmp, USERPROFILE: tmp, FPT_KEY_DIR: path.join(tmp, 'schluessel'), FPT_HISTORY: path.join(tmp, 'verlauf.jsonl'), FPT_LANG: '' };
+  const env = { ...process.env, FPT_SIM: '1', FPT_NO_ELEVATE: '1', HOME: tmp, USERPROFILE: tmp, FPT_KEY_DIR: path.join(tmp, 'schluessel'), FPT_HISTORY: path.join(tmp, 'verlauf.jsonl'), FPT_LANG: '', XDG_CONFIG_HOME: path.join(tmp, '.config') };
   const startGUI = (cwd, bin = exe) => new Promise((res, rej) => {
     proc = spawn(bin, ['gui', '--no-window', '--no-color'], { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] });
     const timer = setTimeout(() => rej(new Error('keine Adresse von fpt gui')), 30000);
@@ -362,6 +362,62 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     share.kill();
     await shareExited;
     ok('Netzwerkrettung öffnet den richtigen Assistenten und setzt nach erneuter Anmeldung fort');
+  }
+  // Fallakte wie ein Anwender: „Prüfen und Bericht“ ohne aktive Fallakte zeigt die Ordnerauswahl
+  // (früher: leere Karte und nur „Keine Fallakte aktiv“), ein falscher Ordner wird vor dem Start
+  // erkannt; eine angelegte Fallakte bleibt nach einem Neustart von fpt (neuer Port) aktiv.
+  {
+    await page.evaluate(l => localStorage.setItem('fptLang', l), 'de');
+    await page.goto(url);
+    await ready();
+    await page.evaluate(() => setCase(''));
+    await page.evaluate(() => { location.hash = '#/task/fbericht'; });
+    const field = page.locator('input[data-k="fall"]');
+    await field.waitFor({ timeout: 5000 });
+    if (!/Keine Fallakte aktiv/.test(await page.locator('#form').textContent())) fail('Fallakte: Hinweis ohne aktive Fallakte fehlt');
+    const jobsBefore = (await api('/api/jobs')).length;
+    await field.fill(tmp);
+    await page.click('#startBtn');
+    const msg = await page.locator('.toast.bad').last().textContent({ timeout: 5000 }).catch(() => '');
+    if (!/fall\.json fehlt/.test(msg)) fail('Fallakte: falscher Ordner nicht vor dem Start gemeldet: ' + msg);
+    else if ((await api('/api/jobs')).length !== jobsBefore) fail('Fallakte: Auftrag trotz falschem Ordner gestartet');
+    else ok('Fallakte: Ordnerauswahl ohne aktive Fallakte, falscher Ordner vor dem Start erkannt');
+
+    const caseDir = path.join(tmp, 'fallakten', 'Fall-GUI');
+    const runCase = async (id, values) => {
+      await page.evaluate(id => { location.hash = '#/task/' + id; }, id);
+      await page.locator('#startBtn').waitFor();
+      for (const [k, v] of Object.entries(values)) await page.locator(`input[data-k="${k}"]`).fill(v);
+      await page.click('#startBtn');
+      if (await page.locator('#confIn').isVisible().catch(() => false)) { await page.fill('#confIn', 'LÖSCHEN'); await page.click('#confOk'); }
+      await page.waitForFunction(() => /^#\/job\//.test(location.hash), null, { timeout: 10000 });
+      const jid = await page.evaluate(() => location.hash.split('/').pop());
+      let j;
+      for (let i = 0; i < 120; i++) { j = await api('/api/job?id=' + jid); if (j.done) break; await new Promise(r => setTimeout(r, 250)); }
+      if (!j.done || j.code !== 0) throw new Error(`Fallakte ${id}: Auftrag endete mit ${j.code}\n` + (j.lines || []).slice(-8).join('\n'));
+    };
+    await runCase('fneu', { dir: caseDir, az: 'AZ-GUI-1' });
+    const exited = once(proc, 'exit');
+    proc.kill();
+    await exited;
+    const oldURL = url;
+    url = await startGUI(tmp);
+    if (new URL(url).port === new URL(oldURL).port) fail('Fallakte: Neustart lief auf demselben Port – Test aussagelos');
+    await page.goto(url);
+    await ready();
+    await page.waitForFunction(dir => S.fall === dir, caseDir, { timeout: 5000 }).catch(() => {});
+    const active = await page.evaluate(() => S.fall);
+    if (active !== caseDir) fail(`Fallakte: nach Neustart nicht mehr aktiv (${active || 'keine'})`);
+    else if (!(await page.locator('#banner').textContent()).includes(caseDir)) fail('Fallakte: Hinweisleiste nach Neustart fehlt');
+    else {
+      await page.evaluate(() => { location.hash = '#/task/fbericht'; });
+      await page.locator('input[data-k="fall"]').waitFor();
+      if (await page.locator('input[data-k="fall"]').inputValue() !== caseDir) fail('Fallakte: Bericht nicht mit aktiver Fallakte vorbelegt');
+      await runCase('fbericht', {});
+      if (!fs.existsSync(path.join(caseDir, 'bericht.html'))) fail('Fallakte: bericht.html fehlt');
+      else ok('Fallakte angelegt, nach Neustart von fpt (neuer Port) weiter aktiv, Bericht erzeugt');
+    }
+    await page.evaluate(() => setCase(''));
   }
   // fpt-Live-Stick wie ein Einsteiger: keine ISO vorhanden → fpt lädt sie selbst (hier von einem
   // lokalen Veröffentlichungs-Server), prüft die Prüfsumme, schreibt den (simulierten) Stick und
