@@ -99,6 +99,7 @@ type guiServer struct {
 	quit     chan struct{}
 	tmp      string
 	allowed  map[string]bool // Fernbedienung: erlaubte Host-Angaben (eigene Adressen)
+	remote   *remoteState    // Fernbedienung: Zertifikat und bekannte Adressen (wachsen mit dem Netz)
 	rights   string          // Rechtestufe: lesen, retten, alles
 	writeMu  sync.Mutex
 	writers  map[string]guiWriteReservation
