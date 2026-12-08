@@ -21,6 +21,11 @@ gerettete Datei als Original, rekonstruiert oder Hypothese.
   `fall.json` wird vor dem Start gemeldet.
 - **Oberfläche sprang zurück zur Übersicht:** Wer gleich nach dem Start eine Aufgabe öffnete, während die
   Laufwerke noch gelesen wurden, sah danach wieder die Übersicht. Jetzt bleibt die geöffnete Seite stehen.
+- **Fernbedienung per Handy: „Seite nicht erreichbar“ (127.0.0.1):** Hatte der Rechner beim Start der
+  Fernbedienung noch keine Netzwerkadresse (Kabel oder USB-Tethering erst danach, DHCP langsam), stand
+  `https://127.0.0.1:8444` im QR-Code – am Handy ist das das Handy selbst. Jetzt zeigt fpt dann einen Hinweis
+  (Kabel anstecken oder USB-Tethering einschalten), erkennt neue Adressen laufend und zeigt dafür den
+  QR-Code; die Adresse wird erlaubt und ins Zertifikat aufgenommen.
 
 ### Neu
 - **fpt aktualisiert sich selbst** – in der Oberfläche mit *Jetzt aktualisieren* (Info & Hilfe → Version &

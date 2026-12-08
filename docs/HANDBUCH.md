@@ -1361,6 +1361,11 @@ Das Live-System hat nur ein Textmenü. Bequemer: im Startmenü **„Fernbedienun
 oder Laptop bedienen**. Dann erscheint ein **QR-Code**: mit dem Handy scannen – die vollständige
 grafische Oberfläche öffnet sich im Browser des Handys bzw. Laptops im selben Netz.
 
+Handy und Rechner müssen sich erreichen können: Netzwerkkabel am selben Router wie das Handy (WLAN des Handys
+im selben Netz) oder das Handy per USB-Kabel anschließen und dort **USB-Tethering** einschalten. Hat der Rechner
+beim Start noch keine Adresse, zeigt fpt statt des QR-Codes diesen Hinweis und blendet den QR-Code ein, sobald
+eine Adresse da ist – auch für später angesteckte Kabel oder Adapter.
+
 * Verbindung über **HTTPS** mit eigenem Zertifikat (der Browser warnt einmal – „Trotzdem fortfahren“),
   geschützt durch einen zufälligen Zugangsschlüssel im Link; fremde Adressen werden abgewiesen.
 * Wer den Link kennt, kann die Laufwerke bedienen – im Umfang der **Rechtestufe**: `--rights lesen` (nur ansehen
