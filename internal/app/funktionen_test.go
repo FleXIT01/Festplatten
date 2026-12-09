@@ -159,7 +159,7 @@ func funktionsreferenz(t *testing.T) string {
 	p("ein Bestätigungswort (`LÖSCHEN`, `REINIGEN` …). Strg+C bricht geordnet ab.\n\n")
 
 	p("### 1.3 Shell im Live-System\n\n| Eingabe | Wirkung |\n|---|---|\n")
-	p("| `exit` | zurück ins Menü |\n| `poweroff -f` | ausschalten |\n| `reboot -f` | neu starten |\n")
+	p("| `exit` | zurück ins Menü |\n| `poweroff` | ausschalten (auch Menü `a`) |\n| `reboot` | neu starten (auch Menü `n`) |\n| `fpt netz`, `fpt netz wlan` | Netzwerk-Diagnose, WLAN verbinden |\n")
 	p("| `tastatur de\\|at\\|ch\\|fr\\|uk\\|us` | Tastaturbelegung wechseln (deutsch: `/` = Umschalt+7) |\n")
 	p("| `fpt BEFEHL …` | jeder Befehl aus [Abschnitt 4](#4-kommandozeile), z. B. `fpt list` |\n")
 	p("| `fpt cert save /dev/sdX` | Zertifikate auf einen USB-Stick sichern (wie Punkt 24) |\n\n---\n\n")

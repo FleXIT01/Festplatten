@@ -1341,14 +1341,25 @@ gibst du den Zugangsschlüssel der Freigabe erneut ein.
   fpt-live.iso` oder `fpt usb write fpt-live.iso /dev/sdd` (oder mit jedem anderen ISO-Schreiber).
   `fpt usb fetch` lädt ISO und Bootbausteine vorab (z. B. bevor es ohne Internet weitergeht).
 * Nach dem Start erscheint direkt das fpt-Menü. Laufwerke werden **nicht eingehängt**.
-* `0` beendet das Menü und öffnet eine Shell; `exit` führt zurück, `poweroff -f` schaltet aus.
+* **Neustart und Ausschalten:** im Menü `n` bzw. `a`, in der Oberfläche (auch am Handy) die Knöpfe
+  „Neustart“/„Ausschalten“, auf der Kommandozeile `fpt neustart` / `fpt ausschalten`.
+* `0` beendet das Menü und öffnet eine Shell; `exit` führt zurück, `reboot` startet neu, `poweroff` schaltet aus.
 * Das Live-System läuft **im Arbeitsspeicher**: Zertifikate (`/root/zertifikate`) sind nach dem Ausschalten
   weg. Vorher mit **Menüpunkt 24** bzw. `fpt cert save /dev/sdX` auf einen zweiten USB-Stick sichern
   ([Praxis-Leitfaden 11.1](PRAXIS.md#111-im-live-system-zertifikate-auf-einen-stick-kopieren)) oder über die
   Handy-Fernbedienung herunterladen. fpt erinnert nach jedem Zertifikat daran.
 * Alle Menüpunkte und Starteinträge mit Erklärung: [Funktionsreferenz](FUNKTIONEN.md#1-live-system).
 * Startet der Rechner nicht vom Stick: [Praxis-Leitfaden, Abschnitt 4](PRAXIS.md#4-einen-rechner-vom-stick-starten).
-* Netzwerk wird per DHCP eingerichtet (für `fpt serve`).
+* **Netzwerk:** Kabel, USB-Netzwerkadapter und Handy per USB-Tethering bekommen die Adresse per DHCP von
+  selbst. Dabei sind Treiber für die üblichen Netzwerkchips (Intel, Realtek samt PHY-Treiber und Firmware,
+  Broadcom, Qualcomm/Atheros, Aquantia, Marvell, VIA, …) und USB-Adapter (Realtek, ASIX, AX88179 …).
+* **WLAN:** Menüpunkt **25** bzw. `fpt netz wlan [NAME]` sucht Netze, fragt das Passwort (WPA2, WPA3 oder
+  offen) und holt eine Adresse. Treiber und Firmware für Intel-, Realtek-, MediaTek-, Qualcomm/Atheros- und
+  Broadcom-WLAN werden nach dem Menü im Hintergrund geladen. Firmen-WLAN mit Benutzername (WPA-Enterprise)
+  geht nicht – dann Handy-Hotspot per USB oder Kabel.
+* **Kein Netz?** `fpt netz` zeigt jede Karte mit Treiber, Kabel-Zustand („kein Kabel“, „wartet auf DHCP“)
+  und Adresse – und Karten, für die kein Treiber da ist, mit ihrer Kennung (bitte melden). Die
+  Fernbedienung zeigt diese Diagnose von selbst, wenn noch keine Adresse da ist.
 
 Selbst bauen: `sudo ./scripts/build-live.sh` (Debian/Ubuntu; benötigte Pakete im Kopf des Skripts). Das
 braucht Root, rund ein Dutzend Pakete und einen Linux-Kernel und geht unter Windows und macOS nicht – deshalb
@@ -1364,8 +1375,10 @@ grafische Oberfläche öffnet sich im Browser des Handys bzw. Laptops im selben 
 Handy und Rechner müssen sich erreichen können: Netzwerkkabel am selben Router wie das Handy (WLAN des Handys
 im selben Netz) oder das Handy per USB-Kabel anschließen und dort **USB-Tethering** einschalten (Android: Hotspot & Tethering → USB-Tethering; iPhone: **Persönlicher
 Hotspot** einschalten und beim Anstecken „Vertrauen“ tippen). Hat der Rechner
-beim Start noch keine Adresse, zeigt fpt statt des QR-Codes diesen Hinweis und blendet den QR-Code ein, sobald
-eine Adresse da ist – auch für später angesteckte Kabel oder Adapter.
+beim Start noch keine Adresse, zeigt fpt statt des QR-Codes diesen Hinweis samt Diagnose jeder Netzwerkkarte
+und blendet den QR-Code ein, sobald eine Adresse da ist – auch für später angesteckte Kabel oder Adapter. Hat
+der Rechner WLAN, bietet Menüpunkt 20 vorher an, sich mit einem WLAN zu verbinden (Handy und Rechner dann im
+selben WLAN).
 
 * Verbindung über **HTTPS** mit eigenem Zertifikat (der Browser warnt einmal – „Trotzdem fortfahren“),
   geschützt durch einen zufälligen Zugangsschlüssel im Link; fremde Adressen werden abgewiesen.

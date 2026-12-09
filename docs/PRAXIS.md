@@ -173,13 +173,18 @@ Im BIOS-Setup nacheinander prüfen und jeweils neu versuchen:
 * Das Menü ist nummeriert: Zahl eintippen, dann Enter.
 * **Tastatur ist deutsch.** In der Shell sitzt `/` auf **Umschalt+7**, `-` rechts neben dem Punkt.
   Andere Belegung: `tastatur at|ch|fr|uk|us`.
-* `0` öffnet eine Shell, `exit` führt zurück ins Menü, `poweroff -f` schaltet aus.
+* **Neustart / Ausschalten:** im Menü `n` bzw. `a` (auch per Knopf in der Oberfläche am Handy).
+* `0` öffnet eine Shell, `exit` führt zurück ins Menü, `reboot` startet neu, `poweroff` schaltet aus.
 * **Bequemer am Handy:** Menüpunkt **20** zeigt einen QR-Code. Damit öffnet sich die volle Oberfläche im
   Browser des Handys. Handy und Rechner müssen dafür im selben Netz sein: Netzwerkkabel zum Router, oder
   **Laptop ohne Netzwerkbuchse:** Handy per USB-Kabel anstecken und am Handy *USB-Tethering* einschalten
   (Android: Einstellungen → Netzwerk → Hotspot & Tethering; iPhone: Persönlicher Hotspot einschalten, beim Anstecken „Vertrauen“ tippen). Das Live-System
   bekommt dann nach wenigen Sekunden selbst eine Adresse. Menüpunkt 20 kann schon vorher laufen – der QR-Code erscheint, sobald die Adresse da ist. USB-Netzwerkadapter
   (Realtek, ASIX) funktionieren genauso.
+* **Über WLAN:** Menüpunkt **25** (Netzwerk & WLAN) bzw. Menüpunkt 20 fragt, ob er sich mit einem WLAN
+  verbinden soll: Netz aus der Liste wählen, Passwort eingeben. Handy ins selbe WLAN, dann QR-Code scannen.
+* **Steht „keine Netzwerkadresse“, obwohl ein Kabel steckt:** Menüpunkt **25** zeigt, was los ist – kein
+  Kabel erkannt, wartet auf den Router, oder die Karte hat keinen Treiber (mit Kennung, bitte melden).
 
 ---
 
@@ -246,7 +251,7 @@ auch versteckte Bereiche (HPA) mit erfasst. Danach existiert der Schadcode nicht
 7. **Zertifikat sichern**, bevor der Rechner ausgeschaltet wird: zweiten USB-Stick anstecken, **Menü 24**, den Stick
    wählen. fpt erinnert nach dem Reinigen selbst daran. Einzelheiten:
    [Abschnitt 11.1](#111-im-live-system-zertifikate-auf-einen-stick-kopieren).
-8. `poweroff -f` (Menü 0, dann eintippen) und Live-Stick abziehen. Weiter mit [Abschnitt 6](#6-danach-betriebssystem-neu-installieren).
+8. Im Menü `a` (Ausschalten) wählen und Live-Stick abziehen. Weiter mit [Abschnitt 6](#6-danach-betriebssystem-neu-installieren).
 
 **Kommandozeile** (im Live-System über die Shell oder auf jedem Linux-Rechner):
 
