@@ -1,0 +1,242 @@
+package distro
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"hash"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync/atomic"
+	"time"
+
+	"github.com/flexit01/festplatten/internal/ui"
+)
+
+// stallTimeout: so lange darf ein Download ohne ein einziges Byte stehen, dann wird abgebrochen.
+var stallTimeout = 2 * time.Minute
+
+// open startet eine Anfrage ab Byte from (Range) und überwacht Stillstand.
+func (c *Client) open(url string, from int64) (*http.Response, func(), error) {
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, "GET", c.u(url), nil)
+	if err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	if c.UA != "" {
+		req.Header.Set("User-Agent", c.UA)
+	}
+	if from > 0 {
+		req.Header.Set("Range", "bytes="+strconv.FormatInt(from, 10)+"-")
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		cancel()
+		return nil, nil, err
+	}
+	if resp.StatusCode != 200 && resp.StatusCode != 206 {
+		resp.Body.Close()
+		cancel()
+		return nil, nil, fmt.Errorf("%s: Antwort %d", url, resp.StatusCode)
+	}
+	w := &watchdog{}
+	w.t = time.AfterFunc(stallTimeout, func() { w.stalled.Store(true); cancel() })
+	resp.Body = &watchBody{ReadCloser: resp.Body, w: w}
+	return resp, func() { w.t.Stop(); cancel() }, nil
+}
+
+type watchdog struct {
+	t       *time.Timer
+	stalled atomic.Bool
+}
+
+type watchBody struct {
+	io.ReadCloser
+	w *watchdog
+}
+
+func (b *watchBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if n > 0 {
+		b.w.t.Reset(stallTimeout)
+	}
+	if err != nil && err != io.EOF && b.w.stalled.Load() {
+		err = fmt.Errorf("Download steht seit %s still – Netzwerk prüfen und erneut starten (der Download wird fortgesetzt)", stallTimeout)
+	}
+	return n, err
+}
+
+// FileSHA256 hasht eine Datei (mit Fortschritt).
+func FileSHA256(path string, p *ui.Progress) (string, int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	n, err := copyProg(h, f, p)
+	return hex.EncodeToString(h.Sum(nil)), n, err
+}
+
+func copyProg(w io.Writer, r io.Reader, p *ui.Progress) (int64, error) {
+	buf := make([]byte, 1<<20)
+	var n int64
+	for {
+		k, err := r.Read(buf)
+		if k > 0 {
+			if _, werr := w.Write(buf[:k]); werr != nil {
+				return n, werr
+			}
+			n += int64(k)
+			if p != nil {
+				p.Add(int64(k))
+			}
+		}
+		if err == io.EOF {
+			return n, nil
+		}
+		if err != nil {
+			return n, err
+		}
+	}
+}
+
+// Download lädt rel nach dest und prüft die SHA-256. Ein abgebrochener Download (dest.part)
+// wird fortgesetzt; eine vorhandene, korrekte Datei wird nicht erneut geladen.
+func (c *Client) Download(rel Release, dest string) error {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	if st, err := os.Stat(dest); err == nil && !st.IsDir() {
+		got, _, err := FileSHA256(dest, ui.NewProgress("Prüfe vorhandene Datei", st.Size()))
+		if err == nil && got == rel.SHA256 {
+			ui.OK("%s ist schon vorhanden und geprüft", filepath.Base(dest))
+			return nil
+		}
+		_ = os.Remove(dest)
+	}
+	part := dest + ".part"
+	h := sha256.New()
+	var have int64
+	if st, err := os.Stat(part); err == nil && st.Size() > 0 {
+		if _, n, err := hashInto(h, part); err == nil {
+			have = n
+		} else {
+			h.Reset()
+		}
+	}
+	resp, done, err := c.open(rel.URL, have)
+	if err != nil {
+		return err
+	}
+	defer done()
+	defer resp.Body.Close()
+	flag := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	if have > 0 && resp.StatusCode == 206 && strings.HasPrefix(resp.Header.Get("Content-Range"), "bytes "+strconv.FormatInt(have, 10)+"-") {
+		flag = os.O_WRONLY | os.O_APPEND
+		ui.Info("Setze abgebrochenen Download fort (%s schon vorhanden)", ui.SI(have))
+	} else {
+		have = 0
+		h.Reset()
+		if resp.StatusCode == 206 {
+			return fmt.Errorf("%s: unerwartete Teilantwort", rel.URL)
+		}
+	}
+	f, err := os.OpenFile(part, flag, 0o644)
+	if err != nil {
+		return err
+	}
+	total := int64(-1)
+	if resp.ContentLength >= 0 {
+		total = have + resp.ContentLength
+	}
+	p := ui.NewProgress("Herunterladen", total)
+	p.Set(have)
+	_, err = copyProg(io.MultiWriter(f, h), resp.Body, p)
+	cerr := f.Close()
+	if err != nil {
+		return fmt.Errorf("Download abgebrochen: %v (erneut starten setzt fort)", err)
+	}
+	if cerr != nil {
+		return cerr
+	}
+	p.Finish()
+	if got := hex.EncodeToString(h.Sum(nil)); got != rel.SHA256 {
+		_ = os.Remove(part)
+		return fmt.Errorf("Prüfsumme von %s stimmt nicht (erwartet %s, erhalten %s) – Datei verworfen", rel.File, rel.SHA256, got)
+	}
+	_ = os.Remove(dest)
+	if err := os.Rename(part, dest); err != nil {
+		return err
+	}
+	ui.OK("%s geladen und geprüft (SHA-256 %s)", rel.File, rel.SHA256)
+	return nil
+}
+
+func hashInto(h hash.Hash, path string) (string, int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	st, _ := f.Stat()
+	var p *ui.Progress
+	if st != nil && st.Size() > 256<<20 {
+		p = ui.NewProgress("Prüfe Teildownload", st.Size())
+	}
+	n, err := copyProg(h, f, p)
+	if p != nil {
+		p.Finish()
+	}
+	return "", n, err
+}
+
+// Stream öffnet den Download als Datenstrom (ohne Zwischendatei, z. B. im Live-System ohne
+// Platz). Verify muss nach dem Lesen aufgerufen werden: es liest den Rest und vergleicht die
+// SHA-256 der gesamten Datei.
+func (c *Client) Stream(rel Release) (*HashedStream, error) {
+	resp, done, err := c.open(rel.URL, 0)
+	if err != nil {
+		return nil, err
+	}
+	return &HashedStream{r: resp.Body, done: done, h: sha256.New(), want: rel.SHA256, Size: resp.ContentLength}, nil
+}
+
+// HashedStream hasht beim Lesen mit.
+type HashedStream struct {
+	r    io.ReadCloser
+	done func()
+	h    hash.Hash
+	want string
+	Size int64 // Content-Length (−1 unbekannt)
+	N    int64
+}
+
+func (s *HashedStream) Read(p []byte) (int, error) {
+	n, err := s.r.Read(p)
+	if n > 0 {
+		s.h.Write(p[:n])
+		s.N += int64(n)
+	}
+	return n, err
+}
+
+// Close beendet die Verbindung.
+func (s *HashedStream) Close() error { s.done(); return s.r.Close() }
+
+// Verify liest den Rest und prüft die Prüfsumme der ganzen Datei.
+func (s *HashedStream) Verify() error {
+	if _, err := io.Copy(io.Discard, s); err != nil {
+		return fmt.Errorf("Download abgebrochen: %v", err)
+	}
+	if got := hex.EncodeToString(s.h.Sum(nil)); got != s.want {
+		return fmt.Errorf("Prüfsumme des Downloads stimmt nicht (erwartet %s, erhalten %s)", s.want, got)
+	}
+	return nil
+}

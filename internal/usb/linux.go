@@ -1,0 +1,258 @@
+package usb
+
+import (
+	"archive/tar"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"path"
+	"strings"
+	"time"
+
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/imaging"
+	"github.com/flexit01/festplatten/internal/part"
+	"github.com/flexit01/festplatten/internal/ui"
+)
+
+// wipeLen: so viel wird am Stick-Ende bzw. hinter dem Abbild genullt (GPT-Sicherung,
+// alte Dateisystem-Kennungen).
+const wipeLen = 1 << 20
+
+// WriteOptions steuern WriteStream.
+type WriteOptions struct {
+	Size     int64 // entpackte Größe, falls bekannt (≤ 0: unbekannt)
+	Verify   bool
+	Progress *ui.Progress
+	// WantSHA256: erwartete SHA-256 des entpackten Abbilds (optional, z. B. „extract_sha256“
+	// von Raspberry Pi); stimmt sie nicht, ist das ein Fehler.
+	WantSHA256 string
+	Stop       func() bool
+}
+
+// WriteStream schreibt ein (bereits entpacktes) Abbild aus r 1:1 auf den Stick und sorgt dafür,
+// dass er danach sauber erkannt wird:
+//   - vorher wird das letzte MiB des Sticks genullt – dort liegt die GPT-Sicherung einer
+//     früheren Nutzung, die Firmware und Betriebssysteme sonst für eine beschädigte
+//     Partitionstabelle halten;
+//   - nachher wird 1 MiB hinter dem Abbild genullt, damit keine alten Dateisystem-Kennungen
+//     direkt anschließen (wichtig für Abbilder, die beim ersten Start die Partition vergrößern);
+//   - dann wird der Cache geleert, das Abbild vollständig zurückgelesen und verglichen und
+//     das Betriebssystem liest die neue Partitionstabelle ein.
+func WriteStream(r io.Reader, dst disk.Device, o WriteOptions) (*imaging.Result, error) {
+	devSize := dst.Size()
+	if o.Size > 0 && !dst.IsFile() && o.Size > devSize {
+		return nil, fmt.Errorf("das Abbild (%s) ist größer als der Stick (%s)", ui.SI(o.Size), ui.SI(devSize))
+	}
+	ss := dst.SectorSize()
+	if ss <= 0 {
+		ss = 512
+	}
+	if err := zeroRange(dst, devSize-wipeLen, wipeLen, ss); err != nil {
+		return nil, fmt.Errorf("Ende des Sticks löschen: %v", err)
+	}
+	if o.Progress != nil && o.Size > 0 {
+		o.Progress.Reset("Schreibe Abbild", o.Size)
+	}
+	t0 := time.Now()
+	h := sha256.New()
+	const bs = 4 << 20
+	buf := disk.AlignedBuf(bs)
+	var off int64
+	for {
+		if o.Stop != nil && o.Stop() {
+			return nil, fmt.Errorf("abgebrochen")
+		}
+		k, rerr := io.ReadFull(r, buf)
+		if k > 0 {
+			if !dst.IsFile() && off+int64(k) > devSize {
+				return nil, fmt.Errorf("das Abbild ist größer als der Stick (%s) – bitte einen größeren Stick nehmen", ui.SI(devSize))
+			}
+			h.Write(buf[:k])
+			w := k
+			if !dst.IsFile() && w%ss != 0 {
+				w = (w + ss - 1) / ss * ss
+				for i := k; i < w; i++ {
+					buf[i] = 0
+				}
+			}
+			if _, err := dst.WriteAt(buf[:w], off); err != nil {
+				return nil, fmt.Errorf("Schreibfehler bei %s: %v", ui.SI(off), err)
+			}
+			off += int64(k)
+			if o.Progress != nil {
+				o.Progress.Set(off)
+			}
+		}
+		if rerr == io.EOF || rerr == io.ErrUnexpectedEOF {
+			break
+		}
+		if rerr != nil {
+			return nil, fmt.Errorf("Abbild lesen: %v", rerr)
+		}
+	}
+	if off == 0 {
+		return nil, fmt.Errorf("das Abbild ist leer")
+	}
+	if o.Size > 0 && off != o.Size {
+		return nil, fmt.Errorf("Abbild unvollständig: %s statt %s", ui.SI(off), ui.SI(o.Size))
+	}
+	// Hinter dem Abbild nullen (ab der nächsten Sektorgrenze).
+	after := (off + int64(ss) - 1) / int64(ss) * int64(ss)
+	if dst.IsFile() {
+		after = off
+	}
+	if n := devSize - after; n > 0 {
+		if n > wipeLen {
+			n = wipeLen
+		}
+		if err := zeroRange(dst, after, n, ss); err != nil {
+			return nil, fmt.Errorf("hinter dem Abbild löschen: %v", err)
+		}
+	}
+	if err := dst.Sync(); err != nil {
+		return nil, err
+	}
+	if o.Progress != nil {
+		o.Progress.Finish()
+	}
+	res := &imaging.Result{Bytes: off, SHA256: hex.EncodeToString(h.Sum(nil)), Elapsed: time.Since(t0)}
+	if o.WantSHA256 != "" && !strings.EqualFold(o.WantSHA256, res.SHA256) {
+		return res, fmt.Errorf("Prüfsumme des entpackten Abbilds stimmt nicht (erwartet %s, erhalten %s)", o.WantSHA256, res.SHA256)
+	}
+	if o.Verify {
+		if err := disk.FlushCache(dst); err != nil {
+			return res, fmt.Errorf("Cache vor der Verifikation nicht geleert (%v) – die Verifikation wäre nicht aussagekräftig", err)
+		}
+		if o.Progress != nil {
+			o.Progress.Reset("Verifikation", off)
+		}
+		vh, err := imaging.HashDevice(dst, off, bs, o.Progress)
+		if err != nil {
+			return res, err
+		}
+		res.VerifyHash, res.Verified = vh, vh == res.SHA256
+		if !res.Verified {
+			return res, fmt.Errorf("VERIFIKATION FEHLGESCHLAGEN – der Stick liefert andere Daten zurück, als geschrieben wurden (Stick defekt oder gefälscht?)")
+		}
+	}
+	_ = disk.RereadPartitions(dst)
+	return res, nil
+}
+
+// zeroRange nullt n Bytes ab off (auf Sektorgrenzen gerundet, innerhalb des Geräts).
+func zeroRange(d disk.Device, off, n int64, ss int) error {
+	if off < 0 {
+		n += off
+		off = 0
+	}
+	start := off / int64(ss) * int64(ss)
+	end := (off + n + int64(ss) - 1) / int64(ss) * int64(ss)
+	if sz := d.Size(); end > sz {
+		end = sz / int64(ss) * int64(ss)
+	}
+	if end <= start {
+		return nil
+	}
+	z := disk.AlignedBuf(int(end - start))
+	for i := range z {
+		z[i] = 0
+	}
+	_, err := d.WriteAt(z, start)
+	return err
+}
+
+// Reset macht aus einem Stick wieder einen normalen Datenstick: alte Signaturen am Anfang und
+// Ende (auch GPT-Sicherung, ISO-Kennung) werden gelöscht, dann eine MBR-Partition mit FAT32
+// über den ganzen Stick angelegt – lesbar unter Windows, macOS, Linux und auf Fernsehern/Autoradios.
+func Reset(d disk.Device, label string) (int64, error) {
+	ss := d.SectorSize()
+	if ss <= 0 {
+		ss = 512
+	}
+	if d.Size() < 64<<20 {
+		return 0, fmt.Errorf("der Stick ist mit %s zu klein für FAT32", ui.SI(d.Size()))
+	}
+	// Anfang großzügig (ISO-Kennung liegt bei 32 KiB, hybride Abbilder bis einige MiB)
+	if err := zeroRange(d, 0, 8*wipeLen, ss); err != nil {
+		return 0, err
+	}
+	if err := zeroRange(d, d.Size()-wipeLen, wipeLen, ss); err != nil {
+		return 0, err
+	}
+	t := part.NewTable(d, "mbr")
+	p, err := t.Add(0, 0, "fat32", "")
+	if err != nil {
+		return 0, err
+	}
+	if err := part.Write(d, t); err != nil {
+		return 0, err
+	}
+	pss := int64(t.SectorSize)
+	off := int64(p.StartLBA) * pss
+	if err := fsx.FormatFAT32(d, off, int64(p.Sectors())*pss, int(pss), label, uint32(p.StartLBA)); err != nil {
+		return 0, err
+	}
+	if err := d.Sync(); err != nil {
+		return 0, err
+	}
+	_ = disk.RereadPartitions(d)
+	return off, nil
+}
+
+// WriteArchive legt einen FAT32-Stick an und entpackt ein tar-Archiv (bereits entpackt aus
+// gz/xz …) darauf – für Systeme, die als Dateisammlung statt als Abbild kommen (z. B. Alpine
+// für den Raspberry Pi). Symbolische Links kennt FAT nicht; sie werden gezählt und übersprungen.
+func WriteArchive(r io.Reader, d disk.Device, label string, p *ui.Progress) (files int, skipped int, err error) {
+	off, err := Reset(d, label)
+	if err != nil {
+		return 0, 0, err
+	}
+	w, err := fsx.NewFATWriter(d, off)
+	if err != nil {
+		return 0, 0, err
+	}
+	tr := tar.NewReader(r)
+	for {
+		hd, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return files, skipped, fmt.Errorf("Archiv lesen: %v", err)
+		}
+		name := path.Clean("/" + strings.TrimPrefix(hd.Name, "./"))
+		if name == "/" {
+			continue
+		}
+		switch hd.Typeflag {
+		case tar.TypeDir:
+			if err := w.Mkdir(name); err != nil {
+				return files, skipped, err
+			}
+		case tar.TypeReg:
+			if err := w.WriteFile(name, tr, hd.Size); err != nil {
+				return files, skipped, err
+			}
+			files++
+			if p != nil {
+				p.Add(hd.Size)
+			}
+		default:
+			skipped++
+		}
+	}
+	if err := w.Close(); err != nil {
+		return files, skipped, err
+	}
+	if err := d.Sync(); err != nil {
+		return files, skipped, err
+	}
+	_ = disk.RereadPartitions(d)
+	if files == 0 {
+		return 0, skipped, fmt.Errorf("das Archiv enthält keine Dateien")
+	}
+	return files, skipped, nil
+}

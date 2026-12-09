@@ -58,17 +58,23 @@ func InspectISO(path string) (hybrid bool, efi bool, note string, err error) {
 	return
 }
 
-// WriteImage schreibt ein ISO/IMG (auch .gz) 1:1 auf den Stick und verifiziert.
+// WriteImage schreibt ein ISO/IMG (auch .gz, .xz, .zst, .bz2 – beim Schreiben entpackt) 1:1
+// auf den Stick, räumt alte Partitionsreste weg und verifiziert (siehe WriteStream).
 func WriteImage(img string, dst disk.Device, verify bool) (*imaging.Result, error) {
-	st, err := os.Stat(img)
+	size, known := imaging.UncompressedSize(img)
+	if known && size > dst.Size() {
+		return nil, fmt.Errorf("Image (%s) ist größer als der Stick (%s)", ui.SI(size), ui.SI(dst.Size()))
+	}
+	r, _, err := imaging.OpenImageStream(img)
 	if err != nil {
 		return nil, err
 	}
-	if !strings.HasSuffix(strings.ToLower(img), ".gz") && st.Size() > dst.Size() {
-		return nil, fmt.Errorf("Image (%s) ist größer als der Stick (%s)", ui.SI(st.Size()), ui.SI(dst.Size()))
+	defer r.Close()
+	o := WriteOptions{Verify: verify, Progress: ui.NewProgress("Schreibe Image", size)}
+	if known {
+		o.Size = size
 	}
-	p := ui.NewProgress("Schreibe Image", st.Size())
-	return imaging.Restore(img, dst, imaging.Options{Verify: verify, Progress: p})
+	return WriteStream(r, dst, o)
 }
 
 // MakeKit partitioniert einen Stick (GPT, FAT32) – plattformneutral mit fpt-eigenem

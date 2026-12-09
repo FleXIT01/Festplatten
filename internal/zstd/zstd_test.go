@@ -2,11 +2,13 @@ package zstd
 
 import (
 	"bytes"
+	"io"
 	"math/rand"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -103,5 +105,91 @@ func FuzzDecode(f *testing.F) {
 		b, _ := os.ReadFile(fn)
 		f.Add(b)
 	}
-	f.Fuzz(func(t *testing.T, b []byte) { _, _ = Decode(b, 1<<22) })
+	f.Fuzz(func(t *testing.T, b []byte) {
+		got, err := Decode(b, 1<<22)
+		var w capWriter
+		serr := DecodeTo(&w, bytes.NewReader(b))
+		if err == nil && serr == nil && !bytes.Equal(got, w.b) {
+			t.Fatal("Decode und DecodeTo liefern verschiedene Daten")
+		}
+	})
+}
+
+type capWriter struct{ b []byte }
+
+func (w *capWriter) Write(p []byte) (int, error) {
+	if len(w.b)+len(p) > 1<<22 {
+		return 0, io.ErrShortWrite
+	}
+	w.b = append(w.b, p...)
+	return len(p), nil
+}
+
+// Fortlaufendes XXH64 in beliebigen Stücken = XXH64 am Stück.
+func TestXXH64Stream(t *testing.T) {
+	data := sample(5000, 9)
+	for _, step := range []int{1, 3, 31, 32, 33, 100, 5000} {
+		for _, n := range []int{0, 1, 31, 32, 33, 64, 65, 1000, 5000} {
+			var d xxh64Digest
+			d.reset()
+			for i := 0; i < n; i += step {
+				j := i + step
+				if j > n {
+					j = n
+				}
+				d.write(data[i:j])
+			}
+			if d.sum() != xxh64(data[:n]) {
+				t.Fatalf("Länge %d, Schritt %d: falsch", n, step)
+			}
+		}
+	}
+}
+
+// Streamender Decoder gegen zstd: große Fenster-Überschreitung, mehrere Frames,
+// überspringbare Frames, Prüfsummen; Beschädigungen werden erkannt.
+func TestStreamAgainstZstdCLI(t *testing.T) {
+	if _, err := exec.LookPath("zstd"); err != nil {
+		t.Skip("zstd nicht installiert")
+	}
+	dir := t.TempDir()
+	noise := make([]byte, 70000)
+	rand.New(rand.NewSource(1)).Read(noise)
+	big := append(sample(12<<20, 7), noise...)
+	inputs := [][]byte{[]byte("a"), sample(5000, 3), noise, big, bytes.Repeat([]byte("xy"), 4<<20)}
+	for i, in := range inputs {
+		for _, args := range [][]string{{"-1"}, {"-3", "--no-check"}, {"-19"}, {"--long=20", "-3"}, {"-3", "--content-size"}, {"-3", "--no-content-size"}} {
+			if len(in) > 1<<20 && args[0] == "-19" {
+				continue
+			}
+			src := filepath.Join(dir, "in")
+			os.WriteFile(src, in, 0o644)
+			// Fenster klein halten (wlog 20 = 1 MiB), damit das Abschneiden geprüft wird.
+			cargs := append([]string{"-q", "-f", "--zstd=wlog=20", "-o", src + ".zst", src}, args...)
+			if out, err := exec.Command("zstd", cargs...).CombinedOutput(); err != nil {
+				t.Fatalf("zstd: %v %s", err, out)
+			}
+			comp, _ := os.ReadFile(src + ".zst")
+			want := in
+			if i == 1 { // zwei Frames + überspringbarer Frame dazwischen
+				skip := []byte{0x50, 0x2A, 0x4D, 0x18, 3, 0, 0, 0, 1, 2, 3}
+				comp = append(append(append([]byte{}, comp...), skip...), comp...)
+				want = append(append([]byte{}, in...), in...)
+			}
+			got, err := io.ReadAll(NewReader(bytes.NewReader(comp)))
+			if err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("Eingabe %d %v: %v (%d/%d Bytes)", i, args, err, len(got), len(want))
+			}
+			if len(in) > 1<<20 {
+				bad := append([]byte{}, comp...)
+				bad[len(bad)/2] ^= 0x10
+				if _, err := io.ReadAll(NewReader(bytes.NewReader(bad))); err == nil && !strings.Contains(strings.Join(args, " "), "--no-check") {
+					t.Fatalf("Eingabe %d %v: Beschädigung nicht erkannt", i, args)
+				}
+				if _, err := io.ReadAll(NewReader(bytes.NewReader(comp[:len(comp)-3]))); err == nil {
+					t.Fatalf("Eingabe %d %v: abgeschnitten nicht erkannt", i, args)
+				}
+			}
+		}
+	}
 }

@@ -26,8 +26,12 @@ func init() {
 		short: "Gefälschte USB-Sticks/SD-Karten erkennen (schnelle Rohprobe oder volle Prüfung)",
 		usage: "fakecheck GERÄT (schnell, datenerhaltend) | fakecheck ORDNER (voller Schreib-/Lesetest)", run: cmdFake})
 	register(&command{name: "usb", group: "USB & Hersteller",
-		short: "Bootfähige Sticks: ISO/IMG (verifiziert), Windows-Installation, Multiboot, fpt-Werkzeugstick",
+		short: "Bootfähige Sticks: Linux (PC + ARM/Raspberry Pi, geladen und geprüft), ISO/IMG, Windows, Multiboot, fpt-Werkzeugstick",
 		usage: "usb live GERÄT [--iso fpt-live.iso]   (fpt-Live-Stick; fehlt die ISO, wird sie geladen und geprüft)\n" +
+			"       usb linux liste [--arch arm64]   (Linux-Distributionen für PC und ARM: Ubuntu, Debian, Mint, Fedora, openSUSE, Arch, Alpine, Kali, Raspberry Pi OS …)\n" +
+			"       usb linux NAME GERÄT [--arch arm64] [--direkt] [--behalten]   (aktuelle Version laden, SHA-256 prüfen, schreiben, verifizieren)\n" +
+			"       usb linux DATEI|URL GERÄT [--sha256 PRÜFSUMME]   (.iso, .img, .img.xz/.gz/.zst/.bz2, .tar.gz) | usb linux laden NAME\n" +
+			"       usb reset GERÄT [--label NAME]   (wieder normaler Datenstick: alte Reste weg, FAT32 über den ganzen Stick)\n" +
 			"       usb write IMAGE.iso GERÄT [--no-verify] [--raw] | usb kit GERÄT|ORDNER [--label FPT]\n" +
 			"       usb windows WINDOWS.iso GERÄT [--assets ORDNER]   (Windows-Installationsstick: UEFI + BIOS, install.wim > 4 GiB wird geteilt)\n" +
 			"       usb multiboot GERÄT [--iso a.iso,b.iso] [--assets ORDNER]   (Multiboot-Stick: ISOs in Ordner 'iso' kopieren, Menü automatisch)\n" +
@@ -288,9 +292,16 @@ func cmdUSB(args []string) error {
 	isos := fs.String("iso", "", "multiboot: ISO-Dateien gleich mitkopieren (Komma-getrennt); live: zu schreibende fpt-live.iso")
 	splitMB := fs.Int("split-size", 3800, "windows: Teilgröße für install.swm in MiB")
 	raw := fs.Bool("raw", false, "write: auch Windows-ISOs 1:1 schreiben (statt Installationsstick)")
+	arch := fs.String("arch", "", "linux: Zielrechner – amd64 (PC, Standard), arm64 (Raspberry Pi 3/4/5, ARM-Rechner), armhf (ältere Raspberry Pi)")
+	sha := fs.String("sha256", "", "linux: offizielle SHA-256 bei eigener Download-Adresse")
+	direct := fs.Bool("direkt", false, "linux: ohne Zwischendatei direkt auf den Stick laden (Prüfsumme wird trotzdem geprüft)")
+	keep := fs.Bool("behalten", false, "linux: geladenes Abbild im Zwischenspeicher behalten (für weitere Sticks)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	if len(pos) >= 1 && (pos[0] == "linux" || pos[0] == "distro") {
+		return cmdUSBLinux(pos[1:], linuxOpts{arch: *arch, sha: *sha, direct: *direct, keep: *keep, noVerify: *noVerify, label: *label})
 	}
 	if len(pos) == 1 && (pos[0] == "fetch" || pos[0] == "laden") {
 		iso, err := ensureLiveISO()
@@ -359,6 +370,8 @@ func cmdUSB(args []string) error {
 			lbl = "WIN-SETUP"
 		}
 		return usbWindows(pos[1], pos[2], biosAssets(*assets), lbl, *splitMB)
+	case "reset", "normal", "format":
+		return cmdUSBReset(pos[1], *label)
 	case "multiboot", "ventoy":
 		a, err := ensureAssets(*assets)
 		if err != nil {
@@ -383,7 +396,7 @@ func cmdUSB(args []string) error {
 		}
 		ui.OK("Multiboot-Stick fertig (BIOS + UEFI). Weitere ISOs einfach in den Ordner 'iso' kopieren – das Menü erkennt sie automatisch.")
 	default:
-		return fmt.Errorf("unbekannter Unterbefehl %q (live, write, windows, kit, multiboot, fetch)", pos[0])
+		return fmt.Errorf("unbekannter Unterbefehl %q (live, linux, write, windows, kit, multiboot, reset, fetch)", pos[0])
 	}
 	return nil
 }

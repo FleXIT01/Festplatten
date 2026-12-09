@@ -474,6 +474,24 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.unroute(isCerts);
     if (fails === failsBefore) ok('Langsame Seiten überschreiben die inzwischen geöffnete Seite nicht (Übersicht, Laufwerk, Zertifikate)');
   }
+  // Linux-Stick: Auswahl mit PC- und ARM-Systemen (aus fpt selbst), Befehl passend zur Wahl.
+  {
+    await page.evaluate(l => localStorage.setItem('fptLang', l), 'de');
+    await page.goto(url);
+    await ready();
+    const sim = 'sim:ata:stick:usb:lx';
+    const cmd = await fill('usblinux', sim);
+    if (cmd !== 'fpt usb linux ubuntu ' + sim) fail('Linux-Stick: Standardbefehl ' + cmd);
+    const opts = await page.$$eval('#view select option', os => os.map(o => o.value + '|' + o.textContent));
+    const want = ['ubuntu|PC · Ubuntu Desktop (LTS)', 'raspios-lite:arm64|ARM 64 · Raspberry Pi OS Lite (64 Bit)', 'raspios-lite:armhf|ARM 32 · Raspberry Pi OS Lite (32 Bit)', 'fedora:arm64|ARM 64 · Fedora Workstation (ARM)'];
+    const missing = want.filter(w => !opts.some(o => o.startsWith(w)));
+    if (missing.length) fail('Linux-Stick: fehlt in der Auswahl: ' + missing.join(', '));
+    const cmd2 = await page.evaluate(() => { W.val.distro = 'raspios-lite:armhf'; W.val.keep = true; renderTask($('#view')); return $('#sum .cmd').textContent; });
+    if (cmd2 !== 'fpt usb linux raspios-lite:armhf ' + sim + ' --behalten') fail('Linux-Stick: Befehl nach Auswahl ' + cmd2);
+    const cmd3 = await page.evaluate(img => { W.val.file = img; renderTask($('#view')); return $('#sum .cmd').textContent; }, img);
+    if (cmd3 !== 'fpt usb linux ' + img + ' ' + sim) fail('Linux-Stick: Befehl mit eigener Datei ' + cmd3);
+    if (!missing.length && cmd === 'fpt usb linux ubuntu ' + sim) ok(`Linux-Stick: ${opts.length} Systeme (PC + ARM) zur Wahl, Befehl folgt der Auswahl`);
+  }
   // fpt-Live-Stick wie ein Einsteiger: keine ISO vorhanden → fpt lädt sie selbst (hier von einem
   // lokalen Veröffentlichungs-Server), prüft die Prüfsumme, schreibt den (simulierten) Stick und
   // verifiziert ihn. Vorher derselbe Ablauf mit falscher Prüfsumme: dann darf nichts geschrieben werden.

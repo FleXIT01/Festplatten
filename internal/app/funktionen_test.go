@@ -32,7 +32,7 @@ var menuDoc = [][2]string{
 	{"Zeigt die Partitionstabelle, dann: neue Tabelle, Partition anlegen, löschen, formatieren, vergrößern, verlorene suchen (auf Wunsch als neue Tabelle schreiben), GPT reparieren, Bootsektor reparieren, Tabelle sichern.", "`fpt part …`"},
 	{"SMART-Werte mit Bewertung GUT/VORSICHT/SCHLECHT und Fehlerprotokoll; auf Wunsch Selbsttest (short/long).", "`fpt smart GERÄT --log [--test short]`"},
 	{"1) Oberflächentest (Modus read verändert nichts), 2) Geschwindigkeit messen, 3) Fälschungstest für USB-Sticks und SD-Karten.", "`fpt surface`, `fpt bench`, `fpt fakecheck`"},
-	{"1) ISO/IMG auf Stick schreiben (geprüft), 2) Windows-Installationsstick, 3) Multiboot-Stick, 4) fpt-Werkzeugstick.", "`fpt usb write|windows|multiboot|kit`"},
+	{"1) ISO/IMG auf Stick schreiben (geprüft), 2) Windows-Installationsstick, 3) Multiboot-Stick, 4) fpt-Werkzeugstick, 5) Linux-Stick: System aus der Liste (PC oder ARM/Raspberry Pi) – fpt lädt die aktuelle Version, prüft die Prüfsumme, schreibt und verifiziert, 6) Stick wieder als normalen Datenstick (FAT32) nutzbar machen.", "`fpt usb write|windows|multiboot|kit|linux|reset`"},
 	{"Hersteller, Firmware-Slots und passende Herstellerwerkzeuge des Laufwerks.", "`fpt vendor GERÄT`"},
 	{"Prüft Signatur und Inhalt eines Zertifikats (.json).", "`fpt cert verify DATEI.json`"},
 	{"Startet die grafische Oberfläche auf diesem Rechner. Im Live-System gibt es keinen Browser – dort Punkt 20 verwenden.", "`fpt gui`"},

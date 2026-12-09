@@ -1,0 +1,19 @@
+name: Linux-Quellen prüfen
+
+# Prüft gegen die echten Server, ob fpt für jede Distribution der Liste („fpt usb linux liste“)
+# die aktuelle Version samt offizieller SHA-256 findet und die Datei erreichbar ist (lädt nur
+# die kleinen Listen, keine Abbilder). Nur auf Knopfdruck (Actions → „Linux-Quellen prüfen“).
+on:
+  workflow_dispatch:
+
+jobs:
+  quellen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Alle Quellen auflösen
+        run: FPT_ONLINE=1 go test ./internal/distro -run TestOnlineCatalog -count=1 -v

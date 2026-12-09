@@ -5,6 +5,7 @@ package imaging
 import (
 	"bufio"
 	"bytes"
+	"compress/bzip2"
 	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
@@ -22,6 +23,8 @@ import (
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/xz"
+	"github.com/flexit01/festplatten/internal/zstd"
 )
 
 // Meta wird neben jedem Image als .json gespeichert.
@@ -514,28 +517,99 @@ func ReadMeta(path string) *Meta {
 	return &m
 }
 
-// OpenImageStream öffnet ein Image als Datenstrom (gzip automatisch erkannt).
+// OpenImageStream öffnet ein Image als Datenstrom (gzip, xz, zstd und bzip2 werden am
+// Inhalt erkannt und beim Lesen entpackt – auch Abbilder größer als der Arbeitsspeicher).
 func OpenImageStream(path string) (io.ReadCloser, bool, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, false, err
 	}
-	var magic [2]byte
-	n, _ := f.Read(magic[:])
-	_, _ = f.Seek(0, 0)
-	if n == 2 && magic[0] == 0x1f && magic[1] == 0x8b {
-		zr, err := gzip.NewReader(bufio.NewReaderSize(f, 4<<20))
+	r, kind, err := Decompress(f)
+	if err != nil {
+		f.Close()
+		return nil, kind != "", err
+	}
+	return r, kind != "", nil
+}
+
+// Decompress erkennt die Kompression am Anfang von src (gzip, xz, zstd, bzip2) und liefert
+// den entpackten Strom; kind ist dann "gz", "xz", "zst" bzw. "bz2", sonst leer (Daten
+// unverändert). Close schließt auch src, falls es ein io.Closer ist.
+func Decompress(src io.Reader) (io.ReadCloser, string, error) {
+	br := bufio.NewReaderSize(src, 4<<20)
+	magic, _ := br.Peek(6)
+	closeSrc := func() error {
+		if c, ok := src.(io.Closer); ok {
+			return c.Close()
+		}
+		return nil
+	}
+	type rc struct {
+		io.Reader
+		io.Closer
+	}
+	switch kind := CompressionKind(magic); kind {
+	case "gz":
+		zr, err := gzip.NewReader(br)
 		if err != nil {
-			f.Close()
-			return nil, true, err
+			return nil, kind, err
 		}
 		zr.Multistream(true)
-		return struct {
-			io.Reader
-			io.Closer
-		}{zr, f}, true, nil
+		return rc{zr, closerFunc(closeSrc)}, kind, nil
+	case "xz":
+		xr := xz.NewReader(br)
+		return rc{xr, closerFunc(func() error { xr.Close(); return closeSrc() })}, kind, nil
+	case "zst":
+		zr := zstd.NewReader(br)
+		return rc{zr, closerFunc(func() error { zr.Close(); return closeSrc() })}, kind, nil
+	case "bz2":
+		return rc{bzip2.NewReader(br), closerFunc(closeSrc)}, kind, nil
 	}
-	return f, false, nil
+	return rc{br, closerFunc(closeSrc)}, "", nil
+}
+
+// CompressionKind ordnet die ersten Bytes einer Datei einer Kompression zu ("" = keine).
+func CompressionKind(magic []byte) string {
+	switch {
+	case len(magic) >= 2 && magic[0] == 0x1f && magic[1] == 0x8b:
+		return "gz"
+	case len(magic) >= 6 && bytes.Equal(magic[:6], []byte{0xFD, '7', 'z', 'X', 'Z', 0}):
+		return "xz"
+	case len(magic) >= 4 && bytes.Equal(magic[:4], []byte{0x28, 0xB5, 0x2F, 0xFD}):
+		return "zst"
+	case len(magic) >= 4 && magic[0] == 'B' && magic[1] == 'Z' && magic[2] == 'h' && magic[3] >= '1' && magic[3] <= '9':
+		return "bz2"
+	}
+	return ""
+}
+
+type closerFunc func() error
+
+func (f closerFunc) Close() error { return f() }
+
+// UncompressedSize liefert die Größe des entpackten Inhalts, wenn sie ohne Entpacken sicher
+// bekannt ist (unkomprimiert: Dateigröße; xz: aus dem Index). ok=false: unbekannt.
+func UncompressedSize(path string) (int64, bool) {
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, false
+	}
+	defer f.Close()
+	st, err := f.Stat()
+	if err != nil {
+		return 0, false
+	}
+	var magic [6]byte
+	n, _ := io.ReadFull(f, magic[:])
+	switch CompressionKind(magic[:n]) {
+	case "":
+		return st.Size(), true
+	case "xz":
+		if sz, err := xz.Size(f, st.Size()); err == nil {
+			return sz, true
+		}
+	}
+	return 0, false
 }
 
 // HashImage hasht den (entpackten) Inhalt eines Images.
@@ -578,7 +652,7 @@ func copyProgress(w io.Writer, r io.Reader, p *ui.Progress) (int64, error) {
 
 // Restore schreibt ein Image auf ein Gerät/eine Datei.
 func Restore(path string, dst disk.Device, o Options) (*Result, error) {
-	r, compressed, err := OpenImageStream(path)
+	r, _, err := OpenImageStream(path)
 	if err != nil {
 		return nil, err
 	}
@@ -586,10 +660,8 @@ func Restore(path string, dst disk.Device, o Options) (*Result, error) {
 	size := int64(-1)
 	if m := ReadMeta(path); m != nil {
 		size = m.Size
-	} else if !compressed {
-		if st, err := os.Stat(path); err == nil {
-			size = st.Size()
-		}
+	} else if sz, ok := UncompressedSize(path); ok {
+		size = sz
 	}
 	if size > 0 && !dst.IsFile() && dst.Size() < size {
 		return nil, fmt.Errorf("Ziel (%s) kleiner als Image (%s)", ui.SI(dst.Size()), ui.SI(size))

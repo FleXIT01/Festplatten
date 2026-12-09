@@ -52,7 +52,7 @@ Das Menü erscheint auch am eigenen Rechner mit `fpt` ohne Befehl. Zahl eintippe
 | 10 | Partitionen: anzeigen, anlegen, löschen, formatieren, suchen, reparieren | Zeigt die Partitionstabelle, dann: neue Tabelle, Partition anlegen, löschen, formatieren, vergrößern, verlorene suchen (auf Wunsch als neue Tabelle schreiben), GPT reparieren, Bootsektor reparieren, Tabelle sichern. | `fpt part …` |
 | 11 | SMART / Gesundheit / Selbsttest | SMART-Werte mit Bewertung GUT/VORSICHT/SCHLECHT und Fehlerprotokoll; auf Wunsch Selbsttest (short/long). | `fpt smart GERÄT --log [--test short]` |
 | 12 | Oberflächentest · Benchmark · Fälschungstest (USB/SD) | 1) Oberflächentest (Modus read verändert nichts), 2) Geschwindigkeit messen, 3) Fälschungstest für USB-Sticks und SD-Karten. | `fpt surface`, `fpt bench`, `fpt fakecheck` |
-| 13 | USB-Stick: ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick | 1) ISO/IMG auf Stick schreiben (geprüft), 2) Windows-Installationsstick, 3) Multiboot-Stick, 4) fpt-Werkzeugstick. | `fpt usb write\|windows\|multiboot\|kit` |
+| 13 | USB-Stick: Linux (PC/ARM) · ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick · zurücksetzen | 1) ISO/IMG auf Stick schreiben (geprüft), 2) Windows-Installationsstick, 3) Multiboot-Stick, 4) fpt-Werkzeugstick, 5) Linux-Stick: System aus der Liste (PC oder ARM/Raspberry Pi) – fpt lädt die aktuelle Version, prüft die Prüfsumme, schreibt und verifiziert, 6) Stick wieder als normalen Datenstick (FAT32) nutzbar machen. | `fpt usb write\|windows\|multiboot\|kit\|linux\|reset` |
 | 14 | Hersteller & Firmware | Hersteller, Firmware-Slots und passende Herstellerwerkzeuge des Laufwerks. | `fpt vendor GERÄT` |
 | 15 | Zertifikat prüfen | Prüft Signatur und Inhalt eines Zertifikats (.json). | `fpt cert verify DATEI.json` |
 | 16 | Browser-Oberfläche starten | Startet die grafische Oberfläche auf diesem Rechner. Im Live-System gibt es keinen Browser – dort Punkt 20 verwenden. | `fpt gui` |
@@ -236,8 +236,10 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Assistent | Wozu | Befehl |
 |---|---|---|
 | fpt-Live-Stick erstellen | Bootfähiger USB-Stick, der jeden PC direkt in fpt startet – auch ohne Betriebssystem. Damit lassen sich das eingebaute Systemlaufwerk sicher löschen, Daten retten oder verschlüsselte Platten öffnen. Einfach den Stick wählen – liegt keine fpt-live.iso bereit, lädt fpt sie selbst (ca. 65 MB) und prüft die Prüfsumme. | `fpt usb live` |
+| Linux-Stick erstellen | Installations- oder Live-Stick für Ubuntu, Debian, Linux Mint, Fedora, openSUSE, Arch, Alpine, Kali – für PCs und für ARM (Raspberry Pi, ARM-Laptops). fpt sucht die aktuelle Version auf der offiziellen Seite, lädt sie, prüft die Prüfsumme, entpackt beim Schreiben, entfernt alte Partitionsreste und liest zur Kontrolle alles zurück. | `fpt usb linux` |
+| Stick wieder normal nutzbar machen | Nach einem Linux- oder Installationsstick zeigt Windows oft nur eine winzige Partition oder will den Stick nicht formatieren. Das löscht alle alten Reste (auch am Stick-Ende) und legt eine FAT32-Partition über den ganzen Stick an – lesbar unter Windows, macOS, Linux, am Fernseher und im Auto. | `fpt usb reset` |
 | Windows-Installationsstick | Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt. | `fpt usb windows` |
-| ISO/Image auf Stick schreiben | Linux-ISOs, fpt-Live usw. – verifiziert. | `fpt usb write` |
+| ISO/Image auf Stick schreiben | Beliebiges ISO/Abbild 1:1 – auch gepackt (.img.xz, .gz, .zst, .bz2), mit Verifikation. | `fpt usb write` |
 | Multiboot-Stick | Viele ISOs auf einem Stick, Menü automatisch (BIOS, UEFI, Secure Boot). | `fpt usb multiboot` |
 | fpt-Werkzeugstick | Stick formatieren und fpt für alle Systeme draufkopieren. | `fpt usb kit` |
 
@@ -269,7 +271,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 97 Assistenten.
+Insgesamt 99 Assistenten.
 
 ---
 
@@ -364,7 +366,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 
 | Befehl | auch | Beschreibung |
 |---|---|---|
-| `fpt usb` |  | Bootfähige Sticks: ISO/IMG (verifiziert), Windows-Installation, Multiboot, fpt-Werkzeugstick |
+| `fpt usb` |  | Bootfähige Sticks: Linux (PC + ARM/Raspberry Pi, geladen und geprüft), ISO/IMG, Windows, Multiboot, fpt-Werkzeugstick |
 | `fpt vendor` | hersteller | Hersteller, Firmware-Slots, passende Hersteller-Tools |
 | `fpt firmware` |  | Firmware-Update einspielen (NVMe/ATA, Hersteller-Image) |
 

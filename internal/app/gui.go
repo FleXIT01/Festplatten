@@ -447,7 +447,7 @@ func (s *guiServer) info(w http.ResponseWriter, r *http.Request) {
 	host, _ := os.Hostname()
 	writeJSON(w, map[string]interface{}{
 		"version": fpt.Version, "admin": isAdmin(), "os": runtime.GOOS, "arch": runtime.GOARCH, "host": host,
-		"home": home, "certDir": certDir, "outDir": outDir, "assets": findAssets(""), "liveIso": findLiveISO(), "sep": string(filepath.Separator),
+		"home": home, "certDir": certDir, "outDir": outDir, "assets": findAssets(""), "liveIso": findLiveISO(), "linux": linuxCatalogJSON(), "sep": string(filepath.Separator),
 		"beats":  atomic.LoadInt32(&s.beats), // Lebenszeichen der geöffneten Oberfläche
 		"rights": s.rights,
 		"local":  s.allowed == nil, // lokale Oberfläche (nicht Fernbedienung)

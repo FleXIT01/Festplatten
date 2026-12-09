@@ -715,7 +715,7 @@ func (fs *frameState) block(out, b []byte, limit int) ([]byte, error) {
 		}
 		out = append(out, lits[lp:lp+llen]...)
 		lp += llen
-		if off <= 0 || off > len(out)-fs.frameStart || (fs.window > 0 && off > fs.window) {
+		if off <= 0 || off > len(out) || off > len(out)-fs.frameStart || (fs.window > 0 && off > fs.window) {
 			return out, ErrCorrupt
 		}
 		start := len(out) - off

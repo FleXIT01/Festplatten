@@ -139,7 +139,9 @@ RAID 5 made of VHDX files.
 | Function | Command | Notes |
 |---|---|---|
 | **Create fpt live stick** | `fpt usb live DEVICE` | dedicated wizard in the GUI (“USB & boot → Create fpt live stick”): finds the `fpt-live.iso` itself or downloads it (checksum verified), then just pick the stick |
-| ISO/IMG to stick | `fpt usb write` | verified; detects Windows ISOs |
+| **Linux stick** (PC + ARM) | `fpt usb linux NAME DEVICE` | Ubuntu, Kubuntu, Xubuntu, Mint, Debian, Fedora, openSUSE, Arch, Alpine, Kali for PCs; Raspberry Pi OS, Ubuntu for Pi, Fedora/Debian/openSUSE/Alpine/Kali for ARM – **current version** from the official site, **SHA-256 verified**, resumes after interruption, `.img.xz/.zst/.gz` decompressed while writing, old GPT remnants at the end of the stick removed, fully verified |
+| Reset stick | `fpt usb reset DEVICE` | after Linux/installer sticks: a normal FAT32 data stick over the full size again |
+| ISO/IMG to stick | `fpt usb write` | verified; detects Windows ISOs; also `.img.xz`, `.zst`, `.bz2` |
 | **Windows installation stick** | `fpt usb windows ISO DEVICE` | own **UDF reader**; UEFI with Secure Boot, BIOS via GRUB; `install.wim` > 4 GiB is split losslessly |
 | **Multiboot stick** | `fpt usb multiboot DEVICE` | copy ISOs into the `iso` folder; BIOS, UEFI, **Secure Boot** |
 | **Live system** | `fpt-live.iso` | boots straight into fpt, mounts nothing; German keyboard (switchable: `kbd=us`); **remote control from a phone** (QR code, `fpt gui --remote`). It runs from RAM: save certificates to a second stick before switching off (menu item 24, `fpt cert save /dev/sdX`). Every menu item, wizard and command: German [function reference](docs/FUNKTIONEN.md) |

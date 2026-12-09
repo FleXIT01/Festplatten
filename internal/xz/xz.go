@@ -478,7 +478,9 @@ func (d *lzmaDec) reset() {
 	d.rep = [4]uint32{}
 }
 
-// decode dekodiert want Bytes (want < 0: bis zur Endemarke).
+// decode dekodiert want Bytes (want < 0: bis zur Endemarke). base ist der Index des
+// Wörterbuchbeginns in out; beim Streamen (NewReader) wird vorne abgeschnitten und base
+// negativ – Verweise vor den Anfang von out sind dann beschädigte Daten.
 func (d *lzmaDec) decode(out []byte, r *rangeDec, want, limit, base int) ([]byte, error) {
 	start := len(out)
 	for want < 0 || len(out)-start < want {
@@ -497,7 +499,7 @@ func (d *lzmaDec) decode(out []byte, r *rangeDec, want, limit, base int) ([]byte
 			sym := uint32(1)
 			if d.state >= 7 {
 				mi := back(pos, d.rep[0])
-				if mi < 0 {
+				if mi < 0 || base+mi < 0 {
 					return out, ErrCorrupt
 				}
 				mb := uint32(out[base+mi])
@@ -541,7 +543,7 @@ func (d *lzmaDec) decode(out []byte, r *rangeDec, want, limit, base int) ([]byte
 						d.state = 11
 					}
 					mi := back(pos, d.rep[0])
-					if mi < 0 || len(out) >= limit {
+					if mi < 0 || base+mi < 0 || len(out) >= limit {
 						return out, ErrCorrupt
 					}
 					out = append(out, out[base+mi])
@@ -605,7 +607,7 @@ func (d *lzmaDec) decode(out []byte, r *rangeDec, want, limit, base int) ([]byte
 		n := length + 2
 		mi := back(pos, d.rep[0])
 		src := base + mi
-		if mi < 0 || (want >= 0 && len(out)-start+n > want) || len(out)+n > limit {
+		if mi < 0 || src < 0 || (want >= 0 && len(out)-start+n > want) || len(out)+n > limit {
 			return out, ErrCorrupt
 		}
 		for i := 0; i < n; i++ {

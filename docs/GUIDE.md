@@ -242,7 +242,11 @@ has that the current state no longer has.
 * **Forensic work:** **Clone & images** → **Write protection** sets a drive to read-only in the operating
   system (Linux, Windows) before you examine or image it; the E01 and rescue wizards have the same switch.
   A hardware write blocker is still the safest choice.
-* **Bootable USB sticks:** **Windows install stick**, **Write ISO/image to stick**, **Multiboot stick**.
+* **Bootable USB sticks:** **Create Linux stick** (Ubuntu, Mint, Debian, Fedora, Raspberry Pi OS … for PCs
+  and ARM – fpt downloads the current version itself, verifies it and checks the whole stick at the end),
+  **Windows install stick**, **Write ISO/image to stick**, **Multiboot stick**.
+* **Use the stick normally again afterwards:** **Make stick normally usable again** – one FAT32 partition over
+  the whole stick (also when Windows only shows a tiny part or asks to format it).
 * **Encrypted drives:** **Encryption** → **Decrypt** opens BitLocker, FileVault, LUKS and VeraCrypt/TrueCrypt
   (including hidden volumes) with password or recovery key (BitLocker keys: `account.microsoft.com/devices/recoverykey`).
 * **Clean an infected disk:** **Secure wipe** → **Clean infected disk**, or `fpt clean DEVICE --proof`.
