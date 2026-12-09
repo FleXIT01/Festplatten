@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/distro"
 	"github.com/flexit01/festplatten/internal/imaging"
 	"github.com/flexit01/festplatten/internal/ui"
@@ -260,6 +261,9 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 		if skipped > 0 {
 			ui.Warn("%d Einträge (Verknüpfungen/Sonderdateien) kennt FAT32 nicht – übersprungen.", skipped)
 		}
+		if err := linuxBootCheck(d, e); err != nil {
+			return err
+		}
 		linuxFinish(e, cached, o.keep)
 		return nil
 	}
@@ -300,7 +304,52 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 		ui.OK("Verifikation erfolgreich – alles zurückgelesen und verglichen")
 	}
 	ui.Info("Alte Partitionsreste am Stick-Ende wurden entfernt; der Stick wird überall sauber erkannt.")
+	if err := linuxBootCheck(d, e); err != nil {
+		return err
+	}
 	linuxFinish(e, cached, o.keep)
+	return nil
+}
+
+// linuxBootCheck liest den fertigen Stick zurück und prüft, ob die Startdateien für das Zielgerät
+// da sind (UEFI-Startdatei, BIOS-Startcode, Raspberry-Pi-Firmware). Fehlen sie, ist das ein Fehler.
+func linuxBootCheck(d disk.Device, e *distro.Entry) error {
+	// eigener, gepufferter Lesezugang: der Schreibzugang umgeht den Seitencache und erlaubt nur
+	// ausgerichtete Zugriffe, die Dateisystem-Leser lesen aber kleine Stücke
+	src := d
+	if dd, ok := d.(interface{ Direct() bool }); ok && dd.Direct() {
+		if rd, err := disk.Open(d.Path(), disk.OpenOptions{}); err == nil {
+			defer rd.Close()
+			src = rd
+		}
+	}
+	r, err := usb.CheckBoot(src)
+	if err != nil {
+		ui.Warn("Startfähigkeit nicht prüfbar: %v", err)
+		return nil
+	}
+	arch, kind := "amd64", "iso"
+	if e != nil {
+		arch, kind = e.Arch, e.Kind
+	}
+	lines, ok := r.Summary(arch, kind)
+	if e == nil && !ok { // eigene Datei: Zielgerät unbekannt – jede Startart zählt
+		for _, a := range []string{"arm64", "armhf"} {
+			if r.HasEFI(a) {
+				lines, ok = r.Summary(a, kind)
+			}
+		}
+		if r.PiBootable() || r.BIOSCode {
+			ok = true
+		}
+	}
+	for _, l := range lines {
+		ui.Info("  %s", l)
+	}
+	if !ok {
+		return fmt.Errorf("auf dem Stick fehlen die Startdateien – das Abbild ist für dieses Gerät nicht startfähig (falsches Abbild oder defekter Stick?)")
+	}
+	ui.OK("Startfähigkeit geprüft: der Stick enthält alles zum Starten")
 	return nil
 }
 

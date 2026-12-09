@@ -17,8 +17,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/distro"
 	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/usb"
 )
 
 func hexSum(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:]) }
@@ -65,6 +67,37 @@ func diskImage(n int) []byte {
 	return b
 }
 
+// bootImage: Abbild mit MBR und FAT32-Partition, darin die genannten Dateien (Startdateien) –
+// so prüft der Test auch die Startfähigkeits-Kontrolle nach dem Schreiben.
+func bootImage(t *testing.T, size int, files ...string) []byte {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "boot.img")
+	if err := os.WriteFile(p, make([]byte, size), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var b bytes.Buffer
+	tw := tar.NewWriter(&b)
+	for _, n := range files {
+		tw.WriteHeader(&tar.Header{Name: n, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(n))})
+		tw.Write([]byte(n))
+	}
+	tw.Close()
+	d, err := disk.Open(p, disk.OpenOptions{Write: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := usb.WriteArchive(&b, d, "BOOT", nil); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	img, _ := os.ReadFile(p)
+	img = img[:len(img)-1<<20] // Reset nullt das Ende – Abbild kürzer als der Stick
+	for i := 0; i < 440; i++ {
+		img[i] = byte(i*7 + 1) // Startcode
+	}
+	return img
+}
+
 func checkStick(t *testing.T, stick string, img []byte) {
 	t.Helper()
 	got, _ := os.ReadFile(stick)
@@ -97,7 +130,7 @@ func TestUSBLinuxRaspiosXZ(t *testing.T) {
 	if _, err := exec.LookPath("xz"); err != nil {
 		t.Skip("xz nicht installiert")
 	}
-	img := diskImage(5 << 20)
+	img := bootImage(t, 72<<20, "config.txt", "start4.elf", "kernel8.img")
 	cmd := exec.Command("xz", "-c", "-0", "-T1")
 	cmd.Stdin = bytes.NewReader(img)
 	comp, err := cmd.Output()
@@ -113,9 +146,9 @@ func TestUSBLinuxRaspiosXZ(t *testing.T) {
 	}
 	files := map[string][]byte{"downloads.raspberrypi.com/lite/pi.img.xz": comp, "downloads.raspberrypi.com/os_list_imagingutility_v4.json": list(hexSum(img))}
 	distroServer(t, files)
-	stick := oldStick(t, 32<<20)
+	stick := oldStick(t, 96<<20)
 	out := mustOK(t, "usb", "linux", "raspios-lite", stick)
-	for _, w := range []string{"Raspberry Pi OS Lite (64 Bit) 2026-10-01", "geladen und geprüft", "xz-komprimiert", "Verifikation erfolgreich", "Zwischendatei gelöscht", "Entpacktes Abbild stimmt mit der veröffentlichten Prüfsumme überein"} {
+	for _, w := range []string{"Raspberry-Pi-Startdateien vorhanden", "Startfähigkeit geprüft", "Raspberry Pi OS Lite (64 Bit) 2026-10-01", "geladen und geprüft", "xz-komprimiert", "Verifikation erfolgreich", "Zwischendatei gelöscht", "Entpacktes Abbild stimmt mit der veröffentlichten Prüfsumme überein"} {
 		if !strings.Contains(out, w) {
 			t.Fatalf("%q fehlt:\n%s", w, out)
 		}
@@ -126,12 +159,12 @@ func TestUSBLinuxRaspiosXZ(t *testing.T) {
 	}
 	// Entpacktes Abbild passt nicht zur veröffentlichten Prüfsumme → Fehler.
 	files["downloads.raspberrypi.com/os_list_imagingutility_v4.json"] = list(strings.Repeat("0", 64))
-	if code, out := runFpt(t, "usb", "linux", "raspios-lite", oldStick(t, 32<<20)); code == 0 || !strings.Contains(out, "entpackten") {
+	if code, out := runFpt(t, "usb", "linux", "raspios-lite", oldStick(t, 96<<20)); code == 0 || !strings.Contains(out, "entpackten") {
 		t.Fatalf("falsche Entpack-Prüfsumme nicht erkannt (Exit %d):\n%s", code, out)
 	}
 	// Stick zu klein (Größe aus der Liste) → Fehler vor dem Download.
 	files["downloads.raspberrypi.com/os_list_imagingutility_v4.json"] = list(hexSum(img))
-	if code, out := runFpt(t, "usb", "linux", "raspios-lite", oldStick(t, 4<<20)); code == 0 || !strings.Contains(out, "nur") {
+	if code, out := runFpt(t, "usb", "linux", "raspios-lite", oldStick(t, 32<<20)); code == 0 || !strings.Contains(out, "nur") {
 		t.Fatalf("zu kleiner Stick (Exit %d):\n%s", code, out)
 	}
 }
@@ -139,7 +172,7 @@ func TestUSBLinuxRaspiosXZ(t *testing.T) {
 // Ubuntu (ISO, neueste LTS + Punktversion) direkt ohne Zwischendatei; manipulierter Download
 // wird erkannt und als unbrauchbar gemeldet; mit --behalten bleibt die Datei liegen.
 func TestUSBLinuxUbuntuDirectAndTamper(t *testing.T) {
-	iso := diskImage(3 << 20)
+	iso := bootImage(t, 72<<20, "EFI/BOOT/BOOTX64.EFI", "EFI/BOOT/grubx64.efi")
 	copy(iso[0x8001:], "CD001")
 	sums := func(h string) []byte {
 		return []byte("1111111111111111111111111111111111111111111111111111111111111111 *ubuntu-26.04-desktop-amd64.iso\n" + h + " *ubuntu-26.04.1-desktop-amd64.iso\n")
@@ -150,8 +183,13 @@ func TestUSBLinuxUbuntuDirectAndTamper(t *testing.T) {
 		"releases.ubuntu.com/26.04/ubuntu-26.04.1-desktop-amd64.iso": iso,
 	}
 	distroServer(t, files)
-	stick := oldStick(t, 16<<20)
+	stick := oldStick(t, 96<<20)
 	out := mustOK(t, "usb", "linux", "ubuntu", stick, "--direkt")
+	for _, w := range []string{"ISO-Hybrid", "UEFI-Start: EFI/BOOT/BOOTX64.EFI vorhanden", "BIOS/CSM-Start", "Startfähigkeit geprüft"} {
+		if !strings.Contains(out, w) {
+			t.Fatalf("%q fehlt:\n%s", w, out)
+		}
+	}
 	if !strings.Contains(out, "Download stimmt mit der offiziellen Prüfsumme überein") {
 		t.Fatalf("Bestätigung der Download-Prüfsumme fehlt:\n%s", out)
 	}
@@ -161,14 +199,14 @@ func TestUSBLinuxUbuntuDirectAndTamper(t *testing.T) {
 	checkStick(t, stick, iso)
 	// Manipuliert: Prüfsumme passt nicht → Fehler, auch im Direktmodus.
 	files["releases.ubuntu.com/26.04/SHA256SUMS"] = sums(strings.Repeat("e", 64))
-	if code, out := runFpt(t, "usb", "linux", "ubuntu", oldStick(t, 16<<20), "--direkt"); code == 0 || !strings.Contains(out, "NICHT brauchbar") {
+	if code, out := runFpt(t, "usb", "linux", "ubuntu", oldStick(t, 96<<20), "--direkt"); code == 0 || !strings.Contains(out, "NICHT brauchbar") {
 		t.Fatalf("Manipulation im Direktmodus (Exit %d):\n%s", code, out)
 	}
-	if code, out := runFpt(t, "usb", "linux", "ubuntu", oldStick(t, 16<<20)); code == 0 || !strings.Contains(out, "Prüfsumme") {
+	if code, out := runFpt(t, "usb", "linux", "ubuntu", oldStick(t, 96<<20)); code == 0 || !strings.Contains(out, "Prüfsumme") {
 		t.Fatalf("Manipulation mit Zwischendatei (Exit %d):\n%s", code, out)
 	}
 	files["releases.ubuntu.com/26.04/SHA256SUMS"] = sums(hexSum(iso))
-	out = mustOK(t, "usb", "linux", "ubuntu", oldStick(t, 16<<20), "--behalten")
+	out = mustOK(t, "usb", "linux", "ubuntu", oldStick(t, 96<<20), "--behalten")
 	if !strings.Contains(out, "Abbild behalten") {
 		t.Fatalf("--behalten:\n%s", out)
 	}
@@ -186,7 +224,7 @@ func TestUSBLinuxArchiveToFAT32(t *testing.T) {
 	var b bytes.Buffer
 	zw := gzip.NewWriter(&b)
 	tw := tar.NewWriter(zw)
-	content := map[string]string{"./config.txt": "kernel=boot/vmlinuz-rpi\n", "./boot/vmlinuz-rpi": strings.Repeat("K", 300000), "./apks/aarch64/APKINDEX.tar.gz": "idx"}
+	content := map[string]string{"./config.txt": "kernel=boot/vmlinuz-rpi\n", "./start4.elf": "fw", "./boot/vmlinuz-rpi": strings.Repeat("K", 300000), "./apks/aarch64/APKINDEX.tar.gz": "idx"}
 	tw.WriteHeader(&tar.Header{Name: "./boot/", Typeflag: tar.TypeDir, Mode: 0o755})
 	for n, c := range content {
 		tw.WriteHeader(&tar.Header{Name: n, Typeflag: tar.TypeReg, Mode: 0o644, Size: int64(len(c))})
@@ -203,7 +241,7 @@ func TestUSBLinuxArchiveToFAT32(t *testing.T) {
 	})
 	stick := oldStick(t, 80<<20)
 	out := mustOK(t, "usb", "linux", "alpine-rpi", stick)
-	if !strings.Contains(out, "mit 3 Dateien") || !strings.Contains(out, "1 Einträge") {
+	if !strings.Contains(out, "mit 4 Dateien") || !strings.Contains(out, "1 Einträge") || !strings.Contains(out, "Startfähigkeit geprüft") {
 		t.Fatalf("alpine-rpi:\n%s", out)
 	}
 	got, _ := os.ReadFile(stick)
@@ -248,7 +286,7 @@ func TestUSBLinuxLocalFileURLAndReset(t *testing.T) {
 	if out, err := exec.Command("zstd", "-q", "-f", raw, "-o", raw+".zst").CombinedOutput(); err != nil {
 		t.Fatalf("zstd: %v %s", err, out)
 	}
-	stick := oldStick(t, 16<<20)
+	stick := oldStick(t, 96<<20)
 	out := mustOK(t, "usb", "linux", raw+".zst", stick)
 	if !strings.Contains(out, "zst-komprimiert") || !strings.Contains(out, "Verifikation erfolgreich") {
 		t.Fatalf("eigene Datei:\n%s", out)
@@ -257,10 +295,10 @@ func TestUSBLinuxLocalFileURLAndReset(t *testing.T) {
 
 	comp, _ := os.ReadFile(raw + ".zst")
 	distroServer(t, map[string][]byte{"example.org/x.img.zst": comp})
-	if code, out := runFpt(t, "usb", "linux", "https://example.org/x.img.zst", oldStick(t, 16<<20)); code == 0 || !strings.Contains(out, "--sha256") {
+	if code, out := runFpt(t, "usb", "linux", "https://example.org/x.img.zst", oldStick(t, 96<<20)); code == 0 || !strings.Contains(out, "--sha256") {
 		t.Fatalf("URL ohne Prüfsumme angenommen (Exit %d):\n%s", code, out)
 	}
-	stick2 := oldStick(t, 16<<20)
+	stick2 := oldStick(t, 96<<20)
 	mustOK(t, "usb", "linux", "https://example.org/x.img.zst", stick2, "--sha256", hexSum(comp))
 	checkStick(t, stick2, img)
 
