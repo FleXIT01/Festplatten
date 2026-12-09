@@ -236,6 +236,9 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 		if err != nil {
 			return err
 		}
+		if stream != nil {
+			ui.OK("Download stimmt mit der offiziellen Prüfsumme überein (SHA-256 %s)", rel.SHA256)
+		}
 		ui.OK("Stick fertig: FAT32 „%s“ mit %d Dateien", label, files)
 		if skipped > 0 {
 			ui.Warn("%d Einträge (Verknüpfungen/Sonderdateien) kennt FAT32 nicht – übersprungen.", skipped)
@@ -270,6 +273,12 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 		return err
 	}
 	ui.OK("Stick geschrieben: %s in %s, SHA-256 %s", ui.SI(res.Bytes), ui.Duration(res.Elapsed), res.SHA256)
+	if stream != nil {
+		ui.OK("Download stimmt mit der offiziellen Prüfsumme überein (SHA-256 %s)", rel.SHA256)
+	}
+	if rel.ExtractSHA256 != "" {
+		ui.OK("Entpacktes Abbild stimmt mit der veröffentlichten Prüfsumme überein")
+	}
 	if res.Verified {
 		ui.OK("Verifikation erfolgreich – alles zurückgelesen und verglichen")
 	}

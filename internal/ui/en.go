@@ -2491,6 +2491,8 @@ var enPairs = [...][2]string{
 	{"keine CHECKSUM-Datei in %s", "no CHECKSUM file in %s"},
 	{"keine LTS-Version gefunden", "no LTS version found"},
 	{"keine Prüfsumme in %s.sha256", "no checksum in %s.sha256"},
+	{"Download stimmt mit der offiziellen Prüfsumme überein (SHA-256 %s)", "download matches the official checksum (SHA-256 %s)"},
+	{"Entpacktes Abbild stimmt mit der veröffentlichten Prüfsumme überein", "decompressed image matches the published checksum"},
 	{"keine Versionen unter %s", "no versions under %s"},
 	{"keine passende Datei in %s%s", "no matching file in %s%s"},
 	{"linux: Zielrechner – amd64 (PC, Standard), arm64 (Raspberry Pi 3/4/5, ARM-Rechner), armhf (ältere Raspberry Pi)", "linux: target computer – amd64 (PC, default), arm64 (Raspberry Pi 3/4/5, ARM computers), armhf (older Raspberry Pi)"},
