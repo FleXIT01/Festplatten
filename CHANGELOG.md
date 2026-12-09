@@ -2,7 +2,10 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.7.0] – 2026-12-09
+
+Linux-Installationssticks für PC und ARM (aktuelle Version, geprüft, richtig formatiert), iPhone als
+Netzwerk im Live-System, Sprache und Darstellung bleiben erhalten.
 
 ### Neu
 - **Linux-Sticks für PC und ARM:** „USB & Start → Linux-Stick erstellen“ bzw. `fpt usb linux NAME GERÄT`
