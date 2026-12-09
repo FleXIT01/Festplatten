@@ -271,7 +271,6 @@ const EN = {
   'für Fortgeschrittene': 'for advanced users',
   'klein, Server/Router': 'small, server/router',
   'Sicherheitstests': 'security testing',
-  'Sicherheitstests ohne Installation': 'security testing without installation',
   'Raspberry Pi 3/4/5, Zero 2 – ohne Desktop': 'Raspberry Pi 3/4/5, Zero 2 – no desktop',
   'ARM-Rechner mit UEFI (z. B. Snapdragon-Laptops, Ampere, VMs)': 'ARM computers with UEFI (e.g. Snapdragon laptops, Ampere, VMs)',
   'ARM-Server mit UEFI': 'ARM servers with UEFI',
