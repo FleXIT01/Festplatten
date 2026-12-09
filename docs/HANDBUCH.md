@@ -19,7 +19,7 @@ steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `f
 6. [Verschlüsselte Laufwerke](#6-verschlüsselte-laufwerke)
 7. [NAS und RAID](#7-nas-und-raid)
 8. [Rettung über das Netzwerk](#8-rettung-über-das-netzwerk)
-9. [USB-Sticks: Live-System, Multiboot, Windows-Installation](#9-usb-sticks)
+9. [USB-Sticks: Live-System, Linux (PC/ARM), Multiboot, Windows-Installation](#9-usb-sticks)
 10. [Klonen, Images, Partitionen](#10-klonen-images-partitionen)
 11. [Diagnose](#11-diagnose)
 12. [Automatisierung](#12-automatisierung)
@@ -1378,7 +1378,71 @@ eine Adresse da ist – auch für später angesteckte Kabel oder Adapter.
 * Geprüft: Live-System in einer VM mit `fpt.remote=1` gestartet, Oberfläche von außen über HTTPS geöffnet,
   Laufwerke der VM angezeigt, Beenden über die Oberfläche.
 
-### 9.2 Multiboot-Stick
+### 9.2 Linux-Sticks (PC und ARM/Raspberry Pi)
+
+fpt macht aus einem leeren oder alten Stick (bzw. einer SD-Karte) einen fertigen Installations- oder
+Live-Stick – ohne vorher selbst etwas herunterzuladen:
+
+* **Oberfläche:** **„USB & Start“ → „Linux-Stick erstellen“**, System wählen (z. B. *PC · Ubuntu Desktop
+  (LTS)* oder *ARM 64 · Raspberry Pi OS Lite (64 Bit)*), Stick wählen, **Ausführen**.
+* **Befehlszeile:** `fpt usb linux liste` zeigt alle Systeme, `sudo fpt usb linux ubuntu /dev/sdd` bzw.
+  `fpt usb linux raspios-lite E:` schreibt. Für ARM: `--arch arm64` oder `NAME:arm64`
+  (z. B. `fpt usb linux debian:arm64 /dev/sdd`). **Menüpunkt 13 → 5** im Textmenü.
+
+| Zielrechner | Systeme |
+|---|---|
+| PC/Laptop (x86-64) | Ubuntu Desktop/Server (LTS), Kubuntu, Xubuntu, Linux Mint (Cinnamon, Xfce), Debian (Netzinstallation, Live GNOME/KDE), Fedora Workstation, openSUSE Tumbleweed, Arch Linux, Alpine, Kali (Installer, Live) |
+| ARM 64 Bit | Raspberry Pi OS (Desktop, Lite), Ubuntu für Raspberry Pi (Desktop, Server), Ubuntu/Debian/openSUSE/Alpine/Kali für ARM-Rechner mit UEFI, Fedora Workstation (ARM), Alpine für Raspberry Pi |
+| ARM 32 Bit | Raspberry Pi OS (Desktop, Lite) für ältere Raspberry Pi |
+
+Was dabei passiert:
+
+1. **Aktuelle Version ermitteln** – direkt auf der offiziellen Seite des Projekts (Prüfsummenliste,
+   Verzeichnis bzw. Versionsliste wie die des Raspberry Pi Imager). Es stehen keine Versionsnummern fest im
+   Programm; eine neue Ubuntu-Punktversion (z. B. 26.04.1) wird ohne fpt-Update genommen. Bei Ubuntu gilt die
+   neueste **LTS**-Version.
+2. **Laden und prüfen** – gegen die **offizielle SHA-256** des Projekts. Ein abgebrochener Download wird beim
+   nächsten Versuch **fortgesetzt**; steht er zwei Minuten still, bricht fpt mit Hinweis ab. Zwischendatei im
+   Zwischenspeicher (Windows `%LocalAppData%\fpt\linux`, Linux `~/.cache/fpt/linux`); nach dem Schreiben wird
+   sie gelöscht, mit `--behalten` bleibt sie für weitere Sticks. `fpt usb linux laden NAME` lädt nur.
+   Ohne Platz für eine Zwischendatei (und immer im fpt-Live-System, das im Arbeitsspeicher läuft) lädt
+   `--direkt` gleich auf den Stick – die Prüfsumme wird trotzdem verglichen; passt sie nicht, meldet fpt den
+   Stick ausdrücklich als unbrauchbar.
+3. **Entpacken beim Schreiben** – `.img.xz` (Raspberry Pi, Ubuntu für Pi, Fedora ARM), `.gz`, `.zst`,
+   `.bz2` werden im Strom entpackt, auch wenn das Abbild größer als der Arbeitsspeicher ist. Nennt die Quelle
+   die Prüfsumme des entpackten Abbilds (Raspberry Pi), wird auch diese geprüft. Passt das Abbild nicht auf
+   den Stick, sagt fpt das vor dem Download.
+4. **Richtig formatiert** – Hybrid-ISOs und Abbilder werden **1:1** geschrieben (so bringen sie ihre eigene
+   Partitionierung für BIOS, UEFI und Secure Boot mit). Zusätzlich löscht fpt das **letzte MiB des Sticks** –
+   dort liegt die GPT-Sicherung einer früheren Nutzung, die Firmware und Windows sonst als beschädigte
+   Partitionstabelle melden – und **1 MiB hinter dem Abbild** (keine alten Dateisystemkennungen, wenn der
+   Raspberry Pi beim ersten Start die Partition auf den ganzen Stick vergrößert). Systeme, die als
+   Dateisammlung kommen (Alpine für Raspberry Pi, `.tar.gz`), bekommen eine **MBR-Partition mit FAT32**
+   (Typ 0x0C, so verlangt es der Raspberry Pi) mit allen Dateien.
+5. **Verifizieren** – Cache leeren, alles zurücklesen, mit der beim Schreiben berechneten SHA-256 vergleichen
+   (findet auch defekte oder gefälschte Sticks), dann liest das Betriebssystem die neue Partitionstabelle ein.
+
+**Eigene Datei oder Adresse:** `fpt usb linux manjaro.iso /dev/sdd` oder
+`fpt usb linux https://…/image.img.xz /dev/sdd --sha256 PRÜFSUMME` – ohne offizielle Prüfsumme wird nichts
+von einer fremden Adresse geschrieben.
+
+**Danach wieder als normaler Stick:** Nach einem Linux-Stick zeigt Windows oft nur eine winzige Partition
+oder verweigert das Formatieren. **„USB & Start“ → „Stick wieder normal nutzbar machen“** bzw.
+`fpt usb reset /dev/sdd [--label NAME]` löscht alle alten Reste am Anfang (Partitionstabelle, ISO-Kennung)
+und am Ende (GPT-Sicherung) und legt **eine FAT32-Partition über den ganzen Stick** an – lesbar unter
+Windows, macOS, Linux, am Fernseher und im Auto (Einzeldateien höchstens 4 GiB).
+
+Grenzen: Das Raspberry-Pi-Voreinstellen (Benutzer, WLAN, SSH vorab setzen wie im Raspberry Pi Imager) macht
+fpt nicht – das erledigt der Assistent beim ersten Start. Arch Linux ARM und Armbian (je Board eigene Abbilder)
+sind nicht in der Liste; deren `.img.xz` lassen sich als eigene Datei schreiben.
+
+Geprüft: Auflösen aller Ubuntu-Einträge (PC und ARM, LTS 26.04.1) gegen die echten Server; die übrigen Quellen
+mit nachgebildeten Listen im jeweiligen Originalformat und per `FPT_ONLINE=1 go test ./internal/distro` gegen
+die echten Server. Schreiben, Entpacken (xz/zstd/gzip), Fortsetzen, Manipulation (falsche Prüfsumme im
+Direkt- und Zwischendatei-Modus), FAT32-Dateisammlung und Zurücksetzen mit Stick-Abbildern, die vorher eine
+alte GPT-Sicherung am Ende hatten.
+
+### 9.3 Multiboot-Stick
 
 ```bash
 sudo fpt usb multiboot /dev/sdd --iso fpt-live.iso,ubuntu.iso
@@ -1390,7 +1454,7 @@ Die Bootbausteine (`boot-assets`) sucht fpt neben dem Programm bzw. im Live-Syst
 `/fpt-assets`; fehlen sie, lädt fpt `boot-assets.tar.gz` aus der Veröffentlichung (ca. 6 MB, Prüfsumme wird
 geprüft) und entpackt es in den Zwischenspeicher. Eigene Bausteine: `--assets ORDNER`.
 
-### 9.3 Windows-Installationsstick
+### 9.4 Windows-Installationsstick
 
 ```bash
 sudo fpt usb windows Win11_German_x64.iso /dev/sdd
@@ -1403,7 +1467,7 @@ sudo fpt usb windows Win11_German_x64.iso /dev/sdd
 * `fpt usb write` erkennt Windows-ISOs und schlägt diesen Weg automatisch ein (`--raw` erzwingt
   stattdessen eine 1:1-Kopie).
 
-### 9.4 Werkzeugstick
+### 9.5 Werkzeugstick
 
 `fpt usb kit /dev/sdd` formatiert den Stick; danach `fpt usb kit E:` (bzw. Einhängepunkt) kopiert fpt
 für Windows, Linux und macOS darauf.

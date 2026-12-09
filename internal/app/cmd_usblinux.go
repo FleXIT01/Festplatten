@@ -1,0 +1,337 @@
+package app
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/flexit01/festplatten/internal/distro"
+	"github.com/flexit01/festplatten/internal/imaging"
+	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/usb"
+)
+
+// distroClient ist austauschbar (Tests lenken die Quellen auf einen lokalen Server um).
+var distroClient = distro.NewClient
+
+type linuxOpts struct {
+	arch     string
+	sha      string
+	direct   bool
+	keep     bool
+	noVerify bool
+	label    string
+}
+
+// linuxCacheDir: hier landen geladene Abbilder (wiederverwendbar, Fortsetzen nach Abbruch).
+func linuxCacheDir() string { return filepath.Join(fptCacheDir(), "linux") }
+
+// cmdUSBLinux: fpt usb linux liste | laden QUELLE | QUELLE GERÄT
+func cmdUSBLinux(pos []string, o linuxOpts) error {
+	if len(pos) == 0 || pos[0] == "liste" || pos[0] == "list" {
+		return linuxList(o.arch)
+	}
+	if pos[0] == "laden" || pos[0] == "fetch" || pos[0] == "download" {
+		if len(pos) < 2 {
+			return fmt.Errorf("fpt usb linux laden DISTRIBUTION [--arch arm64]")
+		}
+		rel, e, err := linuxResolve(pos[1], o)
+		if err != nil {
+			return err
+		}
+		dest := filepath.Join(linuxCacheDir(), rel.File)
+		if err := distroClient().Download(rel, dest); err != nil {
+			return err
+		}
+		ui.OK("%s liegt bereit: %s", linuxTitle(e, rel), dest)
+		ui.Info("Auf einen Stick schreiben: fpt usb linux %s GERÄT", dest)
+		return nil
+	}
+	if len(pos) < 2 {
+		return fmt.Errorf("fpt usb linux DISTRIBUTION|DATEI|URL GERÄT – Liste der Distributionen: fpt usb linux liste")
+	}
+	return linuxWrite(pos[0], pos[1], o)
+}
+
+func linuxTitle(e *distro.Entry, rel distro.Release) string {
+	if e == nil {
+		return rel.File
+	}
+	v := rel.Version
+	if strings.HasSuffix(v, ".iso") || v == "" { // openSUSE: Version steckt im Dateinamen
+		return e.Name
+	}
+	return e.Name + " " + v
+}
+
+func linuxList(arch string) error {
+	want := ""
+	if strings.TrimSpace(arch) != "" {
+		want = distro.NormArch(arch)
+	}
+	cat := distro.Catalog()
+	archs := []string{"amd64", "arm64", "armhf"}
+	for _, a := range archs {
+		if want != "" && a != want {
+			continue
+		}
+		ui.Header(distro.Archs[a])
+		for _, e := range cat {
+			if e.Arch != a {
+				continue
+			}
+			id := e.ID
+			if a != "amd64" && !onlyArch(cat, e.ID, a) {
+				id += ":" + a
+			}
+			kind := map[string]string{"iso": "ISO", "img": "Abbild", "tar": "Dateien"}[e.Kind]
+			ui.Printf("  %-22s %-40s %-8s %s\n", id, e.Name, kind, e.Note)
+		}
+	}
+	ui.Info("Schreiben: fpt usb linux NAME GERÄT  (z. B. fpt usb linux ubuntu /dev/sdb, fpt usb linux raspios-lite E:)")
+	ui.Info("Eigene Datei (.iso, .img, .img.xz/.gz/.zst/.bz2, .tar.gz) oder URL mit --sha256 geht ebenso.")
+	return nil
+}
+
+// onlyArch: gibt es id nur in dieser Architektur (dann ohne „:arch“ eindeutig)?
+func onlyArch(cat []*distro.Entry, id, arch string) bool {
+	for _, e := range cat {
+		if e.ID == id && e.Arch != arch {
+			return false
+		}
+	}
+	return true
+}
+
+func linuxResolve(src string, o linuxOpts) (distro.Release, *distro.Entry, error) {
+	if strings.HasPrefix(src, "https://") || strings.HasPrefix(src, "http://") {
+		sha := strings.ToLower(strings.TrimSpace(o.sha))
+		if len(sha) != 64 {
+			return distro.Release{}, nil, fmt.Errorf("für eine eigene Adresse bitte die offizielle SHA-256 angeben: --sha256 PRÜFSUMME (steht auf der Download-Seite)")
+		}
+		return distro.Release{URL: src, File: filepath.Base(strings.SplitN(src, "?", 2)[0]), SHA256: sha}, nil, nil
+	}
+	e, err := distro.Find(src, o.arch)
+	if err != nil {
+		return distro.Release{}, nil, err
+	}
+	ui.Info("Suche aktuelle Version von %s (%s) bei %s …", e.Name, e.Arch, e.Source)
+	rel, err := e.Resolve(distroClient())
+	if err != nil {
+		return rel, e, fmt.Errorf("%v\n  Ohne Internet oder bei geänderter Download-Seite: Abbild selbst laden und angeben – fpt usb linux DATEI GERÄT", err)
+	}
+	ui.OK("%s: %s (SHA-256 %s)", linuxTitle(e, rel), rel.URL, rel.SHA256)
+	return rel, e, nil
+}
+
+// isArchiveName: Dateisammlungen, die auf FAT32 entpackt werden (statt 1:1 geschrieben).
+func isArchiveName(n string) bool {
+	n = strings.ToLower(n)
+	for _, s := range []string{".tar", ".tar.gz", ".tgz", ".tar.xz", ".txz", ".tar.zst", ".tar.bz2"} {
+		if strings.HasSuffix(n, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func linuxWrite(src, dev string, o linuxOpts) error {
+	local := ""
+	if st, err := os.Stat(src); err == nil && !st.IsDir() {
+		local = src
+	}
+	var rel distro.Release
+	var e *distro.Entry
+	if local == "" {
+		var err error
+		if rel, e, err = linuxResolve(src, o); err != nil {
+			return err
+		}
+	}
+	name := rel.File
+	if local != "" {
+		name = filepath.Base(local)
+	}
+	archive := isArchiveName(name) || (e != nil && e.Kind == "tar")
+	// Abbilder direkt (am Cache vorbei, ausgerichtete Blöcke); Dateien auf FAT32 gepuffert.
+	d, inf, err := openForWrite(dev, false, !archive)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if rel.ExtractSize > 0 && rel.ExtractSize > d.Size() {
+		return fmt.Errorf("%s braucht %s, der Stick hat nur %s", name, ui.SI(rel.ExtractSize), ui.SI(d.Size()))
+	}
+	if local != "" {
+		if sz, ok := imaging.UncompressedSize(local); ok && !isArchiveName(local) && sz > d.Size() {
+			return fmt.Errorf("%s braucht %s, der Stick hat nur %s", name, ui.SI(sz), ui.SI(d.Size()))
+		}
+	}
+	what := name
+	if e != nil {
+		what = linuxTitle(e, rel)
+	}
+	if !ui.ConfirmDestructive(describe(inf)+" wird zum Linux-Stick: "+what, "JA") {
+		return fmt.Errorf("abgebrochen")
+	}
+	label := o.label
+	if label == "" || label == "FPT-BOOT" {
+		label = "LINUX"
+	}
+
+	// Quelle öffnen: lokale Datei, geladene Datei im Zwischenspeicher oder direkter Datenstrom.
+	var in io.ReadCloser
+	var stream *distro.HashedStream
+	var cached string
+	switch {
+	case local != "":
+		f, err := os.Open(local)
+		if err != nil {
+			return err
+		}
+		in = f
+	case o.direct || os.Getenv("FPT_LIVE") == "1":
+		if !o.direct {
+			ui.Info("Live-System: das Abbild wird direkt auf den Stick geladen (kein Platz für eine Zwischendatei).")
+		}
+		c := distroClient()
+		s, err := c.Stream(rel)
+		if err != nil {
+			return err
+		}
+		stream, in = s, s
+	default:
+		cached = filepath.Join(linuxCacheDir(), rel.File)
+		if err := distroClient().Download(rel, cached); err != nil {
+			if strings.Contains(strings.ToLower(err.Error()), "no space") || strings.Contains(err.Error(), "nicht genügend") {
+				return fmt.Errorf("%v\n  Zu wenig Platz für die Zwischendatei – mit --direkt wird ohne Zwischendatei direkt auf den Stick geladen", err)
+			}
+			return err
+		}
+		f, err := os.Open(cached)
+		if err != nil {
+			return err
+		}
+		in = f
+	}
+	defer in.Close()
+
+	dec, kind, err := imaging.Decompress(in)
+	if err != nil {
+		return fmt.Errorf("Abbild entpacken: %v", err)
+	}
+	if kind != "" {
+		ui.Info("Abbild ist %s-komprimiert – wird beim Schreiben entpackt.", kind)
+	}
+	if archive {
+		p := ui.NewProgress("Dateien kopieren", rel.ExtractSize)
+		files, skipped, err := usb.WriteArchive(dec, d, label, p)
+		p.Finish()
+		if err == nil && stream != nil {
+			err = stream.Verify()
+		}
+		if err != nil {
+			return err
+		}
+		ui.OK("Stick fertig: FAT32 „%s“ mit %d Dateien", label, files)
+		if skipped > 0 {
+			ui.Warn("%d Einträge (Verknüpfungen/Sonderdateien) kennt FAT32 nicht – übersprungen.", skipped)
+		}
+		linuxFinish(e, cached, o.keep)
+		return nil
+	}
+
+	wo := usb.WriteOptions{Verify: !o.noVerify, WantSHA256: rel.ExtractSHA256}
+	switch {
+	case rel.ExtractSize > 0:
+		wo.Size = rel.ExtractSize
+	case local != "":
+		if sz, ok := imaging.UncompressedSize(local); ok {
+			wo.Size = sz
+		}
+	case cached != "":
+		if sz, ok := imaging.UncompressedSize(cached); ok {
+			wo.Size = sz
+		}
+	case kind == "" && stream != nil && stream.Size > 0:
+		wo.Size = stream.Size
+	}
+	wo.Progress = ui.NewProgress("Schreibe Abbild", wo.Size)
+	res, err := usb.WriteStream(dec, d, wo)
+	if err == nil && stream != nil {
+		if verr := stream.Verify(); verr != nil {
+			err = fmt.Errorf("%v – der Stick ist NICHT brauchbar, bitte erneut schreiben", verr)
+		}
+	}
+	if err != nil {
+		return err
+	}
+	ui.OK("Stick geschrieben: %s in %s, SHA-256 %s", ui.SI(res.Bytes), ui.Duration(res.Elapsed), res.SHA256)
+	if res.Verified {
+		ui.OK("Verifikation erfolgreich – alles zurückgelesen und verglichen")
+	}
+	ui.Info("Alte Partitionsreste am Stick-Ende wurden entfernt; der Stick wird überall sauber erkannt.")
+	linuxFinish(e, cached, o.keep)
+	return nil
+}
+
+func linuxFinish(e *distro.Entry, cached string, keep bool) {
+	if cached != "" {
+		if keep {
+			ui.Info("Abbild behalten: %s (nochmal schreiben ohne neuen Download)", cached)
+		} else if err := os.Remove(cached); err == nil {
+			ui.Info("Zwischendatei gelöscht (mit --behalten bleibt sie für weitere Sticks liegen).")
+		}
+	}
+	switch {
+	case e == nil:
+		ui.Info("Starten: Stick am Ziel-PC anstecken, einschalten und das Startmenü öffnen (meist F12, F11, F8 oder Esc; Mac: Alt-Taste) und den Stick wählen.")
+	case e.Kind == "img" || e.Kind == "tar":
+		ui.Info("Starten: Stick bzw. SD-Karte in das Gerät stecken (%s) und einschalten. Beim ersten Start wird die Partition automatisch auf die volle Größe erweitert.", e.Note)
+	default:
+		ui.Info("Starten: Stick am Ziel-PC anstecken, einschalten und das Startmenü öffnen (meist F12, F11, F8 oder Esc; Mac: Alt-Taste) und den Stick wählen. Secure Boot darf bei Ubuntu, Debian, Fedora und openSUSE eingeschaltet bleiben.")
+	}
+	ui.Info("Danach wieder als normalen Datenstick nutzen: fpt usb reset GERÄT")
+}
+
+// cmdUSBReset: Stick wieder zum normalen Datenstick machen.
+func cmdUSBReset(dev, label string) error {
+	d, inf, err := openForWrite(dev, false, false)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if !ui.ConfirmDestructive(describe(inf)+" wird gelöscht und als normaler Datenstick (FAT32) neu formatiert", "JA") {
+		return fmt.Errorf("abgebrochen")
+	}
+	if label == "" || label == "FPT-BOOT" {
+		label = "USB-STICK"
+	}
+	if _, err := usb.Reset(d, label); err != nil {
+		return err
+	}
+	ui.OK("Stick ist wieder ein normaler Datenstick: eine FAT32-Partition „%s“ über %s – lesbar unter Windows, macOS und Linux.", label, ui.SI(d.Size()))
+	ui.Info("Einzelne Dateien dürfen auf FAT32 höchstens 4 GiB groß sein.")
+	return nil
+}
+
+// linuxCatalogJSON: Liste für die Oberfläche.
+func linuxCatalogJSON() []map[string]string {
+	var out []map[string]string
+	cat := distro.Catalog()
+	for _, e := range cat {
+		id := e.ID
+		if e.Arch != "amd64" && !onlyArch(cat, e.ID, e.Arch) {
+			id += ":" + e.Arch
+		}
+		out = append(out, map[string]string{"id": id, "name": e.Name, "arch": e.Arch, "archName": distro.Archs[e.Arch], "note": e.Note, "kind": e.Kind})
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		order := map[string]int{"amd64": 0, "arm64": 1, "armhf": 2}
+		return order[out[i]["arch"]] < order[out[j]["arch"]]
+	})
+	return out
+}

@@ -367,7 +367,14 @@ Zum Sichern ohne zweites Laufwerk: **Image erstellen** speichert das ganze Laufw
 
 * **Windows-Installationsstick:** Windows-ISO von Microsoft herunterladen → **USB & Start** →
   **Windows-Installationsstick**.
-* **Linux oder andere Systeme:** **ISO/Image auf Stick schreiben**.
+* **Linux (Ubuntu, Mint, Debian, Fedora, Raspberry Pi OS …):** **Linux-Stick erstellen** → System aus der
+  Liste wählen (*PC* für normale Rechner, *ARM* für Raspberry Pi) → Stick oder SD-Karte wählen → **Ausführen**.
+  fpt lädt die aktuelle Version selbst, prüft sie und kontrolliert am Ende den ganzen Stick. Sie müssen
+  vorher nichts herunterladen.
+* **Stick danach wieder normal nutzen:** **Stick wieder normal nutzbar machen** – danach ist er wieder ein
+  ganz normaler Stick für Fotos und Dokumente (auch wenn Windows vorher „Datenträger formatieren?“ fragt oder
+  nur einen winzigen Teil anzeigt).
+* **Andere Systeme aus einer eigenen Datei:** **ISO/Image auf Stick schreiben**.
 * **Mehrere Systeme auf einem Stick:** **Multiboot-Stick**.
 
 ### Verschlüsselte Laufwerke

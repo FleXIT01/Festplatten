@@ -211,7 +211,9 @@ degradierten RAID 5 aus VHDX-Dateien.
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
 | **fpt-Live-Stick erstellen** | `fpt usb live GERÄT` | eigener Assistent in der Oberfläche („USB & Start → fpt-Live-Stick erstellen“): findet die `fpt-live.iso` selbst oder lädt sie (Prüfsumme wird geprüft), nur noch Stick wählen |
-| ISO/IMG auf Stick | `fpt usb write` | verifiziert; erkennt Windows-ISOs automatisch |
+| **Linux-Stick** (PC + ARM) | `fpt usb linux NAME GERÄT` | Ubuntu, Kubuntu, Xubuntu, Mint, Debian, Fedora, openSUSE, Arch, Alpine, Kali für PCs; Raspberry Pi OS, Ubuntu für Pi, Fedora/Debian/openSUSE/Alpine/Kali für ARM – **aktuelle Version** von der offiziellen Seite, **SHA-256 geprüft**, Fortsetzen nach Abbruch, `.img.xz/.zst/.gz` beim Schreiben entpackt, alte GPT-Reste am Stick-Ende entfernt, vollständig verifiziert |
+| Stick zurücksetzen | `fpt usb reset GERÄT` | nach Linux-/Installationssticks wieder ein normaler FAT32-Datenstick über die ganze Größe |
+| ISO/IMG auf Stick | `fpt usb write` | verifiziert; erkennt Windows-ISOs automatisch; auch `.img.xz`, `.zst`, `.bz2` |
 | **Windows-Installationsstick** | `fpt usb windows ISO GERÄT` | eigener **UDF-Leser**; FAT32 → UEFI mit Secure Boot, BIOS über GRUB; `install.wim` > 4 GiB wird **verlustfrei in .swm-Teile geteilt** |
 | **Multiboot-Stick** (Ventoy-Ersatz) | `fpt usb multiboot GERÄT` | ISOs in den Ordner `iso` kopieren – erscheinen automatisch im Menü; BIOS, UEFI, **Secure Boot** |
 | Werkzeugstick | `fpt usb kit` | fpt für alle Systeme auf einem Stick |

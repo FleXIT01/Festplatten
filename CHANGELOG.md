@@ -4,6 +4,25 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Linux-Sticks für PC und ARM:** „USB & Start → Linux-Stick erstellen“ bzw. `fpt usb linux NAME GERÄT`
+  (Liste: `fpt usb linux liste`). Für PCs Ubuntu (Desktop/Server, LTS), Kubuntu, Xubuntu, Linux Mint, Debian
+  (Netzinstallation, Live GNOME/KDE), Fedora Workstation, openSUSE Tumbleweed, Arch, Alpine, Kali; für ARM
+  Raspberry Pi OS (64 und 32 Bit, Desktop und Lite), Ubuntu für Raspberry Pi, Ubuntu/Debian/openSUSE/Alpine/
+  Kali für ARM-Rechner mit UEFI, Fedora Workstation (ARM), Alpine für Raspberry Pi. fpt ermittelt die aktuelle
+  Version auf der offiziellen Seite (keine Versionsnummern im Programm), prüft die offizielle SHA-256, setzt
+  abgebrochene Downloads fort und lädt bei Bedarf ohne Zwischendatei direkt auf den Stick (`--direkt`, im
+  Live-System automatisch).
+- **Richtig formatiert:** Vor dem Schreiben wird die GPT-Sicherung einer früheren Nutzung am Stick-Ende
+  gelöscht (sonst melden Firmware und Windows eine beschädigte Partitionstabelle), danach 1 MiB hinter dem
+  Abbild; anschließend wird der ganze Stick zurückgelesen und verglichen. Dateisammlungen (Alpine für
+  Raspberry Pi) kommen auf eine MBR-/FAT32-Partition.
+- **Stick wieder normal nutzbar machen:** `fpt usb reset GERÄT` bzw. der gleichnamige Assistent – alte Reste
+  am Anfang und Ende weg, eine FAT32-Partition über den ganzen Stick.
+- **Gepackte Abbilder beim Schreiben entpacken:** `.img.xz`, `.zst`, `.bz2` (zusätzlich zu `.gz`) – für
+  `usb write`, `usb linux` und `image restore`, auch größer als der Arbeitsspeicher (neue streamende xz- und
+  zstd-Entpacker, gegen xz-utils und zstd getestet und gefuzzt).
+
 ### Behoben
 - **Sprache und Hell/Dunkel nach Neustart vergessen:** Wie bei der Fallakte lagen beide Einstellungen nur im
   Browser-Speicher des (bei jedem Start neuen) Ports – wer auf Englisch umgestellt hatte, sah nach dem nächsten
