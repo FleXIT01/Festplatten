@@ -1,7 +1,9 @@
 package app
 
 import (
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/base64"
 	"net"
 	"strings"
 	"sync"
@@ -49,7 +51,8 @@ func TestRemoteLateNetwork(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(urls) != 1 || urls[0] != "https://"+lan+"/?t=abc" {
+	pin := s.remote.pin
+	if len(pin) != 22 || len(urls) != 1 || urls[0] != "https://"+lan+"/?t=abc&k="+pin {
 		t.Fatalf("Links nach Netzwerkverbindung: %v", urls)
 	}
 	if !s.remoteHostOK(lan) || !s.remoteHostOK(net.JoinHostPort("127.0.0.1", port)) {
@@ -76,5 +79,11 @@ func TestRemoteLateNetwork(t *testing.T) {
 	}
 	if err := leaf.VerifyHostname("127.0.0.1"); err != nil {
 		t.Fatalf("Zertifikat ohne 127.0.0.1: %v", err)
+	}
+	// Das Kennwort k im QR-Code passt zum ausgelieferten Schlüssel (Android-App prüft so) und bleibt
+	// gleich, obwohl das Zertifikat für die neue Adresse neu ausgestellt wurde.
+	h := sha256.Sum256(leaf.RawSubjectPublicKeyInfo)
+	if got := base64.RawURLEncoding.EncodeToString(h[:16]); got != pin {
+		t.Fatalf("Kennwort k %s passt nicht zum Schlüssel des Servers (%s)", pin, got)
 	}
 }
