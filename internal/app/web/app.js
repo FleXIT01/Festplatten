@@ -29,6 +29,7 @@ function toast(msg, kind = '', onclick) { const t = document.createElement('div'
 
 // ---------- Symbole ----------
 const P = {
+  menu: 'M4 7h16M4 12h16M4 17h16',
   home: 'M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
   hdd: 'M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM15 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0M6 8h5M6 11h3',
   ssd: 'M4 4h16v16H4zM8 8h8v8H8zM4 9H2M4 15H2M22 9h-2M22 15h-2M9 4V2M15 4V2M9 22v-2M15 22v-2',
@@ -362,14 +363,25 @@ const TASKS = [
 
 // ---------- Navigation ----------
 function navHTML() {
-  const cur = location.hash || '#/';
+  let cur = location.hash || '#/';
+  // Assistent → seine Kategorie markieren (Seitenleiste, Tabs, Titel)
+  const tm = cur.match(/^#\/task\/([^?/]+)/);
+  if (tm) { const tk = TASKS.find(x => x.id === tm[1]); if (tk) cur = '#/cat/' + tk.cat; }
   const running = S.jobs.filter(j => !j.done).length;
   const a = (h, icon, t, extra = '') => `<a href="${h}" class="${(cur === h || (h !== '#/' && cur.startsWith(h))) ? 'on' : ''}">${ic(icon)}<span>${t}</span>${extra}</a>`;
   let h = a('#/', 'home', 'Übersicht') + '<h6>Aufgaben</h6>';
   for (const [id, t, icon] of CATS) h += a('#/cat/' + id, icon, t);
   h += '<h6>Verlauf</h6>' + a('#/jobs', 'list', 'Aufträge', running ? `<span class="badge">${running}</span>` : '') + a('#/certs', 'cert', 'Zertifikate') + a('#/about', 'info', 'Info & Hilfe');
   $('#nav').innerHTML = h;
+  // Handy: Tabs unten (häufigste Ziele) und Seitentitel oben
+  const t = (hr, icon, label, extra = '') => `<a href="${hr}" class="${(cur === hr || (hr !== '#/' && cur.startsWith(hr))) ? 'on' : ''}">${ic(icon, 24)}<span>${label}</span>${extra}</a>`;
+  $('#tabbar').innerHTML = t('#/', 'home', 'Übersicht') + t('#/cat/wipe', 'trash', 'Löschen') + t('#/cat/rescue', 'life', 'Retten')
+    + t('#/jobs', 'list', 'Aufträge', running ? `<span class="badge">${running}</span>` : '') + `<button id="moreBtn" type="button">${ic('menu', 24)}<span>Mehr</span></button>`;
+  $('#moreBtn').onclick = () => drawer(true);
+  const on = $('#nav a.on span');
+  $('#topTitle').textContent = on && cur !== '#/' ? on.textContent : cur.startsWith('#/disk/') ? 'Laufwerk' : cur.startsWith('#/job/') ? 'Auftrag' : 'Festplatten-Toolkit';
 }
+function drawer(open) { document.body.classList.toggle('drawer', open); }
 
 // Jede Navigation zählt hoch. Seiten, die nachladen, prüfen danach, ob sie noch gezeigt werden –
 // sonst überschriebe eine langsame Seite die inzwischen geöffnete (z. B. Übersicht über einem Assistenten,
@@ -572,7 +584,7 @@ function renderTask(v) {
   const danger = typeof t.danger === 'function' ? t.danger(val) : !!t.danger;
   let h = `<div class="row"><a href="#/cat/${t.cat}" class="btn ghost">← ${esc((CATS.find(c => c[0] === t.cat) || [])[1] || '')}</a></div>
    <div class="row" style="margin:8px 0 4px"><div class="dicon" style="${danger ? 'background:var(--badbg);color:var(--bad)' : ''}">${ic(t.icon, 22)}</div><div><h1>${esc(t.title)}</h1><div class="mut">${esc(t.desc || '')}</div></div></div>
-   <div class="grid" style="grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start;margin-top:16px"><div class="card" id="form">`;
+   <div class="grid task-grid"><div class="card" id="form">`;
   for (const f of t.fields) if (!f.show || f.show(val)) h += fieldHTML(f, val);
   h += `</div><div class="card"><h3>Zusammenfassung</h3><div id="sum"></div><div style="margin-top:14px" class="row"><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic(isRescueTask(t.id) ? 'eye' : 'play')} ${isRescueTask(t.id) ? 'Vorschau' : danger ? 'Ausführen …' : 'Starten'}</button></div>
    ${danger ? '<p class="small" style="color:var(--bad);margin-top:10px">Achtung: Diese Aktion verändert bzw. löscht Daten unwiderruflich.</p>' : ''}${S.info.admin ? '' : '<p class="small warnbox" style="margin-top:10px">fpt läuft ohne Administrator-/Root-Rechte – Laufwerkszugriffe schlagen fehl.</p>'}</div></div>`;
@@ -1232,6 +1244,8 @@ function viewAbout(v) {
    <div class="card"><h3>Version & Aktualisierung</h3><p class="mut">Installiert: <b>${esc(i.version)}</b></p><div class="row" style="margin:6px 0"><button class="btn" id="updBtn">${ic('refresh')} Auf neue Version prüfen</button></div><div id="updRes" class="small mut">Die Prüfung fragt nur die Veröffentlichungen des Projekts ab – es werden keine persönlichen Daten gesendet.</div></div>
    <div class="card"><h3>Sicherheit</h3><ul style="margin:0;padding-left:18px"><li>Das Systemlaufwerk ist gegen Schreiben gesperrt.</li><li>Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“.</li><li>Rettungsfunktionen lesen nur von der Quelle.</li><li>Kennwörter werden nicht in Befehlszeilen übergeben.</li><li>Die Oberfläche ist nur von diesem Rechner aus erreichbar.</li></ul></div>
    <div class="card"><h3>Tipps</h3><ul style="margin:0;padding-left:18px"><li>Gelöschte Dateien nie auf dasselbe Laufwerk retten.</li><li>Defekte Platten zuerst als Image sichern („Defektes Laufwerk sichern“), dann am Image arbeiten.</li><li>SSDs: Hardware-Löschung (Sanitize) ist schneller und gründlicher als Überschreiben.</li><li>Schritt-für-Schritt-Anleitung und Handbuch: siehe „Erste Schritte“.</li></ul></div>
+   <div class="card"><h3>Am Handy</h3><ul style="margin:0 0 10px;padding-left:18px"><li><b>Android-App</b> – installieren, dann den QR-Code mit der Kamera scannen und „Mit fpt öffnen“ wählen. Ohne Zertifikatswarnung, merkt sich das Live-System.</li><li><b>Web-App</b> (Android und iPhone) – im Browsermenü „Zum Startbildschirm hinzufügen“ (iPhone: Teilen → „Zum Home-Bildschirm“). Nach einem Neustart von fpt den QR-Code neu scannen.</li></ul>
+    <a class="btn" href="https://github.com/FleXIT01/Festplatten/releases/latest" target="_blank" rel="noopener">Android-App laden</a></div>
    <div class="card"><h3>Kommandozeile</h3><p class="mut">Jeder Assistent zeigt den entsprechenden Befehl – für Skripte und Wiederholung. Alle Befehle: <span class="mono">fpt help</span></p></div>
    <div class="card"><h3>Erste Schritte</h3><ol style="margin:0 0 10px;padding-left:20px"><li><b>Übersicht</b>: alle Laufwerke mit Größe und Gesundheit – ein Klick zeigt Details und Aktionen.</li><li><b>Aufgabe wählen</b> (links), z. B. „Sicher löschen“ oder „Datenrettung“.</li><li><b>Assistent ausfüllen</b> – rechts steht, was passieren wird; „Ausführen“ startet.</li><li><b>Fortschritt</b> unter „Aufträge“; fpt meldet, wenn etwas fertig ist.</li></ol>
     <a class="btn" href="https://github.com/FleXIT01/Festplatten/blob/main/docs/ANLEITUNG.md" target="_blank" rel="noopener">Anleitung öffnen</a> <a class="btn ghost" href="https://github.com/FleXIT01/Festplatten/blob/main/docs/HANDBUCH.md" target="_blank" rel="noopener">Handbuch</a></div>
@@ -1302,6 +1316,10 @@ $('#rebootBtn').onclick = () => livePower('reboot');
 $('#poweroffBtn').onclick = () => livePower('poweroff');
 window.addEventListener('beforeunload', e => { if (S.jobs.some(j => !j.done)) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('hashchange', route);
+$('#menuBtn').onclick = () => drawer(true);
+$('#scrim').onclick = () => drawer(false);
+$('#nav').addEventListener('click', e => { if (e.target.closest('a')) drawer(false); });
+window.addEventListener('hashchange', () => drawer(false));
 (async () => {
   applyTheme();
   try {

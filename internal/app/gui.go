@@ -197,6 +197,7 @@ func cmdGUI(args []string) error {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFiles, "web")
 	mux.HandleFunc("/", s.hostOnly(s.index))
+	mux.HandleFunc("/manifest.webmanifest", s.hostOnly(s.manifest))
 	mux.Handle("/static/", s.hostOnlyH(http.StripPrefix("/static/", http.FileServer(http.FS(static)))))
 	for p, h := range map[string]http.HandlerFunc{
 		"/api/info": s.info, "/api/disks": s.disks, "/api/disk": s.diskDetail, "/api/methods": s.methods,
@@ -417,15 +418,51 @@ func (s *guiServer) index(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get("t") != s.token {
-		http.Error(w, "Zugangsschlüssel fehlt – bitte den Link aus dem Programmfenster bzw. Terminal verwenden", http.StatusUnauthorized)
+		// z. B. Web-App am Handy nach einem Neustart von fpt: der Zugangsschlüssel ist dann neu
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(expiredPage))
 		return
 	}
 	b, _ := webFiles.ReadFile("web/index.html")
+	b = bytes.ReplaceAll(b, []byte("{{TOKEN}}"), []byte(s.token))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; img-src 'self' data:")
 	b = bytes.ReplaceAll(b, []byte("{{VERSION}}"), []byte(fpt.Version))
 	w.Write(bytes.Replace(b, []byte("{{PREFS}}"), prefsScript(), 1))
 }
+
+// Seite bei fehlendem oder veraltetem Zugangsschlüssel – verständlich, auf Deutsch und Englisch.
+const expiredPage = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Festplatten-Toolkit</title>
+<style>body{font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;margin:0;display:grid;place-items:center;min-height:100vh;background:#f3f5f8;color:#18202b}
+@media(prefers-color-scheme:dark){body{background:#0f141a;color:#e6edf3}.c{background:#161c24!important}}
+.c{background:#fff;border-radius:14px;padding:24px;margin:16px;max-width:440px;box-shadow:0 2px 12px rgba(0,0,0,.12)}h1{font-size:20px;margin:0 0 10px}p{margin:0 0 12px}.en{opacity:.75;font-size:14px;border-top:1px solid rgba(127,127,127,.3);padding-top:12px}</style></head>
+<body><div class="c"><h1>Verbindung abgelaufen</h1>
+<p>Der Zugangscode passt nicht mehr – fpt wurde neu gestartet oder der Link ist unvollständig.</p>
+<p><b>Bitte den QR-Code am Rechner neu scannen</b> bzw. den Link aus dem Programmfenster oder Terminal verwenden.</p>
+<p class="en">Connection expired: the access code no longer matches (fpt was restarted). Please scan the QR code on the computer again.</p></div></body></html>`
+
+// Web-App-Beschreibung („Zum Startbildschirm hinzufügen“): öffnet fpt im Vollbild wie eine App.
+func (s *guiServer) manifest(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("t") != s.token {
+		http.Error(w, "Zugangsschlüssel fehlt oder falsch", http.StatusUnauthorized)
+		return
+	}
+	w.Header().Set("Content-Type", "application/manifest+json")
+	writeJSONTo(w, map[string]interface{}{
+		"name": "Festplatten-Toolkit", "short_name": "fpt", "id": "/fpt", "lang": "de",
+		"start_url": "/?t=" + s.token, "scope": "/", "display": "standalone", "orientation": "any",
+		"background_color": "#f3f5f8", "theme_color": "#1f6feb",
+		"icons": []map[string]string{
+			{"src": "/static/icon.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+			{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+		},
+	})
+}
+
+func writeJSONTo(w http.ResponseWriter, v interface{}) { _ = json.NewEncoder(w).Encode(v) }
 
 // ---------- Informationen ----------
 

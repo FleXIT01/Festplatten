@@ -551,6 +551,53 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     server.close();
   }
 
+  // Handy: eigene Ansicht (Leiste oben, Tabs unten, Menü als Schublade) – nichts ragt seitlich hinaus,
+  // Menü öffnet und schließt, der passende Tab ist markiert, Eingabefelder lösen am iPhone keinen Zoom aus,
+  // die Web-App-Beschreibung („Zum Startbildschirm“) startet mit gültigem Zugang. Am PC bleibt alles wie gehabt.
+  {
+    const { devices } = require('playwright');
+    if (await page.evaluate(() => getComputedStyle(document.getElementById('tabbar')).display) !== 'none') fail('PC-Ansicht: Handy-Tabs sichtbar');
+    for (const dev of ['Pixel 7', 'iPhone 13']) {
+      const ctx = await browser.newContext({ ...devices[dev] });
+      const mp = await ctx.newPage();
+      const merr = [];
+      mp.on('pageerror', e => merr.push(e.message));
+      let bad = 0;
+      for (const h of ['#/', '#/cat/wipe', '#/task/wipe', '#/cat/rescue', '#/task/undelete', '#/jobs', '#/certs', '#/about']) {
+        await mp.goto(url + h);
+        await mp.waitForFunction(() => typeof S !== 'undefined' && S.info && S.info.outDir);
+        await mp.waitForTimeout(400);
+        const r = await mp.evaluate(() => ({
+          over: document.documentElement.scrollWidth - innerWidth,
+          tabs: getComputedStyle(document.getElementById('tabbar')).display,
+          side: document.getElementById('side').getBoundingClientRect().right,
+          small: [...document.querySelectorAll('#view input:not([type=checkbox]):not([type=radio]),#view select,#view textarea')].filter(e => e.offsetParent && parseFloat(getComputedStyle(e).fontSize) < 16).length,
+          on: (document.querySelector('#tabbar .on span') || {}).textContent || '',
+          title: document.getElementById('topTitle').textContent,
+        }));
+        if (r.over > 1) { bad++; fail(`${dev} ${h}: ragt ${r.over} px seitlich hinaus`); }
+        if (r.tabs === 'none' || r.side > 0) { bad++; fail(`${dev} ${h}: Handy-Ansicht nicht aktiv (Tabs ${r.tabs}, Menü bei ${r.side})`); }
+        if (r.small) { bad++; fail(`${dev} ${h}: ${r.small} Eingabefelder unter 16 px (iPhone zoomt)`); }
+        if (h === '#/task/wipe' && (r.on !== 'Löschen' || r.title !== 'Sicher löschen')) { bad++; fail(`${dev}: Assistent „Sicher löschen“ – Tab „${r.on}“, Titel „${r.title}“`); }
+      }
+      await mp.click('#menuBtn');
+      await mp.waitForTimeout(400);
+      const open = await mp.evaluate(() => document.getElementById('side').getBoundingClientRect().left >= 0);
+      await mp.click('#nav a[href="#/cat/diag"]');
+      await mp.waitForTimeout(400);
+      const closed = await mp.evaluate(() => document.getElementById('side').getBoundingClientRect().right <= 0 && location.hash === '#/cat/diag');
+      if (!open || !closed) { bad++; fail(`${dev}: Menü-Schublade (offen ${open}, nach Auswahl zu und gewechselt ${closed})`); }
+      const man = await mp.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); const m = await (await fetch(l.href)).json(); const st = await fetch(m.start_url); return { name: m.name, display: m.display, ok: st.ok, icons: m.icons.length }; });
+      if (man.display !== 'standalone' || !man.ok || man.icons < 2) { bad++; fail(`${dev}: Web-App-Beschreibung ${JSON.stringify(man)}`); }
+      if (merr.length) { bad++; fail(`${dev}: JS-Fehler ${merr.join('; ')}`); }
+      if (!bad) ok(`Handy-Ansicht ${dev}: 8 Seiten ohne seitliches Überstehen, Tabs und Menü-Schublade, Felder ≥ 16 px, Web-App startbar`);
+      await ctx.close();
+    }
+    const exp = await fetch(new URL('/?t=0000', url));
+    if (exp.status !== 401 || !/QR-Code am Rechner neu scannen/.test(await exp.text())) fail('Veralteter Zugang: keine verständliche Seite');
+    else ok('Veralteter Zugang (z. B. Web-App nach Neustart): verständliche Seite statt Fehlertext');
+  }
+
   // Selbst aktualisieren wie ein Anwender: „Auf neue Version prüfen“ → „Jetzt aktualisieren“.
   // fpt lädt die passende Datei vom (lokalen) Veröffentlichungs-Server, prüft SHA256SUMS.txt,
   // startet die neue Fassung probeweise, ersetzt sich und startet auf derselben Adresse neu –
