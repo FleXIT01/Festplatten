@@ -56,17 +56,18 @@ def wait_text(pattern, timeout=60):
 
 
 def tap_text(pattern, timeout=60):
-    x = wait_text(pattern, timeout)
-    if not x:
-        return False
-    for node in re.finditer(r'<node [^>]*>', x):
-        n = node.group(0)
-        t = re.search(r'text="([^"]*)"', n)
-        if t and re.search(pattern, t.group(1)):
-            b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
-            x1, y1, x2, y2 = map(int, b.groups())
-            adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
-            return True
+    # Muster gilt für den Text eines einzelnen Elements (^…$ = genau dieser Text), nicht für die ganze XML.
+    end = time.time() + timeout
+    while time.time() < end:
+        for node in re.finditer(r'<node [^>]*>', dump()):
+            n = node.group(0)
+            t = re.search(r'text="([^"]*)"', n)
+            if t and re.search(pattern, t.group(1)):
+                b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', n)
+                x1, y1, x2, y2 = map(int, b.groups())
+                adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+                return True
+        time.sleep(2)
     return False
 
 
@@ -169,7 +170,7 @@ publish("0" * 64)  # manipulierte Prüfsumme
 start_app()
 x = wait_text(r'(Neue Version 9\.9\.9|New version 9\.9\.9)', 60)
 ok(x is not None, "veraltete App meldet von selbst: neue Version 9.9.9", "App meldet die neue Version nicht")
-tap_text(r'^(Jetzt aktualisieren|Update now)$', 10)
+ok(tap_text(r'^(Jetzt aktualisieren|Update now)$', 30), "„Jetzt aktualisieren“ getippt (falsche Prüfsumme)", "Knopf „Jetzt aktualisieren“ fehlt")
 x = wait_text(r'(Prüfsumme stimmt nicht|Checksum mismatch)', 60)
 screen("3-pruefsumme-falsch")
 ok(x is not None and version() == "0.0.1", "falsche Prüfsumme: nichts installiert, verständliche Meldung", "falsche Prüfsumme nicht abgefangen (Version %s)" % version())
