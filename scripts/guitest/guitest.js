@@ -557,6 +557,28 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
   {
     const { devices } = require('playwright');
     if (await page.evaluate(() => getComputedStyle(document.getElementById('tabbar')).display) !== 'none') fail('PC-Ansicht: Handy-Tabs sichtbar');
+    // Fußleiste links: Neustart/Ausschalten nur im Live-System; mit allen fünf Knöpfen nichts überlappend
+    // oder abgeschnitten (früher hob „display:inline-flex“ das hidden-Attribut auf und alles lag übereinander).
+    const foot = () => page.evaluate(() => {
+      const f = document.querySelector('.side-foot').getBoundingClientRect();
+      const rs = [...document.querySelectorAll('.side-foot button')].filter(b => b.offsetParent).map(b => {
+        const x = b.getBoundingClientRect(); return { t: b.id, l: x.left, r: x.right, top: x.top, clip: b.scrollWidth > b.clientWidth + 1 }; });
+      const bad = [];
+      rs.forEach((a, i) => { if (a.l < f.left - 0.5 || a.r > f.right + 0.5) bad.push('ragt hinaus: ' + a.t); if (a.clip) bad.push('abgeschnitten: ' + a.t);
+        rs.slice(i + 1).forEach(b => { if (Math.abs(a.top - b.top) < 2 && a.r > b.l + 0.5 && b.r > a.l + 0.5) bad.push('überlappt: ' + a.t + '/' + b.t); }); });
+      return { ids: rs.map(r => r.t), bad };
+    });
+    let fr = await foot();
+    if (fr.ids.includes('rebootBtn') || fr.ids.includes('poweroffBtn')) fail('PC-Ansicht: Neustart/Ausschalten sichtbar, obwohl kein Live-System');
+    if (fr.bad.length) fail('PC-Ansicht Fußleiste: ' + fr.bad.join(', '));
+    for (const lang of ['en', 'de']) {
+      await page.evaluate(l => { setLang(l); document.getElementById('rebootBtn').hidden = false; document.getElementById('poweroffBtn').hidden = false; }, lang);
+      await page.waitForTimeout(300);
+      fr = await foot();
+      if (fr.ids.length !== 5 || fr.bad.length) fail(`Live-Fußleiste (${lang}): ${fr.ids.join(',')} ${fr.bad.join(', ')}`);
+    }
+    await page.evaluate(() => { document.getElementById('rebootBtn').hidden = true; document.getElementById('poweroffBtn').hidden = true; });
+    ok('Fußleiste: am PC ohne Neustart/Ausschalten, im Live-System alle fünf Knöpfe ohne Überlappung (de/en)');
     for (const dev of ['Pixel 7', 'iPhone 13']) {
       const ctx = await browser.newContext({ ...devices[dev] });
       const mp = await ctx.newPage();
