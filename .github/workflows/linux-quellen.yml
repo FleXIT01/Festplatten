@@ -21,15 +21,17 @@ jobs:
         run: FPT_ONLINE=1 go test ./internal/distro -run TestOnlineCatalog -count=1 -v
       - name: Echte Sticks schreiben (Alpine Pi, Raspberry Pi OS Lite)
         run: |
-          set -e
+          set -eo pipefail
           go build -o fpt ./cmd/fpt
           sudo apt-get install -y -qq mtools fdisk >/dev/null
           truncate -s 1G alpine.img
-          ./fpt --yes usb linux alpine-rpi:arm64 alpine.img
+          ./fpt --yes usb linux alpine-rpi:arm64 alpine.img | tee alpine.log
+          grep -q "Startfähigkeit geprüft" alpine.log
           sfdisk -d alpine.img
           mdir -i alpine.img@@1M ::/ | head -20
           mtype -i alpine.img@@1M ::/config.txt >/dev/null
           truncate -s 4G raspios.img
-          ./fpt --yes usb linux raspios-lite:armhf raspios.img --direkt
+          ./fpt --yes usb linux raspios-lite:armhf raspios.img --direkt | tee raspios.log
+          grep -q "Startfähigkeit geprüft" raspios.log
           sfdisk -d raspios.img
           mdir -i raspios.img@@$(( $(sfdisk -d raspios.img | awk -F'[=,]' '/start=/{print $2; exit}') * 512 )) ::/ | head -20
