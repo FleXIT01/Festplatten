@@ -1290,6 +1290,16 @@ function renderBanner() {
 function applyTheme() { const t = S.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.theme = t; }
 $('#themeBtn').onclick = () => { S.theme = (document.documentElement.dataset.theme === 'dark') ? 'light' : 'dark'; localStorage.setItem('fptTheme', S.theme); post('/api/prefs', { theme: S.theme }).catch(() => { }); applyTheme(); };
 $('#quitBtn').onclick = async () => { const n = S.jobs.filter(j => !j.done).length; if (!confirm(n ? `Es laufen noch ${n} Aufträge – sie werden abgebrochen. Beenden?` : 'fpt beenden?')) return; await post('/api/quit', {}); document.body.innerHTML = '<div class="empty" style="padding-top:30vh">fpt wurde beendet. Dieses Fenster kann geschlossen werden.</div>'; setTimeout(() => window.close(), 400); };
+async function livePower(what) {
+  const n = S.jobs.filter(j => !j.done).length;
+  const q = (what === 'reboot' ? 'Rechner jetzt neu starten?' : 'Rechner jetzt ausschalten?');
+  const warn = 'Das Live-System vergisst dabei alles – Zertifikate vorher sichern.';
+  if (!confirm(tr(q) + '\n\n' + tr(warn) + (n ? '\n' + tr('Laufende Aufträge werden abgebrochen:') + ' ' + n : ''))) return;
+  try { await post('/api/power', { what }); } catch (e) { alert(e.message); return; }
+  document.body.innerHTML = `<div class="empty" style="padding-top:30vh">${esc(what === 'reboot' ? 'Der Rechner startet neu.' : 'Der Rechner wird ausgeschaltet.')}</div>`;
+}
+$('#rebootBtn').onclick = () => livePower('reboot');
+$('#poweroffBtn').onclick = () => livePower('poweroff');
 window.addEventListener('beforeunload', e => { if (S.jobs.some(j => !j.done)) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('hashchange', route);
 (async () => {
@@ -1297,6 +1307,7 @@ window.addEventListener('hashchange', route);
   try {
     [S.info, S.methods] = await Promise.all([api('/api/info'), api('/api/methods')]); S.methods = S.methods || [];
   } catch (e) { $('#view').innerHTML = `<div class="badbox">Verbindung zu fpt fehlgeschlagen: ${esc(e.message)}</div>`; return; }
+  if (S.info.live && S.info.rights !== 'lesen' && S.info.rights !== 'retten') { $('#rebootBtn').hidden = false; $('#poweroffBtn').hidden = false; }
   try { const c = await api('/api/case'); S.fall = c.dir || ''; if (S.fall) localStorage.setItem('fptFall', S.fall); else localStorage.removeItem('fptFall'); } catch (e) { } // aktive Fallakte aus fpt (gilt über Neustarts)
   post('/api/heartbeat', {}).catch(() => { }); // sofort melden: Fenster ist geladen
   setInterval(() => post('/api/heartbeat', {}).catch(() => { }), 20000);

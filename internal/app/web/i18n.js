@@ -8,6 +8,10 @@ const LANG = (window.FPT_PREFS && FPT_PREFS.lang) || localStorage.getItem('fptLa
 document.documentElement.lang = LANG;
 
 const EN = {
+  '⟳ Neustart': '⟳ Restart', '⏼ Ausschalten': '⏼ Power off', 'Live-System neu starten': 'Restart the live system', 'Live-System ausschalten': 'Power off the live system',
+  'Rechner jetzt neu starten?': 'Restart the computer now?', 'Rechner jetzt ausschalten?': 'Power off the computer now?',
+  'Das Live-System vergisst dabei alles – Zertifikate vorher sichern.': 'The live system forgets everything – save certificates first.',
+  'Laufende Aufträge werden abgebrochen:': 'Running jobs will be cancelled:', 'Der Rechner startet neu.': 'The computer is restarting.', 'Der Rechner wird ausgeschaltet.': 'The computer is powering off.',
   'Rettungsvorschau': 'Recovery preview',
   'Benötigte Zielkapazität': 'Required target capacity',
   'Mapdatei': 'Map file',

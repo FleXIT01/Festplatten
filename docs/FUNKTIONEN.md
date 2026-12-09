@@ -36,7 +36,8 @@ Zusätzliche Kernelparameter für Fachleute: `kbd=at|ch|fr|uk|us` (Tastatur), `f
 
 ### 1.2 Menü
 
-Das Menü erscheint auch am eigenen Rechner mit `fpt` ohne Befehl. Zahl eintippen, Enter.
+Das Menü erscheint auch am eigenen Rechner mit `fpt` ohne Befehl. Zahl eintippen, Enter. Im Live-System
+stehen darunter zusätzlich **n) Neustart** und **a) Ausschalten** (`fpt neustart`, `fpt ausschalten`).
 
 | Nr. | Menüpunkt | Was passiert | Befehl |
 |---|---|---|---|
@@ -64,6 +65,7 @@ Das Menü erscheint auch am eigenen Rechner mit `fpt` ohne Befehl. Zahl eintippe
 | 22 | Infizierte/fremde Platte sicher reinigen (überschreiben + neu anlegen, nichts wird eingehängt) | Laufwerk wählen, Dateisystem (Enter = fat32), `REINIGEN` eintippen: ganzes Laufwerk überschreiben samt Bootsektoren, EFI-Partition und HPA, Gegenprobe, neue GPT und Dateisystem, Zertifikat. Nichts wird eingehängt oder ausgeführt. | `fpt clean GERÄT --fs fat32 --proof` |
 | 23 | Boot- & Firmware-Sicherheit (Secure Boot, EFI-Partition prüfen, Boot-Tasten) | Zeigt Boot-Modus (UEFI/BIOS), Secure Boot (EIN/AUS), BIOS-Version und Rechner samt wahrscheinlicher Boot-Taste. Auf Wunsch die EFI-Partition eines Laufwerks auf unbekannte Bootloader prüfen (nur vor dem Reinigen sinnvoll) und die Boot-Tasten-Tabelle. Ändert nichts. | `fpt bootsec [GERÄT] [--keys]` |
 | 24 | Zertifikate auf USB-Stick sichern (wichtig im Live-System – es vergisst beim Ausschalten alles) | Zweiten USB-Stick wählen: fpt hängt ihn kurz ein, kopiert alle Zertifikate in einen eigenen Ordner, prüft jede Datei und die Prüfkette und hängt ihn wieder aus. | `fpt cert save GERÄT` |
+| 25 | Netzwerk & WLAN (Kabel, Adresse, fehlende Treiber · im Live-System mit WLAN verbinden) | Zeigt jede Netzwerkkarte (Kabel, WLAN, Handy per USB) mit Treiber, Kabel-Zustand und Adresse, dazu Karten, für die kein Treiber da ist. Im Live-System danach auf Wunsch WLAN suchen und verbinden (WPA2/WPA3 mit Passwort oder offen). | `fpt netz` · `fpt netz wlan` |
 | 0 | Beenden | Beendet das Menü. Im Live-System öffnet sich eine Shell. | — |
 
 Jeder Punkt zeigt nach dem Ende „[Eingabe] weiter …“ – mit Enter zurück ins Menü. Löschende Punkte verlangen
@@ -377,6 +379,9 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt config` | einstellungen | Dauerhafte Einstellungen (Bearbeiter, Organisation, Firmenlogo, Zertifikatsordner, Zentrale) |
 | `fpt install-desktop` | desktop, verknuepfung, einrichten | fpt mit Symbol ins Startmenü/App-Menü eintragen (Start per Klick, ohne Terminal) |
 | `fpt hex` | hexdump | Hex-Ansicht und -Bearbeitung von Sektoren (Low-Level-Editor) |
+| `fpt netz` | net, network | Netzwerk: Karten, Kabel, Adressen und fehlende Treiber anzeigen; im Live-System mit WLAN verbinden |
+| `fpt neustart` | reboot | Live-System: Rechner neu starten |
+| `fpt ausschalten` | poweroff | Live-System: Rechner ausschalten |
 | `fpt support` |  | Support-Paket schnüren (Systeminfo, Laufwerksliste, Einstellungen) für Fehlerberichte |
 | `fpt update` | version | Version anzeigen, online auf eine neuere Fassung prüfen und selbst aktualisieren |
 | `fpt gui` | web, oberflaeche, app | Grafische Oberfläche im eigenen Programmfenster (lokal, mit Zugangsschlüssel) |

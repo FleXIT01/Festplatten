@@ -44,6 +44,7 @@ var menuDoc = [][2]string{
 	{"Laufwerk wählen, Dateisystem (Enter = fat32), `REINIGEN` eintippen: ganzes Laufwerk überschreiben samt Bootsektoren, EFI-Partition und HPA, Gegenprobe, neue GPT und Dateisystem, Zertifikat. Nichts wird eingehängt oder ausgeführt.", "`fpt clean GERÄT --fs fat32 --proof`"},
 	{"Zeigt Boot-Modus (UEFI/BIOS), Secure Boot (EIN/AUS), BIOS-Version und Rechner samt wahrscheinlicher Boot-Taste. Auf Wunsch die EFI-Partition eines Laufwerks auf unbekannte Bootloader prüfen (nur vor dem Reinigen sinnvoll) und die Boot-Tasten-Tabelle. Ändert nichts.", "`fpt bootsec [GERÄT] [--keys]`"},
 	{"Zweiten USB-Stick wählen: fpt hängt ihn kurz ein, kopiert alle Zertifikate in einen eigenen Ordner, prüft jede Datei und die Prüfkette und hängt ihn wieder aus.", "`fpt cert save GERÄT`"},
+	{"Zeigt jede Netzwerkkarte (Kabel, WLAN, Handy per USB) mit Treiber, Kabel-Zustand und Adresse, dazu Karten, für die kein Treiber da ist. Im Live-System danach auf Wunsch WLAN suchen und verbinden (WPA2/WPA3 mit Passwort oder offen).", "`fpt netz` · `fpt netz wlan`"},
 }
 
 // liveEntryDoc beschreibt die Starteinträge des Live-Sticks (UEFI: GRUB-Menü; BIOS: Eingabe am Startprompt).
@@ -144,7 +145,8 @@ func funktionsreferenz(t *testing.T) string {
 	p("\nZusätzliche Kernelparameter für Fachleute: `kbd=at|ch|fr|uk|us` (Tastatur), `fpt.lang=en`, `fpt.remote=1`,\n")
 	p("`fpt.auto=wipe` (Flottenlöschung, siehe Handbuch).\n\n")
 
-	p("### 1.2 Menü\n\nDas Menü erscheint auch am eigenen Rechner mit `fpt` ohne Befehl. Zahl eintippen, Enter.\n\n")
+	p("### 1.2 Menü\n\nDas Menü erscheint auch am eigenen Rechner mit `fpt` ohne Befehl. Zahl eintippen, Enter. Im Live-System\n")
+	p("stehen darunter zusätzlich **n) Neustart** und **a) Ausschalten** (`fpt neustart`, `fpt ausschalten`).\n\n")
 	p("| Nr. | Menüpunkt | Was passiert | Befehl |\n|---|---|---|---|\n")
 	if len(menuDoc) != len(menuItems) {
 		t.Fatalf("menuDoc beschreibt %d Menüpunkte, das Menü hat %d – Beschreibung ergänzen", len(menuDoc), len(menuItems))

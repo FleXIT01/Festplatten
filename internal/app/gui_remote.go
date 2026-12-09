@@ -130,6 +130,7 @@ func (s *guiServer) showRemote(urls []string) {
 // noNetworkHint erklärt, warum (noch) kein QR-Code erscheint.
 func noNetworkHint() {
 	ui.Warn("Dieser Rechner hat noch keine Netzwerkadresse – deshalb noch kein QR-Code.")
+	showNetDiagnosis()
 	ui.Info("Netzwerkkabel anstecken (gleiches Netz wie das Handy) oder das Handy per USB-Kabel anschließen und dort „USB-Tethering“ einschalten (iPhone: „Persönlicher Hotspot“ einschalten und „Vertrauen“ tippen). Der QR-Code erscheint dann hier von selbst.")
 }
 
