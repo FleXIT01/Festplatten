@@ -34,7 +34,7 @@ WANT="ahci libahci ata_piix ata_generic pata_acpi sata_nv sata_sil sata_via nvme
  virtio_scsi virtio_net sr_mod cdrom isofs vfat fat nls_cp437 nls_iso8859-1 nls_utf8 exfat ntfs3 ext4 xfs btrfs
  mmc_block sdhci_pci sdhci_acpi sdhci rtsx_pci rtsx_pci_sdmmc megaraid_sas mpt3sas aacraid hpsa smartpqi mptsas
  vmd e1000 e1000e igb igc r8169 tg3 bnx2 ixgbe atlantic alx sky2 8139too
- usbnet cdc_ether cdc_ncm rndis_host r8152 ax88179_178a asix sg loop dm_mod dm_crypt md_mod raid0 raid1 raid456"
+ usbnet cdc_ether cdc_ncm rndis_host ipheth r8152 ax88179_178a asix sg loop dm_mod dm_crypt md_mod raid0 raid1 raid456"
 mkdir -p "$WORK/initrd"/{bin,dev,proc,sys,tmp,mnt,etc,root,lib/modules,usr/share/udhcpc}
 declare -A DONE
 ORDER=()
@@ -65,6 +65,28 @@ done
 echo "Treiber: ${#ORDER[@]} Module"
 
 cp /bin/busybox "$WORK/initrd/bin/busybox"
+# iPhone per USB-Tethering: Der Treiber ipheth bekommt erst eine Netzwerkschnittstelle, wenn
+# usbmuxd das iPhone gekoppelt hat („Diesem Computer vertrauen?“). usbmuxd und seine Bibliotheken
+# (libimobiledevice, libplist, libusb, OpenSSL …) samt glibc kommen deshalb mit ins initrd.
+mkdir -p "$WORK/mux"
+(cd "$WORK/mux" && for p in usbmuxd $(apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts \
+    --no-breaks --no-replaces --no-enhances usbmuxd 2>/dev/null | grep -E '^lib' | sort -u); do
+  apt-get download "$p" >/dev/null 2>&1 || true; done)
+for f in "$WORK"/mux/*.deb; do [ -e "$f" ] && dpkg-deb -x "$f" "$WORK/mux/root"; done
+if [ -x "$WORK/mux/root/usr/sbin/usbmuxd" ]; then
+  cp "$WORK/mux/root/usr/sbin/usbmuxd" "$WORK/initrd/bin/usbmuxd"
+  MUXLIB="$WORK/mux/root/usr/lib/x86_64-linux-gnu:$WORK/mux/root/lib/x86_64-linux-gnu"
+  LD_LIBRARY_PATH="$MUXLIB" ldd "$WORK/initrd/bin/usbmuxd" | awk '/=>/ {print $3} /^\t\/lib/ {print $1}' |
+  while read -r lib; do
+    [ -f "$lib" ] || { echo "usbmuxd: Bibliothek fehlt: $lib" >&2; exit 1; }
+    case "$lib" in */ld-linux*) d="$WORK/initrd/lib64" ;; *) d="$WORK/initrd/lib/x86_64-linux-gnu" ;; esac
+    mkdir -p "$d"; cp -L "$lib" "$d/"
+  done
+  mkdir -p "$WORK/initrd/var/lib/lockdown" "$WORK/initrd/var/run"
+  echo "iPhone-Tethering: usbmuxd mit $(ls "$WORK/initrd/lib/x86_64-linux-gnu" | wc -l) Bibliotheken"
+else
+  echo "Warnung: usbmuxd nicht verfügbar – iPhone-Tethering im Live-System nicht möglich"
+fi
 # Tastaturbelegungen (binär für busybox loadkmap): de (Standard), at, ch, fr, uk, us
 mkdir -p "$WORK/initrd/usr/share/kmap"
 for km in de:de-latin1-nodeadkeys at:de-latin1-nodeadkeys ch:sg-latin1 fr:fr-latin1 uk:uk us:us; do
@@ -106,6 +128,10 @@ for a in $(cat /proc/cmdline); do case "$a" in kbd=*) KBD=${a#kbd=} ;; fpt.lang=
 [ -f "/usr/share/kmap/$KBD.bmap" ] && loadkmap < "/usr/share/kmap/$KBD.bmap"
 for m in $(cat /lib/modules/order); do insmod /lib/modules/$m 2>/dev/null; done
 sleep 2
+# iPhone: usbmuxd koppelt angesteckte iPhones (am iPhone „Vertrauen“ tippen), erst dann gibt es
+# die Tethering-Schnittstelle; ohne iPhone wartet er nur auf USB-Ereignisse. Im Vordergrund und mit &
+# gestartet: Als Daemon (Standard) blieb er in der VM beim Abkoppeln hängen und hielt den Start auf.
+[ -x /bin/usbmuxd ] && { usbmuxd -f -v </dev/null >/tmp/usbmuxd.log 2>&1 & }
 # Netzwerk per DHCP – auch für später angesteckte Geräte (Handy per USB-Tethering, USB-Netzwerkadapter)
 ( while :; do for i in /sys/class/net/*; do n=${i##*/}; [ "$n" = lo ] && continue; [ -e "/tmp/.dhcp-$n" ] && continue
     : > "/tmp/.dhcp-$n"; ip link set "$n" up; udhcpc -b -q -i "$n" -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &

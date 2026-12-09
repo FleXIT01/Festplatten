@@ -1362,7 +1362,8 @@ oder Laptop bedienen**. Dann erscheint ein **QR-Code**: mit dem Handy scannen �
 grafische Oberfläche öffnet sich im Browser des Handys bzw. Laptops im selben Netz.
 
 Handy und Rechner müssen sich erreichen können: Netzwerkkabel am selben Router wie das Handy (WLAN des Handys
-im selben Netz) oder das Handy per USB-Kabel anschließen und dort **USB-Tethering** einschalten. Hat der Rechner
+im selben Netz) oder das Handy per USB-Kabel anschließen und dort **USB-Tethering** einschalten (Android: Hotspot & Tethering → USB-Tethering; iPhone: **Persönlicher
+Hotspot** einschalten und beim Anstecken „Vertrauen“ tippen). Hat der Rechner
 beim Start noch keine Adresse, zeigt fpt statt des QR-Codes diesen Hinweis und blendet den QR-Code ein, sobald
 eine Adresse da ist – auch für später angesteckte Kabel oder Adapter.
 
@@ -1391,7 +1392,7 @@ Live-Stick – ohne vorher selbst etwas herunterzuladen:
 
 | Zielrechner | Systeme |
 |---|---|
-| PC/Laptop (x86-64) | Ubuntu Desktop/Server (LTS), Kubuntu, Xubuntu, Linux Mint (Cinnamon, Xfce), Debian (Netzinstallation, Live GNOME/KDE), Fedora Workstation, openSUSE Tumbleweed, Arch Linux, Alpine, Kali (Installer, Live) |
+| PC/Laptop (x86-64) | Ubuntu Desktop/Server (LTS), Kubuntu, Xubuntu, Linux Mint (Cinnamon, Xfce), Debian (Netzinstallation, Live GNOME/KDE), Fedora Workstation, openSUSE Tumbleweed, Arch Linux, Alpine, Kali (Installer) |
 | ARM 64 Bit | Raspberry Pi OS (Desktop, Lite), Ubuntu für Raspberry Pi (Desktop, Server), Ubuntu/Debian/openSUSE/Alpine/Kali für ARM-Rechner mit UEFI, Fedora Workstation (ARM), Alpine für Raspberry Pi |
 | ARM 32 Bit | Raspberry Pi OS (Desktop, Lite) für ältere Raspberry Pi |
 

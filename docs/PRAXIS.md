@@ -177,8 +177,8 @@ Im BIOS-Setup nacheinander prüfen und jeweils neu versuchen:
 * **Bequemer am Handy:** Menüpunkt **20** zeigt einen QR-Code. Damit öffnet sich die volle Oberfläche im
   Browser des Handys. Handy und Rechner müssen dafür im selben Netz sein: Netzwerkkabel zum Router, oder
   **Laptop ohne Netzwerkbuchse:** Handy per USB-Kabel anstecken und am Handy *USB-Tethering* einschalten
-  (Android: Einstellungen → Netzwerk → Hotspot & Tethering; iPhone: Persönlicher Hotspot). Das Live-System
-  bekommt dann nach wenigen Sekunden selbst eine Adresse. Erst danach Menüpunkt 20 starten. USB-Netzwerkadapter
+  (Android: Einstellungen → Netzwerk → Hotspot & Tethering; iPhone: Persönlicher Hotspot einschalten, beim Anstecken „Vertrauen“ tippen). Das Live-System
+  bekommt dann nach wenigen Sekunden selbst eine Adresse. Menüpunkt 20 kann schon vorher laufen – der QR-Code erscheint, sobald die Adresse da ist. USB-Netzwerkadapter
   (Realtek, ASIX) funktionieren genauso.
 
 ---

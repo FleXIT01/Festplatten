@@ -7,7 +7,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Neu
 - **Linux-Sticks für PC und ARM:** „USB & Start → Linux-Stick erstellen“ bzw. `fpt usb linux NAME GERÄT`
   (Liste: `fpt usb linux liste`). Für PCs Ubuntu (Desktop/Server, LTS), Kubuntu, Xubuntu, Linux Mint, Debian
-  (Netzinstallation, Live GNOME/KDE), Fedora Workstation, openSUSE Tumbleweed, Arch, Alpine, Kali; für ARM
+  (Netzinstallation, Live GNOME/KDE), Fedora Workstation, openSUSE Tumbleweed, Arch, Alpine, Kali (Installer); für ARM
   Raspberry Pi OS (64 und 32 Bit, Desktop und Lite), Ubuntu für Raspberry Pi, Ubuntu/Debian/openSUSE/Alpine/
   Kali für ARM-Rechner mit UEFI, Fedora Workstation (ARM), Alpine für Raspberry Pi. fpt ermittelt die aktuelle
   Version auf der offiziellen Seite (keine Versionsnummern im Programm), prüft die offizielle SHA-256, setzt
@@ -22,6 +22,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Gepackte Abbilder beim Schreiben entpacken:** `.img.xz`, `.zst`, `.bz2` (zusätzlich zu `.gz`) – für
   `usb write`, `usb linux` und `image restore`, auch größer als der Arbeitsspeicher (neue streamende xz- und
   zstd-Entpacker, gegen xz-utils und zstd getestet und gefuzzt).
+- **iPhone als Netzwerk im Live-System:** Treiber `ipheth` und der Kopplungsdienst `usbmuxd` sind dabei.
+  iPhone per USB anstecken, „Persönlicher Hotspot“ einschalten und „Vertrauen“ tippen – dann bekommt das
+  Live-System eine Adresse und die Handy-Fernbedienung funktioniert auch ohne Netzwerkkabel (bisher nur
+  Android). In der VM geprüft; mit einem echten iPhone noch nicht.
+
+### Verbessert
+- **Prüfung im echten Live-System:** Neuer VM-Test (`scripts/livetest.py`, Teil von `scripts/check.sh`)
+  startet die Fernbedienung ohne Netz, steckt die Netzwerkkarte erst danach an und prüft Hinweis, Adresse,
+  Erreichbarkeit und den iPhone-Dienst. Ein Workflow „Linux-Quellen prüfen“ löst alle Distributionen gegen
+  die echten Server auf und schreibt zwei davon wirklich auf einen Stick.
 
 ### Behoben
 - **Sprache und Hell/Dunkel nach Neustart vergessen:** Wie bei der Fallakte lagen beide Einstellungen nur im
