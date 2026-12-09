@@ -8,8 +8,27 @@ set -euo pipefail
 KS=${1:-fpt-android.jks}
 [ -e "$KS" ] && { echo "$KS gibt es schon – nicht überschreiben (sonst können Nutzer nicht mehr aktualisieren)." >&2; exit 1; }
 PASS=$(head -c 24 /dev/urandom | base64 | tr -d '/+=' | head -c 32)
-keytool -genkeypair -keystore "$KS" -storetype PKCS12 -storepass "$PASS" -keypass "$PASS" -alias fpt \
-  -keyalg EC -groupname secp256r1 -validity 36500 -dname "CN=Festplatten-Toolkit Android" >/dev/null
+# 1. keytool aus dem JDK selbst (in Termux zeigt „keytool“ im PATH teils auf ein Android-Programm, das abstürzt)
+kt=""
+if command -v java >/dev/null 2>&1; then
+  jh=$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")
+  [ -x "$jh/bin/keytool" ] && kt="$jh/bin/keytool"
+fi
+[ -z "$kt" ] && command -v keytool >/dev/null 2>&1 && kt=keytool
+made=""
+if [ -n "$kt" ] && "$kt" -genkeypair -keystore "$KS" -storetype PKCS12 -storepass "$PASS" -keypass "$PASS" -alias fpt \
+  -keyalg EC -groupname secp256r1 -validity 36500 -dname "CN=Festplatten-Toolkit Android" >/dev/null 2>&1 && [ -s "$KS" ]; then
+  made=keytool
+else
+  rm -f "$KS"
+  # 2. ohne funktionierendes keytool: gleiches Format mit openssl (Termux: pkg install openssl)
+  command -v openssl >/dev/null 2>&1 || { echo "Weder keytool noch openssl verfügbar (Termux: pkg install openssl)." >&2; exit 1; }
+  tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+  openssl ecparam -name prime256v1 -genkey -noout -out "$tmp/k.pem"
+  openssl req -new -x509 -key "$tmp/k.pem" -sha256 -days 36500 -subj "/CN=Festplatten-Toolkit Android" -out "$tmp/c.pem"
+  openssl pkcs12 -export -inkey "$tmp/k.pem" -in "$tmp/c.pem" -name fpt -out "$KS" -passout "pass:$PASS"
+  made=openssl
+fi
 echo "Schlüssel erzeugt: $KS  (bitte sicher aufbewahren, z. B. im Passwortmanager oder auf einem Stick)"
 echo
 echo "In GitHub: Repository → Settings → Secrets and variables → Actions → New repository secret"
