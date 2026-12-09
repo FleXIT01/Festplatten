@@ -180,6 +180,8 @@ export PATH=/bin
 # reboot/poweroff/halt ohne -f schicken nur ein Signal an dieses Startskript – das wartet aber auf das Menü
 # und reagiert nicht. Deshalb immer sofort (nach sync) ausführen.
 for c in reboot poweroff halt; do rm -f /bin/$c; printf '#!/bin/busybox sh\nsync\nexec /bin/busybox %s -f\n' $c > /bin/$c; chmod +x /bin/$c; done
+# Die Busybox-Shell ruft eingebaute Befehle direkt auf und umgeht /bin/reboot – Aliase erzwingen die Skripte oben
+mkdir -p /etc; echo 'alias reboot=/bin/reboot poweroff=/bin/poweroff halt=/bin/halt' > /etc/shrc; export ENV=/etc/shrc
 mkdir -p /run
 mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
 # UEFI-Variablen nur lesend (Secure-Boot-Status für „fpt bootsec“); schreibend könnte ein Fehler Firmware beschädigen
