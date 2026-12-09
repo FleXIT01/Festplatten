@@ -80,9 +80,41 @@ jobs:
             dist/fpt-live.iso
             dist/boot-assets.tar.gz
 
+  # Android-App: signiert mit dem festen Schlüssel aus den Secrets (scripts/android-key.sh), sonst
+  # könnten Nutzer nicht aktualisieren. Ohne Secret erscheint das Release ohne Android-App (Warnung).
+  android:
+    needs: [pruefen]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: App bauen und signieren
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          mkdir -p dist
+          if [ -z "$KS_B64" ] || [ -z "$ANDROID_KEYSTORE_PASS" ]; then
+            echo "::warning::Kein Android-Signierschlüssel (Secrets ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASS, siehe scripts/android-key.sh) – Release ohne Android-App"
+            exit 0
+          fi
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/fpt.jks"
+          ANDROID_KEYSTORE="$RUNNER_TEMP/fpt.jks" VERSION="${TAG#v}" android/build.sh
+          rm -f "$RUNNER_TEMP/fpt.jks"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: android
+          path: dist/fpt-fernbedienung.apk
+          if-no-files-found: ignore
+
   # macOS-App ad hoc signieren (Apple Silicon verlangt eine gültige Signatur des Pakets)
   publish:
-    needs: [binaries, live-iso]
+    needs: [binaries, live-iso, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -94,13 +126,14 @@ jobs:
       - name: Prüfsummen
         run: |
           mkdir rel && cp out/binaries/* out/live/* rel/
+          if [ -d out/android ]; then cp out/android/* rel/; fi
           cd rel && rm -f SHA256SUMS.txt && sha256sum * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt  # ohne Eintrag für sich selbst (sha256sum -c meldete sonst FAILED)
       - name: Release-Text aus CHANGELOG
         run: |
           v="${TAG#v}"
           awk -v v="$v" '$0 ~ "^## \\[" v "\\]" {f=1; next} /^## \[/ {f=0} f' CHANGELOG.md > notes.md
           [ -s notes.md ] || echo "Festplatten-Toolkit $TAG" > notes.md
-          { echo "**Installieren und benutzen:** [Anleitung mit Bildern](https://github.com/${{ github.repository }}/blob/$TAG/docs/ANLEITUNG.md) – Windows: \`fpt-gui-windows-amd64.exe\`, macOS: \`fpt-macos-app.zip\`, Linux: \`fpt-linux-amd64\`"; echo; cat notes.md; } > notes2.md && mv notes2.md notes.md
+          { echo "**Installieren und benutzen:** [Anleitung mit Bildern](https://github.com/${{ github.repository }}/blob/$TAG/docs/ANLEITUNG.md) – Windows: \`fpt-gui-windows-amd64.exe\`, macOS: \`fpt-macos-app.zip\`, Linux: \`fpt-linux-amd64\`, Android-Fernbedienung: \`fpt-fernbedienung.apk\`"; echo; cat notes.md; } > notes2.md && mv notes2.md notes.md
       - name: Veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
