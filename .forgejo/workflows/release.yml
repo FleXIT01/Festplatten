@@ -108,7 +108,7 @@ jobs:
       - name: Prüfsummen
         run: |
           mkdir rel && cp out/binaries/* out/live/* rel/ && cp out/macapp/* rel/
-          cd rel && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+          cd rel && rm -f SHA256SUMS.txt && sha256sum * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt  # ohne Eintrag für sich selbst (sha256sum -c meldete sonst FAILED)
       - name: Release-Text aus CHANGELOG
         run: |
           v="${TAG#v}"
