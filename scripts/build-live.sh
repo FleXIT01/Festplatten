@@ -181,9 +181,6 @@ export PATH=/bin
 # und reagiert nicht. Deshalb immer sofort (nach sync) ausführen.
 for c in reboot poweroff halt; do rm -f /bin/$c; printf '#!/bin/busybox sh\nsync\nexec /bin/busybox %s -f\n' $c > /bin/$c; chmod +x /bin/$c; done
 mkdir -p /run
-# Das Wurzel-Dateisystem (im RAM) darf sonst nur die Hälfte des freien Speichers belegen – zu wenig zum
-# Entpacken der WLAN-Treiber auf Rechnern mit wenig RAM.
-mount -o remount,size=85% / 2>/dev/null
 mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
 # UEFI-Variablen nur lesend (Secure-Boot-Status für „fpt bootsec“); schreibend könnte ein Fehler Firmware beschädigen
 [ -d /sys/firmware/efi/efivars ] && mount -t efivarfs -o ro efivarfs /sys/firmware/efi/efivars 2>/dev/null
@@ -194,9 +191,14 @@ for a in $(cat /proc/cmdline); do case "$a" in kbd=*) KBD=${a#kbd=} ;; fpt.lang=
 [ -f "/usr/share/kmap/$KBD.bmap" ] && loadkmap < "/usr/share/kmap/$KBD.bmap"
 for m in $(cat /lib/modules/order); do insmod /lib/modules/$m 2>/dev/null; done
 # Software-RAID, Verschlüsselung und WLAN (mit Firmware) im Hintergrund – das Menü wartet nicht darauf
-( cd / && if xz -dc /lib/late.tar.xz | tar -x 2>/tmp/late.err; then rm -f /lib/late.tar.xz
+# Nachladepaket (WLAN-/RAID-Treiber, WLAN-Firmware) in ein eigenes RAM-Dateisystem: das Wurzel-Dateisystem
+# ist beim Start auf die Hälfte des damals freien Speichers festgelegt und dafür zu klein.
+( mkdir -p /late && mount -t tmpfs -o size=75% late /late && cd /late &&
+  if xz -dc /lib/late.tar.xz | tar -x 2>/tmp/late.err; then rm -f /lib/late.tar.xz
+    printf /late/lib/firmware > /sys/module/firmware_class/parameters/path
   else echo "Hinweis: zu wenig Arbeitsspeicher für WLAN- und RAID-Treiber – Kabel oder USB-Tethering verwenden."; fi
-  for m in $(cat /lib/modules/order.late 2>/dev/null); do insmod /lib/modules/$m 2>/dev/null; done; : > /tmp/.module-fertig ) &
+  for m in $(cat /late/lib/modules/order.late 2>/dev/null); do insmod /late/lib/modules/$m 2>/dev/null; done
+  : > /tmp/.module-fertig ) &
 # iPhone: usbmuxd koppelt angesteckte iPhones (am iPhone „Vertrauen“ tippen), erst dann gibt es
 # die Tethering-Schnittstelle; ohne iPhone wartet er nur auf USB-Ereignisse. Im Vordergrund und mit &
 # gestartet: Als Daemon (Standard) blieb er in der VM beim Abkoppeln hängen und hielt den Start auf.

@@ -154,8 +154,8 @@ try:
     time.sleep(2)
     send("0\n")
     time.sleep(5)
-    send("echo M1; grep -c '^ipheth ' /proc/modules; pidof usbmuxd >/dev/null && echo LAEUFT; "
-         "grep -c 'Initialization complete' /tmp/usbmuxd.log; echo M2\n")
+    send("echo M$((0+1)); grep -c '^ipheth ' /proc/modules; pidof usbmuxd >/dev/null && echo LAEUFT; "
+         "grep -c 'Initialization complete' /tmp/usbmuxd.log; echo M$((1+1))\n")
     m = wait(rb"(?s)M1\s*\r?\n(.*?)M2", 120, mark)
     out = m.group(1).decode(errors="replace")
     lines = [l.strip() for l in out.splitlines() if l.strip()]
@@ -165,12 +165,12 @@ try:
 
     # Nachladepaket entpackt, Ethernet-Treiber und Firmware da
     mk = len(buf)
-    send("until [ -e /tmp/.module-fertig ]; do sleep 1; done; echo N1; ls /lib/late.tar.xz 2>&1 | grep -c 'No such';"
-         " grep -c '^iwlwifi ' /proc/modules; grep -c '^realtek ' /proc/modules; ls /lib/firmware/rtl_nic | wc -l; echo N2\n")
+    send("until [ -e /tmp/.module-fertig ]; do sleep 1; done; echo N$((0+1)); ls /lib/late.tar.xz 2>&1 | grep -c 'No such';"
+         " grep -c '^iwlwifi ' /proc/modules; grep -c '^realtek ' /proc/modules; ls /lib/firmware/rtl_nic | wc -l; cat /sys/module/firmware_class/parameters/path; echo; echo N$((1+1))\n")
     m = wait(rb"(?s)N1\s*\r?\n(.*?)N2", 600, mk)
     v = [l.strip() for l in m.group(1).decode(errors="replace").splitlines() if l.strip()]
-    check(len(v) == 4 and v[0] == "1" and v[1] == "1", "Nachladepaket entpackt, WLAN-Treiber (iwlwifi) geladen", "Nachladepaket/WLAN-Treiber: %r" % v)
-    check(len(v) == 4 and v[2] == "1" and int(v[3]) > 10, "Realtek-PHY-Treiber geladen, Realtek-Firmware vorhanden (%s Dateien)" % (v[3] if len(v) == 4 else "?"),
+    check(len(v) == 5 and v[0] == "1" and v[1] == "1" and v[4] == "/late/lib/firmware", "Nachladepaket entpackt, WLAN-Treiber (iwlwifi) geladen, Firmware-Pfad gesetzt", "Nachladepaket/WLAN-Treiber: %r" % v)
+    check(len(v) == 5 and v[2] == "1" and int(v[3]) > 10, "Realtek-PHY-Treiber geladen, Realtek-Firmware vorhanden (%s Dateien)" % (v[3] if len(v) == 5 else "?"),
           "Realtek-PHY/Firmware fehlt: %r" % v)
 
     # WLAN: simulierter Zugangspunkt auf wlan1, fpt verbindet wlan0
@@ -178,8 +178,8 @@ try:
         mk = len(buf)
         send("insmod /lib/modules/mac80211_hwsim.ko radios=2; sleep 3; ip link set wlan1 up; "
              "ip addr add 192.168.77.1/24 dev wlan1; hostapd -B /etc/hostapd-test.conf >/tmp/hostapd.log 2>&1; "
-             "udhcpd /etc/udhcpd-test.conf; sleep 3; fpt netz; FPT_WLAN_PASS=geheim123 fpt netz wlan 'fpt Test'; echo W-ENDE\n")
-        m = wait(rb"W-ENDE\s*\r?\n", 300, mk)
+             "udhcpd /etc/udhcpd-test.conf; sleep 3; fpt netz; FPT_WLAN_PASS=geheim123 fpt netz wlan 'fpt Test'; echo W-$((1+1))ENDE\n")
+        m = wait(rb"W-2ENDE\s*\r?\n", 300, mk)
         seg = buf[mk:]
         check(b"nicht mit einem WLAN verbunden" in seg, "fpt netz: WLAN-Karte erkannt, noch nicht verbunden", "fpt netz meldet die WLAN-Karte nicht")
         a = re.search(rb"WLAN bereit: Adresse (192\.168\.77\.\d+)", seg)
@@ -187,8 +187,8 @@ try:
               "WLAN-Verbindung fehlgeschlagen: %r" % seg[-600:])
         # falsches Passwort → verständliche Meldung
         mk = len(buf)
-        send("FPT_WLAN_PASS=falsch1234 fpt netz wlan 'fpt Test'; echo W2-ENDE\n")
-        wait(rb"W2-ENDE\s*\r?\n", 300, mk)
+        send("FPT_WLAN_PASS=falsch1234 fpt netz wlan 'fpt Test'; echo W-$((2+1))ENDE\n")
+        wait(rb"W-3ENDE\s*\r?\n", 300, mk)
         check(b"Passwort falsch" in buf[mk:], "falsches WLAN-Passwort wird erkannt", "falsches Passwort nicht erkannt: %r" % buf[mk:][-400:])
     else:
         print("HINWEIS WLAN-Test übersprungen (mac80211_hwsim nicht ladbar)")
