@@ -43,7 +43,7 @@ func TestCheckBoot(t *testing.T) {
 		{[]string{"config.txt", "kernel_2712.img"}, "arm64", "img", true}, // Pi 5 ohne start*.elf
 		{[]string{"config.txt"}, "arm64", "img", false},                   // Firmware fehlt
 		{[]string{"readme.txt"}, "armhf", "tar", false},
-		{[]string{"efi/boot/bootaa64.efi"}, "arm64", "iso", true}, // Kleinschreibung (Debian)
+		{[]string{"efi/boot/bootaa64.efi"}, "arm64", "iso", true},  // Kleinschreibung (Debian)
 		{[]string{"EFI/BOOT/BOOTAA64.EFI"}, "amd64", "iso", false}, // falsche Architektur
 		{[]string{"EFI/BOOT/BOOTX64.EFI"}, "amd64", "iso", true},
 		{[]string{"boot/vmlinuz"}, "amd64", "iso", false},
