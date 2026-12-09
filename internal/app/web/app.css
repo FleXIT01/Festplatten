@@ -108,3 +108,51 @@ pre.log{background:#0d1117;color:#d6dee8;border-radius:8px;padding:12px;max-heig
 .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:none}
 .tabs button.on{border-bottom-color:var(--acc);color:var(--acc);font-weight:600}
 .missing{opacity:.65;font-style:italic}
+.task-grid{grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);align-items:start;margin-top:16px}
+#topbar,#tabbar,#scrim{display:none}
+/* Handy: eigene Ansicht – Leiste oben, Tabs unten, Menü als Schublade, alles einspaltig und mit großen Tippflächen */
+@media (max-width:760px){
+  body{font-size:15px;-webkit-text-size-adjust:100%}
+  #app{display:block;height:auto}
+  main{overflow:visible}
+  #topbar{display:flex;align-items:center;gap:6px;position:sticky;top:0;z-index:30;background:var(--panel);border-bottom:1px solid var(--line);
+    padding:calc(env(safe-area-inset-top) + 6px) 10px 6px;min-height:54px}
+  #topbar b{font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #menuBtn{padding:8px;color:var(--fg)}
+  aside{position:fixed;top:0;bottom:0;left:0;width:min(86vw,330px);z-index:50;transform:translateX(-105%);transition:transform .22s ease;
+    box-shadow:0 0 40px rgba(0,0,0,.3);padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
+  body.drawer aside{transform:none}
+  #scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:45;opacity:0;pointer-events:none;transition:opacity .22s}
+  body.drawer #scrim{opacity:1;pointer-events:auto}
+  body.drawer{overflow:hidden}
+  nav a{padding:12px 12px;font-size:15.5px}
+  .side-foot{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:10px}
+  .side-foot button{padding:11px 8px;font-size:14px;border-color:var(--line);white-space:normal}
+  #tabbar{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:30;background:var(--panel);
+    border-top:1px solid var(--line);padding:4px 2px calc(env(safe-area-inset-bottom) + 4px)}
+  #tabbar a,#tabbar button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 2px;border:0;border-radius:10px;background:none;
+    color:var(--mut);font-size:11.5px;text-decoration:none;position:relative;min-width:0}
+  #tabbar a span,#tabbar button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #tabbar svg{width:24px;height:24px}
+  #tabbar .on{color:var(--acc);font-weight:600}
+  #tabbar .badge{position:absolute;top:0;left:55%;margin:0}
+  #view{padding:14px 14px calc(env(safe-area-inset-bottom) + 92px)}
+  #banner .warnbox,#banner .infobox{margin:10px 14px 0}
+  h1{font-size:21px}
+  .g2,.g3,.task-grid{grid-template-columns:minmax(0,1fr)}
+  .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .card{padding:14px}
+  button,.btn{min-height:42px}
+  button.sm{min-height:36px}
+  input,select,textarea{font-size:16px;padding:10px 12px}
+  .kv{grid-template-columns:minmax(0,1fr);gap:0}.kv span:nth-child(odd){margin-top:8px;font-size:12.5px}
+  .row>button,.row>.btn{flex:1 1 auto;justify-content:center}
+  .modal{place-items:end stretch}
+  .modal-box{width:100%;max-height:92vh;border-radius:16px 16px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+  .modal-box footer{flex-wrap:wrap}.modal-box footer button{flex:1 1 auto;justify-content:center}
+  #toasts{left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 84px)}
+  .toast{min-width:0;max-width:none}
+  pre.log{max-height:60vh;font-size:11.5px}
+  .disk-card:hover{transform:none}
+  .tabs{overflow-x:auto}
+}

@@ -82,7 +82,10 @@ const EN = {
   "Ziel-Datei": "Target file",
   "VeraCrypt-Format (statt LUKS2) – danach in VeraCrypt einmalig formatieren": "VeraCrypt format (instead of LUKS2) – then format once in VeraCrypt",
   // Navigation, Rubriken
-  'Übersicht': 'Overview', 'Aufgaben': 'Tasks', 'Verlauf': 'History', 'Aufträge': 'Jobs', 'Zertifikate': 'Certificates', 'Info & Hilfe': 'Info & help',
+  'Am Handy': 'On the phone', 'Android-App': 'Android app', 'Web-App': 'Web app', 'Android-App laden': 'Get the Android app',
+  '– installieren, dann den QR-Code mit der Kamera scannen und „Mit fpt öffnen“ wählen. Ohne Zertifikatswarnung, merkt sich das Live-System.': '– install it, then scan the QR code with the camera and choose “Open with fpt”. No certificate warning, remembers the live system.',
+  '(Android und iPhone) – im Browsermenü „Zum Startbildschirm hinzufügen“ (iPhone: Teilen → „Zum Home-Bildschirm“). Nach einem Neustart von fpt den QR-Code neu scannen.': '(Android and iPhone) – in the browser menu choose “Add to Home screen” (iPhone: Share → “Add to Home Screen”). After fpt restarts, scan the QR code again.',
+  'Übersicht': 'Overview', 'Retten': 'Recover', 'Mehr': 'More', 'Menü': 'Menu', 'Auftrag': 'Job', 'Aufgaben': 'Tasks', 'Verlauf': 'History', 'Aufträge': 'Jobs', 'Zertifikate': 'Certificates', 'Info & Hilfe': 'Info & help',
   'Sicher löschen': 'Secure erase', 'Datenrettung': 'Data recovery', 'Verschlüsselung': 'Encryption', 'Fallakte': 'Case file', 'RAID & NAS': 'RAID & NAS',
   'Klonen & Images': 'Clone & images', 'Partitionen': 'Partitions', 'USB & Start': 'USB & boot', 'Diagnose': 'Diagnostics', 'Netzwerk': 'Network',
   'Hersteller & Firmware': 'Vendor & firmware', '◐ Darstellung': '◐ Theme', 'Hell/Dunkel': 'Light/dark', 'fpt beenden': 'Quit fpt', 'Sprache / Language': 'Language / Sprache', '⏻ Beenden': '⏻ Quit', 'Darstellung': 'Theme', 'Beenden': 'Quit',
