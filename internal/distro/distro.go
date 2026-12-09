@@ -63,26 +63,44 @@ func (c *Client) u(s string) string {
 	return s
 }
 
-// get lädt eine (kleine) Liste (höchstens eine Minute).
+// get lädt eine (kleine) Liste (höchstens eine Minute je Versuch). Bei Netzwerkfehlern (Zeitüberschreitung,
+// abgebrochene Verbindung) wird bis zu dreimal versucht – Spiegelserver hängen gelegentlich; eine Antwort
+// mit Fehlercode (404 …) gilt sofort.
 func (c *Client) get(url string) ([]byte, error) {
+	var lastErr error
+	for i := 0; i < 3; i++ {
+		b, err, retry := c.getOnce(url)
+		if err == nil || !retry {
+			return b, err
+		}
+		lastErr = err
+		time.Sleep(time.Duration(i+1) * retryPause)
+	}
+	return nil, lastErr
+}
+
+var retryPause = 2 * time.Second
+
+func (c *Client) getOnce(url string) ([]byte, error, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", c.u(url), nil)
 	if err != nil {
-		return nil, err
+		return nil, err, false
 	}
 	if c.UA != "" {
 		req.Header.Set("User-Agent", c.UA)
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, err, true
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("%s: Antwort %d", url, resp.StatusCode)
+		return nil, fmt.Errorf("%s: Antwort %d", url, resp.StatusCode), resp.StatusCode >= 500
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	return b, err, err != nil
 }
 
 // Resolve ermittelt die aktuelle Version eines Eintrags.

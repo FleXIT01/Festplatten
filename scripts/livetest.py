@@ -105,7 +105,7 @@ try:
     time.sleep(5)
     send("echo M1; grep -c '^ipheth ' /proc/modules; pidof usbmuxd >/dev/null && echo LAEUFT; "
          "grep -c 'Initialization complete' /tmp/usbmuxd.log; echo M2\n")
-    m = wait(rb"M1\s*\r?\n(.*?)M2", 120, mark)
+    m = wait(rb"(?s)M1\s*\r?\n(.*?)M2", 120, mark)
     out = m.group(1).decode(errors="replace")
     lines = [l.strip() for l in out.splitlines() if l.strip()]
     check(len(lines) >= 1 and lines[0] == "1", "Treiber ipheth (iPhone-Tethering) geladen", "ipheth nicht geladen: %r" % out)

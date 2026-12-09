@@ -306,3 +306,34 @@ func TestOnlineCatalog(t *testing.T) {
 		t.Fatalf("%d Quellen fehlerhaft:\n%s", len(failed), strings.Join(failed, "\n"))
 	}
 }
+
+// Ein Spiegelserver, der die erste Verbindung abbricht, verhindert die Auflösung nicht.
+func TestGetRetriesAfterDroppedConnection(t *testing.T) {
+	old := retryPause
+	retryPause = 0
+	defer func() { retryPause = old }()
+	n := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n++
+		if n == 1 {
+			c, _, _ := w.(http.Hijacker).Hijack()
+			c.Close()
+			return
+		}
+		if r.URL.Path == "/404" {
+			w.WriteHeader(404)
+			return
+		}
+		w.Write([]byte("liste"))
+	}))
+	defer srv.Close()
+	c := NewClient()
+	b, err := c.get(srv.URL + "/x")
+	if err != nil || string(b) != "liste" || n != 2 {
+		t.Fatalf("b=%q err=%v Versuche=%d", b, err, n)
+	}
+	n = 1
+	if _, err := c.get(srv.URL + "/404"); err == nil || n != 2 {
+		t.Fatalf("404 wurde wiederholt oder nicht gemeldet: err=%v Versuche=%d", err, n-1)
+	}
+}
