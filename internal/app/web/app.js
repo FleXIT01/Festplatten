@@ -1029,15 +1029,26 @@ async function showRescueMap(job) {
     box.querySelector('#exportRescueMap').onclick = async () => {
       try {
         const csv = await api(endpoint + rescueJobQuery(job, { format: 'csv' }));
-        const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = 'rettung-' + job.id + '.csv';
-        link.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        saveBlob('rettung-' + job.id + '.csv', new Blob([csv], { type: 'text/csv' }));
       } catch (e) { toast(esc(e.message), 'bad'); }
     };
   } catch (e) { box.innerHTML = `<p class="badbox">${esc(e.message)}</p>`; }
+}
+
+// Datei aus dem Browser speichern; in der Android-App über deren Brücke (blob:-Adressen kann sie nicht laden).
+function saveBlob(name, blob) {
+  if (window.FptApp) {
+    const r = new FileReader();
+    r.onload = () => FptApp.saveBase64(name, blob.type || 'application/octet-stream', String(r.result).split(',')[1] || '');
+    r.readAsDataURL(blob);
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 // ---------- Vorschau gefundener Dateien ----------
@@ -1217,7 +1228,9 @@ async function viewCerts(v, dir) {
       } catch (e) { toast('PDF konnte nicht gespeichert werden: ' + esc(e.message), 'bad'); }
       return;
     }
-    const a = document.createElement('a'); a.href = url; a.download = p.split(/[\\/]/).pop(); document.body.appendChild(a); a.click(); a.remove();
+    const name = p.split(/[\\/]/).pop();
+    if (window.FptApp) { FptApp.download(new URL(url, location.href).href, name); return; } // Android-App: in Downloads
+    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   };
 }
 
