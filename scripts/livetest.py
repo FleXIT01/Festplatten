@@ -185,6 +185,13 @@ try:
         a = re.search(rb"WLAN bereit: Adresse (192\.168\.77\.\d+)", seg)
         check(a is not None, "WLAN mit WPA2-Passwort verbunden, Adresse %s per DHCP" % (a.group(1).decode() if a else ""),
               "WLAN-Verbindung fehlgeschlagen: %r" % seg[-600:])
+        if a is None:
+            mk = len(buf)
+            send("cat /tmp/hostapd.log; ps | grep -e hostap -e wpa_s; ip link; W=/run/wpa_supplicant; "
+                 "wpa_cli -p $W -i wlan0 status; wpa_cli -p $W -i wlan0 scan; sleep 5; wpa_cli -p $W -i wlan0 scan_results; "
+                 "dmesg | tail -20; echo D-$((3+1))ENDE\n")
+            wait(rb"D-4ENDE\s*\r?\n", 120, mk)
+            print("DIAGNOSE\n" + buf[mk:].decode("utf-8", "replace"))
         # falsches Passwort → verständliche Meldung
         mk = len(buf)
         send("FPT_WLAN_PASS=falsch1234 fpt netz wlan 'fpt Test'; echo W-$((2+1))ENDE\n")
