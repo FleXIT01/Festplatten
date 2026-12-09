@@ -2,12 +2,10 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [2.7.0] – 2026-12-09
+## [2.7.1] – 2026-12-09
 
-Linux-Installationssticks für PC und ARM (aktuelle Version, geprüft, richtig formatiert, Startfähigkeit
-kontrolliert), Live-System mit WLAN, mehr Netzwerktreibern, Neustart und schnellerem Start, iPhone als
-Netzwerk, eigene Handy-Ansicht, Web-App und Android-App mit Selbst-Aktualisierung, Sprache und Darstellung
-bleiben erhalten.
+Bedienung am Handy: eigene Handy-Ansicht, Web-App und Android-App „fpt Fernbedienung“, die sich wie das
+PC-Programm mit einem Tipp aktualisiert. Fußleiste am PC wieder aufgeräumt.
 
 ### Neu
 - **Android-App „fpt Fernbedienung“** (`fpt-fernbedienung.apk` im Release): QR-Code der Fernbedienung in
@@ -23,6 +21,21 @@ bleiben erhalten.
 - **Web-App:** Im Browser „Zum Startbildschirm hinzufügen“ (iPhone: Teilen → „Zum Home-Bildschirm“) – fpt
   öffnet dann im Vollbild mit eigenem Symbol. Nach einem Neustart von fpt erklärt eine Seite, dass der
   QR-Code neu gescannt werden muss (statt eines Fehlertexts).
+
+### Behoben
+- **Fußleiste links am PC:** „Neustart“ und „Ausschalten“ (nur fürs Live-System gedacht) wurden auch am
+  normalen PC angezeigt, die fünf Knöpfe lagen übereinander. Jetzt am PC nur Darstellung, Sprache und
+  Beenden; im Live-System alle fünf sauber in zwei Zeilen.
+- **Fernbedienung:** Der Schlüssel bleibt während einer Sitzung gleich, auch wenn später eine neue
+  Netzwerkadresse dazukommt – die App muss nicht neu verbinden.
+
+## [2.7.0] – 2026-12-09
+
+Linux-Installationssticks für PC und ARM (aktuelle Version, geprüft, richtig formatiert, Startfähigkeit
+kontrolliert), Live-System mit WLAN, mehr Netzwerktreibern, Neustart und schnellerem Start, iPhone als
+Netzwerk, Sprache und Darstellung bleiben erhalten.
+
+### Neu
 - **Linux-Sticks für PC und ARM:** „USB & Start → Linux-Stick erstellen“ bzw. `fpt usb linux NAME GERÄT`
   (Liste: `fpt usb linux liste`). Für PCs Ubuntu (Desktop/Server, LTS), Kubuntu, Xubuntu, Linux Mint, Debian
   (Netzinstallation, Live GNOME/KDE), Fedora Workstation, openSUSE Tumbleweed, Arch, Alpine, Kali (Installer); für ARM
