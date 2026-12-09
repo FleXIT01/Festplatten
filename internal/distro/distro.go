@@ -85,23 +85,25 @@ func (c *Client) get(url string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 }
 
-// exists prüft per HEAD, ob eine Datei auf dem Server liegt (Weiterleitungen werden verfolgt).
-func (c *Client) exists(url string) bool {
+// exists prüft, ob eine Datei auf dem Server liegt (Weiterleitungen werden verfolgt). Mit GET und
+// „Range: bytes=0-0“ statt HEAD: Manche Spiegelverteiler beantworten HEAD anders als GET.
+func (c *Client) exists(url string) (bool, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "HEAD", c.u(url), nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", c.u(url), nil)
 	if err != nil {
-		return false
+		return false, err.Error()
 	}
+	req.Header.Set("Range", "bytes=0-0")
 	if c.UA != "" {
 		req.Header.Set("User-Agent", c.UA)
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return false
+		return false, err.Error()
 	}
 	resp.Body.Close()
-	return resp.StatusCode == 200
+	return resp.StatusCode == 200 || resp.StatusCode == 206, resp.Status
 }
 
 // Resolve ermittelt die aktuelle Version eines Eintrags.
@@ -523,13 +525,16 @@ func kaliLive(c *Client) (Release, error) {
 		"https://kali.download/base-images/kali-" + r.Version + "/" + r.File,
 		r.URL,
 	}
+	var tried []string
 	for _, u := range cands {
-		if c.exists(u) {
+		ok, st := c.exists(u)
+		if ok {
 			r.URL = u
 			return r, nil
 		}
+		tried = append(tried, u+" ("+st+")")
 	}
-	return r, fmt.Errorf("%s: auf keinem Kali-Server gefunden", r.File)
+	return r, fmt.Errorf("%s: auf keinem Kali-Server gefunden: %s", r.File, strings.Join(tried, ", "))
 }
 
 // Catalog liefert alle Einträge (Reihenfolge = Anzeige).
