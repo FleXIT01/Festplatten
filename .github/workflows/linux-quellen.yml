@@ -1,15 +1,17 @@
 name: Linux-Quellen prüfen
 
 # Prüft gegen die echten Server, ob fpt für jede Distribution der Liste („fpt usb linux liste“)
-# die aktuelle Version samt offizieller SHA-256 findet und die Datei erreichbar ist (lädt nur
-# die kleinen Listen, keine Abbilder). Nur auf Knopfdruck (Actions → „Linux-Quellen prüfen“).
+# die aktuelle Version samt offizieller SHA-256 findet und die Datei erreichbar ist. Danach werden
+# zwei kleine Systeme wirklich geladen und auf einen Stick (Abbilddatei) geschrieben: Alpine für den
+# Raspberry Pi (tar.gz → FAT32) und Raspberry Pi OS Lite 32 Bit (img.xz, gestreamt entpackt, gegen
+# beide offiziellen Prüfsummen). Nur auf Knopfdruck (Actions → „Linux-Quellen prüfen“).
 on:
   workflow_dispatch:
 
 jobs:
   quellen:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -17,3 +19,17 @@ jobs:
           go-version: stable
       - name: Alle Quellen auflösen
         run: FPT_ONLINE=1 go test ./internal/distro -run TestOnlineCatalog -count=1 -v
+      - name: Echte Sticks schreiben (Alpine Pi, Raspberry Pi OS Lite)
+        run: |
+          set -e
+          go build -o fpt ./cmd/fpt
+          sudo apt-get install -y -qq mtools fdisk >/dev/null
+          truncate -s 1G alpine.img
+          ./fpt --yes usb linux alpine-rpi:arm64 alpine.img
+          sfdisk -d alpine.img
+          mdir -i alpine.img@@1M ::/ | head -20
+          mtype -i alpine.img@@1M ::/config.txt >/dev/null
+          truncate -s 4G raspios.img
+          ./fpt --yes usb linux raspios-lite:armhf raspios.img --direkt
+          sfdisk -d raspios.img
+          mdir -i raspios.img@@$(( $(sfdisk -d raspios.img | awk -F'[=,]' '/start=/{print $2; exit}') * 512 )) ::/ | head -20

@@ -85,6 +85,25 @@ func (c *Client) get(url string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 }
 
+// exists prüft per HEAD, ob eine Datei auf dem Server liegt (Weiterleitungen werden verfolgt).
+func (c *Client) exists(url string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "HEAD", c.u(url), nil)
+	if err != nil {
+		return false
+	}
+	if c.UA != "" {
+		req.Header.Set("User-Agent", c.UA)
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode == 200
+}
+
 // Resolve ermittelt die aktuelle Version eines Eintrags.
 func (e *Entry) Resolve(c *Client) (Release, error) {
 	r, err := e.resolve(c)
@@ -478,10 +497,39 @@ func fixed(url string) func(c *Client) (Release, error) {
 			return Release{}, err
 		}
 		for name, h := range ParseSums(b) {
-			return Release{URL: url, File: url[strings.LastIndex(url, "/")+1:], Version: name, SHA256: h}, nil
+			// Die Prüfsummenliste nennt die Datei mit Datumsstempel (…-Snapshot20261206-Media.iso). Diese
+			// wird geladen, nicht der Verweis „Current“: Der zeigt nach dem nächsten Snapshot auf eine neue
+			// Datei, und die Prüfsumme passte dann nicht mehr zum Download.
+			r := Release{URL: url, File: url[strings.LastIndex(url, "/")+1:], Version: name, SHA256: h}
+			if m := regexp.MustCompile(`Snapshot(\d{8})`).FindStringSubmatch(name); m != nil && !strings.ContainsAny(name, "/\\") {
+				r.URL, r.File, r.Version = url[:strings.LastIndex(url, "/")+1]+name, name, m[1]
+			}
+			return r, nil
 		}
 		return Release{}, fmt.Errorf("keine Prüfsumme in %s.sha256", url)
 	}
+}
+
+// kaliLive: Das Live-Abbild steht in der Prüfsummenliste von cdimage.kali.org/current, liegt dort aber
+// nicht (404). Geladen wird es aus dem Versionsverzeichnis bzw. vom offiziellen Spiegel kali.download –
+// die Prüfsumme bleibt die aus der offiziellen Liste.
+func kaliLive(c *Client) (Release, error) {
+	r, err := fromSums(c, "https://cdimage.kali.org/current/", "SHA256SUMS", regexp.MustCompile(`^kali-linux-(\d{4}\.\d+[a-z]?)-live-amd64\.iso$`))
+	if err != nil {
+		return r, err
+	}
+	cands := []string{
+		"https://cdimage.kali.org/kali-" + r.Version + "/" + r.File,
+		"https://kali.download/base-images/kali-" + r.Version + "/" + r.File,
+		r.URL,
+	}
+	for _, u := range cands {
+		if c.exists(u) {
+			r.URL = u
+			return r, nil
+		}
+	}
+	return r, fmt.Errorf("%s: auf keinem Kali-Server gefunden", r.File)
 }
 
 // Catalog liefert alle Einträge (Reihenfolge = Anzeige).
@@ -512,7 +560,7 @@ func Catalog() []*Entry {
 		{ID: "kali", Arch: "amd64", Name: "Kali Linux (Installer)", Kind: "iso", Note: "Sicherheitstests", Source: "cdimage.kali.org",
 			resolve: sums("https://cdimage.kali.org/current/", "SHA256SUMS", `^kali-linux-(\d{4}\.\d+[a-z]?)-installer-amd64\.iso$`)},
 		{ID: "kali-live", Arch: "amd64", Name: "Kali Linux (Live)", Kind: "iso", Note: "Sicherheitstests ohne Installation", Source: "cdimage.kali.org",
-			resolve: sums("https://cdimage.kali.org/current/", "SHA256SUMS", `^kali-linux-(\d{4}\.\d+[a-z]?)-live-amd64\.iso$`)},
+			resolve: kaliLive},
 
 		// ---- ARM (64 Bit) ----
 		{ID: "raspios", Arch: "arm64", Name: "Raspberry Pi OS (64 Bit, Desktop)", Kind: "img", Note: "Raspberry Pi 3/4/5, Zero 2", Source: "downloads.raspberrypi.com",
