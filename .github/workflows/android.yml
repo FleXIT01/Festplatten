@@ -1,0 +1,43 @@
+name: Android-App
+
+# Baut die Android-App (fpt-Fernbedienung) und prüft sie auf einem echten Android-Emulator:
+# QR-Link einer laufenden fpt-Fernbedienung öffnen, falschen Schlüssel ablehnen, Selbst-Aktualisierung
+# (falsche Prüfsumme abgelehnt, richtige installiert per Tipp). Bildschirmfotos als Artefakt.
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", "internal/app/gui_remote.go", "internal/app/gui.go", "internal/app/web/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: App-Logik auf dem PC (gegen echte fpt-Fernbedienung)
+        run: android/test/run.sh
+      - name: KVM für den Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Emulator-Test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: python3 android/test/emulator_test.py
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: android-emulator
+          path: dist/emulator/
