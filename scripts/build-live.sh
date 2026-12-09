@@ -42,6 +42,7 @@ CORE="ahci libahci ata_piix ata_generic pata_acpi sata_nv sata_sil sata_via nvme
 # Später im Hintergrund (das Menü erscheint vorher): Software-RAID/Verschlüsselung – raid456 misst beim
 # Laden erst seine Rechenwege aus und hielte den Start auf – und WLAN samt Firmware.
 LATE="dm_mod dm_crypt md_mod raid0 raid1 raid456
+ ccm cmac michael_mic libarc4 aesni_intel
  iwlwifi iwlmvm iwldvm ath9k ath9k_htc ath10k_pci ath11k_pci ath12k
  rtw88_8822be rtw88_8822ce rtw88_8821ce rtw88_8723de rtw88_8814ae rtw88_8822bu rtw88_8821cu rtw88_8723du
  rtw89_8852ae rtw89_8852be rtw89_8852ce rtw89_8851be rtw89_8922ae rtw89_8852bte
@@ -96,7 +97,7 @@ grep -q '^realtek\.ko$' "$WORK/initrd/lib/modules/order" || { echo "Realtek-PHY-
 # Treiber anfordern (scripts/fwselect.py), statt aller ~600 MB.
 mkdir -p "$WORK/fw"
 (cd "$WORK/fw" && for p in linux-firmware-intel-wireless linux-firmware-realtek linux-firmware-mediatek \
-    linux-firmware-qualcomm-wireless linux-firmware-broadcom-wireless linux-firmware-misc; do
+    linux-firmware-qualcomm-wireless linux-firmware-broadcom-wireless linux-firmware-misc wireless-regdb; do
   apt-get download "$p" >/dev/null 2>&1 || true; done
   ls ./*.deb >/dev/null 2>&1 || apt-get download linux-firmware >/dev/null 2>&1 || true)
 for f in "$WORK"/fw/*.deb; do [ -e "$f" ] && dpkg-deb -x "$f" "$WORK/fw/root"; done
@@ -104,6 +105,12 @@ FWSRC="$WORK/fw/root/lib/firmware"; [ -d "$FWSRC" ] || FWSRC="$WORK/fw/root/usr/
 [ -d "$FWSRC" ] || { echo "Firmwarepakete nicht ladbar" >&2; exit 1; }
 python3 "$ROOT/scripts/fwselect.py" "$FWSRC" "$WORK/initrd/lib/firmware" "${CORE_MODS[@]}"
 python3 "$ROOT/scripts/fwselect.py" "$FWSRC" "$LATEROOT/lib/firmware" "${LATE_MODS[@]}"
+# Funkfrequenzen je Land (sonst nur eingeschränkte „Welt“-Kanäle); WLAN-Verschlüsselung ccm/cmac steht in $LATE
+for f in regulatory.db regulatory.db.p7s; do
+  r=$(find "$WORK/fw/root" -name "$f" -type f | head -1); [ -n "$r" ] && cp "$r" "$LATEROOT/lib/firmware/"
+done
+[ -f "$LATEROOT/lib/firmware/regulatory.db" ] || { echo "regulatory.db (wireless-regdb) fehlt" >&2; exit 1; }
+for m in ccm.ko cmac.ko; do grep -qx "$m" "$LATEROOT/lib/modules/order.late" || { echo "WLAN-Verschlüsselung $m fehlt" >&2; exit 1; }; done
 (cd "$WORK/initrd/lib/firmware" && find . -type f) | while read -r f; do rm -f "$LATEROOT/lib/firmware/$f"; done
 for f in rtl_nic/rtl8125b-2.fw tigon/tg3_tso5.bin; do # Ethernet-Firmware muss sofort da sein
   ls "$WORK/initrd/lib/firmware/$f"* >/dev/null 2>&1 || { echo "Ethernet-Firmware $f fehlt im initrd" >&2; exit 1; }
