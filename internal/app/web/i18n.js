@@ -2,7 +2,9 @@
 // Sprachumschaltung der Oberfläche (Deutsch/Englisch) ohne Eingriff in die Darstellung:
 // angezeigte Texte werden beim Einfügen ins Dokument anhand des Wörterbuchs ersetzt.
 // Ausgaben der Befehle (Protokoll eines Auftrags) bleiben deutsch.
-const LANG = localStorage.getItem('fptLang') || 'de'; // Standard: Deutsch (Österreich), Englisch nur auf Wunsch
+// Gespeichert in fpt (window.FPT_PREFS kommt mit der Seite) – der Browser-Speicher gilt nur je Port
+// und wäre nach jedem Neustart leer.
+const LANG = (window.FPT_PREFS && FPT_PREFS.lang) || localStorage.getItem('fptLang') || 'de'; // Standard: Deutsch (Österreich), Englisch nur auf Wunsch
 document.documentElement.lang = LANG;
 
 const EN = {
@@ -450,4 +452,9 @@ if (LANG === 'en') {
 }
 document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('langBtn'); if (b) b.textContent = LANG === 'de' ? 'EN' : 'DE'; });
 
-function setLang(l) { localStorage.setItem('fptLang', l); location.reload(); }
+function setLang(l) {
+  localStorage.setItem('fptLang', l);
+  const t = typeof T !== 'undefined' ? T : (new URLSearchParams(location.search).get('t') || sessionStorage.getItem('fptT') || '');
+  fetch('/api/prefs', { method: 'POST', headers: { 'X-FPT-Token': t, 'Content-Type': 'application/json' }, body: JSON.stringify({ lang: l }) })
+    .catch(() => { }).finally(() => location.reload());
+}

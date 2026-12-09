@@ -397,6 +397,12 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       if (!j.done || j.code !== 0) throw new Error(`Fallakte ${id}: Auftrag endete mit ${j.code}\n` + (j.lines || []).slice(-8).join('\n'));
     };
     await runCase('fneu', { dir: caseDir, az: 'AZ-GUI-1' });
+    // Sprache und Darstellung wie ein Anwender umstellen (Knöpfe in der Seitenleiste)
+    await page.evaluate(() => { location.hash = '#/'; });
+    if (await page.evaluate(() => document.documentElement.dataset.theme) !== 'dark') await page.click('#themeBtn');
+    await Promise.all([page.waitForEvent('load'), page.click('#langBtn')]);
+    await ready();
+    if (await page.evaluate(() => LANG) !== 'en') fail('Sprache: Umschalten auf Englisch wirkt nicht');
     const exited = once(proc, 'exit');
     proc.kill();
     await exited;
@@ -406,6 +412,13 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.goto(url);
     await ready();
     await page.waitForFunction(dir => S.fall === dir, caseDir, { timeout: 5000 }).catch(() => {});
+    const prefs = await page.evaluate(() => [LANG, document.documentElement.dataset.theme, localStorage.getItem('fptLang')]);
+    if (prefs[2] !== null) fail('Test aussagelos: Browser-Speicher des neuen Ports nicht leer');
+    if (prefs[0] !== 'en' || prefs[1] !== 'dark') fail(`Sprache/Darstellung nach Neustart verloren: ${prefs[0]}/${prefs[1]}`);
+    else ok('Sprache (Englisch) und Darstellung (dunkel) nach Neustart von fpt erhalten');
+    await page.evaluate(() => post('/api/prefs', { theme: 'light' }));
+    await Promise.all([page.waitForEvent('load'), page.evaluate(() => setLang('de'))]);
+    await ready();
     const active = await page.evaluate(() => S.fall);
     if (active !== caseDir) fail(`Fallakte: nach Neustart nicht mehr aktiv (${active || 'keine'})`);
     else if (!(await page.locator('#banner').textContent()).includes(caseDir)) fail('Fallakte: Hinweisleiste nach Neustart fehlt');
@@ -418,6 +431,48 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       else ok('Fallakte angelegt, nach Neustart von fpt (neuer Port) weiter aktiv, Bericht erzeugt');
     }
     await page.evaluate(() => setCase(''));
+  }
+  // Langsame Seiten dürfen die inzwischen geöffnete Seite nicht überschreiben: Server künstlich
+  // verzögern und schnell weiterklicken. Jeder Zwischenstand der Seite wird mitgeschrieben – die
+  // Auftragsliste zeichnet sich z. B. alle 2 s neu und würde ein kurzes Überschreiben sonst verdecken.
+  {
+    const failsBefore = fails;
+    const slow = ms => async route => { await new Promise(r => setTimeout(r, ms)); await route.continue().catch(() => {}); };
+    const watch = () => page.evaluate(() => {
+      window.__views = [];
+      new MutationObserver(() => window.__views.push($('#view').textContent)).observe($('#view'), { childList: true, subtree: true, characterData: true });
+    });
+    const seen = () => page.evaluate(() => window.__views.join('\n'));
+    const isDisks = u => u.pathname === '/api/disks';
+    await page.route(isDisks, slow(1500));
+    await page.goto(url);
+    await ready();
+    await page.evaluate(() => { location.hash = '#/task/fbericht'; });
+    await watch();
+    await page.waitForTimeout(2500);
+    if (/Alle angeschlossenen Laufwerke/.test(await seen())) fail('Wettlauf: Übersicht hat den geöffneten Assistenten überschrieben');
+    await page.unroute(isDisks);
+    const disks = await page.evaluate(() => S.disks.map(d => d.path));
+    if (disks.length < 2) fail('Wettlauf: zu wenige (simulierte) Laufwerke für den Test');
+    else {
+      const [a, b] = disks;
+      const isA = u => u.pathname === '/api/disk' && u.searchParams.get('path') === a;
+      await page.route(isA, slow(1500));
+      await page.evaluate(([a, b]) => { location.hash = '#/disk/' + encodeURIComponent(a); setTimeout(() => { window.__views = []; location.hash = '#/disk/' + encodeURIComponent(b); }, 100); }, [a, b]);
+      await watch();
+      await page.waitForTimeout(3000);
+      const after = (await seen()).split('\n').filter(x => x.includes('Laufwerk wird gelesen') === false);
+      if (after.some(x => x.includes(a) && !x.includes(b))) fail(`Wettlauf: Laufwerk ${a} überschreibt ${b}`);
+      await page.unroute(isA);
+    }
+    const isCerts = u => u.pathname === '/api/certs';
+    await page.route(isCerts, slow(1500));
+    await page.evaluate(() => { location.hash = '#/certs'; setTimeout(() => { location.hash = '#/jobs'; }, 100); });
+    await watch();
+    await page.waitForTimeout(2500);
+    if (/Prüfkette prüfen/.test(await seen())) fail('Wettlauf: Zertifikatsseite überschreibt die Auftragsliste');
+    await page.unroute(isCerts);
+    if (fails === failsBefore) ok('Langsame Seiten überschreiben die inzwischen geöffnete Seite nicht (Übersicht, Laufwerk, Zertifikate)');
   }
   // fpt-Live-Stick wie ein Einsteiger: keine ISO vorhanden → fpt lädt sie selbst (hier von einem
   // lokalen Veröffentlichungs-Server), prüft die Prüfsumme, schreibt den (simulierten) Stick und

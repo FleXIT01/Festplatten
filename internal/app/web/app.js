@@ -3,7 +3,7 @@
 
 const T = new URLSearchParams(location.search).get('t') || sessionStorage.getItem('fptT') || '';
 sessionStorage.setItem('fptT', T);
-const S = { fall: localStorage.getItem('fptFall') || '', info: {}, disks: [], diskSmart: false, methods: [], jobs: [], seenDone: {}, results: {}, jobEnv: {}, theme: localStorage.getItem('fptTheme') || '' };
+const S = { fall: localStorage.getItem('fptFall') || '', info: {}, disks: [], diskSmart: false, methods: [], jobs: [], seenDone: {}, results: {}, jobEnv: {}, theme: (window.FPT_PREFS && FPT_PREFS.theme) || localStorage.getItem('fptTheme') || '' };
 
 // ---------- Hilfen ----------
 async function api(path, opts = {}) {
@@ -362,7 +362,13 @@ function navHTML() {
   $('#nav').innerHTML = h;
 }
 
+// Jede Navigation zählt hoch. Seiten, die nachladen, prüfen danach, ob sie noch gezeigt werden –
+// sonst überschriebe eine langsame Seite die inzwischen geöffnete (z. B. Übersicht über einem Assistenten,
+// SMART-Werte von Laufwerk A im Kasten von Laufwerk B).
+let routeGen = 0;
+const stillShown = g => g === routeGen;
 async function route() {
+  const g = ++routeGen;
   if (shownJob) { shownJob.close(); shownJob = null; }
   navHTML();
   const h = location.hash || '#/';
@@ -379,7 +385,7 @@ async function route() {
     else if (parts[0] === 'certs') await viewCerts(v);
     else if (parts[0] === 'about') viewAbout(v);
     else v.innerHTML = '<div class="empty">Seite nicht gefunden</div>';
-  } catch (e) { v.innerHTML = `<div class="badbox">Fehler: ${esc(e.message)}</div>`; }
+  } catch (e) { if (stillShown(g)) v.innerHTML = `<div class="badbox">Fehler: ${esc(e.message)}</div>`; }
 }
 
 // ---------- Übersicht ----------
@@ -401,18 +407,21 @@ function healthChip(hv, temp) {
   return `<span class="chip ${k}">${esc(hv)}</span>` + (temp > 0 ? ` <span class="chip">${temp} °C</span>` : '');
 }
 async function loadDisks(smart) { const q = []; if (smart) q.push('smart=1'); if (S.showVirtual) q.push('all=1'); S.disks = (await api('/api/disks' + (q.length ? '?' + q.join('&') : ''))) || []; if (smart) S.diskSmart = true; return S.disks; }
-function toggleVirtual(on) { S.showVirtual = on; S.diskSmart = false; loadDisks(false).then(() => { renderDash($('#view')); loadDisks(true).then(() => { if ((location.hash || '#/') === '#/') renderDash($('#view')); }).catch(() => { }); }); }
+function toggleVirtual(on) { const g = routeGen; S.showVirtual = on; S.diskSmart = false; loadDisks(false).then(() => { if (!stillShown(g)) return; renderDash($('#view')); loadDisks(true).then(() => { if (stillShown(g)) renderDash($('#view')); }).catch(() => { }); }); }
+// „Aktualisieren“-Knöpfe: neu einlesen, aber nur zeichnen, wenn die Seite noch offen ist
+function refreshDash() { const g = routeGen; loadDisks(true).then(() => { if (stillShown(g)) renderDash($('#view')); }); }
+function refreshTaskDisks() { const g = routeGen; loadDisks(false).then(() => { if (stillShown(g)) renderTask($('#view')); }); }
 async function viewDashboard(v) {
   v.innerHTML = `<h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p><div class="empty">Laufwerke werden gelesen …</div>`;
-  // Während die Laufwerke gelesen werden, kann schon eine andere Seite offen sein – dann nicht überschreiben.
-  if (!S.disks.length || !S.diskSmart) { await loadDisks(false); if ((location.hash || '#/') !== '#/') return; renderDash(v); loadDisks(true).then(() => { if ((location.hash || '#/') === '#/') renderDash(v); }).catch(() => { }); }
+  const g = routeGen; // während die Laufwerke gelesen werden, kann schon eine andere Seite offen sein
+  if (!S.disks.length || !S.diskSmart) { await loadDisks(false); if (!stillShown(g)) return; renderDash(v); loadDisks(true).then(() => { if (stillShown(g)) renderDash(v); }).catch(() => { }); }
   else renderDash(v);
 }
 function renderDash(v) {
   const total = S.disks.reduce((a, d) => a + d.size, 0);
   const running = S.jobs.filter(j => !j.done).length;
   const bad = S.disks.filter(d => d.health === 'SCHLECHT' || d.health === 'VORSICHT').length;
-  let h = `<div class="row"><div><h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p></div><span class="spacer"></span><label class="small mut" style="display:flex;align-items:center;gap:6px;cursor:pointer" title="Loop-/Snap-Geräte und eingehängte Abbilder (DMG/VHD) mitanzeigen"><input type="checkbox" ${S.showVirtual ? 'checked' : ''} onchange="toggleVirtual(this.checked)"> Virtuelle Laufwerke</label><button onclick="loadDisks(true).then(()=>renderDash($('#view')))">${ic('refresh')} Aktualisieren</button></div>
+  let h = `<div class="row"><div><h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p></div><span class="spacer"></span><label class="small mut" style="display:flex;align-items:center;gap:6px;cursor:pointer" title="Loop-/Snap-Geräte und eingehängte Abbilder (DMG/VHD) mitanzeigen"><input type="checkbox" ${S.showVirtual ? 'checked' : ''} onchange="toggleVirtual(this.checked)"> Virtuelle Laufwerke</label><button onclick="refreshDash()">${ic('refresh')} Aktualisieren</button></div>
   <div class="grid g4" style="margin-bottom:18px">
     <div class="card stat"><span>Laufwerke</span><b>${S.disks.length}</b></div>
     <div class="card stat"><span>Gesamtkapazität</span><b>${sz(total)}</b></div>
@@ -433,7 +442,9 @@ function renderDash(v) {
 // ---------- Laufwerk ----------
 async function viewDisk(v, path) {
   v.innerHTML = '<div class="empty">Laufwerk wird gelesen …</div>';
+  const g = routeGen;
   const d = await api('/api/disk?path=' + encodeURIComponent(path));
+  if (!stillShown(g)) return;
   const inf = d.info || {}, parts = (d.table && d.table.parts) || [];
   const enc = encodeURIComponent(path);
   const act = (id, t, icon, danger) => `<a class="btn ${danger ? '' : ''}" href="#/task/${id}?dev=${enc}">${ic(icon)} ${t}</a>`;
@@ -456,7 +467,7 @@ async function viewDisk(v, path) {
    <div class="card"><h3>${ic('pie')} Partitionieren</h3><div class="row">${inf.system ? '<span class="mut">Systemlaufwerk – gesperrt</span>' : act('padd', 'Anlegen', 'pie') + act('pfmt', 'Formatieren', 'refresh') + act('ptab', 'Neue Tabelle', 'pie')}</div></div></div>
   <h2>Gesundheit</h2><div id="smartBox" class="card"><div class="mut">SMART wird gelesen …</div></div>`;
   v.innerHTML = h;
-  api('/api/disk?smart=1&path=' + enc).then(x => renderSmart($('#smartBox'), x)).catch(e => { const b = $('#smartBox'); if (b) b.innerHTML = `<span class="mut">${esc(e.message)}</span>`; });
+  api('/api/disk?smart=1&path=' + enc).then(x => { if (stillShown(g)) renderSmart($('#smartBox'), x); }).catch(e => { const b = stillShown(g) && $('#smartBox'); if (b) b.innerHTML = `<span class="mut">${esc(e.message)}</span>`; });
 }
 function renderSmart(box, x) {
   if (!box) return;
@@ -517,7 +528,7 @@ function fieldHTML(f, val) {
   let inner = '';
   switch (f.type) {
     case 'disk':
-      inner = `<div class="inline"><select data-k="${f.k}">${diskOptions(f, v)}</select>${f.allowFile || f.allowDir ? `<button type="button" onclick="pickInto('${f.k}', ${f.save ? "'save'" : f.allowDir ? "'dir'" : "'file'"})">${ic('folder')} Datei…</button>` : ''}<button type="button" class="ghost" title="Laufwerke neu einlesen" onclick="loadDisks(false).then(()=>renderTask($('#view')))">${ic('refresh')}</button></div>`; break;
+      inner = `<div class="inline"><select data-k="${f.k}">${diskOptions(f, v)}</select>${f.allowFile || f.allowDir ? `<button type="button" onclick="pickInto('${f.k}', ${f.save ? "'save'" : f.allowDir ? "'dir'" : "'file'"})">${ic('folder')} Datei…</button>` : ''}<button type="button" class="ghost" title="Laufwerke neu einlesen" onclick="refreshTaskDisks()">${ic('refresh')}</button></div>`; break;
     case 'disks':
       inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono ${x === 'missing' ? 'missing' : ''}" value="${esc(x)}" readonly><button type="button" onclick="W.val['${f.k}'].splice(${i},1);renderTask($('#view'))">${ic('x')}</button></div>`).join('') : '<div class="mut small" style="margin-bottom:6px">Noch keine Mitglieder – in der richtigen Reihenfolge hinzufügen, falls bekannt.</div>') +
         `<div class="row"><select onchange="if(this.value){W.val['${f.k}'].push(this.value);renderTask($('#view'))}"><option value="">+ Laufwerk hinzufügen</option>${S.disks.map(d => `<option value="${esc(d.path)}">${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}</option>`).join('')}</select><button type="button" onclick="pickFile({mode:'file'}).then(p=>{if(p){W.val['${f.k}'].push(p);renderTask($('#view'))}})">${ic('folder')} Image…</button><button type="button" onclick="W.val['${f.k}'].push('missing');renderTask($('#view'))">fehlt (missing)</button></div>`; break;
@@ -1143,7 +1154,9 @@ function renderUndelete(box, j) {
 
 // ---------- Zertifikate ----------
 async function viewCerts(v, dir) {
+  const g = routeGen;
   const r = await api('/api/certs' + (dir ? '?dir=' + encodeURIComponent(dir) : ''));
+  if (!stillShown(g)) return;
   let h = `<div class="row"><h1>Zertifikate</h1><span class="spacer"></span><a class="btn" href="#/task/certchain?dir=${encodeURIComponent(r.dir)}">${ic('shield')} Prüfkette prüfen</a><button id="cdir">${ic('folder')} Ordner wählen …</button></div><p class="sub mono small">${esc(r.dir)}</p>`;
   if (!r.certs.length) h += '<div class="card empty">Keine Zertifikate in diesem Ordner. Sie entstehen beim sicheren Löschen.</div>';
   else {
@@ -1266,7 +1279,7 @@ function renderBanner() {
 
 // ---------- Start ----------
 function applyTheme() { const t = S.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.theme = t; }
-$('#themeBtn').onclick = () => { S.theme = (document.documentElement.dataset.theme === 'dark') ? 'light' : 'dark'; localStorage.setItem('fptTheme', S.theme); applyTheme(); };
+$('#themeBtn').onclick = () => { S.theme = (document.documentElement.dataset.theme === 'dark') ? 'light' : 'dark'; localStorage.setItem('fptTheme', S.theme); post('/api/prefs', { theme: S.theme }).catch(() => { }); applyTheme(); };
 $('#quitBtn').onclick = async () => { const n = S.jobs.filter(j => !j.done).length; if (!confirm(n ? `Es laufen noch ${n} Aufträge – sie werden abgebrochen. Beenden?` : 'fpt beenden?')) return; await post('/api/quit', {}); document.body.innerHTML = '<div class="empty" style="padding-top:30vh">fpt wurde beendet. Dieses Fenster kann geschlossen werden.</div>'; setTimeout(() => window.close(), 400); };
 window.addEventListener('beforeunload', e => { if (S.jobs.some(j => !j.done)) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('hashchange', route);

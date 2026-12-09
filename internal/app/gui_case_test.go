@@ -59,3 +59,29 @@ func TestGUIActiveCase(t *testing.T) {
 		t.Fatalf("Schließen hat die Datei nicht entfernt: %v", err)
 	}
 }
+
+// Sprache und Hell/Dunkel überleben einen Neustart und kommen gleich mit der Seite.
+func TestGUIPrefs(t *testing.T) {
+	cfg := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", cfg)
+	t.Setenv("HOME", cfg)
+	t.Setenv("AppData", cfg)
+	s := &guiServer{token: "tok"}
+	w := httptest.NewRecorder()
+	s.prefsH(w, httptest.NewRequest("POST", "/api/prefs", strings.NewReader(`{"lang":"en"}`)))
+	w = httptest.NewRecorder()
+	s.prefsH(w, httptest.NewRequest("POST", "/api/prefs", strings.NewReader(`{"theme":"dark","lang":"<script>"}`)))
+	if w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	s2 := &guiServer{token: "tok"} // neue Oberfläche
+	w = httptest.NewRecorder()
+	s2.index(w, httptest.NewRequest("GET", "/?t=tok", nil))
+	page := w.Body.String()
+	if !strings.Contains(page, `window.FPT_PREFS={"lang":"en","theme":"dark"};`) {
+		t.Fatalf("Einstellungen nicht in der Seite:\n%s", page[:400])
+	}
+	if strings.Contains(page, "{{PREFS}}") || strings.Contains(page, "<script>\"") {
+		t.Fatal("Platzhalter oder ungültiger Wert in der Seite")
+	}
+}
