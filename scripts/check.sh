@@ -85,6 +85,11 @@ if [ $VOLL = 1 ]; then
   schritt "Live-ISO"
   if command -v xorriso >/dev/null && [ "$(id -u)" = 0 ]; then
     lauf "Live-ISO bauen" ./scripts/build-live.sh
+    if command -v qemu-system-x86_64 >/dev/null; then
+      lauf "Live-System in der VM: Fernbedienung mit spätem Netz, iPhone-Dienst" python3 scripts/livetest.py dist/fpt-live.iso
+    else
+      echo "– VM-Test übersprungen (braucht qemu-system-x86_64)"
+    fi
   else
     echo "– übersprungen (braucht root und xorriso)"
   fi
