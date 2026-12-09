@@ -76,8 +76,9 @@ ein Bestätigungswort (`LÖSCHEN`, `REINIGEN` …). Strg+C bricht geordnet ab.
 | Eingabe | Wirkung |
 |---|---|
 | `exit` | zurück ins Menü |
-| `poweroff -f` | ausschalten |
-| `reboot -f` | neu starten |
+| `poweroff` | ausschalten (auch Menü `a`) |
+| `reboot` | neu starten (auch Menü `n`) |
+| `fpt netz`, `fpt netz wlan` | Netzwerk-Diagnose, WLAN verbinden |
 | `tastatur de\|at\|ch\|fr\|uk\|us` | Tastaturbelegung wechseln (deutsch: `/` = Umschalt+7) |
 | `fpt BEFEHL …` | jeder Befehl aus [Abschnitt 4](#4-kommandozeile), z. B. `fpt list` |
 | `fpt cert save /dev/sdX` | Zertifikate auf einen USB-Stick sichern (wie Punkt 24) |

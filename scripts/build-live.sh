@@ -67,25 +67,29 @@ add_mod() {
   for d in $soft; do add_mod "$d"; done
   ORDER+=("$path")
 }
-put_mods() { # $1 = Liste, $2 = Reihenfolgedatei
-  ORDER=()
+put_mods() { # $1 = Liste, $2 = Reihenfolgedatei, $3 = Zielwurzel (initrd oder Nachladepaket)
+  local root=$3
+  ORDER=(); MODS=()
+  mkdir -p "$root/lib/modules"
   for m in $1; do add_mod "$m"; done
-  : > "$WORK/initrd/lib/modules/$2"
+  : > "$root/lib/modules/$2"
   for p in "${ORDER[@]}"; do
-    dst="$WORK/initrd/lib/modules/$(basename "$p" | sed -E 's/\.(zst|xz)$//')"
+    dst="$root/lib/modules/$(basename "$p" | sed -E 's/\.(zst|xz)$//')"
     case "$p" in
       *.zst) zstd -q -d "$MODDIR/$p" -o "$dst" ;;
       *.xz) xz -d -c "$MODDIR/$p" > "$dst" ;;
       *) cp "$MODDIR/$p" "$dst" ;;
     esac
-    basename "$dst" >> "$WORK/initrd/lib/modules/$2"
-    ALLMODS+=("$MODDIR/$p")
+    basename "$dst" >> "$root/lib/modules/$2"
+    MODS+=("$MODDIR/$p")
   done
   echo "Treiber ($2): ${#ORDER[@]} Module"
 }
-ALLMODS=()
-put_mods "$CORE" order
-put_mods "$LATE" order.late
+# Nachladepaket: WLAN-/RAID-Treiber und WLAN-Firmware (über 100 MB entpackt) liegen gepackt im initrd und
+# werden erst nach dem Menü im Hintergrund entpackt – so bleibt der Start schnell und klappt auch mit 1 GB RAM.
+LATEROOT="$WORK/late"
+put_mods "$CORE" order "$WORK/initrd"; CORE_MODS=("${MODS[@]}")
+put_mods "$LATE" order.late "$LATEROOT"; LATE_MODS=("${MODS[@]}")
 grep -q '^realtek\.ko$' "$WORK/initrd/lib/modules/order" || { echo "Realtek-PHY-Treiber fehlt" >&2; exit 1; }
 
 # Firmware der gewählten Treiber (Netzwerkkarten, WLAN) aus den Ubuntu-Firmwarepaketen – nur, was die
@@ -98,7 +102,14 @@ mkdir -p "$WORK/fw"
 for f in "$WORK"/fw/*.deb; do [ -e "$f" ] && dpkg-deb -x "$f" "$WORK/fw/root"; done
 FWSRC="$WORK/fw/root/lib/firmware"; [ -d "$FWSRC" ] || FWSRC="$WORK/fw/root/usr/lib/firmware"
 [ -d "$FWSRC" ] || { echo "Firmwarepakete nicht ladbar" >&2; exit 1; }
-python3 "$ROOT/scripts/fwselect.py" "$FWSRC" "$WORK/initrd/lib/firmware" "${ALLMODS[@]}"
+python3 "$ROOT/scripts/fwselect.py" "$FWSRC" "$WORK/initrd/lib/firmware" "${CORE_MODS[@]}"
+python3 "$ROOT/scripts/fwselect.py" "$FWSRC" "$LATEROOT/lib/firmware" "${LATE_MODS[@]}"
+(cd "$WORK/initrd/lib/firmware" && find . -type f) | while read -r f; do rm -f "$LATEROOT/lib/firmware/$f"; done
+for f in rtl_nic/rtl8125b-2.fw tigon/tg3_tso5.bin; do # Ethernet-Firmware muss sofort da sein
+  ls "$WORK/initrd/lib/firmware/$f"* >/dev/null 2>&1 || { echo "Ethernet-Firmware $f fehlt im initrd" >&2; exit 1; }
+done
+(cd "$LATEROOT" && tar -c . | xz -T0 -6) > "$WORK/initrd/lib/late.tar.xz"
+echo "Nachladepaket: $(du -sh "$LATEROOT" | cut -f1) entpackt, $(du -h "$WORK/initrd/lib/late.tar.xz" | cut -f1) gepackt"
 
 cp /bin/busybox "$WORK/initrd/bin/busybox"
 # Programme aus Ubuntu-Paketen samt ihrer Bibliotheken (und glibc) ins initrd übernehmen.
@@ -170,6 +181,9 @@ export PATH=/bin
 # und reagiert nicht. Deshalb immer sofort (nach sync) ausführen.
 for c in reboot poweroff halt; do rm -f /bin/$c; printf '#!/bin/busybox sh\nsync\nexec /bin/busybox %s -f\n' $c > /bin/$c; chmod +x /bin/$c; done
 mkdir -p /run
+# Das Wurzel-Dateisystem (im RAM) darf sonst nur die Hälfte des freien Speichers belegen – zu wenig zum
+# Entpacken der WLAN-Treiber auf Rechnern mit wenig RAM.
+mount -o remount,size=85% / 2>/dev/null
 mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
 # UEFI-Variablen nur lesend (Secure-Boot-Status für „fpt bootsec“); schreibend könnte ein Fehler Firmware beschädigen
 [ -d /sys/firmware/efi/efivars ] && mount -t efivarfs -o ro efivarfs /sys/firmware/efi/efivars 2>/dev/null
@@ -180,7 +194,9 @@ for a in $(cat /proc/cmdline); do case "$a" in kbd=*) KBD=${a#kbd=} ;; fpt.lang=
 [ -f "/usr/share/kmap/$KBD.bmap" ] && loadkmap < "/usr/share/kmap/$KBD.bmap"
 for m in $(cat /lib/modules/order); do insmod /lib/modules/$m 2>/dev/null; done
 # Software-RAID, Verschlüsselung und WLAN (mit Firmware) im Hintergrund – das Menü wartet nicht darauf
-( for m in $(cat /lib/modules/order.late); do insmod /lib/modules/$m 2>/dev/null; done; : > /tmp/.module-fertig ) &
+( cd / && if xz -dc /lib/late.tar.xz | tar -x 2>/tmp/late.err; then rm -f /lib/late.tar.xz
+  else echo "Hinweis: zu wenig Arbeitsspeicher für WLAN- und RAID-Treiber – Kabel oder USB-Tethering verwenden."; fi
+  for m in $(cat /lib/modules/order.late 2>/dev/null); do insmod /lib/modules/$m 2>/dev/null; done; : > /tmp/.module-fertig ) &
 # iPhone: usbmuxd koppelt angesteckte iPhones (am iPhone „Vertrauen“ tippen), erst dann gibt es
 # die Tethering-Schnittstelle; ohne iPhone wartet er nur auf USB-Ereignisse. Im Vordergrund und mit &
 # gestartet: Als Daemon (Standard) blieb er in der VM beim Abkoppeln hängen und hielt den Start auf.

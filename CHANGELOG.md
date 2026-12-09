@@ -4,8 +4,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [2.7.0] – 2026-12-09
 
-Linux-Installationssticks für PC und ARM (aktuelle Version, geprüft, richtig formatiert), iPhone als
-Netzwerk im Live-System, Sprache und Darstellung bleiben erhalten.
+Linux-Installationssticks für PC und ARM (aktuelle Version, geprüft, richtig formatiert, Startfähigkeit
+kontrolliert), Live-System mit WLAN, mehr Netzwerktreibern, Neustart und schnellerem Start, iPhone als
+Netzwerk, Sprache und Darstellung bleiben erhalten.
 
 ### Neu
 - **Linux-Sticks für PC und ARM:** „USB & Start → Linux-Stick erstellen“ bzw. `fpt usb linux NAME GERÄT`
@@ -20,6 +21,10 @@ Netzwerk im Live-System, Sprache und Darstellung bleiben erhalten.
   gelöscht (sonst melden Firmware und Windows eine beschädigte Partitionstabelle), danach 1 MiB hinter dem
   Abbild; anschließend wird der ganze Stick zurückgelesen und verglichen. Dateisammlungen (Alpine für
   Raspberry Pi) kommen auf eine MBR-/FAT32-Partition.
+- **Startfähigkeit wird kontrolliert:** Nach dem Schreiben liest fpt den Stick zurück und sucht die
+  Startdateien für das Zielgerät – UEFI-Startdatei der richtigen Architektur (`BOOTX64.EFI`/`BOOTAA64.EFI`,
+  auch in der EFI-Partition von Hybrid-ISOs), BIOS-Startcode, Raspberry-Pi-Firmware (`config.txt`,
+  `start*.elf` bzw. `kernel*.img`). Fehlt etwas, meldet fpt einen Fehler statt „fertig“.
 - **Stick wieder normal nutzbar machen:** `fpt usb reset GERÄT` bzw. der gleichnamige Assistent – alte Reste
   am Anfang und Ende weg, eine FAT32-Partition über den ganzen Stick.
 - **Gepackte Abbilder beim Schreiben entpacken:** `.img.xz`, `.zst`, `.bz2` (zusätzlich zu `.gz`) – für
@@ -30,13 +35,34 @@ Netzwerk im Live-System, Sprache und Darstellung bleiben erhalten.
   Live-System eine Adresse und die Handy-Fernbedienung funktioniert auch ohne Netzwerkkabel (bisher nur
   Android). In der VM geprüft; mit einem echten iPhone noch nicht.
 
+- **WLAN im Live-System:** Menüpunkt 25 bzw. `fpt netz wlan [NAME]` – Netze suchen, Passwort eingeben
+  (WPA2, WPA3, offen), Adresse holen. Treiber und Firmware für Intel, Realtek, MediaTek, Qualcomm/Atheros
+  und Broadcom. Die Fernbedienung bietet die WLAN-Verbindung an, wenn noch kein Netz da ist.
+- **Netzwerk-Diagnose:** `fpt netz` (Menüpunkt 25) zeigt jede Karte mit Treiber, Kabel-Zustand und Adresse
+  sowie Karten ohne passenden Treiber (mit PCI-Kennung). Die Fernbedienung zeigt sie statt eines
+  Pauschalhinweises.
+- **Neustart und Ausschalten im Live-System:** Menü `n`/`a`, Knöpfe in der Oberfläche (auch am Handy, nur
+  mit Rechtestufe „alles“), `fpt neustart` / `fpt ausschalten`; laufende Aufträge werden vorher sauber
+  abgebrochen.
+
 ### Verbessert
+- **Live-System startet schneller:** Das Startabbild ist mit zstd statt gzip gepackt, RAID- und WLAN-Treiber
+  samt Firmware werden erst nach dem Menü im Hintergrund entpackt und geladen, die Fernbedienung wartet nicht
+  mehr bis zu 30 Sekunden aufs Netz, und eine feste Pause beim Start entfällt.
 - **Prüfung im echten Live-System:** Neuer VM-Test (`scripts/livetest.py`, Teil von `scripts/check.sh`)
   startet die Fernbedienung ohne Netz, steckt die Netzwerkkarte erst danach an und prüft Hinweis, Adresse,
-  Erreichbarkeit und den iPhone-Dienst. Ein Workflow „Linux-Quellen prüfen“ löst alle Distributionen gegen
+  Erreichbarkeit und den iPhone-Dienst, verbindet sich mit einem simulierten WPA2-WLAN, prüft Treiber und
+  Firmware und den Neustart. Ein Workflow „Linux-Quellen prüfen“ löst alle Distributionen gegen
   die echten Server auf und schreibt zwei davon wirklich auf einen Stick.
 
 ### Behoben
+- **Live-System: Netzwerkkabel ohne Verbindung:** Für viele Realtek-Netzwerkchips (RTL8125/8126 und neuere
+  RTL8168/8111) fehlte der zugehörige PHY-Treiber, außerdem fehlte die Firmware der Netzwerkkarten – das
+  Kabel steckte, aber es kam keine Verbindung zustande, und die Fernbedienung meldete „keine
+  Netzwerkadresse“. Jetzt sind PHY-Treiber, Firmware und zahlreiche weitere Ethernet- und USB-Netzwerktreiber
+  dabei.
+- **Live-System: „reboot“ tat nichts:** Ohne `-f` schickten `reboot`/`poweroff` nur ein Signal an das
+  Startskript, das darauf nicht reagierte; nur `poweroff -f` ging. Jetzt funktionieren beide direkt.
 - **Sprache und Hell/Dunkel nach Neustart vergessen:** Wie bei der Fallakte lagen beide Einstellungen nur im
   Browser-Speicher des (bei jedem Start neuen) Ports – wer auf Englisch umgestellt hatte, sah nach dem nächsten
   Start wieder Deutsch. fpt speichert sie jetzt selbst und liefert sie gleich mit der Seite aus. Wird fpt mit
