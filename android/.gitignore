@@ -1,2 +1,3 @@
 .cache/
 test-signing.jks
+__pycache__/
