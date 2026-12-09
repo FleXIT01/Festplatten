@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/base64"
 	"encoding/hex"
 	"math/big"
 	"net"
@@ -24,12 +25,10 @@ import (
 // selbstsigniertem Zertifikat auf allen Netzwerkschnittstellen, Zugangsschlüssel im Link,
 // QR-Code im Terminal zum Öffnen am Handy oder Laptop.
 
-// remoteTLS erzeugt ein kurzlebiges Zertifikat für die angegebenen Adressen.
-func remoteTLS(ips []net.IP) (tls.Certificate, string, error) {
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		return tls.Certificate{}, "", err
-	}
+// remoteTLS erzeugt ein kurzlebiges Zertifikat für die angegebenen Adressen. Der Schlüssel bleibt
+// für die ganze Sitzung derselbe (auch wenn neue Adressen ein neues Zertifikat verlangen): Die
+// Android-App prüft ihn anhand des Kennworts „k“ im QR-Code (remotePin) und braucht so keine Warnung.
+func remoteTLS(ips []net.IP, key *ecdsa.PrivateKey) (tls.Certificate, string, error) {
 	host, _ := os.Hostname()
 	tmpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: "fpt " + host},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(0, 1, 0), IPAddresses: ips, DNSNames: []string{host},
@@ -40,6 +39,17 @@ func remoteTLS(ips []net.IP) (tls.Certificate, string, error) {
 	}
 	fp := sha256.Sum256(der)
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, hex.EncodeToString(fp[:]), nil
+}
+
+// remotePin: erste 16 Bytes des SHA-256 über den öffentlichen Schlüssel (SubjectPublicKeyInfo),
+// Base64url ohne Auffüllung – 22 Zeichen, damit der QR-Code klein bleibt.
+func remotePin(key *ecdsa.PrivateKey) (string, error) {
+	spki, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.Sum256(spki)
+	return base64.RawURLEncoding.EncodeToString(h[:16]), nil
 }
 
 // lanIPs liefert die IPv4-Adressen dieses Rechners im Netz (ohne Loopback).
@@ -76,6 +86,8 @@ type remoteState struct {
 	ips   []net.IP        // Adressen im Zertifikat (127.0.0.1 zuerst)
 	cert  *tls.Certificate
 	fp    string
+	key   *ecdsa.PrivateKey // bleibt für die Sitzung gleich
+	pin   string            // Kennwort des Schlüssels für die Android-App (Parameter k)
 }
 
 // remoteRefresh nimmt neu aufgetauchte Adressen auf und liefert deren Links (leer: nichts Neues).
@@ -96,7 +108,18 @@ func (s *guiServer) remoteRefresh(ips []net.IP) ([]string, error) {
 	if len(all) == 0 {
 		all = []net.IP{net.IPv4(127, 0, 0, 1)}
 	}
-	cert, fp, err := remoteTLS(all)
+	if rs.key == nil {
+		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		if err != nil {
+			return nil, err
+		}
+		pin, err := remotePin(key)
+		if err != nil {
+			return nil, err
+		}
+		rs.key, rs.pin = key, pin
+	}
+	cert, fp, err := remoteTLS(all, rs.key)
 	if err != nil {
 		return nil, err
 	}
@@ -105,7 +128,7 @@ func (s *guiServer) remoteRefresh(ips []net.IP) ([]string, error) {
 	for _, ip := range fresh {
 		rs.known[ip.String()] = true
 		s.allowed[net.JoinHostPort(ip.String(), rs.port)] = true
-		urls = append(urls, "https://"+net.JoinHostPort(ip.String(), rs.port)+"/?t="+s.token)
+		urls = append(urls, "https://"+net.JoinHostPort(ip.String(), rs.port)+"/?t="+s.token+"&k="+rs.pin)
 	}
 	return urls, nil
 }
@@ -161,7 +184,7 @@ func (s *guiServer) startRemote(ln net.Listener) (net.Listener, string, error) {
 	ui.Warn("Wer diesen Link kennt, kann alle Laufwerke dieses Rechners bedienen – nur in vertrauenswürdigen Netzen verwenden.")
 	first := "https://" + net.JoinHostPort(loop.String(), port) + "/?t=" + s.token
 	if s.remote.fixed && len(urls) == 0 { // ausdrücklich gewählte Adresse (auch 127.0.0.1) wird angezeigt
-		urls = []string{"https://" + net.JoinHostPort(ips[0].String(), port) + "/?t=" + s.token}
+		urls = []string{"https://" + net.JoinHostPort(ips[0].String(), port) + "/?t=" + s.token + "&k=" + s.remote.pin}
 	}
 	if len(urls) > 0 {
 		first = urls[0]
