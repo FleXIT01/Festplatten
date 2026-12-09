@@ -115,7 +115,7 @@ func TestUSBLinuxRaspiosXZ(t *testing.T) {
 	distroServer(t, files)
 	stick := oldStick(t, 32<<20)
 	out := mustOK(t, "usb", "linux", "raspios-lite", stick)
-	for _, w := range []string{"Raspberry Pi OS Lite (64 Bit) 2026-10-01", "geladen und geprüft", "xz-komprimiert", "Verifikation erfolgreich", "Zwischendatei gelöscht"} {
+	for _, w := range []string{"Raspberry Pi OS Lite (64 Bit) 2026-10-01", "geladen und geprüft", "xz-komprimiert", "Verifikation erfolgreich", "Zwischendatei gelöscht", "Entpacktes Abbild stimmt mit der veröffentlichten Prüfsumme überein"} {
 		if !strings.Contains(out, w) {
 			t.Fatalf("%q fehlt:\n%s", w, out)
 		}
@@ -152,6 +152,9 @@ func TestUSBLinuxUbuntuDirectAndTamper(t *testing.T) {
 	distroServer(t, files)
 	stick := oldStick(t, 16<<20)
 	out := mustOK(t, "usb", "linux", "ubuntu", stick, "--direkt")
+	if !strings.Contains(out, "Download stimmt mit der offiziellen Prüfsumme überein") {
+		t.Fatalf("Bestätigung der Download-Prüfsumme fehlt:\n%s", out)
+	}
 	if !strings.Contains(out, "Ubuntu Desktop (LTS) 26.04.1") || !strings.Contains(out, "Verifikation erfolgreich") || strings.Contains(out, "geladen und geprüft") {
 		t.Fatalf("direkt:\n%s", out)
 	}

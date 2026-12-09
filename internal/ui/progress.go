@@ -78,7 +78,7 @@ func (p *Progress) Set(v int64) {
 	atomic.StoreInt64(&p.done, v)
 	now := clock()
 	p.mu.Lock()
-	if now.Sub(p.last) < 250*time.Millisecond && v < p.total {
+	if now.Sub(p.last) < 250*time.Millisecond && (p.total <= 0 || v < p.total) {
 		p.mu.Unlock()
 		return
 	}
@@ -127,6 +127,9 @@ func (p *Progress) render(final bool) {
 	bar := strings.Repeat("█", fill) + strings.Repeat("░", w-fill)
 	line := fmt.Sprintf("\r%s %s %5.1f%%  %s / %s  %s/s  ETA %s %s",
 		label, Cyan(bar), pct, SI(done), SI(total), SI(int64(rate)), Duration(eta), extra)
+	if total <= 0 { // Gesamtmenge unbekannt (z. B. gepacktes Archiv): nur Menge und Tempo, kein Balken
+		line = fmt.Sprintf("\r%s  %s  %s/s %s", label, SI(done), SI(int64(rate)), extra)
+	}
 	outMu.Lock()
 	fmt.Fprint(os.Stdout, line+"\x1b[K")
 	if final {
