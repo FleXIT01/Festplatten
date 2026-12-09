@@ -571,14 +571,18 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     let fr = await foot();
     if (fr.ids.includes('rebootBtn') || fr.ids.includes('poweroffBtn')) fail('PC-Ansicht: Neustart/Ausschalten sichtbar, obwohl kein Live-System');
     if (fr.bad.length) fail('PC-Ansicht Fußleiste: ' + fr.bad.join(', '));
+    const footFails = fails;
     for (const lang of ['en', 'de']) {
-      await page.evaluate(l => { setLang(l); document.getElementById('rebootBtn').hidden = false; document.getElementById('poweroffBtn').hidden = false; }, lang);
-      await page.waitForTimeout(300);
+      // Sprachwechsel lädt die Seite neu – erst danach die Live-Knöpfe einblenden
+      await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.evaluate(l => setLang(l), lang)]);
+      await page.waitForFunction(l => typeof S !== 'undefined' && S.info && LANG === l, lang, { timeout: 20000 }).catch(() => {});
+      await page.evaluate(() => { document.getElementById('rebootBtn').hidden = false; document.getElementById('poweroffBtn').hidden = false; });
+      await page.waitForTimeout(200);
       fr = await foot();
       if (fr.ids.length !== 5 || fr.bad.length) fail(`Live-Fußleiste (${lang}): ${fr.ids.join(',')} ${fr.bad.join(', ')}`);
     }
     await page.evaluate(() => { document.getElementById('rebootBtn').hidden = true; document.getElementById('poweroffBtn').hidden = true; });
-    ok('Fußleiste: am PC ohne Neustart/Ausschalten, im Live-System alle fünf Knöpfe ohne Überlappung (de/en)');
+    if (fails === footFails) ok('Fußleiste: am PC ohne Neustart/Ausschalten, im Live-System alle fünf Knöpfe ohne Überlappung (de/en)');
     for (const dev of ['Pixel 7', 'iPhone 13']) {
       const ctx = await browser.newContext({ ...devices[dev] });
       const mp = await ctx.newPage();
