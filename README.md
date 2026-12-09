@@ -124,6 +124,7 @@ Gut zu wissen:
 | `fpt-macos-universal` / `fpt-macos-arm64` / `fpt-macos-amd64` | macOS 11+ für das Terminal (Universal / Apple Silicon / Intel) |
 | `fpt-macos-legacy-amd64` | macOS 10.13 – 10.15 |
 | `fpt-live.iso` | **bootfähiges Rettungssystem** (CD/DVD/USB, BIOS + UEFI + Secure Boot) |
+| `fpt-fernbedienung.apk` | **Android-App „fpt Fernbedienung“**: QR-Code scannen, Oberfläche ohne Zertifikatswarnung bedienen, aktualisiert sich mit einem Tipp (iPhone: Web-App über „Zum Home-Bildschirm“) |
 | `boot-assets/` | Bootbausteine für Multiboot- und Windows-Sticks (liegen auch im Live-ISO unter `/fpt-assets`; fehlen sie, lädt fpt sie automatisch) |
 
 Laufwerkszugriff braucht **Administrator-** (Windows: „Als Administrator ausführen“) bzw.

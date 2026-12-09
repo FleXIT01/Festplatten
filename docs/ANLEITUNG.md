@@ -183,6 +183,15 @@ starten Sie fpt direkt von einem USB-Stick:
    (je nach Hersteller **F12**, **F11**, **F8**, **Esc** oder **F9**), dann den USB-Stick wählen.
 4. Das Live-System startet mit deutscher Tastatur direkt in fpt (Menü in Textform; die Befehle
    entsprechen den Aufgaben in der Oberfläche).
+5. **Bequemer am Handy:** Im Startmenü **„Fernbedienung per Handy/Laptop“** wählen (oder im Menü Punkt
+   **20**) und den QR-Code scannen. Das Handy braucht dazu eine Verbindung zum Rechner: Netzwerkkabel bzw.
+   WLAN am selben Router, oder das Handy per USB anstecken und **USB-Tethering** (iPhone: „Persönlicher
+   Hotspot“) einschalten. Die Oberfläche hat am Handy eine eigene Ansicht mit Tabs unten.
+   * **Android:** Die App **„fpt Fernbedienung“** (`fpt-fernbedienung.apk` auf der
+     [Release-Seite](https://github.com/FleXIT01/Festplatten/releases/latest)) einmal installieren. Sie
+     scannt den QR-Code selbst, verbindet ohne Zertifikatswarnung, merkt sich die Rechner und meldet neue
+     Versionen – aktualisieren mit einem Tipp auf **„Jetzt aktualisieren“**.
+   * **iPhone:** Im Browser Teilen → **„Zum Home-Bildschirm“**, dann startet fpt wie eine App.
 
 ---
 

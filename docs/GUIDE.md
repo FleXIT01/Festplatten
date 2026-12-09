@@ -143,6 +143,11 @@ In a terminal this also works: `sudo ./fpt-linux-amd64 --lang en gui`.
 4. The live system starts straight into fpt (text menu, German keyboard). For English with a US keyboard
    choose the boot menu entry **"English, US keyboard"** (UEFI) or type `us` at the `boot:` prompt (BIOS)
    – this sets `kbd=us fpt.lang=en`.
+5. **Operate it from your phone:** choose the boot entry **"Remote control via phone/laptop"** or menu item
+   **20** and scan the QR code. Connect the phone by network cable/Wi-Fi to the same router, or via USB
+   tethering. The interface has its own phone layout. On Android, the app **“fpt Remote”**
+   (`fpt-fernbedienung.apk` on the release page) scans the code itself, connects without a certificate
+   warning and updates itself with one tap. On an iPhone use “Share → Add to Home Screen”.
 
 ---
 

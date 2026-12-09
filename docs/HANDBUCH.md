@@ -1382,6 +1382,20 @@ selben WLAN).
 
 * Verbindung über **HTTPS** mit eigenem Zertifikat (der Browser warnt einmal – „Trotzdem fortfahren“),
   geschützt durch einen zufälligen Zugangsschlüssel im Link; fremde Adressen werden abgewiesen.
+* **Am Handy eigene Ansicht:** Leiste oben, Tabs unten (Übersicht, Löschen, Retten, Aufträge, Mehr), das
+  ganze Menü als Schublade hinter ☰. **Web-App:** im Browser „Zum Startbildschirm hinzufügen“ (iPhone:
+  Teilen → „Zum Home-Bildschirm“) – fpt öffnet dann im Vollbild. Nach einem Neustart von fpt gilt ein neuer
+  Zugangsschlüssel; die Seite sagt dann „Verbindung abgelaufen – QR-Code neu scannen“.
+* **Android-App „fpt Fernbedienung“** (`fpt-fernbedienung.apk` auf der Release-Seite, einmal installieren
+  und „Installieren aus dieser Quelle“ erlauben): In der App **„QR-Code scannen“** – oder den QR-Code mit der
+  Kamera-App öffnen bzw. den Link an die App teilen. Der QR-Code enthält zusätzlich eine Prüfsumme des
+  Schlüssels (`k=`); die App verbindet nur, wenn der Rechner genau diesen Schlüssel hat – **keine
+  Zertifikatswarnung**, und ein fremder Rechner im Netz kann sich nicht dazwischenschalten. Zuletzt
+  verbundene Rechner stehen auf der Startseite (lange drücken = vergessen); Zertifikate und CSV landen in
+  *Downloads/fpt*. **Aktualisieren:** Die App sieht selbst nach neuen Versionen (alle 6 Stunden und über
+  „Nach Aktualisierung suchen“), lädt sie, prüft sie gegen `SHA256SUMS.txt` und übergibt sie dem
+  Android-Installer – ein Tipp auf „Jetzt aktualisieren“, dann „Aktualisieren“. Ab Android 8.
+  Am iPhone gibt es keine App, dort die Web-App verwenden.
 * Wer den Link kennt, kann die Laufwerke bedienen – im Umfang der **Rechtestufe**: `--rights lesen` (nur ansehen
   und Diagnose), `retten` (zusätzlich Daten retten; geschrieben werden nur neue Dateien – ein Laufwerk als Ziel,
   etwa `rescue QUELLE /dev/sdb`, braucht `alles`) oder `alles` (auch löschen; Standard). Menüpunkt 20 fragt
