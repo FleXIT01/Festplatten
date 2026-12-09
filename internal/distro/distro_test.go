@@ -60,8 +60,7 @@ func fixtures(t *testing.T) map[string]string {
 		"cdimage.kali.org/current/SHA256SUMS": "0404040404040404040404040404040404040404040404040404040404040404  kali-linux-2026.4-installer-amd64.iso\n" +
 			"0505050505050505050505050505050505050505050505050505050505050505  kali-linux-2026.4-installer-arm64.iso\n" +
 			"0606060606060606060606060606060606060606060606060606060606060606  kali-linux-2026.4-live-amd64.iso\n",
-		"cdimage.kali.org/kali-2026.4/kali-linux-2026.4-live-amd64.iso": "x",
-		"downloads.raspberrypi.com/os_list_imagingutility_v4.json":      rd("rpi.json"),
+		"downloads.raspberrypi.com/os_list_imagingutility_v4.json": rd("rpi.json"),
 	}
 }
 
@@ -96,8 +95,6 @@ func TestResolveFixtures(t *testing.T) {
 		{"mint-xfce", "", "https://mirrors.edge.kernel.org/linuxmint/stable/22.2/linuxmint-22.2-xfce-64bit.iso", strings.Repeat("e", 64), "22.2"},
 		{"fedora", "", "https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Workstation/x86_64/iso/Fedora-Workstation-Live-43-1.6.x86_64.iso", strings.Repeat("4", 64), "43-1.6"},
 		{"opensuse", "x86_64", "https://download.opensuse.org/tumbleweed/iso/openSUSE-Tumbleweed-DVD-x86_64-Snapshot20261205-Media.iso", strings.Repeat("f", 64), "20261205"},
-		// Kali Live: nicht in current/ (404), sondern im Versionsverzeichnis
-		{"kali-live", "", "https://cdimage.kali.org/kali-2026.4/kali-linux-2026.4-live-amd64.iso", strings.Repeat("06", 32), "2026.4"},
 		{"arch", "", "https://geo.mirror.pkgbuild.com/iso/latest/archlinux-2026.12.01-x86_64.iso", strings.Repeat("01", 32), "2026.12.01"},
 		{"alpine-rpi", "", "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64/alpine-rpi-3.23.1-aarch64.tar.gz", strings.Repeat("6", 64), "3.23.1"},
 		{"alpine", "arm64", "https://dl-cdn.alpinelinux.org/alpine/latest-stable/releases/aarch64/alpine-standard-3.23.1-aarch64.iso", strings.Repeat("7", 64), "3.23.1"},

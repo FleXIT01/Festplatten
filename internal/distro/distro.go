@@ -85,27 +85,6 @@ func (c *Client) get(url string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 }
 
-// exists prüft, ob eine Datei auf dem Server liegt (Weiterleitungen werden verfolgt). Mit GET und
-// „Range: bytes=0-0“ statt HEAD: Manche Spiegelverteiler beantworten HEAD anders als GET.
-func (c *Client) exists(url string) (bool, string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, "GET", c.u(url), nil)
-	if err != nil {
-		return false, err.Error()
-	}
-	req.Header.Set("Range", "bytes=0-0")
-	if c.UA != "" {
-		req.Header.Set("User-Agent", c.UA)
-	}
-	resp, err := c.HTTP.Do(req)
-	if err != nil {
-		return false, err.Error()
-	}
-	resp.Body.Close()
-	return resp.StatusCode == 200 || resp.StatusCode == 206, resp.Status
-}
-
 // Resolve ermittelt die aktuelle Version eines Eintrags.
 func (e *Entry) Resolve(c *Client) (Release, error) {
 	r, err := e.resolve(c)
@@ -512,31 +491,6 @@ func fixed(url string) func(c *Client) (Release, error) {
 	}
 }
 
-// kaliLive: Das Live-Abbild steht in der Prüfsummenliste von cdimage.kali.org/current, liegt dort aber
-// nicht (404). Geladen wird es aus dem Versionsverzeichnis bzw. vom offiziellen Spiegel kali.download –
-// die Prüfsumme bleibt die aus der offiziellen Liste.
-func kaliLive(c *Client) (Release, error) {
-	r, err := fromSums(c, "https://cdimage.kali.org/current/", "SHA256SUMS", regexp.MustCompile(`^kali-linux-(\d{4}\.\d+[a-z]?)-live-amd64\.iso$`))
-	if err != nil {
-		return r, err
-	}
-	cands := []string{
-		"https://cdimage.kali.org/kali-" + r.Version + "/" + r.File,
-		"https://kali.download/base-images/kali-" + r.Version + "/" + r.File,
-		r.URL,
-	}
-	var tried []string
-	for _, u := range cands {
-		ok, st := c.exists(u)
-		if ok {
-			r.URL = u
-			return r, nil
-		}
-		tried = append(tried, u+" ("+st+")")
-	}
-	return r, fmt.Errorf("%s: auf keinem Kali-Server gefunden: %s", r.File, strings.Join(tried, ", "))
-}
-
 // Catalog liefert alle Einträge (Reihenfolge = Anzeige).
 func Catalog() []*Entry {
 	re := regexp.MustCompile
@@ -564,8 +518,6 @@ func Catalog() []*Entry {
 			resolve: func(c *Client) (Release, error) { return alpine(c, "x86_64", "alpine-standard") }},
 		{ID: "kali", Arch: "amd64", Name: "Kali Linux (Installer)", Kind: "iso", Note: "Sicherheitstests", Source: "cdimage.kali.org",
 			resolve: sums("https://cdimage.kali.org/current/", "SHA256SUMS", `^kali-linux-(\d{4}\.\d+[a-z]?)-installer-amd64\.iso$`)},
-		{ID: "kali-live", Arch: "amd64", Name: "Kali Linux (Live)", Kind: "iso", Note: "Sicherheitstests ohne Installation", Source: "cdimage.kali.org",
-			resolve: kaliLive},
 
 		// ---- ARM (64 Bit) ----
 		{ID: "raspios", Arch: "arm64", Name: "Raspberry Pi OS (64 Bit, Desktop)", Kind: "img", Note: "Raspberry Pi 3/4/5, Zero 2", Source: "downloads.raspberrypi.com",
