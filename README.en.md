@@ -70,6 +70,7 @@ Good to know:
 | `fpt-macos-app.zip` | **macOS app** (Intel + Apple Silicon) |
 | `fpt-macos-universal` / `-arm64` / `-amd64` / `-legacy-amd64` | macOS for the terminal (11+, legacy: 10.13–10.15) |
 | `fpt-live.iso` | **bootable rescue system** (CD/DVD/USB, BIOS + UEFI + Secure Boot, network boot) |
+| `fpt-fernbedienung.apk` | **Android app “fpt Remote”**: scan the QR code, use the interface without a certificate warning, updates itself with one tap (iPhone: web app via “Add to Home Screen”) |
 
 Drive access needs **administrator** or **root** rights. Files and images can be processed without them.
 Only the Go standard library is used; the code stays Go 1.20 compatible for Windows 7 and old Linux systems.

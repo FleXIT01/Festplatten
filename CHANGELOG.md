@@ -6,9 +6,23 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 Linux-Installationssticks für PC und ARM (aktuelle Version, geprüft, richtig formatiert, Startfähigkeit
 kontrolliert), Live-System mit WLAN, mehr Netzwerktreibern, Neustart und schnellerem Start, iPhone als
-Netzwerk, Sprache und Darstellung bleiben erhalten.
+Netzwerk, eigene Handy-Ansicht, Web-App und Android-App mit Selbst-Aktualisierung, Sprache und Darstellung
+bleiben erhalten.
 
 ### Neu
+- **Android-App „fpt Fernbedienung“** (`fpt-fernbedienung.apk` im Release): QR-Code der Fernbedienung in
+  der App scannen (oder Link aus der Kamera-App bzw. „Teilen“ öffnen) – die Oberfläche läuft im Vollbild.
+  Keine Zertifikatswarnung mehr: Der QR-Code enthält ein Kennwort des Schlüssels (`k=`), die App prüft den
+  Rechner damit und verbindet bei falschem Schlüssel nicht. Zuletzt verbundene Rechner, verständliche
+  Meldungen bei abgelaufenem Zugang oder fehlendem Netz, Zertifikate und CSV landen in `Downloads/fpt`.
+  **Aktualisieren wie am PC:** Die App findet neue Versionen selbst, lädt sie, prüft die Prüfsumme aus
+  `SHA256SUMS.txt` und übergibt sie mit einem Tipp dem Android-Installer. Getestet im Android-Emulator.
+- **Eigene Handy-Ansicht der Oberfläche:** Leiste oben, Tabs unten (Übersicht, Löschen, Retten, Aufträge,
+  Mehr), Menü als Schublade, alles einspaltig mit großen Tippflächen; Eingabefelder lösen am iPhone keinen
+  Zoom aus, Dialoge kommen von unten. Am PC bleibt alles wie gehabt.
+- **Web-App:** Im Browser „Zum Startbildschirm hinzufügen“ (iPhone: Teilen → „Zum Home-Bildschirm“) – fpt
+  öffnet dann im Vollbild mit eigenem Symbol. Nach einem Neustart von fpt erklärt eine Seite, dass der
+  QR-Code neu gescannt werden muss (statt eines Fehlertexts).
 - **Linux-Sticks für PC und ARM:** „USB & Start → Linux-Stick erstellen“ bzw. `fpt usb linux NAME GERÄT`
   (Liste: `fpt usb linux liste`). Für PCs Ubuntu (Desktop/Server, LTS), Kubuntu, Xubuntu, Linux Mint, Debian
   (Netzinstallation, Live GNOME/KDE), Fedora Workstation, openSUSE Tumbleweed, Arch, Alpine, Kali (Installer); für ARM
