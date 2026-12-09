@@ -2,6 +2,18 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben
+- **Sprache und Hell/Dunkel nach Neustart vergessen:** Wie bei der Fallakte lagen beide Einstellungen nur im
+  Browser-Speicher des (bei jedem Start neuen) Ports – wer auf Englisch umgestellt hatte, sah nach dem nächsten
+  Start wieder Deutsch. fpt speichert sie jetzt selbst und liefert sie gleich mit der Seite aus. Wird fpt mit
+  `--lang en` gestartet (z. B. Live-System auf Englisch), ist auch die Oberfläche englisch.
+- **Langsame Seiten überschrieben die inzwischen geöffnete Seite:** Laufwerksdetails, SMART-Werte,
+  Zertifikatsliste und Fehlermeldungen landeten nach dem Nachladen auch dann im Fenster, wenn man schon
+  weitergeklickt hatte (z. B. SMART-Werte von Laufwerk A im Kasten von Laufwerk B). Jetzt zeichnet nur noch die
+  Seite, die gerade offen ist.
+
 ## [2.6.1] – 2026-12-08
 
 Fehlerbehebungen für die Oberfläche: Fallakte und Handy-Fernbedienung.

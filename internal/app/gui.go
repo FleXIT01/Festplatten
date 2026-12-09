@@ -200,7 +200,7 @@ func cmdGUI(args []string) error {
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
 		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/restart": s.restartH,
-		"/api/case": s.caseH,
+		"/api/case": s.caseH, "/api/prefs": s.prefsH,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}
@@ -417,7 +417,8 @@ func (s *guiServer) index(w http.ResponseWriter, r *http.Request) {
 	b, _ := webFiles.ReadFile("web/index.html")
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; img-src 'self' data:")
-	w.Write(bytes.ReplaceAll(b, []byte("{{VERSION}}"), []byte(fpt.Version)))
+	b = bytes.ReplaceAll(b, []byte("{{VERSION}}"), []byte(fpt.Version))
+	w.Write(bytes.Replace(b, []byte("{{PREFS}}"), prefsScript(), 1))
 }
 
 // ---------- Informationen ----------
