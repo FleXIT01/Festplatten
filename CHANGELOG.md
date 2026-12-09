@@ -13,6 +13,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Zertifikatsliste und Fehlermeldungen landeten nach dem Nachladen auch dann im Fenster, wenn man schon
   weitergeklickt hatte (z. B. SMART-Werte von Laufwerk A im Kasten von Laufwerk B). Jetzt zeichnet nur noch die
   Seite, die gerade offen ist.
+- **`sha256sum -c SHA256SUMS.txt` meldete „FAILED“:** Die Prüfsummenliste der Veröffentlichung enthielt einen
+  Eintrag für sich selbst, der nie stimmen kann. Die Programmdateien waren nicht betroffen. Ab der nächsten
+  Veröffentlichung fehlt dieser Eintrag.
 
 ## [2.6.1] – 2026-12-08
 
