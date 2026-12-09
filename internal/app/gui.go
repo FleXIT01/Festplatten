@@ -71,6 +71,12 @@ type job struct {
 
 const maxLines = 5000
 
+func (j *job) isDone() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.Done
+}
+
 func (j *job) notify() {
 	for _, c := range j.subs {
 		select {
@@ -200,7 +206,7 @@ func cmdGUI(args []string) error {
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
 		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/restart": s.restartH,
-		"/api/case": s.caseH, "/api/prefs": s.prefsH,
+		"/api/case": s.caseH, "/api/prefs": s.prefsH, "/api/power": s.powerH,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}
@@ -451,6 +457,7 @@ func (s *guiServer) info(w http.ResponseWriter, r *http.Request) {
 		"beats":  atomic.LoadInt32(&s.beats), // Lebenszeichen der geöffneten Oberfläche
 		"rights": s.rights,
 		"local":  s.allowed == nil, // lokale Oberfläche (nicht Fernbedienung)
+		"live":   runningLive(),    // Live-System: Neustart/Ausschalten anbieten
 	})
 }
 
@@ -1124,6 +1131,45 @@ func (s *guiServer) quitH(w http.ResponseWriter, r *http.Request) {
 		default:
 			close(s.quit)
 		}
+	}()
+}
+
+// powerH startet das Live-System neu oder schaltet es aus (nur Live-System, nur mit Rechtestufe „alles“).
+func (s *guiServer) powerH(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST erwartet", 405)
+		return
+	}
+	var req struct{ What string }
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&req)
+	if req.What != "reboot" && req.What != "poweroff" {
+		http.Error(w, "reboot oder poweroff", 400)
+		return
+	}
+	if !runningLive() {
+		http.Error(w, ui.T("nur im fpt-Live-System – sonst bitte über das Betriebssystem neu starten bzw. ausschalten"), 403)
+		return
+	}
+	if r := s.rights; r != "" && rightsLevels[r] < 3 {
+		http.Error(w, "nicht erlaubt: Neustart/Ausschalten braucht die Rechtestufe „alles“", 403)
+		return
+	}
+	io.WriteString(w, "ok")
+	go func() {
+		time.Sleep(500 * time.Millisecond) // Antwort noch zustellen
+		s.mu.Lock()
+		running := 0
+		for _, j := range s.jobs { // laufende Aufträge sauber abbrechen (Mapdatei, Zertifikat-Abbruchvermerk)
+			if j.cmd != nil && j.cmd.Process != nil && !j.isDone() {
+				interruptProcess(j.cmd.Process)
+				running++
+			}
+		}
+		s.mu.Unlock()
+		if running > 0 {
+			time.Sleep(3 * time.Second)
+		}
+		_ = livePower(req.What)
 	}()
 }
 

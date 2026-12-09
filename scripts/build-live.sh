@@ -28,19 +28,31 @@ MODDIR="$WORK/k/lib/modules/$KV"
 [ -d "$MODDIR" ] || MODDIR="$WORK/k/usr/lib/modules/$KV"
 [ -f "$MODDIR/modules.dep" ] || depmod -b "$WORK/k" "$KV" 2>/dev/null || depmod -b "$WORK/k/usr" "$KV"
 
-# Treiber für Laufwerke, Controller, USB, Dateisysteme und Netzwerk
-WANT="ahci libahci ata_piix ata_generic pata_acpi sata_nv sata_sil sata_via nvme nvme_core usb_storage uas
+# Treiber für Laufwerke, Controller, USB, Dateisysteme und Netzwerk (sofort beim Start geladen)
+CORE="ahci libahci ata_piix ata_generic pata_acpi sata_nv sata_sil sata_via nvme nvme_core usb_storage uas
  xhci_pci xhci_hcd ehci_pci ehci_hcd ohci_pci ohci_hcd uhci_hcd usbhid hid_generic hid
  virtio_scsi virtio_net sr_mod cdrom isofs vfat fat nls_cp437 nls_iso8859-1 nls_utf8 exfat ntfs3 ext4 xfs btrfs
  mmc_block sdhci_pci sdhci_acpi sdhci rtsx_pci rtsx_pci_sdmmc megaraid_sas mpt3sas aacraid hpsa smartpqi mptsas
- vmd e1000 e1000e igb igc r8169 tg3 bnx2 ixgbe atlantic alx sky2 8139too
- usbnet cdc_ether cdc_ncm rndis_host ipheth r8152 ax88179_178a asix sg loop dm_mod dm_crypt md_mod raid0 raid1 raid456"
-mkdir -p "$WORK/initrd"/{bin,dev,proc,sys,tmp,mnt,etc,root,lib/modules,usr/share/udhcpc}
+ vmd sg loop
+ e1000 e1000e e100 igb igc ixgbe i40e ice r8169 tg3 bnx2 bnx2x bnxt_en atlantic alx atl1c atl1e atl1 jme sky2 skge
+ 8139too 8139cp forcedeth b44 via-rhine via-velocity be2net
+ realtek broadcom marvell micrel smsc at803x qcom-phy-lib motorcomm intel-xway ax88796b aquantia
+ usbnet cdc_ether cdc_ncm cdc_mbim rndis_host ipheth r8152 ax88179_178a asix aqc111 lan78xx smsc95xx smsc75xx
+ dm9601 sr9700 cdc_subset"
+# Später im Hintergrund (das Menü erscheint vorher): Software-RAID/Verschlüsselung – raid456 misst beim
+# Laden erst seine Rechenwege aus und hielte den Start auf – und WLAN samt Firmware.
+LATE="dm_mod dm_crypt md_mod raid0 raid1 raid456
+ iwlwifi iwlmvm iwldvm ath9k ath9k_htc ath10k_pci ath11k_pci ath12k
+ rtw88_8822be rtw88_8822ce rtw88_8821ce rtw88_8723de rtw88_8814ae rtw88_8822bu rtw88_8821cu rtw88_8723du
+ rtw89_8852ae rtw89_8852be rtw89_8852ce rtw89_8851be rtw89_8922ae rtw89_8852bte
+ rtl8xxxu rtl8192ce rtl8188ee rtl8723be rtl8821ae rtl8192ee
+ mt7921e mt7921u mt7925e mt7925u mt76x2u mt76x0u mt7601u rt2800usb rt2800pci brcmfmac brcmsmac"
+mkdir -p "$WORK/initrd"/{bin,dev,proc,sys,tmp,mnt,etc,root,lib/modules,lib/firmware,usr/share/udhcpc}
 declare -A DONE
 ORDER=()
 dep_of() { grep -E "(^|/)$1\.ko(\.zst|\.xz)?:" "$MODDIR/modules.dep" | head -1; }
 add_mod() {
-  local name=${1//-/_} line path deps d
+  local name=${1//-/_} line path deps d soft
   [ -n "${DONE[$name]:-}" ] && return
   line=$(dep_of "$1") || true
   [ -z "$line" ] && line=$(dep_of "$name") || true
@@ -49,43 +61,79 @@ add_mod() {
   DONE[$name]=1
   path=${line%%:*}; deps=${line#*:}
   for d in $deps; do add_mod "$(basename "$d" | sed -E 's/\.ko(\.zst|\.xz)?$//')"; done
+  # Weiche Abhängigkeiten (modinfo softdep): r8169 braucht z. B. den Realtek-PHY-Treiber „realtek“ –
+  # ohne ihn verweigert der Kernel neuere Realtek-Netzwerkchips (RTL8125/8126: „no dedicated PHY driver“).
+  soft=$(modinfo -F softdep "$MODDIR/$path" 2>/dev/null | tr ' ' '\n' | grep -v -E ':$|^$' || true)
+  for d in $soft; do add_mod "$d"; done
   ORDER+=("$path")
 }
-for m in $WANT; do add_mod "$m"; done
-: > "$WORK/initrd/lib/modules/order"
-for p in "${ORDER[@]}"; do
-  dst="$WORK/initrd/lib/modules/$(basename "$p" | sed -E 's/\.(zst|xz)$//')"
-  case "$p" in
-    *.zst) zstd -q -d "$MODDIR/$p" -o "$dst" ;;
-    *.xz) xz -d -c "$MODDIR/$p" > "$dst" ;;
-    *) cp "$MODDIR/$p" "$dst" ;;
-  esac
-  basename "$dst" >> "$WORK/initrd/lib/modules/order"
-done
-echo "Treiber: ${#ORDER[@]} Module"
+put_mods() { # $1 = Liste, $2 = Reihenfolgedatei
+  ORDER=()
+  for m in $1; do add_mod "$m"; done
+  : > "$WORK/initrd/lib/modules/$2"
+  for p in "${ORDER[@]}"; do
+    dst="$WORK/initrd/lib/modules/$(basename "$p" | sed -E 's/\.(zst|xz)$//')"
+    case "$p" in
+      *.zst) zstd -q -d "$MODDIR/$p" -o "$dst" ;;
+      *.xz) xz -d -c "$MODDIR/$p" > "$dst" ;;
+      *) cp "$MODDIR/$p" "$dst" ;;
+    esac
+    basename "$dst" >> "$WORK/initrd/lib/modules/$2"
+    ALLMODS+=("$MODDIR/$p")
+  done
+  echo "Treiber ($2): ${#ORDER[@]} Module"
+}
+ALLMODS=()
+put_mods "$CORE" order
+put_mods "$LATE" order.late
+grep -q '^realtek\.ko$' "$WORK/initrd/lib/modules/order" || { echo "Realtek-PHY-Treiber fehlt" >&2; exit 1; }
+
+# Firmware der gewählten Treiber (Netzwerkkarten, WLAN) aus den Ubuntu-Firmwarepaketen – nur, was die
+# Treiber anfordern (scripts/fwselect.py), statt aller ~600 MB.
+mkdir -p "$WORK/fw"
+(cd "$WORK/fw" && for p in linux-firmware-intel-wireless linux-firmware-realtek linux-firmware-mediatek \
+    linux-firmware-qualcomm-wireless linux-firmware-broadcom-wireless linux-firmware-misc; do
+  apt-get download "$p" >/dev/null 2>&1 || true; done
+  ls ./*.deb >/dev/null 2>&1 || apt-get download linux-firmware >/dev/null 2>&1 || true)
+for f in "$WORK"/fw/*.deb; do [ -e "$f" ] && dpkg-deb -x "$f" "$WORK/fw/root"; done
+FWSRC="$WORK/fw/root/lib/firmware"; [ -d "$FWSRC" ] || FWSRC="$WORK/fw/root/usr/lib/firmware"
+[ -d "$FWSRC" ] || { echo "Firmwarepakete nicht ladbar" >&2; exit 1; }
+python3 "$ROOT/scripts/fwselect.py" "$FWSRC" "$WORK/initrd/lib/firmware" "${ALLMODS[@]}"
 
 cp /bin/busybox "$WORK/initrd/bin/busybox"
-# iPhone per USB-Tethering: Der Treiber ipheth bekommt erst eine Netzwerkschnittstelle, wenn
-# usbmuxd das iPhone gekoppelt hat („Diesem Computer vertrauen?“). usbmuxd und seine Bibliotheken
-# (libimobiledevice, libplist, libusb, OpenSSL …) samt glibc kommen deshalb mit ins initrd.
-mkdir -p "$WORK/mux"
-(cd "$WORK/mux" && for p in usbmuxd $(apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts \
-    --no-breaks --no-replaces --no-enhances usbmuxd 2>/dev/null | grep -E '^lib' | sort -u); do
-  apt-get download "$p" >/dev/null 2>&1 || true; done)
-for f in "$WORK"/mux/*.deb; do [ -e "$f" ] && dpkg-deb -x "$f" "$WORK/mux/root"; done
-if [ -x "$WORK/mux/root/usr/sbin/usbmuxd" ]; then
-  cp "$WORK/mux/root/usr/sbin/usbmuxd" "$WORK/initrd/bin/usbmuxd"
-  MUXLIB="$WORK/mux/root/usr/lib/x86_64-linux-gnu:$WORK/mux/root/lib/x86_64-linux-gnu"
-  LD_LIBRARY_PATH="$MUXLIB" ldd "$WORK/initrd/bin/usbmuxd" | awk '/=>/ {print $3} /^\t\/lib/ {print $1}' |
-  while read -r lib; do
-    [ -f "$lib" ] || { echo "usbmuxd: Bibliothek fehlt: $lib" >&2; exit 1; }
-    case "$lib" in */ld-linux*) d="$WORK/initrd/lib64" ;; *) d="$WORK/initrd/lib/x86_64-linux-gnu" ;; esac
-    mkdir -p "$d"; cp -L "$lib" "$d/"
+# Programme aus Ubuntu-Paketen samt ihrer Bibliotheken (und glibc) ins initrd übernehmen.
+# add_prog PAKET PFAD… – liefert 1, wenn das Paket nicht ladbar ist.
+add_prog() {
+  local pkg=$1 dir="$WORK/pkg-$1" b lib d; shift
+  mkdir -p "$dir"
+  (cd "$dir" && for p in "$pkg" $(apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts \
+      --no-breaks --no-replaces --no-enhances "$pkg" 2>/dev/null | grep -E '^lib' | sort -u); do
+    apt-get download "$p" >/dev/null 2>&1 || true; done)
+  for f in "$dir"/*.deb; do [ -e "$f" ] && dpkg-deb -x "$f" "$dir/root"; done
+  for b in "$@"; do
+    [ -x "$dir/root$b" ] || return 1
+    cp "$dir/root$b" "$WORK/initrd/bin/"
+    LD_LIBRARY_PATH="$dir/root/usr/lib/x86_64-linux-gnu:$dir/root/lib/x86_64-linux-gnu" ldd "$dir/root$b" |
+      awk '/=>/ {print $3} /^\t\/lib/ {print $1}' | while read -r lib; do
+      [ -f "$lib" ] || { echo "$b: Bibliothek fehlt: $lib" >&2; exit 1; }
+      case "$lib" in */ld-linux*) d="$WORK/initrd/lib64" ;; *) d="$WORK/initrd/lib/x86_64-linux-gnu" ;; esac
+      mkdir -p "$d"; cp -L "$lib" "$d/"
+    done || return 1
   done
+}
+# iPhone per USB-Tethering: Der Treiber ipheth bekommt erst eine Netzwerkschnittstelle, wenn
+# usbmuxd das iPhone gekoppelt hat („Diesem Computer vertrauen?“).
+if add_prog usbmuxd /usr/sbin/usbmuxd; then
   mkdir -p "$WORK/initrd/var/lib/lockdown" "$WORK/initrd/var/run"
-  echo "iPhone-Tethering: usbmuxd mit $(ls "$WORK/initrd/lib/x86_64-linux-gnu" | wc -l) Bibliotheken"
+  echo "iPhone-Tethering: usbmuxd"
 else
   echo "Warnung: usbmuxd nicht verfügbar – iPhone-Tethering im Live-System nicht möglich"
+fi
+# WLAN: wpa_supplicant/wpa_cli (WPA2/WPA3-Anmeldung, „fpt netz wlan“) und iw
+if add_prog wpasupplicant /usr/sbin/wpa_supplicant /usr/sbin/wpa_cli && add_prog iw /usr/sbin/iw; then
+  echo "WLAN: wpa_supplicant, wpa_cli, iw ($(ls "$WORK/initrd/lib/x86_64-linux-gnu" | wc -l) Bibliotheken insgesamt)"
+else
+  echo "WLAN-Programme nicht ladbar" >&2; exit 1
 fi
 # Tastaturbelegungen (binär für busybox loadkmap): de (Standard), at, ch, fr, uk, us
 mkdir -p "$WORK/initrd/usr/share/kmap"
@@ -118,6 +166,10 @@ cat > "$WORK/initrd/init" <<'EOF'
 #!/bin/busybox sh
 /bin/busybox --install -s /bin
 export PATH=/bin
+# reboot/poweroff/halt ohne -f schicken nur ein Signal an dieses Startskript – das wartet aber auf das Menü
+# und reagiert nicht. Deshalb immer sofort (nach sync) ausführen.
+for c in reboot poweroff halt; do rm -f /bin/$c; printf '#!/bin/busybox sh\nsync\nexec /bin/busybox %s -f\n' $c > /bin/$c; chmod +x /bin/$c; done
+mkdir -p /run
 mount -t proc proc /proc; mount -t sysfs sys /sys; mount -t devtmpfs dev /dev
 # UEFI-Variablen nur lesend (Secure-Boot-Status für „fpt bootsec“); schreibend könnte ein Fehler Firmware beschädigen
 [ -d /sys/firmware/efi/efivars ] && mount -t efivarfs -o ro efivarfs /sys/firmware/efi/efivars 2>/dev/null
@@ -127,14 +179,17 @@ KBD=de
 for a in $(cat /proc/cmdline); do case "$a" in kbd=*) KBD=${a#kbd=} ;; fpt.lang=*) export FPT_LANG=${a#fpt.lang=} ;; esac; done
 [ -f "/usr/share/kmap/$KBD.bmap" ] && loadkmap < "/usr/share/kmap/$KBD.bmap"
 for m in $(cat /lib/modules/order); do insmod /lib/modules/$m 2>/dev/null; done
-sleep 2
+# Software-RAID, Verschlüsselung und WLAN (mit Firmware) im Hintergrund – das Menü wartet nicht darauf
+( for m in $(cat /lib/modules/order.late); do insmod /lib/modules/$m 2>/dev/null; done; : > /tmp/.module-fertig ) &
 # iPhone: usbmuxd koppelt angesteckte iPhones (am iPhone „Vertrauen“ tippen), erst dann gibt es
 # die Tethering-Schnittstelle; ohne iPhone wartet er nur auf USB-Ereignisse. Im Vordergrund und mit &
 # gestartet: Als Daemon (Standard) blieb er in der VM beim Abkoppeln hängen und hielt den Start auf.
 [ -x /bin/usbmuxd ] && { usbmuxd -f -v </dev/null >/tmp/usbmuxd.log 2>&1 & }
 # Netzwerk per DHCP – auch für später angesteckte Geräte (Handy per USB-Tethering, USB-Netzwerkadapter)
 ( while :; do for i in /sys/class/net/*; do n=${i##*/}; [ "$n" = lo ] && continue; [ -e "/tmp/.dhcp-$n" ] && continue
-    : > "/tmp/.dhcp-$n"; ip link set "$n" up; udhcpc -b -q -i "$n" -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &
+    : > "/tmp/.dhcp-$n"; ip link set "$n" up
+    # -A 3: ohne Antwort nach 3 s erneut fragen (Standard 20 s – ein später angestecktes Kabel wartete so lange)
+    udhcpc -b -q -A 3 -i "$n" -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &
   done; sleep 3; done ) &
 ip link set lo up
 hostname fpt-live
@@ -180,19 +235,19 @@ if [ "$AUTO" = wipe ]; then
   echo; echo "Automatisches Löschen beendet – weiter mit dem Menü."
 fi
 # Fernbedienung: fpt.remote=1 startet die Oberfläche im Netz (QR-Code für Handy/Laptop)
+# (ohne Warten aufs Netz: der QR-Code erscheint von selbst, sobald eine Adresse da ist)
 if grep -q "fpt.remote=1" /proc/cmdline; then
-  echo "Warte auf Netzwerk ..."
-  i=0; while [ $i -lt 30 ] && ! ip route | grep -q default; do sleep 1; i=$((i+1)); done
   setsid cttyhack /bin/fpt gui --remote
 fi
 while true; do
   setsid cttyhack /bin/fpt menu
-  echo; echo "Shell (zurück zum Menü mit 'exit'; ausschalten mit 'poweroff -f')"
+  echo; echo "Shell (zurück zum Menü mit 'exit'; neu starten mit 'reboot', ausschalten mit 'poweroff')"
   setsid cttyhack sh
 done
 EOF
 chmod +x "$WORK/initrd/init"
-(cd "$WORK/initrd" && find . | cpio -o -H newc --quiet | gzip -9) > "$WORK/initrd.img"
+# zstd statt gzip: entpackt beim Start deutlich schneller (Kernel kann es seit 5.9)
+(cd "$WORK/initrd" && find . | cpio -o -H newc --quiet | zstd -19 -T0 -q) > "$WORK/initrd.img"
 
 # 3) ISO-Struktur
 ISO="$WORK/iso"

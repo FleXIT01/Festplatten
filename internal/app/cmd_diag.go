@@ -296,12 +296,13 @@ func cmdUSB(args []string) error {
 	sha := fs.String("sha256", "", "linux: offizielle SHA-256 bei eigener Download-Adresse")
 	direct := fs.Bool("direkt", false, "linux: ohne Zwischendatei direkt auf den Stick laden (Prüfsumme wird trotzdem geprüft)")
 	keep := fs.Bool("behalten", false, "linux: geladenes Abbild im Zwischenspeicher behalten (für weitere Sticks)")
+	asJSON := fs.Bool("json", false, "linux liste: als JSON ausgeben")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) >= 1 && (pos[0] == "linux" || pos[0] == "distro") {
-		return cmdUSBLinux(pos[1:], linuxOpts{arch: *arch, sha: *sha, direct: *direct, keep: *keep, noVerify: *noVerify, label: *label})
+		return cmdUSBLinux(pos[1:], linuxOpts{arch: *arch, sha: *sha, direct: *direct, keep: *keep, noVerify: *noVerify, label: *label, json: *asJSON})
 	}
 	if len(pos) == 1 && (pos[0] == "fetch" || pos[0] == "laden") {
 		iso, err := ensureLiveISO()

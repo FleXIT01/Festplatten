@@ -97,6 +97,7 @@ var menuItems = []string{
 	"Infizierte/fremde Platte sicher reinigen (überschreiben + neu anlegen, nichts wird eingehängt)",
 	"Boot- & Firmware-Sicherheit (Secure Boot, EFI-Partition prüfen, Boot-Tasten)",
 	"Zertifikate auf USB-Stick sichern (wichtig im Live-System – es vergisst beim Ausschalten alles)",
+	"Netzwerk & WLAN (Kabel, Adresse, fehlende Treiber · im Live-System mit WLAN verbinden)",
 }
 
 func runMenu() error {
@@ -110,9 +111,33 @@ func runMenu() error {
 		for i, it := range items {
 			ui.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
 		}
+		if runningLive() {
+			ui.Printf("  %s %s   %s %s\n", ui.Cyan(" n)"), ui.T("Neustart"), ui.Cyan("a)"), ui.T("Ausschalten"))
+		}
 		ui.Printf("  %s %s\n", ui.Cyan(" 0)"), ui.T("Beenden"))
-		ch := ui.ReadLine("\nAuswahl: ")
+		ch := strings.ToLower(strings.TrimSpace(ui.ReadLine("\nAuswahl: ")))
 		switch ch {
+		case "n", "a":
+			if !runningLive() {
+				continue
+			}
+			what, q := "reboot", "Rechner jetzt neu starten?"
+			if ch == "a" {
+				what, q = "poweroff", "Rechner jetzt ausschalten?"
+			}
+			ui.Warn("Das Live-System vergisst dabei alles – Zertifikate vorher sichern (Punkt 24).")
+			if yesNo(q, true) {
+				if err := livePower(what); err != nil {
+					ui.Warn("%v", err)
+					ui.ReadLine("Enter …")
+				}
+			}
+			continue
+		case "25":
+			runSub("netz")
+			if runningLive() && len(wlanInterfaces()) > 0 && yesNo("Mit einem WLAN verbinden?", false) {
+				runSub("netz", "wlan")
+			}
 		case "0", "q", "exit", "":
 			if ch == "" && !ui.InputClosed {
 				continue
@@ -291,6 +316,12 @@ func runMenu() error {
 			r := strings.ToLower(ui.Ask("Rechte", "alles"))
 			if rightsLevels[r] == 0 {
 				r = "alles"
+			}
+			if runningLive() && len(lanIPsFn()) == 0 {
+				waitWLANDrivers()
+				if len(wlanInterfaces()) > 0 && yesNo("Noch keine Netzwerkverbindung – jetzt mit einem WLAN verbinden?", true) {
+					runSub("netz", "wlan")
+				}
 			}
 			runSub("gui", "--remote", "--rights", r)
 		case "21":

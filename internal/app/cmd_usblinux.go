@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -24,6 +25,7 @@ type linuxOpts struct {
 	keep     bool
 	noVerify bool
 	label    string
+	json     bool
 }
 
 // linuxCacheDir: hier landen geladene Abbilder (wiederverwendbar, Fortsetzen nach Abbruch).
@@ -32,6 +34,21 @@ func linuxCacheDir() string { return filepath.Join(fptCacheDir(), "linux") }
 // cmdUSBLinux: fpt usb linux liste | laden QUELLE | QUELLE GERÄT
 func cmdUSBLinux(pos []string, o linuxOpts) error {
 	if len(pos) == 0 || pos[0] == "liste" || pos[0] == "list" {
+		if o.json {
+			want := ""
+			if strings.TrimSpace(o.arch) != "" {
+				want = distro.NormArch(o.arch)
+			}
+			var out []map[string]string
+			for _, e := range linuxCatalogJSON() {
+				if want == "" || e["arch"] == want {
+					out = append(out, e)
+				}
+			}
+			b, _ := json.Marshal(out)
+			ui.Printf("%s\n", b)
+			return nil
+		}
 		return linuxList(o.arch)
 	}
 	if pos[0] == "laden" || pos[0] == "fetch" || pos[0] == "download" {
