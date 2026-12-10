@@ -31,8 +31,11 @@ func openVDI(path string, f *os.File, fsize int64) (*Device, error) {
 	size := int64(le64(h, 0x170))
 	n := int64(le32(h, 0x180))
 	offBlocks := int64(le32(h, 0x154))
-	if v.bsize < 512 || v.bsize > 64<<20 || n <= 0 || n > 1<<26 || size <= 0 {
+	if v.bsize < 512 || v.bsize > 64<<20 || n <= 0 || n > 1<<24 || size <= 0 {
 		return nil, fmt.Errorf("unplausible VDI-Parameter")
+	}
+	if !tableFits(offBlocks, 4*n, fsize) {
+		return nil, fmt.Errorf("VDI-Blocktabelle liegt außerhalb der Datei (beschädigter Header)")
 	}
 	raw := make([]byte, 4*n)
 	if err := readFull(f, raw, offBlocks); err != nil {

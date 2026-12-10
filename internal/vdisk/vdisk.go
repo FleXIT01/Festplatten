@@ -77,6 +77,13 @@ func (d *Device) Close() error {
 	return nil
 }
 
+// tableFits: eine Tabelle aus dem Header kann nicht größer als die Datei sein und
+// muss in ihr beginnen. So bestimmt die Dateigröße – nicht ein Header-Feld –, wie
+// viel Speicher angelegt wird. Das Ende darf fehlen (abgeschnittene Images).
+func tableFits(off, n, fsize int64) bool {
+	return off >= 0 && n >= 0 && off < fsize && n <= fsize
+}
+
 // fileReader liest exakt aus einer Datei; Bereiche hinter dem Dateiende sind Null
 // (bei abgeschnittenen Images verliert man so nur das Fehlende).
 func readFull(r io.ReaderAt, p []byte, off int64) error {
