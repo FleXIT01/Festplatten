@@ -3,6 +3,8 @@ package wipe
 import (
 	"bytes"
 	"crypto/rand"
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"sync/atomic"
 	"testing"
@@ -129,5 +131,42 @@ func TestQuickWipe(t *testing.T) {
 	}
 	if d.Data[8<<20] != 0xAB {
 		t.Fatal("zu viel gelöscht")
+	}
+}
+
+// Mit StateKey wird ein veränderter Fortsetzungsstand verworfen: kein „Überspringen“ von Durchgängen.
+func TestResumeStateTamperRejected(t *testing.T) {
+	key := []byte("0123456789abcdef0123456789abcdef")
+	d := testutil.NewMemDisk(4 << 20)
+	rand.Read(d.Data)
+	state := filepath.Join(t.TempDir(), "wipe.state")
+	m, _ := Get("dod-3")
+	var stop int32 = 1
+	Run(d, Options{Method: m, Verify: VerifyLast, ChunkSize: 1 << 20, StateFile: state, StateKey: key, Stop: &stop})
+	atomic.StoreInt32(&stop, 0)
+
+	// Unveränderter Stand: wird fortgesetzt.
+	orig, _ := os.ReadFile(state)
+	if r := Run(d, Options{Method: m, Verify: VerifyLast, ChunkSize: 1 << 20, StateFile: state, StateKey: key, Stop: &stop}); !r.Success || !r.Resumed {
+		t.Fatalf("echter Stand nicht fortgesetzt: %v resumed=%v", r.Error, r.Resumed)
+	}
+	// Manipuliert: „letzter Durchgang, schon am Ende“ – muss von vorn beginnen.
+	var st map[string]interface{}
+	json.Unmarshal(orig, &st)
+	st["pass"] = float64(len(m.Passes) - 1)
+	st["offset"] = float64(4 << 20)
+	b, _ := json.Marshal(st)
+	os.WriteFile(state, b, 0o600)
+	rand.Read(d.Data)
+	r := Run(d, Options{Method: m, Verify: VerifyLast, ChunkSize: 1 << 20, StateFile: state, StateKey: key, Stop: &stop})
+	if !r.Success || r.Resumed {
+		t.Fatalf("manipulierter Stand übernommen: %v resumed=%v", r.Error, r.Resumed)
+	}
+	// Ohne Schlüssel geschriebener Stand (alte Fassung) wird mit Schlüssel ebenfalls nicht übernommen.
+	atomic.StoreInt32(&stop, 1)
+	Run(d, Options{Method: m, Verify: VerifyLast, ChunkSize: 1 << 20, StateFile: state, Stop: &stop})
+	atomic.StoreInt32(&stop, 0)
+	if r := Run(d, Options{Method: m, Verify: VerifyLast, ChunkSize: 1 << 20, StateFile: state, StateKey: key, Stop: &stop}); r.Resumed {
+		t.Fatal("Stand ohne HMAC übernommen")
 	}
 }

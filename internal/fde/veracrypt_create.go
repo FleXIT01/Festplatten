@@ -51,7 +51,7 @@ func CreateVeraCryptOpts(path string, pw []byte, size int64, cipher string) erro
 		return err
 	}
 
-	f, err := os.Create(path)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // wie LUKS2: nur für den Besitzer
 	if err != nil {
 		return err
 	}

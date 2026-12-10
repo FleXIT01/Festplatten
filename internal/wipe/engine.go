@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
@@ -42,9 +44,13 @@ type Options struct {
 	MaxBadSectors int
 	// StateFile ermöglicht Fortsetzen nach Unterbrechung.
 	StateFile string
-	Progress  *ui.Progress
-	Log       func(format string, a ...interface{})
-	Stop      *int32 // != 0 → Abbruch
+	// StateKey: Schlüssel für den HMAC über die Fortsetzungsdatei. Gesetzt, wird ein Stand ohne
+	// gültigen HMAC (verändert, fremd, alt) verworfen – das Löschen beginnt dann von vorn, statt
+	// Bereiche als „schon überschrieben“ zu übernehmen.
+	StateKey []byte
+	Progress *ui.Progress
+	Log      func(format string, a ...interface{})
+	Stop     *int32 // != 0 → Abbruch
 }
 
 // PassResult dokumentiert einen Durchgang.
@@ -185,14 +191,29 @@ type state struct {
 	Result    *Result    `json:"result"`
 	Verify    VerifyMode `json:"verify"`
 	UpdatedAt time.Time  `json:"updated_at"`
+	MAC       string     `json:"mac,omitempty"`
+}
+
+// stateMAC: HMAC-SHA256 über den Stand ohne das MAC-Feld.
+func stateMAC(key []byte, st *state) string {
+	c := *st
+	c.MAC = ""
+	b, _ := json.Marshal(&c)
+	m := hmac.New(sha256.New, key)
+	m.Write(b)
+	return hex.EncodeToString(m.Sum(nil))
 }
 
 // saveState schreibt den Fortsetzungsstand atomar (erst .tmp, dann umbenennen).
-func saveState(path string, st *state) error {
+func saveState(path string, st *state, key []byte) error {
 	if path == "" {
 		return nil
 	}
 	st.UpdatedAt = time.Now()
+	st.MAC = ""
+	if len(key) > 0 {
+		st.MAC = stateMAC(key, st)
+	}
 	b, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return err
@@ -204,7 +225,7 @@ func saveState(path string, st *state) error {
 	return os.Rename(tmp, path)
 }
 
-func loadState(path string) *state {
+func loadState(path string, key []byte) *state {
 	if path == "" {
 		return nil
 	}
@@ -215,6 +236,9 @@ func loadState(path string) *state {
 	var st state
 	if json.Unmarshal(b, &st) != nil {
 		return nil
+	}
+	if len(key) > 0 && !hmac.Equal([]byte(st.MAC), []byte(stateMAC(key, &st))) {
+		return nil // verändert oder ohne Schlüssel geschrieben: nicht fortsetzen
 	}
 	return &st
 }
@@ -263,7 +287,7 @@ func Run(d disk.Device, o Options) *Result {
 
 	keys := make([][]byte, len(o.Method.Passes))
 	firstPass, resumeOff := 0, o.Start
-	if st := loadState(o.StateFile); st != nil && st.Device == d.Path() && st.Size == d.Size() && st.MethodID == o.Method.ID &&
+	if st := loadState(o.StateFile, o.StateKey); st != nil && st.Device == d.Path() && st.Size == d.Size() && st.MethodID == o.Method.ID &&
 		st.Start == o.Start && st.End == o.End && len(st.Keys) == len(keys) && st.Result != nil {
 		for i, k := range st.Keys {
 			keys[i], _ = hex.DecodeString(k)
@@ -315,7 +339,7 @@ func Run(d disk.Device, o Options) *Result {
 		t0 := time.Now()
 		written, err := writePass(d, o, gens[pi], resumeOff, pr, bad, func(off int64) {
 			st.Pass, st.Offset = pi, off
-			if err := saveState(o.StateFile, st); err != nil {
+			if err := saveState(o.StateFile, st, o.StateKey); err != nil {
 				o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
 			}
 		})
@@ -326,7 +350,7 @@ func Run(d disk.Device, o Options) *Result {
 		if err != nil {
 			res.Error = err.Error()
 			st.Pass = pi
-			if err := saveState(o.StateFile, st); err != nil {
+			if err := saveState(o.StateFile, st, o.StateKey); err != nil {
 				o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
 			}
 			res.Finished = time.Now()
@@ -372,7 +396,7 @@ func Run(d disk.Device, o Options) *Result {
 			}
 		}
 		st.Pass, st.Offset = pi+1, o.Start
-		if err := saveState(o.StateFile, st); err != nil {
+		if err := saveState(o.StateFile, st, o.StateKey); err != nil {
 			o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
 		}
 	}

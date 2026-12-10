@@ -142,6 +142,13 @@ Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere 
 über `FPT_KEY`. Bei BitLocker sind auch der 48-stellige Wiederherstellungsschlüssel oder eine
 `.BEK`-Datei (`FPT_KEYFILE`) möglich. Oberfläche: **Verschlüsselung → Entschlüsseln**.
 
+> **Vorsicht mit `FPT_KEY`:** Eine Umgebungsvariable ist kein geheimer Ort. Mit `FPT_KEY='…' fpt …`
+> landet das Kennwort in der Shell-Historie (`~/.bash_history`), und solange fpt läuft, können
+> Administratoren es unter Linux in `/proc/<PID>/environ` lesen. Am sichersten ist die verdeckte
+> Eingabe (einfach weglassen, fpt fragt nach). In Skripten: Kennwort aus einer Datei mit Rechten
+> `0600` lesen (`FPT_KEY="$(cat ~/.fpt-kennwort)" fpt …`), danach `unset FPT_KEY`; in Bash verhindert
+> ein vorangestelltes Leerzeichen den Eintrag in die Historie (mit `HISTCONTROL=ignorespace`).
+
 ---
 
 ## 1. Erste Schritte

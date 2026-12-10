@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"embed"
 	"encoding/hex"
 	"encoding/json"
@@ -398,7 +399,7 @@ func (s *guiServer) auth(h http.HandlerFunc) http.HandlerFunc {
 		if t == "" {
 			t = r.URL.Query().Get("t")
 		}
-		if t != s.token {
+		if !tokenEqual(t, s.token) {
 			http.Error(w, "Zugangsschlüssel fehlt oder falsch", http.StatusUnauthorized)
 			return
 		}
@@ -429,7 +430,7 @@ func (s *guiServer) index(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	if r.URL.Query().Get("t") != s.token {
+	if !tokenEqual(r.URL.Query().Get("t"), s.token) {
 		// z. B. Web-App am Handy nach einem Neustart von fpt: der Zugangsschlüssel ist dann neu
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
@@ -459,7 +460,7 @@ const expiredPage = `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8">
 
 // Web-App-Beschreibung („Zum Startbildschirm hinzufügen“): öffnet fpt im Vollbild wie eine App.
 func (s *guiServer) manifest(w http.ResponseWriter, r *http.Request) {
-	if r.URL.Query().Get("t") != s.token {
+	if !tokenEqual(r.URL.Query().Get("t"), s.token) {
 		http.Error(w, "Zugangsschlüssel fehlt oder falsch", http.StatusUnauthorized)
 		return
 	}
@@ -1497,4 +1498,9 @@ func randHex(n int) string {
 	b := make([]byte, n)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// tokenEqual vergleicht Zugangsschlüssel in konstanter Zeit (keine Rückschlüsse über die Antwortzeit).
+func tokenEqual(got, want string) bool {
+	return want != "" && subtle.ConstantTimeCompare([]byte(got), []byte(want)) == 1
 }
