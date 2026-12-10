@@ -71,7 +71,7 @@ func cmdDatamap(args []string) error {
 	}
 	var csvW *bufio.Writer
 	if *csvOut != "" {
-		f, err := os.Create(*csvOut)
+		f, err := createOutput(*csvOut)
 		if err != nil {
 			return err
 		}
@@ -167,7 +167,7 @@ func cmdDatamap(args []string) error {
 }
 
 func writeFileWith(path string, fn func(*os.File) error) error {
-	f, err := os.Create(path)
+	f, err := createOutput(path)
 	if err != nil {
 		return err
 	}

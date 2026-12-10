@@ -3,7 +3,6 @@ package app
 import (
 	"encoding/csv"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/dbrec"
@@ -50,7 +49,7 @@ func cmdDBRecover(args []string) error {
 		ui.Info("Gefundene Tabellen/Indizes: %s", strings.Join(names, ", "))
 	}
 	if *out != "" {
-		f, err := os.Create(*out)
+		f, err := createOutput(*out)
 		if err != nil {
 			return err
 		}

@@ -36,7 +36,7 @@ func cmdSupport(args []string) error {
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
-	f, err := os.Create(*out)
+	f, err := createOutput(*out)
 	if err != nil {
 		return err
 	}

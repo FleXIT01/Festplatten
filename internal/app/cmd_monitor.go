@@ -163,7 +163,7 @@ func cmdMonitor(args []string) error {
 			samples[path] = s
 			prev[path] = s
 			// Verlauf schreiben
-			if f, err := os.OpenFile(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+			if f, err := openOutput(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
 				b, _ := json.Marshal(s)
 				f.Write(append(b, '\n'))
 				f.Close()

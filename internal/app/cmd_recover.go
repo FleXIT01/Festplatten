@@ -710,7 +710,7 @@ func cmdUndelete(args []string) error {
 				fmt.Fprintf(&hl, "%s  %s  (%s)\n", h, filepath.ToSlash(rel), r[1])
 			}
 			lp := filepath.Join(*out, "fpt-hashliste-"+time.Now().Format("20060102-150405")+".txt")
-			if err := os.WriteFile(lp, []byte(hl.String()), 0o644); err == nil {
+			if err := writeOutput(lp, []byte(hl.String()), 0o644); err == nil {
 				caseFile(fmt.Sprintf("Hashliste der %d geretteten Dateien", len(rescued)), lp, map[string]string{"quelle": pos[0], "ziel": *out})
 			}
 		}
@@ -1156,7 +1156,7 @@ func writeTimeline(tl []tlEntry, usn []usnEntry, bodyfile, csvPath, htmlPath str
 			fmt.Fprintf(&b, "0|%s|%d|%s|0|0|%d|%d|%d|%d|%d\n", name(e), e.f.ID, mode, e.f.Size,
 				epoch(e.f.Accessed), epoch(e.f.Modified), epoch(e.f.Changed), epoch(e.f.Created))
 		}
-		if err := os.WriteFile(bodyfile, []byte(b.String()), 0o644); err != nil {
+		if err := writeOutput(bodyfile, []byte(b.String()), 0o644); err != nil {
 			return err
 		}
 		ui.OK("Bodyfile mit %d Einträgen: %s (z. B. mactime -b %s -d > zeitachse.csv)", len(tl), bodyfile, bodyfile)
@@ -1212,7 +1212,7 @@ func writeTimeline(tl []tlEntry, usn []usnEntry, bodyfile, csvPath, htmlPath str
 				fmt.Fprintf(&b, "%s;%s;%d;%s;%s;%s;%d;%s\n", x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, del,
 					q(x.e.f.Path), x.e.fs, x.e.f.ID, q(x.what))
 			}
-			if err := os.WriteFile(csvPath, []byte(b.String()), 0o644); err != nil {
+			if err := writeOutput(csvPath, []byte(b.String()), 0o644); err != nil {
 				return err
 			}
 			ui.OK("Zeitachse mit %d Ereignissen: %s (m = ge\u00e4ndert, a = Zugriff, c = Metadaten, b = erstellt)", len(evs), csvPath)
@@ -1238,7 +1238,7 @@ func writeTimeline(tl []tlEntry, usn []usnEntry, bodyfile, csvPath, htmlPath str
 					del, x.t.Local().Format("2006-01-02 15:04:05"), string(x.macb), x.e.f.Size, esc(x.e.f.Path), esc(fs))
 			}
 			html := timelineHTMLHead + rows.String() + timelineHTMLTail
-			if err := os.WriteFile(htmlPath, []byte(html), 0o644); err != nil {
+			if err := writeOutput(htmlPath, []byte(html), 0o644); err != nil {
 				return err
 			}
 			ui.OK("Durchsuchbare Zeitachse mit %d Ereignissen: %s (im Browser \u00f6ffnen)", len(evs), htmlPath)

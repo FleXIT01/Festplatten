@@ -103,21 +103,30 @@ func isDevTarget(p string) bool {
 // image create QUELLE /dev/sdX oder ein Ausgabe-/Mapziel wie --out /dev/sdX. Gelesen werden darf jedes
 // Laufwerk; beschrieben wird es nur mit der Stufe „alles“. Das ist die frühe, verständliche Ablehnung;
 // verbindlich durchgesetzt wird die Stufe im Auftrag selbst (rightsWriteGuard).
+// readOnlyDevFlags: Optionen, die ein Laufwerk nur LESEN (weitere RAID-/Pool-Mitglieder,
+// Datenträger für Modell/SMART im Rettungsbericht, Referenzaufnahme).
+var readOnlyDevFlags = map[string]bool{"member": true, "device": true, "ref": true}
+
+// outputFlags: Optionen, die eine Ausgabedatei/-ziel nehmen.
+var outputFlags = map[string]bool{"out": true, "o": true, "output": true, "map": true, "mapfile": true, "dest": true, "ziel": true,
+	"bodyfile": true, "timeline": true, "timeline-html": true, "csv": true, "html": true, "report": true, "png": true, "log": true, "wipe-cert": true}
+
 func writesToDevice(cmd string, args []string) bool {
 	var pos []string
 	for i := 1; i < len(args); i++ {
 		a := args[i]
 		if strings.HasPrefix(a, "-") {
 			name, val, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
-			switch name {
-			case "out", "o", "output", "map", "mapfile", "dest", "ziel":
-				if !hasVal && i+1 < len(args) {
-					i++
-					val = args[i]
-				}
-				if isDevTarget(val) {
-					return true
-				}
+			// Getrennter Wert („--out /dev/sdb“) nur bei Optionen, die sicher einen Wert haben –
+			// sonst würde ein Schalter wie --all die Quelle als Wert schlucken.
+			if !hasVal && outputFlags[name] && i+1 < len(args) {
+				i++
+				val, hasVal = args[i], true
+			}
+			// Jede Option mit Laufwerk als Wert gilt als Schreibziel (auch künftige in der Form
+			// --x=/dev/sdb), außer den wenigen, die ein Laufwerk nur lesen.
+			if hasVal && !readOnlyDevFlags[name] && isDevTarget(val) {
+				return true
 			}
 			continue
 		}

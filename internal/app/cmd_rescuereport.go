@@ -429,7 +429,7 @@ func cmdRescueReport(args []string) error {
 	if i := strings.Index(cfg.LogoDataURI, ","); strings.HasPrefix(cfg.LogoDataURI, "data:") && i > 0 {
 		logo, _ = base64.StdEncoding.DecodeString(cfg.LogoDataURI[i+1:])
 	}
-	if err := os.WriteFile(*out, renderRescueReport(r, logo), 0o644); err != nil {
+	if err := writeOutput(*out, renderRescueReport(r, logo), 0o644); err != nil {
 		return err
 	}
 	ui.OK("Kundenbericht: %s", *out)

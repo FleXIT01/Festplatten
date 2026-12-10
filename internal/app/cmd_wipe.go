@@ -229,7 +229,7 @@ func writeCert(m certMeta, p *cert.Payload) {
 	}
 	if m.label {
 		lp := filepath.Join(m.dir, "fpt-etikett-"+p.CertificateID+".html")
-		if err := os.WriteFile(lp, []byte(cert.RenderLabels([]*cert.Payload{p}, labelFormat())), 0o644); err == nil {
+		if err := writeOutput(lp, []byte(cert.RenderLabels([]*cert.Payload{p}, labelFormat())), 0o644); err == nil {
 			ui.OK("Etikett: %s", lp)
 		}
 	}
@@ -1195,7 +1195,7 @@ func cmdCert(args []string) error {
 		if *out == "" {
 			*out = "fpt-etiketten.html"
 		}
-		if err := os.WriteFile(*out, []byte(cert.RenderLabels(ps, *format)), 0o644); err != nil {
+		if err := writeOutput(*out, []byte(cert.RenderLabels(ps, *format)), 0o644); err != nil {
 			return err
 		}
 		ui.OK("%d Etikett(en) mit QR-Code: %s (im Browser öffnen und drucken)", len(ps), *out)
@@ -1264,7 +1264,7 @@ func timestampCert(certFile, url string) (string, *tsa.Info, error) {
 		return "", nil, err
 	}
 	out := tsrPath(certFile)
-	if err := os.WriteFile(out, resp, 0o644); err != nil {
+	if err := writeOutput(out, resp, 0o644); err != nil {
 		return "", nil, err
 	}
 	return out, inf, nil

@@ -72,7 +72,7 @@ func certReport(args []string, pub, out string) error {
 	if err := disk.GuardOutput(out); err != nil {
 		return err
 	}
-	if err := os.WriteFile(out, pdf, 0o644); err != nil {
+	if err := writeOutput(out, pdf, 0o644); err != nil {
 		return err
 	}
 	ui.OK("Sammel-Löschbericht: %s (%d Zertifikate)", out, len(ps))
