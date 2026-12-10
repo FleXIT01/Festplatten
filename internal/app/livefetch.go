@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -47,9 +48,41 @@ func fptCacheDir() string {
 	return filepath.Join(d, "fpt")
 }
 
-var dlClient = &http.Client{Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 30 * time.Second, TLSHandshakeTimeout: 20 * time.Second}}
+var dlClient = &http.Client{
+	Transport: &http.Transport{Proxy: http.ProxyFromEnvironment, ResponseHeaderTimeout: 30 * time.Second, TLSHandshakeTimeout: 20 * time.Second},
+	// Auch Weiterleitungen (GitHub → Speicher) nur über https – sonst könnte ein Netz dazwischen
+	// Programm UND Prüfsummen austauschen.
+	CheckRedirect: func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 10 {
+			return fmt.Errorf("zu viele Weiterleitungen")
+		}
+		return secureURL(req.URL.String())
+	},
+}
+
+// secureURL: Programme, Prüfsummen und Update-Abfragen nur über https. Unverschlüsseltes http ist
+// nur für den eigenen Rechner (127.0.0.1/localhost, etwa eine Testquelle) erlaubt.
+func secureURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("ungültige Adresse %q", raw)
+	}
+	switch u.Scheme {
+	case "https":
+		return nil
+	case "http":
+		h := u.Hostname()
+		if h == "localhost" || h == "::1" || strings.HasPrefix(h, "127.") {
+			return nil
+		}
+	}
+	return fmt.Errorf("unsichere Adresse %s – Downloads und Updates nur über https://", raw)
+}
 
 func httpGet(url string) (*http.Response, error) {
+	if err := secureURL(url); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, err
