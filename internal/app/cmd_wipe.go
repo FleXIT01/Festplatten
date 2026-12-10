@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json"
 	"fmt"
@@ -579,7 +580,7 @@ func cmdWipe(args []string) error {
 				stateFile = fmt.Sprintf("%s/.fpt-wipe-%s.state", cm.dir, safeName(dev.Serial+"-"+t.inf.Name))
 			}
 			r = wipe.Run(d, wipe.Options{Method: *plan.Overwrite, Verify: plan.Verify, SamplePct: pct, ChunkSize: int(cs), Start: rStart, End: rEnd,
-				StateFile: stateFile, Progress: progs[i], Log: logf, Stop: &Stop})
+				StateFile: stateFile, StateKey: wipeStateKey(), Progress: progs[i], Log: logf, Stop: &Stop})
 		}
 		trimNote := ""
 		if plan.Trim && r != nil && r.Success {
@@ -1295,4 +1296,15 @@ func checkTimestamp(certFile, caFile string) (*tsa.Info, error) {
 		}
 	}
 	return tsa.Verify(resp, data, roots)
+}
+
+// wipeStateKey leitet den HMAC-Schlüssel der Fortsetzungsdatei vom Signaturschlüssel der Zertifikate
+// ab: Wer den Stand fälschen will, bräuchte denselben Schlüssel, mit dem er auch Zertifikate fälschen könnte.
+func wipeStateKey() []byte {
+	k, err := cert.LoadOrCreateKey()
+	if err != nil {
+		return nil
+	}
+	h := sha256.Sum256(append([]byte("fpt-wipe-state-v1\x00"), k.Seed()...))
+	return h[:]
 }

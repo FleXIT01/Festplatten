@@ -171,6 +171,10 @@ FPT_KEY=… fpt --lang en undelete "crypt:/dev/sdb#3" --all --out ~/data
 fpt --lang en raid detect nas1.img nas2.img missing nas4.img
 ```
 
+> **Careful with `FPT_KEY`:** an environment variable is not a secret store. `FPT_KEY='…' fpt …` ends up
+> in your shell history, and while fpt runs, administrators can read it in `/proc/<PID>/environ`.
+> Safest is the hidden prompt (leave `FPT_KEY` out). In scripts read it from a `0600` file and `unset` it afterwards.
+
 ## Quality and tests
 
 * `go test ./...` – unit and integration tests with simulated drives (bad sectors, lying firmware, fake
