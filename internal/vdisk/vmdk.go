@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -249,8 +248,12 @@ func openVMDKDescriptor(path string, f *os.File, fsize int64) (*Device, error) {
 		secs, _ := strconv.ParseInt(mm[2], 10, 64)
 		e := extent{start: pos, size: secs * 512, kind: strings.ToUpper(mm[3])}
 		file := mm[4]
-		if file != "" && !filepath.IsAbs(file) {
-			file = filepath.Join(filepath.Dir(path), file)
+		if file != "" {
+			f2, err := siblingFile(path, file)
+			if err != nil {
+				return nil, fmt.Errorf("Extent %s: %v (Extent-Dateien müssen im selben Ordner wie die .vmdk liegen)", mm[4], err)
+			}
+			file = f2
 		}
 		switch e.kind {
 		case "FLAT", "VMFS", "VMFSRAW", "VMFSRDM":
