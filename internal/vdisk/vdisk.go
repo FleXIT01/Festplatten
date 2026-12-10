@@ -188,15 +188,42 @@ func openParent(child string, names ...string) (disk.Device, error) {
 		if n == "" {
 			continue
 		}
-		n = strings.ReplaceAll(n, "\\", string(filepath.Separator))
-		cands := []string{n, filepath.Join(filepath.Dir(child), n), filepath.Join(filepath.Dir(child), filepath.Base(n))}
-		for _, c := range cands {
-			if _, err := os.Stat(c); err == nil {
-				return disk.Open(c, disk.OpenOptions{})
-			}
+		if c, err := siblingFile(child, n); err == nil {
+			return disk.Open(c, disk.OpenOptions{})
 		}
 	}
-	return nil, fmt.Errorf("Basis-/Elterndatei nicht gefunden (gesucht: %s)", strings.Join(names, ", "))
+	return nil, fmt.Errorf("Basis-/Elterndatei nicht gefunden – sie muss im selben Ordner wie %s liegen (gesucht: %s)", filepath.Base(child), strings.Join(names, ", "))
+}
+
+// siblingFile löst einen Dateinamen aus einem Image-Header (Extent, Eltern-/
+// Basisdatei) auf. Erlaubt ist nur eine normale Datei direkt im Ordner des
+// Images: Verzeichnisanteile (absolut, ../, Windows-Pfade) werden verworfen,
+// Gerätedateien und Ordner abgelehnt. Ein manipuliertes Image kann so weder
+// /dev/sda noch fremde Dateien in den Lesezugriff ziehen.
+func siblingFile(child, name string) (string, error) {
+	name = strings.ReplaceAll(name, "\\", "/")
+	if i := strings.LastIndex(name, "/"); i >= 0 {
+		name = name[i+1:]
+	}
+	if len(name) >= 2 && name[1] == ':' { // „C:basis.vhd“
+		name = name[2:]
+	}
+	if name == "" || name == "." || name == ".." || strings.ContainsRune(name, 0) {
+		return "", fmt.Errorf("ungültiger Dateiname %q", name)
+	}
+	dir := filepath.Dir(child)
+	p := filepath.Join(dir, name)
+	if r, err := filepath.Rel(dir, p); err != nil || r != name {
+		return "", fmt.Errorf("Datei %q liegt nicht im Ordner des Images", name)
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		return "", err
+	}
+	if !st.Mode().IsRegular() {
+		return "", fmt.Errorf("%s ist keine normale Datei", p)
+	}
+	return p, nil
 }
 
 // blockCache hält zuletzt entpackte Blöcke (für komprimierte Formate).
