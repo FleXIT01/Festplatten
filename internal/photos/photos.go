@@ -273,7 +273,7 @@ func exifDateTime(t []byte) string {
 	ifd0 := bo.Uint32(t[4:])
 	best := ""
 	visit := func(off uint32) uint32 {
-		if int(off)+2 > len(t) {
+		if uint64(off)+2 > uint64(len(t)) { // uint64: auf 32-Bit wäre int(0xFFFFFFFF) negativ
 			return 0
 		}
 		n := int(bo.Uint16(t[off:]))
@@ -288,7 +288,7 @@ func exifDateTime(t []byte) string {
 			case 0x8769: // Exif-Sub-IFD
 				exifIFD = valOff
 			case 0x9003, 0x0132: // DateTimeOriginal / DateTime
-				if typ == 2 && cnt >= 19 && int(valOff)+19 <= len(t) {
+				if typ == 2 && cnt >= 19 && uint64(valOff)+19 <= uint64(len(t)) {
 					s := strings.TrimRight(string(t[valOff:valOff+19]), "\x00 ")
 					if tag == 0x9003 || best == "" {
 						best = s
