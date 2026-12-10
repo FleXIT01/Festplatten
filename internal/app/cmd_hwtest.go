@@ -280,7 +280,7 @@ func cmdHWTest(args []string) error {
 	name := fmt.Sprintf("fpt-hwtest-%s-%s", time.Now().Format("20060102-150405"), safeName(rep.Model+"-"+rep.Serial))
 	jb, _ := json.MarshalIndent(rep, "", "  ")
 	jp := filepath.Join(*outDir, name+".json")
-	if err := os.WriteFile(jp, jb, 0o644); err != nil {
+	if err := writeOutput(jp, jb, 0o644); err != nil {
 		return err
 	}
 	var tb strings.Builder
@@ -298,7 +298,7 @@ func cmdHWTest(args []string) error {
 		}
 	}
 	tp := filepath.Join(*outDir, name+".txt")
-	_ = os.WriteFile(tp, []byte(tb.String()), 0o644)
+	_ = writeOutput(tp, []byte(tb.String()), 0o644)
 	ui.Println()
 	ui.OK("Prüfprotokoll: %s, %s", jp, tp)
 	caseFile("Hardware-Prüfprotokoll", jp, map[string]string{"fehler": fmt.Sprint(failed)})

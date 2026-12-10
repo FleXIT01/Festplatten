@@ -108,7 +108,7 @@ func certExport(args []string, pub, out string) error {
 		if err := disk.GuardOutput(out); err != nil {
 			return err
 		}
-		f, err := os.Create(out)
+		f, err := createOutput(out)
 		if err != nil {
 			return err
 		}

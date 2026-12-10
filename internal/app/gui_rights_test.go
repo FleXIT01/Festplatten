@@ -1,6 +1,9 @@
 package app
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -28,6 +31,11 @@ func TestGUIRights(t *testing.T) {
 		{[]string{"retten", "/dev/sda", "/dev/sdb"}, 3}, {[]string{"image", "create", "/dev/sda", "/dev/sdb"}, 3},
 		{[]string{"unlock", "/dev/sda", "--out", "/dev/sdb"}, 3}, {[]string{"unlock", "/dev/sda", "--out=/dev/sdb"}, 3},
 		{[]string{"unlock", "/dev/sda", "--out", "x.img"}, 2}, {[]string{"carve", "/dev/sda", "-o", "/dev/sdb"}, 3},
+		{[]string{"undelete", "/dev/sda", "--bodyfile", "/dev/sdb"}, 3}, {[]string{"undelete", "/dev/sda", "--timeline", "/dev/sdb"}, 3},
+		{[]string{"undelete", "/dev/sda", "--timeline-html=/dev/sdb"}, 3}, {[]string{"undelete", "/dev/sda", "--bodyfile", "b.txt"}, 2},
+		{[]string{"undelete", "--all", "/dev/sda", "--timeline", "t.csv"}, 2}, // Schalter schluckt die Quelle nicht
+		{[]string{"carve", "/dev/sda", "--künftig=/dev/sdb"}, 3},              // auch unbekannte Optionen mit Laufwerk als Wert
+		{[]string{"rescue-report", "--device", "/dev/sda", "--out", "b.pdf"}, 2}, {[]string{"raid", "/dev/sda", "--member", "/dev/sdb"}, 2},
 		{[]string{"mobile", "backup"}, 2}, {[]string{"mobile", "wipe"}, 3},
 		{[]string{"wipe", "/dev/sda"}, 3}, {[]string{"clean", "/dev/sda"}, 3}, {[]string{"sanitize", "/dev/sda"}, 3},
 		{[]string{"part", "delete", "/dev/sda", "1"}, 3}, {[]string{"clone", "a", "b"}, 3}, {[]string{"firmware", "x"}, 3},
@@ -125,9 +133,20 @@ func TestRightsEnforcedInJob(t *testing.T) {
 	sqlite := filepath.Join(dir, "a.sqlite")
 	os.WriteFile(sqlite, make([]byte, 4096), 0o644)
 	t.Setenv("FPT_RIGHTS", "retten")
+	gzb, err := os.ReadFile("../fsx/testdata/fat16.img.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, _ := gzip.NewReader(bytes.NewReader(gzb))
+	raw, _ := io.ReadAll(zr)
+	fat := filepath.Join(dir, "stick.img")
+	os.WriteFile(fat, raw, 0o644)
 	for _, args := range [][]string{
 		{"rescue", "--block", "64K", src, link},
 		{"dbrecover", sqlite, "--out", link},
+		{"undelete", fat, "--bodyfile", link},
+		{"undelete", fat, "--timeline", link},
+		{"undelete", fat, "--timeline-html", link},
 	} {
 		code, out := runFpt(t, args...)
 		if code == 0 || !strings.Contains(out, "Schreiben auf Laufwerke erlaubt nur die Stufe „alles“") {

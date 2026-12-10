@@ -61,7 +61,7 @@ func cmdThumbs(args []string) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
-	rep, err := os.Create(filepath.Join(out, "fpt-vorschaubilder.csv"))
+	rep, err := createOutput(filepath.Join(out, "fpt-vorschaubilder.csv"))
 	if err != nil {
 		return err
 	}
@@ -86,7 +86,7 @@ func cmdThumbs(args []string) error {
 				if _, err := os.Stat(filepath.Join(out, name)); err == nil {
 					name = strings.TrimSuffix(name, "."+e.Ext) + "_" + sum[:8] + "." + e.Ext
 				}
-				if err := os.WriteFile(filepath.Join(out, name), data, 0o644); err != nil {
+				if err := writeOutput(filepath.Join(out, name), data, 0o644); err != nil {
 					return err
 				}
 				seen[sum] = name

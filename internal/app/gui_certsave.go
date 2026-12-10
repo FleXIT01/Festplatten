@@ -79,7 +79,7 @@ func (s *guiServer) certSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	dst := uniquePath(filepath.Join(dir, filepath.Base(p)))
-	if err := os.WriteFile(dst, b, 0o644); err != nil {
+	if err := writeOutput(dst, b, 0o644); err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}

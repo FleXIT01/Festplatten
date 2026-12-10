@@ -162,7 +162,7 @@ func cmdFall(args []string) error {
 		if out == "" {
 			out = filepath.Join(dir, "bericht.html")
 		}
-		if err := os.WriteFile(out, []byte(fall.RenderHTML(r)), 0o644); err != nil {
+		if err := writeOutput(out, []byte(fall.RenderHTML(r)), 0o644); err != nil {
 			return err
 		}
 		ui.OK("Bericht: %s (im Browser öffnen und drucken)", out)

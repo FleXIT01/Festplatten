@@ -77,7 +77,7 @@ func cmdSlack(args []string) error {
 			return err
 		}
 		open := func(name string) (*bufio.Writer, func(), error) {
-			f, err := os.Create(filepath.Join(*out, name))
+			f, err := createOutput(filepath.Join(*out, name))
 			if err != nil {
 				return nil, nil, err
 			}
@@ -166,7 +166,7 @@ func cmdSlack(args []string) error {
 					fragments++
 					if *out != "" {
 						name := fmt.Sprintf("slack-%d.%s", tg.key+(abs-tg.off), f.Ext)
-						if err := os.WriteFile(filepath.Join(*out, "fragmente", name), b[k:], 0o644); err != nil {
+						if err := writeOutput(filepath.Join(*out, "fragmente", name), b[k:], 0o644); err != nil {
 							return err
 						}
 					}
