@@ -94,6 +94,7 @@ func (j *job) addLine(l string) {
 }
 
 type guiServer struct {
+	certDirs map[string]bool // Zertifikatsordner, die die Oberfläche gelistet hat (certFile liefert nur daraus)
 	token    string
 	host     string
 	mu       sync.Mutex
@@ -402,9 +403,20 @@ func (s *guiServer) auth(h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; img-src 'self' data:")
+		w.Header().Set("Content-Security-Policy", guiCSP(""))
 		h(w, r)
 	}
+}
+
+// guiCSP: Skripte nur aus eigenen Dateien (/static/…) und – für die Starteinstellungen – das eine
+// Inline-Skript mit dieser Nonce. Kein 'unsafe-inline' für Skripte: eingeschleustes HTML (etwa ein
+// Dateiname mit <img onerror=…>) wird nicht ausgeführt. Inline-Styles bleiben erlaubt.
+func guiCSP(nonce string) string {
+	script := "script-src 'self'"
+	if nonce != "" {
+		script += " 'nonce-" + nonce + "'"
+	}
+	return "default-src 'self'; " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 }
 
 func writeJSON(w http.ResponseWriter, v interface{}) {
@@ -428,9 +440,10 @@ func (s *guiServer) index(w http.ResponseWriter, r *http.Request) {
 	b, _ := webFiles.ReadFile("web/index.html")
 	b = bytes.ReplaceAll(b, []byte("{{TOKEN}}"), []byte(s.token))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'self' 'unsafe-inline'; img-src 'self' data:")
+	nonce := randHex(16)
+	w.Header().Set("Content-Security-Policy", guiCSP(nonce))
 	b = bytes.ReplaceAll(b, []byte("{{VERSION}}"), []byte(fpt.Version))
-	w.Write(bytes.Replace(b, []byte("{{PREFS}}"), prefsScript(), 1))
+	w.Write(bytes.Replace(b, []byte("{{PREFS}}"), prefsScript(nonce), 1))
 }
 
 // Seite bei fehlendem oder veraltetem Zugangsschlüssel – verständlich, auf Deutsch und Englisch.
@@ -1222,6 +1235,14 @@ func (s *guiServer) certDir(r *http.Request) string {
 
 func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 	dir := s.certDir(r)
+	if real := realDir(dir); real != "" {
+		s.mu.Lock()
+		if s.certDirs == nil {
+			s.certDirs = map[string]bool{}
+		}
+		s.certDirs[real] = true
+		s.mu.Unlock()
+	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
 	type row struct {
 		File       string    `json:"file"`
@@ -1320,13 +1341,17 @@ func fileExistsApp(p string) bool {
 	return err == nil
 }
 
-// certFile liefert eine Zertifikatsdatei (nur .pdf/.html/.json/.txt aus einem Zertifikatsordner).
-// Mit ?download=1 (bei PDF immer) wird die Datei zum Herunterladen angeboten statt im Browser angezeigt.
+// certFile liefert eine Zertifikatsdatei (nur .pdf/.html/.json/.txt) – und nur aus dem
+// Standard-Zertifikatsordner oder einem Ordner, den die Oberfläche zuvor über /api/certs
+// gelistet hat. Verknüpfungen werden aufgelöst, bevor geprüft wird; nur normale Dateien.
+// HTML läuft in einer Sandbox ohne Skripte (eigener Ursprung): eine untergeschobene Seite
+// kann so weder die Oberfläche noch ihren Zugangsschlüssel erreichen.
+// Mit ?download=1 (bei PDF immer) wird die Datei zum Herunterladen angeboten.
 func (s *guiServer) certFile(w http.ResponseWriter, r *http.Request) {
 	p := filepath.Clean(r.URL.Query().Get("path"))
 	ext := strings.ToLower(filepath.Ext(p))
 	ct := map[string]string{".pdf": "application/pdf", ".html": "text/html; charset=utf-8", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}[ext]
-	if ct == "" || !strings.Contains(strings.ToLower(filepath.Base(p)), "zertifikat") {
+	if ct == "" || !strings.Contains(strings.ToLower(filepath.Base(p)), "zertifikat") || !s.inCertDir(p) {
 		http.Error(w, "nicht erlaubt", 403)
 		return
 	}
@@ -1336,11 +1361,49 @@ func (s *guiServer) certFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", ct)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:")
 	// PDF immer als Download; andere Formate auf Wunsch (?download=1).
 	if ext == ".pdf" || r.URL.Query().Get("download") == "1" {
 		w.Header().Set("Content-Disposition", `attachment; filename="`+filepath.Base(p)+`"`)
 	}
 	w.Write(b)
+}
+
+// realDir: absoluter Ordner mit aufgelösten Verknüpfungen ("" wenn es ihn nicht gibt).
+func realDir(d string) string {
+	a, err := filepath.Abs(d)
+	if err != nil {
+		return ""
+	}
+	r, err := filepath.EvalSymlinks(a)
+	if err != nil {
+		return ""
+	}
+	return r
+}
+
+// inCertDir: p ist eine normale Datei direkt in einem erlaubten Zertifikatsordner.
+func (s *guiServer) inCertDir(p string) bool {
+	a, err := filepath.Abs(p)
+	if err != nil {
+		return false
+	}
+	real, err := filepath.EvalSymlinks(a)
+	if err != nil {
+		return false
+	}
+	if st, err := os.Stat(real); err != nil || !st.Mode().IsRegular() {
+		return false
+	}
+	dir := filepath.Dir(real)
+	_, def, _ := defaultDirs()
+	if dir == realDir(def) {
+		return true
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.certDirs[dir]
 }
 
 // datamapHTML liefert die Karte eines fertigen Datenkarten-Auftrags – nur die Datei, die dieser
@@ -1373,7 +1436,7 @@ func (s *guiServer) datamapHTML(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	// Nur in der eigenen Oberfläche einbettbar (Auftragsansicht), sonst wie überall gesperrt.
 	w.Header().Set("X-Frame-Options", "SAMEORIGIN")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'self'")
+	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts; default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; frame-ancestors 'self'")
 	w.Write(b)
 }
 
@@ -1427,4 +1490,11 @@ func (s *guiServer) restartH(w http.ResponseWriter, r *http.Request) {
 			ui.Warn("Neustart fehlgeschlagen: %v", err)
 		}
 	}()
+}
+
+// randHex: n Zufallsbytes als Hex (Nonce für die CSP).
+func randHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
