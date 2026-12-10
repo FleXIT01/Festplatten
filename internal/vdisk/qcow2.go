@@ -60,11 +60,15 @@ func openQCOW2(path string, f *os.File, fsize int64) (*Device, error) {
 	if size > 0 && size < 1<<56 && l1n > size/perL1+16 {
 		return nil, fmt.Errorf("unplausible L1-Größe (beschädigter Header)")
 	}
-	if l1n <= 0 || l1n > 1<<26 {
+	if l1n <= 0 || l1n > 1<<22 {
 		return nil, fmt.Errorf("unplausible L1-Größe")
 	}
+	l1off := int64(be64(h, 40))
+	if !tableFits(l1off, 8*l1n, fsize) {
+		return nil, fmt.Errorf("L1-Tabelle liegt außerhalb der Datei (beschädigter Header)")
+	}
 	raw := make([]byte, 8*l1n)
-	if err := readFull(f, raw, int64(be64(h, 40))); err != nil {
+	if err := readFull(f, raw, l1off); err != nil {
 		return nil, err
 	}
 	q.l1 = make([]uint64, l1n)

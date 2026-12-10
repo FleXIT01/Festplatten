@@ -85,6 +85,9 @@ func openVHD(path string, f io.ReaderAt, fsize int64) (*Device, error) {
 		return nil, fmt.Errorf("unplausible VHD-Parameter")
 	}
 	v.bitmapLen = (v.blockSize/512/8 + 511) / 512 * 512
+	if !tableFits(tab, 4*n, fsize) {
+		return nil, fmt.Errorf("VHD-Blocktabelle liegt außerhalb der Datei (beschädigter Header)")
+	}
 	raw := make([]byte, 4*n)
 	if err := readFull(f, raw, tab); err != nil {
 		return nil, err

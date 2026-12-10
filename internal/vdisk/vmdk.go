@@ -55,6 +55,9 @@ func parseVMDKSparse(f io.ReaderAt, fsize int64) (*vmdkSparse, []byte, error) {
 	if ngt > 1<<24 {
 		return nil, nil, fmt.Errorf("VMDK zu groß/beschädigt")
 	}
+	if gdOff > uint64(fsize)/512 || !tableFits(int64(gdOff)*512, 4*ngt, fsize) {
+		return nil, nil, fmt.Errorf("VMDK-Verzeichnis liegt außerhalb der Datei (beschädigt)")
+	}
 	raw := make([]byte, 4*ngt)
 	if err := readFull(f, raw, int64(gdOff)*512); err != nil {
 		return nil, nil, err

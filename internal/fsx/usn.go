@@ -164,7 +164,18 @@ func (n *NTFS) USNJournal(maxBytes int64) ([]USNRecord, error) {
 		}
 	}
 	runs = n.validRuns(runs)
-	// zusammenhängend belegte Bereiche einzeln lesen und auswerten (Sparse-Anteil überspringen)
+	out := n.readUSNRuns(runs, maxBytes)
+	if n.dirPath != nil {
+		for i := range out {
+			out[i].Path = n.dirPath(out[i].ParentRef) + "/" + out[i].Name
+		}
+	}
+	return out, nil
+}
+
+// readUSNRuns liest die belegten Bereiche des Journals (höchstens maxBytes) und wertet sie aus;
+// Sparse-Anteile trennen die Abschnitte.
+func (n *NTFS) readUSNRuns(runs []Run, maxBytes int64) []USNRecord {
 	var out []USNRecord
 	var buf []byte
 	var total int64
@@ -177,19 +188,30 @@ func (n *NTFS) USNJournal(maxBytes int64) ([]USNRecord, error) {
 			flush()
 			continue
 		}
-		b := make([]byte, r.Length*n.cluster)
-		if total+int64(len(b)) > maxBytes {
+		// Länge und Lage kommen aus dem (womöglich manipulierten) Dateisystem: erst überlaufsicher
+		// gegen das Restbudget prüfen, dann in Stücken lesen – nie eine riesige Fläche auf einmal anlegen.
+		if r.Length <= 0 || n.cluster <= 0 || r.Length > (maxBytes-total)/n.cluster {
 			break
 		}
-		got, _ := n.r.ReadAt(b, n.off+r.LCN*n.cluster)
-		total += int64(got)
-		buf = append(buf, b[:got]...)
-	}
-	flush()
-	if n.dirPath != nil {
-		for i := range out {
-			out[i].Path = n.dirPath(out[i].ParentRef) + "/" + out[i].Name
+		size, at := r.Length*n.cluster, n.off+r.LCN*n.cluster
+		var chunk []byte
+		for done := int64(0); done < size; {
+			c := size - done
+			if c > 16<<20 {
+				c = 16 << 20
+			}
+			if int64(cap(chunk)) < c {
+				chunk = make([]byte, c)
+			}
+			got, _ := n.r.ReadAt(chunk[:c], at+done)
+			total += int64(got)
+			buf = append(buf, chunk[:got]...)
+			if int64(got) < c {
+				break
+			}
+			done += c
 		}
 	}
-	return out, nil
+	flush()
+	return out
 }

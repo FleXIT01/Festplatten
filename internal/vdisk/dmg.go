@@ -193,7 +193,7 @@ func openDMG(path string, f *os.File, fsize int64) (dev *Device, err error) {
 			if ch.typ == dmgEnd || ch.typ == dmgCmt || ch.cnt == 0 {
 				continue
 			}
-			if ch.cnt < 0 || ch.cnt > 1<<24 || ch.start < 0 || ch.len < 0 || ch.len > 64<<20 || ch.off+ch.len > srcSize {
+			if ch.cnt < 0 || ch.cnt > 1<<24 || (ch.typ != dmgZero && ch.typ != dmgIgnore && ch.cnt > 1<<17) || ch.start < 0 || ch.len < 0 || ch.len > 64<<20 || ch.off+ch.len > srcSize {
 				return nil, fmt.Errorf("DMG: Block %d unplausibel", i)
 			}
 			switch ch.typ {
@@ -312,6 +312,15 @@ func (d *dmg) readAt(p []byte, off int64) error {
 			continue
 		}
 		c := d.chunks[i]
+		if c.typ == dmgZero || c.typ == dmgIgnore { // große Nullbereiche nicht im Speicher anlegen
+			n := (c.start+c.cnt)*512 - off
+			if n > int64(len(p)) {
+				n = int64(len(p))
+			}
+			zero(p[:n])
+			p, off = p[n:], off+n
+			continue
+		}
 		b, err := d.chunk(i)
 		if err != nil {
 			return err

@@ -254,7 +254,7 @@ func openEWF2(path string, f *os.File, fsize int64) (dev *Device, err error) {
 			return nil, fmt.Errorf("Segment %d endet ohne 'next'/'done' – Image unvollständig", seg)
 		}
 	}
-	if sectors <= 0 || bps <= 0 || bps > 65536 || spc <= 0 || spc > 1<<16 {
+	if sectors <= 0 || bps <= 0 || bps > 65536 || spc <= 0 || spc > 1<<16 || spc*bps > 64<<20 {
 		return nil, fmt.Errorf("Ex01: Größenangaben fehlen oder sind unplausibel (Sektoren %d, Bytes/Sektor %d, Sektoren/Chunk %d)", sectors, bps, spc)
 	}
 	w.chunkSize = spc * bps
@@ -286,7 +286,7 @@ func (w *ewf2) readTable(f io.ReaderAt, s ewf2Section, fsize int64) error {
 	}
 	first := binary.LittleEndian.Uint64(h)
 	n := int64(binary.LittleEndian.Uint32(h[8:]))
-	if n <= 0 || 32+16*n > s.size || first > 1<<40 || int64(first)+n > 1<<32 {
+	if n <= 0 || n > 1<<24 || 32+16*n > s.size || first > 1<<40 || int64(first)+n > 1<<32 {
 		return errors.New("Ex01: Sektortabelle unplausibel")
 	}
 	tab := make([]byte, 16*n)

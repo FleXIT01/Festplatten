@@ -1,6 +1,7 @@
 package fsx
 
 import (
+	"bytes"
 	"encoding/binary"
 	"testing"
 	"time"
@@ -57,4 +58,25 @@ func TestParseUSN(t *testing.T) {
 func FuzzParseUSN(f *testing.F) {
 	f.Add(usnV2(1, 5, 1, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), 0x100, "a.txt"))
 	f.Fuzz(func(t *testing.T, b []byte) { ParseUSN(b) })
+}
+
+// Ein manipuliertes Dateisystem kann riesige Bereiche für das Journal angeben. Früher wurde der
+// Speicher dafür vor der Größenprüfung angelegt (Absturz bzw. Speicher voll), jetzt wird erst gegen
+// das Budget geprüft und in Stücken gelesen.
+func TestUSNRunsHugeLengthNoAlloc(t *testing.T) {
+	img := make([]byte, 1<<20)
+	copy(img[4096:], usnV2(100, 5, 1000, time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC), 0x100, "a.txt"))
+	n := &NTFS{r: bytes.NewReader(img), cluster: 4096, totalClust: 1 << 50}
+	for _, r := range []Run{
+		{LCN: 1, Length: 1 << 40},          // 4 PiB – früher: make() vor der Prüfung
+		{LCN: 1, Length: (1 << 62) / 4096}, // Produkt nahe am Überlauf
+	} {
+		if got := n.readUSNRuns([]Run{r}, 1<<30); len(got) != 0 {
+			t.Fatalf("Bereich über dem Budget wurde gelesen: %d Einträge", len(got))
+		}
+	}
+	// normaler Bereich wird weiterhin gelesen
+	if got := n.readUSNRuns([]Run{{LCN: 1, Length: 1}}, 1<<30); len(got) != 1 || got[0].Name != "a.txt" {
+		t.Fatalf("normaler Bereich: %+v", got)
+	}
 }
