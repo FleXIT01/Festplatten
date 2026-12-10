@@ -2,6 +2,32 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+Sicherheitsüberarbeitung nach einem externen Review: jeder Fund nachgestellt, behoben und mit Test belegt.
+
+### Sicherheit
+- **Wiederherstellen:** Dateinamen aus dem Dateisystem (`../`, absolute Pfade, Windows-Pfade) können den
+  Ausgabeordner nicht mehr verlassen.
+- **Virtuelle Platten:** Extent- und Basisdateien (VMDK, QCOW2, VHD/VHDX) werden nur noch neben dem Image
+  gesucht – ein manipuliertes Image kann weder `/dev/sda` noch fremde Dateien einbinden. Liegt die Basis
+  woanders, nennt fpt das klar.
+- **Speicher:** Tabellen aus Image-Headern (QCOW2, VDI, VHD, VMDK, Ex01, DMG) und das USN-Journal
+  werden erst nach Größenprüfung angelegt; winzige Dateien können keinen riesigen Speicher anfordern.
+- **Rechtestufen der Oberfläche:** `--bodyfile`, `--timeline`, `--timeline-html` und jede andere
+  Ausgabe auf ein Laufwerk brauchen die Stufe „alles“; Berichte/Exporte prüfen das zusätzlich beim Schreiben.
+- **Oberfläche:** keine Inline-Skripte mehr (strenge CSP) – eingeschleustes HTML wird nicht ausgeführt.
+  Zertifikatsdateien nur aus Zertifikatsordnern, HTML-Zertifikate in einer Sandbox.
+- **Updates:** nur über https (auch Weiterleitungen); `config set update-url` lehnt http ab.
+- **Zentrale:** Netzwerkstart und Melde-Adresse enthalten nur noch einen Melde-Schlüssel, der
+  ausschließlich Meldungen erlaubt – nicht mehr den Hauptschlüssel der Übersicht.
+- **Löschen fortsetzen:** Die Fortsetzungsdatei ist mit HMAC geschützt; ein veränderter Stand wird verworfen.
+- Zugangsschlüssel-Vergleich in konstanter Zeit, VeraCrypt-Container mit Rechten 0600,
+  Doku-Hinweis zu `FPT_KEY` (Shell-Historie, `/proc`).
+
+### Behoben
+- Absturz beim Lesen manipulierter EXIF-Daten in der 32-Bit-Fassung (gefunden vom neuen Fuzz-Test).
+
 ## [2.7.1] – 2026-12-09
 
 Bedienung am Handy: eigene Handy-Ansicht, Web-App und Android-App „fpt Fernbedienung“, die sich wie das
