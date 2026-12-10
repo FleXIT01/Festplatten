@@ -87,6 +87,9 @@ func (c *Config) Set(key, val string) error {
 	case "report", "zentrale":
 		c.Report = val
 	case "update-url", "update":
+		if l := strings.ToLower(val); val != "" && !strings.HasPrefix(l, "https://") && !strings.HasPrefix(l, "http://127.") && !strings.HasPrefix(l, "http://localhost") {
+			return fmt.Errorf("Update-URL muss mit https:// beginnen (unverschlüsselt könnte jemand im Netz ein fremdes Programm unterschieben)")
+		}
 		c.UpdateURL = val
 	case "tsa", "zeitstempel":
 		c.TSA = val

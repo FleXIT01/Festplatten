@@ -125,6 +125,9 @@ func checkUpdate(url string) (*updateInfo, error) {
 	if url == "" {
 		url = updateSource()
 	}
+	if err := secureURL(url); err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
 		return nil, err
@@ -132,7 +135,7 @@ func checkUpdate(url string) (*updateInfo, error) {
 	// GitHub verlangt einen User-Agent; ein neutraler Name ohne Benutzer-/Projektdaten genügt.
 	req.Header.Set("User-Agent", "fpt-update-check")
 	req.Header.Set("Accept", "application/vnd.github+json")
-	cl := &http.Client{Timeout: 15 * time.Second}
+	cl := &http.Client{Timeout: 15 * time.Second, CheckRedirect: dlClient.CheckRedirect}
 	resp, err := cl.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("Update-Prüfung fehlgeschlagen: %v", err)
@@ -169,7 +172,7 @@ func checkUpdate(url string) (*updateInfo, error) {
 			if m, ok := a.(map[string]interface{}); ok {
 				n, _ := m["name"].(string)
 				u, _ := m["browser_download_url"].(string)
-				if n != "" && strings.HasPrefix(u, "http") {
+				if n != "" && secureURL(u) == nil {
 					assets[n] = u
 				}
 			}
