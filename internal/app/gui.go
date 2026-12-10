@@ -101,9 +101,9 @@ type guiServer struct {
 	mu       sync.Mutex
 	jobs     map[string]*job
 	order    []string
-	lastBeat int64 // letztes Lebenszeichen der Oberfläche (Unix-Millisekunden)
+	lastBeat atomic.Int64 // letztes Lebenszeichen der Oberfläche (Unix-Millisekunden); atomic.Int64 ist auch auf 32-Bit richtig ausgerichtet
 	beats    int32
-	byeAt    int64 // Seite wurde verlassen (Fenster zu oder neu geladen), Unix-Millisekunden
+	byeAt    atomic.Int64 // Seite wurde verlassen (Fenster zu oder neu geladen), Unix-Millisekunden
 	quit     chan struct{}
 	tmp      string
 	allowed  map[string]bool // Fernbedienung: erlaubte Host-Angaben (eigene Adressen)
@@ -264,7 +264,7 @@ func cmdGUI(args []string) error {
 	// Prozess endet sofort. Dann zählen die Lebenszeichen der Seite statt des Prozessendes.
 	handedOff := false
 	start := time.Now()
-	atomic.StoreInt64(&s.lastBeat, start.UnixMilli())
+	s.lastBeat.Store(start.UnixMilli())
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
@@ -295,14 +295,14 @@ func cmdGUI(args []string) error {
 			}
 			// Standardbrowser oder übergebenes Fenster: an den Lebenszeichen der Seite erkennen, ob sie zu ist
 			if (win == nil || handedOff) && !*noWindow && !*noBrowser && !*remote &&
-				pageGone(time.Now(), start, atomic.LoadInt64(&s.lastBeat), atomic.LoadInt64(&s.byeAt), atomic.LoadInt32(&s.beats)) {
+				pageGone(time.Now(), start, s.lastBeat.Load(), s.byeAt.Load(), atomic.LoadInt32(&s.beats)) {
 				if s.activeJobs() == 0 {
 					return nil
 				}
-				if handedOff && atomic.LoadInt64(&s.byeAt) >= atomic.LoadInt64(&s.lastBeat) {
+				if handedOff && s.byeAt.Load() >= s.lastBeat.Load() {
 					ui.Warn("Fenster geschlossen, aber es laufen noch Aufträge – öffne es erneut.")
-					atomic.StoreInt64(&s.byeAt, 0)
-					atomic.StoreInt64(&s.lastBeat, time.Now().UnixMilli())
+					s.byeAt.Store(0)
+					s.lastBeat.Store(time.Now().UnixMilli())
 					winStart = time.Now()
 					winDone = make(chan struct{})
 					if w2, err := openAppWindow(url, tmp); err == nil {
@@ -1154,7 +1154,7 @@ func (s *guiServer) forget(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *guiServer) heartbeat(w http.ResponseWriter, r *http.Request) {
-	atomic.StoreInt64(&s.lastBeat, time.Now().UnixMilli())
+	s.lastBeat.Store(time.Now().UnixMilli())
 	atomic.AddInt32(&s.beats, 1)
 	writeJSON(w, map[string]int{"active": s.activeJobs()})
 }
@@ -1165,7 +1165,7 @@ func (s *guiServer) bye(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "POST erwartet", 405)
 		return
 	}
-	atomic.StoreInt64(&s.byeAt, time.Now().UnixMilli())
+	s.byeAt.Store(time.Now().UnixMilli())
 	io.WriteString(w, "ok")
 }
 
