@@ -643,8 +643,13 @@ func cmdUndelete(args []string) error {
 			}
 			rows = append(rows, []string{trunc(f.Path, 70), ui.SI(f.Size), mt, ch})
 			if *out != "" {
-				dst := uniquePath(filepath.Join(*out, filepath.FromSlash(strings.TrimPrefix(cleanPath(f.Path), "/"))))
-				if err := f.RecoverLimited(dst, limitBytes); err != nil {
+				// Pfad stammt aus dem (womöglich manipulierten) Dateisystem: nie aus *out hinaus
+				dst, err := safeJoin(*out, f.Path)
+				if err == nil {
+					dst = uniquePath(dst)
+					err = f.RecoverLimited(dst, limitBytes)
+				}
+				if err != nil {
 					failed++
 					ui.Err("%s: %v", f.Path, err)
 				} else {

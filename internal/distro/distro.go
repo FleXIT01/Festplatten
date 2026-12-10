@@ -115,6 +115,10 @@ func (e *Entry) Resolve(c *Client) (Release, error) {
 	if r.File == "" {
 		r.File = r.URL[strings.LastIndex(r.URL, "/")+1:]
 	}
+	// Dateiname kommt vom Server und landet im Cache-Ordner: nur ein schlichter Name, kein Pfad
+	if r.File == "" || r.File == "." || r.File == ".." || strings.ContainsAny(r.File, "/\\:\x00") {
+		return r, fmt.Errorf("%s (%s): unzulässiger Dateiname %q vom Server", e.Name, e.Arch, r.File)
+	}
 	r.SHA256 = strings.ToLower(r.SHA256)
 	r.ExtractSHA256 = strings.ToLower(r.ExtractSHA256)
 	return r, nil
