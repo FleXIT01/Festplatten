@@ -56,7 +56,7 @@ func TestServerStoresVerifiedCertificates(t *testing.T) {
 		t.Fatal("manipuliertes Zertifikat angenommen")
 	}
 	// falscher Zugangsschlüssel / falscher Fingerabdruck
-	if err := Upload(strings.Replace(url, "/"+s.Token, "/falsch", 1), signedCert(t, "SN-4", "ERFOLGREICH")); err == nil {
+	if err := Upload(strings.Replace(url, "/"+s.ReportToken, "/falsch", 1), signedCert(t, "SN-4", "ERFOLGREICH")); err == nil {
 		t.Fatal("falscher Zugangsschlüssel angenommen")
 	}
 	if err := Upload(strings.Replace(url, "fp="+s.Fingerprint, "fp="+strings.Repeat("0", 64), 1), signedCert(t, "SN-5", "ERFOLGREICH")); err == nil {
@@ -95,9 +95,18 @@ func TestServerStoresVerifiedCertificates(t *testing.T) {
 	if c, _ := get("/zertifikat/..%2f..%2fzentrale-tls.pem?t=" + s.Token); c == 200 {
 		t.Fatal("Pfad-Ausbruch möglich")
 	}
+	// Melde-Adresse (steht auch in boot.ipxe/grub.cfg): nur Melden, keine Übersicht/Export/Zertifikate.
+	if strings.Contains(url, s.Token) || s.ReportToken == s.Token {
+		t.Fatal("Hauptschlüssel steht in der Melde-Adresse")
+	}
+	for _, p := range []string{"/", "/export.csv", "/bericht.html", "/etiketten.html", "/zertifikat/" + recs[2].ID + ".json"} {
+		if c, _ := get(p + "?t=" + s.ReportToken); c != 401 {
+			t.Errorf("Melde-Schlüssel öffnet %s (Code %d)", p, c)
+		}
+	}
 	// Schlüssel und Fingerabdruck bleiben nach Neustart gleich
 	s2, err := Open(s.Dir)
-	if err != nil || s2.Fingerprint != s.Fingerprint || s2.Token != s.Token {
+	if err != nil || s2.Fingerprint != s.Fingerprint || s2.Token != s.Token || s2.ReportToken != s.ReportToken {
 		t.Fatal("Zentrale-Schlüssel nicht dauerhaft")
 	}
 }
