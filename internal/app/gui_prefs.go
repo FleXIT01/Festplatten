@@ -98,7 +98,7 @@ func (s *guiServer) prefsH(w http.ResponseWriter, r *http.Request) {
 }
 
 // prefsScript: Einstellungen für die Seite (json.Marshal maskiert <, > und &).
-func prefsScript() []byte {
+func prefsScript(nonce string) []byte {
 	b, _ := json.Marshal(loadPrefs())
-	return []byte("<script>window.FPT_PREFS=" + string(b) + ";</script>")
+	return []byte(`<script nonce="` + nonce + `">window.FPT_PREFS=` + string(b) + ";</script>")
 }

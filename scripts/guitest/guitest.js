@@ -103,6 +103,18 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.evaluate(l => localStorage.setItem('fptLang', l), lang);
     await page.goto(url);
     await ready();
+    if (lang === 'de') {
+      // CSP: eingeschleustes HTML (z. B. ein Dateiname mit onerror=…) darf nicht ausgeführt werden.
+      const before = errors.length;
+      const xss = await page.evaluate(() => new Promise(res => {
+        const d = document.createElement('div');
+        d.innerHTML = '<img src="data:," onerror="window.__xss=1"><img src="x:y" onerror="window.__xss=1">';
+        document.body.append(d);
+        setTimeout(() => { d.remove(); res(window.__xss === 1); }, 300);
+      }));
+      errors.splice(before); // die erwartete CSP-Meldung ist kein Fehler
+      if (xss) fail('CSP: Inline-Ereignis-Handler wurde ausgeführt'); else ok('CSP blockiert eingeschleuste Inline-Skripte');
+    }
     const tasks = await page.evaluate(() => TASKS.map(t => t.id));
     const cats = await page.evaluate(() => CATS.map(c => c[0]));
     let n = 0;
@@ -278,7 +290,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await exited;
     url = await startGUI(tmp);
     await page.goto(url + '#/jobs');
-    await page.locator(`[onclick="location.hash='#/job/${partial.id}'"]`).click();
+    await page.locator(`[data-href="#/job/${partial.id}"]`).click();
     await page.locator('#jresult').getByText('Rettung unvollständig').waitFor();
     assert.equal(await page.locator('#jresult .kv span').filter({ hasText: /^512 B$/ }).count(), 2);
     assert.deepEqual((await api('/api/job?id=' + partial.id)).rescue, saved.rescue);

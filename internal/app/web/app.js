@@ -25,6 +25,27 @@ function dur(s) { s = Math.max(0, Math.round(s)); if (s < 60) return s + ' s'; i
 const fmtDate = d => { if (!d || d.startsWith('0001')) return ''; const x = new Date(d); return x.toLocaleDateString('de-AT') + ' ' + x.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }); };
 const base = p => String(p || '').split(/[\\/]/).filter(Boolean).pop() || p;
 const qs = h => Object.fromEntries(new URLSearchParams((h.split('?')[1]) || ''));
+// Klicks/Änderungen in erzeugtem HTML laufen über data-click/data-change und diese Tabelle –
+// so kommt die Oberfläche ohne Inline-Skripte aus (CSP ohne 'unsafe-inline' für Skripte).
+const ACTS = {
+  nav: el => { location.hash = el.dataset.href; },
+  toggleVirtual: el => toggleVirtual(el.checked),
+  refreshDash: () => refreshDash(),
+  refreshTaskDisks: () => refreshTaskDisks(),
+  closeModal: () => closeModal(),
+  setCase: () => setCase(''),
+  setLang: () => setLang(LANG === 'de' ? 'en' : 'de'),
+  pickInto: el => pickInto(el.dataset.key, el.dataset.mode, el.dataset.ext ? JSON.parse(el.dataset.ext) : undefined),
+  listDel: el => { W.val[el.dataset.key].splice(+el.dataset.i, 1); renderTask($('#view')); },
+  listAddSel: el => { if (el.value) { W.val[el.dataset.key].push(el.value); renderTask($('#view')); } },
+  listAddFile: el => pickFile({ mode: 'file', ext: el.dataset.ext ? JSON.parse(el.dataset.ext) : undefined }).then(p => { if (p) { W.val[el.dataset.key].push(p); renderTask($('#view')); } }),
+  listAddMissing: el => { W.val[el.dataset.key].push('missing'); renderTask($('#view')); },
+};
+for (const ev of ['click', 'change']) document.addEventListener(ev, e => {
+  const el = e.target.closest && e.target.closest('[data-' + ev + ']');
+  const f = el && ACTS[el.dataset[ev]];
+  if (f) f(el, e);
+});
 function toast(msg, kind = '', onclick) { const t = document.createElement('div'); t.className = 'toast ' + kind; t.innerHTML = msg; t.onclick = () => { t.remove(); onclick && onclick(); }; $('#toasts').append(t); setTimeout(() => t.remove(), 9000); }
 
 // ---------- Symbole ----------
@@ -442,7 +463,7 @@ function renderDash(v) {
   const total = S.disks.reduce((a, d) => a + d.size, 0);
   const running = S.jobs.filter(j => !j.done).length;
   const bad = S.disks.filter(d => d.health === 'SCHLECHT' || d.health === 'VORSICHT').length;
-  let h = `<div class="row"><div><h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p></div><span class="spacer"></span><label class="small mut" style="display:flex;align-items:center;gap:6px;cursor:pointer" title="Loop-/Snap-Geräte und eingehängte Abbilder (DMG/VHD) mitanzeigen"><input type="checkbox" ${S.showVirtual ? 'checked' : ''} onchange="toggleVirtual(this.checked)"> Virtuelle Laufwerke</label><button onclick="refreshDash()">${ic('refresh')} Aktualisieren</button></div>
+  let h = `<div class="row"><div><h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p></div><span class="spacer"></span><label class="small mut" style="display:flex;align-items:center;gap:6px;cursor:pointer" title="Loop-/Snap-Geräte und eingehängte Abbilder (DMG/VHD) mitanzeigen"><input type="checkbox" ${S.showVirtual ? 'checked' : ''} data-change="toggleVirtual"> Virtuelle Laufwerke</label><button data-click="refreshDash">${ic('refresh')} Aktualisieren</button></div>
   <div class="grid g4" style="margin-bottom:18px">
     <div class="card stat"><span>Laufwerke</span><b>${S.disks.length}</b></div>
     <div class="card stat"><span>Gesamtkapazität</span><b>${sz(total)}</b></div>
@@ -451,7 +472,7 @@ function renderDash(v) {
   if (!S.disks.length) h += `<div class="card empty">Keine Laufwerke gefunden${S.info.admin ? '' : ' – fpt läuft ohne Administrator-/Root-Rechte'}.<br><br><a class="btn" href="#/task/undelete">Mit einer Image-Datei arbeiten</a></div>`;
   for (const d of S.disks) {
     const parts = (d.table && d.table.parts) || [];
-    h += `<div class="card disk-card" onclick="location.hash='#/disk/${encodeURIComponent(d.path)}'">
+    h += `<div class="card disk-card" data-click="nav" data-href="#/disk/${esc(encodeURIComponent(d.path))}">
       <div class="disk-head"><div class="dicon">${ic(mediaIcon(d), 24)}</div><div style="flex:1;min-width:0"><b>${esc(d.model || d.name || d.path)}</b><span class="mut small mono">${esc(d.path)}</span></div>
       <div style="text-align:right"><b style="font-size:17px">${sz(d.size)}</b><div>${healthChip(d.health, d.temp)}</div></div></div>
       ${partBar(d.size, parts)}
@@ -511,7 +532,7 @@ function renderSmart(box, x) {
 function viewCategory(v, id) {
   const c = CATS.find(x => x[0] === id) || CATS[0];
   let h = `<h1>${c[1]}</h1><p class="sub">Aufgabe wählen – ein Assistent führt durch die Einstellungen.</p><div class="grid g2">`;
-  for (const t of TASKS.filter(t => t.cat === c[0])) h += `<div class="card task ${t.danger === 1 ? 'danger' : ''}" onclick="location.hash='#/task/${t.id}'"><div class="ti">${ic(t.icon, 20)}</div><div><b>${esc(t.title)}</b>${t.desc ? `<p>${esc(t.desc)}</p>` : ''}</div></div>`;
+  for (const t of TASKS.filter(t => t.cat === c[0])) h += `<div class="card task ${t.danger === 1 ? 'danger' : ''}" data-click="nav" data-href="#/task/${esc(t.id)}"><div class="ti">${ic(t.icon, 20)}</div><div><b>${esc(t.title)}</b>${t.desc ? `<p>${esc(t.desc)}</p>` : ''}</div></div>`;
   v.innerHTML = h + '</div>';
 }
 
@@ -549,15 +570,15 @@ function fieldHTML(f, val) {
   let inner = '';
   switch (f.type) {
     case 'disk':
-      inner = `<div class="inline"><select data-k="${f.k}">${diskOptions(f, v)}</select>${f.allowFile || f.allowDir ? `<button type="button" onclick="pickInto('${f.k}', ${f.save ? "'save'" : f.allowDir ? "'dir'" : "'file'"})">${ic('folder')} Datei…</button>` : ''}<button type="button" class="ghost" title="Laufwerke neu einlesen" onclick="refreshTaskDisks()">${ic('refresh')}</button></div>`; break;
+      inner = `<div class="inline"><select data-k="${f.k}">${diskOptions(f, v)}</select>${f.allowFile || f.allowDir ? `<button type="button" data-click="pickInto" data-key="${esc(f.k)}" data-mode="${f.save ? 'save' : f.allowDir ? 'dir' : 'file'}">${ic('folder')} Datei…</button>` : ''}<button type="button" class="ghost" title="Laufwerke neu einlesen" data-click="refreshTaskDisks">${ic('refresh')}</button></div>`; break;
     case 'disks':
-      inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono ${x === 'missing' ? 'missing' : ''}" value="${esc(x)}" readonly><button type="button" onclick="W.val['${f.k}'].splice(${i},1);renderTask($('#view'))">${ic('x')}</button></div>`).join('') : '<div class="mut small" style="margin-bottom:6px">Noch keine Mitglieder – in der richtigen Reihenfolge hinzufügen, falls bekannt.</div>') +
-        `<div class="row"><select onchange="if(this.value){W.val['${f.k}'].push(this.value);renderTask($('#view'))}"><option value="">+ Laufwerk hinzufügen</option>${S.disks.map(d => `<option value="${esc(d.path)}">${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}</option>`).join('')}</select><button type="button" onclick="pickFile({mode:'file'}).then(p=>{if(p){W.val['${f.k}'].push(p);renderTask($('#view'))}})">${ic('folder')} Image…</button><button type="button" onclick="W.val['${f.k}'].push('missing');renderTask($('#view'))">fehlt (missing)</button></div>`; break;
+      inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono ${x === 'missing' ? 'missing' : ''}" value="${esc(x)}" readonly><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}">${ic('x')}</button></div>`).join('') : '<div class="mut small" style="margin-bottom:6px">Noch keine Mitglieder – in der richtigen Reihenfolge hinzufügen, falls bekannt.</div>') +
+        `<div class="row"><select data-change="listAddSel" data-key="${esc(f.k)}"><option value="">+ Laufwerk hinzufügen</option>${S.disks.map(d => `<option value="${esc(d.path)}">${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}</option>`).join('')}</select><button type="button" data-click="listAddFile" data-key="${esc(f.k)}">${ic('folder')} Image…</button><button type="button" data-click="listAddMissing" data-key="${esc(f.k)}">fehlt (missing)</button></div>`; break;
     case 'files':
-      inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono" value="${esc(x)}" readonly><button type="button" onclick="W.val['${f.k}'].splice(${i},1);renderTask($('#view'))">${ic('x')}</button></div>`).join('') : '') +
-        `<button type="button" onclick="pickFile({mode:'file',ext:${JSON.stringify(f.ext || [])}}).then(p=>{if(p){W.val['${f.k}'].push(p);renderTask($('#view'))}})">${ic('folder')} Datei hinzufügen…</button>`; break;
+      inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono" value="${esc(x)}" readonly><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}">${ic('x')}</button></div>`).join('') : '') +
+        `<button type="button" data-click="listAddFile" data-key="${esc(f.k)}" data-ext="${esc(JSON.stringify(f.ext || []))}">${ic('folder')} Datei hinzufügen…</button>`; break;
     case 'file': case 'save': case 'dir':
-      inner = `<div class="inline"><input data-k="${f.k}" class="mono" value="${esc(v)}" placeholder="${esc(f.ph || '')}"><button type="button" onclick="pickInto('${f.k}','${f.type === 'file' && f.allowDir ? 'any' : f.type}',${JSON.stringify(f.ext || [])})">${ic('folder')} Auswählen…</button></div>`; break;
+      inner = `<div class="inline"><input data-k="${f.k}" class="mono" value="${esc(v)}" placeholder="${esc(f.ph || '')}"><button type="button" data-click="pickInto" data-key="${esc(f.k)}" data-mode="${f.type === 'file' && f.allowDir ? 'any' : esc(f.type)}" data-ext="${esc(JSON.stringify(f.ext || []))}">${ic('folder')} Auswählen…</button></div>`; break;
     case 'select': {
       const opts = typeof f.options === 'function' ? f.options() : f.options;
       inner = `<select data-k="${f.k}">${opts.map(([a, b]) => `<option value="${esc(a)}" ${a === v ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`; break;
@@ -674,7 +695,7 @@ function confirmRescue(plan, resumeOnly) {
       <span>Benötigte Zielkapazität</span><span>${sz(plan.required_bytes)}</span>
       <span>Mapdatei</span><span class="mono">${esc(plan.map_file)}</span></div>
       <p>${esc(status)}</p>${overwrite ? '<p class="badbox">Daten auf dem Ziel werden überschrieben.</p>' : ''}
-      </div><footer><button onclick="closeModal()">Abbrechen</button><button id="rescueConfirm" class="${overwrite ? 'danger' : 'primary'}">${resumeOnly ? 'Rettung fortsetzen' : 'Rettung starten'}</button></footer>`);
+      </div><footer><button data-click="closeModal">Abbrechen</button><button id="rescueConfirm" class="${overwrite ? 'danger' : 'primary'}">${resumeOnly ? 'Rettung fortsetzen' : 'Rettung starten'}</button></footer>`);
     $('#modal').onclose = () => resolve(false);
     $('#rescueConfirm').onclick = () => { $('#modal').onclose = null; closeModal(); resolve(true); };
   });
@@ -685,7 +706,7 @@ function confirmDanger(title, target, d, planArgs) {
       <div class="kv"><span>Ziel</span><span class="mono">${esc(target)}</span>${d ? `<span>Modell</span><span>${esc(d.model || '')}</span><span>Größe</span><span>${sz(d.size)}</span><span>Seriennummer</span><span class="mono">${esc(d.serial || '–')}</span>` : ''}</div>
       ${planArgs ? '<div id="confPlan" class="small" style="margin-top:8px">Vorgehen und Dauer werden ermittelt …</div>' : ''}
       <p>Zum Bestätigen <b>LÖSCHEN</b> eintippen:</p><input id="confIn" autocomplete="off"></div>
-      <footer><button onclick="closeModal()">Abbrechen</button><button class="danger" id="confOk" disabled>Ausführen</button></footer>`);
+      <footer><button data-click="closeModal">Abbrechen</button><button class="danger" id="confOk" disabled>Ausführen</button></footer>`);
     const i = $('#confIn'), b = $('#confOk');
     if (planArgs) post('/api/wipe-plan', { args: planArgs, env: LANG === 'en' ? { FPT_LANG: 'en' } : {} }).then(r => {
       const el = $('#confPlan');
@@ -774,7 +795,7 @@ function progHTML(items, done, code) {
 function viewJobs(v) {
   let h = `<div class="row"><h1>Aufträge</h1><span class="spacer"></span></div><p class="sub">Laufende und abgeschlossene Vorgänge – frühere Aufträge bleiben im Verlauf (letzte 200).</p>`;
   if (!S.jobs.length) h += '<div class="card empty">Noch keine Aufträge.</div>';
-  for (const j of S.jobs) h += `<div class="card" style="margin-bottom:10px;cursor:pointer" onclick="location.hash='#/job/${j.id}'"><div class="row"><b>${esc(j.title)}</b>${j.meta && j.meta.verlauf ? ` <span class="chip" title="aus einer früheren Sitzung">${fmtDate(j.started)}</span>` : ''}<span class="spacer"></span>${j.done ? `<span class="chip ${j.code === 0 ? 'ok' : 'bad'}">${j.code === 0 ? 'fertig' : 'Fehler ' + j.code}</span>` : '<span class="chip acc">läuft</span>'}<span class="mut small">${fmtDate(j.started)}</span></div>
+  for (const j of S.jobs) h += `<div class="card" style="margin-bottom:10px;cursor:pointer" data-click="nav" data-href="#/job/${esc(j.id)}"><div class="row"><b>${esc(j.title)}</b>${j.meta && j.meta.verlauf ? ` <span class="chip" title="aus einer früheren Sitzung">${fmtDate(j.started)}</span>` : ''}<span class="spacer"></span>${j.done ? `<span class="chip ${j.code === 0 ? 'ok' : 'bad'}">${j.code === 0 ? 'fertig' : 'Fehler ' + j.code}</span>` : '<span class="chip acc">läuft</span>'}<span class="mut small">${fmtDate(j.started)}</span></div>
      <div style="margin-top:8px">${progHTML(j.progress, j.done, j.code)}</div>${!j.done && j.last ? `<div class="mono small mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(j.last)}</div>` : ''}</div>`;
   v.innerHTML = h;
 }
@@ -919,7 +940,7 @@ function rescueJobQuery(job, values = {}) {
 async function showRescueImage(job) {
   openModal(`<header>${ic('search')}<b>Dateien im geretteten Image suchen</b></header>
     <div class="mb" id="rescueImageBody"><p>Partitionen werden gelesen …</p></div>
-    <footer><button onclick="closeModal()">Schließen</button></footer>`);
+    <footer><button data-click="closeModal">Schließen</button></footer>`);
   const box = $('#rescueImageBody');
   try {
     const data = await api('/api/rescue-image?' + rescueJobQuery(job));
@@ -988,7 +1009,7 @@ async function showAffectedFiles(job, part, box, button) {
 
 async function showRescueMap(job) {
   openModal(`<header>${ic('eye')}<b>Rettungskarte</b></header><div class="mb" id="rescueMapBody"><p>Rettungskarte wird geladen …</p></div>
-    <footer><button onclick="closeModal()">Schließen</button></footer>`);
+    <footer><button data-click="closeModal">Schließen</button></footer>`);
   const box = $('#rescueMapBody');
   const endpoint = '/api/rescue-map?';
   const labels = { rescued: 'Gerettet', unreadable: 'Unlesbar', pending: 'Offen' };
@@ -1055,7 +1076,7 @@ function saveBlob(name, blob) {
 async function previewFile(j, e) {
   if (!e) return;
   const m = j.meta || {};
-  openModal(`<header>${ic('eye')}<b style="word-break:break-all">${esc(e.path)}</b></header><div class="mb" id="pv"><div class="empty">Vorschau wird geladen …</div></div><footer><button onclick="closeModal()">Schließen</button></footer>`);
+  openModal(`<header>${ic('eye')}<b style="word-break:break-all">${esc(e.path)}</b></header><div class="mb" id="pv"><div class="empty">Vorschau wird geladen …</div></div><footer><button data-click="closeModal">Schließen</button></footer>`);
   let r;
   try {
     r = await fetch('/api/preview', { method: 'POST', headers: { 'X-FPT-Token': T, 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: m.dev, member: m.member || '', part: m.part || '', sector: m.sector || '', snapshot: m.snapshot || '', apfsvol: m.apfsvol || '', key: e.key, env: S.jobEnv[j.id] || {} }) });
@@ -1309,7 +1330,7 @@ function setCase(dir) {
 function renderBanner() {
   let h = '';
   if (!S.info.admin) h += '<div class="warnbox">fpt läuft ohne Administrator-/Root-Rechte – Laufwerke können nicht gelesen oder geschrieben werden. Unter Windows „Als Administrator ausführen“, sonst mit <span class="mono">sudo fpt gui</span> starten.</div>';
-  if (S.fall) h += `<div class="infobox" style="display:flex;gap:10px;align-items:center">${ic('shield')}<span>Aktive Fallakte: <b class="mono">${esc(S.fall)}</b> – alle Aufträge werden dort protokolliert.</span><span class="spacer"></span><button class="sm ghost" onclick="setCase('')">Schließen</button></div>`;
+  if (S.fall) h += `<div class="infobox" style="display:flex;gap:10px;align-items:center">${ic('shield')}<span>Aktive Fallakte: <b class="mono">${esc(S.fall)}</b> – alle Aufträge werden dort protokolliert.</span><span class="spacer"></span><button class="sm ghost" data-click="setCase">Schließen</button></div>`;
   $('#banner').innerHTML = h;
 }
 
