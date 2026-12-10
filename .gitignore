@@ -8,3 +8,6 @@ fpt-carve/
 /tmp/
 hwtest-protokolle/
 .env
+# Android-Signierschlüssel nie hochladen
+*.jks
+*.keystore
