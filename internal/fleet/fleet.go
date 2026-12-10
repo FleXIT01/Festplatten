@@ -72,8 +72,13 @@ func (r Record) PC() string {
 
 // Server ist die Zentrale.
 type Server struct {
-	Dir         string
-	Token       string
+	Dir   string
+	Token string // Hauptschlüssel: Übersicht, Export, Zertifikate, Meldungen
+	// ReportToken darf NUR Zertifikate melden (/v1/report). Er steht in der Melde-Adresse und damit
+	// auch in den Startparametern des Netzwerkstarts (boot.ipxe/grub.cfg, unverschlüsselt per HTTP/TFTP
+	// abrufbar) – wer ihn mitliest, kann so höchstens Meldungen einliefern (die Signatur jedes
+	// Zertifikats wird weiterhin geprüft), aber nichts einsehen.
+	ReportToken string
 	Fingerprint string
 	Log         func(string, ...interface{})
 	tlsCert     tls.Certificate
@@ -113,18 +118,24 @@ func Open(dir string) (*Server, error) {
 	s.tlsCert = c
 	fp := sha256.Sum256(certPEM.Bytes)
 	s.Fingerprint = hex.EncodeToString(fp[:])
-	tp := filepath.Join(dir, "zentrale-token.txt")
-	if t, err := os.ReadFile(tp); err == nil && len(bytes.TrimSpace(t)) >= 16 {
-		s.Token = string(bytes.TrimSpace(t))
-	} else {
-		r := make([]byte, 16)
-		_, _ = rand.Read(r)
-		s.Token = hex.EncodeToString(r)
-		if err := os.WriteFile(tp, []byte(s.Token+"\n"), 0o600); err != nil {
-			return nil, err
-		}
+	if s.Token, err = loadToken(filepath.Join(dir, "zentrale-token.txt")); err != nil {
+		return nil, err
+	}
+	if s.ReportToken, err = loadToken(filepath.Join(dir, "zentrale-melde-token.txt")); err != nil {
+		return nil, err
 	}
 	return s, nil
+}
+
+// loadToken liest einen Zugangsschlüssel oder legt ihn an (bleibt über Neustarts gleich).
+func loadToken(tp string) (string, error) {
+	if t, err := os.ReadFile(tp); err == nil && len(bytes.TrimSpace(t)) >= 16 {
+		return string(bytes.TrimSpace(t)), nil
+	}
+	r := make([]byte, 16)
+	_, _ = rand.Read(r)
+	tok := hex.EncodeToString(r)
+	return tok, os.WriteFile(tp, []byte(tok+"\n"), 0o600)
 }
 
 func newTLS() ([]byte, error) {
@@ -150,7 +161,8 @@ func newTLS() ([]byte, error) {
 // ReportURL ist die Adresse, die Clients für --report brauchen.
 func (s *Server) ReportURL(hostport string) string {
 	// Zugangsschlüssel im Pfad: ohne „&“, das in iPXE-Skripten und Shells stören kann
-	return fmt.Sprintf("fpts://%s/%s?fp=%s", hostport, s.Token, s.Fingerprint)
+	// Nur der Melde-Schlüssel – nie der Hauptschlüssel der Übersicht.
+	return fmt.Sprintf("fpts://%s/%s?fp=%s", hostport, s.ReportToken, s.Fingerprint)
 }
 
 // SetBootFiles legt Kernel und Initrd des Live-Systems für den Netzwerkstart fest.
@@ -362,6 +374,9 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		via, ok := s.authName(r)
+		if !ok && s.ReportToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-FPT-Token")), []byte(s.ReportToken)) == 1 {
+			via, ok = "zentrale", true // wie bisher: Meldung über die Adresse der Zentrale
+		}
 		if !ok {
 			s.logf("abgewiesen (Zugangsschlüssel) von %s", r.RemoteAddr)
 			http.Error(w, "Zugangsschlüssel falsch", 401)
