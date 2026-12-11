@@ -258,6 +258,9 @@ func DialWithToken(spec, token string) (*Remote, error) {
 		return nil, fmt.Errorf("Laufwerk %d nicht freigegeben (verfügbar: 0–%d)", idx, len(infos)-1)
 	}
 	r.info = infos[idx]
+	if r.info.Size < 0 || r.info.Sector < 512 || r.info.Sector > 65536 || r.info.Sector&(r.info.Sector-1) != 0 {
+		return nil, fmt.Errorf("Server meldet ungültige Laufwerksdaten (Größe %d, Sektor %d)", r.info.Size, r.info.Sector)
+	}
 	return r, nil
 }
 
@@ -276,13 +279,18 @@ func (r *Remote) fetch(off int64, n int) ([]byte, error) {
 			time.Sleep(time.Duration(attempt+1) * time.Second)
 			continue // Netzwerkfehler: erneut versuchen
 		}
-		b, err := io.ReadAll(resp.Body)
+		// höchstens n+1 Bytes lesen: ein fehlerhafter Server kann so keinen Speicher fluten
+		b, err := io.ReadAll(io.LimitReader(resp.Body, int64(n)+1))
 		resp.Body.Close()
 		if resp.Header.Get("X-FPT-IOError") != "" {
 			return nil, fmt.Errorf("%w: %s", ErrIO, strings.TrimSpace(string(b)))
 		}
 		if resp.StatusCode != 200 {
 			return nil, fmt.Errorf("Server %d: %s", resp.StatusCode, strings.TrimSpace(string(b)))
+		}
+		if err == nil && len(b) != n {
+			// abgerissene oder fehlerhafte Antwort: nie als vollständig gelesen ausgeben
+			err = fmt.Errorf("unvollständige Antwort (%d statt %d Bytes)", len(b), n)
 		}
 		if err != nil {
 			lastErr = err
@@ -295,6 +303,9 @@ func (r *Remote) fetch(off int64, n int) ([]byte, error) {
 
 // ReadAt liest mit Vorauslese-Puffer (1 MiB-Blöcke); bei Lesefehlern exakt.
 func (r *Remote) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, errors.New("negativer Offset")
+	}
 	if off >= r.info.Size {
 		return 0, io.EOF
 	}
