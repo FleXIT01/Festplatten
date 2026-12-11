@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.7.2] – 2026-12-11
 
 fpt-Live-Stick aktualisieren statt neu erstellen, Snapshot-Ketten mit Basis in einem anderen Ordner,
 Sicherheitsüberarbeitung nach einem externen Review (jeder Fund nachgestellt, behoben und mit Test belegt)
