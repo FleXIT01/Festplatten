@@ -11,6 +11,10 @@ import (
 // Mit echter SQLite-DB (sqlite3 oder python3), sonst übersprungen.
 func makeDB(t *testing.T, path string) bool {
 	t.Helper()
+	return makeDBFile(path)
+}
+
+func makeDBFile(path string) bool {
 	sql := "create table kunden(id integer primary key, name text, betrag real);" +
 		"insert into kunden(name,betrag) values('Müller',12.5),('Meier-GmbH',99.9),('X',0.0);"
 	if _, err := exec.LookPath("sqlite3"); err == nil {
