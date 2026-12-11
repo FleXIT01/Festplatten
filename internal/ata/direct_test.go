@@ -36,8 +36,8 @@ func TestDirectDeviceWithRescue(t *testing.T) {
 	if maxN > 128 {
 		t.Fatalf("Befehle zu groß: %d Sektoren", maxN)
 	}
-	if st.Bad != 512 || x.Timeouts == 0 {
-		t.Fatalf("defekt %d, Timeouts %d", st.Bad, x.Timeouts)
+	if st.Bad != 512 || x.Timeouts.Load() == 0 {
+		t.Fatalf("defekt %d, Timeouts %d", st.Bad, x.Timeouts.Load())
 	}
 	if !bytes.Equal(dst.Data[:3000*512], src.Data[:3000*512]) || !bytes.Equal(dst.Data[3001*512:], src.Data[3001*512:]) {
 		t.Fatal("Daten falsch")

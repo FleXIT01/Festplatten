@@ -155,7 +155,7 @@ func cmdRescue(args []string) error {
 		}
 		ui.Info("Direktmodus: %s-Lesebefehle, Timeout %d ms, ohne Wiederholungen des Betriebssystems", strings.ToUpper(dd.Mode()), config.timeoutMs)
 		defer func() {
-			ui.Info("Direktmodus: %d Fehler, %d Timeouts, %d Geräte-Resets", dd.Errors, dd.Timeouts, dd.Resets)
+			ui.Info("Direktmodus: %d Fehler, %d Timeouts, %d Geräte-Resets", dd.Errors.Load(), dd.Timeouts.Load(), dd.Resets.Load())
 		}()
 		src = dd
 	}

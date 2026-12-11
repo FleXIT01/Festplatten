@@ -12,13 +12,13 @@ import (
 
 // stopSrc bricht die Rettung nach einer zufälligen Menge gelesener Bytes ab.
 type stopSrc struct {
-	left int64 // zuerst: 64-Bit-Atomics brauchen auf 32-Bit-Systemen 8-Byte-Ausrichtung
+	left atomic.Int64
 	*testutil.MemDisk
 	stop *int32
 }
 
 func (s *stopSrc) ReadAt(p []byte, off int64) (int, error) {
-	if atomic.AddInt64(&s.left, -int64(len(p))) <= 0 {
+	if s.left.Add(-int64(len(p))) <= 0 {
 		atomic.StoreInt32(s.stop, 1)
 	}
 	return s.MemDisk.ReadAt(p, off)
@@ -43,7 +43,8 @@ func TestRescueResumeChaos(t *testing.T) {
 		var err error
 		for round := 0; round < 300; round++ {
 			var stop int32
-			s := &stopSrc{MemDisk: src, left: int64(1 + rng.Intn(int(size)/10)), stop: &stop}
+			s := &stopSrc{MemDisk: src, stop: &stop}
+			s.left.Store(int64(1 + rng.Intn(int(size)/10)))
 			st, err = Run(s, dst, Options{MapFile: mapFile, Stop: &stop, BlockSize: 16 << 10, Retries: 1})
 			if err == nil && stop == 0 {
 				break

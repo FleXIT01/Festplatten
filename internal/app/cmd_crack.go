@@ -125,7 +125,7 @@ func cmdCrack(args []string) error {
 
 	cands := make(chan string, 4096)
 	var found atomic.Value
-	var tried int64
+	var tried atomic.Int64
 	var wg sync.WaitGroup
 	for i := 0; i < *jobs; i++ {
 		wg.Add(1)
@@ -135,7 +135,7 @@ func cmdCrack(args []string) error {
 				if found.Load() != nil {
 					return
 				}
-				atomic.AddInt64(&tried, 1)
+				tried.Add(1)
 				if try(pw) {
 					found.Store(pw)
 					return
@@ -153,7 +153,7 @@ func cmdCrack(args []string) error {
 			case <-stop:
 				return
 			case <-t.C:
-				n := atomic.LoadInt64(&tried)
+				n := tried.Load()
 				ui.Printf("\r  %d Kennwörter probiert (%.0f/s) …", n, float64(n)/time.Since(t0).Seconds())
 			}
 		}
@@ -201,14 +201,14 @@ func cmdCrack(args []string) error {
 	close(stop)
 	ui.Println()
 	if pw := found.Load(); pw != nil {
-		ui.OK("Kennwort gefunden: %q (nach %d Versuchen, %s)", pw.(string), atomic.LoadInt64(&tried), ui.Duration(time.Since(t0)))
+		ui.OK("Kennwort gefunden: %q (nach %d Versuchen, %s)", pw.(string), tried.Load(), ui.Duration(time.Since(t0)))
 		ui.Info("Öffnen: FPT_KEY=%q fpt unlock %s …", pw.(string), pos[0])
 		return nil
 	}
 	if *wordlist == "" && *mask == "" {
 		return fmt.Errorf("weder --wordlist noch --mask angegeben")
 	}
-	return fmt.Errorf("kein Kennwort gefunden (%d probiert). Mit größerer Wortliste/Regeln oder GPU (--hash) erneut versuchen", atomic.LoadInt64(&tried))
+	return fmt.Errorf("kein Kennwort gefunden (%d probiert). Mit größerer Wortliste/Regeln oder GPU (--hash) erneut versuchen", tried.Load())
 }
 
 // ruleVariants erzeugt gängige Abwandlungen eines Wortes.

@@ -12,7 +12,7 @@ import (
 
 // Progress zeigt Fortschritt mit Rate und Restzeit an. Threadsicher.
 type Progress struct {
-	done    int64 // zuerst: atomarer Zugriff braucht 8-Byte-Ausrichtung (32-Bit-Systeme)
+	done    atomic.Int64 // atomic.Int64 ist auch auf 32-Bit richtig ausgerichtet
 	Label   string
 	total   int64
 	start   time.Time
@@ -47,7 +47,7 @@ func (p *Progress) Reset(label string, total int64) {
 	p.mu.Lock()
 	p.Label = TE(label)
 	p.total = total
-	atomic.StoreInt64(&p.done, 0)
+	p.done.Store(0)
 	p.start = clock()
 	p.last = time.Time{}
 	p.hist = nil
@@ -64,18 +64,18 @@ func (p *Progress) Resume(v int64) {
 	p.start = clock()
 	p.hist = nil
 	p.mu.Unlock()
-	atomic.StoreInt64(&p.done, v)
+	p.done.Store(v)
 }
 
 // SetExtra setzt einen Zusatztext (z. B. Fehlerzähler).
 func (p *Progress) SetExtra(s string) { p.extra.Store(TE(s)) }
 
 // Add erhöht den Fortschritt.
-func (p *Progress) Add(n int64) { p.Set(atomic.AddInt64(&p.done, n)) }
+func (p *Progress) Add(n int64) { p.Set(p.done.Add(n)) }
 
 // Set setzt den absoluten Fortschritt.
 func (p *Progress) Set(v int64) {
-	atomic.StoreInt64(&p.done, v)
+	p.done.Store(v)
 	now := clock()
 	p.mu.Lock()
 	if now.Sub(p.last) < 250*time.Millisecond && (p.total <= 0 || v < p.total) {
@@ -89,7 +89,7 @@ func (p *Progress) Set(v int64) {
 }
 
 // Done gibt den aktuellen Stand zurück.
-func (p *Progress) Done() int64 { return atomic.LoadInt64(&p.done) }
+func (p *Progress) Done() int64 { return p.done.Load() }
 
 // Rate in Bytes/s.
 func (p *Progress) Rate() float64 {
