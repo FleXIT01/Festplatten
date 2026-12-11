@@ -4,7 +4,19 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
-Sicherheitsüberarbeitung nach einem externen Review: jeder Fund nachgestellt, behoben und mit Test belegt.
+fpt-Live-Stick aktualisieren statt neu erstellen, Snapshot-Ketten mit Basis in einem anderen Ordner,
+Sicherheitsüberarbeitung nach einem externen Review (jeder Fund nachgestellt, behoben und mit Test belegt)
+und neue Fuzz-Tests für alles, was Daten aus dem Netz oder aus fremden Dateien liest.
+
+### Neu
+- **fpt-Live-Stick aktualisieren** (Oberfläche „USB & Start“, Menü 13 → 7, `fpt usb update [GERÄT]`):
+  erkennt einen angesteckten fpt-Live-Stick samt Version, holt die neueste `fpt-live.iso` (Prüfsumme),
+  schreibt nur geänderte Bereiche (Startbereich zuletzt) und prüft alles per SHA-256 nach – ohne
+  Neuformatieren, Daten hinter dem ISO-Bereich bleiben erhalten. Andere Sticks werden nicht angetastet.
+  Geht auch **im Live-System für den eigenen Startstick**; die neue Version gilt ab dem nächsten Start.
+  Live-Sticks tragen ab jetzt ihre Version ein (`boot/fpt-live.id`); ältere werden als „älter“ erkannt.
+- **`--basis DATEI`** (auch `FPT_BASIS`, in der Oberfläche ein Feld bei Snapshot-Images): Basis einer
+  VHD/VHDX/VMDK/QCOW2-Kette ausdrücklich angeben, wenn sie nicht neben dem Image liegt – auch umbenannt.
 
 ### Sicherheit
 - **Wiederherstellen:** Dateinamen aus dem Dateisystem (`../`, absolute Pfade, Windows-Pfade) können den
@@ -25,8 +37,26 @@ Sicherheitsüberarbeitung nach einem externen Review: jeder Fund nachgestellt, b
 - Zugangsschlüssel-Vergleich in konstanter Zeit, VeraCrypt-Container mit Rechten 0600,
   Doku-Hinweis zu `FPT_KEY` (Shell-Historie, `/proc`).
 
+- **CSV-Exporte** (Zertifikate, Zentrale, Datenbank-Rettung, Vorschaubilder): Zellen, die mit `=`, `+`,
+  `-` oder `@` beginnen, werden entschärft – eine manipulierte Seriennummer oder ein Dateiname kann in
+  Excel/LibreOffice keine Formel mehr ausführen.
+
 ### Behoben
 - Absturz beim Lesen manipulierter EXIF-Daten in der 32-Bit-Fassung (gefunden vom neuen Fuzz-Test).
+- **Netzwerk-Rettung:** Eine zu kurze Antwort des Servers galt als vollständig gelesen – fehlende Bytes
+  wurden still als Nullen weitergegeben. Jetzt wird erneut angefragt bzw. ein Fehler gemeldet. Ungültige
+  Laufwerksdaten des Servers (negative Größe, unsinnige Sektorgröße) werden abgelehnt.
+- **SQLite-Rettung:** Absturz bei manipulierten Datensätzen in der 32-Bit-Fassung (gefunden vom Fuzz-Test).
+- **Netzwerkstart (TFTP):** ungewöhnliche Dateinamen werden einheitlich behandelt (gefunden vom Fuzz-Test).
+- **Oberfläche:** „Live-Stick erstellen“, „Linux-Stick“ und „Stick zurücksetzen“ reservieren ihr Ziel –
+  zwei Aufträge konnten bisher gleichzeitig auf denselben Stick schreiben.
+
+### Intern
+- Neue Fuzz-Tests: Netzwerk-Rettung (Server und Client), Zentrale (Meldungen, gespeicherte Felder in
+  HTML/CSV, TFTP), Zertifikate, Zeitstempel, SQLite-Rettung, Tresor, Schlüsselsuche, CSV – jeweils auch
+  als 32-Bit-Programm.
+- Alle 64-Bit-Zähler auf `atomic.Int64`; ein Test verhindert die alte, auf 32 Bit absturzgefährdete Form.
+- `scripts/liveupdate-test.py`: Aktualisieren des eigenen Startsticks im Live-System in der VM.
 
 ## [2.7.1] – 2026-12-09
 
