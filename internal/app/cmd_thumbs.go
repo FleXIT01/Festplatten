@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/csvsafe"
 	"io"
 	"io/fs"
 	"os"
@@ -98,8 +99,8 @@ func cmdThumbs(args []string) error {
 			if e.Version == 0 {
 				origs++
 			}
-			return w.Write([]string{src, strconv.FormatInt(e.Offset, 10), thumbsWindows(e.Version), e.ID, mt,
-				strconv.Itoa(e.Width), strconv.Itoa(e.Height), e.Ext, strconv.FormatInt(e.DataLen, 10), name, sum})
+			return w.Write(csvsafe.Row([]string{src, strconv.FormatInt(e.Offset, 10), thumbsWindows(e.Version), e.ID, mt,
+				strconv.Itoa(e.Width), strconv.Itoa(e.Height), e.Ext, strconv.FormatInt(e.DataLen, 10), name, sum}))
 		}
 	}
 	src := pos[0]

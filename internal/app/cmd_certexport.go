@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/csvsafe"
 	"io"
 	"os"
 	"strings"
@@ -129,7 +130,7 @@ func certExport(args []string, pub, out string) error {
 		cw.Comma = ';'
 		cw.Write(certCSVHeader)
 		for _, r := range recs {
-			cw.Write(r.csvRow())
+			cw.Write(csvsafe.Row(r.csvRow()))
 		}
 		cw.Flush()
 		if err := cw.Error(); err != nil {
