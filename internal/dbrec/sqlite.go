@@ -50,6 +50,11 @@ func RecoverSQLite(path string, maxRows int) (*SQLiteResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	return recoverSQLite(b, maxRows)
+}
+
+// recoverSQLite wertet den Dateiinhalt aus (getrennt für Fuzz-Tests).
+func recoverSQLite(b []byte, maxRows int) (*SQLiteResult, error) {
 	if len(b) < 100 || string(b[:16]) != "SQLite format 3\x00" {
 		return nil, errors.New("keine SQLite-Datenbank (Signatur fehlt)")
 	}
@@ -154,10 +159,15 @@ func parseCell(b []byte, cp, page int) (Row, bool) {
 
 func serialValue(b []byte, p, end int, t int64) (string, int) {
 	rd := func(n int) []byte {
-		if p+n > end || p+n > len(b) {
+		// n < 0: auf 32-Bit übergelaufene Längenangabe aus einer beschädigten Zelle
+		if n < 0 || p < 0 || n > end-p || n > len(b)-p {
 			return nil
 		}
 		return b[p : p+n]
+	}
+	// Längen aus dem Datensatzkopf vor der Umwandlung in int begrenzen (32-Bit-Überlauf)
+	if t >= 12 && (t-12)/2 > int64(len(b)) {
+		return "?", 0
 	}
 	switch {
 	case t == 0:
