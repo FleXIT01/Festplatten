@@ -532,7 +532,9 @@ type diskRow struct {
 	Media  string `json:"media"`
 	Health string `json:"health,omitempty"`
 	Temp   int    `json:"temp"`
-	Table  *struct {
+	// FptLive: fpt-Live-Stick mit dieser Version ("?" = älter, ohne Versionseintrag)
+	FptLive string `json:"fptLive,omitempty"`
+	Table   *struct {
 		Kind  string    `json:"kind"`
 		Parts []partRow `json:"parts"`
 	} `json:"table,omitempty"`
@@ -593,6 +595,12 @@ func (s *guiServer) disks(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			defer dev.Close()
+			if ok, v := liveMediumVersion(dev); ok {
+				if v == "" {
+					v = "?"
+				}
+				out[i].FptLive = v
+			}
 			if t, err := part.Read(dev); err == nil {
 				out[i].Table = &struct {
 					Kind  string    `json:"kind"`

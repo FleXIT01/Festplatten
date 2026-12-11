@@ -137,9 +137,9 @@ func guiWritePaths(c *command, args []string) []string {
 		}
 	case "usb":
 		switch pos[0] {
-		case "write", "windows", "schreiben":
+		case "write", "windows", "schreiben", "linux":
 			return at(2)
-		case "multiboot", "kit":
+		case "multiboot", "kit", "live", "reset", "normal", "format", "update", "aktualisieren":
 			return at(1)
 		}
 	case "sanitize":

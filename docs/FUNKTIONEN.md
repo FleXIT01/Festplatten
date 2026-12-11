@@ -53,7 +53,7 @@ stehen darunter zusätzlich **n) Neustart** und **a) Ausschalten** (`fpt neustar
 | 10 | Partitionen: anzeigen, anlegen, löschen, formatieren, suchen, reparieren | Zeigt die Partitionstabelle, dann: neue Tabelle, Partition anlegen, löschen, formatieren, vergrößern, verlorene suchen (auf Wunsch als neue Tabelle schreiben), GPT reparieren, Bootsektor reparieren, Tabelle sichern. | `fpt part …` |
 | 11 | SMART / Gesundheit / Selbsttest | SMART-Werte mit Bewertung GUT/VORSICHT/SCHLECHT und Fehlerprotokoll; auf Wunsch Selbsttest (short/long). | `fpt smart GERÄT --log [--test short]` |
 | 12 | Oberflächentest · Benchmark · Fälschungstest (USB/SD) | 1) Oberflächentest (Modus read verändert nichts), 2) Geschwindigkeit messen, 3) Fälschungstest für USB-Sticks und SD-Karten. | `fpt surface`, `fpt bench`, `fpt fakecheck` |
-| 13 | USB-Stick: Linux (PC/ARM) · ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick · zurücksetzen | 1) ISO/IMG auf Stick schreiben (geprüft), 2) Windows-Installationsstick, 3) Multiboot-Stick, 4) fpt-Werkzeugstick, 5) Linux-Stick: System aus der Liste (PC oder ARM/Raspberry Pi) – fpt lädt die aktuelle Version, prüft die Prüfsumme, schreibt und verifiziert, 6) Stick wieder als normalen Datenstick (FAT32) nutzbar machen. | `fpt usb write\|windows\|multiboot\|kit\|linux\|reset` |
+| 13 | USB-Stick: Linux (PC/ARM) · ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick · zurücksetzen · fpt-Live-Stick aktualisieren | 1) ISO/IMG auf Stick schreiben (geprüft), 2) Windows-Installationsstick, 3) Multiboot-Stick, 4) fpt-Werkzeugstick, 5) Linux-Stick: System aus der Liste (PC oder ARM/Raspberry Pi) – fpt lädt die aktuelle Version, prüft die Prüfsumme, schreibt und verifiziert, 6) Stick wieder als normalen Datenstick (FAT32) nutzbar machen, 7) fpt-Live-Stick auf die neueste Version bringen (nur Änderungen, ohne Neuerstellen – im Live-System auch den eigenen Startstick). | `fpt usb write\|windows\|multiboot\|kit\|linux\|reset\|update` |
 | 14 | Hersteller & Firmware | Hersteller, Firmware-Slots und passende Herstellerwerkzeuge des Laufwerks. | `fpt vendor GERÄT` |
 | 15 | Zertifikat prüfen | Prüft Signatur und Inhalt eines Zertifikats (.json). | `fpt cert verify DATEI.json` |
 | 16 | Browser-Oberfläche starten | Startet die grafische Oberfläche auf diesem Rechner. Im Live-System gibt es keinen Browser – dort Punkt 20 verwenden. | `fpt gui` |
@@ -239,6 +239,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Assistent | Wozu | Befehl |
 |---|---|---|
 | fpt-Live-Stick erstellen | Bootfähiger USB-Stick, der jeden PC direkt in fpt startet – auch ohne Betriebssystem. Damit lassen sich das eingebaute Systemlaufwerk sicher löschen, Daten retten oder verschlüsselte Platten öffnen. Einfach den Stick wählen – liegt keine fpt-live.iso bereit, lädt fpt sie selbst (ca. 65 MB) und prüft die Prüfsumme. | `fpt usb live` |
+| fpt-Live-Stick aktualisieren | Bringt einen vorhandenen fpt-Live-Stick auf die neueste Version, ohne ihn neu zu erstellen: fpt lädt die aktuelle fpt-live.iso (Prüfsumme wird geprüft), schreibt nur die geänderten Bereiche und liest zur Kontrolle alles zurück. Andere Sticks werden nicht angetastet. Geht auch im Live-System selbst – die neue Version gilt dann ab dem nächsten Start. | `fpt usb update` |
 | Linux-Stick erstellen | Installations- oder Live-Stick für Ubuntu, Debian, Linux Mint, Fedora, openSUSE, Arch, Alpine, Kali – für PCs und für ARM (Raspberry Pi, ARM-Laptops). fpt sucht die aktuelle Version auf der offiziellen Seite, lädt sie, prüft die Prüfsumme, entpackt beim Schreiben, entfernt alte Partitionsreste und liest zur Kontrolle alles zurück. | `fpt usb linux` |
 | Stick wieder normal nutzbar machen | Nach einem Linux- oder Installationsstick zeigt Windows oft nur eine winzige Partition oder will den Stick nicht formatieren. Das löscht alle alten Reste (auch am Stick-Ende) und legt eine FAT32-Partition über den ganzen Stick an – lesbar unter Windows, macOS, Linux, am Fernseher und im Auto. | `fpt usb reset` |
 | Windows-Installationsstick | Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt. | `fpt usb windows` |
@@ -274,7 +275,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 99 Assistenten.
+Insgesamt 100 Assistenten.
 
 ---
 

@@ -179,6 +179,8 @@ starten Sie fpt direkt von einem USB-Stick:
 2. **USB & Start** → **fpt-Live-Stick erstellen** → nur den USB-Stick wählen → **Ausführen** (der Stick wird
    dabei gelöscht). Die `fpt-live.iso` lädt fpt dabei selbst (ca. 65 MB) und prüft sie; eine schon
    vorhandene ISO wird automatisch verwendet.
+   **Neue fpt-Version?** Den Stick nicht neu erstellen, sondern **USB & Start** → **fpt-Live-Stick
+   aktualisieren** wählen: fpt ersetzt nur, was sich geändert hat (geht auch im Live-System, Menüpunkt 13 → 7).
 3. Den Stick in den defekten Rechner stecken und beim Einschalten das **Startmenü** öffnen
    (je nach Hersteller **F12**, **F11**, **F8**, **Esc** oder **F9**), dann den USB-Stick wählen.
 4. Das Live-System startet mit deutscher Tastatur direkt in fpt (Menü in Textform; die Befehle
