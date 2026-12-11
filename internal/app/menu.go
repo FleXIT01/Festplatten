@@ -85,7 +85,7 @@ var menuItems = []string{
 	"Partitionen: anzeigen, anlegen, löschen, formatieren, suchen, reparieren",
 	"SMART / Gesundheit / Selbsttest",
 	"Oberflächentest · Benchmark · Fälschungstest (USB/SD)",
-	"USB-Stick: Linux (PC/ARM) · ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick · zurücksetzen",
+	"USB-Stick: Linux (PC/ARM) · ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick · zurücksetzen · fpt-Live-Stick aktualisieren",
 	"Hersteller & Firmware",
 	"Zertifikat prüfen",
 	"Browser-Oberfläche starten",
@@ -266,13 +266,22 @@ func runMenu() error {
 				runSub("fakecheck", pickDevice("Stick (Gerät = schnell) oder Ordner (= voll)"))
 			}
 		case "13":
-			s := ui.Ask("1) ISO/IMG auf Stick schreiben  2) Windows-Installationsstick  3) Multiboot-Stick  4) Werkzeugstick  5) Linux-Stick (laden + prüfen)  6) Stick wieder normal nutzbar machen", "5")
+			s := ui.Ask("1) ISO/IMG auf Stick schreiben  2) Windows-Installationsstick  3) Multiboot-Stick  4) Werkzeugstick  5) Linux-Stick (laden + prüfen)  6) Stick wieder normal nutzbar machen  7) fpt-Live-Stick aktualisieren", "5")
 			switch s {
 			case "5":
 				_ = linuxList(ui.Ask("Zielrechner: amd64 (PC), arm64 (Raspberry Pi 3/4/5, ARM), armhf (ältere Pi) – leer = alle", ""))
 				runSub("usb", "linux", ui.Ask("System (Name aus der Liste) oder eigene Datei", "ubuntu"), pickDevice("USB-Stick oder SD-Karte"))
 			case "6":
 				runSub("usb", "reset", pickDevice("USB-Stick"))
+			case "7":
+				// ohne Laufwerksangabe sucht fpt den angesteckten fpt-Live-Stick (im Live-System: den eigenen)
+				if runningLive() && len(lanIPsFn()) == 0 {
+					waitWLANDrivers()
+					if len(wlanInterfaces()) > 0 && yesNo("Noch keine Netzwerkverbindung – jetzt mit einem WLAN verbinden?", true) {
+						runSub("netz", "wlan")
+					}
+				}
+				runSub("usb", "update")
 			case "1":
 				runSub("usb", "write", ui.Ask("ISO/IMG-Datei", ""), pickDevice("USB-Stick"))
 			case "2":

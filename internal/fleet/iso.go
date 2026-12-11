@@ -17,6 +17,12 @@ func ReadISOFile(isoPath, name string) ([]byte, error) {
 		return nil, err
 	}
 	defer f.Close()
+	return ReadISOFileAt(f, name)
+}
+
+// ReadISOFileAt liest eine Datei aus einem ISO-9660-Abbild auf einem beliebigen Datenträger
+// (z. B. einem Live-Stick, auf den die ISO 1:1 geschrieben wurde).
+func ReadISOFileAt(f io.ReaderAt, name string) ([]byte, error) {
 	pvd := make([]byte, 2048)
 	if _, err := f.ReadAt(pvd, 16*2048); err != nil || pvd[0] != 1 || string(pvd[1:6]) != "CD001" {
 		return nil, errors.New("kein ISO-9660-Abbild")
@@ -47,7 +53,8 @@ func ReadISOFile(isoPath, name string) ([]byte, error) {
 				break
 			}
 			n := strings.TrimSuffix(strings.SplitN(string(dir[off+33:off+33+nl]), ";", 2)[0], ".")
-			if strings.EqualFold(n, p) {
+			// ISO-9660-Namen ohne Rock Ridge: „fpt-live.id“ steht als „FPT_LIVE.ID;1“ im Verzeichnis
+			if strings.EqualFold(n, p) || strings.EqualFold(n, strings.ReplaceAll(p, "-", "_")) {
 				isDir := dir[off+25]&2 != 0
 				if isDir != (i < len(parts)-1) {
 					return nil, fmt.Errorf("%s: falscher Typ", p)

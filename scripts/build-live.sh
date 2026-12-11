@@ -281,7 +281,8 @@ ISO="$WORK/iso"
 mkdir -p "$ISO"/{boot/grub,isolinux,EFI/BOOT}
 cp "$WORK/k/boot/vmlinuz-$KV" "$ISO/boot/vmlinuz"
 cp "$WORK/initrd.img" "$ISO/boot/initrd.img"
-echo "fpt-live" > "$ISO/boot/fpt-live.id"
+# Kennung des Live-Mediums (GRUB sucht danach) samt Version – fpt usb update liest sie vom Stick
+printf 'fpt-live\nversion=%s\n' "${VERSION:-live}" > "$ISO/boot/fpt-live.id"
 # Bildschirm (tty0) als LETZTE Konsole: Linux macht den letzten console=-Eintrag zur
 # Hauptkonsole (/dev/console), und darauf startet das fpt-Menü. Stand ttyS0 zuletzt, lief
 # das Menü auf der seriellen Schnittstelle – auf Laptops ohne solche blieb der Schirm leer.

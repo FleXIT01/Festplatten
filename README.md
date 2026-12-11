@@ -212,6 +212,7 @@ degradierten RAID 5 aus VHDX-Dateien.
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
 | **fpt-Live-Stick erstellen** | `fpt usb live GERÄT` | eigener Assistent in der Oberfläche („USB & Start → fpt-Live-Stick erstellen“): findet die `fpt-live.iso` selbst oder lädt sie (Prüfsumme wird geprüft), nur noch Stick wählen |
+| **fpt-Live-Stick aktualisieren** | `fpt usb update [GERÄT]` | bringt einen vorhandenen fpt-Live-Stick auf die neueste Version, ohne ihn neu zu erstellen: erkennt Stick und Version, lädt die neueste `fpt-live.iso` (Prüfsumme wird geprüft), schreibt nur die Änderungen und prüft alles nach; geht auch im Live-System für den eigenen Startstick (neue Version ab dem nächsten Start) |
 | **Linux-Stick** (PC + ARM) | `fpt usb linux NAME GERÄT` | Ubuntu, Kubuntu, Xubuntu, Mint, Debian, Fedora, openSUSE, Arch, Alpine, Kali für PCs; Raspberry Pi OS, Ubuntu für Pi, Fedora/Debian/openSUSE/Alpine/Kali für ARM – **aktuelle Version** von der offiziellen Seite, **SHA-256 geprüft**, Fortsetzen nach Abbruch, `.img.xz/.zst/.gz` beim Schreiben entpackt, alte GPT-Reste am Stick-Ende entfernt, vollständig verifiziert |
 | Stick zurücksetzen | `fpt usb reset GERÄT` | nach Linux-/Installationssticks wieder ein normaler FAT32-Datenstick über die ganze Größe |
 | ISO/IMG auf Stick | `fpt usb write` | verifiziert; erkennt Windows-ISOs automatisch; auch `.img.xz`, `.zst`, `.bz2` |

@@ -28,6 +28,7 @@ func init() {
 	register(&command{name: "usb", group: "USB & Hersteller",
 		short: "Bootfähige Sticks: Linux (PC + ARM/Raspberry Pi, geladen und geprüft), ISO/IMG, Windows, Multiboot, fpt-Werkzeugstick",
 		usage: "usb live GERÄT [--iso fpt-live.iso]   (fpt-Live-Stick; fehlt die ISO, wird sie geladen und geprüft)\n" +
+			"       usb update [GERÄT] [--iso fpt-live.iso]   (vorhandenen fpt-Live-Stick auf die neueste Version bringen – nur Änderungen, mit Verifikation; geht auch im Live-System selbst)\n" +
 			"       usb linux liste [--arch arm64]   (Linux-Distributionen für PC und ARM: Ubuntu, Debian, Mint, Fedora, openSUSE, Arch, Alpine, Kali, Raspberry Pi OS …)\n" +
 			"       usb linux NAME GERÄT [--arch arm64] [--direkt] [--behalten]   (aktuelle Version laden, SHA-256 prüfen, schreiben, verifizieren)\n" +
 			"       usb linux DATEI|URL GERÄT [--sha256 PRÜFSUMME]   (.iso, .img, .img.xz/.gz/.zst/.bz2, .tar.gz) | usb linux laden NAME\n" +
@@ -303,6 +304,9 @@ func cmdUSB(args []string) error {
 	}
 	if len(pos) >= 1 && (pos[0] == "linux" || pos[0] == "distro") {
 		return cmdUSBLinux(pos[1:], linuxOpts{arch: *arch, sha: *sha, direct: *direct, keep: *keep, noVerify: *noVerify, label: *label, json: *asJSON})
+	}
+	if len(pos) >= 1 && (pos[0] == "update" || pos[0] == "aktualisieren") {
+		return cmdUSBUpdate(pos[1:], strings.TrimSpace(*isos), *noVerify)
 	}
 	if len(pos) == 1 && (pos[0] == "fetch" || pos[0] == "laden") {
 		iso, err := ensureLiveISO()

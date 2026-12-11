@@ -1362,6 +1362,15 @@ gibst du den Zugangsschlüssel der Freigabe erneut ein.
 * USB, Befehlszeile: `fpt usb live /dev/sdd` (ISO automatisch, wie oben) bzw. `fpt usb live /dev/sdd --iso
   fpt-live.iso` oder `fpt usb write fpt-live.iso /dev/sdd` (oder mit jedem anderen ISO-Schreiber).
   `fpt usb fetch` lädt ISO und Bootbausteine vorab (z. B. bevor es ohne Internet weitergeht).
+* **Stick aktualisieren statt neu erstellen:** Oberfläche **„USB & Start“ → „fpt-Live-Stick aktualisieren“**,
+  Menüpunkt **13 → 7** oder `fpt usb update [GERÄT] [--iso fpt-live.iso]`. fpt erkennt einen angesteckten
+  fpt-Live-Stick samt Version (ohne Angabe sucht es ihn selbst), holt die neueste `fpt-live.iso` (Prüfsumme
+  wird geprüft), schreibt **nur die Bereiche, die sich geändert haben**, und liest zur Kontrolle alles zurück
+  (SHA-256). Der Startbereich kommt zuletzt; bricht der Vorgang ab, einfach erneut starten. Alles hinter dem
+  ISO-Bereich des Sticks bleibt unberührt. Ein Stick, der kein fpt-Live-Stick ist, wird nicht angetastet
+  (dafür „fpt-Live-Stick erstellen“). **Im Live-System selbst** geht das auch für den eigenen Startstick
+  (sonst gesperrt): Das System läuft im Arbeitsspeicher, die neue Version gilt ab dem nächsten Start. Sticks
+  von vor 2.7.2 tragen noch keine Version ein und werden als „älter“ angezeigt.
 * Nach dem Start erscheint direkt das fpt-Menü. Laufwerke werden **nicht eingehängt**.
 * **Neustart und Ausschalten:** im Menü `n` bzw. `a`, in der Oberfläche (auch am Handy) die Knöpfe
   „Neustart“/„Ausschalten“, auf der Kommandozeile `fpt neustart` / `fpt ausschalten`.

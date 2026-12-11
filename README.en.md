@@ -140,6 +140,7 @@ RAID 5 made of VHDX files.
 | Function | Command | Notes |
 |---|---|---|
 | **Create fpt live stick** | `fpt usb live DEVICE` | dedicated wizard in the GUI (“USB & boot → Create fpt live stick”): finds the `fpt-live.iso` itself or downloads it (checksum verified), then just pick the stick |
+| **Update fpt live stick** | `fpt usb update [DEVICE]` | brings an existing fpt live stick to the latest version without recreating it: detects the stick and its version, downloads the latest `fpt-live.iso` (checksum verified), writes only the changed parts and verifies everything; also works inside the live system for its own boot stick (the new version applies from the next start) |
 | **Linux stick** (PC + ARM) | `fpt usb linux NAME DEVICE` | Ubuntu, Kubuntu, Xubuntu, Mint, Debian, Fedora, openSUSE, Arch, Alpine, Kali for PCs; Raspberry Pi OS, Ubuntu for Pi, Fedora/Debian/openSUSE/Alpine/Kali for ARM – **current version** from the official site, **SHA-256 verified**, resumes after interruption, `.img.xz/.zst/.gz` decompressed while writing, old GPT remnants at the end of the stick removed, fully verified |
 | Reset stick | `fpt usb reset DEVICE` | after Linux/installer sticks: a normal FAT32 data stick over the full size again |
 | ISO/IMG to stick | `fpt usb write` | verified; detects Windows ISOs; also `.img.xz`, `.zst`, `.bz2` |
