@@ -15,13 +15,13 @@ import (
 // stopper bricht nach einer bestimmten Menge gelesener+geschriebener Bytes ab (wie Strg+C oder ein
 // abgezogenes Kabel mitten im Durchgang oder in der Verifikation).
 type stopper struct {
-	left int64 // zuerst: 64-Bit-Atomics brauchen auf 32-Bit-Systemen 8-Byte-Ausrichtung
+	left atomic.Int64
 	*testutil.MemDisk
 	stop *int32
 }
 
 func (s *stopper) tick(n int) {
-	if atomic.AddInt64(&s.left, -int64(n)) <= 0 {
+	if s.left.Add(-int64(n)) <= 0 {
 		atomic.StoreInt32(s.stop, 1)
 	}
 }
@@ -62,7 +62,8 @@ func resumeChaos(t *testing.T, mid string, seed int64) {
 		for round := 0; round < 200; round++ {
 			var stop int32
 			// pro Lauf höchstens einige Durchgänge schaffen, damit viele Abbrüche entstehen
-			d := &stopper{MemDisk: mem, left: int64(rng.Intn(int(size) * 3)), stop: &stop}
+			d := &stopper{MemDisk: mem, stop: &stop}
+			d.left.Store(int64(rng.Intn(int(size) * 3)))
 			res = Run(d, Options{Method: m, Verify: VerifyAll, ChunkSize: 16 << 10, StateFile: stateFile, Stop: &stop})
 			if res.Success {
 				break

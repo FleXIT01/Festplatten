@@ -13,10 +13,10 @@ import (
 // Timeout und ohne die langen Wiederholungsschleifen des Betriebssystems.
 // So bleibt eine sterbende Platte nicht minutenlang an einem Sektor hängen.
 type DirectDevice struct {
-	// 64-Bit-Zähler zuerst: atomare Zugriffe brauchen auf 32-Bit-Systemen 8-Byte-Ausrichtung
-	Timeouts int64
-	Resets   int64
-	Errors   int64
+	// atomic.Int64 ist auch auf 32-Bit-Systemen richtig ausgerichtet (Reihenfolge egal)
+	Timeouts atomic.Int64
+	Resets   atomic.Int64
+	Errors   atomic.Int64
 	disk.Device
 	mode    string // ata, nvme, scsi
 	nsid    uint32
@@ -90,11 +90,11 @@ func (x *DirectDevice) ReadAt(p []byte, off int64) (int, error) {
 		t0 := time.Now()
 		err := x.cmd(uint64(off+int64(done))/uint64(ss), n/int(ss), b)
 		if err != nil {
-			atomic.AddInt64(&x.Errors, 1)
+			x.Errors.Add(1)
 			if time.Since(t0) >= x.Timeout-50*time.Millisecond {
-				atomic.AddInt64(&x.Timeouts, 1)
+				x.Timeouts.Add(1)
 				if resetDevice(x.Fd()) == nil {
-					atomic.AddInt64(&x.Resets, 1)
+					x.Resets.Add(1)
 				}
 			}
 			return done, err

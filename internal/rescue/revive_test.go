@@ -17,20 +17,20 @@ import (
 // bis zur Wiederbelebung (neues Handle).
 type flakyDisk struct {
 	*testutil.MemDisk
-	reads *int64
+	reads *atomic.Int64
 	trip  int64
 	mode  string // "hang" oder "gone"
 	block chan struct{}
 }
 
 func (f *flakyDisk) ReadAt(p []byte, off int64) (int, error) {
-	if atomic.AddInt64(f.reads, 1) == f.trip {
+	if f.reads.Add(1) == f.trip {
 		if f.mode == "hang" {
 			<-f.block // hängt, bis das „Gerät“ ausgeschaltet wird
 			return 0, errors.New("E/A-Fehler nach Stromabschaltung")
 		}
 	}
-	if f.mode == "gone" && atomic.LoadInt64(f.reads) >= f.trip {
+	if f.mode == "gone" && f.reads.Load() >= f.trip {
 		return 0, errors.New("read /dev/sdz: no such device")
 	}
 	return f.MemDisk.ReadAt(p, off)
@@ -48,7 +48,7 @@ func TestReviveHangingAndVanishingDrive(t *testing.T) {
 		t.Run(mode, func(t *testing.T) {
 			mem := testutil.NewMemDisk(8 << 20)
 			rand.Read(mem.Data)
-			var reads int64
+			var reads atomic.Int64
 			block := make(chan struct{})
 			src := &flakyDisk{MemDisk: mem, reads: &reads, trip: 20, mode: mode, block: block}
 			dst := testutil.NewMemDisk(8 << 20)
@@ -59,7 +59,7 @@ func TestReviveHangingAndVanishingDrive(t *testing.T) {
 					if mode == "hang" {
 						close(block) // Strom aus: hängender Aufruf kehrt mit Fehler zurück
 					}
-					var r int64
+					var r atomic.Int64
 					return &flakyDisk{MemDisk: mem, reads: &r, trip: -1, mode: "ok"}, nil // wieder da
 				}})
 			if err != nil {
@@ -75,7 +75,7 @@ func TestReviveHangingAndVanishingDrive(t *testing.T) {
 func TestDeviceLostSavesMapAndResumes(t *testing.T) {
 	mem := testutil.NewMemDisk(4 << 20)
 	rand.Read(mem.Data)
-	var reads int64
+	var reads atomic.Int64
 	src := &flakyDisk{MemDisk: mem, reads: &reads, trip: 10, mode: "gone"}
 	dst := testutil.NewMemDisk(4 << 20)
 	mf := filepath.Join(t.TempDir(), "r.map")
@@ -86,7 +86,7 @@ func TestDeviceLostSavesMapAndResumes(t *testing.T) {
 		t.Fatalf("erwartet ErrDeviceLost, bekam %v", err)
 	}
 	// später fortsetzen, Laufwerk wieder in Ordnung
-	var r int64
+	var r atomic.Int64
 	st, err := Run(&flakyDisk{MemDisk: mem, reads: &r, trip: -1, mode: "ok"}, dst, Options{MapFile: mf})
 	if err != nil || !st.Completed || !bytes.Equal(dst.Data, mem.Data) {
 		t.Fatalf("Fortsetzen: %v %+v", err, st)
