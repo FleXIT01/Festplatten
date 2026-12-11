@@ -351,6 +351,7 @@ const EN = {
   'Datenkarte': 'Data map',
   'Zeigt, wo auf dem Datenträger Text, Fotos/Videos/Archive, Verschlüsseltes und Leeres liegt – ohne Dateisystem, auch nach Formatieren oder Löschen. Hilft zu entscheiden, ob sich Carving lohnt, und findet verschlüsselte Bereiche. Liest nur.': 'Shows where on the drive text, photos/videos/archives, encrypted and empty data lie – without a file system, even after formatting or wiping. Helps decide whether carving is worthwhile and finds encrypted areas. Read-only.',
   'Laufwerk, Partition oder Abbild': 'Drive, partition or image',
+  'Basisdatei der Snapshot-Kette (nur nötig, wenn sie in einem anderen Ordner liegt)': 'Base file of the snapshot chain (only needed if it is in another folder)',
   'Schnell: gleichmäßige Stichprobe (Minuten statt Stunden) – für die erste Übersicht': 'Quick: even sample (minutes instead of hours) – for a first overview',
   'Karte speichern (HTML)': 'Save map (HTML)',
   'In eigenem Fenster öffnen': 'Open in its own window',

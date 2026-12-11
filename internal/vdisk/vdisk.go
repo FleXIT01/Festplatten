@@ -182,8 +182,79 @@ func init() {
 	})
 }
 
-// openParent öffnet einen Eltern-/Basisdatenträger relativ zum Kind.
+// bases sind ausdrücklich angegebene Basis-/Elterndateien (fpt --basis DATEI, auch mehrfach;
+// in Unterprozessen über FPT_BASIS). Sie gelten nur, weil der Benutzer sie selbst gewählt hat –
+// Pfade aus Image-Headern bleiben auf den Ordner des Images beschränkt.
+var (
+	basesMu sync.Mutex
+	bases   []string
+)
+
+// SetBases legt die ausdrücklich angegebenen Basisdateien fest. Erlaubt sind nur normale Dateien.
+func SetBases(paths []string) error {
+	var ok []string
+	for _, p := range paths {
+		if p = strings.TrimSpace(p); p == "" {
+			continue
+		}
+		st, err := os.Stat(p)
+		if err != nil {
+			return fmt.Errorf("Basisdatei %s: %v", p, err)
+		}
+		if !st.Mode().IsRegular() {
+			return fmt.Errorf("Basisdatei %s ist keine normale Datei", p)
+		}
+		abs, err := filepath.Abs(p)
+		if err != nil {
+			return err
+		}
+		ok = append(ok, abs)
+	}
+	basesMu.Lock()
+	bases = ok
+	basesMu.Unlock()
+	return nil
+}
+
+// explicitBase wählt aus den angegebenen Basisdateien die passende für child: zuerst nach dem
+// Dateinamen im Header, sonst – wenn genau eine Basis angegeben ist – diese (aber nie child selbst).
+func explicitBase(child string, names []string) string {
+	basesMu.Lock()
+	list := append([]string(nil), bases...)
+	basesMu.Unlock()
+	if len(list) == 0 {
+		return ""
+	}
+	cst, _ := os.Stat(child)
+	usable := list[:0:0]
+	for _, b := range list {
+		if bst, err := os.Stat(b); err == nil && (cst == nil || !os.SameFile(cst, bst)) {
+			usable = append(usable, b)
+		}
+	}
+	for _, n := range names {
+		n = strings.ReplaceAll(n, "\\", "/")
+		if i := strings.LastIndex(n, "/"); i >= 0 {
+			n = n[i+1:]
+		}
+		for _, b := range usable {
+			if n != "" && strings.EqualFold(filepath.Base(b), n) {
+				return b
+			}
+		}
+	}
+	if len(list) == 1 && len(usable) == 1 {
+		return usable[0]
+	}
+	return ""
+}
+
+// openParent öffnet einen Eltern-/Basisdatenträger: eine ausdrücklich angegebene Basisdatei
+// (--basis) oder eine gleichnamige Datei im Ordner des Kindes.
 func openParent(child string, names ...string) (disk.Device, error) {
+	if b := explicitBase(child, names); b != "" {
+		return disk.Open(b, disk.OpenOptions{})
+	}
 	for _, n := range names {
 		if n == "" {
 			continue
@@ -192,7 +263,7 @@ func openParent(child string, names ...string) (disk.Device, error) {
 			return disk.Open(c, disk.OpenOptions{})
 		}
 	}
-	return nil, fmt.Errorf("Basis-/Elterndatei nicht gefunden – sie muss im selben Ordner wie %s liegen (gesucht: %s)", filepath.Base(child), strings.Join(names, ", "))
+	return nil, fmt.Errorf("Basis-/Elterndatei nicht gefunden – sie muss im selben Ordner wie %s liegen oder mit --basis DATEI angegeben werden (gesucht: %s)", filepath.Base(child), strings.Join(names, ", "))
 }
 
 // siblingFile löst einen Dateinamen aus einem Image-Header (Extent, Eltern-/

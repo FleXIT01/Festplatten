@@ -222,7 +222,7 @@ func funktionsreferenz(t *testing.T) string {
 	// 4 CLI
 	p("## 4. Kommandozeile\n\n")
 	p("`fpt BEFEHL --help` erklärt jeden Befehl mit allen Optionen. Deutsche Namen funktionieren auch (Spalte „auch“).\n")
-	p("Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--lang en`, `--expect PFAD=SERIENNUMMER:GRÖSSE` (schreibt nur, wenn unter dem Pfad noch genau dieses Laufwerk steckt).\n\n")
+	p("Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--lang en`, `--expect PFAD=SERIENNUMMER:GRÖSSE` (schreibt nur, wenn unter dem Pfad noch genau dieses Laufwerk steckt), `--basis DATEI` (Basis einer Snapshot-Kette in einem anderen Ordner, mehrfach möglich).\n\n")
 	groups := map[string][]*command{}
 	for _, c := range commands {
 		groups[c.group] = append(groups[c.group], c)
