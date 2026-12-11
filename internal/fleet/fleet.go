@@ -21,6 +21,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/csvsafe"
 	"html"
 	"io"
 	"math/big"
@@ -408,7 +409,7 @@ func (s *Server) Handler() http.Handler {
 		cw.Comma = ';'
 		cw.Write([]string{"Empfangen", "Zertifikat", "Art", "Modell", "Seriennummer", "Größe (Byte)", "Ergebnis", "Verfahren", "Rechnername", "Bearbeiter", "Kunde", "Inventarnr.", "Absender", "Zugang", "Rechner-Hersteller", "Rechner-Modell", "Rechner-Seriennr."})
 		for _, x := range s.Filtered(parseFilter(r)) {
-			cw.Write([]string{x.Received.Local().Format("2006-01-02 15:04:05"), x.ID, x.Kind, x.Model, x.Serial, fmt.Sprint(x.Size), x.Result, x.Standard, x.Host, x.Operator, x.Customer, x.Asset, x.From, x.Via, x.PCVendor, x.PCModel, x.PCSerial})
+			cw.Write(csvsafe.Row([]string{x.Received.Local().Format("2006-01-02 15:04:05"), x.ID, x.Kind, x.Model, x.Serial, fmt.Sprint(x.Size), x.Result, x.Standard, x.Host, x.Operator, x.Customer, x.Asset, x.From, x.Via, x.PCVendor, x.PCModel, x.PCSerial}))
 		}
 		cw.Flush()
 	})

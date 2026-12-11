@@ -59,60 +59,16 @@ func tftpTransfer(req []byte, client net.Addr, files TFTPFiles, logf func(string
 		return
 	}
 	defer c.Close()
-	if len(req) < 4 {
-		return
-	}
-	op := binary.BigEndian.Uint16(req)
-	if op == tftpWRQ {
-		tftpError(c, client, 2, "nur lesend")
-		return
-	}
-	if op != tftpRRQ {
-		tftpError(c, client, 4, "unerwartete Anfrage")
-		return
-	}
-	fields := strings.Split(string(req[2:]), "\x00")
-	if len(fields) < 2 {
-		tftpError(c, client, 4, "Anfrage unvollständig")
-		return
-	}
-	name := tftpName(fields[0])
-	data, ok := files(name)
-	if !ok && strings.HasSuffix(name, ".0") { // dnsmasq hängt bei pxe-service teils „.0“ an
-		data, ok = files(strings.TrimSuffix(name, ".0"))
-	}
-	if !ok {
-		if logf != nil && !strings.HasPrefix(name, "grub/x86_64-efi/") { // GRUB fragt optionale Modullisten ab
+	name, data, blk, timeout, oack, code, msg := tftpParse(req, files)
+	if code != 0 || data == nil {
+		if code == 0 {
+			return // zu kurze Anfrage
+		}
+		if code == 1 && logf != nil && !strings.HasPrefix(name, "grub/x86_64-efi/") { // GRUB fragt optionale Modullisten ab
 			logf("TFTP: %s fragt %s – nicht vorhanden", client, name)
 		}
-		tftpError(c, client, 1, "Datei nicht gefunden")
+		tftpError(c, client, code, msg)
 		return
-	}
-	blk, timeout := 512, 2*time.Second
-	var oack []string
-	for i := 2; i+1 < len(fields); i += 2 {
-		k, v := strings.ToLower(fields[i]), fields[i+1]
-		n, err := strconv.Atoi(v)
-		if err != nil {
-			continue
-		}
-		switch k {
-		case "blksize":
-			if n >= 8 {
-				if n > 1468 { // ohne IP-Fragmentierung auf Ethernet
-					n = 1468
-				}
-				blk = n
-				oack = append(oack, k, strconv.Itoa(n))
-			}
-		case "tsize":
-			oack = append(oack, k, strconv.Itoa(len(data)))
-		case "timeout":
-			if n >= 1 && n <= 255 {
-				timeout = time.Duration(n) * time.Second
-				oack = append(oack, k, v)
-			}
-		}
 	}
 	if logf != nil {
 		logf("TFTP: %s holt %s (%d Bytes)", client, name, len(data))
@@ -175,4 +131,60 @@ func tftpTransfer(req []byte, client net.Addr, files TFTPFiles, logf func(string
 			return
 		}
 	}
+}
+
+// tftpParse wertet eine Leseanfrage (RRQ) samt Optionen aus. code≠0: mit Fehler msg antworten;
+// code=0 und data=nil (nur bei zu kurzer Anfrage): stillschweigend ignorieren.
+func tftpParse(req []byte, files TFTPFiles) (name string, data []byte, blk int, timeout time.Duration, oack []string, code uint16, msg string) {
+	if len(req) < 4 {
+		return "", nil, 0, 0, nil, 0, ""
+	}
+	op := binary.BigEndian.Uint16(req)
+	if op == tftpWRQ {
+		return "", nil, 0, 0, nil, 2, "nur lesend"
+	}
+	if op != tftpRRQ {
+		return "", nil, 0, 0, nil, 4, "unerwartete Anfrage"
+	}
+	fields := strings.Split(string(req[2:]), "\x00")
+	if len(fields) < 2 {
+		return "", nil, 0, 0, nil, 4, "Anfrage unvollständig"
+	}
+	name = tftpName(fields[0])
+	data, ok := files(name)
+	if !ok && strings.HasSuffix(name, ".0") { // dnsmasq hängt bei pxe-service teils „.0“ an
+		data, ok = files(tftpName(strings.TrimSuffix(name, ".0")))
+	}
+	if !ok {
+		return name, nil, 0, 0, nil, 1, "Datei nicht gefunden"
+	}
+	if data == nil {
+		data = []byte{}
+	}
+	blk, timeout = 512, 2*time.Second
+	for i := 2; i+1 < len(fields); i += 2 {
+		k, v := strings.ToLower(fields[i]), fields[i+1]
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			continue
+		}
+		switch k {
+		case "blksize":
+			if n >= 8 {
+				if n > 1468 { // ohne IP-Fragmentierung auf Ethernet
+					n = 1468
+				}
+				blk = n
+				oack = append(oack, k, strconv.Itoa(n))
+			}
+		case "tsize":
+			oack = append(oack, k, strconv.Itoa(len(data)))
+		case "timeout":
+			if n >= 1 && n <= 255 {
+				timeout = time.Duration(n) * time.Second
+				oack = append(oack, k, strconv.Itoa(n))
+			}
+		}
+	}
+	return name, data, blk, timeout, oack, 0, ""
 }

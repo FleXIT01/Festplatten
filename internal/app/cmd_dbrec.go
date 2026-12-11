@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/csv"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/csvsafe"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/dbrec"
@@ -58,7 +59,7 @@ func cmdDBRecover(args []string) error {
 		for _, r := range res.Rows {
 			rec := []string{fmt.Sprint(r.Page), fmt.Sprint(r.RowID)}
 			rec = append(rec, r.Values...)
-			_ = w.Write(rec)
+			_ = w.Write(csvsafe.Row(rec))
 		}
 		w.Flush()
 		ui.OK("%d Datensätze nach %s geschrieben (Spalten: Seite, RowID, Werte …)", len(res.Rows), *out)
