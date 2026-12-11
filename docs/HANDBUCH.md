@@ -248,6 +248,21 @@ Gerätenamen:
 
 Quellen lassen sich verschachteln: `crypt:raid:md:a.img,b.img,c.img#1`.
 
+**Snapshot-Ketten (differenzielle VHD/VHDX, VMDK, QCOW2, VDI):** Die Basis- bzw. Elterndatei muss im
+selben Ordner wie der Snapshot liegen – fpt folgt aus Sicherheitsgründen keinen Pfaden aus dem
+Image-Kopf in andere Ordner (ein manipuliertes Image könnte sonst fremde Dateien oder Laufwerke
+mitlesen lassen). Liegt die Basis woanders, gibt man sie ausdrücklich an:
+
+```
+fpt --basis /mnt/vm/basis.qcow2 undelete /mnt/fall/snap.qcow2 --out /mnt/gerettet
+fpt --basis D:\VMs\basis.vhdx --basis E:\Snap\mitte.avhdx info E:\Snap\aktuell.avhdx
+```
+
+Bei mehrstufigen Ketten jede Stufe mit eigenem `--basis` angeben; fpt ordnet sie über den Dateinamen
+im Image-Kopf zu (ist nur eine angegeben, gilt sie auch bei abweichendem Namen). In der Oberfläche
+erscheint dafür bei Snapshot-Dateien das Feld „Basisdatei der Snapshot-Kette“. Erlaubt sind nur
+normale Dateien, keine Laufwerke.
+
 ---
 
 ## 3. Laufwerk sicher löschen

@@ -382,6 +382,16 @@ const TASKS = [
   { id: 'fw', cat: 'vendor', icon: 'chip', danger: 1, title: 'Firmware-Update', desc: 'Nur mit offiziellem Image des Herstellers!', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'file', type: 'file', label: 'Firmware-Datei' }, { k: 'act', type: 'check', label: 'Sofort aktivieren' }], args: v => { const a = ['firmware', v.dev, '--file', v.file]; if (v.act) a.push('--activate'); return a; } },
 ];
 
+// Snapshot-Ketten: Liegt die Basis einer differenziellen Image-Datei (VHD/VHDX/VMDK/QCOW2/VDI) in einem
+// anderen Ordner, kann sie hier ausdrücklich angegeben werden (wird als FPT_BASIS übergeben, nur lesend).
+const CHILD_IMG = /\.(a?vhdx?|vmdk|qcow2?|vdi)$/i;
+for (const t of TASKS) {
+  if (t.fields.some(f => f.k === 'basis')) continue;
+  const src = t.fields.find(f => f.type === 'disk' && f.allowFile && !f.write) || t.fields.find(f => f.type === 'file' && /^Image-Datei/.test(f.label));
+  if (!src) continue;
+  t.fields.splice(t.fields.indexOf(src) + 1, 0, { k: 'basis', type: 'file', env: 'FPT_BASIS', opt: 1, label: 'Basisdatei der Snapshot-Kette (nur nötig, wenn sie in einem anderen Ordner liegt)', show: v => CHILD_IMG.test(v[src.k] || '') });
+}
+
 // ---------- Navigation ----------
 function navHTML() {
   let cur = location.hash || '#/';

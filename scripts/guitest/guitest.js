@@ -444,6 +444,32 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     }
     await page.evaluate(() => setCase(''));
   }
+  // Snapshot-Kette mit Basis in einem anderen Ordner: Feld „Basisdatei“ erscheint nur bei
+  // differenziellen Image-Dateien und wird als FPT_BASIS an den Auftrag übergeben.
+  {
+    await page.goto(url);
+    await ready();
+    const snap = path.join(tmp, 'snap.qcow2'), basis = path.join(tmp, 'basis', 'basis.qcow2');
+    await page.evaluate(s => { location.hash = '#/task/imgc?src=' + encodeURIComponent(s); }, path.join(tmp, 'sicherung.img'));
+    await page.locator('#startBtn').waitFor();
+    const hiddenForImg = await page.locator('input[data-k="basis"]').count() === 0;
+    await page.evaluate(s => { location.hash = '#/task/imgc?src=' + encodeURIComponent(s); }, snap);
+    const field = page.locator('input[data-k="basis"]');
+    await field.waitFor({ timeout: 5000 }).catch(() => {});
+    if (!hiddenForImg) fail('Basisdatei: Feld auch bei normalem Image sichtbar');
+    else if (!(await field.count())) fail('Basisdatei: Feld fehlt bei Snapshot-Datei (.qcow2)');
+    else {
+      await field.fill(basis);
+      let sent = null;
+      const isRun = u => u.pathname === '/api/run';
+      await page.route(isRun, async route => { sent = route.request().postDataJSON(); await route.fulfill({ status: 500, body: 'abgefangen' }); });
+      await page.click('#startBtn');
+      for (let i = 0; i < 40 && !sent; i++) await page.waitForTimeout(100);
+      await page.unroute(isRun);
+      if (!sent || sent.env?.FPT_BASIS !== basis) fail('Basisdatei: nicht als FPT_BASIS an den Auftrag übergeben: ' + JSON.stringify(sent && sent.env));
+      else ok('Basisdatei: Feld nur bei Snapshot-Dateien, wird als FPT_BASIS übergeben');
+    }
+  }
   // Langsame Seiten dürfen die inzwischen geöffnete Seite nicht überschreiben: Server künstlich
   // verzögern und schnell weiterklicken. Jeder Zwischenstand der Seite wird mitgeschrieben – die
   // Auftragsliste zeichnet sich z. B. alle 2 s neu und würde ein kurzes Überschreiben sonst verdecken.

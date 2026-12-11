@@ -24,6 +24,7 @@ import (
 	_ "github.com/flexit01/festplatten/internal/lvm"  // lvm: (Linux LVM2, Synology SHR)
 	_ "github.com/flexit01/festplatten/internal/raid" // raid:
 	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/vdisk"
 	_ "github.com/flexit01/festplatten/internal/vdisk" // VHD, VHDX, VMDK, QCOW2, VDI, E01
 	_ "github.com/flexit01/festplatten/internal/vss"   // vss: Windows-Schattenkopien
 )
@@ -91,7 +92,7 @@ func usage() {
 			ui.Printf("  %-14s %s\n", c.name, c.short)
 		}
 	}
-	ui.Printf("\nGlobale Optionen: --yes (Rückfragen bestätigen), --no-color, --json (wo unterstützt), --expect PFAD=SERIENNUMMER:GRÖSSE (nur dieses Laufwerk beschreiben)\n")
+	ui.Printf("\nGlobale Optionen: --yes (Rückfragen bestätigen), --no-color, --json (wo unterstützt), --expect PFAD=SERIENNUMMER:GRÖSSE (nur dieses Laufwerk beschreiben), --basis DATEI (Basis einer Snapshot-Kette in einem anderen Ordner, mehrfach möglich)\n")
 	ui.Printf("Strg+C bricht geordnet ab (Fortsetzung bei wipe/rescue möglich).\n")
 }
 
@@ -101,6 +102,10 @@ func Run(args []string) int {
 	activeCase = os.Getenv("FPT_FALL")
 	ui.SetLang(os.Getenv("FPT_LANG"))                           // Standard: Deutsch (Österreich); Englisch mit --lang en
 	disk.WriteGuard = rightsWriteGuard(os.Getenv("FPT_RIGHTS")) // Aufträge der Oberfläche mit eingeschränkten Rechten
+	var bases []string
+	if env := os.Getenv("FPT_BASIS"); env != "" {
+		bases = filepath.SplitList(env)
+	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		if a == "--lang" && i+1 < len(args) {
@@ -123,6 +128,15 @@ func Run(args []string) int {
 			i++
 			continue
 		}
+		if a == "--basis" && i+1 < len(args) { // Basisdatei einer Snapshot-Kette in einem anderen Ordner (mehrfach möglich)
+			bases = append(bases, args[i+1])
+			i++
+			continue
+		}
+		if strings.HasPrefix(a, "--basis=") {
+			bases = append(bases, a[8:])
+			continue
+		}
 		if a == "--fall" && i+1 < len(args) { // aktive Fallakte für diesen Aufruf
 			activeCase = args[i+1]
 			i++
@@ -141,6 +155,13 @@ func Run(args []string) int {
 			}
 			rest = append(rest, a)
 		}
+	}
+	if len(bases) > 0 {
+		if err := vdisk.SetBases(bases); err != nil {
+			ui.Err("%v", err)
+			return 2
+		}
+		os.Setenv("FPT_BASIS", strings.Join(bases, string(os.PathListSeparator))) // gilt auch für Unterprozesse
 	}
 	installSignal()
 	if len(rest) == 0 && (strings.Contains(strings.ToLower(filepath.Base(os.Args[0])), "gui") || startedByDoubleClick()) {
