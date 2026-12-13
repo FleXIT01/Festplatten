@@ -38,9 +38,11 @@ gegen Stromausfall und grafischem Editor. Dazu signierte Veröffentlichungen.
   vollständigen Probelauf. Der Platzbedarf wird realistisch geschätzt statt mit der Obergrenze.
 
 ### Behoben
-- **Live-System auf neueren Kerneln:** Der initrd wurde nicht mehr vollständig entpackt („Initramfs unpacking
-  failed: write error“) – es fehlten z. B. der iPhone-Dienst, WLAN-Teile und die Neustart-Funktion. Das
+- **Live-System auf neueren Kerneln:** Mit den Umbau-Werkzeugen wurde der initrd so groß, dass ihn neuere
+  Kernel (Wurzel auf nullfs) nicht mehr vollständig entpackt hätten („Initramfs unpacking failed: write
+  error“) – es hätten u. a. der iPhone-Dienst, WLAN-Teile und die Neustart-Funktion gefehlt. Das
   Live-System und der Netzwerkstart der Zentrale geben dem RAM-Dateisystem jetzt ausreichend Platz.
+  Veröffentlichte Versionen bis 2.7.3 sind nicht betroffen (in der VM geprüft).
 
 ## [2.7.3] – 2026-12-13
 
