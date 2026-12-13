@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -321,8 +322,7 @@ func prepareWrite(path string) (func(), error) {
 			release()
 			return nil, fmt.Errorf("Volume %s %s nicht öffnbar: %v", v.letter, v.path, err)
 		}
-		if _, err := ioctl(h, fsctlLockVolume, nil, nil); err != nil {
-			syscall.CloseHandle(h)
+		if h, err = lockVolume(h, v.path); err != nil {
 			release()
 			return nil, fmt.Errorf("Volume %s ist in Benutzung und kann nicht gesperrt werden (Programme schließen): %v", v.letter+" "+v.path, err)
 		}
@@ -330,6 +330,35 @@ func prepareWrite(path string) (func(), error) {
 		locked = append(locked, h)
 	}
 	return release, nil
+}
+
+// lockVolume sperrt ein Volume. Direkt nach dem Schreiben halten Virenscanner oder die Windows-Suche oft
+// noch kurz Dateien offen: fpt versucht es einige Sekunden lang; gelingt es dann nicht, hängt es das Volume
+// erzwungen aus (offene Dateien anderer Programme werden damit ungültig – der Benutzer hat bestätigt) und
+// sperrt mit einem frischen Griff.
+func lockVolume(h syscall.Handle, path string) (syscall.Handle, error) {
+	var err error
+	for i := 0; i < 25; i++ {
+		if _, err = ioctl(h, fsctlLockVolume, nil, nil); err == nil {
+			return h, nil
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	_, _ = ioctl(h, fsctlDismountVolume, nil, nil)
+	syscall.CloseHandle(h)
+	h2, oerr := openHandle(path, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0)
+	if oerr != nil {
+		return 0, err
+	}
+	for i := 0; i < 10; i++ {
+		if _, err = ioctl(h2, fsctlLockVolume, nil, nil); err == nil {
+			return h2, nil
+		}
+		_, _ = ioctl(h2, fsctlDismountVolume, nil, nil)
+		time.Sleep(200 * time.Millisecond)
+	}
+	syscall.CloseHandle(h2)
+	return 0, err
 }
 
 // ---------- Aufzählung ----------
