@@ -1,0 +1,109 @@
+name: Umbau mit macOS prüfen
+
+# macOS legt ein Image mit HFS+, FAT32 und APFS an und füllt es; fpt baut es direkt unter macOS um
+# (HFS+ verkleinern über diskutil, HFS+ verschieben und vergrößern, FAT32 verkleinern, APFS
+# verschieben und vergrößern). Danach prüft macOS selbst (diskutil verifyVolume) und vergleicht jede Datei.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "internal/resize/**"
+      - "internal/app/cmd_resize*.go"
+      - "internal/disk/disk_darwin.go"
+      - ".github/workflows/umbau-macos.yml"
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: fpt bauen
+        run: go build -o fpt ./cmd/fpt
+      - name: Image anlegen und füllen
+        run: |
+          set -euo pipefail
+          hdiutil create -size 1400m -layout NONE -o t.dmg
+          DEV=$(hdiutil attach -nomount t.dmg | awk 'NR==1{print $1}')
+          echo "DEV=$DEV" >> "$GITHUB_ENV"
+          diskutil partitionDisk "$DEV" GPT JHFS+ HFSKLEIN 300M JHFS+ HFSWEG 150M "MS-DOS FAT32" FATM 300M APFS APFSD 250M "Free Space" frei R
+          diskutil list "$DEV"
+          : > soll.txt
+          for v in HFSKLEIN HFSWEG FATM APFSD; do
+            m="/Volumes/$v"
+            case $v in HFSKLEIN) fill=180;; HFSWEG) fill=60;; FATM) fill=200;; APFSD) fill=120;; esac
+            dd if=/dev/zero of="$m/fuell.bin" bs=1m count=$fill 2>/dev/null
+            mkdir -p "$m/Daten äöü/tief"
+            for i in $(seq 1 120); do
+              d="$m/Daten äöü"; [ $((i % 2)) = 0 ] && d="$m/Daten äöü/tief"
+              head -c $(( (RANDOM * 7) % 200000 + 1 )) /dev/urandom > "$d/Datei $i.bin"
+            done
+            rm "$m/fuell.bin"
+            for i in $(seq 3 3 120); do find "$m" -name "Datei $i.bin" -delete; done
+            for i in $(seq 1 40); do head -c 150000 /dev/urandom >> "$m/fragmentiert.bin"; sync; done
+            (cd "$m" && find . -type f -not -path './.*' -not -path '*/.fseventsd/*' -not -name '._*' -print0 | sort -z | xargs -0 shasum -a 256 | sed "s|^|$v |") >> soll.txt
+            diskutil verifyVolume "$m"
+          done
+          wc -l soll.txt
+      - name: fpt baut unter macOS um
+        run: |
+          set -euo pipefail
+          sudo ./fpt part show "$DEV"
+          sudo ./fpt part layout "$DEV" > lay.json
+          read H1 H1S H2 FAT FATS APFS < <(python3 - <<'PY'
+          import json
+          p = json.load(open('lay.json'))['partitions']
+          hfs = sorted([x for x in p if x.get('fs') in ('HFS+', 'HFSX')], key=lambda x: x['start'])
+          fat = [x for x in p if x.get('fs') == 'FAT32'][0]
+          apfs = [x for x in p if x.get('fs') == 'APFS'][0]
+          mb = lambda x: x['start'] * 512 // 1048576
+          print(hfs[0]['index'], mb(hfs[0]), hfs[1]['index'], fat['index'], mb(fat), apfs['index'])
+          PY
+          )
+          MS=$((H1S + 203)); AS=$((FATS + 203))
+          echo "::group::HFS+ verkleinern, HFS+ verschieben + vergrößern, FAT32 verkleinern, APFS verschieben + vergrößern"
+          sudo ./fpt --yes part umbau "$DEV" "$H1:size=200M" "$H2:start=${MS}M,size=240M" "$FAT:size=200M" "$APFS:start=${AS}M,size=max"
+          echo "::endgroup::"
+          sudo ./fpt part show "$DEV"
+      - name: macOS prüft und vergleicht jede Datei
+        run: |
+          set -uo pipefail
+          hdiutil detach "$DEV" || hdiutil detach -force "$DEV"
+          DEV=$(hdiutil attach t.dmg | awk 'NR==1{print $1}')
+          sleep 3
+          diskutil list "$DEV"
+          fehler=0
+          for v in HFSKLEIN HFSWEG FATM APFSD; do
+            m="/Volumes/$v"
+            if [ ! -d "$m" ]; then echo "::error::$v nicht eingehängt"; fehler=$((fehler+1)); continue; fi
+            diskutil verifyVolume "$m" || { echo "::error::$v: verifyVolume meldet Fehler"; fehler=$((fehler+1)); }
+            n=0
+            while read -r vol hash pfad; do
+              [ "$vol" = "$v" ] || continue
+              n=$((n+1))
+              ist=$(cd "$m" && shasum -a 256 "$pfad" 2>/dev/null | awk '{print $1}')
+              [ "$ist" = "$hash" ] || { echo "::error::$v: $pfad weicht ab"; fehler=$((fehler+1)); }
+            done < <(sed -E 's/^([A-Z]+) ([0-9a-f]{64})  (.*)$/\1 \2 \3/' soll.txt)
+            echo "$v: $n Dateien verglichen"
+            if [ "$v" = APFSD ]; then
+              id=$(diskutil info "$m" | awk -F': *' '/APFS Physical Store/{print $2}')
+            else
+              id=$(diskutil info "$m" | awk -F': *' '/Device Identifier/{print $2}')
+            fi
+            mb=$(( $(diskutil info "$id" | sed -nE 's/.*Disk Size:.*\(([0-9]+) Bytes\).*/\1/p') / 1048576 ))
+            echo "$v ($id): $mb MB"
+            case $v in
+              HFSKLEIN) want=200;; HFSWEG) want=240;; FATM) want=200;; APFSD) want=0;;
+            esac
+            if [ $want = 0 ]; then
+              [ $mb -gt 300 ] || { echo "::error::APFS nicht vergrößert ($mb MB)"; fehler=$((fehler+1)); }
+            elif [ $mb -lt $((want-6)) ] || [ $mb -gt $((want+6)) ]; then
+              echo "::error::$v: $mb MB statt $want MB"; fehler=$((fehler+1))
+            fi
+          done
+          [ $fehler = 0 ] || { echo "$fehler Fehler"; exit 1; }
+          echo "macOS: verifyVolume sauber, alle Dateien bitgleich."

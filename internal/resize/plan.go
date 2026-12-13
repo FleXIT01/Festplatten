@@ -111,6 +111,9 @@ type Caps struct {
 
 // FSCaps liefert, was fpt mit einem Dateisystem kann. Verschieben geht immer (Rohkopie).
 func FSCaps(fs string) Caps {
+	if c, ok := osCaps[normFS(fs)]; ok {
+		return c
+	}
 	switch normFS(fs) {
 	case "ext2", "ext3", "ext4", "ntfs", "btrfs", "linux-swap", "fat32", "fat16", "vfat", "exfat":
 		return Caps{true, true}
@@ -119,6 +122,9 @@ func FSCaps(fs string) Caps {
 	}
 	return Caps{}
 }
+
+// osCaps: Dateisysteme, die nur auf einem bestimmten System mit dessen Werkzeugen gehen (macOS: HFS+, APFS).
+var osCaps = map[string]Caps{}
 
 func normFS(fs string) string { return strings.ToLower(strings.TrimSpace(fs)) }
 
