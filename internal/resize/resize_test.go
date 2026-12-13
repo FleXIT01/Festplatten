@@ -292,3 +292,25 @@ func fixChecksumForTest(b []byte) {
 		}
 	}
 }
+
+// TestMoveProgressNeverExceedsTotal: das letzte, kürzere Stück darf die Anzeige nicht über 100 % treiben.
+func TestMoveProgressNeverExceedsTotal(t *testing.T) {
+	img := mkImage(t, 16*mib, "label: gpt\nstart=1MiB, size=5MiB\n")
+	fillRandom(t, img, 1*mib, 5*mib)
+	pl := plan(t, img, Want{Index: 1, Start: 3 * mib / 512}) // Versatz 2 MiB → Stücke 2+2+1 MiB
+	d := openRW(t, img)
+	defer d.Close()
+	last := map[string]int64{}
+	err := Run(d, pl, Options{Verify: true, Tools: &fakeTools{}, Progress: func(_ int, text string, done, total int64) {
+		if done > total {
+			t.Errorf("%s: %d von %d", text, done, total)
+		}
+		last[text] = done
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last["verschieben"] != 5*mib || last["prüfen"] != 5*mib {
+		t.Fatalf("Ende der Anzeige: %v", last)
+	}
+}
