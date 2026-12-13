@@ -1331,6 +1331,8 @@ var enPairs = [...][2]string{
 	{"1) Oberflächentest  2) Benchmark  3) Fälschungstest", "1) Surface test  2) Benchmark  3) Fake capacity test"},
 	{"1) neue Tabelle  2) Partition anlegen  3) löschen  4) formatieren  5) vergrößern  6) verlorene suchen  7) GPT reparieren  8) Bootsektor reparieren  9) Tabelle sichern  u) umbauen (verschieben/Größe)  c) C: vergrößern  p) Platz schaffen  f) Umbau fortsetzen  0) zurück", "1) New table  2) Create partition  3) Delete  4) Format  5) Grow  6) Find lost  7) Repair GPT  8) Repair boot sector  9) Back up table  u) Rebuild (move/resize)  c) Extend C:  p) Make space  f) Resume rebuild  0) Back"},
 	{"Je Partition NR:start=…,size=… – z. B. 3:size=200G 4:start=-200G,size=max (Größen mit M/G, size=max bis zum Nachbarn)", "Per partition NR:start=…,size=… – e.g. 3:size=200G 4:start=-200G,size=max (sizes with M/G, size=max up to the neighbour)"},
+	{"Kein vollständiger Probelauf: der Platz für die Schattenkopie in %s reichte nicht (mit --probe-dir mehr Platz geben). Am Laufwerk wurde nichts verändert; die Dateisysteme wurden vorab geprüft.", "No complete dry run: the space for the shadow copy in %s was not enough (give more with --probe-dir). Nothing was changed on the drive; the file systems were checked beforehand."},
+	{"zu wenig Platz für die Schattenkopie – Probelauf nicht zu Ende geführt", "not enough space for the shadow copy – dry run not completed"},
 	{"Änderungen", "Changes"},
 	{"Nummer (leer = größte)", "Number (empty = largest)"},
 	{"Wie viel Platz (z. B. 100G)", "How much space (e.g. 100G)"},
