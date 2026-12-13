@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/ui"
 	"os"
 	"path/filepath"
 
@@ -142,7 +143,7 @@ func Run(d disk.Device, pl *Plan, opt Options) error {
 		}
 	}
 	if opt.Journal != "" {
-		if _, err := os.Stat(opt.Journal); err == nil {
+		if old, err := ReadJournal(opt.Journal); err == nil && !old.Finished {
 			return fmt.Errorf("Journal %s gibt es schon – ein unterbrochener Umbau? Fortsetzen mit --resume, sonst die Datei löschen", opt.Journal)
 		}
 	}
@@ -168,7 +169,7 @@ func Resume(d disk.Device, opt Options) error {
 	if _, err := CheckDevice(d, st.Plan); err != nil {
 		return err
 	}
-	opt.log("Setze fort bei Schritt %d von %d.", st.Step+1, len(st.Plan.Steps))
+	opt.log(ui.T("Setze fort bei Schritt %d von %d."), st.Step+1, len(st.Plan.Steps))
 	return run(d, st, opt)
 }
 
@@ -186,7 +187,7 @@ func run(d disk.Device, st *State, opt Options) error {
 	ss := int64(pl.SectorSize)
 	for st.Step < len(pl.Steps) {
 		s := &pl.Steps[st.Step]
-		opt.log("Schritt %d/%d: %s", st.Step+1, len(pl.Steps), s.Text(pl.SectorSize))
+		opt.log(ui.T("Schritt %d/%d: %s"), st.Step+1, len(pl.Steps), s.Text(pl.SectorSize))
 		switch s.Kind {
 		case StepShrink:
 			if st.Phase == 0 {
@@ -266,7 +267,7 @@ func run(d disk.Device, st *State, opt Options) error {
 	if opt.Journal != "" {
 		os.Remove(hashPath(opt.Journal))
 	}
-	opt.log("Umbau abgeschlossen.")
+	opt.log(ui.T("Umbau abgeschlossen."))
 	return nil
 }
 
@@ -412,7 +413,7 @@ func move(d disk.Device, st *State, s *Step, opt Options) error {
 	if !opt.Verify {
 		return nil
 	}
-	opt.log("Prüfe die verschobenen Daten …")
+	opt.log(ui.T("Prüfe die verschobenen Daten …"))
 	var want [32]byte
 	for k := int64(0); k < n; k++ {
 		o, l := at(k)

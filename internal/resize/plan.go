@@ -6,6 +6,7 @@ package resize
 
 import (
 	"fmt"
+	"github.com/flexit01/festplatten/internal/ui"
 	"sort"
 	"strings"
 
@@ -54,22 +55,22 @@ func (s Step) Text(ss int) string {
 	size := func(g Geom) string { return humanBytes(int64(g.Sectors()) * int64(ss)) }
 	fs := s.FS
 	if fs == "" {
-		fs = "unbekanntes Dateisystem"
+		fs = ui.T("unbekanntes Dateisystem")
 	}
 	switch s.Kind {
 	case StepShrink:
-		return fmt.Sprintf("Partition %d (%s) verkleinern: %s → %s", s.Index, fs, size(s.From), size(s.To))
+		return fmt.Sprintf(ui.T("Partition %d (%s) verkleinern: %s → %s"), s.Index, fs, size(s.From), size(s.To))
 	case StepGrow:
-		return fmt.Sprintf("Partition %d (%s) vergrößern: %s → %s", s.Index, fs, size(s.From), size(s.To))
+		return fmt.Sprintf(ui.T("Partition %d (%s) vergrößern: %s → %s"), s.Index, fs, size(s.From), size(s.To))
 	case StepMove:
-		dir := "nach hinten"
+		dir := ui.T("nach hinten")
 		dist := s.To.Start - s.From.Start
 		if s.To.Start < s.From.Start {
-			dir, dist = "nach vorn", s.From.Start-s.To.Start
+			dir, dist = ui.T("nach vorn"), s.From.Start-s.To.Start
 		}
-		return fmt.Sprintf("Partition %d (%s, %s) %s um %s verschieben", s.Index, fs, size(s.From), dir, humanBytes(int64(dist)*int64(ss)))
+		return fmt.Sprintf(ui.T("Partition %d (%s, %s) %s um %s verschieben"), s.Index, fs, size(s.From), dir, humanBytes(int64(dist)*int64(ss)))
 	case StepCheck:
-		return fmt.Sprintf("Partition %d (%s) prüfen", s.Index, fs)
+		return fmt.Sprintf(ui.T("Partition %d (%s) prüfen"), s.Index, fs)
 	}
 	return s.Kind
 }

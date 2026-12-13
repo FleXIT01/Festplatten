@@ -22,8 +22,13 @@ func init() {
        part create-table GERÄT gpt|mbr
        part add GERÄT [--size 10G] [--start BYTES] [--type linux|windows|efi|swap|fat32|...] [--name NAME] [--format fat32|ntfs|ext4|exfat|xfs|btrfs] [--label L]
        part delete GERÄT NR
-       part grow GERÄT NR                       (in angrenzenden freien Platz erweitern)
-       part shrink GERÄT NR GRÖSSE              (Dateisystem+Partition verkleinern, z. B. 200G – Linux, für Klonen auf kleinere SSD)
+       part resize GERÄT NR GRÖSSE|max          (Partition samt Dateisystem verkleinern/vergrößern)
+       part grow GERÄT NR                       (samt Dateisystem bis zur nächsten Partition vergrößern)
+       part shrink GERÄT NR GRÖSSE              (samt Dateisystem verkleinern, z. B. 200G)
+       part move GERÄT NR ZIEL                  (verschieben: Anfang in Byte, +500M/-500M, anfang oder ende)
+       part umbau GERÄT NR:start=…,size=… …     (mehrere Partitionen auf einmal; size=max erlaubt)
+       part umbau GERÄT --resume --journal J    (unterbrochenen Umbau fortsetzen)
+       part layout GERÄT                        (Aufteilung als JSON für den Editor)
        part format GERÄT NR --fs fat32|ntfs|ext4|exfat|xfs|btrfs|hfs+|apfs [--label L]
        part scan GERÄT [--deep] [--write gpt|mbr] (verlorene Partitionen finden & Tabelle neu schreiben)
        part fix GERÄT                           (GPT aus Sicherung reparieren / Sicherung ans Ende)
@@ -48,7 +53,13 @@ func cmdPart(args []string) error {
 	force := fs.Bool("force", false, "restore: trotz abweichender Größe")
 	asJSON := fs.Bool("json", false, "JSON-Ausgabe")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben")
-	dryRun := fs.Bool("dry-run", false, "convert: nur prüfen und anzeigen, nichts schreiben")
+	dryRun := fs.Bool("dry-run", false, "convert/umbau: nur prüfen und anzeigen, nichts schreiben")
+	journal := fs.String("journal", "", "umbau: Journal (Datei, Ordner oder USB-Stick wie /dev/sdc1) – zum Fortsetzen nach Abbruch")
+	resume := fs.Bool("resume", false, "umbau: unterbrochenen Umbau anhand des Journals fortsetzen")
+	noJournal := fs.Bool("no-journal", false, "umbau: ohne Journal (nicht fortsetzbar)")
+	probe := fs.String("probe", "auto", "umbau: Probelauf auf Schattenkopie: auto|ja|nein")
+	probeDir := fs.String("probe-dir", "", "umbau: Ordner für die Schattenkopie (Standard: temporärer Ordner)")
+	noVerify := fs.Bool("no-verify", false, "umbau: verschobene Daten nicht nachlesen")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -186,54 +197,9 @@ func cmdPart(args []string) error {
 			return err
 		}
 		ui.OK("Partition %d entfernt. Rückgängig: 'fpt part scan %s --write %s'", n, inf.Path, t.Kind)
-	case "shrink", "verkleinern":
-		if err := need(pos, 4, c); err != nil {
-			return err
-		}
-		return cmdPartShrink(c, pos, wr)
-	case "grow", "resize", "vergroessern":
-		if err := need(pos, 3, c); err != nil {
-			return err
-		}
-		n, _ := strconv.Atoi(pos[2])
-		d, inf, err := wr()
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		t, err := part.Read(d)
-		if err != nil {
-			return err
-		}
-		var p *part.Partition
-		for i := range t.Partitions {
-			if t.Partitions[i].Index == n {
-				p = &t.Partitions[i]
-			}
-		}
-		if p == nil {
-			return fmt.Errorf("Partition %d nicht gefunden", n)
-		}
-		var newEnd uint64
-		for _, f := range t.FreeRegions() {
-			if f[0] <= p.EndLBA+uint64(part.Align/t.SectorSize)+1 && f[0] > p.EndLBA {
-				newEnd = f[1]
-			}
-		}
-		if newEnd == 0 {
-			return fmt.Errorf("kein freier Platz direkt hinter Partition %d", n)
-		}
-		old := p.EndLBA
-		p.EndLBA = newEnd
-		ui.Printf("  Partition %d: %s → %s\n", n, ui.SI(int64(old-p.StartLBA+1)*int64(t.SectorSize)), ui.SI(int64(p.Sectors())*int64(t.SectorSize)))
-		if !ui.Confirm("Partitionseintrag auf " + inf.Path + " vergrößern?") {
-			return fmt.Errorf("abgebrochen")
-		}
-		if err := part.Write(d, t); err != nil {
-			return err
-		}
-		ui.OK("Partition vergrößert. Jetzt das Dateisystem anpassen:")
-		ui.Println("  Linux: resize2fs / xfs_growfs / ntfsresize · Windows: Datenträgerverwaltung → Volume erweitern · macOS: diskutil apfs resizeContainer")
+	case "shrink", "verkleinern", "grow", "vergroessern", "resize", "groesse", "move", "verschieben", "umbau", "layout":
+		return cmdPartUmbau(c, sub, pos, umbauOpts{journal: *journal, probe: *probe, probeDir: *probeDir, resume: *resume,
+			noVerify: *noVerify, dryRun: *dryRun, noJournal: *noJournal, asJSON: *asJSON, forceSys: *forceSys})
 	case "format":
 		if err := need(pos, 3, c); err != nil {
 			return err
