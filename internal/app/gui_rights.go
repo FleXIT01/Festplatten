@@ -65,6 +65,11 @@ func commandLevel(args []string) int {
 			return 2
 		}
 		return 3
+	case "support":
+		if has("--force") {
+			return 3 // auch ein Nicht-USB-Laufwerk einhängen und beschreiben
+		}
+		return 2 // legt eine ZIP-Datei an (auf einem USB-Stick wie „cert save“: einhängen, Datei schreiben)
 	case "mobile":
 		if len(args) > 1 && (args[1] == "info" || args[1] == "backup") {
 			return 2

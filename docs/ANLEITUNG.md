@@ -443,6 +443,13 @@ Einstellungen dort fort, wo sie aufgehört haben.
 In `Dokumente/fpt-Zertifikate` und `Dokumente/fpt-Rettung` (in jedem Assistenten änderbar). Den
 genauen Pfad zeigt **Info & Hilfe**.
 
+**Etwas anderes klappt nicht (Netzwerk, WLAN, Laufwerk wird nicht erkannt …).**
+Diagnose speichern und dem Fehlerbericht beilegen: in der Oberfläche **Info & Hilfe → Problem melden →
+Diagnose speichern** (landet in *Downloads*; über die Fernbedienung am Handy wird sie heruntergeladen), im
+Live-System Menüpunkt **26** (auf einen zweiten USB-Stick). Die ZIP-Datei enthält keine Kennwörter,
+Schlüssel oder Dateiinhalte. Was man an einem neuen Rechner der Reihe nach prüfen kann, steht in der
+[Prüfliste](PRUEFLISTE.md).
+
 ---
 
 ## 8. Deinstallieren

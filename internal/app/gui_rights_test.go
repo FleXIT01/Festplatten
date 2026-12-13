@@ -36,6 +36,7 @@ func TestGUIRights(t *testing.T) {
 		{[]string{"undelete", "--all", "/dev/sda", "--timeline", "t.csv"}, 2}, // Schalter schluckt die Quelle nicht
 		{[]string{"carve", "/dev/sda", "--künftig=/dev/sdb"}, 3},              // auch unbekannte Optionen mit Laufwerk als Wert
 		{[]string{"rescue-report", "--device", "/dev/sda", "--out", "b.pdf"}, 2}, {[]string{"raid", "/dev/sda", "--member", "/dev/sdb"}, 2},
+		{[]string{"support"}, 2}, {[]string{"support", "/dev/sdc"}, 2}, {[]string{"diagnose", "--out", "x.zip"}, 2}, {[]string{"support", "/dev/sda", "--force"}, 3},
 		{[]string{"mobile", "backup"}, 2}, {[]string{"mobile", "wipe"}, 3},
 		{[]string{"wipe", "/dev/sda"}, 3}, {[]string{"clean", "/dev/sda"}, 3}, {[]string{"sanitize", "/dev/sda"}, 3},
 		{[]string{"part", "delete", "/dev/sda", "1"}, 3}, {[]string{"clone", "a", "b"}, 3}, {[]string{"firmware", "x"}, 3},

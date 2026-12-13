@@ -1,6 +1,6 @@
 # fpt im Vergleich mit professioneller Software – Stand und was noch fehlt
 
-Stand: 2. Dezember 2026. Verglichen wird je Bereich mit den bekannten kommerziellen und freien Werkzeugen.
+Stand: 13. Dezember 2026 (fpt 2.7.2). Verglichen wird je Bereich mit den bekannten kommerziellen und freien Werkzeugen.
 Legende: ★★★ hoch · ★★ mittel · ★ gering · ✅ umgesetzt · 🧑 braucht dich (Hardware, Konto, Entscheidung)
 
 ## Kurzfazit
@@ -8,7 +8,11 @@ Legende: ★★★ hoch · ★★ mittel · ★ gering · ✅ umgesetzt · 🧑 
 Bei den **Funktionen** ist fpt in allen Bereichen breit aufgestellt. Hinter Profi-Software lag es vor allem bei
 der **Glaubwürdigkeit**: echte Fremddaten, Hardware-Nachweise, Fehlerbehandlung. Daran wurde im Dezember 2026
 gearbeitet. Gegen echte Images von Digital Corpora und CIRCL geprüft, fanden sich fünf echte Fehler, alle
-behoben (siehe unten). Offen sind vor allem Dinge, die echte Hardware oder deine Entscheidung brauchen.
+behoben (siehe unten). Seitdem dazugekommen: Zertifikate nach NIST SP 800-88 Rev. 2 / IEEE 2883, Fragmente
+beim Carving zusammensetzen, Video-Reparatur, VeraCrypt vollständig, WLAN im Live-System, Bedienung per Handy
+(eigene Ansicht, Web-App, Android-App) und Diagnose zum Mitschicken. Offen sind vor allem Dinge, die echte
+Hardware oder deine Entscheidung brauchen; was am echten Gerät zu prüfen ist, steht in der
+[Prüfliste](PRUEFLISTE.md).
 
 ## Glaubwürdigkeit und Qualität
 
@@ -23,13 +27,15 @@ behoben (siehe unten). Offen sind vor allem Dinge, die echte Hardware oder deine
 | ✅ **Windows 11 echt** (Issue #2) | Schattenkopien eines echten Windows 11 gelesen (umbenannte, gelöschte und geänderte Datei im alten Stand vorhanden, 123 178 Dateien ohne Fehler wiederhergestellt), NTFS-Änderungsjournal in der Zeitachse |
 | 🧑 **Schreibschutz unter Windows** ★★ | nur teilweise bestätigt (auf den Stick wurde nichts geschrieben, der Aufruf selbst ist aber nicht protokolliert) |
 | ✅/🧑 **Hardware** (Issue #1) | 9 Laufwerke ohne Löschen geprüft: Erkennung, SMART, HPA/DCO, Direktlesen in Ordnung. Offen: Löschbefehle mit `--destructive` an echten Laufwerken |
+| ✅ **Fuzzing und Sicherheits-Review** | alle Parser für fremde Daten (Dateisysteme, Images, Netzwerk-Rettung, Zentrale, Zeitstempel, SQLite, Tresor) laufend gefuzzt, auch als 32-Bit-Programm; externes Review vom Dezember 2026 vollständig nachgestellt und behoben (Pfad-Traversal, Überläufe, Rechteprüfung, Melde-Schlüssel) |
+| 🧑 **Netzwerk, WLAN und Handys an echten Geräten** ★★ | in VMs und im Android-Emulator geprüft, an echter Hardware nur teilweise. Abhilfe: [Prüfliste](PRUEFLISTE.md) durchgehen, bei Problemen die Diagnose (Menü 26) mitschicken |
 
 ## 1. Sicher löschen
 Vergleich: Blancco Drive Eraser, KillDisk Industrial, WipeDrive, BitRaser, Certus
 
 | Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
 |---|---|---|---|
-| Zertifikate nach **NIST SP 800-88 Rev. 2** (seit 2025) und **IEEE 2883** benennen | Blancco | ★★ | ★ |
+| ✅ Zertifikate nach **NIST SP 800-88 Rev. 2** und **IEEE 2883**, auf Wunsch mit RFC-3161-Zeitstempel | Blancco | – | – |
 | Zentrale: Rollen, Mandanten, dokumentierte REST-API, Weiterleitung an ERP/ITAD | Blancco Management Console | ★★ | ★★ |
 | Laufwerke hinter Hardware-RAID-Controllern direkt löschen | Blancco, KillDisk | ★★ | ★★★ (ohne Hardware nicht prüfbar) |
 | NVMe in USB-Gehäusen mit JMicron/ASMedia/Realtek-Brücke (SATA-Adapter gehen schon) | smartmontools | ★★ | ★★ |
@@ -42,9 +48,10 @@ Vergleich: R-Studio, UFS Explorer, DMDE, ReclaiMe, Disk Drill, PhotoRec
 |---|---|---|---|
 | ✅ NTFS-Kompression (LZNT1), Attributlisten, Prüfung „Inhalt überschrieben?“ | alle | – | – |
 | ✅ Hashlisten-Filter (NSRL) beim Retten und Carving (`--known`) | X-Ways, Autopsy | – | – |
-| **Fragmentierte Dateien** beim Carving zusammensetzen | ReclaiMe, R-Studio | ★★ | ★★★ |
-| Video-Reparatur mit Referenzdatei (MP4/MOV) | Disk Drill, untrunc | ★★ | ★★ |
-| Weitere Carving-Typen (heute 45, PhotoRec ~480) – nur nach Bedarf | PhotoRec | ★ | ★ je Typ |
+| ✅ Fragmentierte Dateien beim Carving zusammensetzen: MP4/MOV (über die Chunk-Tabelle), ZIP/Office (über das Inhaltsverzeichnis), JPEG mehrteilig, zweiteilige Dateien allgemein (`--bifragment`) | ReclaiMe, R-Studio | – | – |
+| Fragmente für weitere Formate (PDF, RAW-Fotos, Datenbanken) | ReclaiMe | ★ | ★★★ |
+| ✅ Video-Reparatur mit Referenzdatei (MP4/MOV), Teilrettung beschädigter Dateien (PNG/ZIP/gzip, JPEG) | Disk Drill, untrunc | – | – |
+| Weitere Carving-Typen (heute 46, PhotoRec ~480) – nur nach Bedarf, eigene Signaturen gehen schon (`--custom`) | PhotoRec | ★ | ★ je Typ |
 | ✅ ZFS (Einzelplatte, Spiegel, Stripe; Snapshots, gelöschte Dateien aus älteren Transaktionen) – offen: RAID-Z, native Verschlüsselung | UFS Explorer, R-Studio, Klennet ZFS Recovery | – | – |
 | ReFS → F2FS | UFS Explorer, R-Studio | ★★ | ★★★ je System |
 | Windows Storage Spaces, Apple Fusion Drive | R-Studio, UFS Explorer | ★ | ★★★ |
@@ -89,22 +96,27 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 ## 7. Live-System
 | Fehlt in fpt | Nutzen | Aufwand |
 |---|---|---|
-| ✅ Intel VMD (NVMe auf neueren Laptops sichtbar), USB-Tethering vom Handy und USB-Netzwerkadapter, DHCP für später angesteckte Geräte, Zertifikate auf Stick (Menü 24), Secure-Boot-Status | – | – |
-| WLAN im Live-System | ★ | ★★★ (Firmware-Dateien, viel größer) |
-| Live-System für ARM | ★ | ★★★ |
+| ✅ Intel VMD (NVMe auf neueren Laptops sichtbar), USB-Tethering vom Handy (Android und iPhone) und USB-Netzwerkadapter, DHCP für später angesteckte Geräte, Zertifikate auf Stick (Menü 24), Secure-Boot-Status | – | – |
+| ✅ WLAN (WPA2/WPA3; Intel, Realtek, MediaTek, Qualcomm/Atheros, Broadcom), Neustart/Ausschalten, schneller Start, Stick aktualisieren statt neu erstellen, Diagnose auf Stick (Menü 26) | – | – |
+| ✅ Bedienung per Handy: eigene Ansicht, Web-App, Android-App mit Zertifikat-Pinning | – | – |
+| 🧑 Android-App wird von Google Play Protect als „schädlich“ gemeldet (Fehlalarm; Selbst-Installation und eigenes Zertifikat) | ★★ | ★ (Updates über den Browser) bzw. Play Store (Konto nötig) |
+| WLAN mit Benutzername (WPA-Enterprise) | ★ | ★★ |
+| Live-System selbst für ARM (Linux-Installationssticks für ARM gehen schon) | ★ | ★★★ |
 
 ## 8. Veröffentlichung und Pakete
 | Punkt | Stand |
 |---|---|
 | 🧑 Repository aufräumen: Absender der Commits, Programme in Releases statt im Repository | deine Entscheidung (siehe unten) |
-| 🧑 Öffentlich machen – dann sind GitHub Actions kostenlos (auch macOS) und die reproduzierbaren Builds ein Argument | deine Entscheidung |
+| ✅ Öffentlich, Releases mit reproduzierbaren Builds, Prüfsummen und Herkunftsnachweis; Selbst-Aktualisierung (Programm, Live-Stick, Android-App) | – |
 | Code-Signatur (SignPath für Open Source kostenlos), winget, `.deb`, Homebrew | erst mit Publikum |
 
 ## Empfohlene Reihenfolge ab jetzt
 
 1. 🧑 `fpt hwtest --destructive` an echten Laufwerken, die ohnehin gelöscht werden – größter Gewinn an Glaubwürdigkeit.
-2. 🧑 Schreibschutz unter Windows von Hand bestätigen (Schattenkopien und Journal: ✅).
-3. 🧑 Repository aufräumen und veröffentlichen.
-4. Zertifikate nach NIST 800-88 Rev. 2 / IEEE 2883 benennen (klein).
-5. VeraCrypt: Serpent, Twofish, Kaskaden, Argon2id (wartet auf Testcontainer).
-6. Groß: fragmentiertes Carving, ZFS-RAID-Z, Partitionen verschieben.
+2. 🧑 [Prüfliste](PRUEFLISTE.md) an echten Rechnern und Handys durchgehen; bei Problemen die Diagnose mitschicken.
+3. 🧑 Schreibschutz unter Windows von Hand bestätigen (Schattenkopien und Journal: ✅).
+4. Android-App ohne Selbst-Installation (Updates über den Browser), danach Fehlalarm bei Google melden.
+5. Live-Stick-Aktualisierung kleiner machen (nur den fpt-Teil tauschen) und die Go-Version im Release festlegen.
+6. Groß (2.8.0): Partitionen verschieben und verkleinern samt Dateisystem, mit Stromausfall-Schutz, Probelauf
+   und grafischem Editor; signierte Updates.
+7. Danach nach Bedarf: ZFS-RAID-Z, SMART-Datenbank je Modell, NVMe-USB-Brücken, inkrementelle Sicherung.

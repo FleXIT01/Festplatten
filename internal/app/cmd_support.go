@@ -1,12 +1,10 @@
 package app
 
 import (
-	"archive/zip"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -14,14 +12,13 @@ import (
 
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/config"
-	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
 func init() {
-	register(&command{name: "support", group: "Werkzeuge",
-		short: "Support-Paket schnüren (Systeminfo, Laufwerksliste, Einstellungen) für Fehlerberichte",
-		usage: "support [--out fpt-support.zip]\n       Sammelt Version, Betriebssystem, Laufwerksliste und Einstellungen (ohne Geheimnisse) in eine ZIP-Datei.",
+	register(&command{name: "support", aliases: []string{"diagnose"}, group: "Werkzeuge",
+		short: "Diagnose speichern (Netzwerk, Hardware mit Treibern, Kernel-Meldungen, Laufwerke) für Fehlermeldungen",
+		usage: "support [--out ZIEL] [--force] [ZIEL]\n       Sammelt Version, Boot-Modus, Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber,\n       Kernel-Meldungen, Laufwerke und Einstellungen (ohne Kennwörter und Schlüssel) in eine ZIP-Datei.\n       ZIEL: Datei, vorhandener Ordner (Name automatisch) oder – Linux – ein USB-Stick, z. B. /dev/sdb.\n       Ohne ZIEL landet fpt-diagnose-RECHNER-ZEIT.zip im aktuellen Ordner.",
 		run:   cmdSupport})
 	register(&command{name: "update", aliases: []string{"version"}, group: "Werkzeuge",
 		short: "Version anzeigen, online auf eine neuere Fassung prüfen und selbst aktualisieren",
@@ -32,64 +29,21 @@ func init() {
 func cmdSupport(args []string) error {
 	c := find("support")
 	fs := flags(c)
-	out := fs.String("out", "fpt-support.zip", "Ziel-ZIP")
-	if _, err := parse(fs, args); err != nil {
-		return err
-	}
-	f, err := createOutput(*out)
+	out := fs.String("out", "", "Ziel: ZIP-Datei, Ordner oder (Linux) USB-Stick")
+	force := fs.Bool("force", false, "auch ein Nicht-USB-Laufwerk als Ziel zulassen")
+	rest, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	zw := zip.NewWriter(f)
-	add := func(name, content string) {
-		w, err := zw.Create(name)
-		if err == nil {
-			_, _ = io.WriteString(w, content)
-		}
+	if *out == "" && len(rest) > 0 {
+		*out = rest[0]
 	}
-	var info strings.Builder
-	fmt.Fprintf(&info, "Festplatten-Toolkit (fpt)\nVersion: %s\nBetriebssystem: %s/%s\nGo: %s\nZeit: %s\n",
-		fpt.Version, runtime.GOOS, runtime.GOARCH, runtime.Version(), time.Now().Format(time.RFC3339))
-	cfg := config.Load()
-	fmt.Fprintf(&info, "\nEinstellungen (%s):\n", config.Path())
-	for _, kv := range cfg.Masked() {
-		fmt.Fprintf(&info, "  %-18s %s\n", kv[0]+":", kv[1])
-	}
-	add("system.txt", info.String())
-
-	// Laufwerksliste (ohne tiefe Zugriffe)
-	var disks strings.Builder
-	ds, err := disk.List()
+	where, err := saveDiagnosis(*out, *force)
 	if err != nil {
-		fmt.Fprintf(&disks, "Laufwerke konnten nicht gelesen werden: %v\n", err)
-	} else {
-		for _, d := range ds {
-			fmt.Fprintf(&disks, "%s  %s  %s  %s  SN %s  %s\n", d.Path, ui.SI(d.Size), d.MediaType(), d.Model, d.Serial, d.Transport)
-		}
-	}
-	add("laufwerke.txt", disks.String())
-
-	// Umgebungsvariablen mit FPT_ (Werte nur Länge, keine Geheimnisse)
-	var env strings.Builder
-	for _, e := range os.Environ() {
-		if strings.HasPrefix(e, "FPT_") {
-			k := e[:strings.IndexByte(e, '=')]
-			v := e[len(k)+1:]
-			if strings.Contains(strings.ToUpper(k), "KEY") || strings.Contains(strings.ToUpper(k), "PASS") || strings.Contains(strings.ToUpper(k), "TOKEN") {
-				v = "(" + strconv.Itoa(len(v)) + " Zeichen, verborgen)"
-			}
-			fmt.Fprintf(&env, "%s=%s\n", k, v)
-		}
-	}
-	add("umgebung.txt", env.String())
-
-	if err := zw.Close(); err != nil {
 		return err
 	}
-	st, _ := f.Stat()
-	ui.OK("Support-Paket erstellt: %s (%s)", *out, ui.SI(st.Size()))
-	ui.Info("Es enthält keine Kennwörter oder Dateiinhalte – vor dem Versenden gern prüfen (es ist eine normale ZIP-Datei).")
+	ui.OK("Diagnose gespeichert: %s", where)
+	ui.Info("Sie enthält keine Kennwörter, Schlüssel oder Dateiinhalte – vor dem Versenden gern prüfen (normale ZIP-Datei mit Textdateien).")
 	return nil
 }
 

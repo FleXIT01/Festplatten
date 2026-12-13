@@ -66,6 +66,7 @@ stehen darunter zusätzlich **n) Neustart** und **a) Ausschalten** (`fpt neustar
 | 23 | Boot- & Firmware-Sicherheit (Secure Boot, EFI-Partition prüfen, Boot-Tasten) | Zeigt Boot-Modus (UEFI/BIOS), Secure Boot (EIN/AUS), BIOS-Version und Rechner samt wahrscheinlicher Boot-Taste. Auf Wunsch die EFI-Partition eines Laufwerks auf unbekannte Bootloader prüfen (nur vor dem Reinigen sinnvoll) und die Boot-Tasten-Tabelle. Ändert nichts. | `fpt bootsec [GERÄT] [--keys]` |
 | 24 | Zertifikate auf USB-Stick sichern (wichtig im Live-System – es vergisst beim Ausschalten alles) | Zweiten USB-Stick wählen: fpt hängt ihn kurz ein, kopiert alle Zertifikate in einen eigenen Ordner, prüft jede Datei und die Prüfkette und hängt ihn wieder aus. | `fpt cert save GERÄT` |
 | 25 | Netzwerk & WLAN (Kabel, Adresse, fehlende Treiber · im Live-System mit WLAN verbinden) | Zeigt jede Netzwerkkarte (Kabel, WLAN, Handy per USB) mit Treiber, Kabel-Zustand und Adresse, dazu Karten, für die kein Treiber da ist. Im Live-System danach auf Wunsch WLAN suchen und verbinden (WPA2/WPA3 mit Passwort oder offen). | `fpt netz` · `fpt netz wlan` |
+| 26 | Diagnose speichern – für Fehlermeldungen (Netzwerk, Treiber, Hardware, Laufwerke; ohne Kennwörter) | Sammelt für Fehlermeldungen eine ZIP-Datei: Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber (mit Kennung), Kernel-Meldungen, Laufwerke, Boot-Modus und Einstellungen – ohne Kennwörter, Schlüssel oder Dateiinhalte. Im Live-System landet sie auf einem zweiten USB-Stick, sonst im Download-Ordner oder einem frei gewählten Ordner. | `fpt support [ZIEL]` |
 | 0 | Beenden | Beendet das Menü. Im Live-System öffnet sich eine Shell. | — |
 
 Jeder Punkt zeigt nach dem Ende „[Eingabe] weiter …“ – mit Enter zurück ins Menü. Löschende Punkte verlangen
@@ -384,7 +385,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt netz` | net, network | Netzwerk: Karten, Kabel, Adressen und fehlende Treiber anzeigen; im Live-System mit WLAN verbinden |
 | `fpt neustart` | reboot | Live-System: Rechner neu starten |
 | `fpt ausschalten` | poweroff | Live-System: Rechner ausschalten |
-| `fpt support` |  | Support-Paket schnüren (Systeminfo, Laufwerksliste, Einstellungen) für Fehlerberichte |
+| `fpt support` | diagnose | Diagnose speichern (Netzwerk, Hardware mit Treibern, Kernel-Meldungen, Laufwerke) für Fehlermeldungen |
 | `fpt update` | version | Version anzeigen, online auf eine neuere Fassung prüfen und selbst aktualisieren |
 | `fpt gui` | web, oberflaeche, app | Grafische Oberfläche im eigenen Programmfenster (lokal, mit Zugangsschlüssel) |
 | `fpt menu` |  | Interaktives Menü (Standard ohne Befehl) |

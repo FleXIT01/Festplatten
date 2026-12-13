@@ -37,7 +37,7 @@ Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts inst
 
 📋 **Alle Funktionen auf einen Blick → [Funktionsreferenz](docs/FUNKTIONEN.md)**: jeder Menüpunkt (auch Live-Stick), jeder Assistent der Oberfläche, jeder Befehl
 
-📖 Alle Einzelheiten: [Handbuch](docs/HANDBUCH.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md) · Was noch fehlt: [Vergleich mit Profi-Software](docs/VERGLEICH.md)
+📖 Alle Einzelheiten: [Handbuch](docs/HANDBUCH.md) · Am echten Gerät prüfen: [Prüfliste](docs/PRUEFLISTE.md) · Änderungen: [CHANGELOG.md](CHANGELOG.md) · Was noch fehlt: [Vergleich mit Profi-Software](docs/VERGLEICH.md)
 
 ### Was möchtest du tun?
 

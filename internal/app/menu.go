@@ -98,6 +98,7 @@ var menuItems = []string{
 	"Boot- & Firmware-Sicherheit (Secure Boot, EFI-Partition prüfen, Boot-Tasten)",
 	"Zertifikate auf USB-Stick sichern (wichtig im Live-System – es vergisst beim Ausschalten alles)",
 	"Netzwerk & WLAN (Kabel, Adresse, fehlende Treiber · im Live-System mit WLAN verbinden)",
+	"Diagnose speichern – für Fehlermeldungen (Netzwerk, Treiber, Hardware, Laufwerke; ohne Kennwörter)",
 }
 
 func runMenu() error {
@@ -137,6 +138,22 @@ func runMenu() error {
 			runSub("netz")
 			if runningLive() && len(wlanInterfaces()) > 0 && yesNo("Mit einem WLAN verbinden?", false) {
 				runSub("netz", "wlan")
+			}
+			ui.Info("Klappt etwas nicht? Menüpunkt 26 speichert eine Diagnose zum Mitschicken.")
+		case "26":
+			if runningLive() {
+				ui.Info("Einen zweiten USB-Stick (FAT32, exFAT oder NTFS) anstecken – nicht den Live-Stick. Die Datei landet dort; dann am anderen Rechner mitschicken.")
+				if dev := pickDevice("USB-Stick für die Diagnose"); dev != "" {
+					runSub("support", dev)
+				}
+				break
+			}
+			def := downloadsDir()
+			if !dirExists(def) {
+				def = "."
+			}
+			if to := ui.Ask("Speichern in (Ordner, Datei.zip oder USB-Stick)", def); to != "" {
+				runSub("support", to)
 			}
 		case "0", "q", "exit", "":
 			if ch == "" && !ui.InputClosed {

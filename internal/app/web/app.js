@@ -1270,13 +1270,16 @@ async function viewCerts(v, dir) {
 }
 
 // Hinweis nach dem Speichern eines Zertifikat-PDFs, mit „Öffnen“ und „Ordner öffnen“.
-function certSaved(path, dir) {
+function certSaved(path, dir) { savedToast('PDF gespeichert in Downloads:', path, dir, true); }
+
+// Hinweis nach dem Speichern im Download-Ordner; „Öffnen“ nur für Dateien, die fpt öffnen darf.
+function savedToast(msg, path, dir, canOpen) {
   const open = q => api('/api/open?path=' + encodeURIComponent(q), { method: 'POST' }).catch(e => toast(esc(e.message), 'bad'));
   const t = document.createElement('div');
   t.className = 'toast ok';
-  t.innerHTML = `<div>PDF gespeichert in Downloads:<br><span class="mono small">${esc(path)}</span></div>
-    <div class="row" style="margin-top:8px"><button class="sm" data-a="file">Öffnen</button><button class="sm ghost" data-a="dir">Ordner öffnen</button></div>`;
-  $('[data-a=file]', t).onclick = e => { e.stopPropagation(); open(path); t.remove(); };
+  t.innerHTML = `<div>${esc(msg)}<br><span class="mono small">${esc(path)}</span></div>
+    <div class="row" style="margin-top:8px">${canOpen ? '<button class="sm" data-a="file">Öffnen</button>' : ''}<button class="sm ghost" data-a="dir">Ordner öffnen</button></div>`;
+  if (canOpen) $('[data-a=file]', t).onclick = e => { e.stopPropagation(); open(path); t.remove(); };
   $('[data-a=dir]', t).onclick = e => { e.stopPropagation(); open(dir); t.remove(); };
   $('#toasts').append(t);
   setTimeout(() => t.remove(), 15000);
@@ -1294,6 +1297,8 @@ function viewAbout(v) {
    <div class="card"><h3>Tipps</h3><ul style="margin:0;padding-left:18px"><li>Gelöschte Dateien nie auf dasselbe Laufwerk retten.</li><li>Defekte Platten zuerst als Image sichern („Defektes Laufwerk sichern“), dann am Image arbeiten.</li><li>SSDs: Hardware-Löschung (Sanitize) ist schneller und gründlicher als Überschreiben.</li><li>Schritt-für-Schritt-Anleitung und Handbuch: siehe „Erste Schritte“.</li></ul></div>
    <div class="card"><h3>Am Handy</h3><ul style="margin:0 0 10px;padding-left:18px"><li><b>Android-App</b> – installieren, dann den QR-Code mit der Kamera scannen und „Mit fpt öffnen“ wählen. Ohne Zertifikatswarnung, merkt sich das Live-System.</li><li><b>Web-App</b> (Android und iPhone) – im Browsermenü „Zum Startbildschirm hinzufügen“ (iPhone: Teilen → „Zum Home-Bildschirm“). Nach einem Neustart von fpt den QR-Code neu scannen.</li></ul>
     <a class="btn" href="https://github.com/FleXIT01/Festplatten/releases/latest" target="_blank" rel="noopener">Android-App laden</a></div>
+   <div class="card"><h3>Problem melden</h3><p class="mut">Etwas funktioniert nicht (z. B. Netzwerk, WLAN, ein Laufwerk wird nicht erkannt)? Die Diagnose sammelt Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber, Kernel-Meldungen, Laufwerke und Boot-Modus in einer ZIP-Datei – ohne Kennwörter, Schlüssel oder Dateiinhalte. Einfach mitschicken.</p>
+    <div class="row" style="margin:6px 0"><button class="btn" id="diagBtn">${ic('download')} Diagnose ${i.local ? 'speichern' : 'herunterladen'}</button></div><div id="diagRes" class="small mut"></div></div>
    <div class="card"><h3>Kommandozeile</h3><p class="mut">Jeder Assistent zeigt den entsprechenden Befehl – für Skripte und Wiederholung. Alle Befehle: <span class="mono">fpt help</span></p></div>
    <div class="card"><h3>Erste Schritte</h3><ol style="margin:0 0 10px;padding-left:20px"><li><b>Übersicht</b>: alle Laufwerke mit Größe und Gesundheit – ein Klick zeigt Details und Aktionen.</li><li><b>Aufgabe wählen</b> (links), z. B. „Sicher löschen“ oder „Datenrettung“.</li><li><b>Assistent ausfüllen</b> – rechts steht, was passieren wird; „Ausführen“ startet.</li><li><b>Fortschritt</b> unter „Aufträge“; fpt meldet, wenn etwas fertig ist.</li></ol>
     <a class="btn" href="https://github.com/FleXIT01/Festplatten/blob/main/docs/ANLEITUNG.md" target="_blank" rel="noopener">Anleitung öffnen</a> <a class="btn ghost" href="https://github.com/FleXIT01/Festplatten/blob/main/docs/HANDBUCH.md" target="_blank" rel="noopener">Handbuch</a></div>
@@ -1305,6 +1310,23 @@ function viewAbout(v) {
     const r = await post('/api/run', { args: ['install-desktop'], title: 'Einrichten (Startmenü/Verknüpfung)' });
     refreshJobs();
     location.hash = '#/job/' + r.id;
+  };
+  const db = $('#diagBtn');
+  if (db) db.onclick = async () => {
+    db.disabled = true; $('#diagRes').textContent = 'Sammle …';
+    try {
+      if (i.local) {
+        const r = await api('/api/support', { method: 'POST' });
+        $('#diagRes').innerHTML = `Gespeichert in Downloads: <span class="mono">${esc(r.path)}</span>`;
+        savedToast('Diagnose gespeichert in Downloads:', r.path, r.dir, false);
+      } else {
+        const url = '/api/support?t=' + encodeURIComponent(T), name = 'fpt-diagnose.zip';
+        if (window.FptApp) FptApp.download(new URL(url, location.href).href, name);
+        else { const a = document.createElement('a'); a.href = url; a.download = ''; document.body.appendChild(a); a.click(); a.remove(); }
+        $('#diagRes').textContent = 'Die Datei wird auf dieses Gerät heruntergeladen (Ordner „Downloads“).';
+      }
+    } catch (e) { $('#diagRes').textContent = ''; toast('Diagnose nicht möglich: ' + esc(e.message), 'bad'); }
+    db.disabled = false;
   };
   const ub = $('#updBtn'), ur = $('#updRes');
   if (ub) ub.onclick = async () => {

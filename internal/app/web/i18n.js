@@ -128,6 +128,10 @@ const EN = {
   'teilweise überschrieben': 'partly overwritten', 'unbekannt': 'unknown', 'vorhanden': 'existing', 'Suchen (Pfad oder Name) …': 'Search (path or name) …',
   'Bitte einen Zielordner auf einem anderen Laufwerk wählen.': 'Please choose a target folder on a different drive.',
   // Zertifikate
+  'Problem melden': 'Report a problem', 'Etwas funktioniert nicht (z. B. Netzwerk, WLAN, ein Laufwerk wird nicht erkannt)? Die Diagnose sammelt Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber, Kernel-Meldungen, Laufwerke und Boot-Modus in einer ZIP-Datei – ohne Kennwörter, Schlüssel oder Dateiinhalte. Einfach mitschicken.': 'Something does not work (e.g. network, Wi-Fi, a drive is not detected)? The diagnosis collects network adapters with driver and state, devices without a driver, kernel messages, drives and boot mode in a ZIP file – without passwords, keys or file contents. Just attach it.',
+  'Diagnose speichern': 'Save diagnosis', 'Diagnose herunterladen': 'Download diagnosis', 'Sammle …': 'Collecting …', 'Gespeichert in Downloads:': 'Saved to Downloads:',
+  'Diagnose gespeichert in Downloads:': 'Diagnosis saved to Downloads:', 'Die Datei wird auf dieses Gerät heruntergeladen (Ordner „Downloads“).': 'The file is downloaded to this device (“Downloads” folder).',
+  'Diagnose nicht möglich:': 'Diagnosis not possible:',
   'PDF gespeichert in Downloads:': 'PDF saved to Downloads:', 'Öffnen': 'Open', 'Ordner öffnen': 'Open folder',
   'Die Suche ist fehlgeschlagen.': 'The search failed.', 'Details in der Ausgabe unten.': 'Details in the output below.',
   'Keine Zertifikate in diesem Ordner. Sie entstehen beim sicheren Löschen.': 'No certificates in this folder. They are created by secure erasing.',
