@@ -403,7 +403,7 @@ func move(d disk.Device, st *State, s *Step, opt Options) error {
 			return err
 		}
 		if opt.Progress != nil {
-			opt.Progress(st.Step, "verschieben", (k+1)*c, total)
+			opt.Progress(st.Step, "verschieben", min64((k+1)*c, total), total)
 		}
 		written++
 		if opt.StopAfter > 0 && written >= opt.StopAfter {
@@ -433,8 +433,15 @@ func move(d disk.Device, st *State, s *Step, opt Options) error {
 			return fmt.Errorf("Prüfung: die verschobenen Daten bei Byte %d weichen ab – das Laufwerk schreibt fehlerhaft? Nichts weiter ändern und das Laufwerk prüfen", dst+o)
 		}
 		if opt.Progress != nil {
-			opt.Progress(st.Step, "prüfen", (k+1)*c, total)
+			opt.Progress(st.Step, "prüfen", min64((k+1)*c, total), total)
 		}
 	}
 	return nil
+}
+
+func min64(a, b int64) int64 {
+	if a < b {
+		return a
+	}
+	return b
 }

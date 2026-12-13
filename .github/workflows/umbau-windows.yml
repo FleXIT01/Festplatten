@@ -1,0 +1,163 @@
+name: Umbau mit Windows prüfen
+
+# Windows legt einen Datenträger mit zwei NTFS-Partitionen an und füllt sie,
+# fpt baut ihn unter Linux um (C: vergrößern; verkleinern + nach links verschieben),
+# danach prüft Windows selbst mit chkdsk und vergleicht jede Datei.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "internal/resize/**"
+      - "internal/app/cmd_resize.go"
+      - ".github/workflows/umbau-windows.yml"
+
+jobs:
+  windows-anlegen:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - name: Datenträger anlegen (diskpart) und füllen
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP "w.vhd"
+          @"
+          create vdisk file="$vhd" maximum=600 type=fixed
+          select vdisk file="$vhd"
+          attach vdisk
+          convert gpt
+          create partition primary size=300
+          format quick fs=ntfs label=SYSTEM
+          assign letter=S
+          create partition primary size=100
+          format quick fs=ntfs label=RECOVERY
+          assign letter=R
+          "@ | Set-Content dp.txt -Encoding ascii
+          diskpart /s dp.txt
+          if ($LASTEXITCODE -ne 0) { throw "diskpart: $LASTEXITCODE" }
+          $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+          $sums = @()
+          foreach ($l in 'S','R') {
+            New-Item -ItemType Directory "${l}:\daten\unter\tief" -Force | Out-Null
+            foreach ($i in 1..300) {
+              $b = New-Object byte[] (Get-Random -Minimum 1 -Maximum 70000); $rng.GetBytes($b)
+              [IO.File]::WriteAllBytes("${l}:\daten\klein$i.bin", $b)
+            }
+            $groesse = if ($l -eq 'S') { 60MB } else { 25MB }
+            $b = New-Object byte[] $groesse; $rng.GetBytes($b)
+            [IO.File]::WriteAllBytes("${l}:\daten\unter\tief\gross.bin", $b)
+            # Löcher im Dateisystem: ein Teil wird wieder gelöscht
+            foreach ($i in 1..300) { if ($i % 3 -eq 0) { Remove-Item "${l}:\daten\klein$i.bin" } }
+            $label = (Get-Volume -DriveLetter $l).FileSystemLabel
+            Get-ChildItem "${l}:\daten" -Recurse -File | ForEach-Object {
+              $sums += [pscustomobject]@{ Label = $label; Pfad = $_.FullName.Substring(3); Hash = (Get-FileHash $_.FullName).Hash }
+            }
+            chkdsk "${l}:"
+            if ($LASTEXITCODE -ne 0) { throw "chkdsk ${l}: schon vor dem Umbau $LASTEXITCODE" }
+          }
+          $sums | ConvertTo-Json | Set-Content (Join-Path $env:RUNNER_TEMP "hashes.json")
+          Get-Partition -DriveLetter S,R | Format-Table -AutoSize
+          @"
+          select vdisk file="$vhd"
+          detach vdisk
+          "@ | Set-Content dp2.txt -Encoding ascii
+          diskpart /s dp2.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-original
+          path: |
+            ${{ runner.temp }}/w.vhd
+            ${{ runner.temp }}/hashes.json
+          retention-days: 3
+
+  linux-umbauen:
+    needs: windows-anlegen
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: sudo apt-get install -y ntfs-3g
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-original
+          path: orig
+      - name: fpt bauen
+        run: go build -o fpt ./cmd/fpt
+      - name: Umbauen
+        run: |
+          set -euo pipefail
+          tail -c 512 orig/w.vhd > footer
+          [ "$(head -c 8 footer)" = conectix ] || { echo "kein festes VHD"; exit 1; }
+          for s in ausdehnen umbau; do cp orig/w.vhd $s.img; truncate -s -512 $s.img; done
+          ./fpt part show ausdehnen.img
+          nr() { ./fpt part layout "$1" | python3 -c "import json,sys; p=sorted([x for x in json.load(sys.stdin)['partitions'] if x.get('fs')=='NTFS'], key=lambda x: x['start']); print(p[$2]['index'], p[$2]['start'])"; }
+          read C _ < <(nr ausdehnen.img 0)
+          echo "::group::C: vergrößern (Partition $C)"
+          sudo ./fpt --yes part ausdehnen ausdehnen.img "$C"
+          echo "::endgroup::"
+          read C CS < <(nr umbau.img 0)
+          read R _ < <(nr umbau.img 1)
+          RS=$(( CS * 512 / 1048576 + 200 ))
+          echo "::group::verkleinern + verschieben ($C:size=200M $R:start=${RS}M)"
+          sudo ./fpt --yes part umbau umbau.img "$C:size=200M" "$R:start=${RS}M"
+          echo "::endgroup::"
+          for s in ausdehnen umbau; do ./fpt part show $s.img; cat $s.img footer > $s.vhd; done
+          sudo chown "$USER" ./*.vhd
+      - uses: actions/upload-artifact@v4
+        with:
+          name: umgebaut
+          path: "*.vhd"
+          retention-days: 3
+
+  windows-pruefen:
+    needs: linux-umbauen
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-original
+          path: orig
+      - uses: actions/download-artifact@v4
+        with:
+          name: umgebaut
+          path: neu
+      - name: chkdsk und jede Datei vergleichen
+        shell: pwsh
+        run: |
+          $soll = Get-Content orig\hashes.json | ConvertFrom-Json
+          $fehler = 0
+          foreach ($s in 'ausdehnen','umbau') {
+            Write-Host "=== $s ==="
+            $vhd = (Resolve-Path "neu\$s.vhd").Path
+            $disk = Mount-DiskImage -ImagePath $vhd -StorageType VHD -PassThru | Get-Disk
+            Start-Sleep 3
+            Get-Partition -DiskNumber $disk.Number | Where-Object { -not $_.DriveLetter -and $_.Type -eq 'Basic' } | ForEach-Object { Add-PartitionAccessPath -DiskNumber $disk.Number -PartitionNumber $_.PartitionNumber -AssignDriveLetter }
+            Start-Sleep 2
+            Get-Partition -DiskNumber $disk.Number | Format-Table PartitionNumber, DriveLetter, Offset, Size, Type -AutoSize
+            foreach ($label in 'SYSTEM','RECOVERY') {
+              $v = Get-Partition -DiskNumber $disk.Number | Get-Volume | Where-Object FileSystemLabel -eq $label
+              if (-not $v) { Write-Host "::error::$s/${label}: Laufwerk nicht gefunden"; $fehler++; continue }
+              $l = $v.DriveLetter
+              Write-Host "$s/${label}: ${l}: $([math]::Round($v.Size/1MB)) MB"
+              chkdsk "${l}:"
+              if ($LASTEXITCODE -ne 0) { Write-Host "::error::$s/${label}: chkdsk meldet $LASTEXITCODE"; $fehler++ }
+              foreach ($f in $soll | Where-Object Label -eq $label) {
+                $h = (Get-FileHash "${l}:\$($f.Pfad)" -ErrorAction SilentlyContinue).Hash
+                if ($h -ne $f.Hash) { Write-Host "::error::$s/${label}: $($f.Pfad) weicht ab"; $fehler++ }
+              }
+              $n = @($soll | Where-Object Label -eq $label).Count
+              Write-Host "$s/${label}: $n Dateien verglichen"
+              if ($label -eq 'SYSTEM') {
+                $mb = $v.Size / 1MB
+                if ($s -eq 'ausdehnen' -and $mb -lt 450) { Write-Host "::error::${s}: C: nicht vergrößert ($mb MB)"; $fehler++ }
+                if ($s -eq 'umbau' -and ($mb -gt 205 -or $mb -lt 190)) { Write-Host "::error::${s}: C: nicht auf 200 MB verkleinert ($mb MB)"; $fehler++ }
+              }
+            }
+            Dismount-DiskImage -ImagePath $vhd | Out-Null
+          }
+          if ($fehler) { throw "$fehler Fehler" }
+          Write-Host "Windows: chkdsk sauber, alle Dateien bitgleich."
