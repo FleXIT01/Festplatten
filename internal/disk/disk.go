@@ -164,6 +164,18 @@ func (d *dev) Close() error {
 	return err
 }
 
+// SuspendWrite gibt die Sperren eines zum Schreiben geöffneten Laufwerks vorübergehend frei und lässt das
+// System die Partitionstabelle neu lesen, damit seine eigenen Werkzeuge (Windows: Resize-Partition) an die
+// Volumes kommen. resume sperrt wieder. Ohne offenes Laufwerk bzw. auf anderen Systemen tut es nichts.
+func SuspendWrite(path string) (resume func() error) {
+	if suspendWrite == nil {
+		return func() error { return nil }
+	}
+	return suspendWrite(path)
+}
+
+var suspendWrite func(path string) func() error
+
 // ErrSystemDisk wird gemeldet, wenn ein Systemlaufwerk beschrieben werden soll.
 var ErrSystemDisk = errors.New("Ziel ist das laufende System- oder Bootlaufwerk")
 

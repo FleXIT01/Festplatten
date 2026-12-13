@@ -3,14 +3,16 @@ name: Umbau mit Windows prüfen
 # Windows legt Datenträger mit NTFS-, FAT32- und exFAT-Partitionen an und füllt sie,
 # fpt baut sie unter Linux um (C: vergrößern; verkleinern + nach links verschieben;
 # FAT32 verkleinern, exFAT verschieben und vergrößern), danach prüft Windows selbst
-# mit chkdsk und vergleicht jede Datei.
+# mit chkdsk und vergleicht jede Datei. Zusätzlich baut fpt.exe direkt unter Windows um
+# (NTFS über Windows, Verschieben und FAT/exFAT selbst) – danach ebenfalls chkdsk und Dateivergleich.
 on:
   workflow_dispatch:
   push:
     branches: [main]
     paths:
       - "internal/resize/**"
-      - "internal/app/cmd_resize.go"
+      - "internal/app/cmd_resize*.go"
+      - "internal/disk/disk_windows.go"
       - "internal/fsx/fat*.go"
       - ".github/workflows/umbau-windows.yml"
 
@@ -222,3 +224,118 @@ jobs:
           }
           if ($fehler) { throw "$fehler Fehler" }
           Write-Host "Windows: chkdsk sauber, alle Dateien bitgleich."
+
+  windows-nativ:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: fpt.exe bauen
+        run: go build -o fpt.exe ./cmd/fpt
+      - name: Datenträger anlegen und füllen
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP "n.vhd"
+          @"
+          create vdisk file="$vhd" maximum=1500 type=fixed
+          select vdisk file="$vhd"
+          attach vdisk
+          convert gpt
+          create partition primary size=300
+          format quick fs=ntfs label=NTKLEIN
+          assign letter=S
+          create partition primary size=150
+          format quick fs=ntfs label=NTWEG
+          assign letter=M
+          create partition primary size=300
+          format quick fs=fat32 label=FATW
+          assign letter=F
+          create partition primary size=200
+          format quick fs=exfat label=EXW
+          assign letter=X
+          "@ | Set-Content dp.txt -Encoding ascii
+          diskpart /s dp.txt
+          if ($LASTEXITCODE -ne 0) { throw "diskpart: $LASTEXITCODE" }
+          $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+          $sums = @()
+          foreach ($l in 'S','M','F','X') {
+            $fill = @{ S = 200MB; M = 60MB; F = 220MB; X = 120MB }[$l]
+            $b = New-Object byte[] $fill; [IO.File]::WriteAllBytes("${l}:\fuell.bin", $b)
+            New-Item -ItemType Directory "${l}:\Daten äöü\tief" -Force | Out-Null
+            foreach ($i in 1..120) {
+              $b = New-Object byte[] (Get-Random -Minimum 1 -Maximum 200000); $rng.GetBytes($b)
+              $d = if ($i % 2) { "${l}:\Daten äöü" } else { "${l}:\Daten äöü\tief" }
+              [IO.File]::WriteAllBytes("$d\Datei $i.bin", $b)
+            }
+            Remove-Item "${l}:\fuell.bin"
+            foreach ($i in 1..120) { if ($i % 3 -eq 0) { Get-ChildItem "${l}:\" -Recurse -Filter "Datei $i.bin" | Remove-Item } }
+            $fs = [IO.File]::Open("${l}:\fragmentiert.bin", 'Create')
+            foreach ($i in 1..40) { $b = New-Object byte[] 150000; $rng.GetBytes($b); $fs.Write($b, 0, $b.Length); $fs.Flush($true) }
+            $fs.Close()
+            $label = (Get-Volume -DriveLetter $l).FileSystemLabel
+            Get-ChildItem "${l}:\" -Recurse -File | Where-Object { $_.FullName -notmatch 'System Volume Information' } | ForEach-Object {
+              $sums += [pscustomobject]@{ Label = $label; Pfad = $_.FullName.Substring(3); Hash = (Get-FileHash $_.FullName).Hash }
+            }
+            chkdsk "${l}:"
+            if ($LASTEXITCODE -ne 0) { throw "chkdsk ${l}: schon vor dem Umbau $LASTEXITCODE" }
+          }
+          $sums | ConvertTo-Json | Set-Content (Join-Path $env:RUNNER_TEMP "nhashes.json")
+          $n = (Get-DiskImage -ImagePath $vhd).Number
+          "FPT_DISK=$n" | Out-File -Append -Encoding ascii $env:GITHUB_ENV
+          Get-Partition -DiskNumber $n | Format-Table PartitionNumber, DriveLetter, Offset, Size, Type -AutoSize
+      - name: fpt.exe baut unter Windows um
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dev = "\\.\PhysicalDrive$env:FPT_DISK"
+          .\fpt.exe part show $dev
+          $lay = .\fpt.exe part layout $dev | ConvertFrom-Json
+          $p = $lay.partitions
+          $nt = @($p | Where-Object fs -eq 'NTFS' | Sort-Object start)
+          $S = $nt[0]; $M = $nt[1]
+          $F = $p | Where-Object fs -eq 'FAT32'; $X = $p | Where-Object fs -eq 'exFAT'
+          $mb = { param($x) [math]::Floor($x.start * 512 / 1MB) }
+          $MS = (& $mb $S) + 203
+          $XS = (& $mb $F) + 203
+          Write-Host "::group::NTFS verkleinern (Windows), NTFS verschieben + vergrößern, FAT32 verkleinern, exFAT verschieben + vergrößern"
+          .\fpt.exe --yes part umbau $dev "$($S.index):size=200M" "$($M.index):start=${MS}M,size=240M" "$($F.index):size=200M" "$($X.index):start=${XS}M,size=max"
+          if ($LASTEXITCODE -ne 0) { throw "fpt umbau: $LASTEXITCODE" }
+          Write-Host "::endgroup::"
+          Write-Host "::group::nur NTFS an Ort und Stelle (Windows im laufenden Betrieb)"
+          .\fpt.exe --yes part umbau $dev "$($S.index):size=150M"
+          if ($LASTEXITCODE -ne 0) { throw "fpt umbau (NTFS an Ort und Stelle): $LASTEXITCODE" }
+          Write-Host "::endgroup::"
+          .\fpt.exe part show $dev
+      - name: chkdsk und jede Datei vergleichen
+        shell: pwsh
+        run: |
+          $soll = Get-Content (Join-Path $env:RUNNER_TEMP "nhashes.json") | ConvertFrom-Json
+          $n = [int]$env:FPT_DISK
+          Update-HostStorageCache
+          Get-Partition -DiskNumber $n | Where-Object { -not $_.DriveLetter -and $_.Type -eq 'Basic' } | ForEach-Object { Add-PartitionAccessPath -DiskNumber $n -PartitionNumber $_.PartitionNumber -AssignDriveLetter }
+          Start-Sleep 2
+          Get-Partition -DiskNumber $n | Format-Table PartitionNumber, DriveLetter, Offset, Size, Type -AutoSize
+          $fehler = 0
+          $soll_mb = @{ NTKLEIN = 150; NTWEG = 240; FATW = 200; EXW = 500 }
+          foreach ($label in 'NTKLEIN','NTWEG','FATW','EXW') {
+            $v = Get-Partition -DiskNumber $n | Get-Volume | Where-Object FileSystemLabel -eq $label
+            if (-not $v) { Write-Host "::error::${label}: Laufwerk nicht gefunden"; $fehler++; continue }
+            $l = $v.DriveLetter
+            $mb = [math]::Round($v.Size / 1MB)
+            Write-Host "${label}: ${l}: $mb MB"
+            chkdsk "${l}:"
+            if ($LASTEXITCODE -ne 0) { Write-Host "::error::${label}: chkdsk meldet $LASTEXITCODE"; $fehler++ }
+            foreach ($f in $soll | Where-Object Label -eq $label) {
+              $h = (Get-FileHash "${l}:\$($f.Pfad)" -ErrorAction SilentlyContinue).Hash
+              if ($h -ne $f.Hash) { Write-Host "::error::${label}: $($f.Pfad) weicht ab"; $fehler++ }
+            }
+            Write-Host "${label}: $(@($soll | Where-Object Label -eq $label).Count) Dateien verglichen"
+            $want = $soll_mb[$label]
+            if ($label -eq 'EXW') { if ($mb -lt $want) { Write-Host "::error::${label}: nicht vergrößert ($mb MB)"; $fehler++ } }
+            elseif ([math]::Abs($mb - $want) -gt 6) { Write-Host "::error::${label}: $mb MB statt $want MB"; $fehler++ }
+          }
+          if ($fehler) { throw "$fehler Fehler" }
+          Write-Host "Windows: fpt.exe hat umgebaut, chkdsk sauber, alle Dateien bitgleich."

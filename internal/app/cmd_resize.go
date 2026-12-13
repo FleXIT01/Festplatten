@@ -70,7 +70,7 @@ func layoutOf(dev string, t *part.Table) layoutInfo {
 	ss := uint64(t.SectorSize)
 	li := layoutInfo{Device: dev, Kind: t.Kind, SectorSize: t.SectorSize, Sectors: t.DiskSectors, FirstUsable: t.FirstUsable,
 		LastUsable: t.LastUsable, Align: uint64(part.Align) / ss, OS: runtime.GOOS}
-	li.Tools = runtime.GOOS == "linux"
+	li.Tools = runtime.GOOS == "linux" || runtime.GOOS == "windows"
 	mounted := mountedParts(dev)
 	for _, p := range t.Partitions {
 		if p.Type == 0x05 || p.Type == 0x0F || p.Type == 0x85 {
@@ -291,9 +291,6 @@ func cmdPartUmbau(c *command, sub string, pos []string, o umbauOpts) error {
 // umbauExec plant und führt die Wünsche aus (gemeinsam für alle Umbau-Befehle und Assistenten).
 func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umbauOpts) error {
 	resolveMax(wants, t)
-	if runtime.GOOS == "windows" {
-		return windowsResize(dev, t, wants, o)
-	}
 	tools := resize.SystemTools{Log: func(s string) { ui.Info("%s", s) }}
 	path := disk.ResolvePath(dev)
 	minSize := func(p part.Partition) (int64, error) {
@@ -306,7 +303,7 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 			defer d.Close()
 			return resize.FATMinSize(d, int64(p.StartLBA)*int64(t.SectorSize))
 		}
-		if runtime.GOOS != "linux" || p.FS == nil {
+		if p.FS == nil {
 			return 0, fmt.Errorf("unbekanntes Dateisystem")
 		}
 		return tools.MinSize(p.FS.Type, resize.Region{Path: path, Off: int64(p.StartLBA) * int64(t.SectorSize), Size: int64(p.Sectors()) * int64(t.SectorSize)})
@@ -318,6 +315,11 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 			return nil
 		}
 		return err
+	}
+	if runtime.GOOS == "windows" && ntfsInPlace(pl) {
+		// nur NTFS an Ort und Stelle verkleinern/vergrößern: das macht Windows im laufenden Betrieb –
+		// so geht auch „C: vergrößern“, ohne das Systemlaufwerk zu sperren
+		return windowsResize(dev, t, wants, o)
 	}
 	if o.asJSON {
 		var texts []string
@@ -332,8 +334,8 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 		ui.OK("Nur angezeigt (--dry-run) – nichts verändert.")
 		return nil
 	}
-	if runtime.GOOS != "linux" {
-		return fmt.Errorf("verschieben und Dateisysteme umbauen geht nur im fpt-Live-System oder unter Linux")
+	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
+		return fmt.Errorf("verschieben und Dateisysteme umbauen geht nur im fpt-Live-System, unter Linux oder unter Windows")
 	}
 	if err := umbauChecks(dev, t, pl); err != nil {
 		return err
@@ -390,6 +392,20 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 		ui.Warn("%s", wmsg)
 	}
 	return nil
+}
+
+// ntfsInPlace: der Plan ändert nur NTFS-Partitionen an Ort und Stelle (kein Verschieben, kein FAT).
+func ntfsInPlace(pl *resize.Plan) bool {
+	n := 0
+	for _, s := range pl.Steps {
+		if strings.ToLower(s.FS) != "ntfs" || s.Kind == resize.StepMove || s.From.Start != s.To.Start {
+			return false
+		}
+		if s.Kind == resize.StepShrink || s.Kind == resize.StepGrow {
+			n++
+		}
+	}
+	return n > 0
 }
 
 func moveWant(nr, to string, t *part.Table) (resize.Want, error) {
@@ -472,6 +488,11 @@ func umbauChecks(dev string, t *part.Table, pl *resize.Plan) error {
 	}
 	if len(miss) > 0 {
 		return fmt.Errorf("es fehlen Programme: %s – im fpt-Live-System sind sie dabei; unter Linux nachinstallieren (e2fsprogs, ntfs-3g, xfsprogs, btrfs-progs)", strings.Join(miss, ", "))
+	}
+	if runtime.GOOS == "windows" {
+		// Windows: beim Öffnen werden alle Volumes des Laufwerks gesperrt – das scheitert verständlich,
+		// wenn eines in Benutzung ist (z. B. C:)
+		return nil
 	}
 	mounted := mountedParts(dev)
 	ss := int64(t.SectorSize)

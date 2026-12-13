@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -71,12 +72,22 @@ func setNoCache(f *os.File) bool { return false }
 
 func openDevice(path string, o OpenOptions) (Device, error) {
 	d := &dev{path: path}
+	var lk *winLock
 	if o.Write && o.PrepareWrite {
 		rel, err := prepareWrite(path)
 		if err != nil {
 			return nil, err
 		}
-		d.releases = append(d.releases, rel)
+		lk = &winLock{rel: rel}
+		key := strings.ToLower(path)
+		d.releases = append(d.releases, func() {
+			lockMu.Lock()
+			if locks[key] == lk {
+				delete(locks, key)
+			}
+			lockMu.Unlock()
+			lk.rel()
+		})
 	}
 	access := uint32(syscall.GENERIC_READ)
 	if o.Write {
@@ -116,9 +127,57 @@ func openDevice(path string, o OpenOptions) (Device, error) {
 	}
 	d.f = os.NewFile(uintptr(h), path)
 	if o.Write {
-		d.releases = append([]func(){func() { _, _ = ioctl(h, ioctlDiskUpdateProperties, nil, nil) }}, d.releases...)
+		// nach dem Schließen (der eigene Griff ist dann zu) die Tabelle von Windows neu lesen lassen
+		d.releases = append([]func(){func() { rereadPath(path) }}, d.releases...)
+	}
+	if lk != nil {
+		lockMu.Lock()
+		locks[strings.ToLower(path)] = lk
+		lockMu.Unlock()
 	}
 	return d, nil
+}
+
+// winLock hält die Volume-Sperren eines zum Schreiben geöffneten Laufwerks.
+type winLock struct{ rel func() }
+
+var (
+	lockMu sync.Mutex
+	locks  = map[string]*winLock{}
+)
+
+func init() { suspendWrite = winSuspend }
+
+// rereadPath: IOCTL_DISK_UPDATE_PROPERTIES über einen eigenen Griff.
+func rereadPath(path string) {
+	h, err := openHandle(path, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0)
+	if err != nil {
+		return
+	}
+	_, _ = ioctl(h, ioctlDiskUpdateProperties, nil, nil)
+	syscall.CloseHandle(h)
+}
+
+func winSuspend(path string) func() error {
+	lockMu.Lock()
+	lk := locks[strings.ToLower(path)]
+	lockMu.Unlock()
+	if lk == nil {
+		rereadPath(path)
+		return func() error { return nil }
+	}
+	lk.rel()
+	lk.rel = func() {}
+	rereadPath(path)
+	return func() error {
+		rereadPath(path)
+		rel, err := prepareWrite(path)
+		if err != nil {
+			return err
+		}
+		lk.rel = rel
+		return nil
+	}
 }
 
 // FlushCache: mit FILE_FLAG_NO_BUFFERING nicht nötig.

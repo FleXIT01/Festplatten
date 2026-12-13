@@ -314,3 +314,58 @@ func TestMoveProgressNeverExceedsTotal(t *testing.T) {
 		t.Fatalf("Ende der Anzeige: %v", last)
 	}
 }
+
+// ownerTools bildet Windows nach: Grow passt den Tabelleneintrag selbst an (wie Resize-Partition).
+type ownerTools struct {
+	fakeTools
+	img       string
+	sawOldEnd bool
+	to        Geom
+}
+
+func (o *ownerTools) OwnsTable(fs string) bool { return fs == "ntfs" }
+func (o *ownerTools) Grow(fs string, r Region) error {
+	d, err := disk.Open(o.img, disk.OpenOptions{Write: true})
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	t, err := part.Read(d)
+	if err != nil {
+		return err
+	}
+	p := findPart(t, o.to.Index)
+	o.sawOldEnd = p.EndLBA != o.to.End
+	p.EndLBA = o.to.End
+	return part.Write(d, t)
+}
+
+// TestGrowTableOwner: Bei Werkzeugen, die die Tabelle selbst anpassen, schreibt fpt sie nicht vorher.
+func TestGrowTableOwner(t *testing.T) {
+	img := mkImage(t, 32*mib, "label: gpt\nstart=4MiB, size=4MiB\n")
+	d := openRW(t, img)
+	tb, err := part.Read(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := tb.Partitions[0]
+	from := Geom{Index: p.Index, Start: p.StartLBA, End: p.EndLBA}
+	to := Geom{Index: p.Index, Start: p.StartLBA, End: p.StartLBA + 8*mib/512 - 1}
+	pl := &Plan{Version: 1, Device: img, DiskBytes: d.Size(), SectorSize: tb.SectorSize, Kind: tb.Kind, DiskID: DiskID(tb),
+		Before: []PartInfo{{Geom: from, FS: "ntfs"}},
+		Steps:  []Step{{Kind: StepGrow, Index: p.Index, FS: "ntfs", From: from, To: to}}}
+	ot := &ownerTools{img: img, to: to}
+	if err := Run(d, pl, Options{Tools: ot}); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if !ot.sawOldEnd {
+		t.Fatal("fpt hat die Tabelle vor dem Werkzeug geschrieben")
+	}
+	d = openRW(t, img)
+	defer d.Close()
+	t2, _ := part.Read(d)
+	if q := findPart(t2, p.Index); q.EndLBA != to.End {
+		t.Fatalf("Ende %d statt %d", q.EndLBA, to.End)
+	}
+}
