@@ -28,6 +28,8 @@ func init() {
        part move GERÄT NR ZIEL                  (verschieben: Anfang in Byte, +500M/-500M, anfang oder ende)
        part umbau GERÄT NR:start=…,size=… …     (mehrere Partitionen auf einmal; size=max erlaubt)
        part umbau GERÄT --resume --journal J    (unterbrochenen Umbau fortsetzen)
+       part ausdehnen GERÄT [NR]                (Assistent „C: vergrößern“: freien Platz dazunehmen, Partitionen dahinter ans Ende)
+       part platz GERÄT GRÖSSE [NR]             (Assistent „Platz schaffen“, z. B. für Linux: größte Partition verkleinern)
        part layout GERÄT                        (Aufteilung als JSON für den Editor)
        part format GERÄT NR --fs fat32|ntfs|ext4|exfat|xfs|btrfs|hfs+|apfs [--label L]
        part scan GERÄT [--deep] [--write gpt|mbr] (verlorene Partitionen finden & Tabelle neu schreiben)
@@ -197,7 +199,8 @@ func cmdPart(args []string) error {
 			return err
 		}
 		ui.OK("Partition %d entfernt. Rückgängig: 'fpt part scan %s --write %s'", n, inf.Path, t.Kind)
-	case "shrink", "verkleinern", "grow", "vergroessern", "resize", "groesse", "move", "verschieben", "umbau", "layout":
+	case "shrink", "verkleinern", "grow", "vergroessern", "resize", "groesse", "move", "verschieben", "umbau", "layout",
+		"ausdehnen", "extend", "c-vergroessern", "platz", "make-space":
 		return cmdPartUmbau(c, sub, pos, umbauOpts{journal: *journal, probe: *probe, probeDir: *probeDir, resume: *resume,
 			noVerify: *noVerify, dryRun: *dryRun, noJournal: *noJournal, asJSON: *asJSON, forceSys: *forceSys})
 	case "format":
