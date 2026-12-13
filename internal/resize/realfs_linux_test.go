@@ -282,3 +282,15 @@ func TestLastLineNTFS(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestDevNum(t *testing.T) {
+	// Vergleichswerte aus os.makedev (glibc)
+	for _, c := range []struct {
+		maj, min uint32
+		want     int
+	}{{253, 0, 64768}, {8, 1, 2049}, {259, 300, 1114924}} {
+		if got := devNum(c.maj, c.min); got != c.want {
+			t.Errorf("devNum(%d,%d) = %d, erwartet %d", c.maj, c.min, got, c.want)
+		}
+	}
+}

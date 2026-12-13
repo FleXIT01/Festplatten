@@ -145,6 +145,15 @@ func Probe(path string, size int64, pl *Plan, dir string, opt Options) (err erro
 		if _, err := os.Stat(mapped); err == nil {
 			break
 		}
+		if i == 5 {
+			// ohne udev (Live-System) legt niemand den Geräteknoten an – dann selbst
+			if made, err := mapperNode(name, mapped); err != nil {
+				return err
+			} else if made {
+				cleanup = append(cleanup, func() { os.Remove(mapped) })
+				break
+			}
+		}
 		time.Sleep(100 * time.Millisecond)
 	}
 	d, err := disk.Open(mapped, disk.OpenOptions{Write: true})
@@ -190,4 +199,31 @@ func Probe(path string, size int64, pl *Plan, dir string, opt Options) (err erro
 		}
 	}
 	return nil
+}
+
+// mapperNode legt /dev/mapper/NAME an, wenn ihn kein udev erzeugt hat: zuerst über dmsetup mknodes, sonst
+// selbst aus Major/Minor des device-mapper-Geräts. made sagt, ob fpt den Knoten selbst angelegt hat.
+func mapperNode(name, path string) (made bool, err error) {
+	exec.Command("dmsetup", "mknodes", name).Run()
+	if _, err := os.Stat(path); err == nil {
+		return false, nil
+	}
+	out, err := exec.Command("dmsetup", "info", "-c", "--noheadings", "-o", "major,minor", name).Output()
+	if err != nil {
+		return false, fmt.Errorf("Schattenkopie: Gerätenummer nicht lesbar: %v", err)
+	}
+	var maj, min uint32
+	if _, err := fmt.Sscanf(strings.TrimSpace(strings.ReplaceAll(string(out), ":", " ")), "%d %d", &maj, &min); err != nil {
+		return false, fmt.Errorf("Schattenkopie: Gerätenummer %q unverständlich", strings.TrimSpace(string(out)))
+	}
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	if err := syscall.Mknod(path, syscall.S_IFBLK|0o600, devNum(maj, min)); err != nil {
+		return false, fmt.Errorf("Schattenkopie: Geräteknoten anlegen: %v", err)
+	}
+	return true, nil
+}
+
+// devNum setzt die Linux-Gerätenummer zusammen (wie makedev in der C-Bibliothek).
+func devNum(maj, min uint32) int {
+	return int(min&0xff | maj<<8 | (min&^0xff)<<12)
 }
