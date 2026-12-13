@@ -305,7 +305,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "fpt umbau: $LASTEXITCODE" }
           Write-Host "::endgroup::"
           Write-Host "::group::nur NTFS an Ort und Stelle (Windows im laufenden Betrieb)"
-          .\fpt.exe --yes part umbau $dev "$($S.index):size=150M"
+          .\fpt.exe --yes part umbau $dev "$($S.index):size=170M"
           if ($LASTEXITCODE -ne 0) { throw "fpt umbau (NTFS an Ort und Stelle): $LASTEXITCODE" }
           Write-Host "::endgroup::"
           .\fpt.exe part show $dev
@@ -319,7 +319,7 @@ jobs:
           Start-Sleep 2
           Get-Partition -DiskNumber $n | Format-Table PartitionNumber, DriveLetter, Offset, Size, Type -AutoSize
           $fehler = 0
-          $soll_mb = @{ NTKLEIN = 150; NTWEG = 240; FATW = 280; EXW = 400 }
+          $soll_mb = @{ NTKLEIN = 170; NTWEG = 240; FATW = 280; EXW = 400 }
           foreach ($label in 'NTKLEIN','NTWEG','FATW','EXW') {
             $v = Get-Partition -DiskNumber $n | Get-Volume | Where-Object FileSystemLabel -eq $label
             if (-not $v) { Write-Host "::error::${label}: Laufwerk nicht gefunden"; $fehler++; continue }
