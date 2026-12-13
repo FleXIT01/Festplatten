@@ -70,7 +70,7 @@ func layoutOf(dev string, t *part.Table) layoutInfo {
 	ss := uint64(t.SectorSize)
 	li := layoutInfo{Device: dev, Kind: t.Kind, SectorSize: t.SectorSize, Sectors: t.DiskSectors, FirstUsable: t.FirstUsable,
 		LastUsable: t.LastUsable, Align: uint64(part.Align) / ss, OS: runtime.GOOS}
-	li.Tools = runtime.GOOS == "linux" || runtime.GOOS == "windows"
+	li.Tools = true // Linux-Werkzeuge, Windows-Bordmittel bzw. diskutil; was fehlt, meldet der Plan
 	mounted := mountedParts(dev)
 	for _, p := range t.Partitions {
 		if p.Type == 0x05 || p.Type == 0x0F || p.Type == 0x85 {
@@ -334,9 +334,6 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 		ui.OK("Nur angezeigt (--dry-run) – nichts verändert.")
 		return nil
 	}
-	if runtime.GOOS != "linux" && runtime.GOOS != "windows" {
-		return fmt.Errorf("verschieben und Dateisysteme umbauen geht nur im fpt-Live-System, unter Linux oder unter Windows")
-	}
 	if err := umbauChecks(dev, t, pl); err != nil {
 		return err
 	}
@@ -489,9 +486,9 @@ func umbauChecks(dev string, t *part.Table, pl *resize.Plan) error {
 	if len(miss) > 0 {
 		return fmt.Errorf("es fehlen Programme: %s – im fpt-Live-System sind sie dabei; unter Linux nachinstallieren (e2fsprogs, ntfs-3g, xfsprogs, btrfs-progs)", strings.Join(miss, ", "))
 	}
-	if runtime.GOOS == "windows" {
-		// Windows: beim Öffnen werden alle Volumes des Laufwerks gesperrt – das scheitert verständlich,
-		// wenn eines in Benutzung ist (z. B. C:)
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		// Windows sperrt beim Öffnen alle Volumes des Laufwerks, macOS hängt sie aus – beides scheitert
+		// verständlich, wenn eines in Benutzung ist (z. B. C: bzw. das Startvolume)
 		return nil
 	}
 	mounted := mountedParts(dev)

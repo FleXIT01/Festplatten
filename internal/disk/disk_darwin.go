@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -79,7 +80,58 @@ func openDevice(path string, o OpenOptions) (Device, error) {
 		pbs = bs
 	}
 	d.sector, d.phys, d.size = int(bs), int(pbs), int64(cnt)*int64(bs)
+	if o.Write && o.PrepareWrite {
+		key := path
+		lockMu.Lock()
+		openW[key] = &darwinOpen{d: d, path: f.Name(), flag: flag}
+		lockMu.Unlock()
+		d.releases = append(d.releases, func() {
+			lockMu.Lock()
+			if w := openW[key]; w != nil && w.d == d {
+				delete(openW, key)
+			}
+			lockMu.Unlock()
+		})
+	}
 	return d, nil
+}
+
+// darwinOpen merkt sich ein zum Schreiben geöffnetes Laufwerk, damit SuspendWrite es kurz schließen kann.
+type darwinOpen struct {
+	d    *dev
+	path string
+	flag int
+}
+
+var (
+	lockMu sync.Mutex
+	openW  = map[string]*darwinOpen{}
+)
+
+func init() { suspendWrite = darwinSuspend }
+
+// darwinSuspend schließt das Laufwerk kurz: macOS liest die Partitionstabelle neu ein, wenn der letzte
+// schreibende Zugriff endet – danach sehen diskutil & Co. die neue Lage. resume hängt wieder aus und öffnet neu.
+func darwinSuspend(path string) func() error {
+	lockMu.Lock()
+	w := openW[path]
+	lockMu.Unlock()
+	if w == nil {
+		return func() error { return nil }
+	}
+	w.d.f.Sync()
+	w.d.f.Close()
+	return func() error {
+		if err := unmountDisk(path); err != nil {
+			return err
+		}
+		f, err := os.OpenFile(w.path, w.flag, 0)
+		if err != nil {
+			return fmt.Errorf("%s wieder öffnen: %v", path, err)
+		}
+		w.d.f = f
+		return nil
+	}
 }
 
 func unmountDisk(path string) error {
