@@ -228,9 +228,12 @@ func run(d disk.Device, st *State, opt Options) error {
 				}
 			}
 		case StepGrow:
+			owner := ownsTable(opt, s.FS)
 			if st.Phase == 0 {
-				if err := setGeom(d, s.To); err != nil {
-					return err
+				if !owner {
+					if err := setGeom(d, s.To); err != nil {
+						return err
+					}
 				}
 				if err := next(st, opt, 1); err != nil {
 					return err
@@ -242,6 +245,12 @@ func run(d disk.Device, st *State, opt Options) error {
 				}
 				if err := fsGrow(d, opt, s.FS, region(d, s.To, ss)); err != nil {
 					return fmt.Errorf("Partition %d vergrößern: %v", s.Index, err)
+				}
+				if owner {
+					// das Werkzeug hat die Tabelle selbst angepasst – nachprüfen (und notfalls setzen)
+					if err := setGeom(d, s.To); err != nil {
+						return err
+					}
 				}
 			}
 		case StepCheck:
@@ -444,6 +453,20 @@ func min64(a, b int64) int64 {
 		return a
 	}
 	return b
+}
+
+// TableOwner: Werkzeuge, die beim Vergrößern den Tabelleneintrag selbst mit anpassen (Windows:
+// Resize-Partition). Für sie schreibt fpt die Tabelle nicht vorher, sondern prüft sie nur danach.
+type TableOwner interface {
+	OwnsTable(fs string) bool
+}
+
+func ownsTable(opt Options, fs string) bool {
+	if NativeFS(fs) {
+		return false
+	}
+	o, ok := opt.Tools.(TableOwner)
+	return ok && o.OwnsTable(fs)
 }
 
 // FAT16/FAT32/exFAT ändert fpt selbst (überall gleich), alles andere übernehmen die Werkzeuge des Systems.
