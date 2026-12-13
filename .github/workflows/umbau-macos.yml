@@ -1,7 +1,7 @@
 name: Umbau mit macOS prüfen
 
 # macOS legt ein Image mit HFS+, FAT32 und APFS an und füllt es; fpt baut es direkt unter macOS um
-# (HFS+ verkleinern über diskutil, HFS+ verschieben und vergrößern, FAT32 verkleinern, APFS
+# (diskutil rechnet in MB = 10^6 Byte, fpt in MiB; HFS+ verkleinern über diskutil, HFS+ verschieben und vergrößern, FAT32 verkleinern, APFS
 # verschieben und vergrößern). Danach prüft macOS selbst (diskutil verifyVolume) und vergleicht jede Datei.
 on:
   workflow_dispatch:
@@ -64,9 +64,9 @@ jobs:
           print(hfs[0]['index'], mb(hfs[0]), hfs[1]['index'], fat['index'], mb(fat), apfs['index'])
           PY
           )
-          MS=$((H1S + 203)); AS=$((FATS + 283))
+          MS=$((H1S + 203)); AS=$((FATS + 278))
           echo "::group::HFS+ verkleinern, HFS+ verschieben + vergrößern, FAT32 verkleinern, APFS verschieben + vergrößern"
-          sudo ./fpt --yes part umbau "$DEV" "$H1:size=200M" "$H2:start=${MS}M,size=240M" "$FAT:size=280M" "$APFS:start=${AS}M,size=max"
+          sudo ./fpt --yes part umbau "$DEV" "$H1:size=200M" "$H2:start=${MS}M,size=220M" "$FAT:size=275M" "$APFS:start=${AS}M,size=max"
           echo "::endgroup::"
           sudo ./fpt part show "$DEV"
       - name: macOS prüft und vergleicht jede Datei
@@ -97,7 +97,7 @@ jobs:
             mb=$(( $(diskutil info "$id" | sed -nE 's/.*Disk Size:.*\(([0-9]+) Bytes\).*/\1/p') / 1048576 ))
             echo "$v ($id): $mb MB"
             case $v in
-              HFSKLEIN) want=200;; HFSWEG) want=240;; FATM) want=280;; APFSD) want=0;;
+              HFSKLEIN) want=200;; HFSWEG) want=220;; FATM) want=275;; APFSD) want=0;;
             esac
             if [ $want = 0 ]; then
               [ $mb -gt 300 ] || { echo "::error::APFS nicht vergrößert ($mb MB)"; fehler=$((fehler+1)); }

@@ -340,16 +340,22 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 	// Dateisysteme vor dem ersten Schreiben prüfen – ein schon beschädigtes Dateisystem wird nicht umgebaut
 	ui.Info("Prüfe die Dateisysteme vor dem Umbau …")
 	ss := int64(t.SectorSize)
+	rd, err := openRead(dev, false)
+	if err != nil {
+		return err
+	}
 	checked := map[int]bool{}
 	for _, s := range pl.Steps {
 		if checked[s.Index] || !resize.FSCheckable(s.FS) {
 			continue
 		}
 		checked[s.Index] = true
-		if err := tools.Check(s.FS, resize.Region{Path: path, Off: int64(s.From.Start) * ss, Size: int64(s.From.Sectors()) * ss}); err != nil {
+		if err := resize.CheckFS(rd, tools, s.FS, resize.Region{Path: path, Off: int64(s.From.Start) * ss, Size: int64(s.From.Sectors()) * ss}); err != nil {
+			rd.Close()
 			return fmt.Errorf("Partition %d (%s) ist schon vor dem Umbau nicht in Ordnung – zuerst reparieren:\n%v", s.Index, s.FS, err)
 		}
 	}
+	rd.Close()
 	if err := umbauProbe(path, size, pl, o, tools); err != nil {
 		return err
 	}

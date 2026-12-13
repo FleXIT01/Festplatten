@@ -1637,20 +1637,34 @@ sudo fpt part resize /dev/sda 3 max                        # einzelne Partition 
 Angaben je Partition: `NR:start=…,size=…` – Größen mit K/M/G/T (Basis 1024), `size=max` füllt bis zum
 Nachbarn bzw. Ende, `start=+500M`/`-500M` verschiebt relativ. Alles wird auf 1 MiB ausgerichtet.
 
-| Dateisystem | verkleinern | vergrößern | verschieben |
-|---|---|---|---|
-| NTFS | ✔ (ntfsresize) | ✔ | ✔ |
-| ext2/3/4 | ✔ (resize2fs) | ✔ | ✔ |
-| btrfs | ✔ | ✔ | ✔ |
-| XFS | – (geht technisch nicht) | ✔ (xfs_growfs) | ✔ |
-| Swap | ✔ (neu angelegt, gleiche UUID) | ✔ | ✔ |
-| FAT32, exFAT | – | – | ✔ (Bootsektor wird angepasst) |
-| ohne/unbekanntes Dateisystem, verschlüsselt (BitLocker, LUKS) | – | – | ✔ nur als Ganzes |
+| Dateisystem | verkleinern | vergrößern | verschieben | geht unter |
+|---|---|---|---|---|
+| FAT16, FAT32, exFAT | ✔ (fpt selbst) | ✔ (fpt selbst) | ✔ | Linux, Live-System, Windows, macOS |
+| NTFS | ✔ | ✔ | ✔ | Linux/Live-System (ntfsresize), Windows (Windows selbst) |
+| ext2/3/4 | ✔ (resize2fs) | ✔ | ✔ | Linux, Live-System |
+| btrfs | ✔ | ✔ | ✔ | Linux, Live-System |
+| XFS | – (geht technisch nicht) | ✔ (xfs_growfs) | ✔ | Linux, Live-System |
+| Swap | ✔ (neu angelegt, gleiche UUID) | ✔ | ✔ | Linux, Live-System |
+| HFS+, APFS | ✔ (diskutil) | ✔ (diskutil) | ✔ | macOS |
+| FAT12, ohne/unbekanntes Dateisystem, verschlüsselt (BitLocker, LUKS) | – | – | ✔ nur als Ganzes | überall |
 
-Nicht möglich: eingehängte Partitionen (vorher aushängen), APFS/HFS+ (nur unter macOS mit Bordmitteln),
-ReFS, dynamische Datenträger und Storage Spaces. Das Laufwerk, von dem das laufende System startet, baut
-man im **fpt-Live-System** um. Unter Windows und macOS fehlen die Dateisystem-Werkzeuge; dort zeigt fpt den
-Plan und verweist auf das Live-System.
+**FAT16/FAT32/exFAT** ändert fpt mit eigenem Code (keine fremden Werkzeuge): Es setzt belegte Cluster um, die
+FAT bzw. Belegungsbitmap wächst mit, Verzeichniseinträge und Prüfsummen werden angepasst. Ein schon
+beschädigtes Dateisystem (Querverweise, Ketten ins Leere) wird vor dem ersten Schreiben abgelehnt. Grenzen
+setzt das Format selbst: FAT32 braucht mindestens 65 525 Cluster (bei 4-KB-Clustern also gut 270 MB),
+FAT16 wächst nur so weit, wie seine FAT reicht.
+
+**Unter Windows** verschiebt fpt Partitionen und ändert FAT/exFAT selbst; NTFS verkleinert und vergrößert
+Windows (Resize-Partition), geprüft wird mit Repair-Volume. Dafür sperrt fpt die Volumes des Laufwerks und
+gibt sie nur für die Windows-Schritte kurz frei. Ändert der Plan nur NTFS an Ort und Stelle (z. B. „C:
+vergrößern“), macht Windows das im laufenden Betrieb – auch auf dem Systemlaufwerk. **Unter macOS** übernimmt
+diskutil HFS+ und APFS (resizeVolume, apfs resizeContainer, verifyVolume), Verschieben und FAT/exFAT macht fpt.
+Den Probelauf auf einer Zwischenschicht gibt es nur unter Linux und im Live-System; unter Windows und macOS
+sagt fpt das und prüft die Dateisysteme vorher und nachher.
+
+Nicht möglich: eingehängte Partitionen unter Linux (vorher aushängen), ReFS, dynamische Datenträger und
+Storage Spaces. Ext4, XFS und btrfs unter Windows/macOS sowie NTFS unter macOS gehen nur im
+**fpt-Live-System** – dort auch das Laufwerk, von dem das laufende System startet.
 
 **Sicherheitsnetz – drei Stufen:**
 
@@ -1688,8 +1702,10 @@ verkleinern*. Bestätigt wird mit dem Wort **UMBAUEN**.
 Geprüft: Abbruch nach *jedem* einzelnen Stück und Fortsetzen (nach links, nach rechts, überlappend) ergibt
 bitgleiche Daten; echte Dateisysteme (ext4, NTFS, XFS, btrfs, FAT32, exFAT, Swap) bestehen danach ihre
 eigene Prüfung; im fpt-Live-System (VM) läuft der Umbau mit Probelauf und Journal auf dem Stick; ein
-Windows-Prüflauf auf GitHub legt NTFS-Partitionen **mit Windows** an, fpt baut sie um, und Windows' eigenes
-`chkdsk` meldet danach keine Fehler, jede Datei ist bitgleich.
+Windows-Prüflauf auf GitHub legt NTFS-, FAT32- und exFAT-Partitionen **mit Windows** an, fpt baut sie um
+(unter Linux und direkt unter Windows), und Windows' eigenes `chkdsk` meldet danach keine Fehler, jede Datei
+ist bitgleich; ein macOS-Prüflauf macht dasselbe mit HFS+, FAT32 und APFS und `diskutil verifyVolume`.
+FAT32 und exFAT werden zusätzlich gegen `fsck.fat`, `fsck.exfat` und den exFAT-Treiber geprüft.
 
 ### Auf eine kleinere SSD klonen
 
