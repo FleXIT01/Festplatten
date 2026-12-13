@@ -18,6 +18,11 @@ const fs = require('fs'), path = require('path'), os = require('os'), zlib = req
 let fails = 0, proc, share;
 const fail = (...a) => { fails++; console.log('✖', ...a); };
 const ok = (...a) => console.log('✔', ...a);
+// Testschlüssel für signierte Veröffentlichungen: das Prüfprogramm (check.sh) baut fpt mit dem
+// öffentlichen Teil (-ldflags -X …/updsign.testKey=…); Veröffentlichungen enthalten ihn nie.
+const TESTKEY = JSON.parse(fs.readFileSync(path.join(__dirname, 'testkey.json'), 'utf8'));
+const signSums = sums => require('crypto').sign(null, Buffer.concat([Buffer.from('fpt-sha256sums-v1\n'), Buffer.from(sums)]),
+  require('crypto').createPrivateKey({ key: { kty: 'OKP', crv: 'Ed25519', d: TESTKEY.d, x: TESTKEY.x }, format: 'jwk' })).toString('base64') + '\n';
 
 // Erkennung deutscher Reste in der englischen Oberfläche
 const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|Datei\w*|Ordner|wählen|Zertifikat\w*|Verfahren|löschen|Zielordner|Quelle|Ziel|Auswählen|Starten|Zusammenfassung|ja|nein)\b/;
@@ -541,6 +546,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     let sums = '0'.repeat(64) + '  fpt-live.iso\n';
     const server = require('http').createServer((req, res) => {
       if (req.url === '/SHA256SUMS.txt') { res.end(sums); return; }
+      if (req.url === '/SHA256SUMS.txt.sig') { res.end(signSums(sums)); return; }
       if (req.url === '/fpt-live.iso') { res.setHeader('Content-Length', iso.length); res.end(iso); return; }
       res.statusCode = 404; res.end();
     });
@@ -683,6 +689,67 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     else ok(`Diagnose: lokal gespeichert (${path.basename(m[1])}), als Download abrufbar, ohne Zugangsschlüssel gesperrt`);
   }
 
+  // Partitionseditor wie ein Anwender: Laufwerk (Image mit zwei Partitionen) wählen, Partition 2
+  // mit der Maus nach hinten ziehen → fpt zeigt den Plan; auf Englisch ohne deutsche Reste; zu klein
+  // → Fehlermeldung statt Plan; „UMBAUEN“ bestätigen → Auftrag verschiebt die Daten wirklich.
+  {
+    const { execFileSync } = require('child_process');
+    const dimg = path.join(tmp, 'umbau.img');
+    fs.writeFileSync(dimg, Buffer.alloc(0)); fs.truncateSync(dimg, 64 << 20);
+    const fptq = (...a) => execFileSync(exe, ['--no-color', '--yes', ...a], { env, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+    fptq('part', 'create-table', dimg, 'gpt');
+    fptq('part', 'add', dimg, '--size', '20M');
+    fptq('part', 'add', dimg, '--size', '10M');
+    const lay0 = JSON.parse(fptq('part', 'layout', dimg));
+    const p2 = lay0.partitions.find(p => p.index === 2);
+    const marker = Buffer.from('fpt-umbau-markierung-' + Date.now());
+    const fd = fs.openSync(dimg, 'r+'); fs.writeSync(fd, marker, 0, marker.length, p2.start * 512 + 4096); fs.closeSync(fd);
+    const open = async () => {
+      await page.evaluate(i => { location.hash = '#/task/pedit?dev=' + encodeURIComponent(i); }, dimg);
+      await page.waitForSelector('.pe-part[data-i="2"]', { timeout: 20000 });
+      await page.$eval('#peBar', e => e.scrollIntoView({ block: 'center' }));
+      const b = await (await page.$('.pe-part[data-i="2"]')).boundingBox();
+      await page.mouse.move(b.x + 8, b.y + b.height / 2); await page.mouse.down();
+      await page.mouse.move(b.x + 120, b.y + b.height / 2, { steps: 8 }); await page.mouse.up();
+      await page.waitForFunction(() => document.querySelectorAll('.pe-steps li').length > 0 && !PE.busy, null, { timeout: 30000 });
+      return page.$$eval('.pe-steps li', l => l.map(x => x.textContent));
+    };
+    try {
+      await page.goto(url); await ready();
+      await Promise.all([page.waitForEvent('load'), page.evaluate(() => setLang('en'))]); await ready();
+      const stepsEN = await open();
+      const g = germanLines(await visibleText('#view'));
+      if (g.length) fail('[en] Partitionseditor: deutsche Texte:\n     ' + g.join('\n     '));
+      if (!stepsEN.some(x => /move/i.test(x))) fail('[en] Partitionseditor: Plan ohne „move“: ' + stepsEN.join(' | '));
+      await Promise.all([page.waitForEvent('load'), page.evaluate(() => setLang('de'))]); await ready();
+      const steps = await open();
+      if (!steps.some(x => /verschieben/.test(x))) fail('Partitionseditor: Plan ohne Verschieben: ' + steps.join(' | '));
+      const cmd = await page.textContent('#sum .cmd');
+      if (!/part umbau .* 2:start=\d+,size=\d+/.test(cmd)) fail('Partitionseditor: Befehl passt nicht: ' + cmd);
+      await page.click('#startBtn');
+      await page.waitForSelector('#confIn');
+      const warn = await page.textContent('#modalBox .badbox');
+      if (/gehen unwiderruflich verloren/.test(warn)) fail('Partitionseditor: Bestätigung spricht von Löschen: ' + warn);
+      await page.fill('#confIn', 'umbauen');
+      await page.click('#confOk');
+      await page.waitForURL(/#\/job\//, { timeout: 20000 });
+      await page.waitForFunction(() => /Umbau abgeschlossen|✖/.test(document.querySelector('#view').innerText), null, { timeout: 120000 });
+      const log = await page.$eval('#view', e => e.innerText);
+      const lay1 = JSON.parse(fptq('part', 'layout', dimg));
+      const n2 = lay1.partitions.find(p => p.index === 2);
+      const back = Buffer.alloc(marker.length); const fd2 = fs.openSync(dimg, 'r'); fs.readSync(fd2, back, 0, marker.length, n2.start * 512 + 4096); fs.closeSync(fd2);
+      if (!/Umbau abgeschlossen/.test(log)) fail('Partitionseditor: Auftrag nicht abgeschlossen:\n' + log.split('\n').slice(-10).join('\n'));
+      else if (n2.start <= p2.start || n2.end - n2.start !== p2.end - p2.start) fail(`Partitionseditor: Partition 2 nicht verschoben (${p2.start} → ${n2.start})`);
+      else if (!back.equals(marker)) fail('Partitionseditor: Daten nach dem Verschieben nicht an der neuen Stelle');
+      else ok(`Partitionseditor: gezogen, Plan (${steps.length} Schritte), auf Englisch übersetzt, UMBAUEN bestätigt, Partition 2 von Sektor ${p2.start} nach ${n2.start} verschoben, Daten mitgewandert`);
+      // zu klein: Fehlermeldung im Editor statt Plan (Partition ohne Dateisystem: nur verschiebbar → Größenfeld gesperrt)
+      await page.evaluate(i => { location.hash = '#/task/pedit?dev=' + encodeURIComponent(i); }, dimg);
+      await page.waitForSelector('.pe-part[data-i="1"]');
+      const dis = await page.$eval('input[data-pe="size"][data-i="1"]', e => e.disabled);
+      if (!dis) fail('Partitionseditor: Größe einer Partition ohne Dateisystem änderbar');
+    } catch (e) { fail('Partitionseditor: ' + e.message); }
+  }
+
   // Selbst aktualisieren wie ein Anwender: „Auf neue Version prüfen“ → „Jetzt aktualisieren“.
   // fpt lädt die passende Datei vom (lokalen) Veröffentlichungs-Server, prüft SHA256SUMS.txt,
   // startet die neue Fassung probeweise, ersetzt sich und startet auf derselben Adresse neu –
@@ -707,9 +774,10 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       if (req.url === '/latest') {
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ tag_name: 'v99.0.0', url: base + '/api/releases/1', html_url: base + '/releases/tag/v99.0.0', body: 'Testveröffentlichung',
-          assets: [{ name: asset, browser_download_url: base + '/dl/' + asset }, { name: 'SHA256SUMS.txt', browser_download_url: base + '/dl/SHA256SUMS.txt' }] }));
+          assets: [{ name: asset, browser_download_url: base + '/dl/' + asset }, { name: 'SHA256SUMS.txt', browser_download_url: base + '/dl/SHA256SUMS.txt' }, { name: 'SHA256SUMS.txt.sig', browser_download_url: base + '/dl/SHA256SUMS.txt.sig' }] }));
       } else if (req.url === '/dl/' + asset) res.end(neu);
       else if (req.url === '/dl/SHA256SUMS.txt') res.end(`${sum}  ${asset}\n`);
+      else if (req.url === '/dl/SHA256SUMS.txt.sig') res.end(signSums(`${sum}  ${asset}\n`));
       else { res.statusCode = 404; res.end(); }
     });
     server.listen(0, '127.0.0.1');

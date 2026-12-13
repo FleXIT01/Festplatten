@@ -11,3 +11,5 @@ hwtest-protokolle/
 # Android-Signierschlüssel nie hochladen
 *.jks
 *.keystore
+# Signierschlüssel für Veröffentlichungen nie hochladen
+fpt-update-key*.pem

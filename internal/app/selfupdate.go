@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/updsign"
 )
 
 // Selbst aktualisieren: die zur laufenden Fassung passende Datei der Veröffentlichung laden,
@@ -78,6 +79,7 @@ func exeIsWindowsGUI(path string) bool {
 // installPlan: was eine Aktualisierung täte – oder warum sie nicht geht.
 type installPlan struct {
 	Exe, Asset, AssetURL, SumsURL string
+	SigURL                        string
 	Problem                       string // leer: Aktualisieren möglich
 }
 
@@ -90,12 +92,14 @@ func planInstall(info *updateInfo) installPlan {
 	}
 	p.Exe = exe
 	p.Asset = updateAssetName(runtime.GOOS, runtime.GOARCH, exe, runtime.Version(), runtime.GOOS == "windows" && exeIsWindowsGUI(exe))
-	p.AssetURL, p.SumsURL = info.assets[p.Asset], info.assets["SHA256SUMS.txt"]
+	p.AssetURL, p.SumsURL, p.SigURL = info.assets[p.Asset], info.assets["SHA256SUMS.txt"], info.assets[updsign.SigName]
 	switch {
 	case p.Asset == "" || p.AssetURL == "":
 		p.Problem = fmt.Sprintf("Die Veröffentlichung enthält keine passende Datei für dieses System (%s/%s) – bitte von Hand herunterladen.", runtime.GOOS, runtime.GOARCH)
 	case p.SumsURL == "":
 		p.Problem = "Die Veröffentlichung enthält keine Prüfsummen (SHA256SUMS.txt) – ohne Prüfung wird nicht aktualisiert."
+	case p.SigURL == "" && updsign.Required():
+		p.Problem = "Die Veröffentlichung ist nicht signiert (SHA256SUMS.txt.sig fehlt) – ohne gültige Signatur wird nicht aktualisiert."
 	default:
 		f, err := os.CreateTemp(filepath.Dir(exe), ".fpt-update-*")
 		if err != nil {
@@ -138,7 +142,7 @@ func installUpdate(info *updateInfo) error {
 		return fmt.Errorf("%s", p.Problem)
 	}
 	ui.Info("Lade %s (Version %s) …", p.Asset, info.Latest)
-	sums, err := fetchSumsURL(p.SumsURL)
+	sums, err := fetchSignedSums(p.SumsURL, p.SigURL)
 	if err != nil {
 		return err
 	}

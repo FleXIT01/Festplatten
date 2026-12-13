@@ -276,8 +276,8 @@ const TASKS = [
     args: v => { const a = ['raid', 'detect', ...v.members]; if (v.levels) a.push('--levels', v.levels); return a; } },
   { id: 'rimage', cat: 'raid', icon: 'copy', title: 'RAID als Image zusammensetzen', desc: 'Zusammengesetzten Verbund als Image speichern (danach normal retten).', fields: [{ k: 'spec', type: 'text', label: 'RAID-Angabe', ph: 'raid:md:a.img,b.img,c.img  oder  raid:5,64K,ls:a.img,missing,c.img' }, { k: 'dst', type: 'save', label: 'Ziel-Image', def: () => S.info.outDir + S.info.sep + 'raid.img.gz' }], args: v => ['image', 'create', v.spec, v.dst] },
   // Klonen & Images
-  { id: 'clone', cat: 'image', icon: 'copy', danger: 1, title: 'Laufwerk klonen', desc: '1:1-Kopie mit SHA-256-Verifikation.', fields: [{ k: 'src', type: 'disk', label: 'Quelle', allowFile: 1 }, { k: 'dst', type: 'disk', label: 'Ziel (wird überschrieben)', write: 1, allowFile: 1, save: 1 }, { k: 'skip', type: 'check', label: 'Lesefehler überspringen' }, { k: 'used', type: 'check', label: 'Nur belegte Bereiche (viel schneller; NTFS, ext, FAT, exFAT)' }],
-    target: 'dst', args: v => { const a = ['clone', v.src, v.dst, '--verify']; if (v.skip) a.push('--skip-errors'); if (v.used) a.push('--used-only'); return a; } },
+  { id: 'clone', cat: 'image', icon: 'copy', danger: 1, title: 'Laufwerk klonen', desc: '1:1-Kopie mit SHA-256-Verifikation.', fields: [{ k: 'src', type: 'disk', label: 'Quelle', allowFile: 1 }, { k: 'dst', type: 'disk', label: 'Ziel (wird überschrieben)', write: 1, allowFile: 1, save: 1 }, { k: 'skip', type: 'check', label: 'Lesefehler überspringen' }, { k: 'used', type: 'check', label: 'Nur belegte Bereiche (viel schneller; NTFS, ext, FAT, exFAT)' }, { k: 'extend', type: 'check', label: 'Auf größerem Ziel die Hauptpartition ausdehnen (Partitionen dahinter wandern ans Ende)' }],
+    target: 'dst', args: v => { const a = ['clone', v.src, v.dst, '--verify']; if (v.skip) a.push('--skip-errors'); if (v.used) a.push('--used-only'); if (v.extend) a.push('--extend'); return a; } },
   { id: 'imgc', cat: 'image', icon: 'file', title: 'Image erstellen / konvertieren', desc: 'Komprimiert (.img.gz), roh (.img), verschlüsselt (.luks) oder als VHD für Windows/Hyper-V.', fields: [{ k: 'src', type: 'disk', label: 'Quelle (auch VHDX, VMDK, QCOW2, E01, Ex01, DMG …)', allowFile: 1 }, { k: 'dst', type: 'save', label: 'Ziel-Datei', def: () => S.info.outDir + S.info.sep + 'sicherung.img.gz' }, { k: 'skip', type: 'check', label: 'Lesefehler überspringen' }, { k: 'used', type: 'check', label: 'Nur belegte Bereiche (viel schneller; NTFS, ext, FAT, exFAT)' }, { k: 'fixed', type: 'check', label: 'VHD mit fester Größe', show: v => /\.vhd$/i.test(v.dst || '') },
       { k: 'enc', type: 'check', label: 'Verschlüsseln (LUKS2, AES-256 – unter Linux auch mit cryptsetup lesbar)', show: v => !/\.(vhd|e01)$/i.test(v.dst || '') },
       { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort für das Image (mindestens 8 Zeichen – ohne Kennwort keine Wiederherstellung!)', show: v => v.enc }],
@@ -318,9 +318,18 @@ const TASKS = [
     args: v => { const a = ['writeblock', v.dev]; if (v.mode === 'off') a.push('--off'); if (v.mode === 'status') a.push('--status'); return a; } },
   { id: 'imgv', cat: 'image', icon: 'check', title: 'Image prüfen', desc: 'Prüfsumme gegen die Metadaten bzw. die im E01 gespeicherten Hashwerte kontrollieren.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei verschlüsselten Images)', opt: 1 }], args: v => ['image', 'verify', v.file] },
   // Partitionen
-  { id: 'pshrink', cat: 'part', icon: 'pie', danger: 1, title: 'Partition verkleinern', desc: 'Dateisystem und Partition verkleinern (ext4, NTFS) – Vorstufe zum Klonen auf eine kleinere SSD. Vorher sichern! (Linux)',
-    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'nr', type: 'number', label: 'Partitionsnummer' }, { k: 'size', type: 'text', label: 'Neue Größe', ph: 'z. B. 200G' }],
-    args: v => ['part', 'shrink', v.dev, String(v.nr), v.size] },
+  { id: 'pedit', cat: 'part', icon: 'pie', danger: 1, umbau: 1, title: 'Partitionen bearbeiten', desc: 'Partitionen verschieben, verkleinern und vergrößern – samt Dateisystem (NTFS, ext2/3/4, btrfs, XFS nur größer, Swap). Balken ziehen oder Werte eingeben; fpt zeigt vorher jeden Schritt. Mit Journal: ein Stromausfall lässt sich fortsetzen. Vorher sichern!',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1, allowFile: 1 }, { k: 'wants', type: 'parted', label: 'Änderungen' }, ...journalFields()],
+    args: v => ['part', 'umbau', v.dev, ...(v.wants || []), ...journalArgs(v)] },
+  { id: 'pextend', cat: 'part', icon: 'pie', danger: 1, umbau: 1, title: 'C: vergrößern', desc: 'Die Hauptpartition (z. B. Windows C:) bis ans Ende ausdehnen. Partitionen dahinter – etwa die Windows-Wiederherstellung – wandern dafür ans Ende des Laufwerks. Typisch nach dem Klonen auf eine größere Platte.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1, allowFile: 1 }, { k: 'nr', type: 'number', label: 'Partitionsnummer', opt: 1, help: 'Leer lassen: fpt nimmt die größte Partition, die wachsen kann.' }, ...journalFields()],
+    args: v => { const a = ['part', 'ausdehnen', v.dev]; if (v.nr !== '' && v.nr != null) a.push(String(v.nr)); return a.concat(journalArgs(v)); } },
+  { id: 'pspace', cat: 'part', icon: 'pie', danger: 1, umbau: 1, title: 'Platz für Linux schaffen', desc: 'Eine Partition (z. B. Windows) verkleinern, sodass am Ende des Laufwerks freier Platz für ein weiteres System entsteht. Partitionen dahinter rücken nach.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1, allowFile: 1 }, { k: 'size', type: 'text', label: 'Freier Platz', ph: 'z. B. 50G' }, { k: 'nr', type: 'number', label: 'Partitionsnummer', opt: 1, help: 'Leer lassen: fpt nimmt die größte Partition, die schrumpfen kann.' }, ...journalFields()],
+    args: v => { const a = ['part', 'platz', v.dev, v.size]; if (v.nr !== '' && v.nr != null) a.push(String(v.nr)); return a.concat(journalArgs(v)); } },
+  { id: 'pshrink', cat: 'part', icon: 'pie', danger: 1, umbau: 1, title: 'Partition verkleinern', desc: 'Dateisystem und Partition verkleinern (NTFS, ext2/3/4, btrfs, Swap) – etwa als Vorstufe zum Klonen auf eine kleinere SSD. Vorher sichern!',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1, allowFile: 1 }, { k: 'nr', type: 'number', label: 'Partitionsnummer' }, { k: 'size', type: 'text', label: 'Neue Größe', ph: 'z. B. 200G' }, ...journalFields()],
+    args: v => ['part', 'shrink', v.dev, String(v.nr), v.size, ...journalArgs(v)] },
   { id: 'bootrepair', cat: 'part', icon: 'refresh', title: 'Windows-Startreparatur', desc: 'EFI-Bootdateien wiederherstellen (z. B. nach Klonen oder MBR→GPT). Zuerst nur prüfen, dann mit „anwenden“.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'apply', type: 'check', label: 'Tatsächlich anwenden (Linux, root)' }],
     args: v => { const a = ['bootrepair', v.dev]; if (v.apply) a.push('--apply'); return a; } },
@@ -457,6 +466,189 @@ function partBar(size, parts, big) {
   }
   return `<div class="pbar ${big ? 'big' : ''}">${h}</div>`;
 }
+// ---------- Partitionseditor ----------
+// Journal für Umbauten: im Live-System auf einen zweiten USB-Stick (sonst geht es bei Stromausfall verloren).
+function journalFields() {
+  return [{ k: 'journal', type: 'disk', label: 'USB-Stick für das Journal', removable: 1, opt: 1, show: () => !!S.info.live, help: 'Im Live-System verschwindet alles im Arbeitsspeicher bei einem Stromausfall. Auf diesem Stick legt fpt das Journal ab, damit sich ein unterbrochener Umbau fortsetzen lässt. Der Stick wird nicht gelöscht.' },
+    { k: 'nojournal', type: 'check', label: 'Ohne Journal (ein Abbruch kann dann nicht fortgesetzt werden)', show: () => !!S.info.live }];
+}
+function journalArgs(v) {
+  if (!S.info.live) return [];
+  if (v.journal) return ['--journal', v.journal];
+  return v.nojournal ? ['--no-journal'] : [];
+}
+const MiB = 1 << 20;
+const PE = { dev: '', key: '', lay: null, orig: {}, geo: {}, steps: [], warn: [], err: '', busy: false, seq: 0, timer: 0, onchange: null };
+function peSS() { return PE.lay ? PE.lay.sector_size : 512; }
+function peMount(dev, key, onchange) {
+  PE.key = key; PE.onchange = onchange;
+  if (!dev) { PE.dev = ''; PE.lay = null; peRender(); return; }
+  if (PE.dev === dev && PE.lay) { peRender(); return; }
+  PE.dev = dev; PE.lay = null; PE.err = ''; PE.steps = []; PE.warn = []; W.val[key] = [];
+  peRender();
+  const seq = ++PE.seq;
+  post('/api/part-plan', { dev, env: { FPT_LANG: LANG } }).then(l => {
+    if (seq !== PE.seq || PE.dev !== dev) return;
+    PE.lay = l; PE.orig = {}; PE.geo = {};
+    for (const p of l.partitions || []) { PE.orig[p.index] = { start: p.start, size: p.end - p.start + 1 }; PE.geo[p.index] = { ...PE.orig[p.index] }; }
+    peRender();
+  }).catch(e => { if (seq === PE.seq) { PE.lay = null; PE.err = e.message; peRender(); } });
+}
+function peWants() {
+  const ss = peSS(), out = [];
+  for (const k of Object.keys(PE.geo)) {
+    const g = PE.geo[k], o = PE.orig[k];
+    if (g.start === o.start && g.size === o.size) continue;
+    out.push(`${k}:start=${g.start * ss},size=${g.size * ss}`);
+  }
+  return out;
+}
+function peSummary() {
+  if (!PE.lay) return '';
+  const ss = peSS(), parts = [];
+  for (const p of PE.lay.partitions) {
+    const g = PE.geo[p.index], o = PE.orig[p.index];
+    if (g.size !== o.size) parts.push(`#${p.index}: ${sz(o.size * ss)} → ${sz(g.size * ss)}`);
+    else if (g.start !== o.start) parts.push(`#${p.index}: ${tr('verschoben')}`);
+  }
+  return parts.join(', ');
+}
+// Grenzen einer Partition in der aktuellen Lage: frei zwischen Vorgänger und Nachfolger.
+function peBounds(idx) {
+  const l = PE.lay, me = PE.geo[idx];
+  let lo = l.first_usable, hi = l.last_usable + 1;
+  for (const k of Object.keys(PE.geo)) {
+    if (+k === +idx) continue;
+    const g = PE.geo[k];
+    if (g.start + g.size <= me.start) lo = Math.max(lo, g.start + g.size);
+    else if (g.start >= me.start + me.size) hi = Math.min(hi, g.start);
+  }
+  return [lo, hi];
+}
+function peAlign() { return Math.max(1, Math.round((PE.lay.align || 2048))); }
+function peSet(idx, start, size) {
+  const p = PE.lay.partitions.find(x => x.index === +idx), o = PE.orig[idx], cur = PE.geo[idx], a = peAlign();
+  if (!p.move) start = cur.start;
+  if (!p.shrink) size = Math.max(size, o.size);
+  if (!p.grow) size = Math.min(size, o.size);
+  if (start !== o.start) start = Math.round(start / a) * a; // neue Lagen auf 1 MiB ausrichten
+  if (size !== o.size) size = Math.round(size / a) * a;
+  const [lo, hi] = peBounds(idx);
+  if (start < lo) start = Math.ceil(lo / a) * a;
+  if (start + size > hi) {
+    if (start !== cur.start && size === cur.size) start = Math.floor((hi - size) / a) * a; // beim Schieben am Nachbarn anhalten
+    else size = Math.floor((hi - start) / a) * a;
+  }
+  if (start < lo || size < a || start + size > hi || (!p.shrink && size < o.size) || (!p.grow && size > o.size)) return;
+  PE.geo[idx] = { start, size };
+}
+function peChanged() {
+  W.val[PE.key] = peWants();
+  peDraw();
+  PE.onchange && PE.onchange();
+  clearTimeout(PE.timer);
+  const wants = W.val[PE.key];
+  if (!wants.length) { PE.err = ''; PE.steps = []; PE.warn = []; PE.busy = false; pePlanBox(); return; }
+  PE.busy = true; pePlanBox();
+  PE.timer = setTimeout(() => {
+    const seq = ++PE.seq, dev = PE.dev;
+    post('/api/part-plan', { dev, wants, env: { FPT_LANG: LANG } }).then(r => {
+      if (seq !== PE.seq || dev !== PE.dev) return;
+      PE.busy = false; PE.err = r.error || ''; PE.steps = r.steps || []; PE.warn = (r.plan && r.plan.warnings) || [];
+      pePlanBox();
+    }).catch(e => { if (seq === PE.seq) { PE.busy = false; PE.err = e.message; PE.steps = []; pePlanBox(); } });
+  }, 350);
+}
+function peRender() {
+  const box = $('#pe');
+  if (!box) return;
+  if (!PE.dev) { box.innerHTML = `<h3>${ic('pie')} Aufteilung</h3><div class="mut">Bitte zuerst oben ein Laufwerk wählen.</div>`; return; }
+  if (!PE.lay) { box.innerHTML = `<h3>${ic('pie')} Aufteilung</h3>` + (PE.err ? `<div class="badbox">${esc(PE.err)}</div>` : `<div class="mut">Partitionen werden gelesen …</div>`); return; }
+  const l = PE.lay;
+  let h = `<div class="row"><h3 style="margin:0">${ic('pie')} Aufteilung</h3><span class="spacer"></span><button type="button" class="ghost" id="peReset">${ic('refresh')} Zurücksetzen</button></div>
+    <div class="mut small">${esc(l.kind.toUpperCase())} · ${sz(l.sectors * l.sector_size)} · ${tr('Balken verschieben, am rechten Rand ziehen ändert die Größe. Graue Teile lassen sich nicht ändern.')}</div>
+    ${l.tools === false && l.os === 'linux' ? '<p class="small warnbox">Es fehlen Werkzeuge für das Dateisystem – siehe Plan unten.</p>' : ''}
+    <div class="pe-bar" id="peBar"></div><div class="pe-scale mut small"><span>0</span><span>${sz(l.sectors * l.sector_size)}</span></div>
+    <div class="pe-rows" id="peRows"></div><div id="pePlan" class="pe-plan"></div>`;
+  box.innerHTML = h;
+  $('#peReset').onclick = () => { for (const k of Object.keys(PE.orig)) PE.geo[k] = { ...PE.orig[k] }; peChanged(); };
+  peDraw();
+  pePlanBox();
+  peWire();
+}
+function peDraw() {
+  const bar = $('#peBar'), rows = $('#peRows');
+  if (!bar || !PE.lay) return;
+  const l = PE.lay, tot = l.sectors, ss = l.sector_size;
+  let h = '';
+  for (const p of l.partitions) {
+    const g = PE.geo[p.index], o = PE.orig[p.index], ch = g.start !== o.start || g.size !== o.size;
+    if (ch) h += `<div class="pe-ghost" style="left:${o.start / tot * 100}%;width:${o.size / tot * 100}%"></div>`;
+    const fixed = !p.move && !p.shrink && !p.grow;
+    h += `<div class="pe-part ${fixed ? 'fixed' : ''} ${p.move ? 'mov' : ''} ${ch ? 'chg' : ''}" data-i="${p.index}" style="left:${g.start / tot * 100}%;width:${Math.max(g.size / tot * 100, 0.8)}%;background:${fsCol(p.fs)}" title="#${p.index} ${esc(p.label || '')} ${esc(p.fs || p.type || '')} – ${sz(g.size * ss)}${p.why ? ' – ' + esc(p.why) : ''}">
+      <b>#${p.index} ${esc(p.label || p.fs || '')}</b><span>${sz(g.size * ss)}</span>${p.shrink || p.grow ? `<i class="pe-h" data-i="${p.index}"></i>` : ''}</div>`;
+  }
+  bar.innerHTML = h;
+  if (!rows) return;
+  let r = `<div class="pe-row head"><span>Nr.</span><span>Dateisystem</span><span>Anfang (MiB)</span><span>Größe (MiB)</span><span></span></div>`;
+  for (const p of l.partitions) {
+    const g = PE.geo[p.index];
+    r += `<div class="pe-row" data-i="${p.index}"><span><b>#${p.index}</b></span><span>${esc(p.fs || p.type || '–')}${p.label ? ' · ' + esc(p.label) : ''}${p.mounted && p.mounted.length ? `<br><span class="small" style="color:var(--bad)">${tr('eingehängt:')} ${esc(p.mounted.join(', '))}</span>` : ''}${p.why ? `<br><span class="small mut">${esc(p.why)}</span>` : ''}</span>
+      <span><span class="pe-ml">Anfang (MiB)</span><input type="number" min="0" step="1" data-pe="start" data-i="${p.index}" value="${Math.round(g.start * ss / MiB)}" ${p.move ? '' : 'disabled'}></span>
+      <span><span class="pe-ml">Größe (MiB)</span><input type="number" min="1" step="1" data-pe="size" data-i="${p.index}" value="${Math.round(g.size * ss / MiB)}" ${p.shrink || p.grow ? '' : 'disabled'}></span>
+      <span>${p.grow ? `<button type="button" class="ghost small" data-pe-max="${p.index}">Max</button>` : ''}</span></div>`;
+  }
+  rows.innerHTML = r;
+}
+function pePlanBox() {
+  const b = $('#pePlan');
+  if (!b) return;
+  if (PE.busy) { b.innerHTML = `<div class="mut">${ic('refresh')} Plan wird berechnet …</div>`; return; }
+  if (PE.err) { b.innerHTML = `<div class="badbox">${esc(PE.err)}</div>`; return; }
+  if (!PE.steps.length) { b.innerHTML = `<div class="mut small">Noch keine Änderung.</div>`; return; }
+  b.innerHTML = `<h3>${tr('Plan')} – ${PE.steps.length} ${tr(PE.steps.length === 1 ? 'Schritt' : 'Schritte')}</h3><ol class="pe-steps">${PE.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>` +
+    PE.warn.map(w => `<p class="small warnbox">${esc(w)}</p>`).join('') +
+    `<p class="small mut">Vor dem Start prüft fpt alle betroffenen Dateisysteme und spielt den Plan – wenn möglich – erst auf einer Kopie durch. Die alte Partitionstabelle wird gesichert.</p>`;
+}
+function peWire() {
+  const bar = $('#peBar'), rows = $('#peRows');
+  rows.addEventListener('change', e => {
+    const el = e.target;
+    if (el.dataset.pe) {
+      const i = el.dataset.i, ss = peSS(), g = PE.geo[i], val = Math.max(0, Math.round(+el.value * MiB / ss));
+      if (el.dataset.pe === 'start') peSet(i, val, g.size); else peSet(i, g.start, val);
+      peChanged();
+    }
+  });
+  rows.addEventListener('click', e => {
+    const el = e.target.closest('[data-pe-max]');
+    if (!el) return;
+    const i = el.dataset.peMax, [, hi] = peBounds(i);
+    peSet(i, PE.geo[i].start, hi - PE.geo[i].start);
+    peChanged();
+  });
+  let drag = null;
+  bar.addEventListener('pointerdown', e => {
+    const part = e.target.closest('.pe-part');
+    if (!part) return;
+    const i = part.dataset.i, p = PE.lay.partitions.find(x => x.index === +i);
+    const resize = e.target.classList.contains('pe-h');
+    if (!resize && !p.move) return;
+    drag = { i, resize, x: e.clientX, w: bar.getBoundingClientRect().width, g: { ...PE.geo[i] } };
+    bar.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  bar.addEventListener('pointermove', e => {
+    if (!drag) return;
+    const d = Math.round((e.clientX - drag.x) / drag.w * PE.lay.sectors);
+    PE.geo[drag.i] = { ...drag.g };
+    if (drag.resize) peSet(drag.i, drag.g.start, drag.g.size + d); else peSet(drag.i, drag.g.start + d, drag.g.size);
+    peDraw();
+  });
+  const end = () => { if (drag) { drag = null; peChanged(); } };
+  bar.addEventListener('pointerup', end);
+  bar.addEventListener('pointercancel', end);
+}
 function healthChip(hv, temp) {
   if (!hv) return '';
   const k = hv === 'GUT' ? 'ok' : hv === 'VORSICHT' ? 'warn' : hv === 'SCHLECHT' ? 'bad' : '';
@@ -558,7 +750,7 @@ function viewTask(v, id, q) {
   const t = TASKS.find(x => x.id === id);
   if (!t) { v.innerHTML = '<div class="empty">Unbekannte Aufgabe</div>'; return; }
   const val = {};
-  for (const f of t.fields) val[f.k] = q[f.k] != null ? q[f.k] : (f.type === 'disks' || f.type === 'files' ? [] : defVal(f) ?? (f.type === 'check' ? false : ''));
+  for (const f of t.fields) val[f.k] = q[f.k] != null ? q[f.k] : (f.type === 'disks' || f.type === 'files' || f.type === 'parted' ? [] : defVal(f) ?? (f.type === 'check' ? false : ''));
   if (q.dev && t.fields.find(f => f.k === 'src') && !t.fields.find(f => f.k === 'dev')) val.src = q.dev;
   if (id === 'undelete' && /^(512|1024|2048|4096)$/.test(q.sector)) val.sector = q.sector;
   const resumeOnly = isRescueTask(id) && q.resume === '1';
@@ -602,6 +794,7 @@ function fieldHTML(f, val) {
     case 'number': inner = `<input type="number" data-k="${f.k}" value="${esc(v)}">`; break;
     default: inner = `<input data-k="${f.k}" value="${esc(v)}" placeholder="${esc(f.ph || '')}">`;
   }
+  if (f.type === 'parted') return '';
   return `<div class="field">${f.type !== 'check' ? `<label class="f">${esc(f.label)}${f.opt ? ' <span class="mut small">(optional)</span>' : ''}</label>` : ''}${inner}${help ? `<div class="help">${esc(help)}</div>` : ''}</div>`;
 }
 function readForm() {
@@ -619,10 +812,11 @@ function renderTask(v) {
   const danger = typeof t.danger === 'function' ? t.danger(val) : !!t.danger;
   let h = `<div class="row"><a href="#/cat/${t.cat}" class="btn ghost">← ${esc((CATS.find(c => c[0] === t.cat) || [])[1] || '')}</a></div>
    <div class="row" style="margin:8px 0 4px"><div class="dicon" style="${danger ? 'background:var(--badbg);color:var(--bad)' : ''}">${ic(t.icon, 22)}</div><div><h1>${esc(t.title)}</h1><div class="mut">${esc(t.desc || '')}</div></div></div>
-   <div class="grid task-grid"><div class="card" id="form">`;
+   <div class="grid task-grid ${t.fields.some(f => f.type === 'parted') ? 'one' : ''}"><div class="card" id="form">`;
   for (const f of t.fields) if (!f.show || f.show(val)) h += fieldHTML(f, val);
-  h += `</div><div class="card"><h3>Zusammenfassung</h3><div id="sum"></div><div style="margin-top:14px" class="row"><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic(isRescueTask(t.id) ? 'eye' : 'play')} ${isRescueTask(t.id) ? 'Vorschau' : danger ? 'Ausführen …' : 'Starten'}</button></div>
-   ${danger ? '<p class="small" style="color:var(--bad);margin-top:10px">Achtung: Diese Aktion verändert bzw. löscht Daten unwiderruflich.</p>' : ''}${S.info.admin ? '' : '<p class="small warnbox" style="margin-top:10px">fpt läuft ohne Administrator-/Root-Rechte – Laufwerkszugriffe schlagen fehl.</p>'}</div></div>`;
+  const pf = t.fields.find(f => f.type === 'parted');
+  h += `</div>${pf ? '<div class="card pe" id="pe"></div>' : ''}<div class="card"><h3>Zusammenfassung</h3><div id="sum"></div><div style="margin-top:14px" class="row"><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic(isRescueTask(t.id) ? 'eye' : 'play')} ${isRescueTask(t.id) ? 'Vorschau' : danger ? 'Ausführen …' : 'Starten'}</button></div>
+   ${danger ? `<p class="small" style="color:var(--bad);margin-top:10px">${t.umbau ? 'Achtung: Diese Aktion baut die Partitionen um. Vorher sichern!' : 'Achtung: Diese Aktion verändert bzw. löscht Daten unwiderruflich.'}</p>` : ''}${S.info.admin ? '' : '<p class="small warnbox" style="margin-top:10px">fpt läuft ohne Administrator-/Root-Rechte – Laufwerkszugriffe schlagen fehl.</p>'}</div></div>`;
   v.innerHTML = h;
   const upd = () => { readForm(); let txt; try { txt = 'fpt ' + taskArgs().map(a => /\s/.test(a) ? `"${a}"` : a).join(' '); } catch (e) { txt = '…'; } $('#sum').innerHTML = summaryHTML() + `<div class="cmd" style="margin-top:10px">${esc(txt)}</div>`; };
   $('#form').addEventListener('input', upd);
@@ -630,6 +824,7 @@ function renderTask(v) {
   $('#form').addEventListener('change', e => { upd(); if (t.fields.some(f => f.show || typeof f.help === 'function') && W.rendered !== JSON.stringify(W.val) && e.target.tagName !== 'INPUT') renderTask(v); });
   $('#startBtn').onclick = startTask;
   upd();
+  if (pf) peMount(val.dev, pf.k, upd);
 }
 function summaryHTML() {
   const t = W.t, v = W.val;
@@ -639,6 +834,7 @@ function summaryHTML() {
     let x = v[f.k];
     if (f.type === 'password') x = x ? '••••••' : '';
     else if (f.type === 'check') x = x ? 'ja' : 'nein';
+    else if (f.type === 'parted') x = peSummary();
     else if (Array.isArray(x)) x = x.join(', ');
     else if (f.type === 'disk') { const d = S.disks.find(d => d.path === x); if (d) x = `${x} (${d.model || ''}, ${sz(d.size)})`; }
     else if (f.type === 'select') { const o = (typeof f.options === 'function' ? f.options() : f.options).find(o => o[0] === x); if (o) x = o[1]; }
@@ -654,6 +850,12 @@ async function startTask() {
   const task = W, t = W.t, v = { ...W.val }, hash = location.hash;
   for (const f of t.fields) {
     if (f.opt || f.type === 'check' || f.type === 'select' || (f.show && !f.show(v))) continue; // Auswahllisten haben immer eine gültige Wahl (auch „alle“/„nein“ = leer)
+    if (f.type === 'parted') {
+      if (PE.err) { toast(esc(PE.err), 'bad'); return; }
+      if (!v[f.k].length) { toast('Im Editor ist noch nichts verändert – Balken ziehen oder Werte eingeben.', 'bad'); return; }
+      if (PE.busy) { toast('Der Plan wird noch berechnet – bitte einen Moment.', 'bad'); return; }
+      continue;
+    }
     if (f.type === 'disks' ? v[f.k].length < 2 : (v[f.k] === '' || v[f.k] == null)) { toast(`Bitte „${esc(f.label)}“ angeben.`, 'bad'); return; }
   }
   const args = taskArgs();
@@ -666,7 +868,7 @@ async function startTask() {
     const target = t.cat === 'case' ? v.fall || S.fall : v[t.target || 'dev'] || v.dev || v.path || '';
     const d = S.disks.find(d => d.path === target);
     if (d && d.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
-    const ok = await confirmDanger(t.title, target, d, args[0] === 'wipe' ? args : null);
+    const ok = await confirmDanger(t.title, target, d, args[0] === 'wipe' ? args : null, args[0] === 'part' && t.umbau);
     if (!ok) return;
   }
   const env = {};
@@ -714,12 +916,13 @@ function confirmRescue(plan, resumeOnly) {
     $('#rescueConfirm').onclick = () => { $('#modal').onclose = null; closeModal(); resolve(true); };
   });
 }
-function confirmDanger(title, target, d, planArgs) {
+function confirmDanger(title, target, d, planArgs, umbau) {
+  const word = umbau ? 'UMBAUEN' : 'LÖSCHEN';
   return new Promise(res => {
-    openModal(`<header>${ic('trash')}<b>${esc(title)}</b></header><div class="mb"><div class="badbox"><b>Alle Daten auf dem Ziel gehen unwiderruflich verloren.</b></div>
+    openModal(`<header>${ic(umbau ? 'pie' : 'trash')}<b>${esc(title)}</b></header><div class="mb"><div class="badbox"><b>${umbau ? 'Partitionen werden umgebaut. Daten bleiben erhalten – bei einem Defekt des Laufwerks oder einem Fehler können sie trotzdem verloren gehen. Vorher sichern!' : 'Alle Daten auf dem Ziel gehen unwiderruflich verloren.'}</b></div>
       <div class="kv"><span>Ziel</span><span class="mono">${esc(target)}</span>${d ? `<span>Modell</span><span>${esc(d.model || '')}</span><span>Größe</span><span>${sz(d.size)}</span><span>Seriennummer</span><span class="mono">${esc(d.serial || '–')}</span>` : ''}</div>
       ${planArgs ? '<div id="confPlan" class="small" style="margin-top:8px">Vorgehen und Dauer werden ermittelt …</div>' : ''}
-      <p>Zum Bestätigen <b>LÖSCHEN</b> eintippen:</p><input id="confIn" autocomplete="off"></div>
+      <p>Zum Bestätigen <b>${word}</b> eintippen:</p><input id="confIn" autocomplete="off"></div>
       <footer><button data-click="closeModal">Abbrechen</button><button class="danger" id="confOk" disabled>Ausführen</button></footer>`);
     const i = $('#confIn'), b = $('#confOk');
     if (planArgs) post('/api/wipe-plan', { args: planArgs, env: LANG === 'en' ? { FPT_LANG: 'en' } : {} }).then(r => {
@@ -727,7 +930,7 @@ function confirmDanger(title, target, d, planArgs) {
       if (el) el.innerHTML = (r.lines || []).map(l => `<div>${esc(l)}</div>`).join('');
     }).catch(() => { const el = $('#confPlan'); if (el) el.remove(); });
     i.focus();
-    i.oninput = () => b.disabled = i.value.trim().toUpperCase() !== 'LÖSCHEN';
+    i.oninput = () => b.disabled = i.value.trim().toUpperCase() !== word;
     b.onclick = () => { $('#modal').onclose = null; closeModal(); res(true); };
     i.onkeydown = e => { if (e.key === 'Enter' && !b.disabled) b.click(); };
     $('#modal').onclose = () => res(false);

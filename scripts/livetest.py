@@ -10,7 +10,10 @@ Netzwerkkarte wird erst danach eingesteckt.
   3. Shell: Treiber ipheth geladen, usbmuxd (iPhone-Kopplung) läuft und ist bereit.
   4. WLAN: simuliertes Funknetz (mac80211_hwsim + hostapd, WPA2) – „fpt netz wlan“ verbindet sich
      und bekommt per DHCP eine Adresse.
-  5. „reboot“ in der Shell startet den Rechner wirklich neu.
+  5. Partitionen umbauen: ext4 verkleinern, NTFS dahinter nach vorne schieben und vergrößern – mit
+     Probelauf auf einer Schattenkopie (dm-snapshot) und Journal auf einem zweiten „USB-Stick“; danach
+     sind beide Dateisysteme in Ordnung und die Testdatei unverändert.
+  6. „reboot“ in der Shell startet den Rechner wirklich neu.
 Zusätzlich wird die Startzeit bis zum Hinweis gemessen.
 """
 import json, os, re, shutil, socket, ssl, subprocess, sys, tempfile, time, urllib.request
@@ -63,6 +66,29 @@ def wlan_overlay():
     return kv
 
 
+def umbau_disks():
+    """Laufwerk mit ext4 (Testdatei) + NTFS und ein FAT-„Stick“ fürs Journal (nur mit root: losetup)."""
+    disk, stick = tmp + "/umbau.img", tmp + "/stick.img"
+    try:
+        with open(disk, "wb") as f:
+            f.truncate(400 << 20)
+        subprocess.run(["sfdisk", "-q", disk], input=b"label: gpt\nstart=2048, size=409600, type=L\nsize=204800, type=EBD0A0A2-B9E5-4433-87C0-68B6B72699C7\n", check=True)
+        src = tmp + "/inhalt"; os.makedirs(src)
+        open(src + "/markierung.txt", "w").write("fpt-umbau-test\n" * 1000)
+        reg = lambda off, size: subprocess.run(["losetup", "-f", "--show", "-o", str(off), "--sizelimit", str(size), disk],
+                                               capture_output=True, check=True).stdout.decode().strip()
+        l1 = reg(2048 * 512, 200 << 20); subprocess.run(["mkfs.ext4", "-q", "-d", src, l1], check=True); subprocess.run(["losetup", "-d", l1])
+        l2 = reg((2048 + 409600) * 512, 100 << 20); subprocess.run(["mkntfs", "-Q", "-F", l2], check=True, capture_output=True); subprocess.run(["losetup", "-d", l2])
+        with open(stick, "wb") as f:
+            f.truncate(32 << 20)
+        subprocess.run(["mkfs.vfat", stick], check=True, capture_output=True)
+        return ["-drive", "file=%s,format=raw,if=ide,index=0" % disk, "-drive", "file=%s,format=raw,if=ide,index=1" % stick]
+    except Exception as e:
+        print("HINWEIS Umbau-Test übersprungen (Testlaufwerk nicht anlegbar: %s)" % e)
+        return []
+
+
+umbau_args = umbau_disks()
 wlan_kv = wlan_overlay()
 qmp_path = os.path.join(tmp, "qmp.sock")
 port = 18444
@@ -70,7 +96,7 @@ p = subprocess.Popen(["qemu-system-x86_64", "-m", "1024", "-smp", "2", "-nograph
                       "-kernel", tmp + "/vmlinuz", "-initrd", tmp + "/initrd.img",
                       # Bildschirm zuerst, seriell zuletzt: /dev/console (Menü, Fernbedienung) liegt auf ttyS0
                       "-append", "console=tty0 console=ttyS0,115200 fpt.remote=1",
-                      "-nic", "none", "-qmp", "unix:" + qmp_path + ",server,nowait"],
+                      "-nic", "none", "-qmp", "unix:" + qmp_path + ",server,nowait"] + umbau_args,
                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 os.set_blocking(p.stdout.fileno(), False)
 buf = b""
@@ -199,6 +225,31 @@ try:
         check(b"Passwort falsch" in buf[mk:], "falsches WLAN-Passwort wird erkannt", "falsches Passwort nicht erkannt: %r" % buf[mk:][-400:])
     else:
         print("HINWEIS WLAN-Test übersprungen (mac80211_hwsim nicht ladbar)")
+
+    # Partitionen umbauen mit Probelauf (dm-snapshot) und Journal auf dem zweiten Laufwerk („Stick“)
+    if umbau_args:
+        mk = len(buf)
+        send("fpt --yes part umbau /dev/sda 1:size=150M 2:start=152M,size=max --journal /dev/sdb; echo U-$((1+1))ENDE\n")
+        wait(rb"U-2ENDE\s*\r?\n", 900, mk)
+        seg = buf[mk:]
+        check(b"Probelauf erfolgreich" in seg, "Probelauf auf einer Schattenkopie (dm-snapshot) erfolgreich",
+              "kein Probelauf: %r" % re.findall(rb"(?:Probelauf|Kein Probelauf)[^\r\n]*", seg))
+        check(b"Umbau abgeschlossen" in seg, "Umbau im Live-System abgeschlossen (ext4 verkleinert, NTFS verschoben und vergrößert)",
+              "Umbau fehlgeschlagen: %r" % seg[-900:])
+        check(b"Werkzeug" not in seg or b"fehlt" not in seg, "alle Dateisystem-Werkzeuge im Live-System vorhanden", "Werkzeuge fehlen: %r" % seg[-600:])
+        mk = len(buf)
+        send("echo V$((0+1)); e2fsck -fn /dev/sda1 >/dev/null 2>&1; echo $?; ntfsresize --check --force /dev/sda2 >/dev/null 2>&1; echo $?; "
+             "mkdir -p /mnt/t && mount -o ro /dev/sda1 /mnt/t && md5sum /mnt/t/markierung.txt | cut -c1-32; umount /mnt/t; "
+             "cat /sys/block/sda/sda2/start /sys/block/sda/sda2/size; mkdir -p /mnt/s && mount /dev/sdb /mnt/s && ls /mnt/s; umount /mnt/s; echo V$((1+1))\n")
+        m = wait(rb"(?s)V1\s*\r?\n(.*?)V2", 300, mk)
+        v = [l.strip() for l in m.group(1).decode(errors="replace").splitlines() if l.strip()]
+        import hashlib
+        want = hashlib.md5(("fpt-umbau-test\n" * 1000).encode()).hexdigest()
+        check(len(v) >= 5 and v[0] == "0" and v[1] == "0", "danach: e2fsck und ntfsresize --check ohne Befund", "Dateisysteme nach dem Umbau: %r" % v)
+        check(len(v) >= 3 and v[2] == want, "Testdatei auf ext4 unverändert", "Testdatei verändert/fehlt: %r" % v)
+        check(len(v) >= 5 and v[3] == str(152 * 2048) and int(v[4]) > 204800, "NTFS liegt jetzt bei 152 MiB und ist größer (%s Sektoren)" % (v[4] if len(v) >= 5 else "?"),
+              "NTFS-Lage falsch: %r" % v)
+        check("fpt-umbau.json" not in v, "Journal nach dem Erfolg vom Stick entfernt", "Journal liegt nach dem Erfolg noch auf dem Stick")
 
     # Neustart aus der Shell (qemu läuft mit -no-reboot und beendet sich dabei)
     send("reboot\n")
