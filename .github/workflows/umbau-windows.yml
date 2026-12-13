@@ -1,8 +1,9 @@
 name: Umbau mit Windows prüfen
 
-# Windows legt einen Datenträger mit zwei NTFS-Partitionen an und füllt sie,
-# fpt baut ihn unter Linux um (C: vergrößern; verkleinern + nach links verschieben),
-# danach prüft Windows selbst mit chkdsk und vergleicht jede Datei.
+# Windows legt Datenträger mit NTFS-, FAT32- und exFAT-Partitionen an und füllt sie,
+# fpt baut sie unter Linux um (C: vergrößern; verkleinern + nach links verschieben;
+# FAT32 verkleinern, exFAT verschieben und vergrößern), danach prüft Windows selbst
+# mit chkdsk und vergleicht jede Datei.
 on:
   workflow_dispatch:
   push:
@@ -10,6 +11,7 @@ on:
     paths:
       - "internal/resize/**"
       - "internal/app/cmd_resize.go"
+      - "internal/fsx/fat*.go"
       - ".github/workflows/umbau-windows.yml"
 
 jobs:
@@ -55,6 +57,50 @@ jobs:
             chkdsk "${l}:"
             if ($LASTEXITCODE -ne 0) { throw "chkdsk ${l}: schon vor dem Umbau $LASTEXITCODE" }
           }
+          # zweiter Datenträger: FAT32 und exFAT (die Daten liegen hinten – ein Füller vorne wird wieder gelöscht)
+          $fvhd = Join-Path $env:RUNNER_TEMP "f.vhd"
+          @"
+          create vdisk file="$fvhd" maximum=1300 type=fixed
+          select vdisk file="$fvhd"
+          attach vdisk
+          convert gpt
+          create partition primary size=600
+          format quick fs=fat32 label=FATDAT
+          assign letter=F
+          create partition primary size=300
+          format quick fs=exfat label=EXDAT
+          assign letter=X
+          "@ | Set-Content dpf.txt -Encoding ascii
+          diskpart /s dpf.txt
+          if ($LASTEXITCODE -ne 0) { throw "diskpart FAT: $LASTEXITCODE" }
+          foreach ($l in 'F','X') {
+            $fill = if ($l -eq 'F') { 400MB } else { 180MB }
+            $b = New-Object byte[] $fill; [IO.File]::WriteAllBytes("${l}:\fuell.bin", $b)
+            New-Item -ItemType Directory "${l}:\Daten mit Umlauten äöü\Unterordner" -Force | Out-Null
+            foreach ($i in 1..200) {
+              $b = New-Object byte[] (Get-Random -Minimum 1 -Maximum 300000); $rng.GetBytes($b)
+              $d = if ($i % 2) { "${l}:\Daten mit Umlauten äöü" } else { "${l}:\Daten mit Umlauten äöü\Unterordner" }
+              [IO.File]::WriteAllBytes("$d\Datei mit langem Namen $i.bin", $b)
+            }
+            Remove-Item "${l}:\fuell.bin"
+            foreach ($i in 1..200) { if ($i % 4 -eq 0) { Get-ChildItem "${l}:\" -Recurse -Filter "Datei mit langem Namen $i.bin" | Remove-Item } }
+            # fragmentierte Datei: wächst in die Lücken hinein
+            $fs = [IO.File]::Open("${l}:\fragmentiert.bin", 'Create')
+            foreach ($i in 1..60) { $b = New-Object byte[] 200000; $rng.GetBytes($b); $fs.Write($b, 0, $b.Length); $fs.Flush($true) }
+            $fs.Close()
+            $label = (Get-Volume -DriveLetter $l).FileSystemLabel
+            Get-ChildItem "${l}:\" -Recurse -File | ForEach-Object {
+              $sums += [pscustomobject]@{ Label = $label; Pfad = $_.FullName.Substring(3); Hash = (Get-FileHash $_.FullName).Hash }
+            }
+            chkdsk "${l}:"
+            if ($LASTEXITCODE -ne 0) { throw "chkdsk ${l}: schon vor dem Umbau $LASTEXITCODE" }
+          }
+          Get-Partition -DriveLetter F,X | Format-Table -AutoSize
+          @"
+          select vdisk file="$fvhd"
+          detach vdisk
+          "@ | Set-Content dpf2.txt -Encoding ascii
+          diskpart /s dpf2.txt
           $sums | ConvertTo-Json | Set-Content (Join-Path $env:RUNNER_TEMP "hashes.json")
           Get-Partition -DriveLetter S,R | Format-Table -AutoSize
           @"
@@ -67,6 +113,7 @@ jobs:
           name: windows-original
           path: |
             ${{ runner.temp }}/w.vhd
+            ${{ runner.temp }}/f.vhd
             ${{ runner.temp }}/hashes.json
           retention-days: 3
 
@@ -104,7 +151,18 @@ jobs:
           echo "::group::verkleinern + verschieben ($C:size=200M $R:start=${RS}M)"
           sudo ./fpt --yes part umbau umbau.img "$C:size=200M" "$R:start=${RS}M"
           echo "::endgroup::"
+          echo "::group::FAT32 verkleinern, exFAT verschieben und vergrößern"
+          tail -c 512 orig/f.vhd > ffooter
+          cp orig/f.vhd fat.img; truncate -s -512 fat.img
+          ./fpt part show fat.img
+          fsnr() { ./fpt part layout "$1" | python3 -c "import json,sys; p=[x for x in json.load(sys.stdin)['partitions'] if x.get('fs')=='$2']; print(p[0]['index'], p[0]['start'])"; }
+          read F FS < <(fsnr fat.img FAT32)
+          read E _ < <(fsnr fat.img exFAT)
+          ES=$(( FS * 512 / 1048576 + 300 ))
+          sudo ./fpt --yes part umbau fat.img "$F:size=300M" "$E:start=${ES}M,size=max"
+          echo "::endgroup::"
           for s in ausdehnen umbau; do ./fpt part show $s.img; cat $s.img footer > $s.vhd; done
+          ./fpt part show fat.img; cat fat.img ffooter > fat.vhd
           sudo chown "$USER" ./*.vhd
       - uses: actions/upload-artifact@v4
         with:
@@ -130,7 +188,7 @@ jobs:
         run: |
           $soll = Get-Content orig\hashes.json | ConvertFrom-Json
           $fehler = 0
-          foreach ($s in 'ausdehnen','umbau') {
+          foreach ($s in 'ausdehnen','umbau','fat') {
             Write-Host "=== $s ==="
             $vhd = (Resolve-Path "neu\$s.vhd").Path
             $disk = Mount-DiskImage -ImagePath $vhd -StorageType VHD -PassThru | Get-Disk
@@ -138,7 +196,8 @@ jobs:
             Get-Partition -DiskNumber $disk.Number | Where-Object { -not $_.DriveLetter -and $_.Type -eq 'Basic' } | ForEach-Object { Add-PartitionAccessPath -DiskNumber $disk.Number -PartitionNumber $_.PartitionNumber -AssignDriveLetter }
             Start-Sleep 2
             Get-Partition -DiskNumber $disk.Number | Format-Table PartitionNumber, DriveLetter, Offset, Size, Type -AutoSize
-            foreach ($label in 'SYSTEM','RECOVERY') {
+            $labels = if ($s -eq 'fat') { 'FATDAT','EXDAT' } else { 'SYSTEM','RECOVERY' }
+            foreach ($label in $labels) {
               $v = Get-Partition -DiskNumber $disk.Number | Get-Volume | Where-Object FileSystemLabel -eq $label
               if (-not $v) { Write-Host "::error::$s/${label}: Laufwerk nicht gefunden"; $fehler++; continue }
               $l = $v.DriveLetter
@@ -151,6 +210,8 @@ jobs:
               }
               $n = @($soll | Where-Object Label -eq $label).Count
               Write-Host "$s/${label}: $n Dateien verglichen"
+              if ($label -eq 'FATDAT' -and ($v.Size / 1MB -gt 305 -or $v.Size / 1MB -lt 280)) { Write-Host "::error::FAT32 nicht auf 300 MB verkleinert ($($v.Size / 1MB) MB)"; $fehler++ }
+              if ($label -eq 'EXDAT' -and $v.Size / 1MB -lt 900) { Write-Host "::error::exFAT nicht vergrößert ($($v.Size / 1MB) MB)"; $fehler++ }
               if ($label -eq 'SYSTEM') {
                 $mb = $v.Size / 1MB
                 if ($s -eq 'ausdehnen' -and $mb -lt 450) { Write-Host "::error::${s}: C: nicht vergrößert ($mb MB)"; $fehler++ }

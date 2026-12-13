@@ -16,6 +16,9 @@ import (
 
 // ErrProbeSpace: Der Probelauf lief aus dem Platz für die Schattenkopie – das Laufwerk ist unverändert, der
 // Umbau aber nicht vorab erprobt.
+// ErrNoTools: das nötige Programm fehlt auf diesem System.
+var ErrNoTools = errors.New("Werkzeug fehlt")
+
 var ErrProbeSpace = errors.New("zu wenig Platz für die Schattenkopie – Probelauf nicht zu Ende geführt")
 
 // Arten der Schritte.
@@ -109,7 +112,7 @@ type Caps struct {
 // FSCaps liefert, was fpt mit einem Dateisystem kann. Verschieben geht immer (Rohkopie).
 func FSCaps(fs string) Caps {
 	switch normFS(fs) {
-	case "ext2", "ext3", "ext4", "ntfs", "btrfs", "linux-swap":
+	case "ext2", "ext3", "ext4", "ntfs", "btrfs", "linux-swap", "fat32", "fat16", "vfat", "exfat":
 		return Caps{true, true}
 	case "xfs":
 		return Caps{false, true}
@@ -242,8 +245,8 @@ func fsName(fs string) string {
 
 func capsHint(fs string) string {
 	switch normFS(fs) {
-	case "fat32", "fat16", "fat12", "vfat", "exfat":
-		return " (FAT/exFAT: Größe bleibt; bei Bedarf Daten sichern, neu formatieren und zurückkopieren)"
+	case "fat12":
+		return " (FAT12: nur verschieben)"
 	case "bitlocker", "luks", "luks1", "luks2", "veracrypt":
 		return " (verschlüsselt: erst entsperren bzw. im System selbst verkleinern)"
 	case "apfs", "hfs+", "hfsx":

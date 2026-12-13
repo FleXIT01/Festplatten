@@ -294,3 +294,123 @@ func TestDevNum(t *testing.T) {
 		}
 	}
 }
+
+// TestRealExFATFuse: exFAT von mkfs.exfat, Dateien über das echte exFAT-Programm (FUSE) geschrieben – Daten
+// hinten, Lücken, eine fragmentierte Datei –, dann verkleinern und stark vergrößern; fsck.exfat und der
+// unabhängige Leser müssen nach jedem Schritt alles finden.
+func TestRealExFATFuse(t *testing.T) {
+	needRoot(t, "mkfs.exfat", "fsck.exfat", "mount.exfat-fuse", "losetup")
+	if _, err := os.Stat("/dev/fuse"); err != nil {
+		t.Skip("kein FUSE")
+	}
+	img := filepath.Join(t.TempDir(), "ex.img")
+	sh(t, "truncate", "-s", "100M", img)
+	sh(t, "mkfs.exfat", img)
+	mnt := t.TempDir()
+	withMounted := func(f func()) {
+		dev := strings.TrimSpace(sh(t, "losetup", "-f", "--show", img))
+		defer exec.Command("losetup", "-d", dev).Run()
+		sh(t, "mount.exfat-fuse", dev, mnt)
+		defer exec.Command("umount", mnt).Run()
+		f()
+	}
+	withMounted(func() {
+		os.WriteFile(filepath.Join(mnt, "fill"), make([]byte, 55<<20), 0o644)
+		for i := 0; i < 40; i++ {
+			d := filepath.Join(mnt, "Ordner äöü "+string(rune('A'+i%5)))
+			os.MkdirAll(d, 0o755)
+			b := make([]byte, (i*37)%500<<10)
+			rand.Read(b)
+			os.WriteFile(filepath.Join(d, "Datei "+string(rune('a'+i%26))+string(rune('0'+i/26))+".bin"), b, 0o644)
+		}
+		os.Remove(filepath.Join(mnt, "fill"))
+		fr, _ := os.OpenFile(filepath.Join(mnt, "fragmentiert.bin"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+		for i := 0; i < 30; i++ {
+			b := make([]byte, 150000)
+			rand.Read(b)
+			fr.Write(b)
+			fr.Sync()
+		}
+		fr.Close()
+	})
+	f, err := os.OpenFile(img, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	want := fatFiles(t, f, 0)
+	if len(want) < 40 {
+		t.Fatalf("nur %d Dateien gelesen", len(want))
+	}
+	for _, mib := range []int64{30, 3000, 40} {
+		if st, _ := f.Stat(); st.Size() < mib<<20 {
+			f.Truncate(mib << 20)
+		}
+		if err := FATResize(f, 0, mib<<20, nil); err != nil {
+			t.Fatalf("%d MiB: %v", mib, err)
+		}
+		f.Truncate(mib << 20)
+		if out, err := exec.Command("fsck.exfat", "-n", img).CombinedOutput(); err != nil {
+			t.Fatalf("fsck.exfat nach %d MiB: %v\n%s", mib, err, out)
+		}
+		sameFiles(t, want, fatFiles(t, f, 0))
+	}
+	// und das echte exFAT-Programm liest danach alles
+	withMounted(func() {
+		n := 0
+		filepath.Walk(mnt, func(p string, fi os.FileInfo, err error) error {
+			if err == nil && !fi.IsDir() {
+				n++
+			}
+			return nil
+		})
+		if n != len(want) {
+			t.Fatalf("FUSE sieht %d Dateien statt %d", n, len(want))
+		}
+	})
+}
+
+// TestRealFAT32Tools: FAT32 von mkfs.vfat, mit mtools gefüllt (Daten hinten), verkleinern und vergrößern;
+// fsck.fat muss jedes Mal sauber sein.
+func TestRealFAT32Tools(t *testing.T) {
+	for _, n := range []string{"mkfs.vfat", "fsck.fat", "mcopy", "mdel"} {
+		if _, err := exec.LookPath(n); err != nil {
+			t.Skip(n + " fehlt")
+		}
+	}
+	os.Setenv("MTOOLS_SKIP_CHECK", "1")
+	dir := t.TempDir()
+	img := filepath.Join(dir, "f.img")
+	sh(t, "truncate", "-s", "100M", img)
+	sh(t, "mkfs.vfat", "-F", "32", "-s", "1", img)
+	fill := filepath.Join(dir, "fill")
+	os.WriteFile(fill, make([]byte, 60<<20), 0o644)
+	sh(t, "mcopy", "-i", img, fill, "::/fill")
+	for i := 0; i < 25; i++ {
+		p := filepath.Join(dir, "datei_mit_langem_namen_"+string(rune('a'+i))+".bin")
+		b := make([]byte, i*40000)
+		rand.Read(b)
+		os.WriteFile(p, b, 0o644)
+		sh(t, "mcopy", "-i", img, p, "::/")
+	}
+	sh(t, "mdel", "-i", img, "::/fill")
+	f, err := os.OpenFile(img, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	want := fatFiles(t, f, 0)
+	for _, mib := range []int64{36, 400, 70} {
+		if st, _ := f.Stat(); st.Size() < mib<<20 {
+			f.Truncate(mib << 20)
+		}
+		if err := FATResize(f, 0, mib<<20, nil); err != nil {
+			t.Fatalf("%d MiB: %v", mib, err)
+		}
+		f.Truncate(mib << 20)
+		if out, err := exec.Command("fsck.fat", "-n", img).CombinedOutput(); err != nil {
+			t.Fatalf("fsck.fat nach %d MiB: %v\n%s", mib, err, out)
+		}
+		sameFiles(t, want, fatFiles(t, f, 0))
+	}
+}

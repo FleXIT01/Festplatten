@@ -38,10 +38,6 @@ func Available(fs string) []string {
 		need = []string{"btrfs"}
 	case "linux-swap":
 		need = []string{"mkswap"}
-	case "fat32", "fat16", "fat12":
-		need = []string{"fsck.fat"}
-	case "exfat":
-		need = []string{"fsck.exfat"}
 	}
 	var miss []string
 	for _, n := range need {
@@ -380,12 +376,18 @@ func (t SystemTools) Check(fs string, r Region) error {
 		if err == nil && code != 0 {
 			err = fail("btrfs check", code, out)
 		}
-	case "fat32", "fat16", "fat12":
+	case "fat32", "fat16", "fat12", "vfat":
+		if _, e := exec.LookPath("fsck.fat"); e != nil {
+			return ErrNoTools
+		}
 		out, code, err = runTool("fsck.fat", "", "-n", dev)
 		if err == nil && code != 0 {
 			err = fail("fsck.fat", code, out)
 		}
 	case "exfat":
+		if _, e := exec.LookPath("fsck.exfat"); e != nil {
+			return ErrNoTools
+		}
 		out, code, err = runTool("fsck.exfat", "", "-n", dev)
 		if err == nil && code != 0 {
 			err = fail("fsck.exfat", code, out)
