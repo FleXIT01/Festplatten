@@ -471,3 +471,5 @@ func List() ([]Info, error) {
 
 // IsMountedPath ist unter Windows über Volumesperren abgedeckt.
 func IsMountedPath(path string) bool { return false }
+
+func syncDev(d *dev) error { return d.f.Sync() }
