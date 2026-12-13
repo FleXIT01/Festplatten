@@ -299,9 +299,9 @@ jobs:
           $F = $p | Where-Object fs -eq 'FAT32'; $X = $p | Where-Object fs -eq 'exFAT'
           $mb = { param($x) [math]::Floor($x.start * 512 / 1MB) }
           $MS = (& $mb $S) + 203
-          $XS = (& $mb $F) + 203
+          $XS = (& $mb $F) + 283
           Write-Host "::group::NTFS verkleinern (Windows), NTFS verschieben + vergrößern, FAT32 verkleinern, exFAT verschieben + vergrößern"
-          .\fpt.exe --yes part umbau $dev "$($S.index):size=200M" "$($M.index):start=${MS}M,size=240M" "$($F.index):size=200M" "$($X.index):start=${XS}M,size=max"
+          .\fpt.exe --yes part umbau $dev "$($S.index):size=200M" "$($M.index):start=${MS}M,size=240M" "$($F.index):size=280M" "$($X.index):start=${XS}M,size=max"
           if ($LASTEXITCODE -ne 0) { throw "fpt umbau: $LASTEXITCODE" }
           Write-Host "::endgroup::"
           Write-Host "::group::nur NTFS an Ort und Stelle (Windows im laufenden Betrieb)"
@@ -319,7 +319,7 @@ jobs:
           Start-Sleep 2
           Get-Partition -DiskNumber $n | Format-Table PartitionNumber, DriveLetter, Offset, Size, Type -AutoSize
           $fehler = 0
-          $soll_mb = @{ NTKLEIN = 150; NTWEG = 240; FATW = 200; EXW = 500 }
+          $soll_mb = @{ NTKLEIN = 150; NTWEG = 240; FATW = 280; EXW = 400 }
           foreach ($label in 'NTKLEIN','NTWEG','FATW','EXW') {
             $v = Get-Partition -DiskNumber $n | Get-Volume | Where-Object FileSystemLabel -eq $label
             if (-not $v) { Write-Host "::error::${label}: Laufwerk nicht gefunden"; $fehler++; continue }
