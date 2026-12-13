@@ -2,6 +2,33 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- **Diagnose speichern** für Fehlermeldungen (Live-System: Menü 26 → zweiter USB-Stick; Oberfläche:
+  *Info & Hilfe → Problem melden*; `fpt support [ZIEL]`): ZIP mit Zusammenfassung in ganzen Sätzen,
+  Netzwerkkarten mit Treiber und Zustand, Standard-Gateway und Namensserver, PCI- und USB-Geräten mit Kennung
+  und Treiber (fehlende Treiber markiert), Kernel-Meldungen (auffällige zuerst), geladenen Modulen, Boot-Modus
+  und Secure Boot, Laufwerken und Einstellungen. Kennwörter, Schlüssel und Melde-Adressen – auch in den
+  Startparametern – erscheinen nur mit ihrer Länge, MAC-Adressen und Dateiinhalte gar nicht. Ziel: Datei,
+  Ordner (Name mit Rechner und Zeit) oder unter Linux ein USB-Stick, der dafür kurz eingehängt wird. In der
+  Oberfläche speichert fpt lokal in *Downloads*; über die Fernbedienung (auch die Android-App) wird die Datei
+  aufs Handy heruntergeladen – mit jeder Rechtestufe, damit auch „nur ansehen“ ein Problem melden kann.
+  Ersetzt das bisherige, kleinere Support-Paket.
+- **Prüfliste für echte Geräte** ([docs/PRUEFLISTE.md](docs/PRUEFLISTE.md)): Live-Stick (UEFI, Secure Boot,
+  BIOS), Netzwerk, WLAN, Android- und iPhone-Tethering, Handy-Fernbedienung, Android-App, PC und Laufwerke –
+  jeweils mit erwartetem Ergebnis zum Abhaken.
+
+### Geändert
+- [Vergleich mit Profi-Software](docs/VERGLEICH.md) auf den aktuellen Stand gebracht (erledigte Punkte,
+  neue Lücken wie der Play-Protect-Fehlalarm, Reihenfolge bis 2.8.0).
+
+### Geprüft
+- Live-System in der VM: Menü 26 legt die Diagnose auf einen FAT32-Stick, hängt ihn aus; Inhalt vollständig,
+  Netzwerkkarte mit Treiber erkannt, Melde-Schlüssel aus den Startparametern nicht enthalten
+  (`scripts/livediag-test.py`). Browser-Test: Speichern lokal, Download über die Fernbedienung, ohne
+  Zugangsschlüssel gesperrt.
+
 ## [2.7.2] – 2026-12-11
 
 fpt-Live-Stick aktualisieren statt neu erstellen, Snapshot-Ketten mit Basis in einem anderen Ordner,

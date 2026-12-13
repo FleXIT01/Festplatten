@@ -1391,6 +1391,11 @@ gibst du den Zugangsschlüssel der Freigabe erneut ein.
 * **Kein Netz?** `fpt netz` zeigt jede Karte mit Treiber, Kabel-Zustand („kein Kabel“, „wartet auf DHCP“)
   und Adresse – und Karten, für die kein Treiber da ist, mit ihrer Kennung (bitte melden). Die
   Fernbedienung zeigt diese Diagnose von selbst, wenn noch keine Adresse da ist.
+* **Problem melden:** Menüpunkt **26** (`fpt support /dev/sdX`) legt eine Diagnose als ZIP auf einen zweiten
+  USB-Stick – Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber samt Kennung, Kernel-Meldungen,
+  Laufwerke und Boot-Modus, ohne Kennwörter und Schlüssel. Am anderen Rechner einfach mitschicken; daraus
+  lässt sich ein fehlender Treiber gezielt nachrüsten. Was am echten Gerät zu prüfen ist:
+  [Prüfliste](PRUEFLISTE.md).
 
 Selbst bauen: `sudo ./scripts/build-live.sh` (Debian/Ubuntu; benötigte Pakete im Kopf des Skripts). Das
 braucht Root, rund ein Dutzend Pakete und einen Linux-Kernel und geht unter Windows und macOS nicht – deshalb
@@ -1802,7 +1807,12 @@ fpt search beweis.img 504b0304 --hex         # Bytefolge (hier: ZIP-Signatur)
 ```
 
 `fpt config` speichert Vorgaben (Bearbeiter, Organisation, **Firmenlogo**, Zertifikatsordner, Zentrale), die
-für alle Befehle gelten; `fpt support` schnürt ein Support-Paket, `fpt update --check` prüft auf neue
+für alle Befehle gelten; `fpt support [ZIEL]` (Menü 26, Oberfläche: *Info & Hilfe → Problem melden*)
+speichert eine Diagnose für Fehlermeldungen – Version, Boot-Modus, Netzwerkkarten mit Treiber und Zustand,
+PCI-/USB-Geräte mit Kennung und Treiber, Kernel-Meldungen, Laufwerke und Einstellungen als ZIP mit
+Textdateien. Kennwörter, Schlüssel und Melde-Adressen (auch in den Startparametern) erscheinen nur mit ihrer
+Länge; Dateiinhalte und MAC-Adressen gar nicht. ZIEL ist eine Datei, ein Ordner (Name mit Rechner und Zeit)
+oder unter Linux ein USB-Stick, der dafür kurz eingehängt wird. `fpt update --check` prüft auf neue
 Versionen, `fpt update --install` aktualisiert selbst. Für Sektor-Ansicht und Bearbeitung auf Byte-Ebene gibt es `fpt hex`.
 
 ### Hardware-Prüfung mit Protokoll (`fpt hwtest`)

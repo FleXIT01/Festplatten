@@ -662,6 +662,27 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     else ok('Veralteter Zugang (z. B. Web-App nach Neustart): verständliche Seite statt Fehlertext');
   }
 
+  // „Diagnose speichern“ (Info & Hilfe): lokal legt fpt die ZIP selbst im Download-Ordner ab;
+  // über die Fernbedienung kommt sie als normaler Download (GET mit Zugangsschlüssel).
+  {
+    await page.goto(url + '#/about');
+    await ready();
+    await page.click('#diagBtn');
+    await page.waitForFunction(() => /Downloads|Fehler/.test(document.getElementById('diagRes').textContent), null, { timeout: 30000 }).catch(() => {});
+    const res = await page.locator('#diagRes').textContent();
+    const m = /(\S*fpt-diagnose-\S+\.zip)/.exec(res);
+    const zipOK = m && fs.existsSync(m[1]) && fs.readFileSync(m[1]).subarray(0, 2).toString() === 'PK';
+    const base = new URL(url);
+    const dl = await fetch(new URL('/api/support?t=' + base.searchParams.get('t'), base));
+    const cd = dl.headers.get('content-disposition') || '';
+    const body = Buffer.from(await dl.arrayBuffer());
+    const noTok = await fetch(new URL('/api/support', base));
+    if (!zipOK) fail('Diagnose speichern: keine ZIP im Download-Ordner – ' + res);
+    else if (!dl.ok || !/attachment; filename="fpt-diagnose-.*\.zip"/.test(cd) || body.subarray(0, 2).toString() !== 'PK') fail(`Diagnose herunterladen: ${dl.status} ${cd}`);
+    else if (noTok.status !== 401) fail('Diagnose ohne Zugangsschlüssel abrufbar: ' + noTok.status);
+    else ok(`Diagnose: lokal gespeichert (${path.basename(m[1])}), als Download abrufbar, ohne Zugangsschlüssel gesperrt`);
+  }
+
   // Selbst aktualisieren wie ein Anwender: „Auf neue Version prüfen“ → „Jetzt aktualisieren“.
   // fpt lädt die passende Datei vom (lokalen) Veröffentlichungs-Server, prüft SHA256SUMS.txt,
   // startet die neue Fassung probeweise, ersetzt sich und startet auf derselben Adresse neu –

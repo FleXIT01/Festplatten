@@ -277,6 +277,11 @@ has that the current state no longer has.
 * **macOS: "is damaged and can't be opened":** `xattr -dr com.apple.quarantine "/Applications/Festplatten-Toolkit.app"`
 * **Antivirus warning:** new unsigned programs with drive access are sometimes flagged. Check the
   checksums (`SHA256SUMS.txt`, `BUILDINFO.txt`) or rebuild bit-identically with `go run ./scripts/reproduce Programm`.
+* **Anything else (network, Wi-Fi, a drive not detected …):** save a diagnosis and attach it to your report –
+  **Info & help → Report a problem → Save diagnosis** (saved to *Downloads*; on a phone it is downloaded),
+  in the live system menu item **26** (onto a second USB stick), or `fpt support`. The ZIP file contains no
+  passwords, keys or file contents. A step-by-step list for testing on real hardware (German):
+  [Prüfliste](PRUEFLISTE.md).
 
 ---
 
