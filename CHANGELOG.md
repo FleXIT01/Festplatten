@@ -2,6 +2,38 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+Partitionen umbauen: verschieben, verkleinern und vergrößern samt Dateisystem – mit Probelauf, Journal
+gegen Stromausfall und grafischem Editor. Dazu signierte Veröffentlichungen.
+
+### Neu
+- **`fpt part umbau GERÄT NR:start=…,size=… …`**: mehrere Partitionen in einem Durchgang verschieben,
+  verkleinern und vergrößern (NTFS, ext2/3/4, btrfs; XFS nur größer; Swap; FAT32/exFAT und Partitionen ohne
+  bekanntes Dateisystem verschieben). fpt plant die Reihenfolge selbst, sodass nichts überschrieben wird;
+  `--dry-run` zeigt nur den Plan. Dazu `part move GERÄT NR ZIEL` für eine einzelne Partition.
+- **Sicher bei Stromausfall:** Verschieben in Stücken mit Journal und Prüfsumme je Stück;
+  `fpt part umbau GERÄT --resume --journal …` setzt genau dort fort. Im Live-System gehört das Journal auf
+  einen zweiten USB-Stick (`--journal /dev/sdX`).
+- **Probelauf auf einer Zwischenschicht** (Linux, device-mapper-Snapshot): Der ganze Plan läuft zuerst auf
+  einer Kopie-beim-Schreiben, alle Dateisysteme werden geprüft, erst dann echt. Vorher prüft fpt jedes
+  betroffene Dateisystem und sichert die Partitionstabelle.
+- **Assistenten:** `part ausdehnen` („C: vergrößern“, schiebt z. B. die Windows-Wiederherstellung ans Ende),
+  `part platz` („Platz für Linux schaffen“), `clone --extend` (auf größere Platte klonen und ausdehnen).
+- **Grafischer Partitionseditor** in der Oberfläche (*Partitionen → Partitionen bearbeiten*): Balken ziehen,
+  Größe am Griff ändern, Werte in MiB, „Max“; darunter alle Schritte, bevor etwas geschieht; auch in der
+  Handy-Ansicht. Neue Karten *C: vergrößern* und *Platz für Linux schaffen*, Klonen mit „danach ausdehnen“.
+- **Signierte Veröffentlichungen (Ed25519):** `SHA256SUMS.txt.sig`; Selbst-Aktualisierung und Laden der
+  Live-ISO prüfen die Signatur, sobald ein Schlüssel im Programm hinterlegt ist, und verweigern sonst.
+  Einrichten einmalig mit `scripts/update-key.sh` (GitHub-Secret `FPT_UPDATE_KEY`).
+- **Live-System:** resize2fs, e2fsck, ntfsresize, xfs_growfs, xfs_repair, btrfs, fsck.fat, fsck.exfat,
+  mkswap, dmsetup und das Modul dm_snapshot an Bord.
+- **Windows-Prüflauf** auf GitHub: Windows legt NTFS-Partitionen an, fpt baut sie unter Linux um, Windows
+  prüft mit `chkdsk` und vergleicht jede Datei.
+
+### Geändert
+- Partitionstypen erscheinen in der englischen Oberfläche englisch.
+
 ## [2.7.3] – 2026-12-13
 
 Diagnose zum Mitschicken (Live-System, Oberfläche, Handy), Prüfliste für echte Geräte und ein aktueller

@@ -183,7 +183,10 @@ Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere 
    `fpt config set update-url URL` fest. `fpt update --install` aktualisiert fpt selbst: lädt die passende
    Datei (System, Prozessor, Oberflächen- oder Konsolenfassung, ältere Systeme), prüft sie gegen
    `SHA256SUMS.txt`, startet sie probeweise und ersetzt erst dann das Programm – schlägt ein Schritt fehl,
-   bleibt die alte Fassung unverändert. In der Oberfläche unter *Info & Hilfe → Version & Aktualisierung →
+   bleibt die alte Fassung unverändert. Ab 2.8.0 ist `SHA256SUMS.txt` zusätzlich mit einem eigenen
+   Schlüssel signiert (Ed25519, `SHA256SUMS.txt.sig`); fpt prüft die Signatur vor dem Update und vor dem
+   Laden der Live-ISO und verweigert beides, wenn sie fehlt oder nicht passt. So kann auch ein gekaperter
+   GitHub-Zugang kein gefälschtes Update unterschieben. In der Oberfläche unter *Info & Hilfe → Version & Aktualisierung →
    Jetzt aktualisieren*; danach startet fpt von selbst neu und das Fenster lädt die neue Fassung.
    Liegt fpt in einem Ordner ohne Schreibrecht, sagt fpt das und verweist auf die Download-Seite.
 
@@ -1617,6 +1620,77 @@ Partitionen (weitere werden zu logischen, wenn davor ein Sektor frei ist).
 Geprüft mit sfdisk, sgdisk, fsck.vfat und e2fsck: MBR → GPT → MBR ergibt wieder exakt die Ausgangstabelle,
 die Dateisysteme bleiben fehlerfrei.
 
+### Partitionen umbauen: verschieben, verkleinern, vergrößern
+
+`fpt part umbau` ändert Lage und Größe mehrerer Partitionen in einem Durchgang, samt Dateisystem. fpt
+errechnet die Reihenfolge selbst (erst verkleinern, dann verschieben, dann vergrößern, zuletzt prüfen),
+sodass keine Partition eine andere überschreibt.
+
+```bash
+sudo fpt part layout /dev/sda                              # was geht wo? (JSON, auch für die Oberfläche)
+sudo fpt part umbau /dev/sda 3:size=200G --dry-run         # nur den Plan zeigen
+sudo fpt part umbau /dev/sda 3:size=200G 4:start=-200G,size=max --journal /dev/sdc
+sudo fpt part move /dev/sda 4 ende                         # einzelne Partition ans Ende
+sudo fpt part resize /dev/sda 3 max                        # einzelne Partition bis zum Nachbarn
+```
+
+Angaben je Partition: `NR:start=…,size=…` – Größen mit K/M/G/T (Basis 1024), `size=max` füllt bis zum
+Nachbarn bzw. Ende, `start=+500M`/`-500M` verschiebt relativ. Alles wird auf 1 MiB ausgerichtet.
+
+| Dateisystem | verkleinern | vergrößern | verschieben |
+|---|---|---|---|
+| NTFS | ✔ (ntfsresize) | ✔ | ✔ |
+| ext2/3/4 | ✔ (resize2fs) | ✔ | ✔ |
+| btrfs | ✔ | ✔ | ✔ |
+| XFS | – (geht technisch nicht) | ✔ (xfs_growfs) | ✔ |
+| Swap | ✔ (neu angelegt, gleiche UUID) | ✔ | ✔ |
+| FAT32, exFAT | – | – | ✔ (Bootsektor wird angepasst) |
+| ohne/unbekanntes Dateisystem, verschlüsselt (BitLocker, LUKS) | – | – | ✔ nur als Ganzes |
+
+Nicht möglich: eingehängte Partitionen (vorher aushängen), APFS/HFS+ (nur unter macOS mit Bordmitteln),
+ReFS, dynamische Datenträger und Storage Spaces. Das Laufwerk, von dem das laufende System startet, baut
+man im **fpt-Live-System** um. Unter Windows und macOS fehlen die Dateisystem-Werkzeuge; dort zeigt fpt den
+Plan und verweist auf das Live-System.
+
+**Sicherheitsnetz – drei Stufen:**
+
+1. **Vorab:** Jedes betroffene Dateisystem wird geprüft (`e2fsck -fn`, `ntfsresize --check`, `xfs_repair -n`,
+   `btrfs check`, `fsck.fat -n`, `fsck.exfat -n`). Ist eines nicht sauber, beginnt fpt gar nicht erst. Die
+   Partitionstabelle wird gesichert (`~/.config/fpt/tabellen/…-vor-umbau.json`).
+2. **Probelauf auf einer Zwischenschicht:** Unter Linux spielt fpt den ganzen Plan zuerst auf einem
+   device-mapper-Snapshot durch – geschrieben wird dabei nur in eine Änderungsdatei, das Original bleibt
+   unberührt. Danach werden alle Dateisysteme der Probe geprüft. Erst wenn alles sauber ist, läuft der Umbau
+   echt. Fehlt `dm_snapshot` (oder ist kein Platz für die Änderungsdatei), sagt fpt das deutlich und arbeitet
+   ohne Probe weiter (`--probe ja` erzwingt sie, `--probe nein` schaltet sie ab, `--probe-dir ORDNER` legt
+   die Änderungsdatei woanders ab).
+3. **Journal gegen Stromausfall:** Verschoben wird in Stücken bis 64 MiB, nie über die eigene Quelle hinweg;
+   nach jedem Stück stehen Position und Prüfsumme im Journal. Fällt der Strom aus, setzt
+   `fpt part umbau GERÄT --resume --journal …` genau dort fort, wo es aufgehört hat – auch mitten im
+   Verschieben. Am PC liegt das Journal im Einstellungsordner, **im Live-System muss es auf einen zweiten
+   USB-Stick** (`--journal /dev/sdX`; der Stick wird selbst eingehängt), weil der Arbeitsspeicher einen
+   Stromausfall nicht übersteht. Nach jedem Verschieben werden die Daten am Ziel noch einmal gelesen und mit
+   den Prüfsummen verglichen.
+
+**Assistenten für die typischen Fälle** (auch in der Oberfläche):
+
+```bash
+sudo fpt part ausdehnen /dev/sda          # „C: vergrößern“: Partitionen dahinter (z. B. Wiederherstellung)
+                                          #  ans Ende schieben, C: um den freien Platz vergrößern
+sudo fpt part platz /dev/sda 100G         # „Platz schaffen“ (z. B. für Linux): größte Partition um 100 GB verkleinern
+sudo fpt clone /dev/sda /dev/sdb --extend # auf größere Platte klonen, danach C: auf den neuen Platz ausdehnen
+```
+
+In der Oberfläche: Kategorie **Partitionen** → *Partitionen bearbeiten* (grafischer Editor: Balken ziehen
+verschiebt, der Griff am rechten Rand ändert die Größe, Felder in MiB, „Max“ füllt bis zum Nachbarn; darunter
+die Liste aller Schritte, bevor etwas geschieht), *C: vergrößern*, *Platz schaffen* und *Partition
+verkleinern*. Bestätigt wird mit dem Wort **UMBAUEN**.
+
+Geprüft: Abbruch nach *jedem* einzelnen Stück und Fortsetzen (nach links, nach rechts, überlappend) ergibt
+bitgleiche Daten; echte Dateisysteme (ext4, NTFS, XFS, btrfs, FAT32, exFAT, Swap) bestehen danach ihre
+eigene Prüfung; im fpt-Live-System (VM) läuft der Umbau mit Probelauf und Journal auf dem Stick; ein
+Windows-Prüflauf auf GitHub legt NTFS-Partitionen **mit Windows** an, fpt baut sie um, und Windows' eigenes
+`chkdsk` meldet danach keine Fehler, jede Datei ist bitgleich.
+
 ### Auf eine kleinere SSD klonen
 
 Ist die Ziel-SSD kleiner als die Quelle, verkleinert man zuerst das letzte Dateisystem so weit, dass der
@@ -1628,8 +1702,9 @@ sudo fpt clone /dev/sda /dev/sdb --used-only   # auf die kleinere SSD klonen
 sudo fpt bootrepair /dev/sdb               # bei Windows: EFI-Start wiederherstellen
 ```
 
-`part shrink` nutzt die Systemwerkzeuge resize2fs (ext2/3/4) bzw. ntfsresize (NTFS) über ein Loop-Gerät –
-**vorher sichern**. In der Oberfläche: *Partitionen → Partition verkleinern*.
+`part shrink` nutzt die Systemwerkzeuge resize2fs (ext2/3/4) bzw. ntfsresize (NTFS) über ein Loop-Gerät,
+mit Vorab-Prüfung, Probelauf und Journal wie oben – **trotzdem vorher sichern**. In der Oberfläche:
+*Partitionen → Partition verkleinern*.
 
 ### Windows-Startreparatur
 

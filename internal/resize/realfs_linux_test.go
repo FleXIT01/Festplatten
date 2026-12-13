@@ -272,3 +272,13 @@ func TestRealBtrfsXFS(t *testing.T) {
 		})
 	})
 }
+
+func TestLastLineNTFS(t *testing.T) {
+	out := "ntfsresize v2022.10.3\\nSuccessfully resized NTFS on device '/dev/loop0'.\\nYou can go on to shrink the device for example with Linux fdisk.\\ncan recover the partition table by TestDisk or Parted's rescue mode.\\n"
+	if got := lastLine(strings.ReplaceAll(out, `\n`, "\n")); got != "Successfully resized NTFS on device '/dev/loop0'." {
+		t.Fatal(got)
+	}
+	if got := lastLine("a\nb\n"); got != "b" {
+		t.Fatal(got)
+	}
+}

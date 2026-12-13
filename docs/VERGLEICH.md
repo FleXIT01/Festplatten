@@ -1,6 +1,6 @@
 # fpt im Vergleich mit professioneller Software – Stand und was noch fehlt
 
-Stand: 13. Dezember 2026 (fpt 2.7.2). Verglichen wird je Bereich mit den bekannten kommerziellen und freien Werkzeugen.
+Stand: 13. Dezember 2026 (fpt 2.7.3 + Änderungen für 2.8.0). Verglichen wird je Bereich mit den bekannten kommerziellen und freien Werkzeugen.
 Legende: ★★★ hoch · ★★ mittel · ★ gering · ✅ umgesetzt · 🧑 braucht dich (Hardware, Konto, Entscheidung)
 
 ## Kurzfazit
@@ -10,7 +10,8 @@ der **Glaubwürdigkeit**: echte Fremddaten, Hardware-Nachweise, Fehlerbehandlung
 gearbeitet. Gegen echte Images von Digital Corpora und CIRCL geprüft, fanden sich fünf echte Fehler, alle
 behoben (siehe unten). Seitdem dazugekommen: Zertifikate nach NIST SP 800-88 Rev. 2 / IEEE 2883, Fragmente
 beim Carving zusammensetzen, Video-Reparatur, VeraCrypt vollständig, WLAN im Live-System, Bedienung per Handy
-(eigene Ansicht, Web-App, Android-App) und Diagnose zum Mitschicken. Offen sind vor allem Dinge, die echte
+(eigene Ansicht, Web-App, Android-App), Diagnose zum Mitschicken und – für 2.8.0 – Partitionen umbauen samt
+Dateisystem sowie signierte Veröffentlichungen. Offen sind vor allem Dinge, die echte
 Hardware oder deine Entscheidung brauchen; was am echten Gerät zu prüfen ist, steht in der
 [Prüfliste](PRUEFLISTE.md).
 
@@ -81,7 +82,8 @@ Vergleich: Acronis, Macrium Reflect, Clonezilla, GParted, MiniTool
 
 | Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
 |---|---|---|---|
-| Partitionen verschieben/verkleinern samt Dateisystem | GParted, MiniTool | ★★ | ★★★ |
+| ✅ Partitionen verschieben/verkleinern/vergrößern samt Dateisystem (NTFS, ext2/3/4, btrfs, XFS größer, Swap), Probelauf auf Snapshot, Journal gegen Stromausfall, grafischer Editor, Assistenten „C: vergrößern“/„Platz schaffen“; geprüft mit Windows-`chkdsk` | GParted, MiniTool | – | – |
+| FAT32/exFAT in der Größe ändern (heute nur verschieben), Umbau direkt unter Windows/macOS (heute Live-System/Linux) | GParted, MiniTool | ★ | ★★ |
 | Inkrementelle Sicherung, Zeitplan, einzelne Dateien aus der Sicherung | Macrium, Acronis | ★★ | ★★★ |
 | Eigene Formatierer für NTFS/exFAT/ext4 (heute Systemwerkzeuge, FAT32 eigen) | MiniTool | ★ | ★★★ |
 
@@ -108,6 +110,7 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 |---|---|
 | 🧑 Repository aufräumen: Absender der Commits, Programme in Releases statt im Repository | deine Entscheidung (siehe unten) |
 | ✅ Öffentlich, Releases mit reproduzierbaren Builds, Prüfsummen und Herkunftsnachweis; Selbst-Aktualisierung (Programm, Live-Stick, Android-App) | – |
+| ✅ Signierte Veröffentlichungen (Ed25519 über `SHA256SUMS.txt`, geprüft bei Selbst-Aktualisierung und ISO-Download) | 🧑 einmalig `scripts/update-key.sh` |
 | Code-Signatur (SignPath für Open Source kostenlos), winget, `.deb`, Homebrew | erst mit Publikum |
 
 ## Empfohlene Reihenfolge ab jetzt
@@ -117,6 +120,6 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 3. 🧑 Schreibschutz unter Windows von Hand bestätigen (Schattenkopien und Journal: ✅).
 4. Android-App ohne Selbst-Installation (Updates über den Browser), danach Fehlalarm bei Google melden.
 5. Live-Stick-Aktualisierung kleiner machen (nur den fpt-Teil tauschen) und die Go-Version im Release festlegen.
-6. Groß (2.8.0): Partitionen verschieben und verkleinern samt Dateisystem, mit Stromausfall-Schutz, Probelauf
-   und grafischem Editor; signierte Updates.
+6. ✅ Groß (2.8.0): Partitionen umbauen samt Dateisystem, mit Stromausfall-Schutz, Probelauf und grafischem
+   Editor; signierte Veröffentlichungen (🧑 Schlüssel einmalig einrichten).
 7. Danach nach Bedarf: ZFS-RAID-Z, SMART-Datenbank je Modell, NVMe-USB-Brücken, inkrementelle Sicherung.

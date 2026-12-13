@@ -37,7 +37,10 @@ die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte
 | Festplatte klickt oder ist sehr langsam | **Defektes Laufwerk sichern** (schonend, direkt) – nicht mehr normal zugreifen | `fpt rescue --direct --fs-first` |
 | PC/Platte verkaufen oder entsorgen | Sicher löschen → **Laufwerk löschen** (mit Zertifikat) | `fpt wipe --method auto` |
 | Einzelne Dateien spurlos entfernen | Sicher löschen → **Dateien/Ordner löschen** | `fpt shred` |
-| Auf eine neue, größere SSD umziehen | Klonen & Images → **Laufwerk klonen** | `fpt clone` |
+| Auf eine neue, größere SSD umziehen | Klonen & Images → **Laufwerk klonen** (Häkchen „danach ausdehnen“) | `fpt clone --extend` |
+| C: ist zu klein, dahinter ist Platz | Partitionen → **C: vergrößern** | `fpt part ausdehnen` |
+| Platz für ein zweites System (z. B. Linux) | Partitionen → **Platz für Linux schaffen** | `fpt part platz` |
+| Partitionen verschieben oder in der Größe ändern | Partitionen → **Partitionen bearbeiten** | `fpt part umbau` |
 | Verschlüsseltes Laufwerk öffnen (BitLocker/LUKS/VeraCrypt/FileVault) | Verschlüsselung → **Entschlüsseln** | `fpt unlock` |
 | Eigenes Kennwort vergessen | Verschlüsselung → **Kennwort suchen** | `fpt crack` |
 | Ist der billige Stick wirklich so groß? | Diagnose → **Fälschungstest USB/SD** | `fpt fakecheck` |
@@ -368,8 +371,30 @@ weiter schädigen.
 1. Neues Laufwerk anschließen (gleich groß oder größer).
 2. **Klonen & Images** → **Laufwerk klonen** → Quelle (alt) und Ziel (neu) wählen.
 3. Alles auf dem Ziel wird überschrieben; nach dem Kopieren prüft fpt die Kopie (SHA-256).
-4. Zusätzlichen Platz eines größeren Ziels können Sie anschließend mit der Datenträgerverwaltung
-   (Windows), dem Festplattendienstprogramm (Mac) oder GParted (Linux) der Partition zuschlagen.
+4. Ist das Ziel größer, setzen Sie das Häkchen **„danach ausdehnen“**: fpt schlägt den zusätzlichen Platz
+   gleich der größten Partition (meist C:) zu. Das geht unter Linux und im fpt-Live-System; unter Windows
+   und am Mac nehmen Sie dafür danach die Datenträgerverwaltung bzw. das Festplattendienstprogramm.
+
+### Partitionen vergrößern, verkleinern oder verschieben
+
+Typische Fälle: C: ist voll, aber die Platte hätte noch Platz; neben Windows soll Linux Platz bekommen;
+eine Partition soll an eine andere Stelle.
+
+1. Am besten im **fpt-Live-System** starten – das Laufwerk, auf dem das laufende System liegt, kann man
+   nicht umbauen. Einen zweiten USB-Stick für das Journal anstecken (schützt bei Stromausfall).
+2. Kategorie **Partitionen** → **Partitionen bearbeiten** und das Laufwerk wählen. Ein Balken zeigt die
+   Partitionen: Ziehen verschiebt, der Griff am rechten Rand ändert die Größe; daneben geht es auch mit
+   Zahlen. Für die häufigsten Fälle gibt es fertige Assistenten: **C: vergrößern** und **Platz für Linux
+   schaffen**.
+3. Unter dem Balken steht jeder einzelne Schritt. Erst mit **Ausführen** und dem Wort **UMBAUEN** geht es los.
+4. fpt prüft vorher alle Dateisysteme, probiert den Umbau auf einer Zwischenschicht aus und prüft danach
+   noch einmal. Fällt mittendrin der Strom aus: das Live-System neu starten, den Journal-Stick wieder
+   anstecken und in der Konsole (Menü 0) `fpt part umbau GERÄT --resume --journal /dev/sdX` eingeben –
+   fpt macht genau dort weiter, wo es aufgehört hat.
+
+> Trotz aller Prüfungen: **vorher sichern** (Klonen & Images → Image erstellen). Verschlüsselte Partitionen
+> (BitLocker, LUKS) lassen sich nur als Ganzes verschieben; BitLocker vorher in Windows ausschalten, wenn
+> die Größe geändert werden soll.
 
 Zum Sichern ohne zweites Laufwerk: **Image erstellen** speichert das ganze Laufwerk als Datei
 (auf Wunsch komprimiert als `.img.gz` oder als VHD für virtuelle Maschinen/Hyper-V).
