@@ -339,3 +339,16 @@ func IsMountedPath(path string) bool {
 	m := diskutilPlist("info", path)
 	return m != nil && PlistString(m, "MountPoint") != ""
 }
+
+// syncDev: fsync (F_FULLFSYNC) gibt es auf Rohgeräten (/dev/rdiskN) nicht – dort den Gerätecache mit
+// DKIOCSYNCHRONIZE leeren.
+func syncDev(d *dev) error {
+	err := d.f.Sync()
+	if err == nil || d.isFile {
+		return err
+	}
+	if e := ioctlPtr(d.f.Fd(), dkiocSynchronize, nil); e == nil {
+		return nil
+	}
+	return err
+}

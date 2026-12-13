@@ -506,3 +506,5 @@ func IsMountedPath(path string) bool {
 	}
 	return len(collectMounts(filepath.Base(real), readMounts())) > 0
 }
+
+func syncDev(d *dev) error { return d.f.Sync() }

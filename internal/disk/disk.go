@@ -154,7 +154,7 @@ func (d *dev) Fd() uintptr {
 	}
 	return d.f.Fd()
 }
-func (d *dev) Sync() error { return d.f.Sync() }
+func (d *dev) Sync() error { return syncDev(d) }
 func (d *dev) Close() error {
 	err := d.f.Close()
 	for i := len(d.releases) - 1; i >= 0; i-- {

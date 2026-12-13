@@ -349,7 +349,8 @@ func FSCheckable(fs string) bool {
 	case "ext2", "ext3", "ext4", "ntfs", "xfs", "btrfs", "fat32", "fat16", "fat12", "vfat", "exfat":
 		return true
 	}
-	return false
+	_, ok := osCaps[normFS(fs)] // HFS+/APFS unter macOS
+	return ok
 }
 
 func humanBytes(n int64) string {
