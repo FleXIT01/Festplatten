@@ -237,6 +237,41 @@ func cmdPartUmbau(c *command, sub string, pos []string, o umbauOpts) error {
 			return err
 		}
 		wants = append(wants, w)
+	case "ausdehnen", "extend", "c-vergroessern":
+		idx := 0
+		if len(pos) >= 3 {
+			n, err := strconv.Atoi(pos[2])
+			if err != nil {
+				return fmt.Errorf("Partitionsnummer %q ungültig", pos[2])
+			}
+			idx = n
+		} else if idx, err = resize.PickGrow(t); err != nil {
+			return err
+		}
+		ui.Info("Vergrößere %s um den freien Platz dahinter.", resize.Describe(t, idx))
+		if wants, err = resize.WantsGrowInto(t, idx); err != nil {
+			return err
+		}
+	case "platz", "make-space":
+		if len(pos) < 3 {
+			return fmt.Errorf("Form: part platz GERÄT GRÖSSE [NR]")
+		}
+		b, err := ui.ParseSize(pos[2])
+		if err != nil {
+			return err
+		}
+		idx := 0
+		if len(pos) >= 4 {
+			if idx, err = strconv.Atoi(pos[3]); err != nil {
+				return fmt.Errorf("Partitionsnummer %q ungültig", pos[3])
+			}
+		} else if idx, err = resize.PickShrink(t); err != nil {
+			return err
+		}
+		ui.Info("Verkleinere %s um %s; der Platz wird dahinter frei.", resize.Describe(t, idx), ui.SI(b))
+		if wants, err = resize.WantsMakeSpace(t, idx, b); err != nil {
+			return err
+		}
 	default: // umbau
 		if len(pos) < 3 {
 			return fmt.Errorf("Form: part umbau GERÄT NR:start=…,size=… [NR:…]")
@@ -249,6 +284,11 @@ func cmdPartUmbau(c *command, sub string, pos []string, o umbauOpts) error {
 			wants = append(wants, w)
 		}
 	}
+	return umbauExec(dev, t, size, wants, o)
+}
+
+// umbauExec plant und führt die Wünsche aus (gemeinsam für alle Umbau-Befehle und Assistenten).
+func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umbauOpts) error {
 	resolveMax(wants, t)
 	if runtime.GOOS == "windows" {
 		return windowsResize(dev, t, wants, o)

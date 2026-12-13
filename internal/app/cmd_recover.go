@@ -26,6 +26,7 @@ import (
 	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/imaging"
+	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/rescue"
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/vdisk"
@@ -48,7 +49,7 @@ func init() {
 			"       --snapshot NAME zeigt und rettet, was seit dem Snapshot gelöscht oder geändert wurde; --apfs-volume N|NAME", run: cmdUndelete})
 	register(&command{name: "clone", aliases: []string{"klonen"}, group: "Klonen & Images",
 		short: "Laufwerk 1:1 klonen mit SHA-256-Verifikation",
-		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--used-only] [--force-system]", run: cmdClone})
+		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--used-only] [--extend] [--force-system]", run: cmdClone})
 	register(&command{name: "image", aliases: []string{"backup"}, group: "Klonen & Images",
 		short: "Images erstellen (parallel gzip), wiederherstellen, prüfen",
 		usage: "image create QUELLE DATEI.img|.img.gz|.luks|.vhd|.E01 [--verify] [--skip-errors] [--fixed] [--used-only] [--write-block] [--encrypt] | image restore DATEI ZIEL [--verify] | image verify DATEI\n" +
@@ -791,6 +792,7 @@ func cmdClone(args []string) error {
 	sizeS := fs.String("size", "", "nur die ersten N Bytes klonen (z. B. auf kleineres Ziel)")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
 	usedOnlyF := fs.Bool("used-only", false, "nur belegte Bereiche der Dateisysteme kopieren (NTFS, ext, FAT, exFAT) – viel schneller; freier Platz im Ziel bleibt unverändert")
+	extend := fs.Bool("extend", false, "größeres Ziel: danach GPT-Sicherung ans Ende und die größte Partition (C:) samt Dateisystem auf den neuen Platz ausdehnen")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -825,7 +827,12 @@ func cmdClone(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer dst.Close()
+	dstOpen := true
+	defer func() {
+		if dstOpen {
+			dst.Close()
+		}
+	}()
 	ui.Printf("  Quelle: %s\n  Ziel:   %s\n", describe(disk.InfoFor(pos[0])), describe(inf))
 	if isDev(dstPath) && !ui.ConfirmDestructive("Ziel "+dstPath+" wird vollständig überschrieben", "KLONEN") {
 		return fmt.Errorf("abgebrochen")
@@ -856,9 +863,45 @@ func cmdClone(args []string) error {
 		ui.Warn("%d unlesbare Sektoren wurden mit Nullen gefüllt", res.ReadErrors)
 	}
 	if dst.Size() > src.Size() {
-		ui.Info("Ziel ist größer: 'fpt part fix %s' verschiebt die GPT-Sicherung ans Ende, danach Partition vergrößern.", dstPath)
+		if !*extend {
+			ui.Info("Ziel ist größer: 'fpt part ausdehnen %s' nimmt den neuen Platz dazu (bzw. gleich beim Klonen --extend).", dstPath)
+			return nil
+		}
+		dst.Close()
+		dstOpen = false
+		return extendAfterClone(dstPath, *forceSys)
+	}
+	if *extend {
+		ui.Info("Ziel ist nicht größer als die Quelle – nichts auszudehnen.")
 	}
 	return nil
+}
+
+// extendAfterClone: nach dem Klonen auf ein größeres Laufwerk die GPT-Sicherung ans Ende legen und die
+// größte Partition samt Dateisystem auf den neuen Platz vergrößern (Partitionen dahinter ans Ende).
+// Ohne Journal: die Quelle ist ja unverändert – bricht es ab, wird einfach neu geklont.
+func extendAfterClone(dstPath string, forceSys bool) error {
+	d, _, err := openForWrite(dstPath, forceSys, false)
+	if err != nil {
+		return err
+	}
+	t, err := part.Read(d)
+	if err == nil && t.Kind == "gpt" {
+		if _, notes, ferr := part.Fix(d); ferr != nil {
+			err = ferr
+		} else {
+			for _, n := range notes {
+				ui.Info("%s", n)
+			}
+		}
+	}
+	d.Close()
+	if err != nil {
+		return fmt.Errorf("Partitionstabelle des Ziels: %v", err)
+	}
+	ui.Header("Neuen Platz dazunehmen")
+	return cmdPartUmbau(find("part"), "ausdehnen", []string{"ausdehnen", dstPath},
+		umbauOpts{probe: "auto", noJournal: true, forceSys: forceSys})
 }
 
 func cmdImage(args []string) error {
