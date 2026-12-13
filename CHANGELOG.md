@@ -33,6 +33,14 @@ gegen Stromausfall und grafischem Editor. Dazu signierte Veröffentlichungen.
 
 ### Geändert
 - Partitionstypen erscheinen in der englischen Oberfläche englisch.
+- Reicht der Platz für die Schattenkopie des Probelaufs nicht, sagt fpt das deutlich (das Laufwerk bleibt
+  dabei unberührt) und baut nach der Vorabprüfung der Dateisysteme trotzdem um; `--probe ja` verlangt den
+  vollständigen Probelauf. Der Platzbedarf wird realistisch geschätzt statt mit der Obergrenze.
+
+### Behoben
+- **Live-System auf neueren Kerneln:** Der initrd wurde nicht mehr vollständig entpackt („Initramfs unpacking
+  failed: write error“) – es fehlten z. B. der iPhone-Dienst, WLAN-Teile und die Neustart-Funktion. Das
+  Live-System und der Netzwerkstart der Zentrale geben dem RAM-Dateisystem jetzt ausreichend Platz.
 
 ## [2.7.3] – 2026-12-13
 
