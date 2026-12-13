@@ -172,12 +172,7 @@ func winSuspend(path string) func() error {
 	rereadPath(path)
 	return func() error {
 		rereadPath(path)
-		rel, err := prepareWrite(path)
-		if err != nil {
-			return err
-		}
-		lk.rel = rel
-		return nil
+		return relock(path)
 	}
 }
 
@@ -190,7 +185,31 @@ func RereadPartitions(d Device) error {
 		return nil
 	}
 	_, err := ioctl(syscall.Handle(d.Fd()), ioctlDiskUpdateProperties, nil, nil)
-	return err
+	if err != nil {
+		return err
+	}
+	return relock(d.Path())
+}
+
+// relock: Nach einer geänderten Partitionstabelle bindet Windows verschobene oder vergrößerte Partitionen
+// als neue Volumes ein. Die alten Sperren gelten dann nicht mehr, und Schreiben in den Bereich eines
+// frisch eingebundenen Volumes verweigert Windows („Access is denied“). Darum: alte Sperren lösen und die
+// jetzt vorhandenen Volumes des Laufwerks neu sperren.
+func relock(path string) error {
+	lockMu.Lock()
+	lk := locks[strings.ToLower(path)]
+	lockMu.Unlock()
+	if lk == nil {
+		return nil
+	}
+	lk.rel()
+	lk.rel = func() {}
+	rel, err := prepareWrite(path)
+	if err != nil {
+		return err
+	}
+	lk.rel = rel
+	return nil
 }
 
 // Discard sendet TRIM über IOCTL_STORAGE_MANAGE_DATA_SET_ATTRIBUTES.
