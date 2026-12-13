@@ -414,3 +414,17 @@ func TestRealFAT32Tools(t *testing.T) {
 		sameFiles(t, want, fatFiles(t, f, 0))
 	}
 }
+
+func TestFatFsckBenign(t *testing.T) {
+	label := "fsck.fat 4.2 (2021-01-31)\nThere is no label in boot sector, but there is volume label 'FATDAT' stored in root directory\n  Auto-copying volume label from root directory to boot sector.\nLeaving filesystem unchanged.\n/dev/loop0: 156 files, 8670/152576 clusters\n"
+	if !fatFsckBenign(label) {
+		t.Fatal("Windows-Datenträgername muss als harmlos gelten")
+	}
+	bad := "fsck.fat 4.2 (2021-01-31)\n/A.TXT\n  File size is 4096 bytes, cluster chain length is 0 bytes.\n  Truncating file to 0 bytes.\nLeaving filesystem unchanged.\n/dev/loop0: 3 files, 5/100 clusters\n"
+	if fatFsckBenign(bad) {
+		t.Fatal("echter Fehler darf nicht als harmlos gelten")
+	}
+	if fatFsckBenign("") {
+		t.Fatal("leere Ausgabe ist kein Befund")
+	}
+}
