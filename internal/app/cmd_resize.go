@@ -297,6 +297,15 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 	tools := resize.SystemTools{Log: func(s string) { ui.Info("%s", s) }}
 	path := disk.ResolvePath(dev)
 	minSize := func(p part.Partition) (int64, error) {
+		if p.FS != nil && resize.NativeFS(p.FS.Type) {
+			// FAT16/FAT32/exFAT: fpt rechnet selbst (auf jedem System)
+			d, err := openRead(dev, false)
+			if err != nil {
+				return 0, err
+			}
+			defer d.Close()
+			return resize.FATMinSize(d, int64(p.StartLBA)*int64(t.SectorSize))
+		}
 		if runtime.GOOS != "linux" || p.FS == nil {
 			return 0, fmt.Errorf("unbekanntes Dateisystem")
 		}

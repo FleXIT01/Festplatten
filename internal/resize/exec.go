@@ -194,7 +194,7 @@ func run(d disk.Device, st *State, opt Options) error {
 				if err := flush(d); err != nil {
 					return err
 				}
-				if err := opt.Tools.Shrink(s.FS, region(d, s.From, ss), int64(s.To.Sectors())*ss); err != nil {
+				if err := fsShrink(d, opt, s.FS, region(d, s.From, ss), int64(s.To.Sectors())*ss); err != nil {
 					return fmt.Errorf("Partition %d verkleinern: %v", s.Index, err)
 				}
 				if err := next(st, opt, 1); err != nil {
@@ -240,7 +240,7 @@ func run(d disk.Device, st *State, opt Options) error {
 				if err := flush(d); err != nil {
 					return err
 				}
-				if err := opt.Tools.Grow(s.FS, region(d, s.To, ss)); err != nil {
+				if err := fsGrow(d, opt, s.FS, region(d, s.To, ss)); err != nil {
 					return fmt.Errorf("Partition %d vergrößern: %v", s.Index, err)
 				}
 			}
@@ -248,7 +248,7 @@ func run(d disk.Device, st *State, opt Options) error {
 			if err := flush(d); err != nil {
 				return err
 			}
-			if err := opt.Tools.Check(s.FS, region(d, s.To, ss)); err != nil {
+			if err := fsCheck(d, opt, s.FS, region(d, s.To, ss)); err != nil {
 				return fmt.Errorf("Prüfung von Partition %d: %v", s.Index, err)
 			}
 		default:
@@ -444,4 +444,33 @@ func min64(a, b int64) int64 {
 		return a
 	}
 	return b
+}
+
+// FAT16/FAT32/exFAT ändert fpt selbst (überall gleich), alles andere übernehmen die Werkzeuge des Systems.
+func fsShrink(d disk.Device, opt Options, fs string, r Region, newSize int64) error {
+	if NativeFS(fs) {
+		return FATResize(d, r.Off, newSize, opt.Log)
+	}
+	return opt.Tools.Shrink(fs, r, newSize)
+}
+
+func fsGrow(d disk.Device, opt Options, fs string, r Region) error {
+	if NativeFS(fs) {
+		return FATResize(d, r.Off, r.Size, opt.Log)
+	}
+	return opt.Tools.Grow(fs, r)
+}
+
+// fsCheck: bei FAT/exFAT die eigene Prüfung und – wo vorhanden – zusätzlich fsck.fat/fsck.exfat.
+func fsCheck(d disk.Device, opt Options, fs string, r Region) error {
+	if NativeFS(fs) {
+		if err := FATCheck(d, r.Off); err != nil {
+			return err
+		}
+		if err := opt.Tools.Check(fs, r); err != nil && !errors.Is(err, ErrNoTools) {
+			return err
+		}
+		return nil
+	}
+	return opt.Tools.Check(fs, r)
 }
