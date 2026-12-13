@@ -244,6 +244,12 @@ has that the current state no longer has.
   verified with SHA-256). Or **Create image** to save the whole drive as a file – tick **Encrypt** for a
   password-protected image (LUKS2, AES-256; also opens with `cryptsetup` on Linux). Without the password
   the image cannot be restored.
+* **Resize or move partitions:** **Partitions** → **Edit partitions** (drag the bar to move, the handle to
+  resize; every step is listed before anything happens), **Extend C:** and **Make space for Linux**. Best
+  run from the **fpt live system** with a second USB stick for the journal (`--journal /dev/sdX`) – after a
+  power cut, `fpt part umbau DEVICE --resume --journal /dev/sdX` continues exactly where it stopped. fpt
+  checks every file system first, tries the whole plan on a snapshot and checks again. Back up first anyway.
+  When cloning to a larger disk, tick **extend afterwards**.
 * **Forensic work:** **Clone & images** → **Write protection** sets a drive to read-only in the operating
   system (Linux, Windows) before you examine or image it; the E01 and rescue wizards have the same switch.
   A hardware write blocker is still the safest choice.

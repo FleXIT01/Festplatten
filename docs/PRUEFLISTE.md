@@ -82,6 +82,7 @@ genau erscheint, bitte notieren.
 | [ ] | **SMART** | Menüpunkt 11 bzw. *Diagnose → SMART* | Werte und Gesamtzustand, bei NVMe auch Verschleiß |
 | [ ] | **Hardware-Prüfung** | `fpt hwtest GERÄT` (ohne `--destructive`) | Protokoll ohne Fehler; welche Löschverfahren das Laufwerk kann |
 | [ ] | **Zertifikate sichern** | Im Live-System Menüpunkt 24, zweiter Stick | Ordner `fpt-Zertifikate` auf dem Stick, Stick danach abziehbar |
+| [ ] | **Partitionen umbauen** (nur an einem Laufwerk, dessen Inhalt gesichert ist oder egal ist) | Im Live-System *Partitionen → C: vergrößern* bzw. Menü 10 → `c`, Journal auf zweiten Stick | „Probelauf erfolgreich“, „Umbau abgeschlossen“; danach startet Windows, `chkdsk C:` meldet nichts, C: ist größer |
 
 Wer Laufwerke übrig hat, die gelöscht werden dürfen: `fpt hwtest GERÄT --destructive` prüft zusätzlich
 Secure Erase, Sanitize und das Überschreiben und hilft am meisten

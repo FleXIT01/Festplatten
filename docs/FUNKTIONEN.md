@@ -225,7 +225,10 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
-| Partition verkleinern | Dateisystem und Partition verkleinern (ext4, NTFS) – Vorstufe zum Klonen auf eine kleinere SSD. Vorher sichern! (Linux) | `fpt part shrink` |
+| Partitionen bearbeiten | Partitionen verschieben, verkleinern und vergrößern – samt Dateisystem (NTFS, ext2/3/4, btrfs, XFS nur größer, Swap). Balken ziehen oder Werte eingeben; fpt zeigt vorher jeden Schritt. Mit Journal: ein Stromausfall lässt sich fortsetzen. Vorher sichern! | `fpt part umbau` |
+| C: vergrößern | Die Hauptpartition (z. B. Windows C:) bis ans Ende ausdehnen. Partitionen dahinter – etwa die Windows-Wiederherstellung – wandern dafür ans Ende des Laufwerks. Typisch nach dem Klonen auf eine größere Platte. | `fpt part ausdehnen` |
+| Platz für Linux schaffen | Eine Partition (z. B. Windows) verkleinern, sodass am Ende des Laufwerks freier Platz für ein weiteres System entsteht. Partitionen dahinter rücken nach. | `fpt part platz` |
+| Partition verkleinern | Dateisystem und Partition verkleinern (NTFS, ext2/3/4, btrfs, Swap) – etwa als Vorstufe zum Klonen auf eine kleinere SSD. Vorher sichern! | `fpt part shrink` |
 | Windows-Startreparatur | EFI-Bootdateien wiederherstellen (z. B. nach Klonen oder MBR→GPT). Zuerst nur prüfen, dann mit „anwenden“. | `fpt bootrepair` |
 | Neue Partitionstabelle | GPT oder MBR – vorhandene Partitionen gehen verloren. | `fpt part create-table` |
 | Partition anlegen | Im freien Bereich, optional gleich formatieren. | `fpt part add` |
@@ -276,7 +279,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 100 Assistenten.
+Insgesamt 103 Assistenten.
 
 ---
 

@@ -394,7 +394,15 @@ func (t SystemTools) Check(fs string, r Region) error {
 	return err
 }
 
+// lastLine liefert die Erfolgsmeldung eines Werkzeugs: bevorzugt die Zeile mit „Successfully“/„resized“
+// (ntfsresize hängt danach noch Hinweise zum Neuanlegen der Partition an, die hier nicht zutreffen –
+// fpt passt die Partition selbst an), sonst die letzte Zeile.
 func lastLine(s string) string {
 	lines := strings.Split(strings.TrimSpace(s), "\n")
+	for _, l := range lines {
+		if strings.HasPrefix(strings.TrimSpace(l), "Successfully resized") {
+			return strings.TrimSpace(l)
+		}
+	}
 	return lines[len(lines)-1]
 }

@@ -238,7 +238,7 @@ func runMenu() error {
 		case "10":
 			dev := pickDevice("Laufwerk")
 			runSub("part", "show", dev)
-			s := ui.Ask("1) neue Tabelle  2) Partition anlegen  3) löschen  4) formatieren  5) vergrößern  6) verlorene suchen  7) GPT reparieren  8) Bootsektor reparieren  9) Tabelle sichern  0) zurück", "0")
+			s := ui.Ask("1) neue Tabelle  2) Partition anlegen  3) löschen  4) formatieren  5) vergrößern  6) verlorene suchen  7) GPT reparieren  8) Bootsektor reparieren  9) Tabelle sichern  u) umbauen (verschieben/Größe)  c) C: vergrößern  p) Platz schaffen  f) Umbau fortsetzen  0) zurück", "0")
 			switch s {
 			case "1":
 				runSub("part", "create-table", dev, ui.Ask("gpt oder mbr", "gpt"))
@@ -265,6 +265,29 @@ func runMenu() error {
 				runSub("part", "bootfix", dev, ui.Ask("Nummer", "1"))
 			case "9":
 				runSub("part", "backup", dev, ui.Ask("Datei", "partitionstabelle.json"))
+			case "u", "c", "p", "f":
+				var args []string
+				switch s {
+				case "u":
+					ui.Println(ui.T("Je Partition NR:start=…,size=… – z. B. 3:size=200G 4:start=-200G,size=max (Größen mit M/G, size=max bis zum Nachbarn)"))
+					args = append([]string{"part", "umbau", dev}, strings.Fields(ui.Ask("Änderungen", ""))...)
+				case "c":
+					args = []string{"part", "ausdehnen", dev, ui.Ask("Nummer (leer = größte)", "")}
+				case "p":
+					args = []string{"part", "platz", dev, ui.Ask("Wie viel Platz (z. B. 100G)", ""), ui.Ask("Nummer (leer = größte)", "")}
+				case "f":
+					args = []string{"part", "umbau", dev, "--resume"}
+				}
+				if runningLive() {
+					args = append(args, "--journal", pickDevice("Zweiter USB-Stick für das Journal (schützt bei Stromausfall)"))
+				}
+				if s != "f" {
+					runSub(append(append([]string{}, args...), "--dry-run")...)
+					if !yesNo("So umbauen?", false) {
+						break
+					}
+				}
+				runSub(args...)
 			}
 		case "11":
 			dev := pickDevice("Laufwerk")

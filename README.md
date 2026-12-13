@@ -201,6 +201,7 @@ degradierten RAID 5 aus VHDX-Dateien.
 | Fallakte | `fpt fall neu/beweis/uebergabe/pruefen/bericht/abschliessen`, `fpt --fall ORDNER …` | **Chain of Custody**: Protokoll als Hash-Kette, alle Befehle und Hashwerte automatisch vermerkt, signierter Abschluss, druckbarer Bericht |
 | Hardware-Prüfung | `fpt hwtest GERÄT [--destructive]` | testet alle Laufwerksfunktionen und schreibt ein Prüfprotokoll |
 | Partitionieren | `fpt part …` | MBR/GPT selbst geschrieben, eigener FAT32-Formatierer, Sicherung/Wiederherstellung der Tabelle |
+| **Partitionen umbauen** | `fpt part umbau GERÄT 3:size=200G 4:start=-200G,size=max`, `part ausdehnen` (C: vergrößern), `part platz` (Platz schaffen), `clone --extend` | verschieben, verkleinern, vergrößern samt Dateisystem (NTFS, ext2/3/4, btrfs, XFS nur größer, Swap); Prüfung vorab, Probelauf auf device-mapper-Snapshot, Journal gegen Stromausfall mit Fortsetzen; grafischer Editor in der Oberfläche |
 | SMART | `fpt smart` | ATA und NVMe, Bewertung GUT/VORSICHT/SCHLECHT, Selbsttests |
 | Oberflächentest | `fpt surface` | Latenz-Histogramm, Geschwindigkeitskurve, refresh/remap/write, Direktmodus |
 | Benchmark | `fpt bench` | sequentiell, 4K zufällig, IOPS, Zugriffszeit |
@@ -362,11 +363,13 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
   eigene Schlüssel).
 * **ZFS** wird gelesen (Einzelplatte, Spiegel, Stripe), **RAID-Z/dRAID und verschlüsselte Datasets
   aber nicht** – fpt meldet beides ausdrücklich.
-* Partitionen **verschieben** (Anfang versetzen und die Daten umkopieren) kann fpt nicht – nur MBR↔GPT
-  umwandeln, wobei die Positionen gleich bleiben. Ein Verschieben ist destruktiv und lässt sich nicht
-  gefahrlos gegen echte Datenträger absichern.
-* Das Live-System richtet **WLAN** nicht automatisch ein; es nutzt LAN/Ethernet. WLAN hängt von Treibern
-  und Firmware des jeweiligen Geräts ab, die sich in der VM nicht prüfen lassen.
+* **Partitionen umbauen** (verschieben, verkleinern, vergrößern) braucht die Linux-Dateisystemwerkzeuge – unter
+  Linux oder im fpt-Live-System; unter Windows und macOS zeigt fpt nur den Plan. FAT32/exFAT und verschlüsselte
+  Partitionen werden nur verschoben, nicht in der Größe geändert; XFS nur vergrößert; APFS/HFS+, ReFS,
+  dynamische Datenträger und Storage Spaces gehen nicht.
+* **WLAN** im Live-System: verbinden über Menü 25 (WPA2/WPA3, gängige Intel-, Realtek-, MediaTek-, Atheros- und
+  Broadcom-Karten). Ob eine bestimmte Karte geht, hängt von Treiber und Firmware ab und ließ sich nur in der VM
+  prüfen – LAN/Ethernet ist der sichere Weg.
 * Das Live-System enthält einen Ubuntu-Kernel, GRUB, shim und BusyBox (GPL/BSD); Quellen sind über die
   jeweiligen Projekte bzw. Ubuntu erhältlich, Hinweise liegen in `boot-assets/*-LIZENZ.txt`.
 
