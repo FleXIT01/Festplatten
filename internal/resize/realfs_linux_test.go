@@ -266,8 +266,8 @@ func TestRealBtrfsXFS(t *testing.T) {
 			checkFiles(t, mnt, xf)
 			var st syscall.Statfs_t
 			syscall.Statfs(mnt, &st)
-			if int64(st.Blocks)*st.Bsize < 800*mib {
-				t.Fatalf("XFS nicht vergrößert: %d Byte", int64(st.Blocks)*st.Bsize)
+			if int64(st.Blocks)*int64(st.Bsize) < 800*mib {
+				t.Fatalf("XFS nicht vergrößert: %d Byte", int64(st.Blocks)*int64(st.Bsize))
 			}
 		})
 	})

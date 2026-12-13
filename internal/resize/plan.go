@@ -14,10 +14,10 @@ import (
 
 // Arten der Schritte.
 const (
-	StepShrink = "verkleinern" // Dateisystem verkleinern, dann Tabelleneintrag kürzen
-	StepMove   = "verschieben" // Daten verschieben, Startsektor im Dateisystem anpassen, Tabelleneintrag setzen
+	StepShrink = "verkleinern"  // Dateisystem verkleinern, dann Tabelleneintrag kürzen
+	StepMove   = "verschieben"  // Daten verschieben, Startsektor im Dateisystem anpassen, Tabelleneintrag setzen
 	StepGrow   = "vergroessern" // Tabelleneintrag verlängern, dann Dateisystem vergrößern
-	StepCheck  = "pruefen"     // Dateisystem am Ende prüfen
+	StepCheck  = "pruefen"      // Dateisystem am Ende prüfen
 )
 
 // Geom ist die Lage einer Partition in Sektoren (Ende inklusive).

@@ -17,7 +17,7 @@ func Available(fs string) []string { return []string{"Linux-Werkzeuge (fpt-Live-
 
 var errNoTools = fmt.Errorf("Partitionen mit Dateisystem umbauen geht hier nur im fpt-Live-System oder unter Linux; unter Windows: fpt part resize mit Windows-Bordmitteln (nur verkleinern/vergrößern)")
 
-func (SystemTools) MinSize(fs string, r Region) (int64, error)     { return 0, errNoTools }
+func (SystemTools) MinSize(fs string, r Region) (int64, error)      { return 0, errNoTools }
 func (SystemTools) Shrink(fs string, r Region, newSize int64) error { return errNoTools }
 func (SystemTools) Grow(fs string, r Region) error                  { return errNoTools }
 func (SystemTools) Check(fs string, r Region) error                 { return errNoTools }
