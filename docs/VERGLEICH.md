@@ -83,7 +83,8 @@ Vergleich: Acronis, Macrium Reflect, Clonezilla, GParted, MiniTool
 | Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
 |---|---|---|---|
 | ✅ Partitionen verschieben/verkleinern/vergrößern samt Dateisystem (NTFS, ext2/3/4, btrfs, XFS größer, Swap), Probelauf auf Snapshot, Journal gegen Stromausfall, grafischer Editor, Assistenten „C: vergrößern“/„Platz schaffen“; geprüft mit Windows-`chkdsk` | GParted, MiniTool | – | – |
-| FAT32/exFAT in der Größe ändern (heute nur verschieben), Umbau direkt unter Windows/macOS (heute Live-System/Linux) | GParted, MiniTool | ★ | ★★ |
+| ✅ FAT16/FAT32/exFAT selbst verkleinern/vergrößern; Umbau direkt unter Windows (NTFS über Windows) und macOS (HFS+/APFS über diskutil); geprüft mit `chkdsk` bzw. `verifyVolume` | GParted, MiniTool | – | – |
+| Probelauf auf einer Zwischenschicht auch unter Windows/macOS (heute nur Linux) | – | ★ | ★★ |
 | Inkrementelle Sicherung, Zeitplan, einzelne Dateien aus der Sicherung | Macrium, Acronis | ★★ | ★★★ |
 | Eigene Formatierer für NTFS/exFAT/ext4 (heute Systemwerkzeuge, FAT32 eigen) | MiniTool | ★ | ★★★ |
 

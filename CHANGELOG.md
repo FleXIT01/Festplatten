@@ -9,8 +9,8 @@ gegen Stromausfall und grafischem Editor. Dazu signierte Veröffentlichungen.
 
 ### Neu
 - **`fpt part umbau GERÄT NR:start=…,size=… …`**: mehrere Partitionen in einem Durchgang verschieben,
-  verkleinern und vergrößern (NTFS, ext2/3/4, btrfs; XFS nur größer; Swap; FAT32/exFAT und Partitionen ohne
-  bekanntes Dateisystem verschieben). fpt plant die Reihenfolge selbst, sodass nichts überschrieben wird;
+  verkleinern und vergrößern (NTFS, FAT16/FAT32/exFAT, ext2/3/4, btrfs; XFS nur größer; Swap; HFS+/APFS
+  unter macOS; Partitionen ohne bekanntes Dateisystem verschieben). fpt plant die Reihenfolge selbst, sodass nichts überschrieben wird;
   `--dry-run` zeigt nur den Plan. Dazu `part move GERÄT NR ZIEL` für eine einzelne Partition.
 - **Sicher bei Stromausfall:** Verschieben in Stücken mit Journal und Prüfsumme je Stück;
   `fpt part umbau GERÄT --resume --journal …` setzt genau dort fort. Im Live-System gehört das Journal auf
@@ -28,8 +28,17 @@ gegen Stromausfall und grafischem Editor. Dazu signierte Veröffentlichungen.
   Einrichten einmalig mit `scripts/update-key.sh` (GitHub-Secret `FPT_UPDATE_KEY`).
 - **Live-System:** resize2fs, e2fsck, ntfsresize, xfs_growfs, xfs_repair, btrfs, fsck.fat, fsck.exfat,
   mkswap, dmsetup und das Modul dm_snapshot an Bord.
-- **Windows-Prüflauf** auf GitHub: Windows legt NTFS-Partitionen an, fpt baut sie unter Linux um, Windows
-  prüft mit `chkdsk` und vergleicht jede Datei.
+- **FAT16/FAT32/exFAT selbst verkleinern und vergrößern** – eigener Code, ohne fremde Werkzeuge, auf jedem
+  System: belegte Cluster werden umgesetzt, FAT bzw. Belegungsbitmap wachsen mit, Verzeichniseinträge und
+  Prüfsummen werden angepasst; beschädigte Dateisysteme werden vor dem ersten Schreiben abgelehnt.
+- **Umbau direkt unter Windows:** Verschieben und FAT/exFAT erledigt fpt auf dem gesperrten Laufwerk, NTFS
+  verkleinert/vergrößert Windows selbst (Resize-Partition), geprüft wird mit Repair-Volume. Reine
+  NTFS-Größenänderungen (z. B. C: vergrößern) laufen im laufenden Betrieb.
+- **Umbau direkt unter macOS:** HFS+ und APFS über diskutil (resizeVolume, apfs resizeContainer,
+  verifyVolume), Verschieben und FAT/exFAT macht fpt.
+- **Prüfläufe auf GitHub:** Windows legt NTFS-, FAT32- und exFAT-Partitionen an, fpt baut sie unter Linux
+  und direkt unter Windows um, Windows prüft mit `chkdsk` und vergleicht jede Datei; dasselbe unter macOS mit
+  HFS+, FAT32, APFS und `diskutil verifyVolume`.
 
 ### Geändert
 - Partitionstypen erscheinen in der englischen Oberfläche englisch.

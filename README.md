@@ -363,10 +363,10 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
   eigene Schlüssel).
 * **ZFS** wird gelesen (Einzelplatte, Spiegel, Stripe), **RAID-Z/dRAID und verschlüsselte Datasets
   aber nicht** – fpt meldet beides ausdrücklich.
-* **Partitionen umbauen** (verschieben, verkleinern, vergrößern) braucht die Linux-Dateisystemwerkzeuge – unter
-  Linux oder im fpt-Live-System; unter Windows und macOS zeigt fpt nur den Plan. FAT32/exFAT und verschlüsselte
-  Partitionen werden nur verschoben, nicht in der Größe geändert; XFS nur vergrößert; APFS/HFS+, ReFS,
-  dynamische Datenträger und Storage Spaces gehen nicht.
+* **Partitionen umbauen** (verschieben, verkleinern, vergrößern): FAT16/FAT32/exFAT und Verschieben überall;
+  NTFS unter Linux, im Live-System und unter Windows; HFS+/APFS nur unter macOS; ext4, XFS (nur vergrößern),
+  btrfs und Swap unter Linux bzw. im Live-System. Den Probelauf gibt es nur unter Linux. Verschlüsselte
+  Partitionen und FAT12 werden nur verschoben; ReFS, dynamische Datenträger und Storage Spaces gehen nicht.
 * **WLAN** im Live-System: verbinden über Menü 25 (WPA2/WPA3, gängige Intel-, Realtek-, MediaTek-, Atheros- und
   Broadcom-Karten). Ob eine bestimmte Karte geht, hängt von Treiber und Firmware ab und ließ sich nur in der VM
   prüfen – LAN/Ethernet ist der sichere Weg.

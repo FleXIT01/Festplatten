@@ -132,7 +132,7 @@ RAID 5 made of VHDX files.
 | Case file | `fpt fall …`, `fpt --fall FOLDER …` | **chain of custody** as a hash chain, signed closing, printable report |
 | Hardware test | `fpt hwtest DEVICE [--destructive]` | tests all drive functions and writes a report |
 | Partitioning | `fpt part …` | MBR/GPT, own FAT32 formatter, table backup/restore |
-| **Rebuild partitions** | `fpt part umbau DEVICE 3:size=200G 4:start=-200G,size=max`, `part ausdehnen` (extend C:), `part platz` (make space), `clone --extend` | move, shrink, grow incl. file system (NTFS, ext2/3/4, btrfs, XFS grow, swap); checks first, dry run on a device-mapper snapshot, power-loss journal with resume; graphical editor in the GUI |
+| **Rebuild partitions** | `fpt part umbau DEVICE 3:size=200G 4:start=-200G,size=max`, `part ausdehnen` (extend C:), `part platz` (make space), `clone --extend` | move, shrink, grow incl. file system (NTFS, FAT16/FAT32/exFAT, ext2/3/4, btrfs, XFS grow, swap; HFS+/APFS on macOS; also directly on Windows and macOS); checks first, dry run on a device-mapper snapshot, power-loss journal with resume; graphical editor in the GUI |
 | SMART, surface test, benchmark, fake check | `fpt smart`, `fpt surface`, `fpt bench`, `fpt fakecheck` | ATA and NVMe |
 | **Boot & firmware security** | `fpt bootsec [DEVICE] [--keys]` | Secure Boot, boot mode, BIOS version; check the EFI partition for unknown boot loaders; boot-menu keys per vendor |
 
@@ -199,9 +199,10 @@ fpt --lang en raid detect nas1.img nas2.img missing nas4.img
 * APFS hardware encryption (T2/Apple Silicon) can only be unlocked on the device itself.
 * **ZFS** is read (single disk, mirror, stripe), but **not RAID-Z/dRAID or encrypted datasets** – fpt
   reports both explicitly.
-* **Rebuilding partitions** (move, shrink, grow) needs the Linux file-system tools – on Linux or in the fpt live
-  system. Windows and macOS show the plan only. FAT32/exFAT and encrypted partitions are moved, not resized;
-  XFS only grows; APFS/HFS+, ReFS, dynamic disks and Storage Spaces are not supported.
+* **Rebuilding partitions** (move, shrink, grow): FAT16/FAT32/exFAT and moving work everywhere; NTFS on Linux,
+  in the live system and on Windows; HFS+/APFS on macOS only; ext4, XFS (grow only), btrfs and swap on Linux or
+  in the live system. The dry run exists on Linux only. Encrypted partitions and FAT12 are only moved; ReFS,
+  dynamic disks and Storage Spaces are not supported.
 * **Wi-Fi** in the live system: connect via menu item 25 (WPA2/WPA3, common Intel, Realtek, MediaTek, Atheros and
   Broadcom cards). Whether a particular card works depends on driver and firmware and could only be checked in
   the VM – wired LAN/Ethernet is the safe choice.

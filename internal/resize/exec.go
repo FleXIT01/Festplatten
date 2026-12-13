@@ -484,6 +484,11 @@ func fsGrow(d disk.Device, opt Options, fs string, r Region) error {
 	return opt.Tools.Grow(fs, r)
 }
 
+// CheckFS prüft ein Dateisystem wie beim Umbau (FAT/exFAT mit fpts eigener Prüfung, sonst mit den Werkzeugen).
+func CheckFS(d disk.Device, t Tools, fs string, r Region) error {
+	return fsCheck(d, Options{Tools: t}, fs, r)
+}
+
 // fsCheck: bei FAT/exFAT die eigene Prüfung und – wo vorhanden – zusätzlich fsck.fat/fsck.exfat.
 func fsCheck(d disk.Device, opt Options, fs string, r Region) error {
 	if NativeFS(fs) {
