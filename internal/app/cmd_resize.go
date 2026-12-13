@@ -75,7 +75,7 @@ func layoutOf(dev string, t *part.Table) layoutInfo {
 		if p.Type == 0x05 || p.Type == 0x0F || p.Type == 0x85 {
 			continue
 		}
-		lp := layoutPart{Index: p.Index, Start: p.StartLBA, End: p.EndLBA, Type: p.TypeName, Move: true}
+		lp := layoutPart{Index: p.Index, Start: p.StartLBA, End: p.EndLBA, Type: ui.T(p.TypeName), Move: true}
 		if p.FS != nil {
 			lp.FS, lp.Label = p.FS.Type, p.FS.Label
 		}

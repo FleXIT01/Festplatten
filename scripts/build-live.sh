@@ -41,7 +41,7 @@ CORE="ahci libahci ata_piix ata_generic pata_acpi sata_nv sata_sil sata_via nvme
  dm9601 sr9700 cdc_subset"
 # Später im Hintergrund (das Menü erscheint vorher): Software-RAID/Verschlüsselung – raid456 misst beim
 # Laden erst seine Rechenwege aus und hielte den Start auf – und WLAN samt Firmware.
-LATE="dm_mod dm_crypt md_mod raid0 raid1 raid456
+LATE="dm_mod dm_crypt dm_snapshot md_mod raid0 raid1 raid456
  ccm cmac michael_mic libarc4 aesni_intel
  iwlwifi iwlmvm iwldvm ath9k ath9k_htc ath10k_pci ath11k_pci ath12k
  rtw88_8822be rtw88_8822ce rtw88_8821ce rtw88_8723de rtw88_8814ae rtw88_8822bu rtw88_8821cu rtw88_8723du
@@ -129,9 +129,12 @@ add_prog() {
     apt-get download "$p" >/dev/null 2>&1 || true; done)
   for f in "$dir"/*.deb; do [ -e "$f" ] && dpkg-deb -x "$f" "$dir/root"; done
   for b in "$@"; do
-    [ -x "$dir/root$b" ] || return 1
-    cp "$dir/root$b" "$WORK/initrd/bin/"
-    LD_LIBRARY_PATH="$dir/root/usr/lib/x86_64-linux-gnu:$dir/root/lib/x86_64-linux-gnu" ldd "$dir/root$b" |
+    src="$dir/root$b" # Pakete legen manches unter /sbin statt /usr/sbin ab (und umgekehrt)
+    [ -x "$src" ] || src="$dir/root${b#/usr}"
+    [ -x "$src" ] || src="$dir/root/usr$b"
+    [ -x "$src" ] || return 1
+    cp "$src" "$WORK/initrd/bin/"
+    LD_LIBRARY_PATH="$dir/root/usr/lib/x86_64-linux-gnu:$dir/root/lib/x86_64-linux-gnu" ldd "$src" |
       awk '/=>/ {print $3} /^\t\/lib/ {print $1}' | while read -r lib; do
       [ -f "$lib" ] || { echo "$b: Bibliothek fehlt: $lib" >&2; exit 1; }
       case "$lib" in */ld-linux*) d="$WORK/initrd/lib64" ;; *) d="$WORK/initrd/lib/x86_64-linux-gnu" ;; esac
@@ -153,6 +156,15 @@ if add_prog wpasupplicant /usr/sbin/wpa_supplicant /usr/sbin/wpa_cli && add_prog
 else
   echo "WLAN-Programme nicht ladbar" >&2; exit 1
 fi
+# Partitionen umbauen (fpt part umbau/ausdehnen/platz, Oberfläche „Partitionen bearbeiten“): Werkzeuge der
+# Dateisysteme zum Verkleinern/Vergrößern/Prüfen und dmsetup für den Probelauf auf einer Kopie (dm-snapshot).
+for spec in "e2fsprogs /usr/sbin/resize2fs /usr/sbin/e2fsck /usr/sbin/dumpe2fs" "ntfs-3g /usr/sbin/ntfsresize" \
+    "xfsprogs /usr/sbin/xfs_growfs /usr/sbin/xfs_repair" "btrfs-progs /usr/bin/btrfs" "dosfstools /usr/sbin/fsck.fat" \
+    "exfatprogs /usr/sbin/fsck.exfat" "util-linux /usr/sbin/mkswap" "dmsetup /usr/sbin/dmsetup"; do
+  # shellcheck disable=SC2086
+  add_prog $spec || { echo "Werkzeug für Partitionsumbau nicht ladbar: $spec" >&2; exit 1; }
+done
+echo "Partitionsumbau: resize2fs, e2fsck, ntfsresize, xfs_growfs, xfs_repair, btrfs, fsck.fat, fsck.exfat, mkswap, dmsetup"
 # Tastaturbelegungen (binär für busybox loadkmap): de (Standard), at, ch, fr, uk, us
 mkdir -p "$WORK/initrd/usr/share/kmap"
 for km in de:de-latin1-nodeadkeys at:de-latin1-nodeadkeys ch:sg-latin1 fr:fr-latin1 uk:uk us:us; do

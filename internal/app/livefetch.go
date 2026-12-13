@@ -17,6 +17,7 @@ import (
 
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/updsign"
 )
 
 // Fehlende fpt-live.iso und GRUB-Bootbausteine bezieht fpt selbst aus der Veröffentlichung
@@ -99,20 +100,45 @@ func httpGet(url string) (*http.Response, error) {
 	return resp, nil
 }
 
-// fetchSums lädt SHA256SUMS.txt einer Veröffentlichung.
-func fetchSums(base string) (map[string]string, error) { return fetchSumsURL(base + "/SHA256SUMS.txt") }
+// fetchSums lädt SHA256SUMS.txt einer Veröffentlichung samt Signatur (SHA256SUMS.txt.sig).
+func fetchSums(base string) (map[string]string, error) {
+	return fetchSignedSums(base+"/SHA256SUMS.txt", base+"/"+updsign.SigName)
+}
 
-// fetchSumsURL lädt und liest eine SHA256SUMS.txt.
-func fetchSumsURL(url string) (map[string]string, error) {
+// fetchSignedSums lädt SHA256SUMS.txt und prüft – sobald fpt einen Signaturschlüssel eingebaut hat –
+// die Signatur. Ohne gültige Signatur gibt es keine Prüfsummen und damit keinen Download.
+func fetchSignedSums(sumsURL, sigURL string) (map[string]string, error) {
+	b, err := fetchSmall(sumsURL, 1<<20)
+	if err != nil {
+		return nil, err
+	}
+	if updsign.Required() {
+		if sigURL == "" {
+			return nil, fmt.Errorf("Die Veröffentlichung ist nicht signiert (SHA256SUMS.txt.sig fehlt) – ohne gültige Signatur lädt fpt nichts")
+		}
+		sig, err := fetchSmall(sigURL, 4<<10)
+		if err != nil {
+			return nil, fmt.Errorf("Signatur der Veröffentlichung nicht abrufbar (%v) – ohne gültige Signatur lädt fpt nichts", err)
+		}
+		if err := updsign.Verify(b, sig); err != nil {
+			return nil, err
+		}
+		ui.Info("Signatur der Veröffentlichung geprüft.")
+	}
+	return parseSums(b), nil
+}
+
+func fetchSmall(url string, max int64) ([]byte, error) {
 	resp, err := httpGet(url)
 	if err != nil {
 		return nil, err
 	}
 	defer resp.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
-	if err != nil {
-		return nil, err
-	}
+	return io.ReadAll(io.LimitReader(resp.Body, max))
+}
+
+// parseSums liest „SHA256  Datei“-Zeilen.
+func parseSums(b []byte) map[string]string {
 	sums := map[string]string{}
 	for _, l := range strings.Split(string(b), "\n") {
 		f := strings.Fields(l)
@@ -124,7 +150,7 @@ func fetchSumsURL(url string) (map[string]string, error) {
 		}
 		sums[path.Base(strings.TrimPrefix(f[1], "*"))] = strings.ToLower(f[0])
 	}
-	return sums, nil
+	return sums
 }
 
 func fileSHA256(p string) string {

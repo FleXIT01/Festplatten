@@ -54,7 +54,8 @@ lauf "Programme bauen" bash -c 'for t in linux/amd64 linux/arm64 linux/386 linux
 
 schritt "Oberfläche mit echtem Browser"
 if command -v google-chrome >/dev/null || command -v chromium >/dev/null || command -v chromium-browser >/dev/null || [ -n "${FPT_BROWSER:-}" ]; then
-  go build -o /tmp/fpt-check-bin ./cmd/fpt
+  # Testbau mit dem Testschlüssel für signierte Veröffentlichungen (scripts/guitest/testkey.json)
+  go build -ldflags "-X github.com/flexit01/festplatten/internal/updsign.testKey=$(sed -n 's/.*"public":"\([^"]*\)".*/\1/p' scripts/guitest/testkey.json)" -o /tmp/fpt-check-bin ./cmd/fpt
   lauf "GUI-Rauchtest" go run ./scripts/guismoke /tmp/fpt-check-bin
   lauf "GUI-Rauchtest (Doppelklick)" env GUISMOKE_MODE=noargs DISPLAY=:99 go run ./scripts/guismoke /tmp/fpt-check-bin
   if command -v node >/dev/null && node -e "require('playwright')" 2>/dev/null; then

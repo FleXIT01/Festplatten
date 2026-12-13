@@ -128,6 +128,26 @@ jobs:
           mkdir rel && cp out/binaries/* out/live/* rel/
           if [ -d out/android ]; then cp out/android/* rel/; fi
           cd rel && rm -f SHA256SUMS.txt && sha256sum * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt  # ohne Eintrag für sich selbst (sha256sum -c meldete sonst FAILED)
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      # SHA256SUMS.txt signieren (Ed25519, Secret FPT_UPDATE_KEY – siehe scripts/update-key.sh). Ist in
+      # internal/updsign/keys.txt ein Schlüssel eingetragen, nehmen fpt-Fassungen nur noch signierte
+      # Veröffentlichungen an: dann ist das Secret Pflicht und muss zu diesem Schlüssel passen.
+      - name: Signieren
+        env:
+          FPT_UPDATE_KEY: ${{ secrets.FPT_UPDATE_KEY }}
+        run: |
+          keys=$(grep -v '^[[:space:]]*#' internal/updsign/keys.txt | grep -c '[^[:space:]]' || true)
+          if [ -z "$FPT_UPDATE_KEY" ]; then
+            if [ "$keys" -gt 0 ]; then
+              echo "::error::Secret FPT_UPDATE_KEY fehlt – fpt erwartet signierte Veröffentlichungen (internal/updsign/keys.txt). Ohne Signatur würde sich niemand aktualisieren können."
+              exit 1
+            fi
+            echo "::warning::Kein Signierschlüssel (Secret FPT_UPDATE_KEY, siehe scripts/update-key.sh) – Veröffentlichung ohne Signatur"
+            exit 0
+          fi
+          go run ./scripts/signsums rel/SHA256SUMS.txt
       - name: Release-Text aus CHANGELOG
         run: |
           v="${TAG#v}"
