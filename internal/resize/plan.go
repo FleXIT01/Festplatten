@@ -5,6 +5,7 @@
 package resize
 
 import (
+	"errors"
 	"fmt"
 	"github.com/flexit01/festplatten/internal/ui"
 	"sort"
@@ -12,6 +13,10 @@ import (
 
 	"github.com/flexit01/festplatten/internal/part"
 )
+
+// ErrProbeSpace: Der Probelauf lief aus dem Platz für die Schattenkopie – das Laufwerk ist unverändert, der
+// Umbau aber nicht vorab erprobt.
+var ErrProbeSpace = errors.New("zu wenig Platz für die Schattenkopie – Probelauf nicht zu Ende geführt")
 
 // Arten der Schritte.
 const (

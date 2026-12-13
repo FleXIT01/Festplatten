@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -492,6 +493,10 @@ func umbauProbe(path string, size int64, pl *resize.Plan, o umbauOpts, tools res
 	ui.Info("Probelauf auf einer Schattenkopie (das Laufwerk bleibt dabei unverändert) …")
 	popt := resize.Options{Verify: false, Tools: tools, Log: func(s string) { ui.Info("  Probe: %s", s) }}
 	if err := resize.Probe(path, size, pl, dir, popt); err != nil {
+		if errors.Is(err, resize.ErrProbeSpace) && o.probe != "ja" && o.probe != "yes" {
+			ui.Warn("Kein vollständiger Probelauf: der Platz für die Schattenkopie in %s reichte nicht (mit --probe-dir mehr Platz geben). Am Laufwerk wurde nichts verändert; die Dateisysteme wurden vorab geprüft.", dir)
+			return nil
+		}
 		return fmt.Errorf("Probelauf fehlgeschlagen – am Laufwerk wurde nichts verändert:\n%v", err)
 	}
 	ui.OK("Probelauf erfolgreich: alle Schritte gingen durch und die Dateisysteme sind danach in Ordnung.")

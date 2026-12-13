@@ -104,7 +104,7 @@ func fleetServer(c *command, args []string) error {
 		srv.SetBootFiles(k, ird)
 		_, bport, _ := net.SplitHostPort(*bootListen)
 		base := "http://" + net.JoinHostPort(ip, bport)
-		cmdline := fmt.Sprintf("quiet fpt.auto=wipe fpt.method=%s fpt.countdown=%d fpt.report=%s", *method, *countdown, reportURL)
+		cmdline := fmt.Sprintf("quiet initramfs_options=size=90%% fpt.auto=wipe fpt.method=%s fpt.countdown=%d fpt.report=%s", *method, *countdown, reportURL)
 		if *poweroff {
 			cmdline += " fpt.poweroff=1"
 		}

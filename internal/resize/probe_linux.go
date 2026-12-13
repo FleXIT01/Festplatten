@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -15,8 +16,35 @@ import (
 	"github.com/flexit01/festplatten/internal/loopdev"
 )
 
-// ProbeNeed schätzt, wie viel Platz die Schattenkopie höchstens braucht: alles, was der Plan schreibt.
+// ProbeNeed schätzt, wie viel Platz die Schattenkopie voraussichtlich braucht: Verschieben schreibt die ganze
+// Partition neu, Verkleinern höchstens den abgeschnittenen Teil (dort liegende Daten wandern nach vorn) samt
+// Verwaltungsdaten, Vergrößern nur Verwaltungsdaten für den neuen Bereich (Bitmaps, Inode-Tabellen, ≤ 1/32).
 func ProbeNeed(pl *Plan) int64 {
+	ss := int64(pl.SectorSize)
+	var n int64 = 64 << 20
+	for _, s := range pl.Steps {
+		from, to := int64(s.From.Sectors())*ss, int64(s.To.Sectors())*ss
+		switch s.Kind {
+		case StepMove:
+			n += to
+		case StepShrink:
+			if from > to {
+				n += from - to
+			}
+			n += 16 << 20
+		case StepGrow:
+			if to > from {
+				n += (to - from) / 32
+			}
+			n += 16 << 20
+		}
+	}
+	return n
+}
+
+// probeWorst ist die Obergrenze (alles, was der Plan überhaupt schreiben könnte) – so groß wird die
+// Hilfsdatei angelegt; sie ist „dünn“ und belegt nur, was tatsächlich geschrieben wird.
+func probeWorst(pl *Plan) int64 {
 	ss := int64(pl.SectorSize)
 	var n int64 = 64 << 20
 	for _, s := range pl.Steps {
@@ -82,9 +110,13 @@ func Probe(path string, size int64, pl *Plan, dir string, opt Options) (err erro
 	cowPath := cow.Name()
 	cow.Close()
 	cleanup = append(cleanup, func() { os.Remove(cowPath) })
-	cowSize := ProbeNeed(pl)
+	cowSize := probeWorst(pl)
 	if cowSize > size {
 		cowSize = size + 64<<20
+	}
+	// nur für Tests: Schattenkopie künstlich klein, um den Überlauf zu prüfen
+	if v, e := strconv.ParseInt(os.Getenv("FPT_TEST_PROBE_COW"), 10, 64); e == nil && v > 0 {
+		cowSize = v
 	}
 	if err := os.Truncate(cowPath, cowSize); err != nil {
 		return err
@@ -127,12 +159,19 @@ func Probe(path string, size int64, pl *Plan, dir string, opt Options) (err erro
 	cp := *pl
 	cp.Steps = append([]Step(nil), pl.Steps...)
 	cp.Device = mapped
+	overflow := func() bool {
+		out, err := exec.Command("dmsetup", "status", name).CombinedOutput()
+		return err == nil && (strings.Contains(string(out), "Invalid") || strings.Contains(string(out), "Overflow"))
+	}
 	if err := Run(d, &cp, popt); err != nil {
+		if overflow() {
+			return fmt.Errorf("%w (%v)", ErrProbeSpace, err)
+		}
 		return err
 	}
 	// die Schattenkopie darf nicht übergelaufen sein
-	if out, err := exec.Command("dmsetup", "status", name).CombinedOutput(); err == nil && strings.Contains(string(out), "Invalid") {
-		return fmt.Errorf("Schattenkopie übergelaufen – Probelauf ungültig; mit --probe-dir mehr Platz geben")
+	if overflow() {
+		return ErrProbeSpace
 	}
 	// alle Dateisysteme prüfen, auch die nicht im Plan geprüften
 	ss := int64(pl.SectorSize)

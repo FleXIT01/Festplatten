@@ -82,7 +82,9 @@ def umbau_disks():
         with open(stick, "wb") as f:
             f.truncate(32 << 20)
         subprocess.run(["mkfs.vfat", stick], check=True, capture_output=True)
-        return ["-drive", "file=%s,format=raw,if=ide,index=0" % disk, "-drive", "file=%s,format=raw,if=ide,index=1" % stick]
+        # der „Stick“ hängt wie ein echter am USB (fpt hängt nur Wechseldatenträger selbst ein)
+        return ["-drive", "file=%s,format=raw,if=ide,index=0" % disk, "-device", "qemu-xhci,id=xhci",
+                "-drive", "if=none,id=stick,file=%s,format=raw" % stick, "-device", "usb-storage,bus=xhci.0,drive=stick,removable=on"]
     except Exception as e:
         print("HINWEIS Umbau-Test übersprungen (Testlaufwerk nicht anlegbar: %s)" % e)
         return []
@@ -95,7 +97,7 @@ port = 18444
 p = subprocess.Popen(["qemu-system-x86_64", "-m", "1024", "-smp", "2", "-nographic", "-no-reboot",
                       "-kernel", tmp + "/vmlinuz", "-initrd", tmp + "/initrd.img",
                       # Bildschirm zuerst, seriell zuletzt: /dev/console (Menü, Fernbedienung) liegt auf ttyS0
-                      "-append", "console=tty0 console=ttyS0,115200 fpt.remote=1",
+                      "-append", "console=tty0 console=ttyS0,115200 initramfs_options=size=90% fpt.remote=1",
                       "-nic", "none", "-qmp", "unix:" + qmp_path + ",server,nowait"] + umbau_args,
                      stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 os.set_blocking(p.stdout.fileno(), False)
@@ -228,8 +230,20 @@ try:
 
     # Partitionen umbauen mit Probelauf (dm-snapshot) und Journal auf dem zweiten Laufwerk („Stick“)
     if umbau_args:
+        # Geräte nach Größe finden (Laufwerk 400 MiB, USB-Stick 32 MiB)
+        send("for d in /sys/block/sd*; do case $(cat $d/size) in 819200) D=/dev/${d##*/};; 65536) S=/dev/${d##*/};; esac; done; echo \"G-$D-$S-G\"\n")
+        g = wait(rb"G-(/dev/sd[a-z])-(/dev/sd[a-z])-G", 60).groups()
+        D, S = g[0].decode(), g[1].decode()
+        # 1. Lauf: Schattenkopie künstlich zu klein – der Probelauf läuft über, fpt sagt das und baut trotzdem um
         mk = len(buf)
-        send("fpt --yes part umbau /dev/sda 1:size=150M 2:start=152M,size=max --journal /dev/sdb; echo U-$((1+1))ENDE\n")
+        send("FPT_TEST_PROBE_COW=8388608 fpt --yes part umbau %s 1:size=180M 2:start=182M --journal %s; echo U-$((0+1))ENDE\n" % (D, S))
+        wait(rb"U-1ENDE\s*\r?\n", 900, mk)
+        seg = buf[mk:]
+        check(b"Kein vollst" in seg and b"Umbau abgeschlossen" in seg,
+              "Schattenkopie zu klein: Hinweis, Laufwerk unverändert, danach Umbau ohne Probe abgeschlossen",
+              "Überlauf der Schattenkopie nicht richtig behandelt: %r" % seg[-900:])
+        mk = len(buf)
+        send("fpt --yes part umbau %s 1:size=150M 2:start=152M,size=max --journal %s; echo U-$((1+1))ENDE\n" % (D, S))
         wait(rb"U-2ENDE\s*\r?\n", 900, mk)
         seg = buf[mk:]
         check(b"Probelauf erfolgreich" in seg, "Probelauf auf einer Schattenkopie (dm-snapshot) erfolgreich",
@@ -238,9 +252,10 @@ try:
               "Umbau fehlgeschlagen: %r" % seg[-900:])
         check(b"Werkzeug" not in seg or b"fehlt" not in seg, "alle Dateisystem-Werkzeuge im Live-System vorhanden", "Werkzeuge fehlen: %r" % seg[-600:])
         mk = len(buf)
-        send("echo V$((0+1)); e2fsck -fn /dev/sda1 >/dev/null 2>&1; echo $?; ntfsresize --check --force /dev/sda2 >/dev/null 2>&1; echo $?; "
-             "mkdir -p /mnt/t && mount -o ro /dev/sda1 /mnt/t && md5sum /mnt/t/markierung.txt | cut -c1-32; umount /mnt/t; "
-             "cat /sys/block/sda/sda2/start /sys/block/sda/sda2/size; mkdir -p /mnt/s && mount /dev/sdb /mnt/s && ls /mnt/s; umount /mnt/s; echo V$((1+1))\n")
+        d = D[5:]
+        send(("echo V$((0+1)); e2fsck -fn {D}1 >/dev/null 2>&1; echo $?; ntfsresize --check --force {D}2 >/dev/null 2>&1; echo $?; "
+              "mkdir -p /mnt/t && mount -o ro {D}1 /mnt/t && md5sum /mnt/t/markierung.txt | cut -c1-32; umount /mnt/t; "
+              "cat /sys/block/{d}/{d}2/start /sys/block/{d}/{d}2/size; mkdir -p /mnt/s && mount {S} /mnt/s && ls /mnt/s; umount /mnt/s; echo V$((1+1))\n").format(D=D, d=d, S=S))
         m = wait(rb"(?s)V1\s*\r?\n(.*?)V2", 300, mk)
         v = [l.strip() for l in m.group(1).decode(errors="replace").splitlines() if l.strip()]
         import hashlib
@@ -250,6 +265,8 @@ try:
         check(len(v) >= 5 and v[3] == str(152 * 2048) and int(v[4]) > 204800, "NTFS liegt jetzt bei 152 MiB und ist größer (%s Sektoren)" % (v[4] if len(v) >= 5 else "?"),
               "NTFS-Lage falsch: %r" % v)
         check("fpt-umbau.json" not in v, "Journal nach dem Erfolg vom Stick entfernt", "Journal liegt nach dem Erfolg noch auf dem Stick")
+
+    check(b"Initramfs unpacking failed" not in buf, "initrd vollständig entpackt", "initrd nicht vollständig entpackt (Initramfs unpacking failed)")
 
     # Neustart aus der Shell (qemu läuft mit -no-reboot und beendet sich dabei)
     send("reboot\n")

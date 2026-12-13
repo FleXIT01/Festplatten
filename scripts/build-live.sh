@@ -299,7 +299,9 @@ printf 'fpt-live\nversion=%s\n' "${VERSION:-live}" > "$ISO/boot/fpt-live.id"
 # Hauptkonsole (/dev/console), und darauf startet das fpt-Menü. Stand ttyS0 zuletzt, lief
 # das Menü auf der seriellen Schnittstelle – auf Laptops ohne solche blieb der Schirm leer.
 # Kernel-Meldungen gehen weiterhin auch an die serielle Schnittstelle (für VMs/Server).
-CMDLINE="quiet console=ttyS0,115200 console=tty0"
+# initramfs_options: Neuere Kernel (ab 7.0, Wurzel auf nullfs) begrenzen das RAM-Dateisystem des initrd sonst so
+# knapp, dass es nicht vollständig entpackt wird („Initramfs unpacking failed: write error“) – dann fehlen Dateien.
+CMDLINE="quiet console=ttyS0,115200 console=tty0 initramfs_options=size=90%"
 cp /usr/lib/ISOLINUX/isolinux.bin "$ISO/isolinux/"
 cp /usr/lib/syslinux/modules/bios/ldlinux.c32 "$ISO/isolinux/"
 cat > "$ISO/isolinux/isolinux.cfg" <<EOF
