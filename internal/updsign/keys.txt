@@ -2,3 +2,4 @@
 # Je Zeile ein Schlüssel (Base64, 32 Byte). Neu erzeugen: scripts/update-key.sh – der geheime Teil gehört
 # nur in das GitHub-Secret FPT_UPDATE_KEY, nie hierher. Steht hier ein Schlüssel, aktualisiert fpt nur
 # noch Veröffentlichungen mit gültiger Signatur, und der Release-Bau bricht ohne das Secret ab.
+FS11unejaZUpoyE+N6Dq6EqUqmw/+OZ8THxWnU7UH3s=
