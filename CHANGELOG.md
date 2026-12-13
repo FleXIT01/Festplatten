@@ -2,7 +2,10 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.7.3] – 2026-12-13
+
+Diagnose zum Mitschicken (Live-System, Oberfläche, Handy), Prüfliste für echte Geräte und ein aktueller
+Vergleich mit Profi-Software.
 
 ### Neu
 - **Diagnose speichern** für Fehlermeldungen (Live-System: Menü 26 → zweiter USB-Stick; Oberfläche:
