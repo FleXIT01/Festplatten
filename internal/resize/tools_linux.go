@@ -381,7 +381,7 @@ func (t SystemTools) Check(fs string, r Region) error {
 			return ErrNoTools
 		}
 		out, code, err = runTool("fsck.fat", "", "-n", dev)
-		if err == nil && code != 0 {
+		if err == nil && code != 0 && !fatFsckBenign(out) {
 			err = fail("fsck.fat", code, out)
 		}
 	case "exfat":
@@ -407,4 +407,41 @@ func lastLine(s string) string {
 		}
 	}
 	return lines[len(lines)-1]
+}
+
+// fatFsckBenign: fsck.fat meldet auch harmlose Unterschiede als Fehler – vor allem den Datenträgernamen,
+// den Windows beim Formatieren nur ins Stammverzeichnis schreibt (im Bootsektor steht „NO NAME“), und das
+// „Dirty“-Bit. Beides betrifft keine Daten; alles andere gilt weiter als Fehler.
+func fatFsckBenign(out string) bool {
+	benign := []*regexp.Regexp{
+		regexp.MustCompile(`^fsck\.fat \d`),
+		regexp.MustCompile(`^There is no label in boot sector, but there is volume label .* stored in root directory$`),
+		regexp.MustCompile(`^There is a label .* in boot sector, but there is no volume label stored in root directory$`),
+		regexp.MustCompile(`^Volume label .* stored in root directory and label .* stored in boot sector are different\.?$`),
+		regexp.MustCompile(`^Auto-copying volume label from root directory to boot sector\.?$`),
+		regexp.MustCompile(`^Auto-removing label from boot sector\.?$`),
+		regexp.MustCompile(`^Dirty bit is set\. Fs was not properly unmounted and some data may be corrupt\.?$`),
+		regexp.MustCompile(`^Automatically removing dirty bit\.?$`),
+		regexp.MustCompile(`^Leaving filesystem unchanged\.?$`),
+		regexp.MustCompile(`^\S+: \d+ files?, \d+/\d+ clusters$`),
+	}
+	seen := false
+	for _, l := range strings.Split(out, "\n") {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		ok := false
+		for _, re := range benign {
+			if re.MatchString(l) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+		seen = true
+	}
+	return seen
 }
