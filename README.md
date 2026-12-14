@@ -1,16 +1,39 @@
 # Festplatten-Toolkit (`fpt`)
 
+[![Release](https://img.shields.io/github/v/release/FleXIT01/Festplatten?label=Version)](https://github.com/FleXIT01/Festplatten/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/FleXIT01/Festplatten/total?label=Downloads)](https://github.com/FleXIT01/Festplatten/releases)
+[![Test und Build](https://github.com/FleXIT01/Festplatten/actions/workflows/build.yml/badge.svg)](https://github.com/FleXIT01/Festplatten/actions/workflows/build.yml)
+[![Lizenz](https://img.shields.io/github/license/FleXIT01/Festplatten?label=Lizenz)](LICENSE)
+[![Plattformen](https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-eine%20Datei-blue)](#download-und-plattformen)
+
+**Sicher löschen, Daten retten, Partitionen umbauen – eine Programmdatei für Windows, Linux und macOS.**
+Ohne Installation, ohne Abhängigkeiten, Open Source.
+
 🇬🇧 **English: [README.en.md](README.en.md)** · [Guide](docs/GUIDE.md)
 
-Ein **eigenständiges Werkzeug** zum sicheren Löschen, Retten, Entschlüsseln, Klonen, Partitionieren
-und Diagnostizieren von Festplatten, SSDs, NVMe-Laufwerken, USB-Sticks, SD-Karten, RAID-Verbünden und
-virtuellen Datenträgern – als **eine einzige Programmdatei** für Windows, Linux und macOS, ohne
-Installation und ohne Abhängigkeiten. Dazu ein **bootfähiges Live-System** (BIOS, UEFI, Secure Boot).
+<p align="center">
+  <img src="docs/bilder/fpt-demo-de.gif" width="880" alt="fpt in Aktion: Laufwerksübersicht, USB-Stick sicher löschen mit Zertifikat, gelöschte Fotos von einer Speicherkarte zurückholen">
+  <br><sub>Ungeschnitten: echter Löschlauf mit Zertifikat und echte Rettung gelöschter Fotos (45 Sekunden).</sub>
+</p>
 
-Alle Kernfunktionen sind **selbst implementiert** – keine Hüllen um hdparm, nvme-cli, ddrescue,
-TestDisk, PhotoRec, cryptsetup, dislocker, mdadm, wimlib oder Ventoy. fpt spricht direkt mit dem
-Betriebssystem-Kernel bzw. der Laufwerks-Firmware (SG_IO, NVMe-Admin-ioctl, DeviceIoControl,
-ATA-/SCSI-Pass-Through, TCG-Sicherheitsprotokoll).
+## Warum fpt?
+
+* **Eine Datei statt zehn Werkzeugen.** Löschen, Retten, Entschlüsseln, Klonen, Partitionieren, Live-USB –
+  alles selbst implementiert, keine Hüllen um hdparm, ddrescue, TestDisk, PhotoRec, GParted oder Ventoy.
+* **Nachweisbar gelöscht.** Löschplan je Laufwerksart (HDD, SSD, NVMe, Stick) nach NIST 800-88 / IEEE 2883,
+  Verifikation und fälschungssicher signiertes PDF-Zertifikat.
+* **Retten ohne Risiko.** Die Quelle wird nur gelesen; Vorschau vor dem Wiederherstellen; auch von
+  BitLocker, LUKS, VeraCrypt, RAID, ZFS und defekten Platten.
+* **Partitionen umbauen mit Netz.** Verschieben, verkleinern, vergrößern samt Dateisystem – mit Probelauf
+  und Journal, das einen Stromausfall übersteht.
+* **Überall einsetzbar.** Oberfläche im eigenen Fenster, Kommandozeile, bootfähiger Live-Stick und
+  Fernbedienung per Handy.
+* **Vertrauenswürdig.** Open Source (Apache-2.0), reproduzierbare Builds, signierte Veröffentlichungen,
+  keine Telemetrie. Sicherheitslücken bitte vertraulich melden: [SECURITY.md](SECURITY.md).
+
+**Herunterladen:** [neueste Version](https://github.com/FleXIT01/Festplatten/releases/latest) –
+Windows `fpt-gui-windows-amd64.exe`, macOS `fpt-macos-app.zip`, Linux `fpt-linux-amd64`,
+Live-Stick `fpt-live.iso`, Handy-App `fpt-fernbedienung.apk`. Oder alles auf einmal: siehe [Sofort starten](#sofort-starten).
 
 ```
 fpt                     # interaktives Menü
@@ -20,7 +43,8 @@ fpt help                # alle Befehle,  fpt <befehl> --help für Details
 
 ## Sofort starten
 
-1. Oben auf **Code → Download ZIP** klicken (oder `git clone https://github.com/FleXIT01/Festplatten.git`)
+1. Einzelne Programmdatei von den [Releases](https://github.com/FleXIT01/Festplatten/releases/latest) laden –
+   **oder** oben auf **Code → Download ZIP** klicken (oder `git clone https://github.com/FleXIT01/Festplatten.git`)
    und die ZIP-Datei entpacken.
 2. Im Ordner doppelklicken:
    * **Windows:** `Starten-Windows.cmd` (oder `Programm\Windows\Festplatten-Toolkit.exe`)
@@ -50,10 +74,13 @@ Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts inst
 | Rechner startet nicht / Platte im Laptop bearbeiten | — | **Live-Stick** `fpt usb live GERÄT` | [Praxis 3–4](docs/PRAXIS.md#3-live-stick-erstellen) |
 | BitLocker, LUKS, **VeraCrypt** öffnen oder anlegen | *Verschlüsselung* | `fpt unlock`, `fpt encrypt --veracrypt` | [Praxis 10](docs/PRAXIS.md#10-veracrypt-in-der-praxis) |
 | Verdacht auf **BIOS-/Boot-Schädling**, Boot-Taste unbekannt | *Diagnose → Boot- & Firmware-Sicherheit* | `fpt bootsec`, `fpt bootsec --keys` | [Praxis 7](docs/PRAXIS.md#7-verdacht-auf-bios-uefi-schädling) |
+| **C: zu klein**, Partition verschieben/vergrößern | *Partitionen → C: vergrößern* bzw. *Partitionen bearbeiten* | `fpt part umbau GERÄT NR:size=…` | [Funktionsreferenz](docs/FUNKTIONEN.md) |
 | Auf neue SSD umziehen | *Klonen & Images* | `fpt clone QUELLE ZIEL` | [Anleitung 6](docs/ANLEITUNG.md#auf-eine-neue-festplatte-oder-ssd-umziehen-klonen) |
 | Windows-Installationsstick | *USB & Start → Windows-Installationsstick* | `fpt usb windows ISO GERÄT` | [Praxis 6](docs/PRAXIS.md#6-danach-betriebssystem-neu-installieren) |
 
 ![Die Oberfläche von fpt](docs/bilder/01-uebersicht.png)
+
+Das Demo-Video als MP4 und weitere Aufnahmen entstehen mit [`scripts/demo/`](scripts/demo/) – reproduzierbar aus dem Quellcode.
 
 ---
 
@@ -259,6 +286,8 @@ macOS `disk2`. Überall sind auch Image-Dateien und die Quellen `raid:`, `crypt:
 * Rettungsfunktionen arbeiten **nur lesend** auf der Quelle.
 * Strg+C bricht geordnet ab; Löschen und Rettung lassen sich fortsetzen.
 * Bei unerwarteten Fehlern schreibt fpt einen Absturzbericht, statt Daten zu gefährden.
+* Updates werden nur angenommen, wenn sie mit dem Schlüssel des Herausgebers signiert sind.
+* Sicherheitslücke gefunden? Bitte vertraulich melden – wie, steht in [SECURITY.md](SECURITY.md).
 
 ## Beispiele
 

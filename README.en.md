@@ -1,17 +1,40 @@
 # Festplatten-Toolkit (`fpt`)
 
+[![Release](https://img.shields.io/github/v/release/FleXIT01/Festplatten)](https://github.com/FleXIT01/Festplatten/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/FleXIT01/Festplatten/total)](https://github.com/FleXIT01/Festplatten/releases)
+[![Test and build](https://github.com/FleXIT01/Festplatten/actions/workflows/build.yml/badge.svg)](https://github.com/FleXIT01/Festplatten/actions/workflows/build.yml)
+[![License](https://img.shields.io/github/license/FleXIT01/Festplatten)](LICENSE)
+[![Platforms](https://img.shields.io/badge/Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-one%20file-blue)](#download-and-platforms)
+
+**Securely wipe, recover data, resize partitions – one program file for Windows, Linux and macOS.**
+No installation, no dependencies, open source.
+
 🇦🇹 **Deutsch: [README.md](README.md)** · Default language of the program is German (Austrian spelling);
 English is available in the GUI (**EN/DE** switch) and on the command line with `--lang en` or `FPT_LANG=en`.
 
-A **self-contained tool** to securely wipe, recover, decrypt, clone, partition and diagnose hard disks,
-SSDs, NVMe drives, USB sticks, SD cards, RAID arrays and virtual disks – as **one single program file**
-for Windows, Linux and macOS, without installation and without dependencies. Plus a **bootable live
-system** (BIOS, UEFI, Secure Boot).
+<p align="center">
+  <img src="docs/bilder/fpt-demo-en.gif" width="880" alt="fpt in action: drive overview, securely wiping a USB stick with a certificate, recovering deleted photos from a memory card">
+  <br><sub>Uncut: a real wipe with certificate and a real recovery of deleted photos (45 seconds).</sub>
+</p>
 
-All core functions are **implemented from scratch** – no wrappers around hdparm, nvme-cli, ddrescue,
-TestDisk, PhotoRec, cryptsetup, dislocker, mdadm, wimlib or Ventoy. fpt talks directly to the operating
-system kernel and the drive firmware (SG_IO, NVMe admin ioctl, DeviceIoControl, ATA/SCSI pass-through,
-TCG security protocol).
+## Why fpt?
+
+* **One file instead of ten tools.** Wipe, recover, decrypt, clone, partition, live USB – all implemented
+  from scratch, no wrappers around hdparm, ddrescue, TestDisk, PhotoRec, GParted or Ventoy.
+* **Provably erased.** Erase plan per drive type (HDD, SSD, NVMe, stick) following NIST 800-88 / IEEE 2883,
+  verification and a tamper-proof signed PDF certificate.
+* **Recovery without risk.** The source is only read; preview before restoring; also from BitLocker, LUKS,
+  VeraCrypt, RAID, ZFS and failing drives.
+* **Resize partitions with a safety net.** Move, shrink and grow including the file system – with a dry
+  run and a journal that survives a power cut.
+* **Works everywhere.** GUI in its own window, command line, bootable live stick and remote control from
+  your phone.
+* **Trustworthy.** Open source (Apache-2.0), reproducible builds, signed releases, no telemetry. Please
+  report vulnerabilities privately: [SECURITY.md](SECURITY.md).
+
+**Download:** [latest release](https://github.com/FleXIT01/Festplatten/releases/latest) –
+Windows `fpt-gui-windows-amd64.exe`, macOS `fpt-macos-app.zip`, Linux `fpt-linux-amd64`,
+live stick `fpt-live.iso`, phone app `fpt-fernbedienung.apk`. Or everything at once: see [Quick start](#quick-start).
 
 ```
 fpt --lang en                 # interactive menu (in English)
@@ -21,7 +44,8 @@ fpt --lang en help            # all commands;  fpt --lang en <command> --help fo
 
 ## Quick start
 
-1. Click **Code → Download ZIP** at the top (or `git clone https://github.com/FleXIT01/Festplatten.git`)
+1. Download a single program file from the [releases](https://github.com/FleXIT01/Festplatten/releases/latest) –
+   **or** click **Code → Download ZIP** at the top (or `git clone https://github.com/FleXIT01/Festplatten.git`)
    and extract the ZIP file.
 2. Double-click in the folder:
    * **Windows:** `Starten-Windows.cmd` (or `Programm\Windows\Festplatten-Toolkit.exe`)
@@ -158,6 +182,8 @@ RAID 5 made of VHDX files.
 * Destructive actions require typing a confirmation word.
 * Mounted file systems are unmounted or (Windows) locked before writing; recovery is **read-only** on the source.
 * Ctrl+C cancels cleanly; wiping and rescue can be resumed.
+* Updates are only accepted when signed with the publisher's key.
+* Found a vulnerability? Please report it privately – see [SECURITY.md](SECURITY.md).
 
 ## Examples
 

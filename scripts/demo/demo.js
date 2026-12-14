@@ -25,7 +25,7 @@ const DISKS = [
   { path: '/dev/nvme0n1', name: 'nvme0n1', model: 'Samsung SSD 990 PRO 2TB', size: 2000398934016, transport: 'nvme', media: 'NVMe-SSD', system: true, system_reason: de ? 'Systemlaufwerk (C:)' : 'system drive (C:)', health: 'GUT', temp: 38, serial: 'S7DNNJ0W512345', table: { kind: 'gpt', parts: nvmeParts } },
   { path: '/dev/sda', name: 'sda', model: 'WDC WD40EFRX-68N32N0', size: 4000787030016, transport: 'sata', media: 'HDD', rotational: true, health: 'VORSICHT', temp: 44, serial: 'WD-WCC7K0AB1234', table: { kind: 'gpt', parts: parts(['ntfs', 4000 * GB - 2 * MB, de ? 'Daten' : 'Data', 'Basisdaten']) } },
   { path: STICK, name: 'sdb', model: 'SanDisk Cruzer Blade', size: 64 << 20, transport: 'usb', media: 'USB-Stick', removable: true, health: '', temp: -1, serial: 'SIM0000001', table: { kind: 'mbr', parts: parts(['vfat', (64 << 20) - 1048576, 'STICK', 'FAT32']) } },
-  { path: '/dev/mmcblk0', name: 'mmcblk0', model: 'SD-Karte SC64G', size: 63864569856, transport: 'mmc', media: 'SD-Karte', removable: true, health: '', temp: -1, table: { kind: 'mbr', parts: parts(['exfat', 63864569856 - 1048576, 'CANON', 'exFAT']) } },
+  { path: '/dev/mmcblk0', name: 'mmcblk0', model: 'SanDisk Extreme 64GB', size: 63864569856, transport: 'mmc', media: 'Speicherkarte', removable: true, health: '', temp: -1, table: { kind: 'mbr', parts: parts(['exfat', 63864569856 - 1048576, 'CANON', 'exFAT']) } },
 ];
 const DETAIL = {
   '/dev/nvme0n1': {
@@ -99,6 +99,7 @@ const SMART = {
   await page.goto(url);
   await page.waitForFunction(() => typeof S !== 'undefined' && S.info && S.methods && S.methods.length);
   await page.waitForSelector('.disk-card');
+  await wait(600); await shot('0-sauber'); // ohne Mauszeiger und Untertitel (für Vorschaubilder)
   await cursor();
 
   // 1 Übersicht
