@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.8.1] – 2026-12-14
 
 ### Behoben
 - **Vorschau gefundener Dateien in der Oberfläche:** Bilder, Videos, Ton und PDFs wurden seit der strengeren
