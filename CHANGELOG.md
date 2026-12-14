@@ -2,6 +2,19 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben
+- **Vorschau gefundener Dateien in der Oberfläche:** Bilder, Videos, Ton und PDFs wurden seit der strengeren
+  Sicherheitsrichtlinie (CSP) nicht mehr angezeigt – der Browser hat die `blob:`-Adressen blockiert. Jetzt
+  erlaubt, Skripte bleiben weiterhin streng beschränkt.
+- **„Miniaturen“ bei „Gelöschte Dateien suchen“** blieben leer: Die Anfrage schickte den Zugangsschlüssel
+  nicht mit (401). Miniaturen und Vorschau nutzen jetzt dieselbe Anfrage. Der Browser-Test prüft beides.
+
+### Neu
+- **Demo-Video:** `scripts/demo/demo.js` nimmt die Oberfläche auf (echter Löschlauf auf simuliertem Stick,
+  echte Rettung von einer Demo-Speicherkarte), `scripts/demo/schnitt.sh` macht MP4 und GIF daraus.
+
 ## [2.8.0] – 2026-12-14
 
 Partitionen umbauen: verschieben, verkleinern und vergrößern samt Dateisystem – mit Probelauf, Journal

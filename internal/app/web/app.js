@@ -1290,13 +1290,16 @@ function saveBlob(name, blob) {
 }
 
 // ---------- Vorschau gefundener Dateien ----------
+function fetchPreview(j, e) {
+  const m = j.meta || {};
+  return fetch('/api/preview', { method: 'POST', headers: { 'X-FPT-Token': T, 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: m.dev, member: m.member || '', part: m.part || '', sector: m.sector || '', snapshot: m.snapshot || '', apfsvol: m.apfsvol || '', key: e.key, env: S.jobEnv[j.id] || {} }) });
+}
 async function previewFile(j, e) {
   if (!e) return;
-  const m = j.meta || {};
   openModal(`<header>${ic('eye')}<b style="word-break:break-all">${esc(e.path)}</b></header><div class="mb" id="pv"><div class="empty">Vorschau wird geladen …</div></div><footer><button data-click="closeModal">Schließen</button></footer>`);
   let r;
   try {
-    r = await fetch('/api/preview', { method: 'POST', headers: { 'X-FPT-Token': T, 'Content-Type': 'application/json' }, body: JSON.stringify({ dev: m.dev, member: m.member || '', part: m.part || '', sector: m.sector || '', snapshot: m.snapshot || '', apfsvol: m.apfsvol || '', key: e.key, env: S.jobEnv[j.id] || {} }) });
+    r = await fetchPreview(j, e);
   } catch (err) { r = null; }
   const box = $('#pv');
   if (!box) return;
@@ -1336,8 +1339,7 @@ async function previewFile(j, e) {
 async function loadThumb(j, el, e) {
   if (!e) return;
   try {
-    const m = j.meta || {};
-    const r = await fetch('/api/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ Dev: m.dev, Member: m.member, Key: e.key, Env: S.jobEnv[j.id] || {} }) });
+    const r = await fetchPreview(j, e);
     if (!r.ok) { el.innerHTML = '<span class="mut small">—</span>'; return; }
     const blob = await r.blob();
     if (!/^image\//.test((r.headers.get('content-type') || ''))) { el.innerHTML = '<span class="mut small">—</span>'; return; }

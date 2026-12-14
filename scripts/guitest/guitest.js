@@ -271,6 +271,29 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
         if (!res || res.bad || !/<pre|<img|<video|<audio|<iframe/.test(res.html)) fail(`[${lang}] Vorschau: ${res && res.html}`);
         else ok(`[${lang}] Vorschau einer gefundenen Datei`);
         await page.evaluate(() => closeModal());
+        // Miniaturen laden über dieselbe Schnittstelle – auch sie brauchen den Zugangsschlüssel
+        const thumb = await page.evaluate(async () => {
+          const j = await api('/api/job?id=' + encodeURIComponent(location.hash.split('/')[2]));
+          const e = (Array.isArray(j.result) ? j.result : []).find(x => x.size > 0);
+          if (!e) return 'keine Datei im Ergebnis';
+          const orig = window.fetch; let st = 0;
+          window.fetch = async (...a) => { const r = await orig(...a); if (String(a[0]).includes('/api/preview')) st = r.status; return r; };
+          try { await loadThumb(j, document.createElement('div'), e); } finally { window.fetch = orig; }
+          return st;
+        });
+        if (thumb !== 200) fail(`[${lang}] Miniatur: /api/preview → ${thumb}`);
+        else ok(`[${lang}] Miniatur-Anfrage zugelassen`);
+        // Vorschaubilder kommen als blob:-Adresse – die Sicherheitsrichtlinie (CSP) muss sie anzeigen lassen
+        const shown = await page.evaluate(async () => {
+          const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
+          const im = new Image();
+          const done = new Promise(r => { im.onload = () => r(im.naturalWidth); im.onerror = () => r(0); });
+          im.src = URL.createObjectURL(new Blob([png], { type: 'image/png' }));
+          document.body.appendChild(im);
+          const w = await done; im.remove(); return w;
+        });
+        if (shown !== 1) fail(`[${lang}] Vorschaubild (blob:) wird nicht angezeigt – CSP?`);
+        else ok(`[${lang}] Vorschaubilder werden angezeigt`);
       }
     }
   }

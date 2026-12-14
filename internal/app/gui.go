@@ -412,12 +412,14 @@ func (s *guiServer) auth(h http.HandlerFunc) http.HandlerFunc {
 // guiCSP: Skripte nur aus eigenen Dateien (/static/…) und – für die Starteinstellungen – das eine
 // Inline-Skript mit dieser Nonce. Kein 'unsafe-inline' für Skripte: eingeschleustes HTML (etwa ein
 // Dateiname mit <img onerror=…>) wird nicht ausgeführt. Inline-Styles bleiben erlaubt.
+// guiCSP: Vorschau von Bildern, Videos, Ton und PDF läuft über blob:-Adressen, die die Seite selbst
+// aus /api/preview erzeugt – deshalb blob: für img/media/frame, Skripte bleiben streng.
 func guiCSP(nonce string) string {
 	script := "script-src 'self'"
 	if nonce != "" {
 		script += " 'nonce-" + nonce + "'"
 	}
-	return "default-src 'self'; " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+	return "default-src 'self'; " + script + "; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 }
 
 func writeJSON(w http.ResponseWriter, v interface{}) {
