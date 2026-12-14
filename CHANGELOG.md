@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.8.0] – 2026-12-14
 
 Partitionen umbauen: verschieben, verkleinern und vergrößern samt Dateisystem – mit Probelauf, Journal
 gegen Stromausfall und grafischem Editor. Dazu signierte Veröffentlichungen.
