@@ -11,9 +11,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/updsign"
 )
 
 type fakeRelease struct {
@@ -29,15 +32,26 @@ func (f *fakeRelease) serve(t *testing.T) *httptest.Server {
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(r.URL.Path, "/")
-		if name == "SHA256SUMS.txt" {
-			for n, b := range f.files {
-				s := sha256.Sum256(b)
+		if name == "SHA256SUMS.txt" || name == updsign.SigName {
+			names := make([]string, 0, len(f.files))
+			for n := range f.files {
+				names = append(names, n)
+			}
+			sort.Strings(names)
+			var body bytes.Buffer
+			for _, n := range names {
+				s := sha256.Sum256(f.files[n])
 				h := hex.EncodeToString(s[:])
 				if o := f.sums[n]; o != "" {
 					h = o
 				}
-				fmt.Fprintf(w, "%s  %s\n", h, n)
+				fmt.Fprintf(&body, "%s  %s\n", h, n)
 			}
+			if name == updsign.SigName {
+				w.Write(testRelSign(body.Bytes()))
+				return
+			}
+			w.Write(body.Bytes())
 			return
 		}
 		b, ok := f.files[name]

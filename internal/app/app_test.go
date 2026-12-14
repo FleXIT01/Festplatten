@@ -3,7 +3,9 @@ package app
 import (
 	"bytes"
 	"compress/gzip"
+	"crypto/ed25519"
 	"crypto/rand"
+	crand "crypto/rand"
 	"encoding/json"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fleet"
@@ -16,13 +18,28 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/ata"
+	"github.com/flexit01/festplatten/internal/updsign"
 )
+
+// testRelPriv signiert die nachgebauten Veröffentlichungen der Tests. Seit in internal/updsign/keys.txt
+// der echte Schlüssel steht, nimmt fpt nur noch signierte Veröffentlichungen an – die Tests bauen dafür
+// einen eigenen Schlüssel ein (der echte geheime Schlüssel liegt nur im GitHub-Secret).
+var testRelPriv ed25519.PrivateKey
+
+// testRelSign liefert den Inhalt von SHA256SUMS.txt.sig für sums.
+func testRelSign(sums []byte) []byte { return updsign.Sign(testRelPriv, sums) }
 
 func TestMain(m *testing.M) {
 	if os.Getenv("FPT_TEST_MAIN") == "1" { // Testprogramm als fpt (für Unteraufträge, z. B. Löschstation)
 		os.Exit(Run(os.Args[1:]))
 	}
 	ata.SanitizeInitialWait, ata.SanitizePollInterval = time.Millisecond, time.Millisecond
+	pub, priv, err := ed25519.GenerateKey(crand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	testRelPriv = priv
+	updsign.UseTestKey(pub)
 	// Signaturschlüssel der Tests nicht im echten Benutzerordner ablegen
 	dir, _ := os.MkdirTemp("", "fpt-testkey-")
 	os.Setenv("FPT_KEY_DIR", dir)
