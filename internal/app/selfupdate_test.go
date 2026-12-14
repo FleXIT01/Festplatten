@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/updsign"
 )
 
 func TestUpdateAssetName(t *testing.T) {
@@ -55,12 +57,15 @@ func fakeUpdateRelease(t *testing.T, version string, bin []byte, sum string) str
 				"assets": []map[string]string{
 					{"name": asset, "browser_download_url": srv.URL + "/dl/" + asset},
 					{"name": "SHA256SUMS.txt", "browser_download_url": srv.URL + "/dl/SHA256SUMS.txt"},
+					{"name": updsign.SigName, "browser_download_url": srv.URL + "/dl/" + updsign.SigName},
 				},
 			})
 		case "/dl/" + asset:
 			w.Write(bin)
 		case "/dl/SHA256SUMS.txt":
 			w.Write([]byte(sum + "  " + asset + "\n"))
+		case "/dl/" + updsign.SigName:
+			w.Write(testRelSign([]byte(sum + "  " + asset + "\n")))
 		default:
 			http.NotFound(w, r)
 		}
