@@ -72,3 +72,57 @@ func TestNVMeSMARTParse(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+// Gegenprobe zum Review-Fund: Nur eine fehlerfreie REQUEST-SENSE-Antwort darf als „Sanitize fertig“
+// gelten – NOT READY ohne Medium, Medien-/Hardwarefehler oder Müll dürfen nie 100 % melden.
+func TestSCSISanitizeState(t *testing.T) {
+	fixed := func(key, asc, ascq byte, prog uint16) []byte {
+		b := make([]byte, 252)
+		b[0], b[2], b[7], b[12], b[13] = 0x70, key, 10, asc, ascq
+		if prog != 0 {
+			b[15] = 0x80
+			b[16], b[17] = byte(prog>>8), byte(prog)
+		}
+		return b
+	}
+	desc := func(key, asc, ascq byte, prog uint16) []byte {
+		b := make([]byte, 252)
+		b[0], b[1], b[2], b[3], b[7] = 0x72, key, asc, ascq, 8
+		b[8], b[9], b[12] = 0x02, 6, 0x80
+		b[13], b[14] = byte(prog>>8), byte(prog)
+		return b
+	}
+	for _, c := range []struct {
+		name              string
+		buf               []byte
+		done, run, failed bool
+		err               bool
+		pct               float64
+	}{
+		{"läuft fixed 50%", fixed(2, 0x04, 0x1b, 0x8000), false, true, false, false, 50},
+		{"läuft descriptor 25%", desc(2, 0x04, 0x1b, 0x4000), false, true, false, false, 25},
+		{"wird bereit", fixed(2, 0x04, 0x01, 0), false, true, false, false, 0},
+		{"fertig NO SENSE", fixed(0, 0, 0, 0), true, false, false, false, 100},
+		{"fertig UNIT ATTENTION", fixed(6, 0x29, 0, 0), true, false, false, false, 100},
+		{"fehlgeschlagen", fixed(3, 0x31, 0x03, 0), false, false, true, false, 0},
+		{"kein Medium", fixed(2, 0x3a, 0, 0), false, false, false, true, 0},
+		{"Medienfehler", fixed(3, 0x11, 0, 0), false, false, false, true, 0},
+		{"Hardwarefehler", fixed(4, 0x44, 0, 0), false, false, false, true, 0},
+		{"leere Antwort", make([]byte, 252), false, false, false, true, 0},
+		{"zu kurz", []byte{0x70}, false, false, false, true, 0},
+	} {
+		p, err := scsiSanitizeState(c.buf)
+		if (err != nil) != c.err || p.Completed != c.done || p.InProgress != c.run || p.Failed != c.failed || p.Percent != c.pct {
+			t.Errorf("%s: %+v err=%v", c.name, p, err)
+		}
+	}
+}
+
+func TestParseIdentifyKurz(t *testing.T) {
+	for _, n := range []int{0, 1, 40, 100, 511} {
+		id := ParseIdentify(make([]byte, n))
+		if id == nil || id.Security.Supported || id.LBA48 {
+			t.Errorf("%d Byte: %+v", n, id)
+		}
+	}
+}

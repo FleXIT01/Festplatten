@@ -28,6 +28,7 @@ type SimDrive struct {
 	SecuritySupported, Enhanced, Frozen bool
 	SanCrypto, SanBlock, SanOverwrite   bool
 	HPASectors                          uint64 // versteckte Sektoren am Ende (HPA)
+	HPALocked                           bool   // SET MAX wird abgelehnt (z. B. USB-Brücke, gesperrte HPA)
 	DCOSectors                          uint64 // per DCO zusätzlich versteckte Sektoren
 	// NVMe-Eigenschaften
 	FormatCrypto bool
@@ -264,7 +265,7 @@ func (s *SimDrive) SimATA(r *Regs, ext bool, dir Dir, data []byte) error {
 		r.LBA = s.native - 1
 		s.nativeRd = true
 	case 0x37: // SET MAX ADDRESS EXT
-		if !wasNative || r.LBA+1 > s.native {
+		if !wasNative || r.LBA+1 > s.native || s.HPALocked {
 			return abort(r.Command)
 		}
 		s.user = r.LBA + 1

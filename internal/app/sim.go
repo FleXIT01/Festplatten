@@ -15,6 +15,7 @@ import (
 //
 //	lie     Firmware meldet Erfolg, löscht aber nicht
 //	hpa     64 Sektoren per HPA versteckt
+//	hpalock wie hpa, aber das Entfernen wird vom Laufwerk abgelehnt
 //	frozen  ATA-Security „frozen“ (BIOS-Sperre)
 //	nosan   kein Sanitize (nur Security Erase bzw. Format)
 //	nohw    gar keine Hardware-Löschung (weder Sanitize noch Security Erase)
@@ -54,6 +55,8 @@ func openSim(path string) (disk.Device, *disk.Info) {
 				s.Lie = true
 			case "hpa":
 				s.HPASectors = 64
+			case "hpalock": // HPA lässt sich nicht entfernen
+				s.HPASectors, s.HPALocked = 64, true
 			case "frozen":
 				s.Frozen = true
 			case "nosan":

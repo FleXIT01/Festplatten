@@ -528,7 +528,11 @@ func cmdWipe(args []string) error {
 				if h.HPAActive {
 					if *removeHPA || plan != nil && plan.RemoveHPA {
 						if err := sanitize.RemoveHPA(d, id, h, true); err != nil {
-							logf("HPA entfernen fehlgeschlagen: %v", err)
+							// Nicht still weiterlöschen: sonst bliebe der versteckte Bereich ungelöscht, obwohl
+							// der Plan ihn einschließt. Abbruch vor dem ersten Schreibzugriff.
+							res.msg = fmt.Sprintf("HPA (versteckter Bereich) ließ sich nicht entfernen: %v – Löschen abgebrochen, bevor etwas geschrieben wurde. Abhilfe: Laufwerk direkt per SATA anschließen (nicht über USB) und neu versuchen, oder bewusst ohne versteckten Bereich löschen mit --method zero (das Zertifikat weist die HPA dann als „AKTIV – versteckt“ aus)", err)
+							logf("%s", res.msg)
+							return
 						} else {
 							logf("HPA entfernt – volle native Kapazität wird gelöscht. Hinweis: Kernel erkennt neue Größe ggf. erst nach Neuanschluss.")
 							dev.HPA = "entfernt vor dem Löschen"
@@ -612,6 +616,12 @@ func cmdWipe(args []string) error {
 		} else {
 			p.Standard = fmt.Sprintf("%s (%s), NIST SP 800-88 %s", m.Name, m.ID, strings.SplitN(level, " ", 2)[0])
 		}
+		// Ohne Rücklesen ist der Erfolg nicht nachgewiesen: NIST SP 800-88 verlangt eine Verifikation.
+		// Das muss im Zertifikat sichtbar sein, nicht nur im Feld „Prüfmodus“.
+		unverified := r != nil && plan.Verify == wipe.VerifyNone && !hwOK
+		if unverified {
+			p.Standard += " – OHNE Verifikation"
+		}
 		p.Result = "ERFOLGREICH"
 		if !ok {
 			p.Result = "FEHLGESCHLAGEN"
@@ -624,7 +634,17 @@ func cmdWipe(args []string) error {
 		default:
 			p.Compliance = sanitizeCompliance("", level)
 		}
+		if unverified && p.Compliance != nil {
+			n := "ohne Verifikation (--verify none) – Stufe nicht belegt"
+			if p.Compliance.Note != "" {
+				n = p.Compliance.Note + "; " + n
+			}
+			p.Compliance.Note = n
+		}
 		p.Summary = append(planSummary(orig, plan, hw, hwOK, dev, level, trimNote, sample), summarizeWipe(r, hw)...)
+		if unverified {
+			p.Summary = append(p.Summary, cert.KV{K: "Verifikation", V: "keine – mit --verify none abgeschaltet; der Löscherfolg ist nicht durch Rücklesen belegt (für NIST SP 800-88 nicht ausreichend)"})
+		}
 		if hw != nil && ok {
 			if c := confidenceKV(hw.Checked, hw.Unchanged, dev.Size); c != nil {
 				p.Summary = append(p.Summary, *c)
@@ -781,6 +801,9 @@ func cmdSanitize(args []string) error {
 	}
 	if err := need(pos, 1, c); err != nil {
 		return err
+	}
+	if *passes < 1 || *passes > 31 {
+		return fmt.Errorf("--passes %d ist nicht möglich: erlaubt sind 1 bis 16 (ATA/NVMe) bzw. 1 bis 31 (SCSI)", *passes)
 	}
 	adminHint()
 	if *unfreeze {

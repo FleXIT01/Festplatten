@@ -1129,6 +1129,10 @@ func (s *guiServer) stream(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *guiServer) stop(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST erwartet", 405)
+		return
+	}
 	j := s.jobByID(r)
 	if j == nil || j.cmd == nil || j.cmd.Process == nil {
 		http.Error(w, "unbekannter Auftrag", 404)
@@ -1139,6 +1143,10 @@ func (s *guiServer) stop(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *guiServer) forget(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST erwartet", 405)
+		return
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	id := r.URL.Query().Get("id")

@@ -2,6 +2,25 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben (aus einem externen Code-Review)
+- **SCSI/SAS-Sanitize meldete bei unklarem Zustand „fertig“:** Jede Antwort des Laufwerks, die weder „läuft“
+  noch „fehlgeschlagen“ war (z. B. kein Medium, Medien- oder Hardwarefehler, ungültige Antwort), galt als
+  abgeschlossene Löschung mit 100 %. Jetzt gilt nur eine fehlerfreie Antwort als fertig, „wird bereit“ als
+  läuft noch, alles andere bricht mit „Löschung NICHT bestätigt“ ab. Fortschritt wird auch aus
+  Descriptor-Sense gelesen.
+- **Ungültige Durchgangszahl bei Overwrite-Sanitize** (ATA, NVMe, SCSI, `fpt sanitize --passes`) wurde still
+  durch 1 ersetzt. Jetzt Fehlermeldung mit dem erlaubten Bereich.
+- **HPA ließ sich nicht entfernen → Löschen lief trotzdem:** Der versteckte Bereich blieb dann ungelöscht,
+  obwohl der Plan ihn einschloss. Jetzt Abbruch vor dem ersten Schreibzugriff mit Abhilfe. Wer bewusst ohne
+  HPA löscht (`--method zero`), bekommt sie im Zertifikat weiterhin als „AKTIV – versteckt“ ausgewiesen.
+- **Löschen mit `--verify none`:** Das Zertifikat sagt jetzt deutlich „OHNE Verifikation“ (im Standard, in
+  einer eigenen Zeile und bei der Einstufung), statt das nur im Prüfmodus-Feld zu vermerken.
+- **`ParseIdentify`** stürzt bei zu kurzer Eingabe nicht mehr ab.
+- **Oberfläche:** „Abbrechen“ und „Aus Liste entfernen“ nehmen nur noch POST an (vorher auch GET).
+- Simulator: neue Option `hpalock` (HPA lässt sich nicht entfernen) für Tests.
+
 ## [2.8.1] – 2026-12-14
 
 ### Behoben

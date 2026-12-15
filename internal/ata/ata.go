@@ -61,7 +61,14 @@ func eraseMinutes(w uint16) int {
 }
 
 // ParseIdentify wertet einen 512-Byte-IDENTIFY-Block aus.
+// Kürzere Eingaben (abgeschnittene Antwort, fremde Quelle) werden mit Nullen aufgefüllt statt
+// abzustürzen; fehlende Felder gelten dann als „nicht unterstützt“.
 func ParseIdentify(b []byte) *Identify {
+	if len(b) < 512 {
+		c := make([]byte, 512)
+		copy(c, b)
+		b = c
+	}
 	id := &Identify{Raw: b}
 	id.Serial = ataString(b[20:40])
 	id.Firmware = ataString(b[46:54])
@@ -267,8 +274,9 @@ func ATASanitize(d disk.Device, kind string, owPasses int, pattern uint32) error
 		r = Regs{Command: 0xB4, Feature: 0x0012, LBA: 0x426B4572, Device: 0x40}
 	case "overwrite":
 		if owPasses < 1 || owPasses > 16 {
-			owPasses = 1
+			return fmt.Errorf("ATA Sanitize Overwrite: %d Durchgänge nicht möglich (erlaubt 1 bis 16)", owPasses)
 		}
+		// OVERWRITE COUNT hat 4 Bit; 0 bedeutet laut ACS-3 16 Durchgänge – daher 16 & 0xf = 0.
 		r = Regs{Command: 0xB4, Feature: 0x0014, LBA: 0x4F57<<32 | uint64(pattern), Count: uint16(owPasses & 0xf), Device: 0x40}
 	default:
 		return fmt.Errorf("unbekannte Sanitize-Art %q", kind)
@@ -374,7 +382,7 @@ func SCSISanitize(d disk.Device, kind string, passes int) error {
 	dir := DirNone
 	if sa == 1 {
 		if passes < 1 || passes > 31 {
-			passes = 1
+			return fmt.Errorf("SCSI Sanitize Overwrite: %d Durchgänge nicht möglich (erlaubt 1 bis 31)", passes)
 		}
 		data = make([]byte, 8)
 		data[0] = byte(passes)
@@ -431,20 +439,62 @@ func SCSISanitizeProgress(d disk.Device) (SanitizeProgress, error) {
 	if err != nil {
 		return SanitizeProgress{}, err
 	}
-	key, asc, ascq := parseSense(buf)
+	return scsiSanitizeState(buf)
+}
+
+// scsiSanitizeState wertet die REQUEST-SENSE-Antwort während bzw. nach SANITIZE aus (SBC-4):
+// „läuft“ = NOT READY 04/1B (mit Fortschritt), „fehlgeschlagen“ = 31/03. Als fertig gilt nur eine
+// Antwort ohne Fehlerzustand (NO SENSE, RECOVERED ERROR, UNIT ATTENTION). Alles andere – etwa
+// NOT READY ohne Medium, MEDIUM/HARDWARE ERROR oder eine ungültige Antwort – ist ein Fehler und
+// wird nie als abgeschlossene Löschung gemeldet.
+func scsiSanitizeState(buf []byte) (SanitizeProgress, error) {
 	p := SanitizeProgress{}
-	if key == 0x2 && asc == 0x04 && ascq == 0x1b {
-		p.InProgress = true
-		if buf[0]&0x7f == 0x70 && buf[15]&0x80 != 0 {
-			p.Percent = float64(binary.BigEndian.Uint16(buf[16:])) * 100 / 65536
-		}
-		return p, nil
+	if len(buf) < 3 {
+		return p, fmt.Errorf("Sanitize-Status: Antwort des Laufwerks zu kurz")
 	}
-	if key == 0x3 && asc == 0x31 && ascq == 0x03 {
+	rc := buf[0] & 0x7f
+	if rc != 0x70 && rc != 0x71 && rc != 0x72 && rc != 0x73 {
+		return p, fmt.Errorf("Sanitize-Status: ungültige Antwort des Laufwerks (Antwortcode %#02x)", rc)
+	}
+	key, asc, ascq := parseSense(buf)
+	switch {
+	case asc == 0x31 && ascq == 0x03:
 		p.Failed = true
 		return p, nil
+	case key == 0x2 && asc == 0x04:
+		// NOT READY „wird bereit“: 04/1B = Sanitize läuft; andere 04/xx (z. B. 04/01, 04/07) heißen
+		// ebenfalls „noch beschäftigt“ – weiter warten, aber ohne Prozentangabe.
+		p.InProgress = true
+		if ascq == 0x1b {
+			p.Percent = sensePercent(buf)
+		}
+		return p, nil
+	case key == 0x0 || key == 0x1 || key == 0x6:
+		p.Completed = true
+		p.Percent = 100
+		return p, nil
 	}
-	p.Completed = true
-	p.Percent = 100
-	return p, nil
+	return p, fmt.Errorf("Sanitize-Status unklar: Laufwerk meldet Sense %#x/%#02x/%#02x – Löschung NICHT bestätigt", key, asc, ascq)
+}
+
+// sensePercent liest den Fortschritt (Sense Key Specific, SKSV) aus Fixed- oder Descriptor-Sense.
+func sensePercent(buf []byte) float64 {
+	rc := buf[0] & 0x7f
+	if (rc == 0x70 || rc == 0x71) && len(buf) >= 18 && buf[15]&0x80 != 0 {
+		return float64(binary.BigEndian.Uint16(buf[16:])) * 100 / 65536
+	}
+	if (rc == 0x72 || rc == 0x73) && len(buf) >= 8 {
+		end := 8 + int(buf[7])
+		if end > len(buf) {
+			end = len(buf)
+		}
+		for i := 8; i+1 < end; {
+			typ, l := buf[i], int(buf[i+1])
+			if typ == 0x02 && l >= 6 && i+8 <= end && buf[i+4]&0x80 != 0 {
+				return float64(binary.BigEndian.Uint16(buf[i+5:])) * 100 / 65536
+			}
+			i += 2 + l
+		}
+	}
+	return 0
 }

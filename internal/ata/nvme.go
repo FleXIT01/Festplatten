@@ -210,9 +210,13 @@ func NVMeSanitize(d disk.Device, kind string, passes int) error {
 	if act == 0 {
 		return fmt.Errorf("unbekannte Sanitize-Art %q", kind)
 	}
-	if passes < 1 || passes > 16 {
-		passes = 1
+	if kind == "overwrite" && (passes < 1 || passes > 16) {
+		return fmt.Errorf("NVMe Sanitize Overwrite: %d Durchgänge nicht möglich (erlaubt 1 bis 16)", passes)
 	}
+	if passes < 1 || passes > 16 {
+		passes = 1 // bei Block/Crypto ohne Bedeutung
+	}
+	// OWPASS hat 4 Bit; 0 bedeutet laut NVMe-Spezifikation 16 Durchgänge.
 	return nvmeSanitize(d.Fd(), act, uint32(passes%16), 0, false)
 }
 

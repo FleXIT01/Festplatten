@@ -1037,8 +1037,8 @@ async function viewJob(v, id) {
     $('#jstop').style.display = done ? 'none' : ''; $('#jforget').style.display = done ? '' : 'none';
   };
   setState(j.progress, j.done, j.code);
-  $('#jstop').onclick = async () => { if (confirm('Vorgang abbrechen? Löschen, Rettung und Carving lassen sich später fortsetzen.')) await api('/api/stop?id=' + id); };
-  $('#jforget').onclick = async () => { await api('/api/forget?id=' + id); await refreshJobs(); location.hash = '#/jobs'; };
+  $('#jstop').onclick = async () => { if (confirm('Vorgang abbrechen? Löschen, Rettung und Carving lassen sich später fortsetzen.')) await post('/api/stop?id=' + encodeURIComponent(id), {}); };
+  $('#jforget').onclick = async () => { await post('/api/forget?id=' + encodeURIComponent(id), {}); await refreshJobs(); location.hash = '#/jobs'; };
   if (j.done) { log.textContent = (j.lines || []).join('\n'); onJobDone(j); return; }
   const stream = new EventSource('/api/stream?t=' + encodeURIComponent(T) + '&id=' + encodeURIComponent(id));
   view.close = () => stream.close();
