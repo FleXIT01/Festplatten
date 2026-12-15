@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.8.2] – 2026-12-15
 
 ### Behoben (aus einem externen Code-Review)
 - **SCSI/SAS-Sanitize meldete bei unklarem Zustand „fertig“:** Jede Antwort des Laufwerks, die weder „läuft“
