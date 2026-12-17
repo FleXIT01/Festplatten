@@ -67,6 +67,7 @@ jobs:
           diskutil apfs addVolume "$C" APFS GEHEIM -passphrase geheim123
           mkdir -p "/Volumes/GEHEIM/$P"
           cp /System/Library/CoreServices/SystemVersion.plist "/Volumes/GEHEIM/$P/"
+          chmod u+w "/Volumes/GEHEIM/$P/SystemVersion.plist"   # Kopie der Systemdatei ist schreibgeschützt
           plutil -replace ProductVersion -string 99.1 "/Volumes/GEHEIM/$P/SystemVersion.plist"
           diskutil list "$DEV"
           diskutil unmountDisk force "$DEV" || true
