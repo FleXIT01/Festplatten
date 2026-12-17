@@ -46,6 +46,7 @@ var menuDoc = [][2]string{
 	{"Zweiten USB-Stick wählen: fpt hängt ihn kurz ein, kopiert alle Zertifikate in einen eigenen Ordner, prüft jede Datei und die Prüfkette und hängt ihn wieder aus.", "`fpt cert save GERÄT`"},
 	{"Zeigt jede Netzwerkkarte (Kabel, WLAN, Handy per USB) mit Treiber, Kabel-Zustand und Adresse, dazu Karten, für die kein Treiber da ist. Im Live-System danach auf Wunsch WLAN suchen und verbinden (WPA2/WPA3 mit Passwort oder offen).", "`fpt netz` · `fpt netz wlan`"},
 	{"Sammelt für Fehlermeldungen eine ZIP-Datei: Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber (mit Kennung), Kernel-Meldungen, Laufwerke, Boot-Modus und Einstellungen – ohne Kennwörter, Schlüssel oder Dateiinhalte. Im Live-System landet sie auf einem zweiten USB-Stick, sonst im Download-Ordner oder einem frei gewählten Ordner.", "`fpt support [ZIEL]`"},
+	{"Zeigt je Partition, welches Betriebssystem installiert ist: Windows mit Version, Edition, Build, Rechnername und Installationsdatum (aus der Registry), Linux-Distribution mit Rechnername und Kernel, macOS-Version, Android-Version, dazu EFI-Startpartition mit ihren Starteinträgen und Windows-Wiederherstellung. Verschlüsselte Partitionen werden benannt (BitLocker → Windows, LUKS → Linux, FileVault → macOS), mit Kennwort auch gelesen. Ändert nichts.", "`fpt os GERÄT`"},
 }
 
 // liveEntryDoc beschreibt die Starteinträge des Live-Sticks (UEFI: GRUB-Menü; BIOS: Eingabe am Startprompt).

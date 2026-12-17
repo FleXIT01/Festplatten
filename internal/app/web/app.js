@@ -385,6 +385,8 @@ const TASKS = [
   { id: 'fake', cat: 'diag', icon: 'usb', title: 'Fälschungstest USB/SD', desc: 'Echte Kapazität prüfen (schnell und datenerhaltend).', fields: [{ k: 'dev', type: 'disk', label: 'Stick/Karte', removable: 1 }], args: v => ['fakecheck', v.dev] },
   { id: 'inventory', cat: 'diag', icon: 'chip', title: 'Rechner-Inventar', desc: 'Hersteller, Modell, Seriennummer, Prozessor, Arbeitsspeicher und Akku-Zustand dieses Rechners.', fields: [], args: () => ['inventory'] },
   { id: 'info', cat: 'diag', icon: 'info', title: 'Laufwerksdetails', desc: 'Identify, HPA/DCO, Löschfähigkeiten, Partitionen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', allowFile: 1 }], args: v => ['info', v.dev] },
+  { id: 'os', cat: 'diag', icon: 'info', title: 'Welches Betriebssystem ist drauf?', desc: 'Erkennt je Partition Windows, Linux, macOS und Android – mit Version, Edition, Rechnername und Startpartition. Nur lesend.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort für verschlüsselte Partitionen (optional)', opt: 1 }], args: v => ['os', v.dev] },
   // Netzwerk
   { id: 'serve', cat: 'net', icon: 'net', title: 'Laufwerke im Netz freigeben', desc: 'Nur lesend, TLS-verschlüsselt – Rettung von einem anderen Rechner. Läuft bis „Abbrechen“.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk (leer = alle)', opt: 1 }, { k: 'listen', type: 'text', label: 'Adresse:Port', def: ':7777' }],
     args: v => v.dev ? ['serve', v.dev, '--listen', v.listen] : ['serve', '--all', '--listen', v.listen] },

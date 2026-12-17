@@ -350,6 +350,7 @@ const EN = {
   'Auch schreibende Tests (LÖSCHT das Laufwerk: Schreiben, HPA, Hardware-Löschung)': 'Also write tests (ERASES the drive: writing, HPA, hardware erase)',
   'Mit schreibenden Tests: jedes Hardware-Löschverfahren prüfen': 'With write tests: check every hardware erase method', 'Ordner für das Protokoll': 'Report folder',
   'Fälschungstest USB/SD': 'Fake-capacity test USB/SD', 'Echte Kapazität prüfen (schnell und datenerhaltend).': 'Check real capacity (fast, keeps data).', 'Stick/Karte': 'Stick/card',
+  'Welches Betriebssystem ist drauf?': 'Which operating system is installed?', 'Erkennt je Partition Windows, Linux, macOS und Android – mit Version, Edition, Rechnername und Startpartition. Nur lesend.': 'Detects Windows, Linux, macOS and Android per partition – with version, edition, computer name and boot partition. Read-only.', 'Laufwerk oder Image': 'Drive or image', 'Kennwort für verschlüsselte Partitionen (optional)': 'Password for encrypted partitions (optional)',
   'Laufwerksdetails': 'Drive details', 'Identify, HPA/DCO, Löschfähigkeiten, Partitionen.': 'Identify, HPA/DCO, erase capabilities, partitions.',
   'Laufwerke im Netz freigeben': 'Share drives on the network', 'Nur lesend, TLS-verschlüsselt – Rettung von einem anderen Rechner. Läuft bis „Abbrechen“.': 'Read-only, TLS-encrypted – recovery from another computer. Runs until “Cancel”.',
   'Laufwerk (leer = alle)': 'Drive (empty = all)', 'Adresse:Port': 'Address:port', 'Entferntes Laufwerk sichern': 'Image a remote drive',

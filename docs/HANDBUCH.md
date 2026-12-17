@@ -1856,6 +1856,52 @@ sudo fpt vendor /dev/nvme0n1                          # Hersteller, Firmware, pa
 Bewertung: **GUT** – keine Auffälligkeiten; **VORSICHT** – z. B. umgelagerte Sektoren, Daten sichern;
 **SCHLECHT** – Laufwerk ersetzen, sofort sichern (bei Lesefehlern mit `fpt rescue`).
 
+### Welches Betriebssystem ist drauf? (`fpt os`)
+
+Für unbekannte Platten aus der Schublade, vor dem Löschen („war da wirklich das alte Buchhaltungs-Windows
+drauf?“) oder zum Inventarisieren: fpt liest je Partition die Systemdateien und zeigt, was installiert
+ist. Nichts wird eingehängt oder verändert.
+
+```bash
+sudo fpt os /dev/sdb                    # alle Partitionen
+fpt os laptop.E01                       # geht auch mit Images (E01, VHDX, VMDK, QCOW2, DMG …)
+sudo FPT_KEY='Kennwort' fpt os /dev/sdb # verschlüsselte Partitionen mitlesen
+sudo fpt os /dev/sdb --part 3 --json    # nur Partition 3, maschinenlesbar
+```
+
+```
+Partition 1 (FAT32, „EFI“, 100 MB)
+✔ EFI-Startpartition
+      Starteinträge: Standard-Bootloader, Ubuntu, Windows Boot Manager
+Partition 3 (NTFS, 475 GB)
+✔ Windows 11 Pro 23H2 (Build 22631.4610)
+      Edition: Professional
+      Installiert am: 12.01.2024
+      Computername: BUERO-PC-07
+      Architektur: 64-Bit (x64)
+Partition 5 (ext4, 60 GB)
+✔ Ubuntu 24.04.1 LTS
+      Rechnername: buero-laptop
+      Kernel: 6.8.0-45-generic, 6.8.0-49-generic
+
+✔ Auf dem Laufwerk: Windows 11 Pro 23H2 (Build 22631.4610) · Ubuntu 24.04.1 LTS
+```
+
+| Erkannt | Woraus | Angaben |
+|---|---|---|
+| Windows (XP bis 11, Server) | Registry (`SOFTWARE`, `SYSTEM`) | Version, Edition, Build, Rechnername, Installationsdatum, Architektur |
+| Linux, ChromeOS | `/etc/os-release` (auch in btrfs-Subvolumes) | Distribution, Rechnername, Kernel |
+| macOS | `SystemVersion.plist` (HFS+, APFS-System- und Preboot-Volume) | Version mit Namen, Build, Volume |
+| Android | `build.prop` | Version, Build, Gerät |
+| Startpartitionen | `EFI/*/*.efi`, `/boot` | Starteinträge bzw. Kernel |
+| Windows-Wiederherstellung | `Recovery/WindowsRE/Winre.wim` | – |
+
+Verschlüsselte Partitionen werden benannt – BitLocker heißt fast immer Windows, LUKS Linux, FileVault macOS.
+Mit Kennwort (bei BitLocker: Wiederherstellungsschlüssel) in `FPT_KEY` liest fpt auch darin. Bei LVM zeigt
+fpt, wie man die logischen Volumes prüft (`fpt os lvm:GERÄT#VOLUME`), bei RAID-Mitgliedern die passende
+RAID-Quelle. Steht „Kein Betriebssystem gefunden“, ist das Laufwerk ein reines Datenlaufwerk, leer oder
+mit einem Dateisystem, das fpt nicht kennt.
+
 ### Dauerüberwachung (`fpt monitor`)
 
 ```bash

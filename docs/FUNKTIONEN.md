@@ -67,6 +67,7 @@ stehen darunter zusätzlich **n) Neustart** und **a) Ausschalten** (`fpt neustar
 | 24 | Zertifikate auf USB-Stick sichern (wichtig im Live-System – es vergisst beim Ausschalten alles) | Zweiten USB-Stick wählen: fpt hängt ihn kurz ein, kopiert alle Zertifikate in einen eigenen Ordner, prüft jede Datei und die Prüfkette und hängt ihn wieder aus. | `fpt cert save GERÄT` |
 | 25 | Netzwerk & WLAN (Kabel, Adresse, fehlende Treiber · im Live-System mit WLAN verbinden) | Zeigt jede Netzwerkkarte (Kabel, WLAN, Handy per USB) mit Treiber, Kabel-Zustand und Adresse, dazu Karten, für die kein Treiber da ist. Im Live-System danach auf Wunsch WLAN suchen und verbinden (WPA2/WPA3 mit Passwort oder offen). | `fpt netz` · `fpt netz wlan` |
 | 26 | Diagnose speichern – für Fehlermeldungen (Netzwerk, Treiber, Hardware, Laufwerke; ohne Kennwörter) | Sammelt für Fehlermeldungen eine ZIP-Datei: Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber (mit Kennung), Kernel-Meldungen, Laufwerke, Boot-Modus und Einstellungen – ohne Kennwörter, Schlüssel oder Dateiinhalte. Im Live-System landet sie auf einem zweiten USB-Stick, sonst im Download-Ordner oder einem frei gewählten Ordner. | `fpt support [ZIEL]` |
+| 27 | Welches Betriebssystem ist auf einem Laufwerk? (Windows, Linux, macOS, Android – nur lesen) | Zeigt je Partition, welches Betriebssystem installiert ist: Windows mit Version, Edition, Build, Rechnername und Installationsdatum (aus der Registry), Linux-Distribution mit Rechnername und Kernel, macOS-Version, Android-Version, dazu EFI-Startpartition mit ihren Starteinträgen und Windows-Wiederherstellung. Verschlüsselte Partitionen werden benannt (BitLocker → Windows, LUKS → Linux, FileVault → macOS), mit Kennwort auch gelesen. Ändert nichts. | `fpt os GERÄT` |
 | 0 | Beenden | Beendet das Menü. Im Live-System öffnet sich eine Shell. | — |
 
 Jeder Punkt zeigt nach dem Ende „[Eingabe] weiter …“ – mit Enter zurück ins Menü. Löschende Punkte verlangen
@@ -264,6 +265,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Fälschungstest USB/SD | Echte Kapazität prüfen (schnell und datenerhaltend). | `fpt fakecheck` |
 | Rechner-Inventar | Hersteller, Modell, Seriennummer, Prozessor, Arbeitsspeicher und Akku-Zustand dieses Rechners. | `fpt inventory` |
 | Laufwerksdetails | Identify, HPA/DCO, Löschfähigkeiten, Partitionen. | `fpt info` |
+| Welches Betriebssystem ist drauf? | Erkennt je Partition Windows, Linux, macOS und Android – mit Version, Edition, Rechnername und Startpartition. Nur lesend. | `fpt os` |
 
 #### 3.2.10 Netzwerk
 
@@ -279,7 +281,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 103 Assistenten.
+Insgesamt 104 Assistenten.
 
 ---
 
@@ -294,6 +296,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 |---|---|---|
 | `fpt list` | ls, laufwerke | Alle Laufwerke anzeigen |
 | `fpt info` |  | Details: Partitionen, Identify, HPA/DCO, Löschfähigkeiten |
+| `fpt os` | system, betriebssystem | Zeigen, welches Betriebssystem auf einem Laufwerk installiert ist (Windows, Linux, macOS, Android) |
 
 ### Sicher löschen
 

@@ -237,6 +237,11 @@ has that the current state no longer has.
 
 * **Check a drive:** **Diagnostics** → **Health / SMART**, **Surface scan** (read mode changes nothing),
   **Fake-capacity test USB/SD**.
+* **Which operating system is on a drive?** **Diagnostics** → **Which operating system is installed?** (or
+  `fpt os DEVICE`, menu item 27) shows per partition: Windows with version, edition, build and computer name
+  (read from the registry), Linux distribution with host name and kernel, macOS and Android version, the EFI
+  boot partition with its entries and Windows recovery. Encrypted partitions are named (BitLocker → Windows,
+  LUKS → Linux, FileVault → macOS) and read with a password. Changes nothing – also works on images.
 * **Rescue a failing drive:** **Data recovery** → **Image failing drive** → target is an image file on
   another drive. Good areas are read first, difficult spots last; can be cancelled and resumed. Then
   search the **image file** for deleted files.

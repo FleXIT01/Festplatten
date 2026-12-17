@@ -2,6 +2,25 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- **Welches Betriebssystem ist auf einem Laufwerk? (`fpt os GERÄT`, Menüpunkt 27, Oberfläche:
+  Diagnose → „Welches Betriebssystem ist drauf?“)** Zeigt je Partition, was installiert ist – ohne
+  etwas zu verändern und ohne das Laufwerk einzuhängen:
+  - **Windows** mit Version, Edition, Build, Rechnername, Installationsdatum und Architektur – direkt aus
+    der Registry gelesen (Windows 11 wird an der Build-Nummer erkannt, weil es sich in der Registry
+    weiterhin „Windows 10“ nennt).
+  - **Linux** (Distribution aus os-release, auch in btrfs-Subvolumes), mit Rechnername und Kernel;
+    eigene /boot-Partitionen.
+  - **macOS** (HFS+ und APFS, Version mit Namen wie „Sequoia“ und Build), **Android** (build.prop),
+    **ChromeOS**.
+  - **EFI-Startpartition** mit ihren Starteinträgen (Windows Boot Manager, Ubuntu, …) und
+    **Windows-Wiederherstellung**.
+  - **Verschlüsselte Partitionen** werden benannt (BitLocker → Windows, LUKS → Linux, FileVault → macOS);
+    mit Kennwort bzw. Wiederherstellungsschlüssel werden sie entsperrt und ebenfalls gelesen.
+  - Auch für Images (VHDX, VMDK, E01 …), RAID und `--json`.
+
 ## [2.8.2] – 2026-12-15
 
 ### Behoben (aus einem externen Code-Review)

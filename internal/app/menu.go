@@ -99,6 +99,7 @@ var menuItems = []string{
 	"Zertifikate auf USB-Stick sichern (wichtig im Live-System – es vergisst beim Ausschalten alles)",
 	"Netzwerk & WLAN (Kabel, Adresse, fehlende Treiber · im Live-System mit WLAN verbinden)",
 	"Diagnose speichern – für Fehlermeldungen (Netzwerk, Treiber, Hardware, Laufwerke; ohne Kennwörter)",
+	"Welches Betriebssystem ist auf einem Laufwerk? (Windows, Linux, macOS, Android – nur lesen)",
 }
 
 func runMenu() error {
@@ -134,6 +135,10 @@ func runMenu() error {
 				}
 			}
 			continue
+		case "27":
+			if dev := pickDevice("Laufwerk"); dev != "" {
+				runSub("os", dev)
+			}
 		case "25":
 			runSub("netz")
 			if runningLive() && len(wlanInterfaces()) > 0 && yesNo("Mit einem WLAN verbinden?", false) {

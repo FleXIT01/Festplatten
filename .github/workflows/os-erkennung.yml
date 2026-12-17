@@ -1,0 +1,86 @@
+name: Betriebssystem-Erkennung prüfen
+
+# fpt os gegen echte Systeme: Windows liest die eigene Registry (reg save) und vergleicht mit dem,
+# was Windows selbst meldet; macOS legt APFS (offen und FileVault-verschlüsselt) und HFS+ mit der
+# echten SystemVersion.plist an und vergleicht mit sw_vers.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "internal/osdetect/**"
+      - "internal/winreg/**"
+      - "internal/app/cmd_os.go"
+      - ".github/workflows/os-erkennung.yml"
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Registry des laufenden Windows lesen und vergleichen
+        shell: pwsh
+        run: |
+          $d = Join-Path $env:RUNNER_TEMP hives
+          New-Item -ItemType Directory $d | Out-Null
+          reg save HKLM\SOFTWARE "$d\SOFTWARE" /y | Out-Null
+          reg save HKLM\SYSTEM "$d\SYSTEM" /y | Out-Null
+          $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          $name = $cv.ProductName
+          if ([int]$cv.CurrentBuild -ge 22000) { $name = $name -replace '^Windows 10', 'Windows 11' }
+          $env:FPT_HIVE_DIR = $d
+          $env:FPT_SOLL_NAME = $name
+          $env:FPT_SOLL_BUILD = $cv.CurrentBuild
+          $env:FPT_SOLL_UBR = $cv.UBR
+          $env:FPT_SOLL_VERSION = $cv.DisplayVersion
+          $env:FPT_SOLL_EDITION = $cv.EditionID
+          $env:FPT_SOLL_COMPUTER = $env:COMPUTERNAME
+          Write-Host "Windows meldet: $name $($cv.DisplayVersion) Build $($cv.CurrentBuild).$($cv.UBR) $($cv.EditionID) $env:COMPUTERNAME"
+          go test ./internal/osdetect -run TestEchteRegistry -count=1 -v
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: fpt bauen
+        run: go build -o fpt ./cmd/fpt
+      - name: Image mit macOS-Systemdateien anlegen
+        run: |
+          set -euo pipefail
+          hdiutil create -size 700m -layout NONE -o t.dmg
+          DEV=$(hdiutil attach -nomount t.dmg | awk 'NR==1{print $1}')
+          echo "DEV=$DEV" >> "$GITHUB_ENV"
+          diskutil partitionDisk "$DEV" GPT APFS MAC 250M APFS ENC 200M JHFS+ ALT 200M "Free Space" frei R
+          P=System/Library/CoreServices
+          for v in MAC ALT; do mkdir -p "/Volumes/$v/$P"; cp /System/Library/CoreServices/SystemVersion.plist "/Volumes/$v/$P/"; done
+          C=$(diskutil info /Volumes/ENC | awk -F': *' '/APFS Container:/{print $2}')
+          diskutil apfs deleteVolume /Volumes/ENC
+          diskutil apfs addVolume "$C" APFS GEHEIM -passphrase geheim123
+          mkdir -p "/Volumes/GEHEIM/$P"
+          cp /System/Library/CoreServices/SystemVersion.plist "/Volumes/GEHEIM/$P/"
+          plutil -replace ProductVersion -string 99.1 "/Volumes/GEHEIM/$P/SystemVersion.plist"
+          diskutil list "$DEV"
+          diskutil unmountDisk force "$DEV" || true
+          for c in $(diskutil list | awk '/synthesized/{print $1}'); do diskutil unmountDisk force "$c" || true; done
+      - name: fpt os vergleicht mit sw_vers
+        run: |
+          set -euo pipefail
+          V=$(sw_vers -productVersion); B=$(sw_vers -buildVersion)
+          echo "macOS meldet: $V ($B)"
+          sudo ./fpt --no-color os "$DEV" | tee ohne.txt
+          test "$(grep -c "$V (Build $B)" ohne.txt)" -ge 2   # APFS und HFS+
+          grep -q "FileVault-verschlüsselt" ohne.txt
+          grep -q "Volume: MAC" ohne.txt
+          sudo env FPT_KEY=geheim123 ./fpt --no-color os "$DEV" | tee mit.txt
+          grep -q "99.1 (Build $B)" mit.txt
+          grep -q "Volume: GEHEIM" mit.txt
+          ! grep -q "FileVault-verschlüsselt" mit.txt

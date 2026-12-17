@@ -353,6 +353,9 @@ ext2/3/4, XFS, btrfs und ZFS (Linux, NAS wie Synology, TrueNAS, Proxmox).
   Der Modus „Lesen (sicher)“ verändert nichts.
 * **Fälschungstest USB/SD:** prüft, ob ein günstiger Stick wirklich so groß ist wie angegeben
   (die Daten auf dem Stick bleiben erhalten).
+* **Welches Betriebssystem ist drauf?** (Diagnose): zeigt je Partition, ob Windows (mit Version,
+  Edition und Rechnername), Linux, macOS oder Android installiert ist – praktisch bei unbekannten
+  Platten oder vor dem Löschen. Verändert nichts.
 
 ### Defektes Laufwerk retten
 

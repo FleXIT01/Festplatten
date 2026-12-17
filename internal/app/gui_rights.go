@@ -38,7 +38,7 @@ func commandLevel(args []string) int {
 			return 3 // ersetzt das Programm selbst
 		}
 		return 1
-	case "list", "info", "smart", "advise", "bootsec", "inventory", "vendor":
+	case "list", "info", "smart", "advise", "bootsec", "inventory", "vendor", "os":
 		return 1
 	case "hwtest":
 		if has("--destructive") {
