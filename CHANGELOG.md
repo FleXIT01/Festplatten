@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.8.3] – 2026-12-17
 
 ### Neu
 - **Welches Betriebssystem ist auf einem Laufwerk? (`fpt os GERÄT`, Menüpunkt 27, Oberfläche:
