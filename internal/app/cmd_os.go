@@ -90,7 +90,7 @@ func cmdOS(args []string) error {
 	if len(found) == 0 {
 		ui.Info("Kein Betriebssystem gefunden – reines Datenlaufwerk, leer, oder verschlüsselt (siehe oben).")
 	} else {
-		ui.OK("Auf dem Laufwerk: %s", strings.Join(found, " · "))
+		ui.OK("Auf dem Laufwerk: %s", strings.Join(countSame(found), " · "))
 	}
 	return nil
 }
@@ -249,4 +249,22 @@ func trList(v string) string {
 		parts[i] = ui.T(p)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// countSame fasst gleiche Einträge zusammen („macOS … (2×)“), Reihenfolge bleibt.
+func countSame(list []string) []string {
+	n := map[string]int{}
+	var order []string
+	for _, x := range list {
+		if n[x] == 0 {
+			order = append(order, x)
+		}
+		n[x]++
+	}
+	for i, x := range order {
+		if n[x] > 1 {
+			order[i] = fmt.Sprintf("%s (%d×)", x, n[x])
+		}
+	}
+	return order
 }

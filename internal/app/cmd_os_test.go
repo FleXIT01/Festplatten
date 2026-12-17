@@ -104,3 +104,10 @@ func TestOSErkennung(t *testing.T) {
 		t.Fatalf("leer:\n%s", out)
 	}
 }
+
+func TestCountSame(t *testing.T) {
+	got := strings.Join(countSame([]string{"macOS 15", "Windows 11", "macOS 15"}), " · ")
+	if got != "macOS 15 (2×) · Windows 11" {
+		t.Fatal(got)
+	}
+}
