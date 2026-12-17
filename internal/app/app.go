@@ -236,8 +236,15 @@ func safeRun(c *command, args []string) (err error) {
 			err = fmt.Errorf("interner Fehler (%v) – Bericht: %s. Laufwerke wurden nicht weiter verändert.", r, name)
 		}
 	}()
+	if longRunning[c.name] {
+		// lange Aufträge: kein Ruhezustand, sonst werden USB-Laufwerke zurückgesetzt und der Auftrag bricht ab
+		defer stayAwake("Festplatten-Toolkit: " + c.name)()
+	}
 	return c.run(args)
 }
+
+// longRunning: Befehle, während derer der Rechner nicht einschlafen darf.
+var longRunning = map[string]bool{"clone": true, "image": true, "rescue": true, "wipe": true, "carve": true, "recover": true}
 
 func printUsage(c *command) {
 	ui.Printf("%s – %s\n\nAufruf: fpt %s\n", ui.Bold(c.name), c.short, ui.T(c.usage))
@@ -346,6 +353,11 @@ func stopped() bool { return atomic.LoadInt32(&Stop) != 0 }
 
 // openForWrite prüft Schutzregeln und öffnet ein Ziel zum Schreiben.
 func openForWrite(path string, allowSystem bool, direct bool) (disk.Device, *disk.Info, error) {
+	return openForWriteOpt(path, allowSystem, disk.OpenOptions{Direct: direct})
+}
+
+// openForWriteOpt: wie openForWrite, mit weiteren Öffnungsoptionen (Write/Exclusive/PrepareWrite immer gesetzt).
+func openForWriteOpt(path string, allowSystem bool, o disk.OpenOptions) (disk.Device, *disk.Info, error) {
 	if simEnabled(path) {
 		if disk.WriteGuard != nil {
 			return nil, nil, disk.WriteGuard(path)
@@ -360,7 +372,8 @@ func openForWrite(path string, allowSystem bool, direct bool) (disk.Device, *dis
 	if err != nil {
 		return nil, inf, err
 	}
-	d, err := disk.Open(path, disk.OpenOptions{Write: true, Direct: direct, Exclusive: true, PrepareWrite: true})
+	o.Write, o.Exclusive, o.PrepareWrite = true, true, true
+	d, err := disk.Open(path, o)
 	if err != nil {
 		return nil, inf, err
 	}

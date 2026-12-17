@@ -265,7 +265,7 @@ const EN = {
   'RAID-Parameter ermitteln': 'Determine RAID parameters', 'Ebene, Chunk, Layout, Reihenfolge – auch ohne Metadaten und mit fehlender Platte.': 'Level, chunk, layout, order – even without metadata and with a missing disk.',
   'Mitglieder (Laufwerke oder Images)': 'Members (drives or images)', 'Nur Ebenen': 'Levels only', 'RAID als Image zusammensetzen': 'Assemble RAID as image',
   'Zusammengesetzten Verbund als Image speichern (danach normal retten).': 'Save the assembled array as an image (then recover as usual).', 'RAID-Angabe': 'RAID specification',
-  'Laufwerk klonen': 'Clone drive', '1:1-Kopie mit SHA-256-Verifikation.': '1:1 copy with SHA-256 verification.', 'Ziel (wird überschrieben)': 'Target (will be overwritten)',
+  'Laufwerk klonen': 'Clone drive', '1:1-Kopie mit SHA-256-Verifikation. Bricht es ab, geht es beim nächsten Start an derselben Stelle weiter.': '1:1 copy with SHA-256 verification. If it is interrupted, the next start continues where it stopped.', 'Ziel (wird überschrieben)': 'Target (will be overwritten)',
   'Lesefehler überspringen': 'Skip read errors', 'Image erstellen / konvertieren': 'Create / convert image', 'Komprimiert (.img.gz), roh (.img) oder als VHD für Windows/Hyper-V.': 'Compressed (.img.gz), raw (.img) or as VHD for Windows/Hyper-V.',
   'Quelle (auch VHDX, VMDK, QCOW2, E01, Ex01, DMG …)': 'Source (also VHDX, VMDK, QCOW2, E01, Ex01, DMG …)', 'Ziel-Datei': 'Target file', 'VHD mit fester Größe': 'Fixed-size VHD',
   'Forensische Sicherung (E01)': 'Forensic acquisition (E01)', 'EnCase-kompatibles Abbild mit Fallangaben, MD5 und SHA-1 – lesbar in EnCase, X-Ways, FTK, Autopsy.': 'EnCase-compatible image with case details, MD5 and SHA-1 – readable in EnCase, X-Ways, FTK, Autopsy.',

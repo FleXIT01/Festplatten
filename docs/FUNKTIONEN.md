@@ -215,7 +215,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
-| Laufwerk klonen | 1:1-Kopie mit SHA-256-Verifikation. | `fpt clone` |
+| Laufwerk klonen | 1:1-Kopie mit SHA-256-Verifikation. Bricht es ab, geht es beim nächsten Start an derselben Stelle weiter. | `fpt clone` |
 | Image erstellen / konvertieren | Komprimiert (.img.gz), roh (.img), verschlüsselt (.luks) oder als VHD für Windows/Hyper-V. | `fpt image create` |
 | Forensische Sicherung (E01) | EnCase-kompatibles Abbild mit Fallangaben, MD5 und SHA-1 – lesbar in EnCase, X-Ways, FTK, Autopsy. | `fpt image create` |
 | Image zurückspielen | Image auf ein Laufwerk schreiben, mit Verifikation. | `fpt image restore` |

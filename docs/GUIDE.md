@@ -246,7 +246,9 @@ has that the current state no longer has.
   another drive. Good areas are read first, difficult spots last; can be cancelled and resumed. Then
   search the **image file** for deleted files.
 * **Move to a new disk/SSD:** **Clone & images** → **Clone drive** (the target is overwritten; the copy is
-  verified with SHA-256). Or **Create image** to save the whole drive as a file – tick **Encrypt** for a
+  verified with SHA-256; “Used areas only” is preselected and skips free space; the computer does not go
+  to sleep while cloning, and if it is interrupted, starting the same job again continues where it
+  stopped). Or **Create image** to save the whole drive as a file – tick **Encrypt** for a
   password-protected image (LUKS2, AES-256; also opens with `cryptsetup` on Linux). Without the password
   the image cannot be restored.
 * **Resize or move partitions:** **Partitions** → **Edit partitions** (drag the bar to move, the handle to

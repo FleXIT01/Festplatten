@@ -1707,10 +1707,34 @@ Windows-Prüflauf auf GitHub legt NTFS-, FAT32- und exFAT-Partitionen **mit Wind
 ist bitgleich; ein macOS-Prüflauf macht dasselbe mit HFS+, FAT32 und APFS und `diskutil verifyVolume`.
 FAT32 und exFAT werden zusätzlich gegen `fsck.fat`, `fsck.exfat` und den exFAT-Treiber geprüft.
 
+### Wie das Klonen arbeitet (Tempo, Abbrüche, Fortsetzen)
+
+- **Tempo:** fpt liest und schreibt mit mehreren gleichzeitigen Aufträgen (SSD/NVMe: 4, Festplatten: 2) in
+  8-MiB-Blöcken; die SHA-256-Prüfsumme läuft nebenher. Am meisten Zeit spart **„Nur belegte Bereiche“**
+  (`--used-only`, in der Oberfläche vorausgewählt): Freier Platz von NTFS, ext, FAT und exFAT wird weder
+  gelesen noch geschrieben. Die Verifikation (`--verify`, Standard) liest das Ziel danach noch einmal –
+  das kostet etwa so lange wie das Lesen der Quelle; mit `--verify=false` entfällt sie.
+- **Aussetzer:** Einzelne Lese- oder Schreibfehler (z. B. kurzer USB-Aussetzer) werden automatisch
+  wiederholt; erst wenn ein Bereich dauerhaft unlesbar ist, bricht fpt ab – mit einem Hinweis, ob die
+  Quelle abgesteckt wurde oder defekt ist (dann besser `fpt rescue`).
+- **Kein Ruhezustand:** Solange geklont wird, verhindert fpt Energiesparmodus und Ruhezustand (Linux über
+  systemd-inhibit, Windows und macOS über das System). Sonst setzt der Rechner nach einiger Zeit ohne
+  Eingabe die USB-Laufwerke zurück und der Auftrag bricht ab.
+- **Fortsetzen:** Etwa jedes GiB wird gesichert, wie weit die Kopie ist. Bricht der Auftrag ab (Stecker,
+  Strom, Abbrechen-Knopf), macht **derselbe Auftrag** beim nächsten Start dort weiter – die Prüfsumme über
+  das ganze Laufwerk stimmt trotzdem. Neu von vorn: `--resume=false`.
+- **Partitionstabelle zuletzt:** Beim Klonen auf ein Laufwerk wird die alte Partitionstabelle des Ziels
+  sofort entfernt und die neue erst ganz am Ende geschrieben. So bindet das Betriebssystem während des
+  Kopierens keine halbfertigen Partitionen ein (unter Windows führte das zu „Zugriff verweigert“).
+- **Etwas kleineres Ziel:** Ist das Ziel kleiner als die Quelle (z. B. 500 GB statt 512 GB), passen aber
+  alle Partitionen darauf, klont fpt bis zum Ende des Ziels und legt die GPT-Sicherungskopie ans neue
+  Ende. Passt die letzte Partition nicht, sagt fpt, um wie viel sie vorher verkleinert werden muss.
+
 ### Auf eine kleinere SSD klonen
 
-Ist die Ziel-SSD kleiner als die Quelle, verkleinert man zuerst das letzte Dateisystem so weit, dass der
-belegte Teil passt, und klont dann nur die belegten Bereiche (Linux):
+Ist die Ziel-SSD kleiner als die Quelle und passt die letzte Partition nicht darauf, verkleinert man zuerst
+das letzte Dateisystem so weit, dass der belegte Teil passt, und klont dann nur die belegten Bereiche
+(Linux; passen alle Partitionen bereits, ist nichts zu tun – siehe oben):
 
 ```bash
 sudo fpt part shrink /dev/sda 3 180G       # Partition 3 (ext4/NTFS) auf 180 GB verkleinern

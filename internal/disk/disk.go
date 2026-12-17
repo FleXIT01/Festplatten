@@ -122,6 +122,9 @@ type OpenOptions struct {
 	PrepareWrite bool
 	// Raw: Containerformate (VHD, VMDK …) nicht interpretieren.
 	Raw bool
+	// NoWriteThrough (Windows, mit Direct): ohne FILE_FLAG_WRITE_THROUGH öffnen – jeder Schreibauftrag
+	// wartet dann nicht auf den Laufwerkscache; der Aufrufer muss mit Sync() sichern (Klonen).
+	NoWriteThrough bool
 }
 
 type dev struct {

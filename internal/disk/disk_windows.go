@@ -96,7 +96,10 @@ func openDevice(path string, o OpenOptions) (Device, error) {
 	}
 	flags := uint32(0)
 	if o.Direct {
-		flags |= fileFlagNoBuffering | fileFlagWriteThrough
+		flags |= fileFlagNoBuffering
+		if !o.NoWriteThrough {
+			flags |= fileFlagWriteThrough
+		}
 	}
 	h, err := openHandle(path, access, flags)
 	if err != nil {

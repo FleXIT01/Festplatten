@@ -21,6 +21,25 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
     mit Kennwort bzw. Wiederherstellungsschlüssel werden sie entsperrt und ebenfalls gelesen.
   - Auch für Images (VHDX, VMDK, E01 …), RAID und `--json`.
 
+### Verbessert
+- **Laufwerk klonen: schneller und bricht nicht mehr so leicht ab.**
+  - **Mehrere gleichzeitige Lese- und Schreibaufträge** (SSD/NVMe 4, Festplatten 2) mit 8-MiB-Blöcken; die
+    Verifikation liest ebenfalls parallel. Unter Windows wird ohne „Write-Through“ geschrieben (gesichert
+    wird an den Fortsetzungspunkten und am Ende).
+  - **„Nur belegte Bereiche“ ist in der Oberfläche vorausgewählt** – freier Platz wird nicht kopiert.
+  - **Kein Ruhezustand während des Klonens** (Linux, Windows, macOS): Bisher konnte der Rechner nach
+    einiger Zeit ohne Eingabe einschlafen, die USB-Laufwerke wurden zurückgesetzt und der Auftrag brach ab.
+  - **Aussetzer werden wiederholt:** einzelne Lese-/Schreibfehler (z. B. kurzer USB-Aussetzer) brechen nicht
+    mehr sofort ab; ist die Quelle abgesteckt, sagt fpt das.
+  - **Fortsetzen nach Abbruch:** Derselbe Klonauftrag macht beim nächsten Start dort weiter, wo er
+    aufgehört hat (gesichert etwa jedes GiB, Prüfsumme über das ganze Laufwerk bleibt gültig;
+    `--resume=false` für einen Neustart).
+  - **Partitionstabelle zuletzt:** Die alte Tabelle des Ziels wird zuerst entfernt, die neue ganz am Ende
+    geschrieben – Windows bindet während des Kopierens keine halbfertigen Partitionen mehr ein.
+  - **Etwas kleineres Ziel** (z. B. 500 statt 512 GB): Passen alle Partitionen, wird bis zum Ende des Ziels
+    geklont und die GPT-Sicherungskopie ans neue Ende gelegt; sonst sagt fpt, um wie viel die letzte
+    Partition vorher verkleinert werden muss.
+
 ## [2.8.2] – 2026-12-15
 
 ### Behoben (aus einem externen Code-Review)

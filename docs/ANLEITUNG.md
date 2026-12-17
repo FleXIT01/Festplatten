@@ -373,7 +373,10 @@ weiter schädigen.
 
 1. Neues Laufwerk anschließen (gleich groß oder größer).
 2. **Klonen & Images** → **Laufwerk klonen** → Quelle (alt) und Ziel (neu) wählen.
-3. Alles auf dem Ziel wird überschrieben; nach dem Kopieren prüft fpt die Kopie (SHA-256).
+3. Alles auf dem Ziel wird überschrieben; nach dem Kopieren prüft fpt die Kopie (SHA-256). „Nur belegte
+   Bereiche“ ist vorausgewählt und spart viel Zeit – freier Platz wird nicht kopiert.
+   Während des Klonens geht der Rechner nicht in den Ruhezustand. Bricht es trotzdem ab (Kabel, Strom),
+   starten Sie denselben Auftrag einfach noch einmal – fpt macht dort weiter, wo es aufgehört hat.
 4. Ist das Ziel größer, setzen Sie das Häkchen **„danach ausdehnen“**: fpt schlägt den zusätzlichen Platz
    gleich der größten Partition (meist C:) zu. Das geht unter Linux und im fpt-Live-System; unter Windows
    und am Mac nehmen Sie dafür danach die Datenträgerverwaltung bzw. das Festplattendienstprogramm.
