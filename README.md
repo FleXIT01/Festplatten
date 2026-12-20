@@ -503,6 +503,20 @@ docs/               Anleitung, Praxis-Leitfaden, Funktionsreferenz (erzeugt), Ha
 
 ---
 
+## Code-Signatur und Datenschutz
+
+Die Windows-Programme werden – sobald eingerichtet – kostenlos signiert: **Free code signing provided by
+[SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).**
+Signiert wird nur, was die Release-Pipeline dieses Repositorys aus einem getaggten Stand baut.
+
+* Mitwirkende (Committer) und Prüfer (Reviewer): [FleXIT01](https://github.com/FleXIT01)
+* Freigabe jeder Signatur (Approver): [FleXIT01](https://github.com/FleXIT01)
+
+**Datenschutz:** fpt überträgt keine Daten an andere Rechner im Netz, außer der Benutzer verlangt es
+ausdrücklich – z. B. „Nach Aktualisierung suchen“, Download eines Live-Systems oder einer Linux-ISO,
+„Bericht einreichen“ beim Hardware-Test, „Problem melden“ oder die Übertragung an eine selbst
+eingerichtete fpt-Zentrale. Es gibt keine Telemetrie.
+
 ## Lizenz
 
 Copyright 2026 FleXIT01 und Mitwirkende. Lizenziert unter der **Apache License 2.0** – siehe

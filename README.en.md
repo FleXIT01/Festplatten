@@ -284,6 +284,20 @@ sudo ./scripts/build-live.sh      # live ISO + boot components (Debian/Ubuntu)
 Translations live in `internal/ui/en.go` (key = German text exactly as in the code); the web interface
 uses `internal/app/web/i18n.js`. `TestEnglishHelpComplete` and `TestEnglishPlaceholders` check them.
 
+## Code signing and privacy
+
+Once set up, the Windows programs are signed free of charge: **Free code signing provided by
+[SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).**
+Only what the release pipeline of this repository builds from a tagged commit gets signed.
+
+* Committers and reviewers: [FleXIT01](https://github.com/FleXIT01)
+* Approvers: [FleXIT01](https://github.com/FleXIT01)
+
+**Privacy:** This program will not transfer any information to other networked systems unless
+specifically requested by the user or the person installing or operating it – e.g. "Check for updates",
+downloading a live system or a Linux ISO, "Submit report" after a hardware test, "Report a problem", or
+sending certificates to an fpt central server you set up yourself. There is no telemetry.
+
 ## License
 
 Copyright 2026 FleXIT01 and contributors. Licensed under the **Apache License 2.0** – see
