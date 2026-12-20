@@ -5,6 +5,17 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Neu
+- **Mit Paketmanager installieren:** eigene signierte Paketquellen für **apt** (Ubuntu, Debian, Mint) und
+  **dnf/zypper** (Fedora, openSUSE), dazu **Homebrew** (macOS, Linux), **Scoop**, **winget**, **Chocolatey**,
+  **AUR** (`fpt-bin`) und **Snap**. Jede Veröffentlichung enthält außerdem `.deb`, `.rpm`, Arch- und
+  Alpine-Pakete (amd64, arm64, 32 Bit, ARMv7). Die Paketquellen und Beschreibungen werden bei jeder
+  Version automatisch aktualisiert. Flatpak gibt es bewusst nicht (dort darf fpt keine Laufwerke öffnen).
+- **Aktualisieren erkennt den Paketmanager:** Über apt, dnf, pacman, Homebrew, Scoop, winget, Chocolatey
+  oder Snap installiert, verweist `fpt update` auf den passenden Befehl, statt sich selbst zu ersetzen.
+- **Tab-Vervollständigung** für bash, zsh, fish und PowerShell (`fpt completion …`) – kennt alle Befehle,
+  Unterbefehle und Optionen – und eine **man-Seite** (`man fpt`, `fpt man`).
+- **Windows-Programme signiert (vorbereitet):** Mit einem kostenlosen Open-Source-Zertifikat von SignPath
+  signiert der Release-Bau die `.exe` – dann keine SmartScreen-Warnung „Unbekannter Herausgeber“ mehr.
 - **Hardware-Bericht mit einem Klick einreichen:** Nach `fpt hwtest` (und mit `fpt hwtest submit`) zeigt fpt
   den Bericht an und öffnet das fertig ausgefüllte GitHub-Formular – nur noch absenden. In der Oberfläche
   Knopf *Auf GitHub einreichen* bzw. *Diagnose → Hardware-Bericht einreichen*; im Live-System ein QR-Code.
@@ -41,6 +52,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Geändert
 - Der alte Kurzname `fpt backup create|verify` (= `fpt image`) funktioniert weiter; `image` heißt
   zusätzlich `abbild`.
+
+### Behoben
+- `fpt help` zeigte die Befehle der Gruppe „Sichern“ nicht an.
 
 ## [2.8.3] – 2026-12-17
 

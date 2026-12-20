@@ -99,6 +99,33 @@ Good to know:
 Drive access needs **administrator** or **root** rights. Files and images can be processed without them.
 Only the Go standard library is used; the code stays Go 1.20 compatible for Windows 7 and old Linux systems.
 
+### Install with a package manager (from 2.9.0)
+
+If you install fpt through your usual package manager, you also get updates from there. fpt detects this
+and points `fpt update` to the right command.
+
+| System | Set up once and install | Update |
+|---|---|---|
+| **Ubuntu, Debian, Mint** | `curl -fsSL https://flexit01.github.io/Festplatten/fpt.gpg \| sudo tee /usr/share/keyrings/fpt.gpg >/dev/null`<br>`echo "deb [signed-by=/usr/share/keyrings/fpt.gpg] https://flexit01.github.io/Festplatten stable main" \| sudo tee /etc/apt/sources.list.d/fpt.list`<br>`sudo apt update && sudo apt install fpt` | `sudo apt update && sudo apt upgrade` |
+| **Fedora, RHEL** | `sudo curl -fsSL -o /etc/yum.repos.d/fpt.repo https://flexit01.github.io/Festplatten/fpt.repo`<br>`sudo dnf install fpt` | `sudo dnf upgrade` |
+| **openSUSE** | `sudo zypper addrepo https://flexit01.github.io/Festplatten/fpt.repo`<br>`sudo zypper install fpt` | `sudo zypper update` |
+| **Arch, Manjaro** | `yay -S fpt-bin` (AUR) | `yay -Syu` |
+| **Snap** | `sudo snap install fpt --classic` | automatic |
+| **macOS, Linux (Homebrew)** | `brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten`<br>`brew install fpt` | `brew upgrade fpt` |
+| **Windows (winget)** | `winget install FleXIT01.Festplatten-Toolkit` | `winget upgrade FleXIT01.Festplatten-Toolkit` |
+| **Windows (Scoop)** | `scoop bucket add festplatten https://github.com/FleXIT01/Festplatten`<br>`scoop install fpt` | `scoop update fpt` |
+| **Windows (Chocolatey)** | `choco install fpt` | `choco upgrade fpt` |
+| **Single packages** | `.deb`, `.rpm`, `.pkg.tar.zst` (Arch) and `.apk` (Alpine) are attached to every release | – |
+
+The packages contain the program, a man page (`man fpt`), tab completion for bash, zsh and fish and the
+application menu entry. Without a package, `fpt completion bash|zsh|fish|powershell` sets up completion
+(see `fpt completion --help`).
+
+Package repositories and packages are signed (apt/dnf with a dedicated GPG key). winget, Chocolatey, AUR and
+Snap are updated automatically with every version once their operators have approved fpt; until then use the
+other ways. **There is deliberately no Flatpak:** Flatpak apps run sandboxed and may not open drives
+directly – which is exactly what fpt has to do.
+
 ---
 
 ## Features

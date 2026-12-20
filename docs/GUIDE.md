@@ -132,6 +132,10 @@ is redirected to OneDrive).
 
 In a terminal this also works: `sudo ./fpt-linux-amd64 --lang en gui`.
 
+**Prefer your package manager?** apt (Ubuntu, Debian, Mint), dnf/zypper, AUR, Snap, Homebrew, winget, Scoop
+and Chocolatey are described in the [README](../README.en.md#install-with-a-package-manager-from-290);
+updates then come through the package manager.
+
 ### Computer no longer boots (live system)
 
 1. On a working computer (with internet) start fpt.
@@ -314,4 +318,7 @@ fpt leaves nothing behind except `Documents/fpt-Zertifikate` and `Documents/fpt-
 
 * **Windows:** after "Set up": `"%LOCALAPPDATA%\Programs\fpt\fpt.exe" install-desktop --remove`
 * **macOS:** drag "Festplatten-Toolkit.app" to the Bin.
-* **Linux:** `~/.local/bin/fpt install-desktop --remove` (all users: `sudo … --system --remove`)
+* **Linux:** `~/.local/bin/fpt install-desktop --remove` (all users: `sudo … --system --remove`); installed as
+  a package: `sudo apt remove fpt` (or `dnf remove`, `zypper remove`, `pacman -R fpt-bin`, `snap remove`)
+* **Homebrew, winget, Scoop, Chocolatey:** `brew uninstall fpt`, `winget uninstall FleXIT01.Festplatten-Toolkit`,
+  `scoop uninstall fpt`, `choco uninstall fpt`

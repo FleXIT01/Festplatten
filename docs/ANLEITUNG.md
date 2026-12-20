@@ -173,6 +173,16 @@ Danach starten Sie fpt wie jede andere App aus dem Launchpad oder dem Ordner Pro
 
 Im Terminal geht auch: `sudo ./fpt-linux-amd64 gui`.
 
+**Lieber über die Paketverwaltung?** Ubuntu und Debian (Mint ebenso) – einmal im Terminal:
+```
+curl -fsSL https://flexit01.github.io/Festplatten/fpt.gpg | sudo tee /usr/share/keyrings/fpt.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/fpt.gpg] https://flexit01.github.io/Festplatten stable main" | sudo tee /etc/apt/sources.list.d/fpt.list
+sudo apt update && sudo apt install fpt
+```
+Danach steht „Festplatten-Toolkit“ im Anwendungsmenü und fpt kommt mit den normalen Aktualisierungen
+(`sudo apt update && sudo apt upgrade`). Fedora, openSUSE, Arch, Snap, Homebrew, winget, Scoop und
+Chocolatey: siehe [README](../README.md#mit-paketmanager-installieren-ab-290).
+
 ### Rechner startet nicht mehr (Live-System)
 
 Wenn Windows nicht mehr startet oder Sie ein Laufwerk ohne installiertes System bearbeiten möchten,
@@ -510,4 +520,7 @@ auf dem Rechner.
   heruntergeladene Datei löschen.
 * **macOS:** „Festplatten-Toolkit.app“ aus dem Ordner Programme in den Papierkorb ziehen.
 * **Linux:** `~/.local/bin/fpt install-desktop --remove` (bzw. mit `sudo … --system --remove`
-  für alle Benutzer) – sonst einfach die Datei löschen.
+  für alle Benutzer) – sonst einfach die Datei löschen. Über die Paketverwaltung installiert:
+  `sudo apt remove fpt` (bzw. `dnf remove`, `zypper remove`, `pacman -R fpt-bin`, `snap remove`).
+* **Homebrew, winget, Scoop, Chocolatey:** `brew uninstall fpt`, `winget uninstall FleXIT01.Festplatten-Toolkit`,
+  `scoop uninstall fpt`, `choco uninstall fpt`.

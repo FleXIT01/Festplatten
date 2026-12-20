@@ -122,8 +122,8 @@ Danach startet fpt wie jedes andere Programm per Klick, ohne Terminal.
 Gut zu wissen:
 
 * **Aktualisieren:** ab 2.6.0 aktualisiert sich fpt selbst (*Info & Hilfe → Version & Aktualisierung →
-  Jetzt aktualisieren* bzw. `fpt update --install`, mit Prüfsummenkontrolle). Von 2.5.x oder älter einmal
-  von Hand herunterladen.
+  Jetzt aktualisieren* bzw. `fpt update --install`, mit Prüfsummen- und Signaturkontrolle). Von 2.5.x oder
+  älter einmal von Hand herunterladen. Über einen Paketmanager installiert: dort aktualisieren (siehe unten).
 * **Rechte:** Für den Zugriff auf Laufwerke fragt fpt beim Start selbst mit dem Dialog des Systems
   nach dem Administratorkennwort. Wird abgelehnt, läuft es eingeschränkt weiter (Images und Dateien
   gehen trotzdem). Im Terminal geht weiterhin `sudo fpt gui`.
@@ -138,6 +138,33 @@ Gut zu wissen:
 * **Linux, Doppelklick:** Manche Dateimanager (z. B. GNOME Dateien) starten Programmdateien nicht per
   Doppelklick – dann einmal im Terminal `./fpt-linux-amd64 install-desktop` ausführen; danach steht
   „Festplatten-Toolkit“ im Anwendungsmenü.
+
+### Mit Paketmanager installieren (ab 2.9.0)
+
+Wer fpt lieber über den gewohnten Paketmanager installiert, bekommt Aktualisierungen dann auch von dort.
+fpt erkennt das und verweist bei `fpt update` auf den richtigen Befehl.
+
+| System | Einmal einrichten und installieren | Aktualisieren |
+|---|---|---|
+| **Ubuntu, Debian, Mint** | `curl -fsSL https://flexit01.github.io/Festplatten/fpt.gpg \| sudo tee /usr/share/keyrings/fpt.gpg >/dev/null`<br>`echo "deb [signed-by=/usr/share/keyrings/fpt.gpg] https://flexit01.github.io/Festplatten stable main" \| sudo tee /etc/apt/sources.list.d/fpt.list`<br>`sudo apt update && sudo apt install fpt` | `sudo apt update && sudo apt upgrade` |
+| **Fedora, RHEL** | `sudo curl -fsSL -o /etc/yum.repos.d/fpt.repo https://flexit01.github.io/Festplatten/fpt.repo`<br>`sudo dnf install fpt` | `sudo dnf upgrade` |
+| **openSUSE** | `sudo zypper addrepo https://flexit01.github.io/Festplatten/fpt.repo`<br>`sudo zypper install fpt` | `sudo zypper update` |
+| **Arch, Manjaro** | `yay -S fpt-bin` (AUR) | `yay -Syu` |
+| **Snap** | `sudo snap install fpt --classic` | automatisch |
+| **macOS, Linux (Homebrew)** | `brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten`<br>`brew install fpt` | `brew upgrade fpt` |
+| **Windows (winget)** | `winget install FleXIT01.Festplatten-Toolkit` | `winget upgrade FleXIT01.Festplatten-Toolkit` |
+| **Windows (Scoop)** | `scoop bucket add festplatten https://github.com/FleXIT01/Festplatten`<br>`scoop install fpt` | `scoop update fpt` |
+| **Windows (Chocolatey)** | `choco install fpt` | `choco upgrade fpt` |
+| **Einzelne Pakete** | `.deb`, `.rpm`, `.pkg.tar.zst` (Arch) und `.apk` (Alpine) liegen bei jeder Veröffentlichung unter **Releases** | – |
+
+Die Pakete enthalten Programm, man-Seite (`man fpt`), Tab-Vervollständigung für bash, zsh und fish sowie
+den Eintrag im Anwendungsmenü. Ohne Paket richtet `fpt completion bash|zsh|fish|powershell` die
+Vervollständigung ein (Anleitung mit `fpt completion --help`).
+
+Paketquellen und Pakete sind signiert (apt/dnf mit eigenem GPG-Schlüssel). winget, Chocolatey, AUR und
+Snap werden nach der ersten Freischaltung durch die jeweiligen Betreiber automatisch bei jeder Version
+aktualisiert; bis dahin gelten die anderen Wege. **Flatpak gibt es bewusst nicht:** Flatpak-Programme
+laufen abgeschottet und dürfen keine Laufwerke direkt öffnen – genau das muss fpt aber können.
 
 ### Alle Dateien
 

@@ -162,6 +162,14 @@ Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere 
      Eigenschaften → „Als Programm ausführen“), dann Doppelklick bzw. `./fpt-linux-amd64 gui`;
      die Kennwortabfrage kommt von polkit.
    * Dauerhaft ins Startmenü/Anwendungsmenü (mit Symbol): GUI → *Info → Einrichten* oder `fpt install-desktop`.
+   * Oder über einen Paketmanager (apt, dnf, zypper, AUR, Snap, Homebrew, winget, Scoop, Chocolatey –
+     Befehle im README). Die Pakete bringen man-Seite (`man fpt`) und Tab-Vervollständigung mit; fpt
+     erkennt die Paketinstallation und verweist bei `fpt update --install` auf den Paketmanager.
+   * **Tab-Vervollständigung ohne Paket:** `fpt completion bash|zsh|fish|powershell` gibt das Skript aus,
+     z. B. `fpt completion bash | sudo tee /etc/bash_completion.d/fpt` oder in PowerShell
+     `fpt completion powershell | Out-String | Invoke-Expression` (für immer: in `$PROFILE` eintragen).
+     Vervollständigt werden Befehle, Unterbefehle, Optionen und sonst Dateinamen. `fpt man` erzeugt die
+     man-Seite.
 2. Für die Kommandozeile mit Administrator-/Root-Rechten starten:
    * Windows: Rechtsklick → „Als Administrator ausführen“ (Eingabeaufforderung oder PowerShell als Administrator).
    * Linux: `sudo ./fpt-linux-amd64`
