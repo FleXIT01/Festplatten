@@ -248,7 +248,8 @@ QCOW2, VDI, EnCase **E01** und **Ex01** (EWF2, jeweils auch mehrteilig) und **Ap
 LZFSE, xz/LZMA, auch mehrteilig `.dmgpart`).
 **btrfs über mehrere Laufwerke** (RAID0/1/10/5/6 innerhalb von btrfs) wird automatisch zusammengesetzt –
 auch mit fehlenden Platten (RAID1/5: eine, RAID6: zwei – über P/Q-Parität); Mitglieder als Images mit `--member`.
-**ZFS** (TrueNAS, Proxmox, FreeBSD): Einzelplatte, Spiegel und Stripe ohne ZFS-Treiber, alle Datasets und
+**ZFS** (TrueNAS, Proxmox, FreeBSD): Einzelplatte, Spiegel, Stripe und **RAID-Z1/2/3** (auch mit fehlenden
+Platten) ohne ZFS-Treiber, alle Datasets und
 zvols, Snapshots und gelöschte Dateien aus älteren Transaktionsständen – jeder Block per Prüfsumme bestätigt.
 Quellen lassen sich verschachteln, z. B.
 `fpt undelete "crypt:raid:5,64K,ls:a.vhdx,b.vhdx,missing#2"` – BitLocker-Partition auf einem
@@ -428,8 +429,8 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
   empfohlene Weg.
 * Unter Secure Boot starten vom Multiboot-Stick nur ISOs mit signiertem Kernel (wie bei Ventoy ohne
   eigene Schlüssel).
-* **ZFS** wird gelesen (Einzelplatte, Spiegel, Stripe), **RAID-Z/dRAID und verschlüsselte Datasets
-  aber nicht** – fpt meldet beides ausdrücklich.
+* **ZFS** wird gelesen (Einzelplatte, Spiegel, Stripe, RAID-Z1/2/3), **dRAID, RAID-Z-Erweiterung und
+  verschlüsselte Datasets aber nicht** – fpt meldet das ausdrücklich.
 * **Partitionen umbauen** (verschieben, verkleinern, vergrößern): FAT16/FAT32/exFAT und Verschieben überall;
   NTFS unter Linux, im Live-System und unter Windows; HFS+/APFS nur unter macOS; ext4, XFS (nur vergrößern),
   btrfs und Swap unter Linux bzw. im Live-System. Den Probelauf gibt es nur unter Linux. Verschlüsselte

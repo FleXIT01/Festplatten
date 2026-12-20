@@ -2139,7 +2139,7 @@ var enPairs = [...][2]string{
 	{"ZFS: Prüfsumme falsch", "ZFS: checksum wrong"},
 	{"ZFS: SA-Kopf ungültig", "ZFS: SA header invalid"},
 	{"ZFS: Top-Level-Vdev %d fehlt", "ZFS: top-level vdev %d missing"},
-	{"ZFS: Vdev %d ist %s – nur Einzelplatten, Spiegel und Stripes werden gelesen", "ZFS: vdev %d is %s – only single disks, mirrors and stripes are read"},
+	{"ZFS: Vdev %d ist %s – nur Einzelplatten, Spiegel, Stripes und RAID-Z werden gelesen", "ZFS: vdev %d is %s – only single disks, mirrors, stripes and RAID-Z are read"},
 	{"ZFS: Wurzelverzeichnis fehlt", "ZFS: root directory missing"},
 	{"ZFS: ZAP-Prüfsumme falsch", "ZFS: ZAP checksum wrong"},
 	{"ZFS: eingebetteter Block zu groß", "ZFS: embedded block too large"},
@@ -3092,4 +3092,8 @@ var enPairs = [...][2]string{
 	{"Selbsttests lassen sich über das USB-Gehäuse (%s) nicht starten oder auslesen – dafür die SSD direkt einbauen.", "Self-tests cannot be started or read through the USB enclosure (%s) – install the SSD directly for that."},
 	{"Versatz im Protokoll über Realtek nicht möglich: %w", "log offset not possible through Realtek: %w"},
 	{"keine USB-NVMe-Brücke: %w", "no USB NVMe bridge: %w"},
+	{"ZFS: RAID-Z-Block nicht lesbar", "ZFS: RAID-Z block not readable"},
+	{"ZFS: RAID-Z-Vdev %d mit unbekanntem Aufbau", "ZFS: RAID-Z vdev %d with unknown layout"},
+	{"RAID-Z%d (Vdev %d): %d von %d Platten fehlen – höchstens %d dürfen fehlen, weitere Mitglieder mit --member angeben", "RAID-Z%d (vdev %d): %d of %d disks missing – at most %d may be missing, add more members with --member"},
+	{"RAID-Z%d (Vdev %d): %d von %d Platten fehlen – Daten werden aus der Parität wiederhergestellt", "RAID-Z%d (vdev %d): %d of %d disks missing – data is rebuilt from parity"},
 }

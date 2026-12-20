@@ -5,6 +5,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Neu
+- **ZFS RAID-Z1, RAID-Z2 und RAID-Z3 lesen** (TrueNAS, Proxmox): alle Dateien, gelöschte Dateien und
+  Snapshots wie bisher bei Spiegeln – auch wenn so viele Platten fehlen, wie der Pool Parität hat. Liefert
+  eine Platte still falsche Daten, rechnet fpt sie aus der Parität zurück, bis die ZFS-Prüfsumme stimmt.
+  Geprüft mit echten OpenZFS-Pools (Z1/Z2/Z3, 512-Byte- und 4K-Sektoren, mit und ohne Kompression).
+  Nicht gelesen werden dRAID und Pools nach einer RAID-Z-Erweiterung.
 - **SMART-Datenbank je Laufwerksmodell:** fpt kennt die Eigenheiten von Samsung, Crucial/Micron, Intel,
   Kingston, SanDisk/WD, Seagate, WD, HGST, Toshiba, Transcend/ADATA und rechnet z. B. die geschriebenen
   Daten in der richtigen Einheit (bei Kingston und SanDisk bisher 1000-fach zu wenig, bei Intel 65 000-fach).

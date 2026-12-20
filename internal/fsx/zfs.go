@@ -23,6 +23,7 @@ type ZFS struct {
 	ashift   int
 	tops     map[uint64][]ReaderAt // Top-Level-Vdev → Mitglieder (Spiegel)
 	topType  map[uint64]string
+	raidz    map[uint64]*zRaidz // RAID-Z-Vdevs mit ihren Kind-Platten
 	nTops    uint64
 	ubs      []zfsUber // gültig, neueste zuerst
 	features []string
@@ -106,7 +107,7 @@ func OpenZFS(r ReaderAt, off int64) (*ZFS, error) {
 	if lab == nil {
 		return nil, errors.New("kein ZFS-Label gefunden")
 	}
-	z := &ZFS{Pool: lab.str("name"), tops: map[uint64][]ReaderAt{}, topType: map[uint64]string{}, cache: map[string][]byte{}}
+	z := &ZFS{Pool: lab.str("name"), tops: map[uint64][]ReaderAt{}, topType: map[uint64]string{}, raidz: map[uint64]*zRaidz{}, cache: map[string][]byte{}}
 	z.PoolGUID, _ = lab.u64("pool_guid")
 	z.Version, _ = lab.u64("version")
 	z.nTops, _ = lab.u64("vdev_children")
@@ -142,6 +143,24 @@ func OpenZFS(r ReaderAt, off int64) (*ZFS, error) {
 		id, _ := t.u64("id")
 		z.tops[id] = append(z.tops[id], m)
 		z.topType[id] = t.str("type")
+		if t.str("type") == "raidz" {
+			kids := t.lists("children")
+			rz := z.raidz[id]
+			if rz == nil {
+				np, _ := t.u64("nparity")
+				ash, ok := t.u64("ashift")
+				if !ok || ash < 9 || ash > 16 {
+					ash = 9
+				}
+				rz = &zRaidz{nparity: int(np), ashift: int(ash), cols: make([]ReaderAt, len(kids))}
+				z.raidz[id] = rz
+			}
+			for i, k := range kids {
+				if kg, _ := k.u64("guid"); kg == g && i < len(rz.cols) {
+					rz.cols[i] = m
+				}
+			}
+		}
 	}
 	add(dev, lab)
 	if ZFSMembers != nil {
@@ -154,8 +173,18 @@ func OpenZFS(r ReaderAt, off int64) (*ZFS, error) {
 		}
 	}
 	for id, t := range z.topType {
-		if t == "raidz" || t == "draid" {
-			return nil, fmt.Errorf("ZFS: Vdev %d ist %s – nur Einzelplatten, Spiegel und Stripes werden gelesen", id, strings.ToUpper(t))
+		if t == "draid" {
+			return nil, fmt.Errorf("ZFS: Vdev %d ist %s – nur Einzelplatten, Spiegel, Stripes und RAID-Z werden gelesen", id, strings.ToUpper(t))
+		}
+	}
+	for id, rz := range z.raidz {
+		if rz.nparity < 1 || rz.nparity > 3 || len(rz.cols) <= rz.nparity {
+			return nil, fmt.Errorf("ZFS: RAID-Z-Vdev %d mit unbekanntem Aufbau", id)
+		}
+		if n := rz.missing(); n > rz.nparity {
+			z.Warnings = append(z.Warnings, fmt.Sprintf("RAID-Z%d (Vdev %d): %d von %d Platten fehlen – höchstens %d dürfen fehlen, weitere Mitglieder mit --member angeben", rz.nparity, id, n, len(rz.cols), rz.nparity))
+		} else if n > 0 {
+			z.Warnings = append(z.Warnings, fmt.Sprintf("RAID-Z%d (Vdev %d): %d von %d Platten fehlen – Daten werden aus der Parität wiederhergestellt", rz.nparity, id, n, len(rz.cols)))
 		}
 	}
 	for id := uint64(0); id < z.nTops && id < 64; id++ {
@@ -342,6 +371,12 @@ func (z *ZFS) readBP(b zbp, size int) (data []byte, ok bool, err error) {
 			}
 			continue
 		}
+		if rz := z.raidz[vdev]; rz != nil {
+			if !rz.read(off, ps, try) && lastErr == nil {
+				lastErr = errors.New("ZFS: RAID-Z-Block nicht lesbar")
+			}
+			continue
+		}
 		devs := z.tops[vdev]
 		if len(devs) == 0 {
 			lastErr = fmt.Errorf("ZFS: Top-Level-Vdev %d fehlt", vdev)
@@ -384,28 +419,49 @@ func (z *ZFS) readBP(b zbp, size int) (data []byte, ok bool, err error) {
 
 // readGang setzt einen Gang-Block aus seinen (bis zu drei) Teilen zusammen.
 func (z *ZFS) readGang(vdev uint64, off int64, psize int) []byte {
+	if rz := z.raidz[vdev]; rz != nil {
+		var h []byte
+		rz.read(off, 512, func(b []byte) bool {
+			if le64(b, 512-40) == 0x0210da7ab10c7a11 {
+				h = b
+				return true
+			}
+			return false
+		})
+		return z.gangParts(h, psize)
+	}
 	devs := z.tops[vdev]
 	for _, dv := range devs {
 		h := make([]byte, 512)
 		if n, _ := dv.ReadAt(h, zfsDataStart+off); n != 512 || le64(h, 512-40) != 0x0210da7ab10c7a11 {
 			continue
 		}
-		var out []byte
-		for i := 0; i < 3; i++ {
-			c := zbp(h[i*128 : i*128+128])
-			if c.hole() {
-				continue
-			}
-			d, ok, err := z.readBP(c, 0)
-			if err != nil || !ok {
-				out = nil
-				break
-			}
-			out = append(out, d...)
+		if out := z.gangParts(h, psize); out != nil {
+			return out
 		}
-		if len(out) >= psize {
-			return out[:psize]
+	}
+	return nil
+}
+
+// gangParts liest die (bis zu drei) Teile, auf die ein Gang-Kopf zeigt.
+func (z *ZFS) gangParts(h []byte, psize int) []byte {
+	if len(h) < 512 {
+		return nil
+	}
+	var out []byte
+	for i := 0; i < 3; i++ {
+		c := zbp(h[i*128 : i*128+128])
+		if c.hole() {
+			continue
 		}
+		d, ok, err := z.readBP(c, 0)
+		if err != nil || !ok {
+			return nil
+		}
+		out = append(out, d...)
+	}
+	if len(out) >= psize {
+		return out[:psize]
 	}
 	return nil
 }

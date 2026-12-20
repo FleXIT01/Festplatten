@@ -54,7 +54,7 @@ Vergleich: R-Studio, UFS Explorer, DMDE, ReclaiMe, Disk Drill, PhotoRec
 | ✅ Video-Reparatur mit Referenzdatei (MP4/MOV), Teilrettung beschädigter Dateien (PNG/ZIP/gzip, JPEG) | Disk Drill, untrunc | – | – |
 | ✅ Kamera-RAW je Hersteller (CR2, NEF, ARW, DNG, PEF, SRW, ORF, RW2, IIQ …), Visio, Publisher, MSI, MIDI | PhotoRec | – | – |
 | Weitere Carving-Typen (heute über 60, PhotoRec ~480) – nur nach Bedarf, eigene Signaturen gehen schon (`--custom`) | PhotoRec | ★ | ★ je Typ |
-| ✅ ZFS (Einzelplatte, Spiegel, Stripe; Snapshots, gelöschte Dateien aus älteren Transaktionen) – offen: RAID-Z, native Verschlüsselung | UFS Explorer, R-Studio, Klennet ZFS Recovery | – | – |
+| ✅ ZFS (Einzelplatte, Spiegel, Stripe, RAID-Z1/2/3 auch mit fehlenden Platten; Snapshots, gelöschte Dateien aus älteren Transaktionen) – offen: dRAID, native Verschlüsselung | UFS Explorer, R-Studio, Klennet ZFS Recovery | – | – |
 | ReFS → F2FS | UFS Explorer, R-Studio | ★★ | ★★★ je System |
 | Windows Storage Spaces, Apple Fusion Drive | R-Studio, UFS Explorer | ★ | ★★★ |
 | EFS-verschlüsselte NTFS-Dateien entschlüsseln (mit Schlüssel) | EnCase, Passware | ★ | ★★ |
@@ -124,4 +124,4 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 5. Live-Stick-Aktualisierung kleiner machen (nur den fpt-Teil tauschen) und die Go-Version im Release festlegen.
 6. ✅ Groß (2.8.0): Partitionen umbauen samt Dateisystem, mit Stromausfall-Schutz, Probelauf und grafischem
    Editor; signierte Veröffentlichungen (🧑 Schlüssel einmalig einrichten).
-7. Danach nach Bedarf: ZFS-RAID-Z, SMART-Datenbank je Modell, NVMe-USB-Brücken, inkrementelle Sicherung.
+7. ✅ 2.9.0: ZFS-RAID-Z, SMART-Datenbank je Modell, NVMe-USB-Brücken, inkrementelle Sicherung.

@@ -261,8 +261,8 @@ fpt --lang en raid detect nas1.img nas2.img missing nas4.img
   send it). All reports: [tested hardware](docs/HARDWARE.md).
 * macOS blocks direct drive commands for normal programs – use the live system.
 * APFS hardware encryption (T2/Apple Silicon) can only be unlocked on the device itself.
-* **ZFS** is read (single disk, mirror, stripe), but **not RAID-Z/dRAID or encrypted datasets** – fpt
-  reports both explicitly.
+* **ZFS** is read (single disk, mirror, stripe, RAID-Z1/2/3), but **not dRAID, RAID-Z expansion or
+  encrypted datasets** – fpt reports this explicitly.
 * **Rebuilding partitions** (move, shrink, grow): FAT16/FAT32/exFAT and moving work everywhere; NTFS on Linux,
   in the live system and on Windows; HFS+/APFS on macOS only; ext4, XFS (grow only), btrfs and swap on Linux or
   in the live system. The dry run exists on Linux only. Encrypted partitions and FAT12 are only moved; ReFS,

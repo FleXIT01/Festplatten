@@ -1289,12 +1289,19 @@ lesend (der Pool wird nicht verändert, auch nicht als „importiert“ markiert
 fpt undelete /dev/sdb --all --out gerettet                 # alle Dateien aller Datasets
 fpt undelete /dev/sdb --out gerettet                       # nur Gelöschtes und frühere Versionen
 fpt undelete platte1.img --member platte2.img --all --out gerettet   # Spiegel/Stripe aus Images
+fpt undelete p1.img --member p2.img --member p4.img --all --out gerettet   # RAID-Z1, Platte 3 fehlt
 ```
 
 * **Aufbau:** Einzelplatten, **Spiegel** (mirror) und Stripes daraus. Fehlt bei einem Spiegel eine Platte,
   genügt die andere; ist eine Kopie beschädigt, nimmt fpt die Kopie mit passender Prüfsumme. Weitere
   Mitglieder sucht fpt unter allen angeschlossenen Laufwerken, bei Images mit `--member`.
-  **RAID-Z/dRAID** wird nicht gelesen – fpt meldet das klar.
+* **RAID-Z1, RAID-Z2, RAID-Z3:** Es dürfen so viele Platten fehlen, wie der Pool Parität hat (Z1: eine,
+  Z2: zwei, Z3: drei); fpt meldet z. B. „RAID-Z2 (Vdev 0): 1 von 4 Platten fehlen – Daten werden aus der
+  Parität wiederhergestellt“. Liefert eine Platte **still falsche Daten** (Prüfsumme passt nicht), probiert
+  fpt die Kombinationen aus Paritäten durch, bis die ZFS-Prüfsumme stimmt – so wie ZFS selbst beim Scrub.
+  Fehlen mehr Platten als erlaubt, sagt fpt, wie viele noch mit `--member` angegeben werden müssen.
+  **dRAID** und Pools nach einer **RAID-Z-Erweiterung** (OpenZFS 2.3, `zpool attach` an RAID-Z) werden
+  nicht gelesen – fpt meldet das klar.
 * **Alle Datasets** erscheinen unter ihrem Namen (`/daten/…`, `/home/…`), **ZFS-Volumes** (zvol, z. B.
   VM-Platten) als eine Datei `NAME.zvol`, die sich wieder als Quelle öffnen lässt.
 * **Gelöscht und frühere Versionen:** ZFS überschreibt nie an Ort und Stelle. fpt durchsucht alle
@@ -1312,7 +1319,10 @@ fpt undelete platte1.img --member platte2.img --all --out gerettet   # Spiegel/S
 Geprüft mit echten Pools: zfs-fuse 0.7 (Pool-Version 23, lzjb/gzip/zle, Spiegel, Snapshot) und OpenZFS
 2.2.2 im Linux-Kernel (lz4, zstd, gzip, 1M-Records, SA, Verschlüsselung, gelöschte Dateien) – alle
 Dateien bitgenau per SHA-256 gegen die Originale; ein Spiegel mit zerstörter Platte 1 liefert über
-Platte 2 alles richtig. Die Erzeuger der Testpools liegen unter `scripts/zfstest/`.
+Platte 2 alles richtig. RAID-Z geprüft mit echten OpenZFS-Pools: RAID-Z1 (3 Platten), RAID-Z2 (4 Platten,
+4K-Sektoren) und RAID-Z3 (5 Platten) – vollständig, mit jeder erlaubten Kombination fehlender Platten,
+mit bis zu drei still beschädigten Platten und mit einer fehlenden plus einer beschädigten Platte.
+Die Erzeuger der Testpools liegen unter `scripts/zfstest/`.
 
 ### LVM (Synology SHR, QNAP, Linux-Server)
 
