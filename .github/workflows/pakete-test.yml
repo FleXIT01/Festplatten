@@ -55,12 +55,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: ubuntu, image: "ubuntu:24.04", install: "apt-get update -qq && apt-get install -y -qq ./pakete/fpt_0.0.1-1_amd64.deb ca-certificates bash-completion man-db", remove: "apt-get remove -y fpt", want: apt}
-          - {name: debian, image: "debian:12", install: "apt-get update -qq && apt-get install -y -qq ./pakete/fpt_0.0.1-1_amd64.deb ca-certificates bash-completion man-db", remove: "apt-get remove -y fpt", want: apt}
-          - {name: fedora, image: "fedora:latest", install: "dnf install -y -q ./pakete/fpt-0.0.1-1.x86_64.rpm bash-completion man-db", remove: "dnf remove -y fpt", want: dnf}
-          - {name: opensuse, image: "opensuse/tumbleweed", install: "zypper -n install --allow-unsigned-rpm ./pakete/fpt-0.0.1-1.x86_64.rpm bash-completion man", remove: "zypper -n remove fpt", want: dnf}
-          - {name: arch, image: "archlinux:latest", install: "pacman -Sy --noconfirm bash-completion man-db && pacman -U --noconfirm ./pakete/fpt-0.0.1-1-x86_64.pkg.tar.zst", remove: "pacman -R --noconfirm fpt", want: pacman}
-          - {name: alpine, image: "alpine:latest", install: "apk add -q bash ca-certificates mandoc && apk add -q --allow-untrusted ./pakete/fpt_0.0.1-r1_x86_64.apk", remove: "apk del fpt", want: apk}
+          - {name: ubuntu, files: "dpkg -L fpt", image: "ubuntu:24.04", install: "apt-get update -qq && apt-get install -y -qq ./pakete/fpt_0.0.1-1_amd64.deb ca-certificates bash-completion man-db", remove: "apt-get remove -y fpt", want: apt}
+          - {name: debian, files: "dpkg -L fpt", image: "debian:12", install: "apt-get update -qq && apt-get install -y -qq ./pakete/fpt_0.0.1-1_amd64.deb ca-certificates bash-completion man-db", remove: "apt-get remove -y fpt", want: apt}
+          - {name: fedora, files: "rpm -ql fpt", image: "fedora:latest", install: "dnf install -y -q ./pakete/fpt-0.0.1-1.x86_64.rpm bash-completion man-db", remove: "dnf remove -y fpt", want: dnf}
+          - {name: opensuse, files: "rpm -ql fpt", image: "opensuse/tumbleweed", install: "zypper -n install --allow-unsigned-rpm ./pakete/fpt-0.0.1-1.x86_64.rpm bash-completion man", remove: "zypper -n remove fpt", want: dnf}
+          - {name: arch, files: "pacman -Qlq fpt", image: "archlinux:latest", install: "pacman -Sy --noconfirm bash-completion man-db && pacman -U --noconfirm ./pakete/fpt-0.0.1-1-x86_64.pkg.tar.zst", remove: "pacman -R --noconfirm fpt", want: pacman}
+          - {name: alpine, files: "apk info -qL fpt", image: "alpine:latest", install: "apk add -q bash ca-certificates mandoc && apk add -q --allow-untrusted ./pakete/fpt_0.0.1-r1_x86_64.apk", remove: "apk del fpt", want: apk}
     container: ${{ matrix.image }}
     name: installieren (${{ matrix.name }})
     steps:
@@ -75,14 +75,16 @@ jobs:
         run: |
           set -e
           fpt --version
-          test -f /usr/share/man/man1/fpt.1.gz
+          # Container-Abbilder lassen man-Seiten beim Entpacken weg (dpkg path-exclude, pacman NoExtract):
+          # daher die Dateiliste des Pakets prüfen
+          ${{ matrix.files }} | grep -q 'man/man1/fpt.1.gz'
           test -f /usr/share/bash-completion/completions/fpt
           test -f /usr/share/applications/festplatten-toolkit.desktop
           test -f /usr/share/icons/hicolor/512x512/apps/festplatten-toolkit.png
           ls /usr/share/zsh/*/_fpt /usr/share/fish/vendor_completions.d/fpt.fish
           fpt __complete back | grep -qx backup
           bash -c 'source /usr/share/bash-completion/completions/fpt; COMP_WORDS=(fpt hwt); COMP_CWORD=1; _fpt; echo "Vervollständigung: ${COMPREPLY[*]}"; [ "${COMPREPLY[*]}" = hwtest ]'
-          if command -v man >/dev/null; then man -w fpt; fi
+          if command -v man >/dev/null; then man -w fpt || true; fi
           out=$(fpt --no-color update --install 2>&1 || true)
           echo "$out"
           echo "$out" | grep -q "installiert – bitte dort aktualisieren"
@@ -91,3 +93,52 @@ jobs:
         run: |
           ${{ matrix.remove }}
           ! command -v fpt
+
+  # Paketquellen (apt, dnf, zypper) mit einem Wegwerf-Schlüssel bauen und daraus installieren
+  paketquellen:
+    needs: [bauen]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: pakete
+          path: pakete
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils createrepo-c
+      - name: Quellen bauen
+        run: |
+          export GNUPGHOME=$(mktemp -d)
+          gpg --batch --passphrase '' --quick-gen-key "fpt Test <test@example.invalid>" ed25519 sign never
+          KEY=$(gpg --with-colons --list-keys | awk -F: '/^fpr/{print $10;exit}')
+          scripts/repo.sh pakete site "$KEY" http://127.0.0.1:8765
+      - uses: actions/upload-artifact@v5
+        with:
+          name: site
+          path: site/
+          include-hidden-files: true
+
+  aus-paketquelle:
+    needs: [paketquellen]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: ubuntu, image: "ubuntu:24.04", prep: "apt-get update -qq && apt-get install -y -qq curl python3 ca-certificates", setup: "install -d /etc/apt/keyrings && curl -fsSL http://127.0.0.1:8765/fpt.gpg > /etc/apt/keyrings/fpt.gpg && echo 'deb [signed-by=/etc/apt/keyrings/fpt.gpg] http://127.0.0.1:8765/apt stable main' > /etc/apt/sources.list.d/fpt.list && apt-get update -qq && apt-get install -y -qq fpt"}
+          - {name: fedora, image: "fedora:latest", prep: "dnf install -y -q python3 curl", setup: "curl -fsSL -o /etc/yum.repos.d/fpt.repo http://127.0.0.1:8765/rpm/fpt.repo && dnf install -y -q fpt"}
+          - {name: opensuse, image: "opensuse/tumbleweed", prep: "zypper -n install python3 curl", setup: "zypper -n --gpg-auto-import-keys addrepo http://127.0.0.1:8765/rpm/fpt.repo && zypper -n --gpg-auto-import-keys install fpt"}
+    container: ${{ matrix.image }}
+    name: aus Paketquelle (${{ matrix.name }})
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: site
+          path: site
+      - run: ${{ matrix.prep }}
+      - name: Quelle bereitstellen und installieren
+        run: |
+          (cd site && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
+          ${{ matrix.setup }}
+          fpt --version
+          cat /usr/share/fpt/paket

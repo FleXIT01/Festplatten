@@ -1,24 +1,24 @@
 name: Paketmanager testen
 
-# Erzeugt die Beschreibungen für Homebrew, Scoop, Chocolatey, winget und AUR für eine vorhandene
-# Veröffentlichung und installiert fpt damit echt – so wie es Nutzer später tun.
+# Baut fpt als Version 0.0.1 aus dem aktuellen Stand, erzeugt damit die Beschreibungen für
+# Homebrew, Scoop, Chocolatey, winget und AUR und installiert fpt echt – so wie es Nutzer später tun.
+# Die Dateien kommen von einem lokalen Webserver statt von der GitHub-Veröffentlichung.
 on:
   push:
     branches: [main]
     paths:
       - scripts/verteilen/**
       - .github/workflows/verteilen-test.yml
+      - packaging/**
+      - internal/app/selfupdate.go
+      - internal/app/cmd_completion.go
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Vorhandene Veröffentlichung, z. B. v2.8.3"
-        required: false
 
 permissions:
   contents: read
 
 env:
-  TAG: ${{ github.event.inputs.tag || 'v2.8.3' }}
+  BASE: http://127.0.0.1:8765
 
 jobs:
   erzeugen:
@@ -28,16 +28,33 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - name: Beschreibungen erzeugen
+      - name: Programme 0.0.1 bauen
+        env:
+          CGO_ENABLED: "0"
         run: |
-          curl -fsSL -o SHA256SUMS.txt "https://github.com/${{ github.repository }}/releases/download/$TAG/SHA256SUMS.txt"
-          go run ./scripts/verteilen -version "${TAG#v}" -sums SHA256SUMS.txt -out verteilen
-          # Ältere Veröffentlichungen enthalten den Menüeintrag noch nicht: für den Test aus main holen
-          sed -i "s|/v\${pkgver}/packaging/|/${GITHUB_SHA}/packaging/|; s|/v\${pkgver}/internal/|/${GITHUB_SHA}/internal/|" verteilen/aur/PKGBUILD
+          ld="-s -w -X github.com/flexit01/festplatten.Version=0.0.1"
+          b() { GOOS=$1 GOARCH=$2 GOARM=${4:-} go build -trimpath -ldflags "$ld ${5:-}" -o "site/$3" ./cmd/fpt; }
+          b linux amd64 fpt-linux-amd64
+          b linux arm64 fpt-linux-arm64
+          b linux arm fpt-linux-armv7 7
+          b darwin amd64 fpt-macos-amd64
+          b darwin arm64 fpt-macos-arm64
+          b windows amd64 fpt-windows-amd64.exe
+          b windows arm64 fpt-windows-arm64.exe
+          b windows amd64 fpt-gui-windows-amd64.exe "" -H=windowsgui
+          b windows arm64 fpt-gui-windows-arm64.exe "" -H=windowsgui
+          (cd site && sha256sum fpt-* > SHA256SUMS.txt)
+          mkdir -p site/src/packaging site/src/internal/app/web
+          cp packaging/festplatten-toolkit.desktop site/src/packaging/
+          cp internal/app/web/icon.png internal/app/web/icon-192.png site/src/internal/app/web/
+      - name: Beschreibungen erzeugen
+        run: go run ./scripts/verteilen -version 0.0.1 -sums site/SHA256SUMS.txt -out verteilen -base "$BASE" -raw "$BASE/src"
       - uses: actions/upload-artifact@v5
         with:
           name: verteilen
-          path: verteilen/
+          path: |
+            site/
+            verteilen/
           include-hidden-files: true
 
   homebrew:
@@ -47,19 +64,23 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: verteilen
-          path: verteilen
+          path: .
+      - name: Lokalen Webserver starten
+        run: |
+          cd site && nohup python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &
+          for i in $(seq 30); do curl -fsS "$BASE/SHA256SUMS.txt" >/dev/null && break; sleep 1; done
       - name: Installieren über eine Tap
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           brew tap-new --no-git local/fpttest
           cp verteilen/Formula/fpt.rb "$(brew --repository)/Library/Taps/local/homebrew-fpttest/Formula/"
-          brew install local/fpttest/fpt
+          HOMEBREW_NO_INSTALL_FROM_API=1 brew install local/fpttest/fpt
           brew test local/fpttest/fpt
-          fpt --version
+          fpt --version | grep 0.0.1
           test -f "$(brew --prefix)/share/man/man1/fpt.1"
           test -f "$(brew --prefix)/etc/bash_completion.d/fpt"
-          out=$(fpt --no-color update --install 2>&1 || true); echo "$out"
-          brew audit --strict local/fpttest/fpt || echo "::warning::brew audit hat Anmerkungen (für eine eigene Tap nicht bindend)"
+          out=$(fpt --no-color update --install 2>&1 || true); echo "$out"; echo "$out" | grep -q Homebrew
+          brew audit --strict local/fpttest/fpt || echo "::warning::brew audit hat Anmerkungen (lokale http-Adresse im Test)"
           brew uninstall fpt
 
   aur:
@@ -67,19 +88,25 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:latest
     steps:
+      - name: Werkzeuge
+        run: pacman -Syu --noconfirm --needed base-devel sudo python
       - uses: actions/download-artifact@v5
         with:
           name: verteilen
-          path: verteilen
+          path: .
+      - name: Lokalen Webserver starten
+        run: |
+          cd site && nohup python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1 &
+          for i in $(seq 30); do curl -fsS "$BASE/SHA256SUMS.txt" >/dev/null && break; sleep 1; done
       - name: makepkg wie ein AUR-Helfer
         run: |
-          pacman -Syu --noconfirm --needed base-devel sudo
           useradd -m bauer && echo 'bauer ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/bauer
           cp -r verteilen/aur /home/bauer/fpt-bin && chown -R bauer /home/bauer/fpt-bin
           cd /home/bauer/fpt-bin
           sudo -u bauer makepkg -si --noconfirm
-          fpt --version
-          test -f /usr/share/man/man1/fpt.1.gz && test -f /usr/share/zsh/site-functions/_fpt
+          fpt --version | grep 0.0.1
+          pacman -Qlq fpt-bin | grep -q 'man/man1/fpt.1.gz'
+          test -f /usr/share/zsh/site-functions/_fpt
           out=$(fpt --no-color update --install 2>&1 || true); echo "$out"; echo "$out" | grep -q pacman
           pacman -R --noconfirm fpt-bin
 
@@ -90,7 +117,12 @@ jobs:
       - uses: actions/download-artifact@v5
         with:
           name: verteilen
-          path: verteilen
+          path: .
+      - name: Lokalen Webserver starten
+        shell: pwsh
+        run: |
+          Start-Process -FilePath python -ArgumentList '-m','http.server','8765','--bind','127.0.0.1' -WorkingDirectory site -WindowStyle Hidden
+          for ($i = 0; $i -lt 30; $i++) { try { Invoke-WebRequest "$env:BASE/SHA256SUMS.txt" -UseBasicParsing | Out-Null; break } catch { Start-Sleep 1 } }
       - name: Scoop
         shell: pwsh
         run: |
@@ -114,16 +146,15 @@ jobs:
           if (-not (Test-Path "$env:ChocolateyInstall\bin\Festplatten-Toolkit.exe")) { throw "Shim für das Fensterprogramm fehlt" }
           $out = (fpt --no-color update --install 2>&1 | Out-String); $out
           if ($out -notmatch "Chocolatey") { throw "kein Hinweis auf Chocolatey" }
-          choco uninstall fpt -y
       - name: PowerShell-Vervollständigung
         shell: pwsh
         run: |
-          choco install fpt -s verteilen\chocolatey -y --no-progress | Out-Null
           $env:PATH = "$env:ChocolateyInstall\bin;$env:PATH"
           fpt completion powershell | Out-String | Invoke-Expression
           $r = TabExpansion2 -inputScript 'fpt back' -cursorColumn 8
           $r.CompletionMatches.CompletionText
           if ($r.CompletionMatches.CompletionText -notcontains 'backup') { throw "Vervollständigung liefert kein backup" }
+          choco uninstall fpt -y
       - name: winget
         shell: pwsh
         run: |

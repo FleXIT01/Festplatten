@@ -13,3 +13,4 @@ hwtest-protokolle/
 *.keystore
 # Signierschlüssel für Veröffentlichungen nie hochladen
 fpt-update-key*.pem
+fpt-apt-key*.asc

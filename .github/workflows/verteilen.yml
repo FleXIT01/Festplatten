@@ -1,0 +1,194 @@
+name: Verteilen
+
+# Nach jeder Veröffentlichung: Paketmanager mit der neuen Version versorgen.
+# Läuft automatisch am Ende von release.yml, oder von Hand mit einem vorhandenen Tag.
+#
+# Ohne Zugangsdaten (Secrets) wird der jeweilige Schritt mit einem Hinweis übersprungen:
+#   APT_SIGNING_KEY        apt-/dnf-Paketquelle auf GitHub Pages (scripts/apt-key.sh)
+#   WINGET_TOKEN           winget: Pull-Request an microsoft/winget-pkgs
+#   CHOCO_API_KEY          Chocolatey-Community-Paketquelle
+#   AUR_SSH_PRIVATE_KEY    Arch User Repository (fpt-bin)
+#   SNAPCRAFT_STORE_CREDENTIALS  Snap Store
+# Homebrew und Scoop brauchen nichts: Formel und Manifest liegen in diesem Repository.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Vorhandener Tag, z. B. v2.9.0"
+        required: true
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+env:
+  TAG: ${{ inputs.tag }}
+
+jobs:
+  beschreibungen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Erzeugen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" -R "${{ github.repository }}" -p SHA256SUMS.txt -D rel
+          go run ./scripts/verteilen -version "${TAG#v}" -sums rel/SHA256SUMS.txt -out verteilen
+      - uses: actions/upload-artifact@v5
+        with:
+          name: verteilen
+          path: verteilen/
+          include-hidden-files: true
+      # Homebrew-Tap und Scoop-Bucket sind dieses Repository: Formel und Manifest übernehmen
+      - name: Homebrew und Scoop aktualisieren
+        run: |
+          mkdir -p Formula bucket
+          cp verteilen/Formula/fpt.rb Formula/fpt.rb
+          cp verteilen/bucket/fpt.json bucket/fpt.json
+          if git diff --quiet -- Formula bucket && [ -z "$(git status --porcelain Formula bucket)" ]; then echo "unverändert"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula bucket
+          git commit -m "Paketmanager: fpt ${TAG#v} (Homebrew, Scoop)"
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && exit 0; sleep 5; done
+          exit 1
+
+  paketquellen:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+      - name: Schlüssel vorhanden?
+        id: k
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          if [ -z "$APT_SIGNING_KEY" ]; then
+            echo "::warning::Kein Secret APT_SIGNING_KEY (siehe scripts/apt-key.sh) – Paketquellen für apt/dnf übersprungen"
+            echo "ok=" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=1" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.k.outputs.ok
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq apt-utils createrepo-c
+      - if: steps.k.outputs.ok
+        name: Quellen bauen
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" -R "${{ github.repository }}" -p '*.deb' -p '*.rpm' -D pakete
+          export GNUPGHOME=$(mktemp -d)
+          echo "$APT_SIGNING_KEY" | base64 -d | gpg --batch --import
+          KEY=$(gpg --batch --with-colons --list-secret-keys | awk -F: '/^fpr/{print $10;exit}')
+          owner="${GITHUB_REPOSITORY%%/*}"; name="${GITHUB_REPOSITORY#*/}"
+          scripts/repo.sh pakete site "$KEY" "https://${owner,,}.github.io/$name"
+          rm -rf "$GNUPGHOME"
+      - if: steps.k.outputs.ok
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - if: steps.k.outputs.ok
+        uses: actions/deploy-pages@v4
+
+  winget:
+    needs: [beschreibungen]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verteilen
+          path: verteilen
+      - name: Pull-Request an winget-pkgs
+        shell: pwsh
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if (-not $env:WINGET_TOKEN) { Write-Output "::warning::Kein Secret WINGET_TOKEN – winget übersprungen"; exit 0 }
+          $dir = Get-ChildItem -Recurse -Filter '*.installer.yaml' verteilen\winget | Select-Object -First 1 | ForEach-Object { $_.DirectoryName }
+          Invoke-WebRequest https://aka.ms/wingetcreate/latest -OutFile wingetcreate.exe
+          .\wingetcreate.exe submit --token $env:WINGET_TOKEN --prtitle "New version: FleXIT01.Festplatten-Toolkit $($env:TAG.TrimStart('v'))" $dir
+
+  chocolatey:
+    needs: [beschreibungen]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verteilen
+          path: verteilen
+      - name: Paket bauen und hochladen
+        shell: pwsh
+        env:
+          CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
+        run: |
+          if (-not $env:CHOCO_API_KEY) { Write-Output "::warning::Kein Secret CHOCO_API_KEY – Chocolatey übersprungen"; exit 0 }
+          cd verteilen\chocolatey
+          choco pack fpt.nuspec
+          choco push (Get-ChildItem *.nupkg).Name --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY
+
+  aur:
+    needs: [beschreibungen]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verteilen
+          path: verteilen
+      - name: Schlüssel vorhanden?
+        id: k
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+        run: |
+          if [ -z "$AUR_SSH_PRIVATE_KEY" ]; then echo "::warning::Kein Secret AUR_SSH_PRIVATE_KEY – AUR übersprungen"; echo "ok=" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.k.outputs.ok
+        uses: KSXGitHub/github-actions-deploy-aur@v4.1.1
+        with:
+          pkgname: fpt-bin
+          pkgbuild: verteilen/aur/PKGBUILD
+          commit_username: FleXIT01
+          commit_email: 284653808+FleXIT01@users.noreply.github.com
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: "fpt ${{ env.TAG }}"
+
+  snap:
+    needs: [beschreibungen]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verteilen
+          path: verteilen
+      - name: Zugang vorhanden?
+        id: k
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        run: |
+          if [ -z "$SNAPCRAFT_STORE_CREDENTIALS" ]; then echo "::warning::Kein Secret SNAPCRAFT_STORE_CREDENTIALS – Snap übersprungen"; echo "ok=" >> "$GITHUB_OUTPUT"; else echo "ok=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.k.outputs.ok
+        uses: snapcore/action-build@v1
+        id: build
+        with:
+          path: verteilen
+      - if: steps.k.outputs.ok
+        uses: snapcore/action-publish@v1
+        env:
+          SNAPCRAFT_STORE_CREDENTIALS: ${{ secrets.SNAPCRAFT_STORE_CREDENTIALS }}
+        with:
+          snap: ${{ steps.build.outputs.snap }}
+          release: stable

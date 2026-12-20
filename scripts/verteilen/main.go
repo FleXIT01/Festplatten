@@ -31,9 +31,13 @@ type data struct {
 	Version, Repo, Homepage, DescDE, DescEN, WingetID string
 	Sum                                               map[string]string // Dateiname → SHA-256
 	Desktop, Icon                                     string            // SHA-256 der Begleitdateien aus dem Quellcode
+	Base, Raw                                         string            // Download-Adressen (für Tests ersetzbar)
 }
 
 func (d data) URL(asset string) string {
+	if d.Base != "" {
+		return d.Base + "/" + asset
+	}
 	return fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", d.Repo, d.Version, asset)
 }
 
@@ -43,6 +47,22 @@ func (d data) S(asset string) string {
 		panic("fehlt in SHA256SUMS.txt: " + asset)
 	}
 	return s
+}
+
+// DL: Download-Ordner der Programme
+func (d data) DL() string {
+	if d.Base != "" {
+		return d.Base
+	}
+	return fmt.Sprintf("https://github.com/%s/releases/download/v%s", d.Repo, d.Version)
+}
+
+// RawURL: Datei aus dem Quellcode zum Tag der Veröffentlichung
+func (d data) RawURL(path string) string {
+	if d.Raw != "" {
+		return d.Raw + "/" + path
+	}
+	return fmt.Sprintf("https://raw.githubusercontent.com/%s/v%s/%s", d.Repo, d.Version, path)
 }
 
 // Upper: winget erwartet Prüfsummen in Großbuchstaben
@@ -134,6 +154,8 @@ func main() {
 	sums := flag.String("sums", "SHA256SUMS.txt", "Prüfsummen der Veröffentlichung")
 	out := flag.String("out", "verteilen", "Zielordner")
 	src := flag.String("src", ".", "Quellcode-Ordner (für Menüeintrag und Symbol)")
+	base := flag.String("base", "", "Download-Adresse der Programme (nur für Tests; Standard: GitHub-Veröffentlichung)")
+	raw := flag.String("raw", "", "Download-Adresse der Quellcode-Dateien (nur für Tests)")
 	flag.Parse()
 	if *version == "" {
 		fmt.Fprintln(os.Stderr, "-version fehlt")
@@ -151,7 +173,7 @@ func main() {
 		os.Exit(1)
 	}
 	d := data{Version: strings.TrimPrefix(*version, "v"), Repo: repo, Homepage: homepage, DescDE: descDE, DescEN: descEN,
-		WingetID: wingetID, Sum: m, Desktop: desk, Icon: icon}
+		WingetID: wingetID, Sum: m, Desktop: desk, Icon: icon, Base: strings.TrimSuffix(*base, "/"), Raw: strings.TrimSuffix(*raw, "/")}
 	names, err := generate(d, *out)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -194,7 +216,9 @@ class Fpt < Formula
   end
 
   def install
-    bin.install Dir["fpt-*"].first => "fpt"
+    f = Dir["fpt-*"].first
+    chmod 0755, f
+    bin.install f => "fpt"
     generate_completions_from_executable(bin/"fpt", "completion")
     (man1/"fpt.1").write Utils.safe_popen_read(bin/"fpt", "man", "--date", "{{.Version}}")
   end
@@ -383,11 +407,11 @@ license=('Apache-2.0')
 provides=('fpt')
 conflicts=('fpt')
 options=('!strip' '!debug')
-source=("festplatten-toolkit-${pkgver}.desktop::https://raw.githubusercontent.com/{{.Repo}}/v${pkgver}/packaging/festplatten-toolkit.desktop"
-        "festplatten-toolkit-${pkgver}.png::https://raw.githubusercontent.com/{{.Repo}}/v${pkgver}/internal/app/web/icon.png")
-source_x86_64=("fpt-${pkgver}-amd64::https://github.com/{{.Repo}}/releases/download/v${pkgver}/fpt-linux-amd64")
-source_aarch64=("fpt-${pkgver}-arm64::https://github.com/{{.Repo}}/releases/download/v${pkgver}/fpt-linux-arm64")
-source_armv7h=("fpt-${pkgver}-armv7::https://github.com/{{.Repo}}/releases/download/v${pkgver}/fpt-linux-armv7")
+source=("festplatten-toolkit-${pkgver}.desktop::{{.RawURL "packaging/festplatten-toolkit.desktop"}}"
+        "festplatten-toolkit-${pkgver}.png::{{.RawURL "internal/app/web/icon.png"}}")
+source_x86_64=("fpt-${pkgver}-amd64::{{.URL "fpt-linux-amd64"}}")
+source_aarch64=("fpt-${pkgver}-arm64::{{.URL "fpt-linux-arm64"}}")
+source_armv7h=("fpt-${pkgver}-armv7::{{.URL "fpt-linux-armv7"}}")
 sha256sums=('{{.Desktop}}'
             '{{.Icon}}')
 sha256sums_x86_64=('{{.S "fpt-linux-amd64"}}')
@@ -426,15 +450,15 @@ const srcinfo = `pkgbase = fpt-bin
 	conflicts = fpt
 	options = !strip
 	options = !debug
-	source = festplatten-toolkit-{{.Version}}.desktop::https://raw.githubusercontent.com/{{.Repo}}/v{{.Version}}/packaging/festplatten-toolkit.desktop
-	source = festplatten-toolkit-{{.Version}}.png::https://raw.githubusercontent.com/{{.Repo}}/v{{.Version}}/internal/app/web/icon.png
+	source = festplatten-toolkit-{{.Version}}.desktop::{{.RawURL "packaging/festplatten-toolkit.desktop"}}
+	source = festplatten-toolkit-{{.Version}}.png::{{.RawURL "internal/app/web/icon.png"}}
 	sha256sums = {{.Desktop}}
 	sha256sums = {{.Icon}}
-	source_x86_64 = fpt-{{.Version}}-amd64::https://github.com/{{.Repo}}/releases/download/v{{.Version}}/fpt-linux-amd64
+	source_x86_64 = fpt-{{.Version}}-amd64::{{.URL "fpt-linux-amd64"}}
 	sha256sums_x86_64 = {{.S "fpt-linux-amd64"}}
-	source_aarch64 = fpt-{{.Version}}-arm64::https://github.com/{{.Repo}}/releases/download/v{{.Version}}/fpt-linux-arm64
+	source_aarch64 = fpt-{{.Version}}-arm64::{{.URL "fpt-linux-arm64"}}
 	sha256sums_aarch64 = {{.S "fpt-linux-arm64"}}
-	source_armv7h = fpt-{{.Version}}-armv7::https://github.com/{{.Repo}}/releases/download/v{{.Version}}/fpt-linux-armv7
+	source_armv7h = fpt-{{.Version}}-armv7::{{.URL "fpt-linux-armv7"}}
 	sha256sums_armv7h = {{.S "fpt-linux-armv7"}}
 
 pkgname = fpt-bin
@@ -471,7 +495,7 @@ parts:
         arm64) f=fpt-linux-arm64; s={{.S "fpt-linux-arm64"}} ;;
         armhf) f=fpt-linux-armv7; s={{.S "fpt-linux-armv7"}} ;;
       esac
-      curl -fsSL -o fpt "https://github.com/{{.Repo}}/releases/download/v{{.Version}}/$f"
+      curl -fsSL -o fpt "{{.DL}}/$f"
       echo "$s  fpt" | sha256sum -c -
       install -Dm755 fpt "$CRAFT_PART_INSTALL/bin/fpt"
 

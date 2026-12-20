@@ -188,3 +188,15 @@ jobs:
           else
             gh release create "$TAG" rel/* --title "Festplatten-Toolkit $TAG" --notes-file notes.md --verify-tag
           fi
+
+  # Paketmanager versorgen (Homebrew, Scoop, apt/dnf-Quelle, winget, Chocolatey, AUR, Snap)
+  verteilen:
+    needs: [publish]
+    permissions:
+      contents: write
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/verteilen.yml
+    with:
+      tag: ${{ github.event.inputs.tag || github.ref_name }}
+    secrets: inherit
