@@ -58,6 +58,28 @@ jobs:
           name: binaries
           path: dist/
 
+  # Linux-Pakete (deb, rpm, Arch, Alpine) aus denselben Programmen – siehe scripts/packages.sh
+  pakete:
+    needs: [binaries]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - uses: actions/download-artifact@v5
+        with:
+          name: binaries
+          path: dist
+      - run: VERSION="${TAG#v}" ./scripts/packages.sh dist
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pakete
+          path: dist/pakete/
+
   live-iso:
     needs: [pruefen]
     runs-on: ubuntu-24.04
@@ -114,7 +136,7 @@ jobs:
 
   # macOS-App ad hoc signieren (Apple Silicon verlangt eine gültige Signatur des Pakets)
   publish:
-    needs: [binaries, live-iso, android]
+    needs: [binaries, pakete, live-iso, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -125,7 +147,7 @@ jobs:
           path: out
       - name: Prüfsummen
         run: |
-          mkdir rel && cp out/binaries/* out/live/* rel/
+          mkdir rel && cp out/binaries/* out/live/* out/pakete/* rel/
           if [ -d out/android ]; then cp out/android/* rel/; fi
           cd rel && rm -f SHA256SUMS.txt && sha256sum * > ../SHA256SUMS.txt && mv ../SHA256SUMS.txt . && cat SHA256SUMS.txt  # ohne Eintrag für sich selbst (sha256sum -c meldete sonst FAILED)
       - uses: actions/setup-go@v6

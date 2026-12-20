@@ -180,7 +180,11 @@ _fpt() {
         _files
     fi
 }
-compdef _fpt fpt
+if [[ "${funcstack[1]}" == "_fpt" ]]; then
+    _fpt "$@"
+else
+    compdef _fpt fpt
+fi
 `
 
 const completionFish = `# fish-Vervollständigung für fpt (Festplatten-Toolkit)

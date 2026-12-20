@@ -1,0 +1,93 @@
+name: Pakete testen
+
+# Baut die Linux-Pakete wie beim Release und installiert sie echt in den wichtigsten Distributionen:
+# Programm startet, man-Seite und Vervollständigung sind da, und die Selbst-Aktualisierung verweist
+# auf den Paketmanager. Zum Schluss wird das Paket wieder entfernt.
+on:
+  push:
+    branches: [main]
+    paths:
+      - packaging/**
+      - scripts/packages.sh
+      - internal/app/cmd_completion.go
+      - internal/app/selfupdate.go
+      - .github/workflows/pakete-test.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      # Version 0.0.1: Dann ist die echte Veröffentlichung „neuer“, und der Hinweis auf den Paketmanager erscheint
+      - name: Programme
+        run: |
+          mkdir -p dist
+          export CGO_ENABLED=0
+          ld="-s -w -X github.com/flexit01/festplatten.Version=0.0.1"
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$ld" -o dist/fpt-linux-amd64 ./cmd/fpt
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$ld" -o dist/fpt-linux-arm64 ./cmd/fpt
+          GOOS=linux GOARCH=386 go build -trimpath -ldflags "$ld" -o dist/fpt-linux-386 ./cmd/fpt
+          GOOS=linux GOARCH=arm GOARM=7 go build -trimpath -ldflags "$ld" -o dist/fpt-linux-armv7 ./cmd/fpt
+      - run: VERSION=0.0.1 ./scripts/packages.sh dist
+      - name: Zweimal bauen ergibt dieselben Pakete
+        run: |
+          mkdir -p erst && cp dist/pakete/* erst/ && rm -rf dist/pakete
+          VERSION=0.0.1 ./scripts/packages.sh dist
+          for f in erst/*; do cmp "$f" "dist/pakete/$(basename "$f")" && echo "bitgleich: $(basename "$f")"; done
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pakete
+          path: dist/pakete/
+
+  installieren:
+    needs: [bauen]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: ubuntu, image: "ubuntu:24.04", install: "apt-get update -qq && apt-get install -y -qq ./pakete/fpt_0.0.1-1_amd64.deb ca-certificates bash-completion man-db", remove: "apt-get remove -y fpt", want: apt}
+          - {name: debian, image: "debian:12", install: "apt-get update -qq && apt-get install -y -qq ./pakete/fpt_0.0.1-1_amd64.deb ca-certificates bash-completion man-db", remove: "apt-get remove -y fpt", want: apt}
+          - {name: fedora, image: "fedora:latest", install: "dnf install -y -q ./pakete/fpt-0.0.1-1.x86_64.rpm bash-completion man-db", remove: "dnf remove -y fpt", want: dnf}
+          - {name: opensuse, image: "opensuse/tumbleweed", install: "zypper -n install --allow-unsigned-rpm ./pakete/fpt-0.0.1-1.x86_64.rpm bash-completion man", remove: "zypper -n remove fpt", want: dnf}
+          - {name: arch, image: "archlinux:latest", install: "pacman -Sy --noconfirm bash-completion man-db && pacman -U --noconfirm ./pakete/fpt-0.0.1-1-x86_64.pkg.tar.zst", remove: "pacman -R --noconfirm fpt", want: pacman}
+          - {name: alpine, image: "alpine:latest", install: "apk add -q bash ca-certificates mandoc && apk add -q --allow-untrusted ./pakete/fpt_0.0.1-r1_x86_64.apk", remove: "apk del fpt", want: apk}
+    container: ${{ matrix.image }}
+    name: installieren (${{ matrix.name }})
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: pakete
+          path: pakete
+      - name: Installieren
+        run: ${{ matrix.install }}
+      - name: Prüfen
+        shell: sh
+        run: |
+          set -e
+          fpt --version
+          test -f /usr/share/man/man1/fpt.1.gz
+          test -f /usr/share/bash-completion/completions/fpt
+          test -f /usr/share/applications/festplatten-toolkit.desktop
+          test -f /usr/share/icons/hicolor/512x512/apps/festplatten-toolkit.png
+          ls /usr/share/zsh/*/_fpt /usr/share/fish/vendor_completions.d/fpt.fish
+          fpt __complete back | grep -qx backup
+          bash -c 'source /usr/share/bash-completion/completions/fpt; COMP_WORDS=(fpt hwt); COMP_CWORD=1; _fpt; echo "Vervollständigung: ${COMPREPLY[*]}"; [ "${COMPREPLY[*]}" = hwtest ]'
+          if command -v man >/dev/null; then man -w fpt; fi
+          out=$(fpt --no-color update --install 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q "installiert – bitte dort aktualisieren"
+          echo "$out" | grep -qi "${{ matrix.want }}"
+      - name: Entfernen
+        run: |
+          ${{ matrix.remove }}
+          ! command -v fpt

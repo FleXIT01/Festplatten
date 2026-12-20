@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Festplatten-Toolkit
+GenericName=Laufwerkswerkzeug
+GenericName[en]=Drive toolkit
+Comment=Festplatten sicher löschen, Daten retten, sichern, klonen und prüfen
+Comment[en]=Securely wipe drives, recover data, back up, clone and check
+Exec=fpt gui
+Icon=festplatten-toolkit
+Terminal=false
+Categories=System;Utility;
+Keywords=Festplatte;SSD;USB;löschen;retten;Rettung;sichern;klonen;SMART;Laufwerk;disk;wipe;recovery;backup;
+StartupWMClass=fpt

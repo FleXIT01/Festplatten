@@ -1,0 +1,63 @@
+# Linux-Pakete (deb, rpm, Arch, Alpine) – gebaut von scripts/packages.sh mit nfpm.
+# ${…} setzt scripts/packages.sh; STAGE enthält Programm, man-Seite, Vervollständigung, Menüeintrag.
+name: fpt
+arch: ${PKG_ARCH}
+platform: linux
+version: ${VERSION}
+release: 1
+section: admin
+priority: optional
+maintainer: FleXIT01 <284653808+FleXIT01@users.noreply.github.com>
+description: |
+  Festplatten-Toolkit: sicher löschen, Daten retten, sichern, klonen, partitionieren
+  und Laufwerke prüfen – ein Programm mit Oberfläche im Browser oder App-Fenster.
+vendor: FleXIT01
+homepage: https://github.com/FleXIT01/Festplatten
+license: Apache-2.0
+contents:
+  - src: ${STAGE}/fpt
+    dst: /usr/bin/fpt
+    file_info: {mode: 0755}
+  - src: ${STAGE}/fpt.1.gz
+    dst: /usr/share/man/man1/fpt.1.gz
+  - src: ${STAGE}/fpt.bash
+    dst: /usr/share/bash-completion/completions/fpt
+  - src: ${STAGE}/_fpt
+    dst: /usr/share/zsh/vendor-completions/_fpt
+    packager: deb
+  - src: ${STAGE}/_fpt
+    dst: /usr/share/zsh/site-functions/_fpt
+    packager: rpm
+  - src: ${STAGE}/_fpt
+    dst: /usr/share/zsh/site-functions/_fpt
+    packager: archlinux
+  - src: ${STAGE}/_fpt
+    dst: /usr/share/zsh/site-functions/_fpt
+    packager: apk
+  - src: ${STAGE}/fpt.fish
+    dst: /usr/share/fish/vendor_completions.d/fpt.fish
+  - src: ${STAGE}/festplatten-toolkit.desktop
+    dst: /usr/share/applications/festplatten-toolkit.desktop
+  - src: ${STAGE}/festplatten-toolkit.png
+    dst: /usr/share/icons/hicolor/512x512/apps/festplatten-toolkit.png
+  - src: ${STAGE}/LICENSE
+    dst: /usr/share/licenses/fpt/LICENSE
+  # Merker für die Selbst-Aktualisierung: fpt verweist dann auf den Paketmanager
+  - src: ${STAGE}/paket-deb
+    dst: /usr/share/fpt/paket
+    packager: deb
+  - src: ${STAGE}/paket-rpm
+    dst: /usr/share/fpt/paket
+    packager: rpm
+  - src: ${STAGE}/paket-archlinux
+    dst: /usr/share/fpt/paket
+    packager: archlinux
+  - src: ${STAGE}/paket-apk
+    dst: /usr/share/fpt/paket
+    packager: apk
+deb:
+  fields:
+    Bugs: https://github.com/FleXIT01/Festplatten/issues
+rpm:
+  group: Applications/System
+  summary: Festplatten-Toolkit – sicher löschen, retten, sichern, klonen, partitionieren

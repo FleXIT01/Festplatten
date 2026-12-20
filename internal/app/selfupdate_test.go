@@ -150,3 +150,39 @@ func TestSelfUpdateNoAsset(t *testing.T) {
 		t.Fatalf("%+v %v", info, err)
 	}
 }
+
+func TestInstalledBy(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	none := env(nil)
+	noFile := func(string) ([]byte, error) { return nil, os.ErrNotExist }
+	marker := func(v string) func(string) ([]byte, error) {
+		return func(p string) ([]byte, error) {
+			if p == packageMarker {
+				return []byte(v + "\n"), nil
+			}
+			return nil, os.ErrNotExist
+		}
+	}
+	for _, c := range []struct {
+		exe  string
+		env  func(string) string
+		read func(string) ([]byte, error)
+		want string
+	}{
+		{"/usr/bin/fpt", none, marker("deb"), "apt"},
+		{"/usr/bin/fpt", none, marker("rpm"), "dnf/zypper"},
+		{"/usr/bin/fpt", none, marker("archlinux"), "pacman/AUR"},
+		{"/usr/bin/fpt", none, noFile, ""}, // selbst nach /usr/bin kopiert: selbst aktualisieren
+		{"/home/a/fpt", none, marker("deb"), ""},
+		{"/opt/homebrew/Cellar/fpt/2.9.0/bin/fpt", none, noFile, "Homebrew"},
+		{`C:\Users\a\scoop\apps\fpt\current\fpt.exe`, none, noFile, "Scoop"},
+		{`C:\ProgramData\chocolatey\lib\fpt\tools\fpt.exe`, none, noFile, "Chocolatey"},
+		{`C:\Users\a\AppData\Local\Microsoft\WinGet\Packages\FleXIT01\fpt.exe`, none, noFile, "winget"},
+		{"/snap/fpt/12/bin/fpt", env(map[string]string{"SNAP_NAME": "fpt"}), noFile, "Snap"},
+		{`C:\Tools\Festplatten-Toolkit.exe`, none, noFile, ""},
+	} {
+		if got, _ := installedBy(c.exe, c.env, c.read); got != c.want {
+			t.Errorf("%s: %q, erwartet %q", c.exe, got, c.want)
+		}
+	}
+}

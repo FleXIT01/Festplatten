@@ -91,6 +91,10 @@ func planInstall(info *updateInfo) installPlan {
 		return p
 	}
 	p.Exe = exe
+	if pm, cmd := installedBy(exe, os.Getenv, os.ReadFile); pm != "" {
+		p.Problem = fmt.Sprintf("fpt wurde über %s installiert – bitte dort aktualisieren: %s", pm, cmd)
+		return p
+	}
 	p.Asset = updateAssetName(runtime.GOOS, runtime.GOARCH, exe, runtime.Version(), runtime.GOOS == "windows" && exeIsWindowsGUI(exe))
 	p.AssetURL, p.SumsURL, p.SigURL = info.assets[p.Asset], info.assets["SHA256SUMS.txt"], info.assets[updsign.SigName]
 	switch {
@@ -202,4 +206,41 @@ func cleanupOldExe() {
 	if exe, err := selfExe(); err == nil {
 		_ = os.Remove(exe + ".alt")
 	}
+}
+
+// packageMarker schreiben die Linux-Pakete (deb, rpm, Arch, Alpine): Inhalt ist der Paketmanager.
+const packageMarker = "/usr/share/fpt/paket"
+
+// installedBy erkennt, ob fpt über einen Paketmanager installiert wurde. Dann ersetzt sich fpt nicht
+// selbst (der Paketmanager würde es nicht merken), sondern nennt den passenden Befehl.
+func installedBy(exe string, getenv func(string) string, readFile func(string) ([]byte, error)) (name, cmd string) {
+	low := strings.ToLower(strings.ReplaceAll(exe, `\`, "/"))
+	switch {
+	case getenv("SNAP_NAME") != "":
+		return "Snap", "sudo snap refresh " + getenv("SNAP_NAME")
+	case strings.Contains(low, "/cellar/") || strings.Contains(low, "/homebrew/") || strings.Contains(low, "/linuxbrew/"):
+		return "Homebrew", "brew upgrade fpt"
+	case strings.Contains(low, "/scoop/apps/") || strings.Contains(low, "/scoop/shims/"):
+		return "Scoop", "scoop update fpt"
+	case strings.Contains(low, "/chocolatey/lib/") || strings.Contains(low, "/chocolatey/bin/"):
+		return "Chocolatey", "choco upgrade fpt"
+	case strings.Contains(low, "/microsoft/winget/packages/") || strings.Contains(low, "/microsoft/winget/links/"):
+		return "winget", "winget upgrade FleXIT01.Festplatten-Toolkit"
+	}
+	if strings.HasPrefix(low, "/usr/bin/") || strings.HasPrefix(low, "/bin/") {
+		if b, err := readFile(packageMarker); err == nil {
+			switch strings.TrimSpace(string(b)) {
+			case "deb":
+				return "apt", "sudo apt update && sudo apt upgrade"
+			case "rpm":
+				return "dnf/zypper", "sudo dnf upgrade fpt (bzw. sudo zypper update fpt)"
+			case "archlinux":
+				return "pacman/AUR", "yay -Syu fpt-bin (oder ein anderer AUR-Helfer)"
+			case "apk":
+				return "apk", "sudo apk upgrade fpt"
+			}
+			return "einen Paketmanager", "über den Paketmanager des Systems"
+		}
+	}
+	return "", ""
 }
