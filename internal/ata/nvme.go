@@ -80,6 +80,14 @@ func NVMeIdentifyController(d disk.Device) (*NVMeController, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ParseNVMeController(b), nil
+}
+
+// ParseNVMeController wertet die 4096 Byte von Identify Controller aus.
+func ParseNVMeController(b []byte) *NVMeController {
+	if len(b) < 4096 {
+		b = append(b, make([]byte, 4096-len(b))...)
+	}
 	c := &NVMeController{Raw: b}
 	c.VendorID = binary.LittleEndian.Uint16(b[0:])
 	c.Serial = trimStr(b[4:24])
@@ -103,7 +111,7 @@ func NVMeIdentifyController(d disk.Device) (*NVMeController, error) {
 	c.SanitizeOverwr = sc&4 != 0
 	c.FwUpdateGran = int(b[319]) * 4096
 	c.ErrLogEntries = int(b[262]) + 1
-	return c, nil
+	return c
 }
 
 // NVMeErrorEntry ist ein Eintrag im Fehlerprotokoll (Log 0x01).

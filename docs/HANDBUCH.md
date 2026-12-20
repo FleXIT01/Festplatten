@@ -1940,6 +1940,17 @@ sudo fpt vendor /dev/nvme0n1                          # Hersteller, Firmware, pa
 Bewertung: **GUT** – keine Auffälligkeiten; **VORSICHT** – z. B. umgelagerte Sektoren, Daten sichern;
 **SCHLECHT** – Laufwerk ersetzen, sofort sichern (bei Lesefehlern mit `fpt rescue`).
 
+**Modellfamilie und Firmware:** fpt erkennt bekannte Laufwerksfamilien (Samsung, Crucial/Micron, Intel,
+Kingston, SanDisk/WD, Seagate, WD, HGST, Toshiba, Transcend/ADATA) und deutet ihre Werte richtig, z. B.
+„geschrieben“ in der Einheit, die der Hersteller verwendet. Läuft eine Firmware mit bekanntem Fehler
+(Samsung 980/990 PRO, 840 EVO, Crucial m4, Intel 320), steht das mit der behebenden Version da.
+Bei NVMe zeigt `fpt smart` zusätzlich das **Fehlerprotokoll** der SSD.
+
+**NVMe-SSD im USB-Gehäuse:** Steckt die SSD in einem Gehäuse mit JMicron-, ASMedia- oder Realtek-Chip,
+liest fpt SMART und Fehlerprotokoll durch den Chip hindurch (Linux und Live-System). Die Zeile
+„USB-Gehäuse“ nennt den Chip. Selbsttests, Löschen per Firmware und Firmware-Updates gehen über diese
+Chips nicht – dafür die SSD direkt einbauen.
+
 ### Welches Betriebssystem ist drauf? (`fpt os`)
 
 Für unbekannte Platten aus der Schublade, vor dem Löschen („war da wirklich das alte Buchhaltungs-Windows

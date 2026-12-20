@@ -98,6 +98,9 @@ func cmdHWTest(args []string) error {
 		rep.Model, rep.Serial = inf.Model, inf.Serial
 		if strings.EqualFold(inf.Transport, "usb") {
 			rep.Bridge = strings.TrimSpace("USB " + inf.Vendor)
+			if _, name := ata.DetectBridge(d); name != "" {
+				rep.Bridge = "USB " + name
+			}
 		} else if inf.Transport != "" {
 			rep.Bridge = inf.Transport
 		}

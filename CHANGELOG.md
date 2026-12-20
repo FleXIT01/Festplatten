@@ -15,6 +15,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **NVMe-Fehlerprotokoll:** `fpt smart` und die Oberfläche zeigen die letzten Einträge mit verständlicher
   Beschreibung; echte Lese-/Schreibfehler werden mit Block-Nummer hervorgehoben und fließen in die
   Bewertung ein.
+- **NVMe-SSDs in USB-Gehäusen:** Bei Gehäusen mit JMicron- (JMS583), ASMedia- (ASM2362/2364, u. a.
+  Samsung T7, SanDisk Extreme) oder Realtek-Chip (RTL9210/9220) liest fpt jetzt SMART, Gesundheit,
+  Modell, Firmware und Fehlerprotokoll direkt von der SSD – bisher kam über USB nichts. Der Chip wird
+  an der USB-Kennung erkannt und in `fpt smart`, der Oberfläche und im Hardware-Bericht angezeigt.
+  Über die Chips werden nur lesende Befehle geschickt. Linux und Live-System; unter Windows und
+  macOS werden die Chips noch nicht erkannt.
 - **Mit Paketmanager installieren:** eigene signierte Paketquellen für **apt** (Ubuntu, Debian, Mint) und
   **dnf/zypper** (Fedora, openSUSE), dazu **Homebrew** (macOS, Linux), **Scoop**, **winget**, **Chocolatey**,
   **AUR** (`fpt-bin`) und **Snap**. Jede Veröffentlichung enthält außerdem `.deb`, `.rpm`, Arch- und

@@ -140,7 +140,7 @@ const EN = {
   'SMART wird gelesen …': 'Reading SMART …', 'Temperatur': 'Temperature', 'Betriebsstunden': 'Power-on hours', 'Einschaltvorgänge': 'Power cycles',
   'Geschrieben': 'Written', 'Neu zugewiesen': 'Reallocated', 'Schwebend': 'Pending', 'Unkorrigierbar': 'Uncorrectable', 'Attribut': 'Attribute',
   'Wert': 'Value', 'Schlechtester': 'Worst', 'Schwelle': 'Threshold', 'Rohwert': 'Raw', 'nicht verfügbar': 'not available', 'Lebensdauer': 'Life left',
-  'Modellfamilie': 'Model family', 'Befehl': 'Command', 'Block': 'Block', 'Verwaltung': 'Admin', 'Lesen/Schreiben': 'Read/write',
+  'Modellfamilie': 'Model family', 'USB-Gehäuse': 'USB enclosure', 'Befehl': 'Command', 'Block': 'Block', 'Verwaltung': 'Admin', 'Lesen/Schreiben': 'Read/write',
   'Einträge zu Verwaltungsbefehlen („ungültiges Feld“) entstehen oft durch Abfragen des Systems und sind harmlos.': 'Entries for admin commands (“invalid field”) are often caused by system queries and are harmless.',
   'GUT': 'GOOD', 'VORSICHT': 'WARNING', 'SCHLECHT': 'BAD', 'UNBEKANNT': 'UNKNOWN',
   // Assistent

@@ -39,7 +39,7 @@ Vergleich: Blancco Drive Eraser, KillDisk Industrial, WipeDrive, BitRaser, Certu
 | ✅ Zertifikate nach **NIST SP 800-88 Rev. 2** und **IEEE 2883**, auf Wunsch mit RFC-3161-Zeitstempel | Blancco | – | – |
 | Zentrale: Rollen, Mandanten, dokumentierte REST-API, Weiterleitung an ERP/ITAD | Blancco Management Console | ★★ | ★★ |
 | Laufwerke hinter Hardware-RAID-Controllern direkt löschen | Blancco, KillDisk | ★★ | ★★★ (ohne Hardware nicht prüfbar) |
-| NVMe in USB-Gehäusen mit JMicron/ASMedia/Realtek-Brücke (SATA-Adapter gehen schon) | smartmontools | ★★ | ★★ |
+| ✅ NVMe in USB-Gehäusen mit JMicron/ASMedia/Realtek-Brücke (SMART, Fehlerprotokoll; Linux/Live) | smartmontools | – | – |
 | 🧑 Zertifizierung (ADISA, Common Criteria) | Blancco | ★ | kostet Geld, braucht vorher Hardware-Nachweise |
 
 ## 2. Datenrettung
@@ -94,7 +94,7 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 | Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
 |---|---|---|---|
 | ✅ Monitor mit Schwellwerten, Verlaufsvergleich und E-Mail | Hard Disk Sentinel | – | – |
-| SMART-Datenbank je Modell, NVMe-Fehlerprotokoll | smartmontools | ★★ | ★★ |
+| ✅ SMART-Datenbank je Modell, NVMe-Fehlerprotokoll | smartmontools | – | – |
 
 ## 7. Live-System
 | Fehlt in fpt | Nutzen | Aufwand |

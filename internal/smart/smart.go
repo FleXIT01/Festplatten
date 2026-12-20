@@ -52,6 +52,7 @@ type Report struct {
 	Note            string               `json:"note,omitempty"`
 	Family          string               `json:"family,omitempty"`           // aus der Laufwerksdatenbank
 	FirmwareWarning string               `json:"firmware_warning,omitempty"` // bekannter Firmware-Fehler
+	Bridge          string               `json:"usb_bridge,omitempty"`       // NVMe-SSD im USB-Gehäuse: Brückenchip
 	NVMeErrors      []ata.NVMeErrorEntry `json:"nvme_errors,omitempty"`      // Fehlerprotokoll (neueste zuerst)
 }
 
@@ -160,6 +161,25 @@ func Read(d disk.Device) (*Report, error) {
 		}
 		evalNVMe(r)
 		return r, nil
+	}
+	// NVMe-SSD im USB-Gehäuse: über den Brückenchip (JMicron, ASMedia, Realtek)
+	if b, name := ata.DetectBridge(d); b != ata.BridgeNone {
+		if c, err := ata.BridgeIdentifyController(d, b); err == nil {
+			r.Protocol, r.Bridge, r.Controller = "NVMe", name, c
+			r.Model, r.Serial, r.Firmware = c.Model, c.Serial, c.Firmware
+			s, err := ata.BridgeReadSMART(d, b)
+			if err != nil {
+				return r, fmt.Errorf("NVMe-Health-Log über %s: %v", name, err)
+			}
+			r.NVMe = s
+			if c.ErrLogEntries > 0 {
+				if el, err := ata.BridgeErrorLog(d, b, c.ErrLogEntries); err == nil {
+					r.NVMeErrors = el
+				}
+			}
+			evalNVMe(r)
+			return r, nil
+		}
 	}
 	id, err := ata.IdentifyATA(d)
 	if err != nil {

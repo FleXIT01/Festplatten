@@ -321,6 +321,9 @@ func printSmart(r *smart.Report) {
 	if r.Family != "" {
 		ui.Printf("  Modellfamilie:     %s\n", r.Family)
 	}
+	if r.Bridge != "" {
+		ui.Printf("  USB-Gehäuse:       %s\n", r.Bridge)
+	}
 	if r.TemperatureC >= 0 {
 		ui.Printf("  Temperatur:        %d °C\n", r.TemperatureC)
 	}
@@ -414,6 +417,10 @@ func smartTest(d disk.Device, t string) error {
 
 func printSelfTestLog(d disk.Device, r *smart.Report) {
 	ui.Header("Selbsttest-Protokoll")
+	if r.Protocol == "NVMe" && r.Bridge != "" {
+		ui.Info("Selbsttests lassen sich über das USB-Gehäuse (%s) nicht starten oder auslesen – dafür die SSD direkt einbauen.", r.Bridge)
+		return
+	}
 	if r.Protocol == "NVMe" {
 		cur, compl, res, err := ata.NVMeSelfTestLog(d)
 		if err != nil {

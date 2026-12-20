@@ -267,7 +267,7 @@ degradierten RAID 5 aus VHDX-Dateien.
 | Hardware-Prüfung | `fpt hwtest GERÄT [--destructive]` | testet alle Laufwerksfunktionen mit Gegenprobe; Bericht per Klick einreichen ([Liste](docs/HARDWARE.md)) |
 | Partitionieren | `fpt part …` | MBR/GPT selbst geschrieben, eigener FAT32-Formatierer, Sicherung/Wiederherstellung der Tabelle |
 | **Partitionen umbauen** | `fpt part umbau GERÄT 3:size=200G 4:start=-200G,size=max`, `part ausdehnen` (C: vergrößern), `part platz` (Platz schaffen), `clone --extend` | verschieben, verkleinern, vergrößern samt Dateisystem (NTFS, ext2/3/4, btrfs, XFS nur größer, Swap); Prüfung vorab, Probelauf auf device-mapper-Snapshot, Journal gegen Stromausfall mit Fortsetzen; grafischer Editor in der Oberfläche |
-| SMART | `fpt smart` | ATA und NVMe, Bewertung GUT/VORSICHT/SCHLECHT, Selbsttests |
+| SMART | `fpt smart` | ATA und NVMe, Bewertung GUT/VORSICHT/SCHLECHT, Selbsttests; **Datenbank je Laufwerksmodell** (richtige Einheiten, bekannte Firmware-Fehler), NVMe-Fehlerprotokoll; auch **NVMe-SSDs in USB-Gehäusen** (JMicron, ASMedia, Realtek) |
 | Oberflächentest | `fpt surface` | Latenz-Histogramm, Geschwindigkeitskurve, refresh/remap/write, Direktmodus |
 | Benchmark | `fpt bench` | sequentiell, 4K zufällig, IOPS, Zugriffszeit |
 | Fälschungstest USB/SD | `fpt fakecheck` | Rohprobe in Sekunden oder voller Test |

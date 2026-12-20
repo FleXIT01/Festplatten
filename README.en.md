@@ -194,7 +194,7 @@ RAID 5 made of VHDX files.
 | Hardware test | `fpt hwtest DEVICE [--destructive]` | tests all drive functions with a counter-check; submit the report in one click ([list](docs/HARDWARE.md)) |
 | Partitioning | `fpt part …` | MBR/GPT, own FAT32 formatter, table backup/restore |
 | **Rebuild partitions** | `fpt part umbau DEVICE 3:size=200G 4:start=-200G,size=max`, `part ausdehnen` (extend C:), `part platz` (make space), `clone --extend` | move, shrink, grow incl. file system (NTFS, FAT16/FAT32/exFAT, ext2/3/4, btrfs, XFS grow, swap; HFS+/APFS on macOS; also directly on Windows and macOS); checks first, dry run on a device-mapper snapshot, power-loss journal with resume; graphical editor in the GUI |
-| SMART, surface test, benchmark, fake check | `fpt smart`, `fpt surface`, `fpt bench`, `fpt fakecheck` | ATA and NVMe |
+| SMART, surface test, benchmark, fake check | `fpt smart`, `fpt surface`, `fpt bench`, `fpt fakecheck` | ATA and NVMe; **per-model drive database** (correct units, known firmware bugs), NVMe error log; also **NVMe SSDs in USB enclosures** (JMicron, ASMedia, Realtek) |
 | **Boot & firmware security** | `fpt bootsec [DEVICE] [--keys]` | Secure Boot, boot mode, BIOS version; check the EFI partition for unknown boot loaders; boot-menu keys per vendor |
 
 ### USB sticks, live system
