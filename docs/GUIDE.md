@@ -242,6 +242,12 @@ has that the current state no longer has.
   (read from the registry), Linux distribution with host name and kernel, macOS and Android version, the EFI
   boot partition with its entries and Windows recovery. Encrypted partitions are named (BitLocker → Windows,
   LUKS → Linux, FileVault → macOS) and read with a password. Changes nothing – also works on images.
+* **Back up regularly:** **Back up** → **Back up now** (pick the drive and a folder on an *external*
+  disk; optionally encrypt on the first run – keep the password, there is no restore without it). Every
+  run creates a complete snapshot but stores only changes. **Schedule backup** runs it daily, weekly or
+  hourly as a system service (Windows Task Scheduler, systemd, launchd) with a retention rule and an
+  optional email. **Get files from backup** and **Restore drive** bring data back; on the command line:
+  `fpt backup run|list|files|restore|export|check|prune|schedule`.
 * **Rescue a failing drive:** **Data recovery** → **Image failing drive** → target is an image file on
   another drive. Good areas are read first, difficult spots last; can be cancelled and resumed. Then
   search the **image file** for deleted files.

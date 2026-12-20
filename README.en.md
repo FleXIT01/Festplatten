@@ -121,6 +121,16 @@ Only the Go standard library is used; the code stays Go 1.20 compatible for Wind
 | **Erase station** | `fpt station --confirm-station` | erase newly connected drives automatically and in parallel, with certificate and label (QR code) |
 | Document physical destruction | `fpt destroy [DEVICE] --method shred --din H-5 …` | signed certificate per DIN 66399 with photos, witness and link to the wipe certificate |
 
+### Back up & restore
+
+| Feature | Command | Details |
+|---|---|---|
+| **Back up a drive** | `fpt backup run SOURCE FOLDER` | every snapshot is complete, only new blocks are stored (deduplication, compression, used areas only); on Windows while running via a shadow copy; safe against interruption |
+| **Encrypted** | `--encrypt` on the first run | AES-256-GCM, key derived from the password with Argon2id; file and block names protected too |
+| **Schedule** | `fpt backup schedule add NAME SOURCE FOLDER --every daily` | as a system service (Task Scheduler, systemd/cron, launchd), retention rule (daily/weekly/monthly/yearly), result by email |
+| **Restore** | `fpt backup files`, `fpt backup restore`, `fpt backup export` | individual files (also deleted ones), whole drive (also to a slightly smaller target), snapshot as VHDX/IMG/E01; every snapshot usable as source `sicherung:FOLDER@SNAPSHOT` |
+| **Verify & clean up** | `fpt backup check --full`, `fpt backup prune --keep-…` | every block against its checksum; remove old snapshots and free the space |
+
 ### Data recovery
 
 | Function | Command | Notes |

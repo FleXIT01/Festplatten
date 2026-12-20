@@ -20,7 +20,7 @@ steht in der [README](../README.md); jeder Befehl erklärt seine Optionen mit `f
 7. [NAS und RAID](#7-nas-und-raid)
 8. [Rettung über das Netzwerk](#8-rettung-über-das-netzwerk)
 9. [USB-Sticks: Live-System, Linux (PC/ARM), Multiboot, Windows-Installation](#9-usb-sticks)
-10. [Klonen, Images, Partitionen](#10-klonen-images-partitionen)
+10. [Klonen, Images, Partitionen – und regelmäßig sichern](#10-klonen-images-partitionen)
 11. [Diagnose](#11-diagnose)
 12. [Automatisierung](#12-automatisierung)
 13. [Fehlerbehebung](#13-fehlerbehebung)
@@ -1542,6 +1542,49 @@ für Windows, Linux und macOS darauf.
 ---
 
 ## 10. Klonen, Images, Partitionen
+
+### Regelmäßig sichern (Stände)
+
+`fpt backup` sichert ein Laufwerk in einen **Sicherungsordner** – am besten auf einer externen Platte
+oder einem NAS. Jeder Lauf erzeugt einen vollständigen **Stand**; gespeichert werden aber nur Blöcke
+(4 MiB), die es im Ordner noch nicht gibt. Die erste Sicherung braucht so viel Platz wie die belegten
+Daten (komprimiert), jede weitere meist nur wenige Prozent.
+
+```bash
+sudo fpt backup run /dev/sda /mnt/extern/fpt-Sicherung --note "vor Update"   # sichern
+sudo fpt backup run /dev/sda /mnt/extern/fpt-Sicherung --encrypt             # beim ersten Mal: verschlüsselt
+fpt backup list /mnt/extern/fpt-Sicherung                                     # Stände anzeigen
+fpt backup files /mnt/extern/fpt-Sicherung@-1 --out ~/zurück --filter "*.docx"  # Dateien holen
+sudo fpt backup restore /mnt/extern/fpt-Sicherung@3 /dev/sdb                  # Stand 3 zurückspielen
+fpt backup export /mnt/extern/fpt-Sicherung alt.vhdx                          # als VM-Platte
+fpt backup check /mnt/extern/fpt-Sicherung --full                             # jeden Block prüfen
+fpt backup prune /mnt/extern/fpt-Sicherung --keep-daily 7 --keep-weekly 4 --keep-monthly 12
+sudo fpt backup schedule add nacht /dev/sda /mnt/extern/fpt-Sicherung --every täglich --at 02:30 \
+     --keep-daily 7 --keep-weekly 4 --keep-monthly 12 --mail-to it@firma.at --smtp smtp.firma.at:587
+```
+
+- **Stand wählen:** `ORDNER@3` (Nummer, 1 = ältester), `@-1` (neuester), Name oder Anfang des Namens.
+  Ohne `@` gilt der neueste. Jeder Stand ist auch eine normale Quelle: `sicherung:ORDNER@STAND` für
+  `undelete`, `os`, `image create`, `hex` usw.
+- **Nur belegte Bereiche:** Bei NTFS, ext2/3/4, FAT und exFAT wird freier Platz übersprungen (beim
+  Zurückspielen nicht geschrieben). `--all` sichert alles, z. B. wenn danach im freien Platz nach
+  Gelöschtem gesucht werden soll.
+- **Verschlüsselung:** `--encrypt` geht nur beim ersten Lauf in einen neuen Ordner. AES-256-GCM, der
+  Schlüssel entsteht mit Argon2id aus dem Kennwort; Blocknamen sind mit HMAC verschleiert. Das Kennwort
+  kommt aus `FPT_KEY`, `FPT_KEYFILE` oder einer Abfrage. **Ohne Kennwort gibt es keine Wiederherstellung.**
+- **Windows im laufenden Betrieb:** Eingehängte Partitionen werden über eine Schattenkopie gelesen und
+  sind damit in sich stimmig. `--no-vss` schaltet das ab.
+- **Abbruch:** Blöcke werden atomar geschrieben, der Stand selbst erst am Ende. Ein abgebrochener Lauf
+  hinterlässt also keinen halben Stand, und der nächste Lauf muss schon Gespeichertes nicht noch
+  einmal schreiben. Lesefehler am Quelllaufwerk brechen ab – dann zuerst `fpt rescue`.
+- **Zeitplan:** `schedule add` richtet einen Systemdienst ein (Windows-Aufgabenplanung als SYSTEM,
+  systemd-Timer mit `Persistent=true` – verpasste Läufe werden nachgeholt –, sonst cron, macOS
+  launchd). Kennwort und SMTP-Zugang werden dafür in einer nur für Administratoren lesbaren Datei
+  abgelegt (`/etc/fpt/sicherung`, `%ProgramData%\fpt\sicherung`, `/Library/Application Support/fpt/sicherung`).
+  `schedule list` zeigt alle Pläne, `schedule remove NAME` entfernt einen (der Ordner bleibt).
+- **Aufbewahrung:** `--keep-last/-daily/-weekly/-monthly/-yearly N` behält je Regel die jüngsten Stände;
+  der neueste Stand bleibt immer. Nicht mehr benötigte Blöcke werden danach gelöscht.
+
 
 ```bash
 sudo fpt clone /dev/sda /dev/sdb --verify             # 1:1, mit Prüfsumme

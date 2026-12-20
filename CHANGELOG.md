@@ -2,6 +2,35 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- **Sichern & Wiederherstellen (`fpt backup`, Menüpunkt 28, Oberfläche: neue Kategorie „Sichern“).**
+  Laufwerke regelmäßig in einen Sicherungsordner sichern – jeder **Stand** ist vollständig, gespeichert
+  werden aber nur Blöcke, die es im Ordner noch nicht gibt:
+  - **Platzsparend:** Deduplizierung über alle Stände, Kompression, nur belegte Bereiche (NTFS, ext,
+    FAT, exFAT; `--all` = alles). Die zweite Sicherung eines Laufwerks braucht meist nur wenige Prozent.
+  - **Verschlüsselt auf Wunsch** (`--encrypt` beim ersten Lauf): AES-256-GCM, Schlüssel aus dem Kennwort
+    über Argon2id. Ohne Kennwort sind weder Inhalte noch Dateinamen lesbar.
+  - **Im laufenden Betrieb:** Unter Windows sichert fpt eingehängte Partitionen über eine Schattenkopie.
+  - **Robust:** Jeder Block wird mit seiner Prüfsumme gespeichert und atomar geschrieben, der Stand
+    erst ganz am Ende – ein Abbruch hinterlässt keinen halben Stand, der nächste Lauf nutzt alles
+    schon Gespeicherte. Lesefehler brechen ab und verweisen auf `fpt rescue`. Eine Sperre verhindert
+    zwei gleichzeitige Läufe auf denselben Ordner.
+  - **Zeitplan** (`fpt backup schedule add`): täglich, wöchentlich oder stündlich als Systemdienst –
+    Windows-Aufgabenplanung, systemd-Timer (sonst cron) oder launchd –, auch ohne Anmeldung. Mit
+    Aufbewahrungsregel (z. B. 7 tägliche, 4 wöchentliche, 12 monatliche Stände) und Ergebnis per E-Mail.
+  - **Zurückholen:** einzelne Dateien aus einem Stand (`fpt backup files`, auch Gelöschtes), ganzes
+    Laufwerk zurückspielen (`fpt backup restore`, auch auf ein etwas kleineres Ziel), Stand als VHDX,
+    IMG oder E01 exportieren (`fpt backup export`, z. B. um den alten Rechner in einer VM zu starten).
+    Jeder Stand ist direkt als Quelle nutzbar: `sicherung:ORDNER@STAND`.
+  - **Prüfen und aufräumen:** `fpt backup check [--full]` liest auf Wunsch jeden Block und prüft ihn
+    gegen seine Prüfsumme; `fpt backup prune --keep-…` entfernt alte Stände und gibt den Platz frei.
+
+### Geändert
+- Der alte Kurzname `fpt backup create|verify` (= `fpt image`) funktioniert weiter; `image` heißt
+  zusätzlich `abbild`.
+
 ## [2.8.3] – 2026-12-17
 
 ### Neu

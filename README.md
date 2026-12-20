@@ -75,6 +75,7 @@ Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts inst
 | BitLocker, LUKS, **VeraCrypt** öffnen oder anlegen | *Verschlüsselung* | `fpt unlock`, `fpt encrypt --veracrypt` | [Praxis 10](docs/PRAXIS.md#10-veracrypt-in-der-praxis) |
 | Verdacht auf **BIOS-/Boot-Schädling**, Boot-Taste unbekannt | *Diagnose → Boot- & Firmware-Sicherheit* | `fpt bootsec`, `fpt bootsec --keys` | [Praxis 7](docs/PRAXIS.md#7-verdacht-auf-bios-uefi-schädling) |
 | **C: zu klein**, Partition verschieben/vergrößern | *Partitionen → C: vergrößern* bzw. *Partitionen bearbeiten* | `fpt part umbau GERÄT NR:size=…` | [Funktionsreferenz](docs/FUNKTIONEN.md) |
+| Laufwerk **regelmäßig sichern** (nur Änderungen, verschlüsselt, Zeitplan) | *Sichern → Jetzt sichern* bzw. *Sicherung planen* | `fpt backup run GERÄT ORDNER` | [Anleitung 6](docs/ANLEITUNG.md#laufwerk-regelmäßig-sichern) |
 | Auf neue SSD umziehen | *Klonen & Images* | `fpt clone QUELLE ZIEL` | [Anleitung 6](docs/ANLEITUNG.md#auf-eine-neue-festplatte-oder-ssd-umziehen-klonen) |
 | Windows-Installationsstick | *USB & Start → Windows-Installationsstick* | `fpt usb windows ISO GERÄT` | [Praxis 6](docs/PRAXIS.md#6-danach-betriebssystem-neu-installieren) |
 
@@ -184,6 +185,16 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Flottenlöschung** | `fpt fleet server --iso fpt-live.iso`, `fpt wipe … --report fpts://…` | Zentrale sammelt und prüft Zertifikate (Übersicht, CSV), Rechner starten per Netzwerk und löschen automatisch |
 | **Löschstation** | `fpt station --confirm-station` | neu angeschlossene Laufwerke automatisch und parallel löschen, mit Zertifikat und Etikett (QR-Code) |
 | Physische Vernichtung dokumentieren | `fpt destroy [GERÄT] --method shred --din H-5 …` | signiertes Zertifikat nach DIN 66399, mit Fotos, Zeugen und Verknüpfung zum Löschzertifikat |
+
+### Sichern & Wiederherstellen
+
+| Funktion | Befehl | Besonderheiten |
+|---|---|---|
+| **Laufwerk sichern** | `fpt backup run QUELLE ORDNER` | jeder Stand vollständig, gespeichert werden nur neue Blöcke (Deduplizierung, Kompression, nur belegte Bereiche); unter Windows im laufenden Betrieb über eine Schattenkopie; abbruchsicher |
+| **Verschlüsselt** | `--encrypt` beim ersten Lauf | AES-256-GCM, Schlüssel aus dem Kennwort per Argon2id; auch Dateinamen und Blocknamen geschützt |
+| **Zeitplan** | `fpt backup schedule add NAME QUELLE ORDNER --every täglich` | als Systemdienst (Aufgabenplanung, systemd/cron, launchd), Aufbewahrungsregel (täglich/wöchentlich/monatlich/jährlich), Ergebnis per E-Mail |
+| **Zurückholen** | `fpt backup files`, `fpt backup restore`, `fpt backup export` | einzelne Dateien (auch Gelöschtes), ganzes Laufwerk (auch auf ein etwas kleineres Ziel), Stand als VHDX/IMG/E01; jeder Stand als Quelle `sicherung:ORDNER@STAND` |
+| **Prüfen & aufräumen** | `fpt backup check --full`, `fpt backup prune --keep-…` | jeder Block gegen seine Prüfsumme; alte Stände entfernen, Platz freigeben |
 
 ### Datenrettung
 

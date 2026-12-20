@@ -381,6 +381,18 @@ weiter schädigen.
    gleich der größten Partition (meist C:) zu. Das geht unter Linux und im fpt-Live-System; unter Windows
    und am Mac nehmen Sie dafür danach die Datenträgerverwaltung bzw. das Festplattendienstprogramm.
 
+### Laufwerk regelmäßig sichern
+
+1. Externe Platte anschließen.
+2. **Sichern** → **Jetzt sichern** → bei „Was sichern?“ das Laufwerk wählen, bei „Sicherungsordner“ einen
+   Ordner auf der **externen** Platte. Auf Wunsch beim ersten Mal **Verschlüsseln** ankreuzen und ein
+   Kennwort vergeben – gut aufheben, ohne es gibt es keine Wiederherstellung.
+3. Jede weitere Sicherung in denselben Ordner speichert nur noch Änderungen und geht viel schneller.
+4. Automatisch: **Sichern** → **Sicherung planen** (z. B. täglich um 02:30). Der Rechner muss dazu laufen
+   und die externe Platte angesteckt sein; verpasste Läufe holt fpt unter Linux beim nächsten Start nach.
+5. Zurückholen: **Dateien aus Sicherung holen** (einzelne Dateien) oder **Laufwerk zurückspielen**
+   (ganzes Laufwerk, z. B. auf eine neue Platte). **Stände anzeigen** zeigt, welche Stände es gibt.
+
 ### Partitionen vergrößern, verkleinern oder verschieben
 
 Typische Fälle: C: ist voll, aber die Platte hätte noch Platz; neben Windows soll Linux Platz bekommen;
