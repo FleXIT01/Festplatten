@@ -196,6 +196,19 @@ Damit fpt mehr Leute erreicht.
 
 ---
 
+## Stand der Paketquellen (nach 2.9.0)
+
+| Paketquelle | Stand | Was noch fehlt |
+|---|---|---|
+| apt/dnf (GitHub Pages) | ✅ eingerichtet | nach dem Release prüfen |
+| winget | ✅ eingerichtet | erste Version wird bei Microsoft von Hand geprüft (evtl. CLA bestätigen) |
+| Chocolatey | ✅ eingerichtet | erste Version wird bei Chocolatey von Hand geprüft |
+| Homebrew, Scoop | ✅ brauchen keine Zugangsdaten | – |
+| Snap | ⏳ Konto bei Snapcraft wird von Hand freigeschaltet | danach `snapcraft login`, Name „fpt“ reservieren, „classic“ im Forum beantragen, Secret `SNAPCRAFT_STORE_CREDENTIALS`; dann Workflow „Verteilen“ mit dem Tag erneut starten |
+| AUR (fpt-bin) | ⏸ AUR nimmt gerade keine neuen Konten an | Konto anlegen, Schlüssel `~/.ssh/aur-fpt.pub` hinterlegen, Secret `AUR_SSH_PRIVATE_KEY` |
+| SignPath (Windows-Signatur) | ⏳ Antrag auf signpath.org stellen | nach Zusage Projekt `Festplatten` + Richtlinie `release-signing`, Secret `SIGNPATH_API_TOKEN`, Variable `SIGNPATH_ORGANIZATION_ID` |
+| Flatpak | ✖ bewusst nicht | Sandbox kann keine Laufwerke öffnen |
+
 ## Entscheidungen
 
 - Aufteilen: **2.9.0** = 1, 3, 5, 7–10 · **2.10.0** = 2, 4, 6.

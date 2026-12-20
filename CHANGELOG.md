@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.9.0] – 2026-12-20
 
 ### Neu
 - **ZFS RAID-Z1, RAID-Z2 und RAID-Z3 lesen** (TrueNAS, Proxmox): alle Dateien, gelöschte Dateien und
