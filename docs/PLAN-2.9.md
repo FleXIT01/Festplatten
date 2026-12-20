@@ -1,7 +1,7 @@
-# Plan für Version 2.9.0 – Entwurf
+# Plan für Version 2.9.0 und 2.10.0
 
-> **Stand: Entwurf zum Durchsehen. Davon ist noch nichts umgesetzt.** Streich, ergänz oder reihe um, was
-> du willst. Gebaut wird erst nach deinem Okay.
+> **Stand: vom Projektinhaber freigegeben (20.12.2026).** Aufgeteilt auf zwei Versionen:
+> **2.9.0** = Punkte 1, 3, 5 und 7–10 · **2.10.0** = Punkte 2, 4 und 6. Kein Apple-Konto.
 
 **Legende:** Nutzen und Aufwand von ★ (klein) bis ★★★ (groß) · 🧑 = dafür brauche ich dich
 (Konto, Hardware, Entscheidung)
@@ -110,6 +110,14 @@ Simulation geprüft.
 - **`fpt hwtest` ausbauen:** Ein einheitlicher Bericht (JSON und lesbar) mit Modell, Firmware, Befehl und
   Ergebnis. Dazu kommt eine **Gegenprobe**: Nach Secure Erase oder Sanitize liest fpt Stichproben und
   prüft, ob wirklich gelöscht wurde.
+- **Bericht direkt aus fpt einreichen – ohne GitHub-Kenntnisse:** Nach dem Test zeigt fpt (Oberfläche, Menü,
+  Live-System) „Bericht einreichen“. Der Bericht wird vorher angezeigt; Seriennummern werden gekürzt, keine
+  Dateiinhalte, keine Namen. Ein Klick öffnet das fertig ausgefüllte Formular auf GitHub, man muss nur noch
+  auf „Absenden“ drücken (dafür ist ein kostenloses GitHub-Konto nötig). Ist der Bericht zu lang für den
+  Link, wird er in die Zwischenablage gelegt und als Datei gespeichert, mit kurzer Anleitung. Im Live-System
+  ohne Browser: QR-Code fürs Handy bzw. Speichern auf einen zweiten Stick.
+  Ganz ohne Konto ginge es nur über einen kleinen Weiterleitungsdienst (z. B. kostenloser Cloudflare
+  Worker mit eigenem Schlüssel) – optional, 🧑 nur wenn du das einrichten willst.
 - **Öffentliche Liste geprüfter Laufwerke** (`docs/HARDWARE.md`), automatisch aus den Berichten erzeugt.
   Dazu eine Vorlage, mit der andere ihre Berichte als Issue einreichen.
 - **Schreibschutz unter Windows gerichtsfest protokollieren:**
@@ -152,8 +160,10 @@ Simulation geprüft.
 - **Homebrew (macOS und Linux):** `brew install flexit01/fpt/fpt`. 🧑 Dafür legst du einmal ein zweites
   Repository an.
 - **Vervollständigung mit der Tab-Taste** in bash, zsh, fish und PowerShell (Befehle, Optionen, Laufwerke).
-- **macOS-Notarisierung** wäre möglich, kostet aber ein Apple-Entwicklerkonto (99 $ im Jahr), 🧑 nur wenn
-  du das willst.
+- **Eigene APT-Quelle für Ubuntu/Debian:** einmal einrichten, dann kommt fpt mit `sudo apt update && sudo apt
+  upgrade` wie jedes andere Programm (signiert, gehostet kostenlos über GitHub Pages). Dazu, wo es ohne
+  Kosten geht: **Snap** bzw. **Flatpak** prüfen, **AUR** (Arch Linux), **Scoop** und **Chocolatey** (Windows).
+- **macOS-Notarisierung: nicht dabei** (Apple-Konto kostet Geld).
 
 ---
 
@@ -186,7 +196,14 @@ Damit fpt mehr Leute erreicht.
 
 ---
 
-## Umfang und Reihenfolge – meine Einschätzung
+## Entscheidungen
+
+- Aufteilen: **2.9.0** = 1, 3, 5, 7–10 · **2.10.0** = 2, 4, 6.
+- Kein Apple-Konto. SignPath, winget, Homebrew ja; dazu APT und weitere kostenlose Paketquellen.
+- Hardware-Berichte direkt aus fpt einreichen, für jeden Benutzer einfach.
+- **README (Deutsch und Englisch) bei jeder Version mit aktualisieren.**
+
+## Umfang und Reihenfolge – ursprüngliche Einschätzung
 
 Alles zusammen ist mehr als jede bisherige Version, ungefähr doppelt so viel wie 2.8.0. Zwei Möglichkeiten:
 
