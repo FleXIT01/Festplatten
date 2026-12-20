@@ -23,11 +23,14 @@ import (
 func init() {
 	register(&command{name: "hwtest", aliases: []string{"hardwaretest", "pruefprotokoll"}, group: "Diagnose",
 		short: "Hardware-Prüfprogramm: alle Laufwerksfunktionen testen und Prüfprotokoll schreiben",
-		usage: "hwtest GERÄT [--destructive] [--all-methods] [--method ID] [--out ORDNER]\n" +
+		usage: "hwtest GERÄT [--destructive] [--all-methods] [--method ID] [--out ORDNER] [--no-open]\n" +
+			"       hwtest submit [PROTOKOLL.json] [--out ORDNER]   (Bericht zeigen und als GitHub-Issue einreichen)\n" +
 			"       Ohne --destructive nur lesend: Identifikation, SMART, Löschverfahren, HPA/DCO, Opal, Direktlesen.\n" +
 			"       Mit --destructive (LÖSCHT DAS LAUFWERK): Schreib-/Lesetest, HPA setzen/entfernen und\n" +
 			"       Hardware-Löschung mit Fingerabdruck-Kontrolle (--all-methods: jedes verfügbare Verfahren).\n" +
-			"       Das Protokoll (JSON + Text) hilft, fpt auf weiterer Hardware zu verifizieren.", run: cmdHWTest})
+			"       Danach Gegenprobe: an den Stellen echter Test-Fotos darf die Dateisuche nichts mehr finden.\n" +
+			"       Das Protokoll (JSON + Text) hilft, fpt auf weiterer Hardware zu verifizieren. Am Ende zeigt fpt den\n" +
+			"       Bericht (Seriennummer gekürzt) und öffnet ein fertig ausgefülltes GitHub-Issue – nur noch absenden.", run: cmdHWTest})
 }
 
 // hwStep ist ein Prüfschritt im Protokoll.
@@ -51,6 +54,7 @@ type hwReport struct {
 	Firmware    string    `json:"firmware,omitempty"`
 	Protocol    string    `json:"protocol,omitempty"`
 	Size        int64     `json:"size"`
+	Bridge      string    `json:"bridge,omitempty"`
 	Destructive bool      `json:"destructive"`
 	Steps       []hwStep  `json:"steps"`
 }
@@ -61,9 +65,13 @@ func cmdHWTest(args []string) error {
 	allMethods := fs.Bool("all-methods", false, "mit --destructive: jedes verfügbare Hardware-Löschverfahren testen")
 	method := fs.String("method", "auto", "mit --destructive: zu testendes Löschverfahren")
 	outDir := fs.String("out", "hwtest-protokolle", "Ordner für das Prüfprotokoll")
+	noOpen := fs.Bool("no-open", false, "den Bericht nicht im Browser öffnen, nur anzeigen")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	if len(pos) >= 1 && (pos[0] == "submit" || pos[0] == "einreichen") {
+		return hwSubmit(pos[1:], *outDir, *noOpen)
 	}
 	if len(pos) != 1 {
 		return fmt.Errorf("genau ein Gerät angeben")
@@ -88,6 +96,11 @@ func cmdHWTest(args []string) error {
 		Date: time.Now(), Device: pos[0], Size: d.Size(), Destructive: *destructive}
 	if inf != nil {
 		rep.Model, rep.Serial = inf.Model, inf.Serial
+		if strings.EqualFold(inf.Transport, "usb") {
+			rep.Bridge = strings.TrimSpace("USB " + inf.Vendor)
+		} else if inf.Transport != "" {
+			rep.Bridge = inf.Transport
+		}
 	}
 	step := func(name string, f func() (string, string, interface{})) {
 		t0 := time.Now()
@@ -119,6 +132,11 @@ func cmdHWTest(args []string) error {
 			return "WARNUNG", "weder NVMe noch ATA erreichbar (USB-Adapter ohne Durchreichung?): " + err.Error(), nil
 		}
 	})
+	if inf != nil {
+		if h := raidControllerHint(inf.Model, inf.Vendor); h != "" {
+			step("RAID-Controller", func() (string, string, interface{}) { return "WARNUNG", h, nil })
+		}
+	}
 	step("SMART / Health", func() (string, string, interface{}) {
 		r, err := smart.Read(d)
 		if err != nil {
@@ -261,6 +279,13 @@ func cmdHWTest(args []string) error {
 				if _, err := fillRandom(d, 64); err != nil { // Altdaten für die Fingerabdruck-Kontrolle
 					return "FEHLER", "Testdaten schreiben: " + err.Error(), nil
 				}
+				planted, err := plantTestFiles(d, 16) // echte Fotos für die Gegenprobe
+				if err != nil {
+					return "FEHLER", "Testdateien schreiben: " + err.Error(), nil
+				}
+				if n, err := findPlanted(d, planted); err != nil || n < len(planted) {
+					return "FEHLER", fmt.Sprintf("Gegenprobe nicht möglich: vor der Löschung nur %d von %d Testdateien auffindbar", n, len(planted)), nil
+				}
 				r := sanitize.RunVerified(d, caps, m, "", 1)
 				if !r.Success {
 					return "FEHLER", r.Error, r
@@ -268,7 +293,14 @@ func cmdHWTest(args []string) error {
 				if r.Checked == 0 {
 					return "WARNUNG", "Löschung gemeldet, aber nichts zu vergleichen", r
 				}
-				return "OK", fmt.Sprintf("in %s; %d Stichproben alle verändert", ui.Duration(r.Finished.Sub(r.Started)), r.Checked), r
+				left, err := findPlanted(d, planted)
+				if err != nil {
+					return "WARNUNG", fmt.Sprintf("in %s; %d Stichproben alle verändert; Gegenprobe nicht durchführbar: %v", ui.Duration(r.Finished.Sub(r.Started)), r.Checked, err), r
+				}
+				if left > 0 {
+					return "FEHLER", fmt.Sprintf("Gegenprobe: %d von %d Testdateien nach der Löschung noch auffindbar – Löschung unwirksam", left, len(planted)), r
+				}
+				return "OK", fmt.Sprintf("in %s; %d Stichproben alle verändert; Gegenprobe: 0 von %d Testdateien auffindbar", ui.Duration(r.Finished.Sub(r.Started)), r.Checked, len(planted)), r
 			})
 		}
 	}
@@ -289,7 +321,7 @@ func cmdHWTest(args []string) error {
 		fmt.Fprintf(&tb, "Quellcode-Stand: %s\r\n", rep.Source)
 	}
 	fmt.Fprintf(&tb, "Datum: %s, System: %s\r\nGerät: %s – %s, SN %s, FW %s, %s, %s\r\nSchreibende Tests: %v\r\n\r\n",
-		rep.Date.Format("02.01.2006 15:04"), rep.System, rep.Device, rep.Model, rep.Serial, rep.Firmware, rep.Protocol, ui.SI(rep.Size), rep.Destructive)
+		rep.Date.Format("02.01.2006 15:04"), rep.System, rep.Device, rep.Model, shortSerial(rep.Serial), rep.Firmware, rep.Protocol, ui.SI(rep.Size), rep.Destructive)
 	failed := 0
 	for _, s := range rep.Steps {
 		fmt.Fprintf(&tb, "%-50s %-18s %s\r\n", s.Name, s.Status, s.Detail)
@@ -302,7 +334,8 @@ func cmdHWTest(args []string) error {
 	ui.Println()
 	ui.OK("Prüfprotokoll: %s, %s", jp, tp)
 	caseFile("Hardware-Prüfprotokoll", jp, map[string]string{"fehler": fmt.Sprint(failed)})
-	ui.Info("Bitte gern als GitHub-Issue einreichen – so wird fpt auf weiterer Hardware bestätigt.")
+	ui.Info("Bitte gern einreichen – so wird fpt auf weiterer Hardware bestätigt (später erneut: fpt hwtest submit).")
+	showHWSubmission(rep, jp, *noOpen)
 	if failed > 0 {
 		return fmt.Errorf("%d Prüfschritt(e) fehlgeschlagen", failed)
 	}

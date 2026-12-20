@@ -233,11 +233,11 @@ degradierten RAID 5 aus VHDX-Dateien.
 |---|---|---|
 | 1:1-Klon | `fpt clone` | SHA‑256-Verifikation, Lesefehler überspringen |
 | Images | `fpt image create/restore/verify` | **parallele gzip-Kompression**, **verschlüsselt (LUKS2, AES-256)**, Export als **VHD**, Konvertierung aus allen Containerformaten |
-| Schreibschutz | `fpt writeblock GERÄT`, `--write-block` | Laufwerk im Betriebssystem auf „nur lesen“ (Linux, Windows), in der Fallakte vermerkt |
+| Schreibschutz | `fpt writeblock GERÄT`, `--write-block` | Laufwerk im Betriebssystem auf „nur lesen“ (Linux, Windows); beim Aufheben signiertes Protokoll „Laufwerk unverändert“ |
 | Forensische Sicherung | `fpt image create QUELLE beweis.E01 --case …` | **E01 (EnCase)** mit Fallangaben, MD5/SHA-1, Segmenten und vermerkten Lesefehlern; gegen libewf geprüft |
 | Zeitachse | `fpt undelete QUELLE --all --timeline zeitachse.csv [--bodyfile body.txt]` | alle Zeitstempel (MACB) auch gelöschter Dateien; Bodyfile für mactime/Autopsy/Plaso |
 | Fallakte | `fpt fall neu/beweis/uebergabe/pruefen/bericht/abschliessen`, `fpt --fall ORDNER …` | **Chain of Custody**: Protokoll als Hash-Kette, alle Befehle und Hashwerte automatisch vermerkt, signierter Abschluss, druckbarer Bericht |
-| Hardware-Prüfung | `fpt hwtest GERÄT [--destructive]` | testet alle Laufwerksfunktionen und schreibt ein Prüfprotokoll |
+| Hardware-Prüfung | `fpt hwtest GERÄT [--destructive]` | testet alle Laufwerksfunktionen mit Gegenprobe; Bericht per Klick einreichen ([Liste](docs/HARDWARE.md)) |
 | Partitionieren | `fpt part …` | MBR/GPT selbst geschrieben, eigener FAT32-Formatierer, Sicherung/Wiederherstellung der Tabelle |
 | **Partitionen umbauen** | `fpt part umbau GERÄT 3:size=200G 4:start=-200G,size=max`, `part ausdehnen` (C: vergrößern), `part platz` (Platz schaffen), `clone --extend` | verschieben, verkleinern, vergrößern samt Dateisystem (NTFS, ext2/3/4, btrfs, XFS nur größer, Swap); Prüfung vorab, Probelauf auf device-mapper-Snapshot, Journal gegen Stromausfall mit Fortsetzen; grafischer Editor in der Oberfläche |
 | SMART | `fpt smart` | ATA und NVMe, Bewertung GUT/VORSICHT/SCHLECHT, Selbsttests |
@@ -388,8 +388,8 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
   Opal ist gegen ein simuliertes Laufwerk getestet). SMART, HPA, NVMe-Format und Direktlesen sind
   in der VM verifiziert. Alle Löschverfahren sind zusätzlich gegen ein simuliertes ATA-/NVMe-Laufwerk
   getestet – inklusive einer Firmware, die Erfolg meldet ohne zu löschen (wird erkannt).
-  **Mithelfen:** `sudo fpt hwtest GERÄT [--destructive]` prüft ein echtes Laufwerk und schreibt ein
-  Protokoll – als Issue eingereicht, wird fpt so Modell für Modell auf echter Hardware bestätigt.
+  **Mithelfen:** `sudo fpt hwtest GERÄT [--destructive]` prüft ein echtes Laufwerk; danach reicht ein Klick
+  auf *Auf GitHub einreichen* (fertig ausgefüllt, nur absenden). Alle Berichte: [Geprüfte Hardware](docs/HARDWARE.md).
 * macOS sperrt direkte Laufwerksbefehle für normale Programme – dafür das Live-System nutzen.
 * APFS: Hardware-Verschlüsselung (T2/Apple Silicon) lässt sich nur auf dem Gerät selbst entsperren.
 * Ex01 (EWF2) und mehrteilige DMG (`.dmgpart`) sind nach Formatbeschreibung bzw. libewf-Quelltext

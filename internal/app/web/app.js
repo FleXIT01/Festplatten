@@ -64,6 +64,7 @@ const P = {
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
   clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M12 6v6l4 2',
+  upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   pie: 'M12 2v10l8 4A10 10 0 1 1 12 2zM14 2.2A10 10 0 0 1 21.8 12H14z',
   boot: 'M12 2v10M5.6 5.6a9 9 0 1 0 12.8 0',
   pulse: 'M3 12h4l3-8 4 16 3-8h4',
@@ -358,8 +359,9 @@ const TASKS = [
   { id: 'fende', cat: 'case', icon: 'lock', danger: 1, title: 'Fallakte abschließen', desc: 'Letzter Eintrag und digitale Signatur – danach unveränderlich.', needCase: 1, fields: [CASE_FIELD], target: 'fall',
     args: v => ['fall', 'abschliessen', v.fall], after: v => { if (v.fall === S.fall) setCase(''); } },
   { id: 'imgr', cat: 'image', icon: 'copy', danger: 1, title: 'Image zurückspielen', desc: 'Image auf ein Laufwerk schreiben, mit Verifikation.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }, { k: 'dev', type: 'disk', label: 'Ziel-Laufwerk', write: 1 }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei verschlüsselten Images)', opt: 1 }], args: v => ['image', 'restore', v.file, v.dev, '--verify'] },
-  { id: 'wblock', cat: 'image', icon: 'shield', title: 'Schreibschutz', desc: 'Laufwerk per Software schreibschützen, bevor es untersucht oder gesichert wird (Linux, Windows) – ersetzt keinen Hardware-Writeblocker.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'mode', type: 'select', label: 'Aktion', def: 'on', options: [['on', 'Schreibschutz setzen'], ['off', 'Schreibschutz aufheben'], ['status', 'Status anzeigen']] }],
-    args: v => { const a = ['writeblock', v.dev]; if (v.mode === 'off') a.push('--off'); if (v.mode === 'status') a.push('--status'); return a; } },
+  { id: 'wblock', cat: 'image', icon: 'shield', title: 'Schreibschutz', desc: 'Laufwerk per Software schreibschützen, bevor es untersucht oder gesichert wird (Linux, Windows) – ersetzt keinen Hardware-Writeblocker. fpt prüft, dass der Schutz wirkt, und schreibt beim Aufheben ein signiertes Protokoll, ob das Laufwerk unverändert blieb.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'mode', type: 'select', label: 'Aktion', def: 'on', options: [['on', 'Schreibschutz setzen'], ['off', 'Schreibschutz aufheben (signiertes Protokoll: unverändert?)'], ['status', 'Status anzeigen']] },
+      { k: 'full', type: 'check', label: 'Fingerabdruck über das ganze Laufwerk (statt 16 Stichproben – dauert, gilt auch beim Aufheben)', show: v => v.mode === 'on' }],
+    args: v => { const a = ['writeblock', v.dev]; if (v.mode === 'off') a.push('--off'); if (v.mode === 'status') a.push('--status'); if (v.mode === 'on' && v.full) a.push('--full'); return a; } },
   { id: 'imgv', cat: 'image', icon: 'check', title: 'Image prüfen', desc: 'Prüfsumme gegen die Metadaten bzw. die im E01 gespeicherten Hashwerte kontrollieren.', fields: [{ k: 'file', type: 'file', label: 'Image-Datei' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei verschlüsselten Images)', opt: 1 }], args: v => ['image', 'verify', v.file] },
   // Partitionen
   { id: 'pedit', cat: 'part', icon: 'pie', danger: 1, umbau: 1, title: 'Partitionen bearbeiten', desc: 'Partitionen verschieben, verkleinern und vergrößern – samt Dateisystem (NTFS, ext2/3/4, btrfs, XFS nur größer, Swap). Balken ziehen oder Werte eingeben; fpt zeigt vorher jeden Schritt. Mit Journal: ein Stromausfall lässt sich fortsetzen. Vorher sichern!',
@@ -426,6 +428,9 @@ const TASKS = [
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'destr', type: 'check', label: 'Auch schreibende Tests (LÖSCHT das Laufwerk: Schreiben, HPA, Hardware-Löschung)', def: false },
       { k: 'all', type: 'check', label: 'Mit schreibenden Tests: jedes Hardware-Löschverfahren prüfen', def: false }, { k: 'out', type: 'dir', label: 'Ordner für das Protokoll', def: () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Hardwaretest') }],
     args: v => { const a = ['hwtest', v.dev, '--out', v.out]; if (v.destr) a.push('--destructive'); if (v.destr && v.all) a.push('--all-methods'); return a; } },
+  { id: 'hwsubmit', cat: 'diag', icon: 'upload', title: 'Hardware-Bericht einreichen', desc: 'Zeigt den Bericht einer Hardware-Prüfung (Seriennummer gekürzt, keine Dateiinhalte) und öffnet ihn fertig ausgefüllt auf GitHub – dort nur noch absenden. Dafür braucht man ein kostenloses GitHub-Konto.',
+    fields: [{ k: 'out', type: 'dir', label: 'Ordner mit den Prüfprotokollen (das neueste wird genommen)', def: () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Hardwaretest') }],
+    target: 'none', args: v => ['hwtest', 'submit', '--out', v.out] },
   { id: 'fake', cat: 'diag', icon: 'usb', title: 'Fälschungstest USB/SD', desc: 'Echte Kapazität prüfen (schnell und datenerhaltend).', fields: [{ k: 'dev', type: 'disk', label: 'Stick/Karte', removable: 1 }], args: v => ['fakecheck', v.dev] },
   { id: 'inventory', cat: 'diag', icon: 'chip', title: 'Rechner-Inventar', desc: 'Hersteller, Modell, Seriennummer, Prozessor, Arbeitsspeicher und Akku-Zustand dieses Rechners.', fields: [], args: () => ['inventory'] },
   { id: 'info', cat: 'diag', icon: 'info', title: 'Laufwerksdetails', desc: 'Identify, HPA/DCO, Löschfähigkeiten, Partitionen.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', allowFile: 1 }], args: v => ['info', v.dev] },
@@ -1118,6 +1123,7 @@ function onJobDone(j) {
     $('#jresult').innerHTML = `<div class="card" style="margin-top:12px;padding:0;overflow:hidden"><iframe src="${src}" title="Datenkarte" style="width:100%;height:760px;border:0;background:#fff"></iframe></div>
       <div class="row" style="margin-top:8px"><a class="btn ghost" href="${src}" target="_blank">In eigenem Fenster öffnen</a></div>`;
   }
+  if (j.args && j.args[0] === 'hwtest') renderHWSubmit($('#jresult'), j);
   if (j.kind === 'rescue') renderRescueResult($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
   else if (j.kind === 'undelete-scan') {
@@ -1126,6 +1132,18 @@ function onJobDone(j) {
     $('#jresult').innerHTML = '<div class="badbox" style="margin-top:12px"><b>Die Suche ist fehlgeschlagen.</b>' +
       (why.length ? '<ul style="margin:6px 0 0 18px">' + why.map(w => `<li>${esc(w)}</li>`).join('') + '</ul>' : ' Details in der Ausgabe unten.') + '</div>';
   }
+}
+
+// Hardware-Prüfung: fertig ausgefüllten Bericht auf GitHub öffnen (am Handy über die Fernbedienung im Browser des Handys).
+function renderHWSubmit(box, job) {
+  const pre = 'Bericht einreichen: ';
+  const line = (job.lines || []).find(l => l.startsWith(pre + 'https://github.com/FleXIT01/Festplatten/issues/new?'));
+  if (!line) return;
+  const link = line.slice(pre.length);
+  box.innerHTML = `<div class="card ok" style="margin-top:12px"><div class="row"><h2 style="margin:0">${ic('upload')} Bericht einreichen</h2></div>
+    <p class="small">Danke! Der Bericht hilft, fpt auf weiterer Hardware zu bestätigen. Übertragen wird nur, was in der Ausgabe unten unter „Das wird übertragen“ steht – die Seriennummer ist gekürzt. Auf GitHub (kostenloses Konto) nur noch „Submit new issue“ drücken; vorher lässt sich alles ändern.</p>
+    <div class="row"><a class="btn primary" id="hwSubmit" target="_blank" rel="noopener">${ic('upload')} Auf GitHub einreichen</a></div></div>`;
+  box.querySelector('#hwSubmit').href = link;
 }
 
 // Nach dem Aktualisieren: fpt mit der neuen Fassung neu starten (gleiche Adresse) und die Seite neu laden.

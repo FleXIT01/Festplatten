@@ -220,7 +220,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Image erstellen / konvertieren | Komprimiert (.img.gz), roh (.img), verschlüsselt (.luks) oder als VHD für Windows/Hyper-V. | `fpt image create` |
 | Forensische Sicherung (E01) | EnCase-kompatibles Abbild mit Fallangaben, MD5 und SHA-1 – lesbar in EnCase, X-Ways, FTK, Autopsy. | `fpt image create` |
 | Image zurückspielen | Image auf ein Laufwerk schreiben, mit Verifikation. | `fpt image restore` |
-| Schreibschutz | Laufwerk per Software schreibschützen, bevor es untersucht oder gesichert wird (Linux, Windows) – ersetzt keinen Hardware-Writeblocker. | `fpt writeblock` |
+| Schreibschutz | Laufwerk per Software schreibschützen, bevor es untersucht oder gesichert wird (Linux, Windows) – ersetzt keinen Hardware-Writeblocker. fpt prüft, dass der Schutz wirkt, und schreibt beim Aufheben ein signiertes Protokoll, ob das Laufwerk unverändert blieb. | `fpt writeblock` |
 | Image prüfen | Prüfsumme gegen die Metadaten bzw. die im E01 gespeicherten Hashwerte kontrollieren. | `fpt image verify` |
 
 #### 3.2.7 Sichern
@@ -277,6 +277,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Geschwindigkeit messen | Sequentiell, 4K zufällig, IOPS, Zugriffszeit. | `fpt bench` |
 | Boot- & Firmware-Sicherheit | Secure-Boot-Status und Firmware-Version dieses Rechners anzeigen; die EFI-Partition eines Datenträgers auf auffällige Bootloader (mögliche UEFI-Bootkits) prüfen; und die Tasten je Hersteller, um einen Laptop vom fpt-Stick zu booten. | `fpt bootsec --keys` |
 | Hardware-Prüfung (Protokoll) | Alle Laufwerksfunktionen testen und Prüfprotokoll schreiben – hilft, fpt auf weiterer Hardware zu bestätigen. | `fpt hwtest` |
+| Hardware-Bericht einreichen | Zeigt den Bericht einer Hardware-Prüfung (Seriennummer gekürzt, keine Dateiinhalte) und öffnet ihn fertig ausgefüllt auf GitHub – dort nur noch absenden. Dafür braucht man ein kostenloses GitHub-Konto. | `fpt hwtest submit` |
 | Fälschungstest USB/SD | Echte Kapazität prüfen (schnell und datenerhaltend). | `fpt fakecheck` |
 | Rechner-Inventar | Hersteller, Modell, Seriennummer, Prozessor, Arbeitsspeicher und Akku-Zustand dieses Rechners. | `fpt inventory` |
 | Laufwerksdetails | Identify, HPA/DCO, Löschfähigkeiten, Partitionen. | `fpt info` |
@@ -296,7 +297,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 113 Assistenten.
+Insgesamt 114 Assistenten.
 
 ---
 
@@ -361,6 +362,12 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt vss` | schattenkopien | Windows-Schattenkopien („Vorherige Versionen“) auflisten und als Quelle lesen |
 | `fpt writeblock` | schreibschutz | Software-Schreibschutz für ein Laufwerk (forensisch: vor dem Sichern nichts verändern) |
 
+### Sichern
+
+| Befehl | auch | Beschreibung |
+|---|---|---|
+| `fpt backup` | sicherung, sichern | Laufwerke regelmäßig sichern: nur Änderungen, komprimiert, auf Wunsch verschlüsselt – mit Zeitplan und Wiederherstellen |
+
 ### Klonen & Images
 
 | Befehl | auch | Beschreibung |
@@ -400,6 +407,8 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 
 | Befehl | auch | Beschreibung |
 |---|---|---|
+| `fpt completion` | vervollstaendigung | Tab-Vervollständigung für bash, zsh, fish, PowerShell |
+| `fpt man` |  | Handbuchseite (man) ausgeben |
 | `fpt config` | einstellungen | Dauerhafte Einstellungen (Bearbeiter, Organisation, Firmenlogo, Zertifikatsordner, Zentrale) |
 | `fpt install-desktop` | desktop, verknuepfung, einrichten | fpt mit Symbol ins Startmenü/App-Menü eintragen (Start per Klick, ohne Terminal) |
 | `fpt hex` | hexdump | Hex-Ansicht und -Bearbeitung von Sektoren (Low-Level-Editor) |
@@ -410,10 +419,4 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt update` | version | Version anzeigen, online auf eine neuere Fassung prüfen und selbst aktualisieren |
 | `fpt gui` | web, oberflaeche, app | Grafische Oberfläche im eigenen Programmfenster (lokal, mit Zugangsschlüssel) |
 | `fpt menu` |  | Interaktives Menü (Standard ohne Befehl) |
-
-### Sichern
-
-| Befehl | auch | Beschreibung |
-|---|---|---|
-| `fpt backup` | sicherung, sichern | Laufwerke regelmäßig sichern: nur Änderungen, komprimiert, auf Wunsch verschlüsselt – mit Zeitplan und Wiederherstellen |
 

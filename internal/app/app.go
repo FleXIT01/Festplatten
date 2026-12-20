@@ -71,7 +71,7 @@ func find(name string) *command {
 	return nil
 }
 
-var groupOrder = []string{"Laufwerke", "Sicher löschen", "Datenrettung", "Klonen & Images", "Partitionen", "Diagnose", "USB & Hersteller", "Werkzeuge"}
+var groupOrder = []string{"Laufwerke", "Sicher löschen", "Datenrettung", "Sichern", "Klonen & Images", "Partitionen", "Diagnose", "USB & Hersteller", "Werkzeuge"}
 
 func usage() {
 	ui.Printf("%s %s – %s\n\n", ui.Bold(fpt.AppName), fpt.Version, "Sicher löschen · Retten · Klonen · Partitionieren · Diagnose")
@@ -98,6 +98,9 @@ func usage() {
 
 // Run führt das Programm mit den Argumenten aus und liefert den Exit-Code.
 func Run(args []string) int {
+	if len(args) > 0 && args[0] == "__complete" { // Tab-Vervollständigung der Shell-Skripte
+		return runComplete(args[1:])
+	}
 	var rest []string
 	activeCase = os.Getenv("FPT_FALL")
 	ui.SetLang(os.Getenv("FPT_LANG"))                           // Standard: Deutsch (Österreich); Englisch mit --lang en

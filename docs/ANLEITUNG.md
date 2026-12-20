@@ -493,6 +493,11 @@ Live-System Menüpunkt **26** (auf einen zweiten USB-Stick). Die ZIP-Datei enth�
 Schlüssel oder Dateiinhalte. Was man an einem neuen Rechner der Reihe nach prüfen kann, steht in der
 [Prüfliste](PRUEFLISTE.md).
 
+**Ich will mithelfen, fpt auf echten Laufwerken zu bestätigen.**
+**Diagnose → Hardware-Prüfung** an einem Laufwerk laufen lassen, danach **Auf GitHub einreichen** drücken.
+Der Bericht ist fertig ausgefüllt (Seriennummer gekürzt) – nur noch mit einem kostenlosen GitHub-Konto
+anmelden und absenden. Alle Berichte stehen in der Liste [Geprüfte Hardware](HARDWARE.md).
+
 ---
 
 ## 8. Deinstallieren

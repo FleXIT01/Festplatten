@@ -1,0 +1,248 @@
+// hardwareliste erzeugt docs/HARDWARE.md aus den eingereichten Hardware-Berichten (GitHub-Issues mit dem
+// Label „hardware“, angelegt über „Bericht einreichen“ in fpt). Gelesen wird nur der maschinenlesbare
+// JSON-Teil; jeder Wert wird für Markdown entschärft – Issue-Texte sind fremde Eingaben.
+//
+//	go run ./scripts/hardwareliste > docs/HARDWARE.md             (holt die Issues über die GitHub-API)
+//	go run ./scripts/hardwareliste -issues issues.json > HARDWARE.md (aus einer gespeicherten Liste)
+package main
+
+import (
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+type issue struct {
+	Number    int       `json:"number"`
+	HTMLURL   string    `json:"html_url"`
+	Body      string    `json:"body"`
+	State     string    `json:"state"`
+	CreatedAt time.Time `json:"created_at"`
+	Labels    []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
+	PullRequest json.RawMessage `json:"pull_request"`
+}
+
+type step struct {
+	Name   string `json:"name"`
+	Status string `json:"status"`
+	Detail string `json:"detail"`
+}
+
+type summary struct {
+	Format      string `json:"format"`
+	Version     string `json:"version"`
+	System      string `json:"system"`
+	Protocol    string `json:"protocol"`
+	Model       string `json:"model"`
+	Firmware    string `json:"firmware"`
+	Size        int64  `json:"size"`
+	Bridge      string `json:"bridge"`
+	Destructive bool   `json:"destructive"`
+	Steps       []step `json:"steps"`
+}
+
+var jsonBlock = regexp.MustCompile("(?s)```json\\s*(\\{.*?\\})\\s*```")
+
+// parse liest den maschinenlesbaren Teil eines Berichts.
+func parse(body string) (*summary, bool) {
+	m := jsonBlock.FindAllStringSubmatch(body, -1)
+	for i := len(m) - 1; i >= 0; i-- {
+		var s summary
+		if json.Unmarshal([]byte(m[i][1]), &s) == nil && s.Format == "fpt-hwbericht-v1" && s.Model != "" && len(s.Steps) > 0 && len(s.Steps) < 200 {
+			return &s, true
+		}
+	}
+	return nil, false
+}
+
+// esc entschärft einen fremden Wert für eine Tabellenzelle (keine Links, kein HTML, keine Zeilenumbrüche).
+func esc(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if r < 32 || r == 0x7f {
+			return ' '
+		}
+		return r
+	}, s)
+	r := strings.NewReplacer("\\", "\\\\", "|", "\\|", "<", "&lt;", ">", "&gt;", "[", "\\[", "]", "\\]", "`", "'", "*", "\\*", "_", "\\_", "@", "@\u200b", "http", "http\u200b")
+	if len([]rune(s)) > 80 {
+		s = string([]rune(s)[:79]) + "…"
+	}
+	return r.Replace(strings.TrimSpace(s))
+}
+
+func si(n int64) string {
+	f := float64(n)
+	for _, u := range []string{"B", "kB", "MB", "GB", "TB", "PB"} {
+		if f < 1000 || u == "PB" {
+			if u == "B" {
+				return fmt.Sprintf("%d B", n)
+			}
+			return fmt.Sprintf("%.0f %s", f, u)
+		}
+		f /= 1000
+	}
+	return ""
+}
+
+var mark = map[string]string{"OK": "✅", "WARNUNG": "⚠️", "FEHLER": "❌"}
+
+// erase fasst die geprüften Hardware-Löschverfahren und die Gegenprobe zusammen.
+func erase(s *summary) (methods, proof string) {
+	var ms []string
+	proof = "–"
+	for _, st := range s.Steps {
+		if strings.HasPrefix(st.Name, "Hardware-Löschung ") {
+			m := mark[st.Status]
+			if m == "" {
+				m = "–"
+			}
+			ms = append(ms, m+" "+esc(strings.TrimPrefix(st.Name, "Hardware-Löschung ")))
+			if strings.Contains(st.Detail, "Gegenprobe: 0 von") {
+				proof = "✅ bestanden"
+			} else if strings.Contains(st.Detail, "Gegenprobe:") && st.Status == "FEHLER" {
+				proof = "❌ Reste gefunden"
+			}
+		}
+	}
+	if len(ms) == 0 {
+		if s.Destructive {
+			return "keines nutzbar", proof
+		}
+		return "nur lesend geprüft", proof
+	}
+	return strings.Join(ms, "<br>"), proof
+}
+
+func fetch() ([]issue, error) {
+	repo := os.Getenv("GITHUB_REPOSITORY")
+	if repo == "" {
+		repo = "FleXIT01/Festplatten"
+	}
+	var all []issue
+	for page := 1; page <= 20; page++ {
+		req, _ := http.NewRequest("GET", fmt.Sprintf("https://api.github.com/repos/%s/issues?labels=hardware&state=all&per_page=100&page=%d", repo, page), nil)
+		req.Header.Set("Accept", "application/vnd.github+json")
+		if t := os.Getenv("GITHUB_TOKEN"); t != "" {
+			req.Header.Set("Authorization", "Bearer "+t)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+		resp.Body.Close()
+		if err != nil {
+			return nil, err
+		}
+		if resp.StatusCode != 200 {
+			return nil, fmt.Errorf("GitHub-API: %s", resp.Status)
+		}
+		var list []issue
+		if err := json.Unmarshal(b, &list); err != nil {
+			return nil, err
+		}
+		all = append(all, list...)
+		if len(list) < 100 {
+			break
+		}
+	}
+	return all, nil
+}
+
+func has(is issue, name string) bool {
+	for _, l := range is.Labels {
+		if strings.EqualFold(l.Name, name) {
+			return true
+		}
+	}
+	return false
+}
+
+func render(w io.Writer, issues []issue) {
+	type row struct {
+		is issue
+		s  *summary
+	}
+	var rows []row
+	for _, is := range issues {
+		if len(is.PullRequest) > 0 && string(is.PullRequest) != "null" || has(is, "ungültig") || has(is, "invalid") {
+			continue
+		}
+		if s, ok := parse(is.Body); ok {
+			rows = append(rows, row{is, s})
+		}
+	}
+	sort.Slice(rows, func(i, j int) bool {
+		a, b := strings.ToLower(rows[i].s.Model), strings.ToLower(rows[j].s.Model)
+		if a != b {
+			return a < b
+		}
+		return rows[i].is.Number > rows[j].is.Number
+	})
+	fmt.Fprintln(w, "# Geprüfte Hardware")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "Laufwerke, auf denen jemand `fpt hwtest` ausgeführt und das Ergebnis eingereicht hat – in fpt mit")
+	fmt.Fprintln(w, "„Bericht einreichen“ (Oberfläche: *Diagnose → Hardware-Prüfung*, danach *Auf GitHub einreichen*). Die Liste")
+	fmt.Fprintln(w, "entsteht automatisch aus den Berichten; jede Zeile verweist auf den vollständigen Bericht.")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "**Gegenprobe:** Vor der Hardware-Löschung schreibt fpt echte Test-Fotos; danach darf die Dateisuche")
+	fmt.Fprintln(w, "an diesen Stellen nichts mehr finden. **Bestätigt** heißt: Der Bericht wurde von Hand gesichtet.")
+	fmt.Fprintln(w, "Ohne diesen Vermerk sind es Angaben der Einreichenden.")
+	fmt.Fprintln(w)
+	if len(rows) == 0 {
+		fmt.Fprintln(w, "*Noch keine Berichte – der erste kann von dir kommen.*")
+		return
+	}
+	fmt.Fprintf(w, "%d Berichte.\n\n", len(rows))
+	fmt.Fprintln(w, "| Laufwerk | Größe | Anschluss | Hardware-Löschung | Gegenprobe | Fehler | fpt | System | Bericht |")
+	fmt.Fprintln(w, "|---|---|---|---|---|---|---|---|---|")
+	for _, r := range rows {
+		s := r.s
+		fails := 0
+		for _, st := range s.Steps {
+			if st.Status == "FEHLER" {
+				fails++
+			}
+		}
+		methods, proof := erase(s)
+		conn := esc(s.Protocol)
+		if s.Bridge != "" && !strings.EqualFold(s.Bridge, s.Protocol) {
+			conn += " · " + esc(s.Bridge)
+		}
+		rep := fmt.Sprintf("[#%d](https://github.com/FleXIT01/Festplatten/issues/%d)", r.is.Number, r.is.Number)
+		if has(r.is, "bestätigt") || has(r.is, "confirmed") {
+			rep += " ✔ bestätigt"
+		}
+		fmt.Fprintf(w, "| %s<br><sub>FW %s</sub> | %s | %s | %s | %s | %d | %s | %s | %s |\n",
+			esc(s.Model), esc(s.Firmware), si(s.Size), conn, methods, proof, fails, esc(s.Version), esc(s.System), rep)
+	}
+}
+
+func main() {
+	file := flag.String("issues", "", "Issues aus dieser JSON-Datei statt von der GitHub-API")
+	flag.Parse()
+	var issues []issue
+	var err error
+	if *file != "" {
+		var b []byte
+		if b, err = os.ReadFile(*file); err == nil {
+			err = json.Unmarshal(b, &issues)
+		}
+	} else {
+		issues, err = fetch()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hardwareliste:", err)
+		os.Exit(1)
+	}
+	render(os.Stdout, issues)
+}

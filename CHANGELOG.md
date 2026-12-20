@@ -5,6 +5,17 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Neu
+- **Hardware-Bericht mit einem Klick einreichen:** Nach `fpt hwtest` (und mit `fpt hwtest submit`) zeigt fpt
+  den Bericht an und öffnet das fertig ausgefüllte GitHub-Formular – nur noch absenden. In der Oberfläche
+  Knopf *Auf GitHub einreichen* bzw. *Diagnose → Hardware-Bericht einreichen*; im Live-System ein QR-Code.
+  Seriennummern werden gekürzt.
+- **Gegenprobe bei der Hardware-Prüfung:** Vor der Hardware-Löschung legt fpt echte Test-Fotos ab; danach
+  darf die Dateisuche keines mehr finden.
+- **Hinweis auf Hardware-RAID-Controller** in der Hardware-Prüfung (Löschbefehle erreichen die Platten nicht).
+- **Liste „Geprüfte Hardware“** (`docs/HARDWARE.md`), wird aus den eingereichten Berichten automatisch erzeugt.
+- **Signiertes Schreibschutz-Protokoll:** `fpt writeblock` nimmt beim Setzen einen Fingerabdruck und prüft
+  mit einem Schreibversuch, dass wirklich abgelehnt wird; `--off` vergleicht und schreibt ein signiertes
+  Protokoll „UNVERÄNDERT“/„VERÄNDERT“ (`--full`: Fingerabdruck über das ganze Laufwerk).
 - **Sichern & Wiederherstellen (`fpt backup`, Menüpunkt 28, Oberfläche: neue Kategorie „Sichern“).**
   Laufwerke regelmäßig in einen Sicherungsordner sichern – jeder **Stand** ist vollständig, gespeichert
   werden aber nur Blöcke, die es im Ordner noch nicht gibt:

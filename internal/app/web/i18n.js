@@ -555,6 +555,16 @@ const EN = {
   "Stand als Image exportieren": "Export snapshot as image",
   "Macht aus einem Stand eine Image-Datei – z. B. VHDX, um den alten Rechner in Hyper-V oder VirtualBox zu starten.": "Turns a snapshot into an image file – e.g. VHDX, to boot the old computer in Hyper-V or VirtualBox.",
   "Ziel-Datei (.vhdx, .vhd, .img, .img.gz, .E01)": "Target file (.vhdx, .vhd, .img, .img.gz, .E01)",
+  // Hardware-Bericht
+  "Hardware-Bericht einreichen": "Submit hardware report",
+  "Zeigt den Bericht einer Hardware-Prüfung (Seriennummer gekürzt, keine Dateiinhalte) und öffnet ihn fertig ausgefüllt auf GitHub – dort nur noch absenden. Dafür braucht man ein kostenloses GitHub-Konto.": "Shows the report of a hardware test (serial number shortened, no file contents) and opens it fully filled in on GitHub – just submit it there. This needs a free GitHub account.",
+  "Ordner mit den Prüfprotokollen (das neueste wird genommen)": "Folder with the test reports (the newest is used)",
+  "Bericht einreichen": "Submit report",
+  "Danke! Der Bericht hilft, fpt auf weiterer Hardware zu bestätigen. Übertragen wird nur, was in der Ausgabe unten unter „Das wird übertragen“ steht – die Seriennummer ist gekürzt. Auf GitHub (kostenloses Konto) nur noch „Submit new issue“ drücken; vorher lässt sich alles ändern.": "Thank you! The report helps confirm fpt on more hardware. Only what is shown in the output below under “This will be sent” is transmitted – the serial number is shortened. On GitHub (free account) just press “Submit new issue”; you can change everything before that.",
+  "Auf GitHub einreichen": "Submit on GitHub",
+  "Schreibschutz aufheben (signiertes Protokoll: unverändert?)": "Remove write protection (signed report: unchanged?)",
+  "Fingerabdruck über das ganze Laufwerk (statt 16 Stichproben – dauert, gilt auch beim Aufheben)": "Fingerprint of the whole drive (instead of 16 samples – takes a while, also applies when removing)",
+  "Laufwerk per Software schreibschützen, bevor es untersucht oder gesichert wird (Linux, Windows) – ersetzt keinen Hardware-Writeblocker. fpt prüft, dass der Schutz wirkt, und schreibt beim Aufheben ein signiertes Protokoll, ob das Laufwerk unverändert blieb.": "Write-protect a drive in software before examining or imaging it (Linux, Windows) – does not replace a hardware write blocker. fpt checks that the protection works and, when removing it, writes a signed report on whether the drive stayed unchanged.",
 };
 
 // Texte mit eingesetzten Werten

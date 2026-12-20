@@ -1837,8 +1837,17 @@ den Assistenten „Forensische Sicherung“ und „Defektes Laufwerk sichern“.
 sudo fpt writeblock /dev/sdb             # setzen
 sudo fpt writeblock /dev/sdb --status    # anzeigen
 sudo fpt image create /dev/sdb beweis.E01 --write-block --case "AZ 4711/26"
-sudo fpt writeblock /dev/sdb --off       # aufheben
+sudo fpt writeblock /dev/sdb --off       # aufheben (prüft und schreibt das Protokoll)
 ```
+
+**Gerichtsfestes Protokoll:** Beim Setzen nimmt fpt einen Fingerabdruck des Laufwerks (SHA-256 über 16
+verteilte Bereiche, mit `--full` über das ganze Laufwerk) und prüft mit einem harmlosen Schreibversuch
+(derselbe Inhalt auf Sektor 0), dass das Betriebssystem wirklich ablehnt. Beim Aufheben vergleicht fpt den
+Fingerabdruck erneut und schreibt ein **signiertes Schreibschutz-Protokoll** (JSON, HTML, TXT, PDF wie
+die Löschzertifikate) mit Zeiten, Verfahren, Schreibversuch und Ergebnis „UNVERÄNDERT“ oder „VERÄNDERT“.
+Prüfen lässt es sich wie jedes Zertifikat mit `fpt cert verify DATEI`. Hat sich etwas verändert, endet
+`--off` mit einem Fehler. Der Stichproben-Fingerabdruck erkennt nicht jede Einzeländerung – für den
+vollständigen Nachweis `--full` verwenden (dauert so lange wie einmal Lesen).
 
 Unter macOS gibt es keinen Software-Schreibschutz – dort das fpt-Live-System oder einen
 Hardware-Schreibblocker verwenden. Geprüft unter Linux an einem Loop-Gerät (Schreiben scheitert,
@@ -2034,8 +2043,23 @@ sudo fpt hwtest /dev/sdb --destructive --all-methods    # jedes verfügbare Lös
 
 Bei der Hardware-Löschung schreibt fpt vorher zufällige Testdaten, nimmt Fingerabdrücke und prüft danach,
 dass sich wirklich alles verändert hat – eine Firmware, die nur „erledigt“ meldet, fällt so auf.
-Das Protokoll (`hwtest-protokolle/`) bitte gern als GitHub-Issue („Hardware-Prüfprotokoll“) einreichen:
-so wird fpt Laufwerk für Laufwerk auf echter Hardware bestätigt.
+Zusätzlich gibt es eine **Gegenprobe**: Vor der Hardware-Löschung legt fpt 16 echte Test-Fotos (JPEG)
+auf das Laufwerk und prüft, dass die Dateisuche sie findet; danach darf sie keines mehr finden.
+Erkennt fpt einen Hardware-RAID-Controller (PERC, MegaRAID, Smart Array …), steht im Protokoll ein Hinweis:
+Hinter dem Controller erreichen Löschbefehle die echten Platten nicht – Platten auf JBOD/HBA umstellen.
+
+**Bericht einreichen – ohne GitHub-Kenntnisse:** Nach der Prüfung zeigt fpt den Bericht an
+(Seriennummer gekürzt, keine Dateiinhalte) und öffnet das fertig ausgefüllte Formular auf GitHub –
+nur noch anmelden (kostenloses Konto) und *Submit new issue* drücken. In der Oberfläche: Knopf
+*Auf GitHub einreichen* unter dem Ergebnis, oder später *Diagnose → Hardware-Bericht einreichen*.
+Im Live-System ohne Browser zeigt fpt einen QR-Code fürs Handy (oder über die Fernbedienung, Menüpunkt 20).
+
+```bash
+fpt hwtest submit                        # neuesten Bericht aus hwtest-protokolle/ einreichen
+fpt hwtest submit fpt-hwtest-….json      # bestimmten Bericht
+```
+
+Aus allen Berichten entsteht automatisch die Liste [Geprüfte Hardware](HARDWARE.md).
 
 Trockenlauf ohne echtes Laufwerk (simuliert): `FPT_SIM=1 fpt hwtest sim:ata --destructive --all-methods`
 (auch `sim:nvme`, Zusätze `:lie` für eine lügende Firmware, `:hpa`, `:frozen`).

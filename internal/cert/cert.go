@@ -435,6 +435,8 @@ func kindName(k string) string {
 		return "Physische Vernichtung des Datenträgers"
 	case "mobile-wipe":
 		return "Smartphone-Löschung (Werksreset)"
+	case "write-block":
+		return "Schreibschutz-Protokoll (forensisch: Laufwerk unverändert)"
 	}
 	return k
 }

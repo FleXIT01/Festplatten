@@ -1,0 +1,42 @@
+# Erzeugt docs/HARDWARE.md aus den eingereichten Hardware-Berichten (Issues mit Label „hardware“).
+# Issue-Texte sind fremde Eingaben: Sie werden nur als Daten gelesen (JSON-Teil), nie ausgeführt;
+# das Programm entschärft jeden Wert für Markdown.
+name: Hardware-Liste
+
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled, closed, reopened, deleted]
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: read
+
+concurrency:
+  group: hardware-liste
+  cancel-in-progress: false
+
+jobs:
+  liste:
+    if: github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'hardware') || github.event.action == 'unlabeled' || github.event.action == 'deleted'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Liste erzeugen
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: go run ./scripts/hardwareliste > docs/HARDWARE.md
+      - name: Übernehmen, wenn sich etwas geändert hat
+        run: |
+          if git diff --quiet -- docs/HARDWARE.md; then echo "unverändert"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/HARDWARE.md
+          git commit -m "Hardware-Liste aktualisiert"
+          for i in 1 2 3; do git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 5; done
+          exit 1

@@ -265,6 +265,7 @@ has that the current state no longer has.
   When cloning to a larger disk, tick **extend afterwards**.
 * **Forensic work:** **Clone & images** → **Write protection** sets a drive to read-only in the operating
   system (Linux, Windows) before you examine or image it; the E01 and rescue wizards have the same switch.
+  When you release it, fpt compares a fingerprint and writes a signed protocol (“drive unchanged”).
   A hardware write blocker is still the safest choice.
 * **Bootable USB sticks:** **Create Linux stick** (Ubuntu, Mint, Debian, Fedora, Raspberry Pi OS … for PCs
   and ARM – fpt downloads the current version itself, verifies it and checks the whole stick at the end),
@@ -301,6 +302,9 @@ has that the current state no longer has.
   in the live system menu item **26** (onto a second USB stick), or `fpt support`. The ZIP file contains no
   passwords, keys or file contents. A step-by-step list for testing on real hardware (German):
   [Prüfliste](PRUEFLISTE.md).
+* **Help confirm fpt on real drives:** **Diagnostics → Hardware test**, then **Submit on GitHub** – the
+  report is pre-filled (serial number shortened), you only sign in and send it. All reports end up in
+  [tested hardware](HARDWARE.md).
 
 ---
 
