@@ -22,7 +22,7 @@ func init() {
        backup restore ORDNER[@STAND] ZIEL [--force-system]     (Laufwerk zurückspielen)
        backup files ORDNER[@STAND] --out ZIELORDNER [--filter *.docx] [--part N]   (einzelne Dateien holen)
        backup export ORDNER[@STAND] DATEI.vhdx|.img|.E01       (Stand als Image, z. B. für eine VM)
-       backup schedule add NAME QUELLE ORDNER [--every täglich|stündlich|wöchentlich] [--at 02:30] [--day mo] [--keep-… --mail-…]
+       backup schedule add NAME QUELLE ORDNER [--every täglich|stündlich|wöchentlich] [--at 02:30] [--day mo] [--encrypt] [--keep-… --mail-…]
        backup schedule list | backup schedule remove NAME
        Jeder Stand ist eine vollständige Sicherung, gespeichert werden aber nur Blöcke, die es im Ordner noch nicht
        gibt (Deduplizierung) – die zweite Sicherung eines Laufwerks braucht meist nur wenige Prozent Platz.

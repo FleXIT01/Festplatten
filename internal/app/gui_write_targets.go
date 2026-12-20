@@ -119,6 +119,11 @@ func guiWritePaths(c *command, args []string) []string {
 			}
 			return paths
 		}
+	case "backup":
+		switch pos[0] {
+		case "restore", "zurueck", "zurück", "export", "create", "erstellen":
+			return at(2)
+		}
 	case "part":
 		switch pos[0] {
 		case "show", "anzeigen", "types":

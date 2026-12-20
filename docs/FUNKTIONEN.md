@@ -68,6 +68,7 @@ stehen darunter zusätzlich **n) Neustart** und **a) Ausschalten** (`fpt neustar
 | 25 | Netzwerk & WLAN (Kabel, Adresse, fehlende Treiber · im Live-System mit WLAN verbinden) | Zeigt jede Netzwerkkarte (Kabel, WLAN, Handy per USB) mit Treiber, Kabel-Zustand und Adresse, dazu Karten, für die kein Treiber da ist. Im Live-System danach auf Wunsch WLAN suchen und verbinden (WPA2/WPA3 mit Passwort oder offen). | `fpt netz` · `fpt netz wlan` |
 | 26 | Diagnose speichern – für Fehlermeldungen (Netzwerk, Treiber, Hardware, Laufwerke; ohne Kennwörter) | Sammelt für Fehlermeldungen eine ZIP-Datei: Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber (mit Kennung), Kernel-Meldungen, Laufwerke, Boot-Modus und Einstellungen – ohne Kennwörter, Schlüssel oder Dateiinhalte. Im Live-System landet sie auf einem zweiten USB-Stick, sonst im Download-Ordner oder einem frei gewählten Ordner. | `fpt support [ZIEL]` |
 | 27 | Welches Betriebssystem ist auf einem Laufwerk? (Windows, Linux, macOS, Android – nur lesen) | Zeigt je Partition, welches Betriebssystem installiert ist: Windows mit Version, Edition, Build, Rechnername und Installationsdatum (aus der Registry), Linux-Distribution mit Rechnername und Kernel, macOS-Version, Android-Version, dazu EFI-Startpartition mit ihren Starteinträgen und Windows-Wiederherstellung. Verschlüsselte Partitionen werden benannt (BitLocker → Windows, LUKS → Linux, FileVault → macOS), mit Kennwort auch gelesen. Ändert nichts. | `fpt os GERÄT` |
+| 28 | Sichern & Wiederherstellen (Laufwerk sichern, Stände, Dateien holen, zurückspielen) | Untermenü: Laufwerk jetzt sichern (nur Änderungen werden gespeichert), Stände eines Sicherungsordners anzeigen, einzelne Dateien aus einem Stand holen, einen Stand auf ein Laufwerk zurückspielen oder die Sicherung gründlich prüfen. Zeitpläne und Aufräumen gibt es in der Oberfläche und mit `fpt backup schedule` / `fpt backup prune`. | `fpt backup run QUELLE ORDNER` · `fpt backup list ORDNER` · `fpt backup files ORDNER[@STAND] --out ZIEL` · `fpt backup restore ORDNER[@STAND] ZIEL` · `fpt backup check ORDNER --full` |
 | 0 | Beenden | Beendet das Menü. Im Live-System öffnet sich eine Shell. | — |
 
 Jeder Punkt zeigt nach dem Ende „[Eingabe] weiter …“ – mit Enter zurück ins Menü. Löschende Punkte verlangen
@@ -222,7 +223,21 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Schreibschutz | Laufwerk per Software schreibschützen, bevor es untersucht oder gesichert wird (Linux, Windows) – ersetzt keinen Hardware-Writeblocker. | `fpt writeblock` |
 | Image prüfen | Prüfsumme gegen die Metadaten bzw. die im E01 gespeicherten Hashwerte kontrollieren. | `fpt image verify` |
 
-#### 3.2.7 Partitionen
+#### 3.2.7 Sichern
+
+| Assistent | Wozu | Befehl |
+|---|---|---|
+| Jetzt sichern | Sichert ein Laufwerk in einen Sicherungsordner (z. B. auf einer externen Platte). Jeder Stand ist vollständig, gespeichert werden aber nur Änderungen – die zweite Sicherung braucht meist nur wenige Prozent Platz. Unter Windows im laufenden Betrieb über eine Schattenkopie. | `fpt backup run` |
+| Sicherung planen | Sichert automatisch nach Zeitplan – als Systemdienst, auch ohne Anmeldung (Windows: Aufgabenplanung, Linux: systemd, macOS: launchd). Alte Stände werden nach der Aufbewahrungsregel entfernt. | `fpt backup schedule` |
+| Geplante Sicherungen | Zeigt alle Zeitpläne mit dem letzten Stand – oder entfernt einen Plan (der Sicherungsordner bleibt erhalten). | `fpt backup schedule` |
+| Stände anzeigen | Alle Stände eines Sicherungsordners mit Datum, Quelle, Notiz und Platzbedarf. | `fpt backup list` |
+| Dateien aus Sicherung holen | Holt einzelne Dateien und Ordner aus einem Stand – auch solche, die es auf dem Laufwerk längst nicht mehr gibt. Die Sicherung bleibt unverändert. | `fpt backup files` |
+| Laufwerk zurückspielen | Spielt einen Stand vollständig auf ein Laufwerk zurück (z. B. nach einem Plattentausch). Freier Platz wird nicht geschrieben; ein etwas kleineres Ziel geht, wenn alles Belegte darauf passt. | `fpt backup restore` |
+| Sicherung prüfen | Prüft, ob alle Stände vollständig wiederherstellbar sind. Gründlich: jeder Block wird gelesen und gegen seine Prüfsumme geprüft. | `fpt backup check` |
+| Alte Stände aufräumen | Entfernt alte Stände nach einer Regel (z. B. 7 tägliche, 4 wöchentliche, 12 monatliche) und gibt den Platz frei. Der neueste Stand bleibt immer. | `fpt backup prune` |
+| Stand als Image exportieren | Macht aus einem Stand eine Image-Datei – z. B. VHDX, um den alten Rechner in Hyper-V oder VirtualBox zu starten. | `fpt backup export` |
+
+#### 3.2.8 Partitionen
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
@@ -239,7 +254,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Partitionstabelle sichern | Speichert die Partitionstabelle als Datei – vor jeder Änderung empfehlenswert. | `fpt part backup` |
 | Partitionstabelle wiederherstellen | Schreibt eine zuvor gesicherte Partitionstabelle zurück auf das Laufwerk. | `fpt part restore` |
 
-#### 3.2.8 USB & Start
+#### 3.2.9 USB & Start
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
@@ -252,7 +267,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Multiboot-Stick | Viele ISOs auf einem Stick, Menü automatisch (BIOS, UEFI, Secure Boot). | `fpt usb multiboot` |
 | fpt-Werkzeugstick | Stick formatieren und fpt für alle Systeme draufkopieren. | `fpt usb kit` |
 
-#### 3.2.9 Diagnose
+#### 3.2.10 Diagnose
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
@@ -267,21 +282,21 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Laufwerksdetails | Identify, HPA/DCO, Löschfähigkeiten, Partitionen. | `fpt info` |
 | Welches Betriebssystem ist drauf? | Erkennt je Partition Windows, Linux, macOS und Android – mit Version, Edition, Rechnername und Startpartition. Nur lesend. | `fpt os` |
 
-#### 3.2.10 Netzwerk
+#### 3.2.11 Netzwerk
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
 | Laufwerke im Netz freigeben | Nur lesend, TLS-verschlüsselt – Rettung von einem anderen Rechner. Läuft bis „Abbrechen“. | `fpt serve` |
 | Entferntes Laufwerk sichern | Freigabe eines anderen Rechners als Image retten. | `fpt rescue` |
 
-#### 3.2.11 Hersteller & Firmware
+#### 3.2.12 Hersteller & Firmware
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 104 Assistenten.
+Insgesamt 113 Assistenten.
 
 ---
 

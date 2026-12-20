@@ -65,6 +65,26 @@ func commandLevel(args []string) int {
 			return 2
 		}
 		return 3
+	case "backup":
+		sub := ""
+		if len(args) > 1 {
+			sub = args[1]
+		}
+		switch sub {
+		case "list", "ls", "liste", "staende", "check", "pruefe", "prüfen":
+			return 1
+		case "schedule", "zeitplan", "plan":
+			if len(args) > 2 && (args[2] == "list" || args[2] == "ls" || args[2] == "liste") {
+				return 1
+			}
+			return 3 // richtet einen Systemdienst ein bzw. entfernt ihn
+		case "run", "jetzt", "start", "init", "prune", "aufraeumen", "aufräumen", "files", "dateien", "export", "create", "erstellen", "verify", "pruefen":
+			if writesToDevice("backup", args) {
+				return 3
+			}
+			return 2
+		}
+		return 3 // restore (überschreibt ein Laufwerk), run-job
 	case "support":
 		if has("--force") {
 			return 3 // auch ein Nicht-USB-Laufwerk einhängen und beschreiben
@@ -142,6 +162,8 @@ func writesToDevice(cmd string, args []string) bool {
 		return len(pos) > 1 && isDevTarget(pos[1])
 	case "image": // image create QUELLE ZIEL
 		return len(pos) > 2 && isDevTarget(pos[2])
+	case "backup": // backup export|create STAND ZIEL
+		return len(pos) > 2 && pos[0] != "run" && isDevTarget(pos[2])
 	}
 	return false
 }

@@ -100,6 +100,7 @@ var menuItems = []string{
 	"Netzwerk & WLAN (Kabel, Adresse, fehlende Treiber · im Live-System mit WLAN verbinden)",
 	"Diagnose speichern – für Fehlermeldungen (Netzwerk, Treiber, Hardware, Laufwerke; ohne Kennwörter)",
 	"Welches Betriebssystem ist auf einem Laufwerk? (Windows, Linux, macOS, Android – nur lesen)",
+	"Sichern & Wiederherstellen (Laufwerk sichern, Stände, Dateien holen, zurückspielen)",
 }
 
 func runMenu() error {
@@ -135,6 +136,8 @@ func runMenu() error {
 				}
 			}
 			continue
+		case "28":
+			menuBackup()
 		case "27":
 			if dev := pickDevice("Laufwerk"); dev != "" {
 				runSub("os", dev)
@@ -403,5 +406,48 @@ func runMenu() error {
 				runSub("cert", "save", dev)
 			}
 		}
+	}
+}
+
+// menuBackup ist das Untermenü „Sichern & Wiederherstellen“ (Menüpunkt 28).
+func menuBackup() {
+	ui.Println()
+	for i, t := range []string{"Jetzt sichern", "Stände anzeigen", "Dateien aus Sicherung holen", "Laufwerk zurückspielen", "Sicherung prüfen"} {
+		ui.Printf("  %d) %s\n", i+1, ui.T(t))
+	}
+	ch := strings.TrimSpace(ui.ReadLine(ui.T("\nAuswahl: ")))
+	if ch < "1" || ch > "5" || len(ch) != 1 {
+		return
+	}
+	dir := ui.Ask(ui.T("Sicherungsordner (auf einem ANDEREN Laufwerk)"), "")
+	if dir == "" {
+		return
+	}
+	switch ch {
+	case "1":
+		if src := pickDevice("Was sichern?"); src != "" {
+			runSub("backup", "run", src, dir)
+		}
+	case "2":
+		runSub("backup", "list", dir)
+	case "3":
+		stand := ui.Ask(ui.T("Stand (Nummer aus „Stände anzeigen“, leer = neuester)"), "")
+		out := ui.Ask(ui.T("Hierhin kopieren"), "")
+		if out != "" {
+			if stand != "" {
+				dir += "@" + stand
+			}
+			runSub("backup", "files", dir, "--out", out)
+		}
+	case "4":
+		stand := ui.Ask(ui.T("Stand (Nummer, leer = neuester)"), "")
+		if dst := pickDevice("Ziel (wird überschrieben)"); dst != "" {
+			if stand != "" {
+				dir += "@" + stand
+			}
+			runSub("backup", "restore", dir, dst)
+		}
+	case "5":
+		runSub("backup", "check", dir, "--full")
 	}
 }

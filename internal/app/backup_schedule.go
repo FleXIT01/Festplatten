@@ -195,6 +195,15 @@ func scheduleAdd(args []string) error {
 	} else {
 		os.Remove(pf)
 	}
+	sf := filepath.Join(jd, name+".smtp")
+	if u, pw := os.Getenv("FPT_SMTP_USER"), os.Getenv("FPT_SMTP_PASSWORD"); job.MailTo != "" && (u != "" || pw != "") {
+		b, _ := json.Marshal(map[string]string{"user": u, "pass": pw})
+		if err := os.WriteFile(sf, b, 0o600); err != nil {
+			return err
+		}
+	} else {
+		os.Remove(sf)
+	}
 	if err := installSchedule(job, jf); err != nil {
 		return fmt.Errorf("Zeitplan eintragen: %v", err)
 	}
@@ -282,6 +291,7 @@ func scheduleRemove(name string) error {
 		ui.Warn("Zeitplan austragen: %v", err)
 	}
 	os.Remove(filepath.Join(jobDir(), name+".kennwort"))
+	os.Remove(filepath.Join(jobDir(), name+".smtp"))
 	if err := os.Remove(jf); err != nil {
 		return err
 	}
@@ -304,6 +314,13 @@ func backupRunJob(args []string) error {
 	}
 	if pw := readJobPassword(j.Name); pw != "" {
 		os.Setenv("FPT_KEY", pw)
+	}
+	if b, err := os.ReadFile(filepath.Join(filepath.Dir(args[0]), j.Name+".smtp")); err == nil {
+		var m map[string]string
+		if json.Unmarshal(b, &m) == nil {
+			os.Setenv("FPT_SMTP_USER", m["user"])
+			os.Setenv("FPT_SMTP_PASSWORD", m["pass"])
+		}
 	}
 	ui.AssumeYes = true
 	bf := backupFlags{keep: j.Keep, mailTo: j.MailTo, smtp: j.SMTP, mailFrm: j.MailFrm}
