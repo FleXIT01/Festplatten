@@ -351,7 +351,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | Befehl | auch | Beschreibung |
 |---|---|---|
 | `fpt clone` | klonen | Laufwerk 1:1 klonen mit SHA-256-Verifikation |
-| `fpt image` | backup | Images erstellen (parallel gzip), wiederherstellen, prüfen |
+| `fpt image` | abbild | Images erstellen (parallel gzip), wiederherstellen, prüfen |
 
 ### Partitionen
 
@@ -395,4 +395,10 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt update` | version | Version anzeigen, online auf eine neuere Fassung prüfen und selbst aktualisieren |
 | `fpt gui` | web, oberflaeche, app | Grafische Oberfläche im eigenen Programmfenster (lokal, mit Zugangsschlüssel) |
 | `fpt menu` |  | Interaktives Menü (Standard ohne Befehl) |
+
+### Sichern
+
+| Befehl | auch | Beschreibung |
+|---|---|---|
+| `fpt backup` | sicherung, sichern | Laufwerke regelmäßig sichern: nur Änderungen, komprimiert, auf Wunsch verschlüsselt – mit Zeitplan und Wiederherstellen |
 

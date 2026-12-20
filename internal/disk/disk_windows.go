@@ -495,3 +495,25 @@ func List() ([]Info, error) {
 func IsMountedPath(path string) bool { return false }
 
 func syncDev(d *dev) error { return d.f.Sync() }
+
+// MountedVolume: ein eingehängtes Windows-Volume auf einem physischen Laufwerk.
+type MountedVolume struct {
+	Letter string // „C:“ (leer ohne Buchstabe)
+	Path   string // \\?\Volume{…}
+	Offset int64  // Beginn auf dem Laufwerk
+}
+
+// MountedVolumes liefert die Volumes (mit Laufwerksbuchstaben) auf dem physischen Laufwerk path.
+func MountedVolumes(path string) []MountedVolume {
+	n := diskNumberFromPath(path)
+	if n < 0 {
+		return nil
+	}
+	var out []MountedVolume
+	for _, v := range listVolumes() {
+		if len(v.disks) == 1 && v.disks[0] == n && v.letter != "" {
+			out = append(out, MountedVolume{Letter: v.letter, Path: v.path, Offset: v.offsets[0]})
+		}
+	}
+	return out
+}

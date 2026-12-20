@@ -53,7 +53,7 @@ func init() {
 	register(&command{name: "clone", aliases: []string{"klonen"}, group: "Klonen & Images",
 		short: "Laufwerk 1:1 klonen mit SHA-256-Verifikation",
 		usage: "clone QUELLE ZIEL [--verify] [--skip-errors] [--size N] [--used-only] [--extend] [--force-system]", run: cmdClone})
-	register(&command{name: "image", aliases: []string{"backup"}, group: "Klonen & Images",
+	register(&command{name: "image", aliases: []string{"abbild"}, group: "Klonen & Images",
 		short: "Images erstellen (parallel gzip), wiederherstellen, prüfen",
 		usage: "image create QUELLE DATEI.img|.img.gz|.luks|.vhd|.E01 [--verify] [--skip-errors] [--fixed] [--used-only] [--write-block] [--encrypt] | image restore DATEI ZIEL [--verify] | image verify DATEI\n" +
 			"       E01 (forensisch, EnCase-kompatibel, MD5+SHA-1 im Abbild): --case --evidence --examiner --description --notes --segment-size 1.4G\n       Quellen dürfen auch VHD, VHDX, VMDK, QCOW2, VDI, E01, Ex01 oder Apple-DMG sein (Konvertierung).\n       --encrypt bzw. Endung .luks: verschlüsseltes Image (LUKS2, mit cryptsetup und als crypt:DATEI lesbar).", run: cmdImage})
@@ -862,6 +862,8 @@ func cmdClone(args []string) error {
 	var unused [][2]int64
 	if *usedOnlyF {
 		unused = usedOnly(src)
+	} else if u, ok := src.(interface{ UnusedRanges() [][2]int64 }); ok {
+		unused = u.UnusedRanges() // Sicherungsstand: nicht gesicherte (freie) Bereiche nicht schreiben
 	}
 	o := imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Stop: &Stop, Unused: unused, TableLast: devTarget,
 		Log: func(m string) { ui.Info("%s", m) }}

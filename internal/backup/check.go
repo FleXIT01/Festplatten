@@ -50,7 +50,7 @@ func (r *Repo) Check(full bool, progress func(done, total int64)) (*CheckResult,
 	res.Chunks = len(ids)
 	var (
 		mu      sync.Mutex
-		next    int64 = -1
+		next    atomic.Int64
 		done    atomic.Int64
 		wg      sync.WaitGroup
 		bad     = map[string]bool{}
@@ -64,7 +64,7 @@ func (r *Repo) Check(full bool, progress func(done, total int64)) (*CheckResult,
 		go func() {
 			defer wg.Done()
 			for {
-				i := atomic.AddInt64(&next, 1)
+				i := next.Add(1) - 1
 				if i >= int64(len(ids)) {
 					return
 				}

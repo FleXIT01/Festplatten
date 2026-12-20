@@ -64,7 +64,7 @@ func (r *Repo) Run(src disk.Device, o Options) (*Snapshot, error) {
 	}
 	unused := normalize(o.Unused)
 	var (
-		next     int64 = -1
+		next     atomic.Int64
 		done     atomic.Int64
 		st       Stats
 		mu       sync.Mutex
@@ -100,7 +100,7 @@ func (r *Repo) Run(src disk.Device, o Options) (*Snapshot, error) {
 			defer wg.Done()
 			buf := make([]byte, cs)
 			for {
-				idx := atomic.AddInt64(&next, 1)
+				idx := next.Add(1) - 1
 				if idx >= int64(n) || failed() {
 					return
 				}
