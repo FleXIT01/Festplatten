@@ -318,6 +318,9 @@ func printSmart(r *smart.Report) {
 	}
 	ui.Printf("  Zustand:           %s%s\n", colorHealth(r.Health), pct)
 	ui.Printf("  Seriennummer:      %s\n  Firmware:          %s\n", r.Serial, r.Firmware)
+	if r.Family != "" {
+		ui.Printf("  Modellfamilie:     %s\n", r.Family)
+	}
 	if r.TemperatureC >= 0 {
 		ui.Printf("  Temperatur:        %d °C\n", r.TemperatureC)
 	}
@@ -342,6 +345,27 @@ func printSmart(r *smart.Report) {
 	if n := r.NVMe; n != nil {
 		ui.Printf("  Kritische Warnung: 0x%02X\n  Reserve:           %d %% (Schwelle %d %%)\n  Abnutzung:         %d %%\n  Medienfehler:      %s\n  Unsichere Abschaltungen: %s\n",
 			n.CriticalWarning, n.AvailableSpare, n.SpareThreshold, n.PercentageUsed, n.MediaErrors, n.UnsafeShutdowns)
+	}
+	if len(r.NVMeErrors) > 0 {
+		var rows [][]string
+		for i, e := range r.NVMeErrors {
+			if i == 16 {
+				break
+			}
+			art := ui.T("Verwaltung")
+			if e.Queue != 0 {
+				art = ui.T("Lesen/Schreiben")
+			}
+			lba := "–"
+			if e.Media && e.LBA != 0 && e.LBA != ^uint64(0) {
+				lba = fmt.Sprint(e.LBA)
+			}
+			rows = append(rows, []string{fmt.Sprint(e.Count), art, ui.T(e.Text), lba})
+		}
+		ui.Println()
+		ui.Printf("  %s\n", ui.Tf("Fehlerprotokoll (%d Einträge, neueste zuerst):", len(r.NVMeErrors)))
+		ui.Table(os.Stdout, []string{"Nr.", "Befehl", "Fehler", "Block"}, rows)
+		ui.Info("Einträge zu Verwaltungsbefehlen („ungültiges Feld“) entstehen oft durch Abfragen des Systems und sind harmlos.")
 	}
 	if len(r.Attrs) > 0 {
 		var rows [][]string

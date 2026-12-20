@@ -27,29 +27,32 @@ type Attr struct {
 
 // Report ist das Ergebnis einer SMART-Auswertung.
 type Report struct {
-	Device       string              `json:"device"`
-	Model        string              `json:"model"`
-	Serial       string              `json:"serial"`
-	Firmware     string              `json:"firmware"`
-	Protocol     string              `json:"protocol"`
-	Health       string              `json:"health"`
-	HealthPct    int                 `json:"health_percent"`
-	Reasons      []string            `json:"reasons,omitempty"`
-	TemperatureC int                 `json:"temperature_c"`
-	PowerOnHours int64               `json:"power_on_hours"`
-	PowerCycles  int64               `json:"power_cycles"`
-	BytesWritten int64               `json:"bytes_written"`
-	BytesRead    int64               `json:"bytes_read"`
-	Reallocated  int64               `json:"reallocated_sectors"`
-	Pending      int64               `json:"pending_sectors"`
-	Uncorrect    int64               `json:"uncorrectable_sectors"`
-	CRCErrors    int64               `json:"crc_errors"`
-	SmartPassed  *bool               `json:"smart_passed,omitempty"`
-	Attrs        []Attr              `json:"attributes,omitempty"`
-	NVMe         *ata.NVMeSMART      `json:"nvme,omitempty"`
-	Identify     *ata.Identify       `json:"identify,omitempty"`
-	Controller   *ata.NVMeController `json:"nvme_controller,omitempty"`
-	Note         string              `json:"note,omitempty"`
+	Device          string               `json:"device"`
+	Model           string               `json:"model"`
+	Serial          string               `json:"serial"`
+	Firmware        string               `json:"firmware"`
+	Protocol        string               `json:"protocol"`
+	Health          string               `json:"health"`
+	HealthPct       int                  `json:"health_percent"`
+	Reasons         []string             `json:"reasons,omitempty"`
+	TemperatureC    int                  `json:"temperature_c"`
+	PowerOnHours    int64                `json:"power_on_hours"`
+	PowerCycles     int64                `json:"power_cycles"`
+	BytesWritten    int64                `json:"bytes_written"`
+	BytesRead       int64                `json:"bytes_read"`
+	Reallocated     int64                `json:"reallocated_sectors"`
+	Pending         int64                `json:"pending_sectors"`
+	Uncorrect       int64                `json:"uncorrectable_sectors"`
+	CRCErrors       int64                `json:"crc_errors"`
+	SmartPassed     *bool                `json:"smart_passed,omitempty"`
+	Attrs           []Attr               `json:"attributes,omitempty"`
+	NVMe            *ata.NVMeSMART       `json:"nvme,omitempty"`
+	Identify        *ata.Identify        `json:"identify,omitempty"`
+	Controller      *ata.NVMeController  `json:"nvme_controller,omitempty"`
+	Note            string               `json:"note,omitempty"`
+	Family          string               `json:"family,omitempty"`           // aus der Laufwerksdatenbank
+	FirmwareWarning string               `json:"firmware_warning,omitempty"` // bekannter Firmware-Fehler
+	NVMeErrors      []ata.NVMeErrorEntry `json:"nvme_errors,omitempty"`      // Fehlerprotokoll (neueste zuerst)
 }
 
 // Attributnamen (deutsch).
@@ -150,6 +153,11 @@ func Read(d disk.Device) (*Report, error) {
 			return r, fmt.Errorf("NVMe-Health-Log: %v", err)
 		}
 		r.NVMe = s
+		if c.ErrLogEntries > 0 {
+			if el, err := ata.NVMeErrorLog(d, c.ErrLogEntries); err == nil {
+				r.NVMeErrors = el
+			}
+		}
 		evalNVMe(r)
 		return r, nil
 	}
@@ -237,6 +245,10 @@ func evalATA(r *Report, id *ata.Identify) {
 			bump(2, fmt.Sprintf("Attribut %d (%s) unter Schwellwert: %d ≤ %d", a.ID, a.Name, a.Current, a.Threshold))
 		}
 	}
+	applyFamily(r, sectorBytes, ssd)
+	if r.FirmwareWarning != "" {
+		bump(1, r.FirmwareWarning)
+	}
 	if r.Reallocated > 0 {
 		bump(1, fmt.Sprintf("%d neu zugewiesene Sektoren", r.Reallocated))
 	}
@@ -305,6 +317,20 @@ func evalNVMe(r *Report) {
 	}
 	if s.TemperatureC >= 70 {
 		bump(1, fmt.Sprintf("hohe Temperatur: %d °C", s.TemperatureC))
+	}
+	applyNVMeFamily(r)
+	if r.FirmwareWarning != "" {
+		bump(1, r.FirmwareWarning)
+	}
+	if media := 0; len(r.NVMeErrors) > 0 {
+		for _, e := range r.NVMeErrors {
+			if e.Media {
+				media++
+			}
+		}
+		if media > 0 {
+			bump(1, fmt.Sprintf("Fehlerprotokoll: %d von %d Einträgen sind Lese-/Schreibfehler", media, len(r.NVMeErrors)))
+		}
 	}
 	r.TemperatureC = s.TemperatureC
 	r.PowerOnHours = bigToInt64(s.PowerOnHours)

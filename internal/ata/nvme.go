@@ -30,6 +30,7 @@ type NVMeController struct {
 	Namespaces      uint32 `json:"namespaces"`
 	TotalCapacity   string `json:"total_capacity_bytes"`
 	FwUpdateGran    int    `json:"fw_update_granularity"`
+	ErrLogEntries   int    `json:"error_log_capacity"` // Plätze im Fehlerprotokoll (ELPE+1)
 	Raw             []byte `json:"-"`
 }
 
@@ -101,7 +102,82 @@ func NVMeIdentifyController(d disk.Device) (*NVMeController, error) {
 	c.SanitizeBlock = sc&2 != 0
 	c.SanitizeOverwr = sc&4 != 0
 	c.FwUpdateGran = int(b[319]) * 4096
+	c.ErrLogEntries = int(b[262]) + 1
 	return c, nil
+}
+
+// NVMeErrorEntry ist ein Eintrag im Fehlerprotokoll (Log 0x01).
+type NVMeErrorEntry struct {
+	Count   uint64 `json:"count"` // laufende Nummer des Fehlers
+	Queue   uint16 `json:"queue"` // 0 = Admin-Befehl (Verwaltung), sonst Lese-/Schreibbefehl
+	Command uint16 `json:"command_id"`
+	SCT     int    `json:"status_type"`
+	SC      int    `json:"status_code"`
+	LBA     uint64 `json:"lba"`
+	NSID    uint32 `json:"nsid"`
+	Text    string `json:"text"`
+	Media   bool   `json:"media_error"` // echter Medienfehler (Lesen/Schreiben/Prüfsumme)
+}
+
+// ParseNVMeErrorLog wertet Log 0x01 aus (64 Byte je Eintrag, neueste zuerst; leere Einträge
+// haben die Nummer 0).
+func ParseNVMeErrorLog(b []byte) []NVMeErrorEntry {
+	var out []NVMeErrorEntry
+	for off := 0; off+64 <= len(b); off += 64 {
+		e := b[off : off+64]
+		n := binary.LittleEndian.Uint64(e[0:])
+		if n == 0 {
+			continue
+		}
+		st := binary.LittleEndian.Uint16(e[12:]) >> 1
+		x := NVMeErrorEntry{Count: n, Queue: binary.LittleEndian.Uint16(e[8:]), Command: binary.LittleEndian.Uint16(e[10:]),
+			SC: int(st & 0xff), SCT: int(st>>8) & 7, LBA: binary.LittleEndian.Uint64(e[16:]), NSID: binary.LittleEndian.Uint32(e[24:])}
+		x.Text, x.Media = nvmeLogStatus(x.SCT, x.SC)
+		out = append(out, x)
+	}
+	return out
+}
+
+func nvmeLogStatus(sct, sc int) (string, bool) {
+	switch sct {
+	case 0:
+		m := map[int]string{0x00: "erfolgreich", 0x01: "ungültiger Befehl", 0x02: "ungültiges Feld im Befehl",
+			0x04: "Datenübertragungsfehler", 0x05: "abgebrochen (Stromausfall)", 0x06: "interner Fehler",
+			0x07: "abgebrochen (auf Anforderung)", 0x0B: "ungültiger Namespace", 0x80: "Adresse außerhalb des Laufwerks",
+			0x81: "Kapazität überschritten", 0x82: "Namespace nicht bereit"}
+		if t, ok := m[sc]; ok {
+			return t, sc == 0x04 || sc == 0x06
+		}
+	case 1:
+		m := map[int]string{0x02: "ungültiges Protokoll", 0x05: "ungültiger Firmware-Platz", 0x06: "ungültiges Firmware-Image",
+			0x09: "ungültige Protokollseite", 0x0B: "Firmware braucht Neustart", 0x1D: "Sanitize fehlgeschlagen"}
+		if t, ok := m[sc]; ok {
+			return t, false
+		}
+	case 2:
+		m := map[int]string{0x80: "Schreibfehler", 0x81: "nicht lesbarer Bereich (Lesefehler)", 0x82: "Prüfsummenfehler (Guard)",
+			0x83: "Prüfsummenfehler (App-Tag)", 0x84: "Prüfsummenfehler (Ref-Tag)", 0x85: "Vergleich fehlgeschlagen",
+			0x86: "Zugriff verweigert", 0x87: "nicht zugewiesener Block gelesen"}
+		if t, ok := m[sc]; ok {
+			return t, sc != 0x86 && sc != 0x87
+		}
+	}
+	return fmt.Sprintf("Status %d/0x%02x", sct, sc), sct == 2
+}
+
+// NVMeErrorLog liest bis zu n Einträge des Fehlerprotokolls.
+func NVMeErrorLog(d disk.Device, n int) ([]NVMeErrorEntry, error) {
+	if n < 1 {
+		n = 1
+	}
+	if n > 64 {
+		n = 64
+	}
+	b, err := nvmeGetLog(d.Fd(), 0x01, 0xFFFFFFFF, 64*n)
+	if err != nil {
+		return nil, err
+	}
+	return ParseNVMeErrorLog(b), nil
 }
 
 // NVMeIdentifyNamespace liest Identify Namespace (CNS 0).

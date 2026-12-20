@@ -774,13 +774,18 @@ function renderSmart(box, x) {
   if (!s) { box.innerHTML = `<span class="mut">Keine SMART-Daten: ${esc(x.smartError || 'nicht verfügbar')}</span>`; return; }
   const col = s.health === 'GUT' ? 'var(--ok)' : s.health === 'VORSICHT' ? 'var(--warn)' : s.health === 'SCHLECHT' ? 'var(--bad)' : 'var(--mut)';
   let h = `<div class="row" style="align-items:flex-start;gap:28px"><div><div class="health" style="color:${col}">${esc(s.health || '?')}</div>${s.health_percent ? `<div class="mut">Lebensdauer ${s.health_percent} %</div>` : ''}</div>
-   <div class="kv">${s.temperature_c > 0 ? `<span>Temperatur</span><span>${s.temperature_c} °C</span>` : ''}${s.power_on_hours ? `<span>Betriebsstunden</span><span>${s.power_on_hours.toLocaleString('de-AT')} h</span>` : ''}${s.power_cycles ? `<span>Einschaltvorgänge</span><span>${s.power_cycles.toLocaleString('de-AT')}</span>` : ''}${s.bytes_written ? `<span>Geschrieben</span><span>${sz(s.bytes_written)}</span>` : ''}
+   <div class="kv">${s.temperature_c > 0 ? `<span>Temperatur</span><span>${s.temperature_c} °C</span>` : ''}${s.power_on_hours ? `<span>Betriebsstunden</span><span>${s.power_on_hours.toLocaleString('de-AT')} h</span>` : ''}${s.power_cycles ? `<span>Einschaltvorgänge</span><span>${s.power_cycles.toLocaleString('de-AT')}</span>` : ''}${s.bytes_written ? `<span>Geschrieben</span><span>${sz(s.bytes_written)}</span>` : ''}${s.family ? `<span>Modellfamilie</span><span>${esc(s.family)}</span>` : ''}
     <span>Neu zugewiesen</span><span>${s.reallocated_sectors || 0}</span><span>Schwebend</span><span>${s.pending_sectors || 0}</span><span>Unkorrigierbar</span><span>${s.uncorrectable_sectors || 0}</span></div>
    <div style="flex:1">${(s.reasons || []).map(r => `<div class="warnbox" style="margin:0 0 6px">${esc(r)}</div>`).join('')}${s.note ? `<div class="mut small">${esc(s.note)}</div>` : ''}</div></div>`;
   if (s.attributes && s.attributes.length) {
     h += `<details style="margin-top:12px"><summary>Alle ${s.attributes.length} Attribute</summary><table style="margin-top:8px"><thead><tr><th>ID</th><th>Attribut</th><th>Wert</th><th>Schlechtester</th><th>Schwelle</th><th>Rohwert</th></tr></thead><tbody>`;
     for (const a of s.attributes) h += `<tr><td>${a.id}</td><td>${esc(a.name)}</td><td>${a.current}</td><td>${a.worst}</td><td>${a.threshold}</td><td class="mono">${esc(a.raw_text || a.raw)}</td></tr>`;
     h += '</tbody></table></details>';
+  }
+  if (s.nvme_errors && s.nvme_errors.length) {
+    h += `<details style="margin-top:12px"><summary>Fehlerprotokoll (${s.nvme_errors.length})</summary><table style="margin-top:8px"><thead><tr><th>Nr.</th><th>Befehl</th><th>Fehler</th><th>Block</th></tr></thead><tbody>`;
+    for (const e of s.nvme_errors.slice(0, 32)) h += `<tr><td>${e.count}</td><td>${e.queue ? 'Lesen/Schreiben' : 'Verwaltung'}</td><td${e.media_error ? ' class="bad"' : ''}>${esc(e.text)}</td><td class="mono">${e.media_error && e.lba ? e.lba : '–'}</td></tr>`;
+    h += '</tbody></table><div class="mut small">Einträge zu Verwaltungsbefehlen („ungültiges Feld“) entstehen oft durch Abfragen des Systems und sind harmlos.</div></details>';
   }
   box.innerHTML = h;
 }

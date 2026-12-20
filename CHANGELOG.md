@@ -5,6 +5,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Neu
+- **SMART-Datenbank je Laufwerksmodell:** fpt kennt die Eigenheiten von Samsung, Crucial/Micron, Intel,
+  Kingston, SanDisk/WD, Seagate, WD, HGST, Toshiba, Transcend/ADATA und rechnet z. B. die geschriebenen
+  Daten in der richtigen Einheit (bei Kingston und SanDisk bisher 1000-fach zu wenig, bei Intel 65 000-fach).
+  Restlebensdauer kommt aus dem richtigen Attribut, die Modellfamilie wird angezeigt.
+- **Bekannte Firmware-Fehler werden gemeldet**, z. B. Samsung 980 PRO/990 PRO (Verschleiß, Nur-Lese-Modus),
+  840 EVO (langsames Lesen), Crucial m4 (Hänger nach 5184 Stunden), Intel 320 („8MB-Fehler“) – mit der
+  Firmware-Version, die es behebt.
+- **NVMe-Fehlerprotokoll:** `fpt smart` und die Oberfläche zeigen die letzten Einträge mit verständlicher
+  Beschreibung; echte Lese-/Schreibfehler werden mit Block-Nummer hervorgehoben und fließen in die
+  Bewertung ein.
 - **Mit Paketmanager installieren:** eigene signierte Paketquellen für **apt** (Ubuntu, Debian, Mint) und
   **dnf/zypper** (Fedora, openSUSE), dazu **Homebrew** (macOS, Linux), **Scoop**, **winget**, **Chocolatey**,
   **AUR** (`fpt-bin`) und **Snap**. Jede Veröffentlichung enthält außerdem `.deb`, `.rpm`, Arch- und

@@ -140,6 +140,8 @@ const EN = {
   'SMART wird gelesen …': 'Reading SMART …', 'Temperatur': 'Temperature', 'Betriebsstunden': 'Power-on hours', 'Einschaltvorgänge': 'Power cycles',
   'Geschrieben': 'Written', 'Neu zugewiesen': 'Reallocated', 'Schwebend': 'Pending', 'Unkorrigierbar': 'Uncorrectable', 'Attribut': 'Attribute',
   'Wert': 'Value', 'Schlechtester': 'Worst', 'Schwelle': 'Threshold', 'Rohwert': 'Raw', 'nicht verfügbar': 'not available', 'Lebensdauer': 'Life left',
+  'Modellfamilie': 'Model family', 'Befehl': 'Command', 'Block': 'Block', 'Verwaltung': 'Admin', 'Lesen/Schreiben': 'Read/write',
+  'Einträge zu Verwaltungsbefehlen („ungültiges Feld“) entstehen oft durch Abfragen des Systems und sind harmlos.': 'Entries for admin commands (“invalid field”) are often caused by system queries and are harmless.',
   'GUT': 'GOOD', 'VORSICHT': 'WARNING', 'SCHLECHT': 'BAD', 'UNBEKANNT': 'UNKNOWN',
   // Assistent
   'Aufgabe wählen – ein Assistent führt durch die Einstellungen.': 'Choose a task – a wizard guides you through the settings.',
@@ -569,7 +571,7 @@ const EN = {
 
 // Texte mit eingesetzten Werten
 const EN_RE = [
-  [/^(\d+) ausgewählt · (.+)$/, '$1 selected · $2'], [/^Alle (\d+) Attribute$/, 'All $1 attributes'], [/^(\d+) gelöscht$/, '$1 deleted'],
+  [/^(\d+) ausgewählt · (.+)$/, '$1 selected · $2'], [/^Alle (\d+) Attribute$/, 'All $1 attributes'], [/^Fehlerprotokoll \((\d+)\)$/, 'Error log ($1)'], [/^(\d+) gelöscht$/, '$1 deleted'],
   [/^(\d+) auffällig$/, '$1 suspicious'], [/^Lebensdauer (\d+) %$/, '$1 % life left'], [/^Fehler (\d+)$/, 'Error $1'],
   [/^([\d.,]+ \S*B) von ([\d.,]+ \S*B)(.*)$/, (m, a, b, c) => `${a} of ${b}${c.includes(' · noch ') ? c.replace(' · noch ', ' · ') + ' left' : c}`],
   [/^← (.+)$/, (m, a) => '← ' + (EN[a] || a)],
