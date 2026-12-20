@@ -220,7 +220,7 @@ class Fpt < Formula
     chmod 0755, f
     bin.install f => "fpt"
     generate_completions_from_executable(bin/"fpt", "completion")
-    (man1/"fpt.1").write Utils.safe_popen_read(bin/"fpt", "man", "--date", "{{.Version}}")
+    (man1/"fpt.1").write Utils.safe_popen_read(bin/"fpt", "man")
   end
 
   test do

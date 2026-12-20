@@ -74,7 +74,7 @@ jobs:
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           brew tap-new --no-git local/fpttest
           cp verteilen/Formula/fpt.rb "$(brew --repository)/Library/Taps/local/homebrew-fpttest/Formula/"
-          HOMEBREW_NO_INSTALL_FROM_API=1 brew install local/fpttest/fpt
+          brew install local/fpttest/fpt
           brew test local/fpttest/fpt
           fpt --version | grep 0.0.1
           test -f "$(brew --prefix)/share/man/man1/fpt.1"
@@ -135,6 +135,7 @@ jobs:
           $out = (fpt --no-color update --install 2>&1 | Out-String); $out
           if ($out -notmatch "Scoop") { throw "kein Hinweis auf Scoop" }
           scoop uninstall fpt
+          exit 0
       - name: Chocolatey
         shell: pwsh
         run: |
@@ -146,6 +147,7 @@ jobs:
           if (-not (Test-Path "$env:ChocolateyInstall\bin\Festplatten-Toolkit.exe")) { throw "Shim für das Fensterprogramm fehlt" }
           $out = (fpt --no-color update --install 2>&1 | Out-String); $out
           if ($out -notmatch "Chocolatey") { throw "kein Hinweis auf Chocolatey" }
+          exit 0  # fpt update endet absichtlich mit Fehlercode (Verweis auf choco)
       - name: PowerShell-Vervollständigung
         shell: pwsh
         run: |
