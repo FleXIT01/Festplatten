@@ -814,7 +814,7 @@ eine Platte fehlt (RAID 5: eine, RAID 6: zwei).
 
 **Zeitachse:** `fpt undelete GERÄT --all --timeline-html zeitachse.html` erzeugt eine im Browser
 durchsuch- und sortierbare Übersicht aller Datei-Ereignisse (erstellt/geändert/gelöscht).
-fpt erkennt über 100 Ausgabetypen (Fotos inkl. HEIC und aller RAW-Formate, Video, Audio, Office, PDF, RTF,
+fpt erkennt über 100 Ausgabetypen (Fotos inkl. HEIC und Kamera-RAW – CR2, CR3, NEF, ARW, DNG, PEF, SRW, ORF, RW2, RAF, IIQ u. a., jeweils mit der richtigen Endung –, Video, Audio, Office, PDF, RTF,
 Archive wie RAR/7z/zip/tar/xz/zstd, Datenbanken, Outlook-PST, Schriften, Programme). Jede gefundene Datei
 wird geprüft und als **heil**, **teilweise** oder **beschädigt** vermerkt (Spalte „zustand“ im CSV-Bericht).
 

@@ -737,6 +737,8 @@ func mp3Len(r Reader, off, max int64) (int64, string) {
 	return pos - off, ""
 }
 
+var msiCLSID = []byte{0x84, 0x10, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}
+
 func oleLen(r Reader, off, max int64) (int64, string) {
 	h := rd(r, off, 512)
 	if len(h) < 512 {
@@ -780,6 +782,15 @@ func oleLen(r Reader, off, max int64) (int64, string) {
 		kind = "ppt"
 	case bytes.Contains(b, utf16le("__substg1.0_")):
 		kind = "msg"
+	case bytes.Contains(b, utf16le("VisioDocument")):
+		kind = "vsd"
+	case bytes.Contains(b, utf16le("Quill")) && bytes.Contains(b, utf16le("Contents")):
+		kind = "pub"
+	}
+	// Windows Installer: Wurzelverzeichnis trägt die MSI-Kennung {000C1084-0000-0000-C000-000000000046}.
+	dir := int64(binary.LittleEndian.Uint32(h[48:]))
+	if root := rd(r, off+(dir+1)*ss+0x50, 16); dir < 1<<24 && bytes.Equal(root, msiCLSID) {
+		kind = "msi"
 	}
 	return l, kind
 }
@@ -799,90 +810,6 @@ func utf16le(s string) []byte {
 	return out
 }
 
-func tiffLen(r Reader, off, max int64) (int64, string) {
-	h := rd(r, off, 8)
-	if len(h) < 8 {
-		return 0, ""
-	}
-	var bo binary.ByteOrder = binary.LittleEndian
-	if h[0] == 'M' {
-		bo = binary.BigEndian
-	}
-	ifd := int64(bo.Uint32(h[4:]))
-	var end int64 = 8
-	for n := 0; ifd > 0 && ifd < max && n < 64; n++ {
-		c := rd(r, off+ifd, 2)
-		if len(c) < 2 {
-			break
-		}
-		cnt := int64(bo.Uint16(c))
-		if cnt == 0 || cnt > 1000 {
-			break
-		}
-		ents := rd(r, off+ifd+2, int(cnt*12+4))
-		if int64(len(ents)) < cnt*12+4 {
-			break
-		}
-		if ifd+2+cnt*12+4 > end {
-			end = ifd + 2 + cnt*12 + 4
-		}
-		var offs, cnts []int64
-		for i := int64(0); i < cnt; i++ {
-			e := ents[i*12:]
-			tag := bo.Uint16(e)
-			typ := bo.Uint16(e[2:])
-			num := int64(bo.Uint32(e[4:]))
-			val := int64(bo.Uint32(e[8:]))
-			sz := map[uint16]int64{1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 9: 4, 10: 8, 11: 4, 12: 8}[typ] * num
-			if sz > 4 && val+sz > end && val+sz < max {
-				end = val + sz
-			}
-			readVals := func() []int64 {
-				if num == 1 {
-					if typ == 3 {
-						return []int64{int64(bo.Uint16(e[8:]))}
-					}
-					return []int64{val}
-				}
-				w := int64(4)
-				if typ == 3 {
-					w = 2
-				}
-				raw := rd(r, off+val, int(num*w))
-				var out []int64
-				for k := int64(0); k+w <= int64(len(raw)); k += w {
-					if w == 2 {
-						out = append(out, int64(bo.Uint16(raw[k:])))
-					} else {
-						out = append(out, int64(bo.Uint32(raw[k:])))
-					}
-				}
-				return out
-			}
-			switch tag {
-			case 273, 324: // StripOffsets, TileOffsets
-				offs = readVals()
-			case 279, 325:
-				cnts = readVals()
-			case 513: // JPEGInterchangeFormat
-				offs = append(offs, val)
-			case 514:
-				cnts = append(cnts, val)
-			}
-		}
-		for i := 0; i < len(offs) && i < len(cnts); i++ {
-			if e := offs[i] + cnts[i]; e > end && e < max {
-				end = e
-			}
-		}
-		ifd = int64(bo.Uint32(ents[cnt*12:]))
-	}
-	if end <= 8 {
-		return 0, ""
-	}
-	return end, ""
-}
-
 // Formats ist die Liste aller unterstützten Typen.
 var Formats = []Format{
 	{Ext: "jpg", Name: "JPEG-Bild", Group: "Bilder", Magic: []byte{0xFF, 0xD8, 0xFF}, Max: 100 << 20, Length: jpegLen},
@@ -890,8 +817,11 @@ var Formats = []Format{
 	{Ext: "gif", Name: "GIF-Bild", Group: "Bilder", Magic: []byte("GIF89a"), Max: 50 << 20, Length: gifLen},
 	{Ext: "gif", Name: "GIF-Bild (87a)", Group: "Bilder", Magic: []byte("GIF87a"), Max: 50 << 20, Length: gifLen},
 	{Ext: "bmp", Name: "Bitmap", Group: "Bilder", Magic: []byte("BM"), Max: 200 << 20, Length: bmpLen},
-	{Ext: "tif", Name: "TIFF / RAW (NEF, DNG, ARW, CR2)", Group: "Bilder", Magic: []byte("II*\x00"), Max: 300 << 20, Length: tiffLen},
-	{Ext: "tif", Name: "TIFF / RAW (Motorola)", Group: "Bilder", Magic: []byte("MM\x00*"), Max: 300 << 20, Length: tiffLen},
+	{Ext: "tif", Name: "TIFF / Kamera-RAW (CR2, NEF, ARW, DNG, PEF, SRW, IIQ …)", Group: "Bilder", Magic: []byte("II*\x00"), Max: 500 << 20, Length: tiffLen},
+	{Ext: "tif", Name: "TIFF / Kamera-RAW (Motorola-Byteordnung)", Group: "Bilder", Magic: []byte("MM\x00*"), Max: 500 << 20, Length: tiffLen},
+	{Ext: "orf", Name: "Olympus-RAW (ORF)", Group: "Bilder", Magic: []byte("IIRO"), Max: 500 << 20, Length: tiffLen},
+	{Ext: "orf", Name: "Olympus-RAW (ORF, ältere)", Group: "Bilder", Magic: []byte("IIRS"), Max: 500 << 20, Length: tiffLen},
+	{Ext: "rw2", Name: "Panasonic/Leica-RAW (RW2, RWL)", Group: "Bilder", Magic: []byte("IIU\x00"), Max: 500 << 20, Length: tiffLen},
 	{Ext: "mp4", Name: "MP4/MOV/HEIC/3GP/CR3", Group: "Video", Magic: []byte("ftyp"), MagicAt: 4, Max: 64 << 30, Length: isoBMFFLen},
 	{Ext: "mkv", Name: "Matroska/WebM", Group: "Video", Magic: []byte{0x1A, 0x45, 0xDF, 0xA3}, Max: 64 << 30, Length: mkvLen},
 	{Ext: "riff", Name: "AVI/WAV/WebP", Group: "Video", Magic: []byte("RIFF"), Max: 8 << 30, Length: riffLen},
@@ -900,12 +830,22 @@ var Formats = []Format{
 	{Ext: "flac", Name: "FLAC", Group: "Audio", Magic: []byte("fLaC\x00"), Max: 2 << 30, Length: flacLen},
 	{Ext: "pdf", Name: "PDF-Dokument", Group: "Dokumente", Magic: []byte("%PDF-"), Max: 2 << 30, Length: pdfLen},
 	{Ext: "zip", Name: "ZIP/Office (docx, xlsx, pptx, odt, jar, apk, epub)", Group: "Dokumente", Magic: []byte("PK\x03\x04"), Max: 4 << 30, Length: zipLen},
-	{Ext: "doc", Name: "MS Office alt (doc, xls, ppt, msg)", Group: "Dokumente", Magic: []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, Max: 2 << 30, Length: oleLen},
+	{Ext: "doc", Name: "MS Office alt (doc, xls, ppt, msg, vsd, pub, msi)", Group: "Dokumente", Magic: []byte{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1}, Max: 2 << 30, Length: oleLen},
 	{Ext: "sqlite", Name: "SQLite-Datenbank", Group: "Daten", Magic: []byte("SQLite format 3\x00"), Max: 16 << 30, Length: sqliteLen},
 	{Ext: "7z", Name: "7-Zip-Archiv", Group: "Archive", Magic: []byte{'7', 'z', 0xBC, 0xAF, 0x27, 0x1C}, Max: 64 << 30, Length: sevenZLen},
 	{Ext: "gz", Name: "gzip-Archiv", Group: "Archive", Magic: []byte{0x1f, 0x8b, 0x08}, Max: 4 << 30, Length: gzipLen},
 	{Ext: "exe", Name: "Windows-Programm (exe/dll)", Group: "Programme", Magic: []byte("MZ"), Max: 2 << 30, Length: peLen},
 }
+
+// rawCarrier sind die Formate, unter denen Kamera-RAW-Dateien gefunden werden.
+var rawCarrier = map[string]bool{"tif": true, "orf": true, "rw2": true, "raf": true, "x3f": true}
+
+// rawExt sind Endungen, die tiffLen je nach Hersteller vergibt (Auswahl z. B. mit --types nef).
+var rawExt = map[string]bool{"cr2": true, "nef": true, "arw": true, "sr2": true, "dng": true, "pef": true, "srw": true,
+	"rwl": true, "erf": true, "3fr": true, "iiq": true, "mos": true, "mef": true, "dcr": true}
+
+// oleExt sind Endungen, die oleLen je nach Inhalt vergibt.
+var oleExt = map[string]bool{"xls": true, "ppt": true, "msg": true, "vsd": true, "pub": true, "msi": true}
 
 // FormatByExt wählt Formate per Endung oder Gruppe.
 func FormatByExt(sel []string) []Format {
@@ -917,7 +857,7 @@ func FormatByExt(sel []string) []Format {
 		for _, s := range sel {
 			if s == f.Ext || s == f.Group || (s == "office" && (f.Ext == "zip" || f.Ext == "doc")) || (s == "bilder" && f.Group == "Bilder") ||
 				(s == "video" && f.Group == "Video") || (s == "audio" && f.Group == "Audio") || (s == "dokumente" && f.Group == "Dokumente") ||
-				(s == "jpeg" && f.Ext == "jpg") || (s == "mov" && f.Ext == "mp4") || (s == "heic" && f.Ext == "mp4") || (s == "raw" && f.Ext == "tif") {
+				(s == "jpeg" && f.Ext == "jpg") || (s == "mov" && f.Ext == "mp4") || (s == "heic" && f.Ext == "mp4") || (s == "raw" && rawCarrier[f.Ext]) || (rawExt[s] && (f.Ext == "tif" || f.Ext == s)) || (oleExt[s] && f.Ext == "doc") {
 				out = append(out, f)
 				break
 			}

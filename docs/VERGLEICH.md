@@ -52,7 +52,8 @@ Vergleich: R-Studio, UFS Explorer, DMDE, ReclaiMe, Disk Drill, PhotoRec
 | ✅ Fragmentierte Dateien beim Carving zusammensetzen: MP4/MOV (über die Chunk-Tabelle), ZIP/Office (über das Inhaltsverzeichnis), JPEG mehrteilig, zweiteilige Dateien allgemein (`--bifragment`) | ReclaiMe, R-Studio | – | – |
 | Fragmente für weitere Formate (PDF, RAW-Fotos, Datenbanken) | ReclaiMe | ★ | ★★★ |
 | ✅ Video-Reparatur mit Referenzdatei (MP4/MOV), Teilrettung beschädigter Dateien (PNG/ZIP/gzip, JPEG) | Disk Drill, untrunc | – | – |
-| Weitere Carving-Typen (heute 46, PhotoRec ~480) – nur nach Bedarf, eigene Signaturen gehen schon (`--custom`) | PhotoRec | ★ | ★ je Typ |
+| ✅ Kamera-RAW je Hersteller (CR2, NEF, ARW, DNG, PEF, SRW, ORF, RW2, IIQ …), Visio, Publisher, MSI, MIDI | PhotoRec | – | – |
+| Weitere Carving-Typen (heute über 60, PhotoRec ~480) – nur nach Bedarf, eigene Signaturen gehen schon (`--custom`) | PhotoRec | ★ | ★ je Typ |
 | ✅ ZFS (Einzelplatte, Spiegel, Stripe; Snapshots, gelöschte Dateien aus älteren Transaktionen) – offen: RAID-Z, native Verschlüsselung | UFS Explorer, R-Studio, Klennet ZFS Recovery | – | – |
 | ReFS → F2FS | UFS Explorer, R-Studio | ★★ | ★★★ je System |
 | Windows Storage Spaces, Apple Fusion Drive | R-Studio, UFS Explorer | ★ | ★★★ |

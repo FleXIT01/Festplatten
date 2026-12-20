@@ -21,6 +21,15 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   an der USB-Kennung erkannt und in `fpt smart`, der Oberfläche und im Hardware-Bericht angezeigt.
   Über die Chips werden nur lesende Befehle geschickt. Linux und Live-System; unter Windows und
   macOS werden die Chips noch nicht erkannt.
+- **Kamera-RAW beim Carving richtig benannt und vollständig:** Gefundene RAW-Fotos heißen jetzt nach
+  Hersteller – Canon `.cr2`, Nikon `.nef`, Sony `.arw`/`.sr2`, `.dng`, Pentax `.pef`, Samsung `.srw`,
+  Olympus `.orf`, Panasonic `.rw2`, Leica `.rwl`, Epson `.erf`, Hasselblad `.3fr`, Phase One `.iiq`,
+  Leaf `.mos`, Mamiya `.mef`, Kodak `.dcr` – statt alle als `.tif`. Die Rohdaten in Unterverzeichnissen
+  (Nikon, DNG u. a.) werden jetzt mitgezählt; bisher konnten solche Dateien abgeschnitten sein.
+  Olympus- und Panasonic-RAW werden überhaupt erst jetzt gefunden. Auswahl z. B. mit `--types nef`
+  oder `--types raw`.
+- **Weitere Carving-Typen:** Visio (`.vsd`), Publisher (`.pub`), Windows-Installer (`.msi`) und
+  MIDI-Musik (`.mid`), jeweils mit exakter Länge.
 - **Mit Paketmanager installieren:** eigene signierte Paketquellen für **apt** (Ubuntu, Debian, Mint) und
   **dnf/zypper** (Fedora, openSUSE), dazu **Homebrew** (macOS, Linux), **Scoop**, **winget**, **Chocolatey**,
   **AUR** (`fpt-bin`) und **Snap**. Jede Veröffentlichung enthält außerdem `.deb`, `.rpm`, Arch- und

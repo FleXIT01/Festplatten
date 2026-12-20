@@ -552,6 +552,30 @@ func rafLen(r Reader, off, max int64) (int64, string) {
 // x3fLen: Sigma-RAW.
 func x3fLen(r Reader, off, max int64) (int64, string) { return streamToNext(r, off, max, "x3f") }
 
+// midiLen: MIDI-Datei – Kopf „MThd“ und so viele „MTrk“-Blöcke, wie der Kopf angibt.
+func midiLen(r Reader, off, max int64) (int64, string) {
+	h := rd(r, off, 14)
+	if len(h) < 14 || string(h[:4]) != "MThd" || binary.BigEndian.Uint32(h[4:]) != 6 {
+		return 0, ""
+	}
+	ntrk := int(binary.BigEndian.Uint16(h[10:]))
+	if binary.BigEndian.Uint16(h[8:]) > 2 || ntrk == 0 {
+		return 0, ""
+	}
+	pos := int64(14)
+	for i := 0; i < ntrk; i++ {
+		c := rd(r, off+pos, 8)
+		if len(c) < 8 || string(c[:4]) != "MTrk" {
+			return 0, ""
+		}
+		pos += 8 + int64(binary.BigEndian.Uint32(c[4:]))
+		if pos > max {
+			return 0, ""
+		}
+	}
+	return pos, ""
+}
+
 // moreFormats wird in init an Formats angehängt.
 var moreFormats = []Format{
 	{Ext: "rar", Name: "RAR-Archiv", Group: "Archive", Magic: []byte("Rar!\x1a\x07"), Max: 64 << 30, Length: rarLen},
@@ -570,6 +594,7 @@ var moreFormats = []Format{
 	{Ext: "wmv", Name: "ASF/WMV/WMA", Group: "Video", Magic: []byte{0x30, 0x26, 0xB2, 0x75}, Max: 16 << 30, Length: asfLen},
 	{Ext: "flv", Name: "Flash-Video", Group: "Video", Magic: []byte("FLV"), Max: 8 << 30, Length: flvLen},
 	{Ext: "aif", Name: "AIFF-Audio", Group: "Audio", Magic: []byte("FORM"), Max: 2 << 30, Length: aiffLen},
+	{Ext: "mid", Name: "MIDI-Musik", Group: "Audio", Magic: []byte("MThd\x00\x00\x00\x06"), Max: 64 << 20, Length: midiLen},
 	{Ext: "amr", Name: "AMR-Sprachaufnahme", Group: "Audio", Magic: []byte("#!AMR"), Max: 200 << 20, Length: amrLen},
 	{Ext: "pcap", Name: "Netzwerkmitschnitt (pcap)", Group: "Daten", Magic: []byte{0xD4, 0xC3, 0xB2, 0xA1}, Max: 8 << 30, Length: pcapLen},
 	{Ext: "pcapng", Name: "Netzwerkmitschnitt (pcapng)", Group: "Daten", Magic: []byte{0x0A, 0x0D, 0x0D, 0x0A}, Max: 8 << 30, Length: func(r Reader, o, m int64) (int64, string) { return streamToNext(r, o, m, "pcapng") }},
