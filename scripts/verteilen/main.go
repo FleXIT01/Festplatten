@@ -1,0 +1,481 @@
+// Command verteilen erzeugt aus einer Veröffentlichung (SHA256SUMS.txt) die Beschreibungen für
+// Paketmanager: Homebrew-Formel, Scoop-Manifest, winget-Manifeste, Chocolatey-Paket, AUR-PKGBUILD
+// und snapcraft.yaml. Alle Downloads zeigen auf die GitHub-Veröffentlichung und sind mit der
+// SHA-256-Prüfsumme aus SHA256SUMS.txt festgelegt.
+//
+//	go run ./scripts/verteilen -version 2.9.0 -sums SHA256SUMS.txt -out verteilen
+package main
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"text/template"
+)
+
+const (
+	repo     = "FleXIT01/Festplatten"
+	homepage = "https://github.com/FleXIT01/Festplatten"
+	descDE   = "Festplatten sicher löschen, Daten retten, sichern, klonen, partitionieren und prüfen"
+	descEN   = "Securely wipe drives, recover data, back up, clone, partition and check drives"
+	wingetID = "FleXIT01.Festplatten-Toolkit"
+)
+
+type data struct {
+	Version, Repo, Homepage, DescDE, DescEN, WingetID string
+	Sum                                               map[string]string // Dateiname → SHA-256
+	Desktop, Icon                                     string            // SHA-256 der Begleitdateien aus dem Quellcode
+}
+
+func (d data) URL(asset string) string {
+	return fmt.Sprintf("https://github.com/%s/releases/download/v%s/%s", d.Repo, d.Version, asset)
+}
+
+func (d data) S(asset string) string {
+	s, ok := d.Sum[asset]
+	if !ok {
+		panic("fehlt in SHA256SUMS.txt: " + asset)
+	}
+	return s
+}
+
+// Upper: winget erwartet Prüfsummen in Großbuchstaben
+func (d data) Upper(asset string) string { return strings.ToUpper(d.S(asset)) }
+
+func readSums(path string) (map[string]string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	m := map[string]string{}
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		fs := strings.Fields(sc.Text())
+		if len(fs) == 2 && len(fs[0]) == 64 {
+			m[strings.TrimPrefix(fs[1], "*")] = strings.ToLower(fs[0])
+		}
+	}
+	return m, sc.Err()
+}
+
+func fileSum(path string) (string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return "", err
+	}
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:]), nil
+}
+
+// needed: alle Dateien, die die Beschreibungen verwenden
+var needed = []string{
+	"fpt-macos-arm64", "fpt-macos-amd64", "fpt-linux-amd64", "fpt-linux-arm64", "fpt-linux-armv7",
+	"fpt-windows-amd64.exe", "fpt-windows-arm64.exe", "fpt-gui-windows-amd64.exe", "fpt-gui-windows-arm64.exe",
+}
+
+func generate(d data, out string) ([]string, error) {
+	for _, n := range needed {
+		if d.Sum[n] == "" {
+			return nil, fmt.Errorf("fehlt in SHA256SUMS.txt: %s", n)
+		}
+	}
+	wdir := filepath.Join("winget", "manifests", "f", "FleXIT01", "Festplatten-Toolkit", d.Version)
+	files := map[string]string{
+		"Formula/fpt.rb":                                   formula,
+		"bucket/fpt.json":                                  scoop,
+		filepath.Join(wdir, wingetID+".yaml"):              wingetVersion,
+		filepath.Join(wdir, wingetID+".installer.yaml"):    wingetInstaller,
+		filepath.Join(wdir, wingetID+".locale.en-US.yaml"): wingetLocaleEN,
+		filepath.Join(wdir, wingetID+".locale.de-DE.yaml"): wingetLocaleDE,
+		"chocolatey/fpt.nuspec":                            chocoNuspec,
+		"chocolatey/tools/chocolateyinstall.ps1":           chocoInstall,
+		"aur/PKGBUILD":                                     pkgbuild,
+		"aur/.SRCINFO":                                     srcinfo,
+		"snap/snapcraft.yaml":                              snapcraft,
+	}
+	var names []string
+	for n := range files {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		t, err := template.New(n).Parse(files[n])
+		if err != nil {
+			return nil, fmt.Errorf("%s: %v", n, err)
+		}
+		var b strings.Builder
+		if err := t.Execute(&b, d); err != nil {
+			return nil, fmt.Errorf("%s: %v", n, err)
+		}
+		p := filepath.Join(out, n)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(p, []byte(b.String()), 0o644); err != nil {
+			return nil, err
+		}
+	}
+	// Chocolatey: Fensterprogramm ohne Konsolenfenster starten (.gui-Markierung für den Shim)
+	if err := os.WriteFile(filepath.Join(out, "chocolatey/tools/Festplatten-Toolkit.exe.gui"), nil, 0o644); err != nil {
+		return nil, err
+	}
+	return names, nil
+}
+
+func main() {
+	version := flag.String("version", "", "Version ohne v, z. B. 2.9.0")
+	sums := flag.String("sums", "SHA256SUMS.txt", "Prüfsummen der Veröffentlichung")
+	out := flag.String("out", "verteilen", "Zielordner")
+	src := flag.String("src", ".", "Quellcode-Ordner (für Menüeintrag und Symbol)")
+	flag.Parse()
+	if *version == "" {
+		fmt.Fprintln(os.Stderr, "-version fehlt")
+		os.Exit(2)
+	}
+	m, err := readSums(*sums)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	desk, err1 := fileSum(filepath.Join(*src, "packaging/festplatten-toolkit.desktop"))
+	icon, err2 := fileSum(filepath.Join(*src, "internal/app/web/icon.png"))
+	if err1 != nil || err2 != nil {
+		fmt.Fprintln(os.Stderr, "Begleitdateien fehlen:", err1, err2)
+		os.Exit(1)
+	}
+	d := data{Version: strings.TrimPrefix(*version, "v"), Repo: repo, Homepage: homepage, DescDE: descDE, DescEN: descEN,
+		WingetID: wingetID, Sum: m, Desktop: desk, Icon: icon}
+	names, err := generate(d, *out)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	for _, n := range names {
+		fmt.Println(filepath.Join(*out, n))
+	}
+}
+
+const formula = `# Homebrew-Formel für fpt – erzeugt von scripts/verteilen, nicht von Hand ändern.
+#   brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten
+#   brew install fpt
+class Fpt < Formula
+  desc "{{.DescEN}}"
+  homepage "{{.Homepage}}"
+  version "{{.Version}}"
+  license "Apache-2.0"
+
+  on_macos do
+    on_arm do
+      url "{{.URL "fpt-macos-arm64"}}"
+      sha256 "{{.S "fpt-macos-arm64"}}"
+    end
+    on_intel do
+      url "{{.URL "fpt-macos-amd64"}}"
+      sha256 "{{.S "fpt-macos-amd64"}}"
+    end
+  end
+
+  on_linux do
+    on_arm do
+      url "{{.URL "fpt-linux-arm64"}}"
+      sha256 "{{.S "fpt-linux-arm64"}}"
+    end
+    on_intel do
+      url "{{.URL "fpt-linux-amd64"}}"
+      sha256 "{{.S "fpt-linux-amd64"}}"
+    end
+  end
+
+  def install
+    bin.install Dir["fpt-*"].first => "fpt"
+    generate_completions_from_executable(bin/"fpt", "completion")
+    (man1/"fpt.1").write Utils.safe_popen_read(bin/"fpt", "man", "--date", "{{.Version}}")
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/fpt --version")
+    assert_match "backup", shell_output("#{bin}/fpt __complete back")
+  end
+end
+`
+
+const scoop = `{
+    "version": "{{.Version}}",
+    "description": "{{.DescEN}}",
+    "homepage": "{{.Homepage}}",
+    "license": "Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": [
+                "{{.URL "fpt-windows-amd64.exe"}}#/fpt.exe",
+                "{{.URL "fpt-gui-windows-amd64.exe"}}#/Festplatten-Toolkit.exe"
+            ],
+            "hash": [
+                "{{.S "fpt-windows-amd64.exe"}}",
+                "{{.S "fpt-gui-windows-amd64.exe"}}"
+            ]
+        },
+        "arm64": {
+            "url": [
+                "{{.URL "fpt-windows-arm64.exe"}}#/fpt.exe",
+                "{{.URL "fpt-gui-windows-arm64.exe"}}#/Festplatten-Toolkit.exe"
+            ],
+            "hash": [
+                "{{.S "fpt-windows-arm64.exe"}}",
+                "{{.S "fpt-gui-windows-arm64.exe"}}"
+            ]
+        }
+    },
+    "bin": "fpt.exe",
+    "shortcuts": [
+        [
+            "Festplatten-Toolkit.exe",
+            "Festplatten-Toolkit"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/{{.Repo}}"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": [
+                    "https://github.com/{{.Repo}}/releases/download/v$version/fpt-windows-amd64.exe#/fpt.exe",
+                    "https://github.com/{{.Repo}}/releases/download/v$version/fpt-gui-windows-amd64.exe#/Festplatten-Toolkit.exe"
+                ]
+            },
+            "arm64": {
+                "url": [
+                    "https://github.com/{{.Repo}}/releases/download/v$version/fpt-windows-arm64.exe#/fpt.exe",
+                    "https://github.com/{{.Repo}}/releases/download/v$version/fpt-gui-windows-arm64.exe#/Festplatten-Toolkit.exe"
+                ]
+            }
+        },
+        "hash": {
+            "url": "https://github.com/{{.Repo}}/releases/download/v$version/SHA256SUMS.txt"
+        }
+    }
+}
+`
+
+const wingetVersion = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.9.0.schema.json
+PackageIdentifier: {{.WingetID}}
+PackageVersion: {{.Version}}
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.9.0
+`
+
+const wingetInstaller = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: {{.WingetID}}
+PackageVersion: {{.Version}}
+InstallerType: portable
+Commands:
+- fpt
+Installers:
+- Architecture: x64
+  InstallerUrl: {{.URL "fpt-windows-amd64.exe"}}
+  InstallerSha256: {{.Upper "fpt-windows-amd64.exe"}}
+- Architecture: arm64
+  InstallerUrl: {{.URL "fpt-windows-arm64.exe"}}
+  InstallerSha256: {{.Upper "fpt-windows-arm64.exe"}}
+ManifestType: installer
+ManifestVersion: 1.9.0
+`
+
+const wingetLocaleEN = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: {{.WingetID}}
+PackageVersion: {{.Version}}
+PackageLocale: en-US
+Publisher: FleXIT01
+PublisherUrl: https://github.com/FleXIT01
+PublisherSupportUrl: {{.Homepage}}/issues
+PackageName: Festplatten-Toolkit
+PackageUrl: {{.Homepage}}
+License: Apache-2.0
+LicenseUrl: {{.Homepage}}/blob/main/LICENSE
+ShortDescription: {{.DescEN}}
+Description: One portable program to securely wipe drives (with signed certificates), recover deleted files, back up and restore drives, clone, resize partitions and check drive health. Run "fpt gui" for the graphical interface.
+Moniker: fpt
+Tags:
+- backup
+- data-recovery
+- disk
+- partition
+- secure-erase
+- ssd
+ReleaseNotesUrl: {{.Homepage}}/releases/tag/v{{.Version}}
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
+`
+
+const wingetLocaleDE = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.9.0.schema.json
+PackageIdentifier: {{.WingetID}}
+PackageVersion: {{.Version}}
+PackageLocale: de-DE
+Publisher: FleXIT01
+PackageName: Festplatten-Toolkit
+License: Apache-2.0
+ShortDescription: {{.DescDE}}
+Description: Ein einziges, portables Programm, um Laufwerke sicher zu löschen (mit signiertem Zertifikat), gelöschte Dateien zu retten, Laufwerke zu sichern und wiederherzustellen, zu klonen, Partitionen zu ändern und den Zustand zu prüfen. Mit „fpt gui“ startet die Oberfläche.
+ManifestType: locale
+ManifestVersion: 1.9.0
+`
+
+const chocoNuspec = `<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>fpt</id>
+    <version>{{.Version}}</version>
+    <title>Festplatten-Toolkit</title>
+    <authors>FleXIT01</authors>
+    <owners>FleXIT01</owners>
+    <projectUrl>{{.Homepage}}</projectUrl>
+    <projectSourceUrl>{{.Homepage}}</projectSourceUrl>
+    <bugTrackerUrl>{{.Homepage}}/issues</bugTrackerUrl>
+    <docsUrl>{{.Homepage}}/blob/main/docs/ANLEITUNG.md</docsUrl>
+    <licenseUrl>{{.Homepage}}/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <iconUrl>https://raw.githubusercontent.com/{{.Repo}}/v{{.Version}}/internal/app/web/icon-192.png</iconUrl>
+    <releaseNotes>{{.Homepage}}/releases/tag/v{{.Version}}</releaseNotes>
+    <tags>disk wipe secure-erase data-recovery backup clone partition ssd nvme</tags>
+    <summary>{{.DescEN}}</summary>
+    <description>One portable program to securely wipe drives (with signed certificates), recover deleted files, back up and restore drives, clone, resize partitions and check drive health. "fpt" is the command line, "Festplatten-Toolkit" opens the graphical interface.</description>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
+`
+
+const chocoInstall = `$ErrorActionPreference = 'Stop'
+# Lädt die Programme aus der GitHub-Veröffentlichung und prüft die SHA-256-Prüfsummen.
+$tools = Split-Path -Parent $MyInvocation.MyCommand.Definition
+$arm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'
+if ($arm) {
+  $cli = @{ Url = '{{.URL "fpt-windows-arm64.exe"}}'; Sum = '{{.S "fpt-windows-arm64.exe"}}' }
+  $gui = @{ Url = '{{.URL "fpt-gui-windows-arm64.exe"}}'; Sum = '{{.S "fpt-gui-windows-arm64.exe"}}' }
+} else {
+  $cli = @{ Url = '{{.URL "fpt-windows-amd64.exe"}}'; Sum = '{{.S "fpt-windows-amd64.exe"}}' }
+  $gui = @{ Url = '{{.URL "fpt-gui-windows-amd64.exe"}}'; Sum = '{{.S "fpt-gui-windows-amd64.exe"}}' }
+}
+Get-ChocolateyWebFile -PackageName 'fpt' -FileFullPath (Join-Path $tools 'fpt.exe') -Url64bit $cli.Url -Checksum64 $cli.Sum -ChecksumType64 'sha256' -Url $cli.Url -Checksum $cli.Sum -ChecksumType 'sha256'
+Get-ChocolateyWebFile -PackageName 'fpt' -FileFullPath (Join-Path $tools 'Festplatten-Toolkit.exe') -Url64bit $gui.Url -Checksum64 $gui.Sum -ChecksumType64 'sha256' -Url $gui.Url -Checksum $gui.Sum -ChecksumType 'sha256'
+Install-ChocolateyShortcut -ShortcutFilePath (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Festplatten-Toolkit.lnk') -TargetPath (Join-Path $tools 'Festplatten-Toolkit.exe')
+`
+
+const pkgbuild = `# Maintainer: FleXIT01 <284653808+FleXIT01@users.noreply.github.com>
+# Erzeugt von scripts/verteilen im Festplatten-Toolkit – nicht von Hand ändern.
+pkgname=fpt-bin
+pkgver={{.Version}}
+pkgrel=1
+pkgdesc="{{.DescEN}}"
+arch=('x86_64' 'aarch64' 'armv7h')
+url="{{.Homepage}}"
+license=('Apache-2.0')
+provides=('fpt')
+conflicts=('fpt')
+options=('!strip' '!debug')
+source=("festplatten-toolkit-${pkgver}.desktop::https://raw.githubusercontent.com/{{.Repo}}/v${pkgver}/packaging/festplatten-toolkit.desktop"
+        "festplatten-toolkit-${pkgver}.png::https://raw.githubusercontent.com/{{.Repo}}/v${pkgver}/internal/app/web/icon.png")
+source_x86_64=("fpt-${pkgver}-amd64::https://github.com/{{.Repo}}/releases/download/v${pkgver}/fpt-linux-amd64")
+source_aarch64=("fpt-${pkgver}-arm64::https://github.com/{{.Repo}}/releases/download/v${pkgver}/fpt-linux-arm64")
+source_armv7h=("fpt-${pkgver}-armv7::https://github.com/{{.Repo}}/releases/download/v${pkgver}/fpt-linux-armv7")
+sha256sums=('{{.Desktop}}'
+            '{{.Icon}}')
+sha256sums_x86_64=('{{.S "fpt-linux-amd64"}}')
+sha256sums_aarch64=('{{.S "fpt-linux-arm64"}}')
+sha256sums_armv7h=('{{.S "fpt-linux-armv7"}}')
+
+package() {
+  case "$CARCH" in
+    x86_64) _b=amd64 ;;
+    aarch64) _b=arm64 ;;
+    armv7h) _b=armv7 ;;
+  esac
+  install -Dm755 "fpt-${pkgver}-${_b}" "$pkgdir/usr/bin/fpt"
+  install -Dm644 "festplatten-toolkit-${pkgver}.desktop" "$pkgdir/usr/share/applications/festplatten-toolkit.desktop"
+  install -Dm644 "festplatten-toolkit-${pkgver}.png" "$pkgdir/usr/share/icons/hicolor/512x512/apps/festplatten-toolkit.png"
+  install -d "$pkgdir/usr/share/bash-completion/completions" "$pkgdir/usr/share/zsh/site-functions" \
+    "$pkgdir/usr/share/fish/vendor_completions.d" "$pkgdir/usr/share/man/man1" "$pkgdir/usr/share/fpt"
+  "$pkgdir/usr/bin/fpt" completion bash > "$pkgdir/usr/share/bash-completion/completions/fpt"
+  "$pkgdir/usr/bin/fpt" completion zsh > "$pkgdir/usr/share/zsh/site-functions/_fpt"
+  "$pkgdir/usr/bin/fpt" completion fish > "$pkgdir/usr/share/fish/vendor_completions.d/fpt.fish"
+  "$pkgdir/usr/bin/fpt" man --date "${pkgver}" | gzip -9n > "$pkgdir/usr/share/man/man1/fpt.1.gz"
+  echo archlinux > "$pkgdir/usr/share/fpt/paket"
+}
+`
+
+const srcinfo = `pkgbase = fpt-bin
+	pkgdesc = {{.DescEN}}
+	pkgver = {{.Version}}
+	pkgrel = 1
+	url = {{.Homepage}}
+	arch = x86_64
+	arch = aarch64
+	arch = armv7h
+	license = Apache-2.0
+	provides = fpt
+	conflicts = fpt
+	options = !strip
+	options = !debug
+	source = festplatten-toolkit-{{.Version}}.desktop::https://raw.githubusercontent.com/{{.Repo}}/v{{.Version}}/packaging/festplatten-toolkit.desktop
+	source = festplatten-toolkit-{{.Version}}.png::https://raw.githubusercontent.com/{{.Repo}}/v{{.Version}}/internal/app/web/icon.png
+	sha256sums = {{.Desktop}}
+	sha256sums = {{.Icon}}
+	source_x86_64 = fpt-{{.Version}}-amd64::https://github.com/{{.Repo}}/releases/download/v{{.Version}}/fpt-linux-amd64
+	sha256sums_x86_64 = {{.S "fpt-linux-amd64"}}
+	source_aarch64 = fpt-{{.Version}}-arm64::https://github.com/{{.Repo}}/releases/download/v{{.Version}}/fpt-linux-arm64
+	sha256sums_aarch64 = {{.S "fpt-linux-arm64"}}
+	source_armv7h = fpt-{{.Version}}-armv7::https://github.com/{{.Repo}}/releases/download/v{{.Version}}/fpt-linux-armv7
+	sha256sums_armv7h = {{.S "fpt-linux-armv7"}}
+
+pkgname = fpt-bin
+`
+
+// Snap: „classic“, weil fpt direkt auf Laufwerke zugreifen muss (im strengen Sandkasten nicht möglich).
+// Klassische Snaps gibt Canonical erst nach einer Prüfung frei.
+const snapcraft = `name: fpt
+base: core24
+version: '{{.Version}}'
+summary: Wipe, recover, back up, clone and partition drives
+description: |
+  {{.DescEN}}. One program with a command line ("fpt") and a graphical
+  interface in the browser ("fpt gui"). Signed erase certificates, undelete for
+  many file systems, incremental backups, cloning and partition resizing.
+license: Apache-2.0
+website: {{.Homepage}}
+issues: {{.Homepage}}/issues
+grade: stable
+confinement: classic
+
+platforms:
+  amd64:
+  arm64:
+  armhf:
+
+parts:
+  fpt:
+    plugin: nil
+    build-packages: [curl, ca-certificates]
+    override-build: |
+      case "$CRAFT_ARCH_BUILD_FOR" in
+        amd64) f=fpt-linux-amd64; s={{.S "fpt-linux-amd64"}} ;;
+        arm64) f=fpt-linux-arm64; s={{.S "fpt-linux-arm64"}} ;;
+        armhf) f=fpt-linux-armv7; s={{.S "fpt-linux-armv7"}} ;;
+      esac
+      curl -fsSL -o fpt "https://github.com/{{.Repo}}/releases/download/v{{.Version}}/$f"
+      echo "$s  fpt" | sha256sum -c -
+      install -Dm755 fpt "$CRAFT_PART_INSTALL/bin/fpt"
+
+apps:
+  fpt:
+    command: bin/fpt
+`

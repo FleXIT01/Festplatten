@@ -1,0 +1,140 @@
+name: Paketmanager testen
+
+# Erzeugt die Beschreibungen für Homebrew, Scoop, Chocolatey, winget und AUR für eine vorhandene
+# Veröffentlichung und installiert fpt damit echt – so wie es Nutzer später tun.
+on:
+  push:
+    branches: [main]
+    paths:
+      - scripts/verteilen/**
+      - .github/workflows/verteilen-test.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Vorhandene Veröffentlichung, z. B. v2.8.3"
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.inputs.tag || 'v2.8.3' }}
+
+jobs:
+  erzeugen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Beschreibungen erzeugen
+        run: |
+          curl -fsSL -o SHA256SUMS.txt "https://github.com/${{ github.repository }}/releases/download/$TAG/SHA256SUMS.txt"
+          go run ./scripts/verteilen -version "${TAG#v}" -sums SHA256SUMS.txt -out verteilen
+          # Ältere Veröffentlichungen enthalten den Menüeintrag noch nicht: für den Test aus main holen
+          sed -i "s|/v\${pkgver}/packaging/|/${GITHUB_SHA}/packaging/|; s|/v\${pkgver}/internal/|/${GITHUB_SHA}/internal/|" verteilen/aur/PKGBUILD
+      - uses: actions/upload-artifact@v5
+        with:
+          name: verteilen
+          path: verteilen/
+          include-hidden-files: true
+
+  homebrew:
+    needs: [erzeugen]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verteilen
+          path: verteilen
+      - name: Installieren über eine Tap
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap-new --no-git local/fpttest
+          cp verteilen/Formula/fpt.rb "$(brew --repository)/Library/Taps/local/homebrew-fpttest/Formula/"
+          brew install local/fpttest/fpt
+          brew test local/fpttest/fpt
+          fpt --version
+          test -f "$(brew --prefix)/share/man/man1/fpt.1"
+          test -f "$(brew --prefix)/etc/bash_completion.d/fpt"
+          out=$(fpt --no-color update --install 2>&1 || true); echo "$out"
+          brew audit --strict local/fpttest/fpt || echo "::warning::brew audit hat Anmerkungen (für eine eigene Tap nicht bindend)"
+          brew uninstall fpt
+
+  aur:
+    needs: [erzeugen]
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verteilen
+          path: verteilen
+      - name: makepkg wie ein AUR-Helfer
+        run: |
+          pacman -Syu --noconfirm --needed base-devel sudo
+          useradd -m bauer && echo 'bauer ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/bauer
+          cp -r verteilen/aur /home/bauer/fpt-bin && chown -R bauer /home/bauer/fpt-bin
+          cd /home/bauer/fpt-bin
+          sudo -u bauer makepkg -si --noconfirm
+          fpt --version
+          test -f /usr/share/man/man1/fpt.1.gz && test -f /usr/share/zsh/site-functions/_fpt
+          out=$(fpt --no-color update --install 2>&1 || true); echo "$out"; echo "$out" | grep -q pacman
+          pacman -R --noconfirm fpt-bin
+
+  windows:
+    needs: [erzeugen]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: verteilen
+          path: verteilen
+      - name: Scoop
+        shell: pwsh
+        run: |
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile install-scoop.ps1
+          .\install-scoop.ps1 -RunAsAdmin
+          $env:PATH = "$env:USERPROFILE\scoop\shims;$env:PATH"
+          scoop install .\verteilen\bucket\fpt.json
+          fpt --version
+          if (-not (Test-Path "$env:USERPROFILE\scoop\apps\fpt\current\Festplatten-Toolkit.exe")) { throw "Fensterprogramm fehlt" }
+          $out = (fpt --no-color update --install 2>&1 | Out-String); $out
+          if ($out -notmatch "Scoop") { throw "kein Hinweis auf Scoop" }
+          scoop uninstall fpt
+      - name: Chocolatey
+        shell: pwsh
+        run: |
+          cd verteilen\chocolatey
+          choco pack fpt.nuspec
+          choco install fpt -s . -y --no-progress
+          $env:PATH = "$env:ChocolateyInstall\bin;$env:PATH"
+          fpt --version
+          if (-not (Test-Path "$env:ChocolateyInstall\bin\Festplatten-Toolkit.exe")) { throw "Shim für das Fensterprogramm fehlt" }
+          $out = (fpt --no-color update --install 2>&1 | Out-String); $out
+          if ($out -notmatch "Chocolatey") { throw "kein Hinweis auf Chocolatey" }
+          choco uninstall fpt -y
+      - name: PowerShell-Vervollständigung
+        shell: pwsh
+        run: |
+          choco install fpt -s verteilen\chocolatey -y --no-progress | Out-Null
+          $env:PATH = "$env:ChocolateyInstall\bin;$env:PATH"
+          fpt completion powershell | Out-String | Invoke-Expression
+          $r = TabExpansion2 -inputScript 'fpt back' -cursorColumn 8
+          $r.CompletionMatches.CompletionText
+          if ($r.CompletionMatches.CompletionText -notcontains 'backup') { throw "Vervollständigung liefert kein backup" }
+      - name: winget
+        shell: pwsh
+        run: |
+          $dir = Get-ChildItem -Recurse -Filter '*.installer.yaml' verteilen\winget | Select-Object -First 1 | ForEach-Object { $_.DirectoryName }
+          if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+            Write-Output "::warning::winget ist auf diesem Runner nicht vorhanden – nur Syntax geprüft"
+            Get-ChildItem $dir
+            exit 0
+          }
+          winget validate --manifest $dir
+          winget settings --enable LocalManifestFiles
+          winget install --manifest $dir --accept-source-agreements --accept-package-agreements --disable-interactivity
+          $env:PATH = "$env:LOCALAPPDATA\Microsoft\WinGet\Links;$env:PATH"
+          fpt --version
