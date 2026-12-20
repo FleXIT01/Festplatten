@@ -1,0 +1,57 @@
+{
+    "version": "2.9.0",
+    "description": "Securely wipe drives, recover data, back up, clone, partition and check drives",
+    "homepage": "https://github.com/FleXIT01/Festplatten",
+    "license": "Apache-2.0",
+    "architecture": {
+        "64bit": {
+            "url": [
+                "https://github.com/FleXIT01/Festplatten/releases/download/v2.9.0/fpt-windows-amd64.exe#/fpt.exe",
+                "https://github.com/FleXIT01/Festplatten/releases/download/v2.9.0/fpt-gui-windows-amd64.exe#/Festplatten-Toolkit.exe"
+            ],
+            "hash": [
+                "784c2edf45c95365df08a9512945d737c81270bb7ee83a124cb60dc86656a9ae",
+                "79542692fa1a4717ece59878b65e893694ce38743031a450c76d7770b9bc6f94"
+            ]
+        },
+        "arm64": {
+            "url": [
+                "https://github.com/FleXIT01/Festplatten/releases/download/v2.9.0/fpt-windows-arm64.exe#/fpt.exe",
+                "https://github.com/FleXIT01/Festplatten/releases/download/v2.9.0/fpt-gui-windows-arm64.exe#/Festplatten-Toolkit.exe"
+            ],
+            "hash": [
+                "742f09c22f4e6c4308ffb496344b0061866de18d8d130e080bdd01203763fe52",
+                "736a75d0764dcc4783893666a7595f9223fbb7b1008acd69f380dc64d76c2a1b"
+            ]
+        }
+    },
+    "bin": "fpt.exe",
+    "shortcuts": [
+        [
+            "Festplatten-Toolkit.exe",
+            "Festplatten-Toolkit"
+        ]
+    ],
+    "checkver": {
+        "github": "https://github.com/FleXIT01/Festplatten"
+    },
+    "autoupdate": {
+        "architecture": {
+            "64bit": {
+                "url": [
+                    "https://github.com/FleXIT01/Festplatten/releases/download/v$version/fpt-windows-amd64.exe#/fpt.exe",
+                    "https://github.com/FleXIT01/Festplatten/releases/download/v$version/fpt-gui-windows-amd64.exe#/Festplatten-Toolkit.exe"
+                ]
+            },
+            "arm64": {
+                "url": [
+                    "https://github.com/FleXIT01/Festplatten/releases/download/v$version/fpt-windows-arm64.exe#/fpt.exe",
+                    "https://github.com/FleXIT01/Festplatten/releases/download/v$version/fpt-gui-windows-arm64.exe#/Festplatten-Toolkit.exe"
+                ]
+            }
+        },
+        "hash": {
+            "url": "https://github.com/FleXIT01/Festplatten/releases/download/v$version/SHA256SUMS.txt"
+        }
+    }
+}
