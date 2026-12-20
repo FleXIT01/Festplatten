@@ -200,9 +200,9 @@ Damit fpt mehr Leute erreicht.
 
 | Paketquelle | Stand | Was noch fehlt |
 |---|---|---|
-| apt/dnf (GitHub Pages) | ✅ eingerichtet | nach dem Release prüfen |
-| winget | ✅ eingerichtet | erste Version wird bei Microsoft von Hand geprüft (evtl. CLA bestätigen) |
-| Chocolatey | ✅ eingerichtet | erste Version wird bei Chocolatey von Hand geprüft |
+| apt/dnf (GitHub Pages) | ✅ mit 2.9.0 veröffentlicht | am echten Ubuntu/Fedora einmal installieren |
+| winget | ✅ Vorschlag für 2.9.0 eingereicht (microsoft/winget-pkgs#512614) | Microsoft prüft von Hand (evtl. CLA bestätigen) |
+| Chocolatey | ⚠ Upload von 2.9.0 abgelehnt (403) | prüfen: Paketname „fpt“ schon vergeben? E-Mail bestätigt? API-Key richtig kopiert? Danach Workflow „Verteilen“ mit v2.9.0 neu starten |
 | Homebrew, Scoop | ✅ brauchen keine Zugangsdaten | – |
 | Snap | ⏳ Konto bei Snapcraft wird von Hand freigeschaltet | danach `snapcraft login`, Name „fpt“ reservieren, „classic“ im Forum beantragen, Secret `SNAPCRAFT_STORE_CREDENTIALS`; dann Workflow „Verteilen“ mit dem Tag erneut starten |
 | AUR (fpt-bin) | ⏸ AUR nimmt gerade keine neuen Konten an | Konto anlegen, Schlüssel `~/.ssh/aur-fpt.pub` hinterlegen, Secret `AUR_SSH_PRIVATE_KEY` |

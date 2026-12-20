@@ -151,12 +151,12 @@ fpt erkennt das und verweist bei `fpt update` auf den richtigen Befehl.
 | **Ubuntu, Debian, Mint** | `curl -fsSL https://flexit01.github.io/Festplatten/fpt.gpg \| sudo tee /usr/share/keyrings/fpt.gpg >/dev/null`<br>`echo "deb [signed-by=/usr/share/keyrings/fpt.gpg] https://flexit01.github.io/Festplatten stable main" \| sudo tee /etc/apt/sources.list.d/fpt.list`<br>`sudo apt update && sudo apt install fpt` | `sudo apt update && sudo apt upgrade` |
 | **Fedora, RHEL** | `sudo curl -fsSL -o /etc/yum.repos.d/fpt.repo https://flexit01.github.io/Festplatten/fpt.repo`<br>`sudo dnf install fpt` | `sudo dnf upgrade` |
 | **openSUSE** | `sudo zypper addrepo https://flexit01.github.io/Festplatten/fpt.repo`<br>`sudo zypper install fpt` | `sudo zypper update` |
-| **Arch, Manjaro** | `yay -S fpt-bin` (AUR) | `yay -Syu` |
-| **Snap** | `sudo snap install fpt --classic` | automatisch |
+| **Arch, Manjaro** *(in Vorbereitung)* | `yay -S fpt-bin` (AUR) | `yay -Syu` |
+| **Snap** *(in Vorbereitung)* | `sudo snap install fpt --classic` | automatisch |
 | **macOS, Linux (Homebrew)** | `brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten`<br>`brew install fpt` | `brew upgrade fpt` |
-| **Windows (winget)** | `winget install FleXIT01.Festplatten-Toolkit` | `winget upgrade FleXIT01.Festplatten-Toolkit` |
+| **Windows (winget)** *(ab Freigabe durch Microsoft)* | `winget install FleXIT01.Festplatten-Toolkit` | `winget upgrade FleXIT01.Festplatten-Toolkit` |
 | **Windows (Scoop)** | `scoop bucket add festplatten https://github.com/FleXIT01/Festplatten`<br>`scoop install fpt` | `scoop update fpt` |
-| **Windows (Chocolatey)** | `choco install fpt` | `choco upgrade fpt` |
+| **Windows (Chocolatey)** *(in Vorbereitung)* | `choco install fpt` | `choco upgrade fpt` |
 | **Einzelne Pakete** | `.deb`, `.rpm`, `.pkg.tar.zst` (Arch) und `.apk` (Alpine) liegen bei jeder Veröffentlichung unter **Releases** | – |
 
 Die Pakete enthalten Programm, man-Seite (`man fpt`), Tab-Vervollständigung für bash, zsh und fish sowie
