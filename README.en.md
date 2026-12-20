@@ -63,6 +63,8 @@ The ready-to-run programs are in the folder [`Programm/`](Programm/) – nothing
 
 ## Download and platforms
 
+All downloads are on the [Releases page](https://github.com/FleXIT01/Festplatten/releases/latest). Windows code signing: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (see [Code signing and privacy](#code-signing-and-privacy)).
+
 | System | Download | Start |
 |---|---|---|
 | **Windows** | `fpt-gui-windows-amd64.exe` (ARM: `-arm64`, Windows 7/8: `-legacy-amd64`) | double-click → Windows asks for administrator rights (UAC) → program window |

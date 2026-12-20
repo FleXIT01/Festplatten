@@ -103,7 +103,9 @@ Das Demo-Video als MP4 und weitere Aufnahmen entstehen mit [`scripts/demo/`](scr
 
 Die startfertigen Programme für Windows, Linux und Mac liegen immer aktuell im Ordner
 [`Programm/`](Programm/). Alle weiteren Varianten (32 Bit, ARM, Windows 7/8, Live-ISO) gibt es unter
-**Releases**; dort wird bei jedem Versions-Tag alles automatisch gebaut.
+**Releases**; dort wird bei jedem Versions-Tag alles automatisch gebaut. Windows-Signatur: Free code
+signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+(siehe [Code-Signatur und Datenschutz](#code-signatur-und-datenschutz)).
 
 ### Starten – auf jedem System per Doppelklick
 
