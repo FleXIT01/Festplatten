@@ -1,0 +1,105 @@
+name: Testdaten Storage Spaces und ReFS
+
+# Windows legt echte Storage-Spaces-Pools (einfach, Spiegel, Parität) und ReFS-Volumes an,
+# füllt sie mit Dateien und Prüfsummen und legt die Datenträger-Abbilder (VHDX, gepackt)
+# im Zweig testdaten/speicher ab. Daraus entstehen die Testdaten für fpt
+# (internal/fsx/testdata, internal/spaces/testdata). Nur bei Bedarf von Hand starten.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  anlegen:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - name: Pool, virtuelle Datenträger und ReFS anlegen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = Join-Path $env:RUNNER_TEMP "sp"; New-Item -ItemType Directory $d | Out-Null
+          function Attach($f, $mb) {
+            "create vdisk file=`"$f`" maximum=$mb type=expandable`r`nselect vdisk file=`"$f`"`r`nattach vdisk" | Set-Content "$d\dp.txt" -Encoding ascii
+            diskpart /s "$d\dp.txt" | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "diskpart $f" }
+          }
+          foreach ($i in 1..3) { Attach "$d\pool$i.vhdx" 5120 }
+          Start-Sleep 3
+          Get-PhysicalDisk | Format-Table FriendlyName, BusType, CanPool, CannotPoolReason, Size -AutoSize | Out-Host
+          $pd = Get-PhysicalDisk -CanPool $true
+          if ($pd.Count -lt 3) { throw "nur $($pd.Count) Datenträger poolbar" }
+          $ss = (Get-StorageSubSystem | Where-Object FriendlyName -like 'Windows Storage*' | Select-Object -First 1).FriendlyName
+          New-StoragePool -FriendlyName fptpool -StorageSubSystemFriendlyName $ss -PhysicalDisks $pd | Out-Host
+          $vds = @(
+            @{ N = 'einfach';  R = 'Simple'; S = 1GB;   FS = 'NTFS'; X = @{} },
+            @{ N = 'spiegel';  R = 'Mirror'; S = 2GB;   FS = 'ReFS'; X = @{ NumberOfDataCopies = 2 } },
+            @{ N = 'paritaet'; R = 'Parity'; S = 1GB;   FS = 'NTFS'; X = @{ NumberOfColumns = 3 } }
+          )
+          $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+          $sums = @()
+          function Fill($l, $label) {
+            New-Item -ItemType Directory "${l}:\daten\unter\tief" -Force | Out-Null
+            foreach ($i in 1..40) {
+              $b = New-Object byte[] (Get-Random -Minimum 1 -Maximum 90000); $rng.GetBytes($b)
+              [IO.File]::WriteAllBytes("${l}:\daten\klein$i.bin", $b)
+            }
+            $b = New-Object byte[] 9MB; $rng.GetBytes($b)
+            [IO.File]::WriteAllBytes("${l}:\daten\unter\tief\gross.bin", $b)
+            Set-Content "${l}:\daten\text.txt" ("Hallo von $label`r`n" * 200) -Encoding utf8
+            Set-Content "${l}:\winzig.txt" "klein" -Encoding ascii -NoNewline
+            New-Item -ItemType File "${l}:\leer.txt" | Out-Null
+            foreach ($i in 1..40) { if ($i % 4 -eq 0) { Remove-Item "${l}:\daten\klein$i.bin" } }
+            Get-ChildItem "${l}:\" -Recurse -File -Force -ErrorAction SilentlyContinue |
+              Where-Object { $_.FullName -notmatch 'System Volume Information|\$RECYCLE' } | ForEach-Object {
+                [pscustomobject]@{ Label = $label; Pfad = $_.FullName.Substring(2).Replace('\', '/'); Groesse = $_.Length; Hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower() }
+              }
+          }
+          foreach ($v in $vds) {
+            $x = $v.X
+            New-VirtualDisk -StoragePoolFriendlyName fptpool -FriendlyName $v.N -ResiliencySettingName $v.R -Size $v.S -ProvisioningType Fixed @x | Out-Host
+            $disk = Get-VirtualDisk -FriendlyName $v.N | Get-Disk
+            Initialize-Disk -Number $disk.Number -PartitionStyle GPT
+            $p = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
+            Format-Volume -DriveLetter $p.DriveLetter -FileSystem $v.FS -NewFileSystemLabel $v.N -Confirm:$false | Out-Host
+            $sums += Fill $p.DriveLetter $v.N
+            Write-VolumeCache -DriveLetter $p.DriveLetter
+          }
+          Get-VirtualDisk | Format-Table FriendlyName, ResiliencySettingName, NumberOfColumns, NumberOfDataCopies, Interleave, Size, FootprintOnPool -AutoSize | Out-Host
+          # ReFS auf einem normalen Datenträger (ohne Storage Spaces)
+          Attach "$d\refs.vhdx" 3072
+          $disk = Get-Disk | Where-Object { $_.PartitionStyle -eq 'RAW' -and $_.Size -eq 3GB } | Select-Object -First 1
+          Initialize-Disk -Number $disk.Number -PartitionStyle GPT
+          $p = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
+          Format-Volume -DriveLetter $p.DriveLetter -FileSystem ReFS -NewFileSystemLabel REFSDATEN -Confirm:$false | Out-Host
+          $sums += Fill $p.DriveLetter 'REFSDATEN'
+          Write-VolumeCache -DriveLetter $p.DriveLetter
+          fsutil fsinfo refsinfo "$($p.DriveLetter):" | Out-Host
+          $sums | ConvertTo-Json -Depth 3 | Set-Content "$d\pruefsummen.json" -Encoding utf8
+          Get-VirtualDisk | Format-List * | Out-File "$d\virtuelle-datentraeger.txt"
+          # alles sauber trennen
+          Get-VirtualDisk | Disconnect-VirtualDisk -Confirm:$false
+          Set-StoragePool -FriendlyName fptpool -IsReadOnly $true -ErrorAction SilentlyContinue
+          foreach ($f in (Get-ChildItem "$d\*.vhdx")) {
+            "select vdisk file=`"$($f.FullName)`"`r`ndetach vdisk" | Set-Content "$d\dp.txt" -Encoding ascii
+            diskpart /s "$d\dp.txt" | Out-Host
+          }
+          Get-ChildItem $d | Format-Table Name, Length -AutoSize | Out-Host
+
+      - name: Abbilder packen und in den Zweig testdaten/speicher legen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = Join-Path $env:RUNNER_TEMP "sp"
+          $o = Join-Path $env:RUNNER_TEMP "out"; New-Item -ItemType Directory $o | Out-Null
+          foreach ($f in (Get-ChildItem "$d\*.vhdx")) { 7z a -tgzip -mx9 "$o\$($f.Name).gz" $f.FullName | Out-Null }
+          Copy-Item "$d\pruefsummen.json", "$d\virtuelle-datentraeger.txt" $o
+          Get-ChildItem $o | Format-Table Name, Length -AutoSize | Out-Host
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          Set-Location $o
+          git init -q -b testdaten/speicher
+          git add -A
+          git commit -q -m "Testdaten Storage Spaces/ReFS ($env:GITHUB_SHA)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" testdaten/speicher
