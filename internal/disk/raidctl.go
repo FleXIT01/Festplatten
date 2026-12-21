@@ -80,11 +80,11 @@ var raidFamilies = []raidFamily{
 		smart:   "smartctl -a -d 3ware,N /dev/twa0",
 	},
 	{
-		name:    "Intel RST/VROC (Firmware-RAID)",
-		vendor:  regexp.MustCompile(`(?i)^Intel`),
-		model:   regexp.MustCompile(`(?i)RAID ?\d+ Volume|Raid Volume|VROC`),
-		jbod:    []string{"im BIOS den SATA-Modus von „RAID“/„Intel RST“ auf „AHCI“ stellen (Volume vorher auflösen)"},
-		smart:   "Unter Linux sind die Einzelplatten meist direkt sichtbar (mdadm/imsm) – dort löschen.",
+		name:   "Intel RST/VROC (Firmware-RAID)",
+		vendor: regexp.MustCompile(`(?i)^Intel`),
+		model:  regexp.MustCompile(`(?i)RAID ?\d+ Volume|Raid Volume|VROC`),
+		jbod:   []string{"im BIOS den SATA-Modus von „RAID“/„Intel RST“ auf „AHCI“ stellen (Volume vorher auflösen)"},
+		smart:  "Unter Linux sind die Einzelplatten meist direkt sichtbar (mdadm/imsm) – dort löschen.",
 	},
 }
 
