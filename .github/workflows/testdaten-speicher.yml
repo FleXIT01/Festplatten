@@ -87,6 +87,15 @@ jobs:
             $p = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
             Format-Volume -DriveLetter $p.DriveLetter -FileSystem $v.FS -NewFileSystemLabel $v.N -Confirm:$false | Out-Host
             $sums += Fill $p.DriveLetter $v.N
+            if ($v.R -eq 'Parity') {
+              # Parität schreibt zuerst ins Schreibprotokoll (1 GB). 1,5 GB Nullen hinterher
+              # zwingen Windows, die Testdateien auf die Paritätsblöcke zu verteilen.
+              $z = New-Object byte[] (64MB)
+              $f = [IO.FileStream]::new("$($p.DriveLetter):\fueller.bin", 'Create', 'Write', 'None', 1MB, [IO.FileOptions]::WriteThrough)
+              foreach ($i in 1..24) { $f.Write($z, 0, $z.Length); $f.Flush($true) }
+              $f.Close()
+              Start-Sleep 30
+            }
             Write-VolumeCache -DriveLetter $p.DriveLetter
           }
           Get-VirtualDisk | Format-Table FriendlyName, ResiliencySettingName, NumberOfColumns, NumberOfDataCopies, Interleave, Size, FootprintOnPool -AutoSize | Out-Host
