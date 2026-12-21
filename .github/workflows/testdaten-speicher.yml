@@ -84,6 +84,21 @@ jobs:
           fsutil fsinfo refsinfo "$($p.DriveLetter):" | Out-Host
           $sums | ConvertTo-Json -Depth 3 | Set-Content "$d\pruefsummen.json" -Encoding utf8
           Get-VirtualDisk | Format-List * | Out-File "$d\virtuelle-datentraeger.txt"
+          # Rohinhalt der Pool-Datenträger sichern, solange sie angeschlossen sind
+          # (Windows gibt die VHDX-Dateien eines Pools nicht mehr frei)
+          foreach ($pdk in (Get-StoragePool -FriendlyName fptpool | Get-PhysicalDisk)) {
+            $n = $pdk.DeviceId
+            $dst = "$d\pool-disk$n.raw"
+            $src = [IO.FileStream]::new("\\.\PhysicalDrive$n", [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+            $out = [IO.File]::Create($dst)
+            $buf = New-Object byte[] (1MB); $len = [int64]$pdk.Size; $pos = [int64]0
+            while ($pos -lt $len) {
+              $r = $src.Read($buf, 0, $buf.Length); if ($r -le 0) { break }
+              $out.Write($buf, 0, $r); $pos += $r
+            }
+            $out.Close(); $src.Close()
+            "PhysicalDrive$n ($($pdk.Size) Byte) -> $dst" | Out-Host
+          }
           # alles sauber trennen
           foreach ($v in Get-VirtualDisk) { try { Disconnect-VirtualDisk -FriendlyName $v.FriendlyName -ErrorAction Stop } catch { "Trennen $($v.FriendlyName): $_" } }
           Set-StoragePool -FriendlyName fptpool -IsReadOnly $true -ErrorAction SilentlyContinue
@@ -99,7 +114,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $d = "C:\fptsp"
           $o = Join-Path $env:RUNNER_TEMP "out"; New-Item -ItemType Directory $o | Out-Null
-          foreach ($f in (Get-ChildItem "$d\*.vhdx")) { 7z a -tgzip -mx9 "$o\$($f.Name).gz" $f.FullName | Out-Null }
+          foreach ($f in (Get-ChildItem "$d\refs.vhdx", "$d\*.raw")) { 7z a -tgzip -mx1 "$o\$($f.Name).gz" $f.FullName | Out-Host; if ($LASTEXITCODE -ne 0) { throw "7z $($f.Name)" } }
           Copy-Item "$d\pruefsummen.json", "$d\virtuelle-datentraeger.txt" $o
           Get-ChildItem $o | Format-Table Name, Length -AutoSize | Out-Host
           git config --global user.name "github-actions[bot]"

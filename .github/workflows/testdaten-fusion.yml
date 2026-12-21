@@ -33,7 +33,7 @@ jobs:
           diskutil list
           C=$(diskutil apfs list -plist | python3 -c '
           import plistlib, sys
-          d = plistlib.load(sys.stdin.buffer)
+          d = plistlib.loads(sys.stdin.buffer.read())
           a = sys.argv[1].replace("/dev/", "")
           for c in d["Containers"]:
               if any(p["DeviceIdentifier"].startswith(a) for p in c["PhysicalStores"]):
