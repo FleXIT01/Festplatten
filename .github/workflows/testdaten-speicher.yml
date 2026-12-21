@@ -19,13 +19,13 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $d = Join-Path $env:RUNNER_TEMP "sp"; New-Item -ItemType Directory $d | Out-Null
+          $d = "C:\fptsp"; New-Item -ItemType Directory $d -Force | Out-Null
           function Attach($f, $mb) {
             "create vdisk file=`"$f`" maximum=$mb type=expandable`r`nselect vdisk file=`"$f`"`r`nattach vdisk" | Set-Content "$d\dp.txt" -Encoding ascii
             diskpart /s "$d\dp.txt" | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "diskpart $f" }
           }
-          foreach ($i in 1..4) { Attach "$d\pool$i.vhdx" 8192 }
+          foreach ($i in 1..4) { Attach "$d\pool$i.vhdx" 6144 }
           Start-Sleep 3
           Get-PhysicalDisk | Format-Table FriendlyName, BusType, CanPool, CannotPoolReason, Size -AutoSize | Out-Host
           $pd = Get-PhysicalDisk -CanPool $true
@@ -91,7 +91,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $d = Join-Path $env:RUNNER_TEMP "sp"
+          $d = "C:\fptsp"
           $o = Join-Path $env:RUNNER_TEMP "out"; New-Item -ItemType Directory $o | Out-Null
           foreach ($f in (Get-ChildItem "$d\*.vhdx")) { 7z a -tgzip -mx9 "$o\$($f.Name).gz" $f.FullName | Out-Null }
           Copy-Item "$d\pruefsummen.json", "$d\virtuelle-datentraeger.txt" $o
