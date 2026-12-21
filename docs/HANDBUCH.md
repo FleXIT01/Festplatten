@@ -711,8 +711,16 @@ fpt undelete bild.img --all --out ziel      # alle Dateien (auch nicht gelöscht
 fpt undelete bild.img --only-good --out ziel
 ```
 
-Unterstützt: NTFS, FAT12/16/32, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+, APFS. Die Spalte „Chance“ zeigt,
+Unterstützt: NTFS, FAT12/16/32, exFAT, ext2/3/4, XFS, btrfs, ZFS, F2FS, HFS+, APFS. Die Spalte „Chance“ zeigt,
 ob die Daten noch vollständig vorhanden sind (gut / teilweise überschrieben / überschrieben).
+
+**F2FS (Android, SD-Karten):** fpt liest vorhandene und gelöschte Dateien samt Ordnern; komprimierte
+Dateien (LZ4, Zstd, LZO, LZO-RLE) werden entpackt. Gelöschte Dateien findet es über ältere Fassungen der
+Inode-Knoten, die F2FS liegen lässt, bis das Segment wiederverwendet wird – je länger nach dem Löschen
+weitergearbeitet wurde, desto weniger bleibt. Ehrliche Grenze: Der Datenbereich aktueller Android-Handys
+ist dateiweise verschlüsselt (fscrypt); solche Dateien erkennt fpt und benennt sie, entschlüsselt sie aber
+nicht. Gut geeignet ist es für SD-Karten, ältere Handys, Images von `/data` ohne Verschlüsselung und
+Linux-Rechner mit F2FS.
 
 **SSD und NVMe:** Nach dem Löschen gibt das Betriebssystem die Blöcke per **TRIM** frei; die SSD liefert
 dort danach meist nur noch Nullen – kein Programm kann diese Dateien zurückholen. fpt weist vor `undelete`
@@ -1902,7 +1910,7 @@ Kennwörter erscheinen nie im Protokoll.
 ### Zeitachse (Timeline)
 
 Alle Zeitstempel eines Dateisystems – geändert (m), letzter Zugriff (a), Metadaten geändert (c),
-erstellt (b) – auch von gelöschten Dateien, für NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+ und APFS:
+erstellt (b) – auch von gelöschten Dateien, für NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, ZFS, F2FS, HFS+ und APFS:
 
 ```bash
 fpt undelete beweis.E01 --all --timeline zeitachse.csv     # chronologisch, für Excel/LibreOffice

@@ -55,7 +55,8 @@ Vergleich: R-Studio, UFS Explorer, DMDE, ReclaiMe, Disk Drill, PhotoRec
 | ✅ Kamera-RAW je Hersteller (CR2, NEF, ARW, DNG, PEF, SRW, ORF, RW2, IIQ …), Visio, Publisher, MSI, MIDI | PhotoRec | – | – |
 | Weitere Carving-Typen (heute über 60, PhotoRec ~480) – nur nach Bedarf, eigene Signaturen gehen schon (`--custom`) | PhotoRec | ★ | ★ je Typ |
 | ✅ ZFS (Einzelplatte, Spiegel, Stripe, RAID-Z1/2/3 auch mit fehlenden Platten; Snapshots, gelöschte Dateien aus älteren Transaktionen) – offen: dRAID, native Verschlüsselung | UFS Explorer, R-Studio, Klennet ZFS Recovery | – | – |
-| ReFS → F2FS | UFS Explorer, R-Studio | ★★ | ★★★ je System |
+| ✅ F2FS (Android, SD-Karten): vorhandene und gelöschte Dateien, Kompression LZ4/Zstd/LZO – offen: fscrypt entschlüsseln | UFS Explorer, R-Studio | – | – |
+| ReFS | UFS Explorer, R-Studio | ★★ | ★★★ |
 | Windows Storage Spaces, Apple Fusion Drive | R-Studio, UFS Explorer | ★ | ★★★ |
 | EFS-verschlüsselte NTFS-Dateien entschlüsseln (mit Schlüssel) | EnCase, Passware | ★ | ★★ |
 

@@ -5,7 +5,9 @@ import "errors"
 var errLZO = errors.New("LZO-Daten beschädigt")
 
 // lzo1xDecompress dekomprimiert einen LZO1X-Block (wie lzo1x_decompress_safe)
-// auf höchstens max Bytes. Alle Zugriffe sind grenzgeprüft.
+// auf höchstens max Bytes. Alle Zugriffe sind grenzgeprüft. Beginnt der Block
+// mit 17 und einer Versionsnummer, ist es LZO-RLE (Linux, z. B. F2FS, zram):
+// dann gibt es zusätzlich kodierte Null-Läufe.
 func lzo1xDecompress(in []byte, max int) ([]byte, error) {
 	out := make([]byte, 0, max)
 	ip := 0
@@ -54,12 +56,18 @@ func lzo1xDecompress(in []byte, max int) ([]byte, error) {
 	var t int
 	var err error
 	phase := top
+	rle := -1
 	if len(in) == 0 {
 		return nil, errLZO
 	}
-	if in[0] > 17 {
-		ip = 1
-		t = int(in[0]) - 17
+	version := 0
+	if len(in) >= 5 && in[0] == 17 {
+		version = int(in[1])
+		ip = 2
+	}
+	if in[ip] > 17 {
+		t = int(in[ip]) - 17
+		ip++
 		if err := lit(t); err != nil {
 			return out, err
 		}
@@ -111,6 +119,7 @@ func lzo1xDecompress(in []byte, max int) ([]byte, error) {
 			}
 		case inMatch:
 			var dist, n int
+			rle = -1
 			switch {
 			case t >= 64:
 				b, err := next()
@@ -134,6 +143,15 @@ func lzo1xDecompress(in []byte, max int) ([]byte, error) {
 				v := int(in[ip]) | int(in[ip+1])<<8
 				ip += 2
 				dist = 1 + v>>2
+			case t >= 16 && version > 0 && t&0xf8 == 0x18 && ip+3 <= len(in) && in[ip]&0xfc == 0xfc && in[ip+1] == 0xff:
+				// Null-Lauf (nur LZO-RLE)
+				n = (t & 7) | int(in[ip+2])<<3 + 4
+				if len(out)+n > max {
+					return out, errLZO
+				}
+				out = append(out, make([]byte, n)...)
+				rle = int(in[ip] & 3)
+				ip += 3
 			case t >= 16:
 				dist = (t & 8) << 11
 				n = t & 7
@@ -162,8 +180,10 @@ func lzo1xDecompress(in []byte, max int) ([]byte, error) {
 				}
 				dist, n = 1+(t>>2)+(b<<2), 2
 			}
-			if err := match(dist, n); err != nil {
-				return out, err
+			if rle < 0 {
+				if err := match(dist, n); err != nil {
+					return out, err
+				}
 			}
 		}
 		// nach einem Match: 0–3 Literale laut den unteren Bits des vorletzten Bytes
@@ -171,6 +191,9 @@ func lzo1xDecompress(in []byte, max int) ([]byte, error) {
 			return out, errLZO
 		}
 		s := int(in[ip-2] & 3)
+		if rle >= 0 {
+			s, rle = rle, -1
+		}
 		if s == 0 {
 			phase = top
 			continue

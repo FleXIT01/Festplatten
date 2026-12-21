@@ -2,6 +2,18 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- **F2FS lesen und gelöschte Dateien finden** (Android-Handys, SD-Karten, manche Linux-Rechner):
+  vorhandene und gelöschte Dateien mit Namen und Ordner, Inline-Dateien und -Verzeichnisse, große
+  Dateien über indirekte Knoten, Zeitstempel samt Erstellzeit. F2FS-komprimierte Dateien (LZ4, Zstd,
+  LZO, LZO-RLE) werden entpackt. Gelöschte Dateien findet fpt über ältere Fassungen der Inode-Knoten,
+  die F2FS bis zur Wiederverwendung des Segments liegen lässt. Geprüft mit Images, die ein echter
+  Linux-Kernel geschrieben hat (Standard und Android-Optionen; `scripts/f2fstest/mkf2fs.sh`). Mit
+  fscrypt verschlüsselte Dateien werden erkannt und benannt, aber nicht entschlüsselt.
+- LZO-Entpacker versteht jetzt auch LZO-RLE (Linux-Variante mit Null-Läufen).
+
 ## [2.9.0] – 2026-12-20
 
 ### Neu
