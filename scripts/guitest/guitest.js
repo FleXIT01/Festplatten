@@ -618,6 +618,57 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     server.close();
   }
 
+  // Weitere Sprachen: alle Assistenten, Kategorien und Seiten öffnen; sichtbare Texte, die noch
+  // deutsch oder unübersetzt englisch sind, sowie Skriptfehler melden.
+  for (const lang of ['en', 'fr', 'it', 'es', 'nl', 'pl']) {
+    // wie ein Mensch: Sprache in der Klappliste wählen (speichert in fpt, lädt neu)
+    await page.goto(url);
+    await ready();
+    await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.selectOption('#langSel', lang)]);
+    await page.waitForFunction(l => typeof LANG !== 'undefined' && LANG === l, lang, { timeout: 20000 }).catch(() => {});
+    await ready();
+    const has = await page.evaluate(() => !!window.FPT_XL && Object.keys(window.FPT_XL).length > 500);
+    if (!has && lang !== 'en') { fail(`[${lang}] Wörterbuch i18n-${lang}.js nicht geladen`); continue; }
+    const leftovers = async where => {
+      const txt = await visibleText('#view');
+      const bad = await page.evaluate(lines => {
+        const xl = window.FPT_XL || {}, out = [];
+        const vals = new Set(Object.values(xl)); // z. B. italienisch „Note“ (= Notizen) ist zugleich englisch
+        for (const l of lines) if (xl[l] !== undefined && xl[l] !== l && !vals.has(l) && !/^[a-z0-9:._-]+$/.test(l)) out.push('EN: ' + l);
+        return out;
+      }, [...new Set(txt.split('\n').map(s => s.trim()).filter(Boolean))]);
+      // „LÖSCHEN“ tippt man absichtlich deutsch; „ja“ ist auch niederländisch/polnisch
+      const g = germanLines(txt).filter(l => !/LÖSCHEN/.test(l) && !(l === 'ja' && (lang === 'nl' || lang === 'pl')))
+        .filter(l => !/[ąćęłńóśźżàâçéèêëîïôùûœ¿¡ñ]/i.test(l) || /\b(und|oder|nicht|bitte)\b/.test(l));
+      const all = [...bad, ...g.map(l => 'DE: ' + l)];
+      if (all.length) fail(`[${lang}] ${where}:\n     ` + all.join('\n     '));
+    };
+    const tasks = await page.evaluate(() => TASKS.map(t => t.id));
+    const cats = await page.evaluate(() => CATS.map(c => c[0]));
+    let n = 0;
+    for (const id of tasks) {
+      const before = errors.length;
+      const cmd = await fill(id, 'sim:ata:gui-' + id);
+      await page.waitForTimeout(40);
+      if (!cmd.startsWith('fpt ') || cmd.includes('…')) fail(`[${lang}] ${id}: Befehlsvorschau fehlerhaft: ${cmd}`);
+      await leftovers(id);
+      if (errors.length > before) fail(`[${lang}] ${id}:`, errors.slice(before).join(' | '));
+      n++;
+    }
+    for (const c of cats) {
+      await page.evaluate(c => { location.hash = '#/cat/' + c; }, c);
+      await page.waitForTimeout(60);
+      await leftovers('Kategorie ' + c);
+    }
+    for (const h of ['#/', '#/jobs', '#/certs', '#/about']) {
+      await page.evaluate(h => { location.hash = h; }, h);
+      await page.waitForTimeout(150);
+      await leftovers('Seite ' + h);
+    }
+    ok(`[${lang}] ${n} Assistenten und ${cats.length} Kategorien geöffnet`);
+  }
+  await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.selectOption('#langSel', 'de')]);
+
   // Handy: eigene Ansicht (Leiste oben, Tabs unten, Menü als Schublade) – nichts ragt seitlich hinaus,
   // Menü öffnet und schließt, der passende Tab ist markiert, Eingabefelder lösen am iPhone keinen Zoom aus,
   // die Web-App-Beschreibung („Zum Startbildschirm“) startet mit gültigem Zugang. Am PC bleibt alles wie gehabt.
@@ -628,7 +679,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     // oder abgeschnitten (früher hob „display:inline-flex“ das hidden-Attribut auf und alles lag übereinander).
     const foot = () => page.evaluate(() => {
       const f = document.querySelector('.side-foot').getBoundingClientRect();
-      const rs = [...document.querySelectorAll('.side-foot button')].filter(b => b.offsetParent).map(b => {
+      const rs = [...document.querySelectorAll('.side-foot button, .side-foot select')].filter(b => b.offsetParent).map(b => {
         const x = b.getBoundingClientRect(); return { t: b.id, l: x.left, r: x.right, top: x.top, clip: b.scrollWidth > b.clientWidth + 1 }; });
       const bad = [];
       rs.forEach((a, i) => { if (a.l < f.left - 0.5 || a.r > f.right + 0.5) bad.push('ragt hinaus: ' + a.t); if (a.clip) bad.push('abgeschnitten: ' + a.t);

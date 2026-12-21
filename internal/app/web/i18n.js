@@ -602,6 +602,9 @@ function tr(s) {
   if (!k) return s;
   if (EN[k] !== undefined) return s.replace(k, xl(EN[k]));
   for (const [re, rep] of EN_RE) if (re.test(k)) return s.replace(k, k.replace(re, typeof rep === 'string' ? xl(rep) : rep));
+  // Auftragsnamen „Titel – Ziel“: den Titel übersetzen, den Namen dahinter lassen
+  const i = k.indexOf(' – ');
+  if (i > 0 && EN[k.slice(0, i)] !== undefined) return s.replace(k, xl(EN[k.slice(0, i)]) + k.slice(i));
   let x = k;
   for (const [re, rep] of EN_PART) x = x.replace(re, xl(rep));
   return x === k ? s : s.replace(k, x);
