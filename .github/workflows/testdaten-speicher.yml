@@ -25,7 +25,7 @@ jobs:
             diskpart /s "$d\dp.txt" | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "diskpart $f" }
           }
-          foreach ($i in 1..4) { Attach "$d\pool$i.vhdx" 5120 }
+          foreach ($i in 1..4) { Attach "$d\pool$i.vhdx" 8192 }
           Start-Sleep 3
           Get-PhysicalDisk | Format-Table FriendlyName, BusType, CanPool, CannotPoolReason, Size -AutoSize | Out-Host
           $pd = Get-PhysicalDisk -CanPool $true | Where-Object BusType -eq 'File Backed Virtual'
@@ -43,16 +43,33 @@ jobs:
             @{ N = 'einfach';  R = 'Simple'; S = 1GB;   FS = 'NTFS'; X = @{} },
             @{ N = 'spiegel';  R = 'Mirror'; S = 2GB;   FS = 'ReFS'; X = @{ NumberOfDataCopies = 2 } }
           )
-          $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+          # Dateiinhalte: gut packbares Muster, aber jeder 4-KiB-Block eindeutig (Pfad + Blocknummer)
+          function Pat([string]$name, [int64]$len) {
+            $ms = New-Object IO.MemoryStream
+            $blk = 0
+            while ($ms.Length -lt $len) {
+              $line = [Text.Encoding]::ASCII.GetBytes(("{0} Block {1:D8} " -f $name, $blk) * 200)
+              $ms.Write($line, 0, [Math]::Min(4096, $line.Length)); $blk++
+            }
+            $ms.SetLength($len); return ,$ms.ToArray()
+          }
           $sums = @()
           function Fill($l, $label) {
-            New-Item -ItemType Directory "${l}:\daten\unter\tief" -Force | Out-Null
+            New-Item -ItemType Directory "${l}:\daten\unter\tief", "${l}:\viele" -Force | Out-Null
             foreach ($i in 1..40) {
-              $b = New-Object byte[] (Get-Random -Minimum 1 -Maximum 90000); $rng.GetBytes($b)
-              [IO.File]::WriteAllBytes("${l}:\daten\klein$i.bin", $b)
+              $n = 1 + ($i * 7919) % 90000
+              [IO.File]::WriteAllBytes("${l}:\daten\klein$i.bin", (Pat "$label/klein$i" $n))
             }
-            $b = New-Object byte[] 9MB; $rng.GetBytes($b)
-            [IO.File]::WriteAllBytes("${l}:\daten\unter\tief\gross.bin", $b)
+            [IO.File]::WriteAllBytes("${l}:\daten\unter\tief\gross.bin", (Pat "$label/gross" 6MB))
+            foreach ($i in 1..250) { Set-Content "${l}:\viele\datei$i.txt" "Inhalt $i von $label" -Encoding ascii -NoNewline }
+            # zwei Dateien abwechselnd wachsen lassen, damit sie zerstückelt werden
+            $fa = [IO.FileStream]::new("${l}:\daten\stueck-a.bin", 'Create', 'Write', 'None', 4096, [IO.FileOptions]::WriteThrough)
+            $fb = [IO.FileStream]::new("${l}:\daten\stueck-b.bin", 'Create', 'Write', 'None', 4096, [IO.FileOptions]::WriteThrough)
+            foreach ($i in 0..47) {
+              $x = Pat "$label/a$i" 65536; $fa.Write($x, 0, $x.Length); $fa.Flush($true)
+              $y = Pat "$label/b$i" 65536; $fb.Write($y, 0, $y.Length); $fb.Flush($true)
+            }
+            $fa.Close(); $fb.Close()
             Set-Content "${l}:\daten\text.txt" ("Hallo von $label`r`n" * 200) -Encoding utf8
             Set-Content "${l}:\winzig.txt" "klein" -Encoding ascii -NoNewline
             New-Item -ItemType File "${l}:\leer.txt" | Out-Null
