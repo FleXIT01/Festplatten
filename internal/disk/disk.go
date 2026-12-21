@@ -46,6 +46,8 @@ type Info struct {
 	// installierte Snap-Paket), unter Windows eingehängte VHD/VHDX, unter macOS eingehängte Abbilder (DMG).
 	// Solche Einträge blendet die Übersicht standardmäßig aus (siehe Visible).
 	Virtual bool `json:"virtual,omitempty"`
+	// Driver: Treiber des Speicher-Controllers (Linux: proc_name des SCSI-Hosts, z. B. megaraid_sas).
+	Driver string `json:"driver,omitempty"`
 }
 
 // Visible liefert die anzuzeigenden Laufwerke: echte Laufwerke immer, virtuelle (Loop/Snap, eingehängte

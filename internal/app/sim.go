@@ -23,6 +23,7 @@ import (
 //	sshd    Hybridfestplatte (drehend mit Flash-Cache)
 //	stick   USB-Stick (kein ATA-Befehlsweg)
 //	usb     am USB-Adapter angeschlossen
+//	perc    logisches Laufwerk eines Hardware-RAID-Controllers (Dell PERC, keine ATA-Befehle)
 //
 // Beispiel: FPT_SIM=1 fpt sanitize sim:ata:lie --yes
 var (
@@ -77,6 +78,9 @@ func openSim(path string) (disk.Device, *disk.Info) {
 				s.NVMeCritical, s.NVMePercentUse = 0x08, 103
 			case "stick":
 				s.NoATA, s.Model = true, "FPT Simulated Stick"
+			case "perc":
+				s.NoATA, s.Model = true, "PERC H730P Mini"
+				s.SanCrypto, s.SanBlock, s.SanOverwrite, s.SecuritySupported, s.Enhanced, s.FormatCrypto = false, false, false, false, false, false
 			}
 		}
 		s.Start()
@@ -95,6 +99,8 @@ func openSim(path string) (disk.Device, *disk.Info) {
 			inf.Transport, inf.Removable = "usb", true
 		case "usb":
 			inf.Transport = "usb"
+		case "perc":
+			inf.Transport, inf.Vendor, inf.Driver, inf.Rotational = "scsi", "DELL", "megaraid_sas", true
 		}
 	}
 	return simHandle{s}, inf

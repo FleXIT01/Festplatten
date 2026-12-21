@@ -202,6 +202,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 |---|---|---|
 | Überschreiben nach **25 Standards** (DoD 5220.22‑M, NIST 800‑88 Clear, BSI VSITR, BSI-Grundschutz, Gutmann, Schneier, HMG IS5, RCMP TSSIT, CSEC ITSG‑06, AFSSI‑5020, AR 380‑19, NAVSO, NATO, GOST, Pfitzner, ISM, NZSIT …) | `fpt wipe` | **auch Zufallsdurchgänge zu 100 % verifizierbar** (positionsadressierbarer AES‑CTR‑Strom); Verifikation letzter/alle Durchgänge/Stichprobe |
 | Mehrere Laufwerke gleichzeitig | `fpt wipe A B C --parallel` | Sammel-Fortschrittsanzeige |
+| **Server mit Hardware-RAID** (PERC/MegaRAID, Smart Array, Adaptec …) | `fpt info`, `fpt wipe` | erkennt logische RAID-Laufwerke, löscht das Volume geprüft und sagt ehrlich, was fehlt; nennt den Befehl für den JBOD/HBA-Modus |
 | Fortsetzen nach Abbruch/Stromausfall | automatisch | Statusdatei; Verifikation bleibt gültig |
 | HPA/DCO (versteckte Bereiche) | `fpt hpa`, `fpt wipe --remove-hpa` | eigene ATA-Befehle |
 | **Hardware-Löschung** (NIST 800‑88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize (Crypto/Block/Overwrite), NVMe Format, TRIM; Frozen-Aufhebung |

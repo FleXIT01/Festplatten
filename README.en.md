@@ -142,6 +142,7 @@ directly – which is exactly what fpt has to do.
 | **Hardware erase** (NIST 800-88 Purge) | `fpt sanitize` | ATA Security Erase, ATA/NVMe/SCSI Sanitize, NVMe Format, TRIM; **detects firmware that reports success without erasing** |
 | **Self-encrypting drives** | `fpt opal` | TCG Opal/Pyrite/Enterprise: status, **unlock/lock with password**, **PSID factory reset** |
 | **Erase per drive type** | `fpt wipe DEVICE` | HDD overwrite, SSD/NVMe **firmware erase with marker check**, stick/card once + TRIM; honest certificate (NIST Clear/Purge) |
+| **Servers with hardware RAID** (PERC/MegaRAID, Smart Array, Adaptec …) | `fpt info`, `fpt wipe` | detects logical RAID drives, erases the volume with verification and states honestly what is not covered; gives the command for JBOD/HBA mode |
 | **Crypto erase** | `fpt crypto-erase DEVICE#N` | LUKS, BitLocker and VeraCrypt (`--veracrypt`, system encryption with `--veracrypt --system`) in seconds – destroy the key areas |
 | **Clean an infected disk** | `fpt clean DEVICE [--fs fat32\|ntfs\|exfat\|ext4] [--proof]` | nothing is mounted or executed; overwrite the whole drive incl. boot sectors, EFI partition and HPA, recovery check, then a fresh partition + file system; certificate. Inside a laptop without removing the disk: boot the live stick, menu item 22 |
 | **Wipe certificates** | automatic | JSON + **PDF** + HTML + TXT, **Ed25519-signed**, verifiable with `fpt cert verify`; statistical confidence, SMART before/after, **proof chain** across all runs (`fpt cert chain`), save to a USB stick (`fpt cert save`) |

@@ -120,6 +120,9 @@ func cmdInfo(args []string) error {
 		return err
 	}
 	inf := disk.InfoFor(pos[0])
+	if simEnabled(pos[0]) {
+		_, inf = openSim(pos[0])
+	}
 	d, err := openRead(pos[0], false)
 	if err != nil {
 		return err
@@ -152,6 +155,13 @@ func cmdInfo(args []string) error {
 	}
 	if len(inf.Holders) > 0 {
 		kv = append(kv, []string{"In Benutzung durch", strings.Join(inf.Holders, ", ")})
+	}
+	if rc := disk.DetectRAIDController(inf); rc != nil {
+		if rc.Logical {
+			kv = append(kv, []string{"RAID-Controller", ui.Yellow(ui.Tf("%s – logisches Laufwerk, die einzelnen Platten sind verdeckt", ui.T(rc.Family)))})
+		} else {
+			kv = append(kv, []string{"RAID-Controller", ui.Tf("%s – Platte direkt durchgereicht (JBOD/HBA)", ui.T(rc.Family))})
+		}
 	}
 	if vd, ok := d.(interface {
 		Kind() string

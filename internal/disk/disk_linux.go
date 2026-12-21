@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -421,6 +422,9 @@ func List() ([]Info, error) {
 		default:
 			inf.Transport = "unbekannt"
 		}
+		if m := scsiHostRe.FindStringSubmatch(real); m != nil {
+			inf.Driver = readStr("/sys/class/scsi_host/" + m[1] + "/proc_name")
+		}
 		ids := byID[name]
 		sort.Strings(ids)
 		if inf.Serial == "" {
@@ -508,3 +512,5 @@ func IsMountedPath(path string) bool {
 }
 
 func syncDev(d *dev) error { return d.f.Sync() }
+
+var scsiHostRe = regexp.MustCompile(`/(host\d+)/`)

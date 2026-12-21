@@ -13,6 +13,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Linux-Kernel geschrieben hat (Standard und Android-Optionen; `scripts/f2fstest/mkf2fs.sh`). Mit
   fscrypt verschlüsselte Dateien werden erkannt und benannt, aber nicht entschlüsselt.
 - LZO-Entpacker versteht jetzt auch LZO-RLE (Linux-Variante mit Null-Läufen).
+- **Hardware-RAID-Controller erkennen** (Dell PERC, Broadcom/LSI MegaRAID, HPE Smart Array, Microchip/
+  Adaptec, Areca, 3ware, Intel RST): `fpt info` zeigt es an; der Löschplan überschreibt das logische
+  Laufwerk vollständig geprüft, sagt ehrlich, was dabei nicht erfasst wird (Parität, Hot Spares,
+  Reservebereiche), und nennt die Befehle für den JBOD/HBA-Modus und für SMART der Einzelplatten.
+  Mangels Server-Hardware nur mit simulierten Laufwerken geprüft.
 
 ## [2.9.0] – 2026-12-20
 

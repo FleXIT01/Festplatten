@@ -302,6 +302,14 @@ langsamste).
 | USB-Laufwerk, dessen Art sich nicht feststellen lässt | wie USB-Stick (einmal Überschreiben genügt auch einer Festplatte) | Clear |
 | Verschlüsselt mit LUKS oder BitLocker | zusätzlich möglich: **Krypto-Löschung** in Sekunden (siehe unten) | – |
 | Selbstverschlüsselnd (Opal), Kennwort unbekannt | PSID-Werksreset (Etikett): `fpt opal GERÄT --psid-revert PSID` | Purge |
+| **Logisches Laufwerk eines Hardware-RAID-Controllers** (Dell PERC, Broadcom/LSI MegaRAID, HPE Smart Array, Microchip/Adaptec, Areca, 3ware, Intel RST) | einmal Zufall über das ganze Volume, vollständig geprüft; Hinweis mit den Befehlen für den JBOD/HBA-Modus (`storcli`, `perccli`, `ssacli`, `arcconf` …) und für SMART der Einzelplatten | Clear – nur der Nutzbereich des Volumes; Parität, Hot Spares und Reservebereiche NICHT |
+
+**Server mit RAID-Controller:** fpt erkennt logische Laufwerke am Hersteller/Modell, das der Controller
+meldet (z. B. „DELL PERC H730P“, „HP LOGICAL VOLUME“), unter Linux zusätzlich am Treiber (`megaraid_sas`,
+`hpsa`, `smartpqi`, `aacraid`, `arcmsr`, `3w-*`). `fpt info GERÄT` zeigt das an. Für ein Zertifikat je Platte:
+Volume auflösen, Controller auf JBOD/HBA stellen (der Löschplan nennt den Befehl) und jede Platte einzeln
+löschen – dann erreicht fpt die Platten direkt, mit Firmware-Löschung und SMART. Ehrliche Grenze: Mangels
+Server-Hardware ist das nur mit simulierten Laufwerken und den bekannten Kennungen geprüft.
 
 **Warum nicht 7 oder 35 Durchgänge?** Auf Flash-Speicher (SSD, Stick, Karte) landet jeder Schreibvorgang
 über den Flash Translation Layer auf irgendwelchen freien Speicherzellen – die Reserve- und

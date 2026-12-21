@@ -38,7 +38,8 @@ Vergleich: Blancco Drive Eraser, KillDisk Industrial, WipeDrive, BitRaser, Certu
 |---|---|---|---|
 | ✅ Zertifikate nach **NIST SP 800-88 Rev. 2** und **IEEE 2883**, auf Wunsch mit RFC-3161-Zeitstempel | Blancco | – | – |
 | Zentrale: Rollen, Mandanten, dokumentierte REST-API, Weiterleitung an ERP/ITAD | Blancco Management Console | ★★ | ★★ |
-| Laufwerke hinter Hardware-RAID-Controllern direkt löschen | Blancco, KillDisk | ★★ | ★★★ (ohne Hardware nicht prüfbar) |
+| ✅ Hardware-RAID-Controller erkennen (PERC/MegaRAID, Smart Array, Adaptec, Areca, 3ware, Intel RST): ehrlicher Löschplan für das Volume, JBOD/HBA-Anleitung, SMART-Hinweis | – | – | – |
+| Laufwerke hinter Hardware-RAID-Controllern direkt löschen (Controller-Durchgriff ohne JBOD) | Blancco, KillDisk | ★★ | ★★★ (ohne Hardware nicht prüfbar) |
 | ✅ NVMe in USB-Gehäusen mit JMicron/ASMedia/Realtek-Brücke (SMART, Fehlerprotokoll; Linux/Live) | smartmontools | – | – |
 | 🧑 Zertifizierung (ADISA, Common Criteria) | Blancco | ★ | kostet Geld, braucht vorher Hardware-Nachweise |
 

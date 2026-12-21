@@ -33,6 +33,9 @@ func classifyDrive(d disk.Device, inf *disk.Info) (driveKind, *ata.Identify) {
 	if d.IsFile() || inf.Transport == "file" {
 		return driveKind{"file", "Image-Datei", false}, nil
 	}
+	if rc := disk.DetectRAIDController(inf); rc != nil && rc.Logical {
+		return driveKind{"raid-volume", "Logisches Laufwerk eines RAID-Controllers", true}, nil
+	}
 	if inf.Transport == "nvme" {
 		return driveKind{"nvme", "NVMe-SSD", true}, nil
 	}
@@ -212,6 +215,9 @@ func makeAutoPlan(d disk.Device, inf *disk.Info, vm wipe.VerifyMode) *wipePlan {
 		}
 		p.Fallback = fb
 		p.Notes = append(p.Notes, "Flash-Speicher: Die Firmware löscht alle Speicherzellen einschließlich Reserve- und Over-Provisioning-Bereich; vorher geschriebene Marker beweisen danach, dass wirklich gelöscht wurde.")
+	case "raid-volume":
+		p.Overwrite, p.Verify, p.Trim, p.RemoveHPA = &once, wipe.VerifyAll, false, false
+		p.Notes = append(p.Notes, raidVolumeNotes(inf)...)
 	case "flash", "usb-unknown":
 		p.Overwrite, p.Verify, p.Trim, p.RemoveHPA = &once, wipe.VerifyAll, true, false
 		p.Notes = append(p.Notes, "USB-Stick/Speicherkarte: Es gibt keinen Firmware-Löschbefehl. Einmal mit Zufall überschrieben und vollständig geprüft, danach TRIM (wenn unterstützt).",
@@ -220,6 +226,25 @@ func makeAutoPlan(d disk.Device, inf *disk.Info, vm wipe.VerifyMode) *wipePlan {
 		p.Overwrite = &secure
 	}
 	return p
+}
+
+// raidVolumeNotes erklärt, was beim Löschen eines logischen RAID-Laufwerks fehlt und wie man es besser macht.
+func raidVolumeNotes(inf *disk.Info) []string {
+	rc := disk.DetectRAIDController(inf)
+	if rc == nil {
+		return nil
+	}
+	n := []string{
+		ui.Tf("Hardware-RAID (%s): Das Betriebssystem sieht nur das logische Laufwerk. Überschrieben und geprüft wird dessen ganzer Nutzbereich – NICHT erfasst sind Paritäts- und Metadatenbereiche des Controllers, Ersatzplatten (Hot Spare), umgeleitete Sektoren sowie Reservebereiche von SSDs. Firmware-Löschung, SMART und HPA/DCO erreichen die Platten nicht.", ui.T(rc.Family)),
+		"Für ein Löschzertifikat je Platte (NIST „Purge“): Volume auflösen, Controller auf JBOD/HBA umstellen und jede Platte einzeln mit fpt löschen:",
+	}
+	for _, j := range rc.JBOD {
+		n = append(n, "  "+j)
+	}
+	if rc.SMART != "" {
+		n = append(n, ui.Tf("SMART der Einzelplatten: %s", rc.SMART))
+	}
+	return n
 }
 
 // flashHints: was man tun kann, wenn eine SSD keine Firmware-Löschung annimmt.
@@ -266,6 +291,8 @@ func (p *wipePlan) nist(hwOK bool) string {
 	switch {
 	case hwOK:
 		return "Purge"
+	case p.Class.ID == "raid-volume":
+		return "Clear (nur der Nutzbereich des logischen RAID-Laufwerks)"
 	case p.Class.ID == "hdd" || p.Class.ID == "file" || p.Class.ID == "unknown":
 		return "Clear (bei Festplatten genügt Überschreiben für die Weitergabe)"
 	}
