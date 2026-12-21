@@ -77,8 +77,8 @@ func loadSparse(t *testing.T, name string) *sparseR {
 	return s
 }
 
-func fusionSums(t *testing.T) map[string]string {
-	b, err := os.ReadFile("testdata/fusion-pruefsummen.txt")
+func readSums(t *testing.T, file string) map[string]string {
+	b, err := os.ReadFile("testdata/" + file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func fusionSums(t *testing.T) map[string]string {
 
 func TestAPFSFusion(t *testing.T) {
 	schnell, langsam := loadSparse(t, "fusion-schnell"), loadSparse(t, "fusion-langsam")
-	want := fusionSums(t)
+	want := readSums(t, "fusion-pruefsummen.txt")
 	defer func(old func() []ReaderAt) { APFSFusionMembers = old }(APFSFusionMembers)
 
 	check := func(t *testing.T, a *APFS, complete bool) {
