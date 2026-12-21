@@ -495,5 +495,69 @@ func TestFleetAgentWipesAllAndReports(t *testing.T) {
 			t.Errorf("%s: %s", r.Model, r.Result)
 		}
 	}
+	// Live-Ansicht: beide Löschungen gemeldet und als fertig markiert
+	live := srv.Live(&fleet.Principal{Role: fleet.RoleAdmin})
+	fertig := 0
+	for _, l := range live {
+		if l.State == "fertig" && l.Total > 0 && l.Done == l.Total {
+			fertig++
+		}
+	}
+	if fertig != 2 {
+		t.Fatalf("Live-Ansicht: %+v", live)
+	}
+	// Auftrag: Meldung über die Auftrags-Adresse wird zugeordnet, Kunde kommt aus dem Auftrag
+	j, err := srv.AddJob("Kunde Z", "Test", "", 1, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := randomFile(t, "job.img", 1<<20)
+	mustOK(t, "wipe", img, "--method", "zero", "--cert-dir", t.TempDir(), "--report", srv.JobReportURL(ln.Addr().String(), j.ID))
+	js := srv.Jobs()
+	if len(js) != 1 || js[0].Done != 1 || srv.Records()[0].Customer != "Kunde Z" {
+		t.Fatalf("Auftrag: %+v", js)
+	}
 	os.RemoveAll("fpt-zertifikate")
+}
+
+func TestFleetBenutzerAuftragWebhookProtokoll(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("FPT_KENNWORT", "sehr-geheimes-kw")
+	out := mustOK(t, "fleet", "benutzer", "Anna", "--rolle", "verwaltung", "--zwei-faktor", "--api-schluessel", "--dir", dir)
+	if !strings.Contains(out, "angelegt") || !strings.Contains(out, "fptk_") {
+		t.Fatalf("Benutzer anlegen:\n%s", out)
+	}
+	mustOK(t, "fleet", "benutzer", "Tom", "--rolle", "techniker", "--kunde", "Kunde A", "--dir", dir)
+	if code, _ := runFpt(t, "fleet", "benutzer", "Eve", "--rolle", "chef", "--dir", dir); code == 0 {
+		t.Fatal("unbekannte Rolle angenommen")
+	}
+	out = mustOK(t, "fleet", "benutzer", "--dir", dir)
+	if !strings.Contains(out, "Tom") || !strings.Contains(out, "Kunde A") || !strings.Contains(out, "Code-App") {
+		t.Fatalf("Liste:\n%s", out)
+	}
+	out = mustOK(t, "fleet", "auftrag", "--kunde", "Kunde A", "--bezeichnung", "Laptops", "--erwartet", "3", "--host", "127.0.0.1", "--dir", dir)
+	if !strings.Contains(out, "Melde-Adresse des Auftrags") || !strings.Contains(out, "fpts://127.0.0.1:8443/") {
+		t.Fatalf("Auftrag:\n%s", out)
+	}
+	if out = mustOK(t, "fleet", "auftrag", "--dir", dir); !strings.Contains(out, "Laptops") {
+		t.Fatalf("Auftragsliste:\n%s", out)
+	}
+	out = mustOK(t, "fleet", "webhook", "https://erp.example/fpt", "--dir", dir)
+	if !strings.Contains(out, "Geheimnis") {
+		t.Fatalf("Webhook:\n%s", out)
+	}
+	mustOK(t, "fleet", "benutzer", "Tom", "--entfernen", "--dir", dir)
+	out = mustOK(t, "fleet", "protokoll", "--pruefen", "--dir", dir)
+	for _, w := range []string{"benutzer.angelegt", "auftrag.angelegt", "webhook.angelegt", "benutzer.entfernt", "Hash-Kette intakt", "Kontrollwert"} {
+		if !strings.Contains(out, w) {
+			t.Errorf("Protokoll ohne %q:\n%s", w, out)
+		}
+	}
+	// manipuliertes Protokoll wird erkannt
+	p := filepath.Join(dir, "protokoll.jsonl")
+	b, _ := os.ReadFile(p)
+	os.WriteFile(p, []byte(strings.Replace(string(b), "Laptops", "Tablets", 1)), 0o600)
+	if code, out := runFpt(t, "fleet", "protokoll", "--pruefen", "--dir", dir); code == 0 || !strings.Contains(out, "verändert") {
+		t.Fatalf("Manipulation nicht erkannt:\n%s", out)
+	}
 }

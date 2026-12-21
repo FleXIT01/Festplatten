@@ -171,3 +171,30 @@ func FuzzTFTPParse(f *testing.F) {
 		}
 	})
 }
+
+func FuzzFortschritt(f *testing.F) {
+	f.Add([]byte(`{"station":"PC","geraet":"/dev/sda","erledigt":5,"gesamt":10,"zustand":"laeuft"}`))
+	f.Add([]byte(`{"station":"","geraet":"x","erledigt":-1}`))
+	f.Fuzz(func(t *testing.T, b []byte) {
+		var p Progress
+		if json.Unmarshal(b, &p) != nil {
+			return
+		}
+		if sanitizeProgress(&p) == nil {
+			if p.Station == "" || p.Device == "" || p.Done < 0 || (p.Total > 0 && p.Done > p.Total) || len(p.Station) > 400 {
+				t.Fatalf("ungültig angenommen: %+v", p)
+			}
+			if p.State != "laeuft" && p.State != "fertig" && p.State != "fehler" {
+				t.Fatalf("Zustand %q", p.State)
+			}
+		}
+	})
+}
+
+func FuzzGespeichertesKennwort(f *testing.F) {
+	f.Add("argon2id$2$19456$1$c2FsdA$aGFzaA", "x")
+	f.Add("argon2id$1$64$1$AA$AA", "y")
+	f.Fuzz(func(t *testing.T, stored, pw string) {
+		checkPassword(stored, pw) // darf nie abstürzen oder unbegrenzt Speicher holen
+	})
+}

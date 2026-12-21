@@ -144,6 +144,8 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Löschstation | Jedes neu angeschlossene Laufwerk (Wechselrahmen, Dock, USB) wird automatisch gelöscht – mit Zertifikat und Etikett. Vorhandene Laufwerke bleiben unberührt; läuft, bis der Auftrag abgebrochen wird. | `fpt station --confirm-station` |
 | Etiketten drucken | Etiketten mit QR-Code für gelöschte Laufwerke – aus den Löschzertifikaten (A4-Bogen oder Etikettendrucker). | `fpt cert label` |
 | Zugänge der Zentrale | Eigener Zugangsschlüssel je Mitarbeiter oder Standort – gilt sofort, einzeln widerrufbar. Ohne Namen: alle Zugänge anzeigen. Sammelbericht je Kunde: in der Übersicht der Zentrale. | `fpt fleet zugang` |
+| Benutzer der Zentrale | Benutzerkonten mit Rollen: Verwaltung (alles), Techniker (ansehen, melden, Aufträge), Lesen (ansehen, exportieren). Mit Kunden sieht der Benutzer nur deren Zertifikate. Anmeldung im Browser mit Kennwort, auf Wunsch zusätzlich mit Code-App. Ohne Namen: alle Benutzer anzeigen. | `fpt fleet benutzer` |
+| Aufträge der Zentrale | Auftrag anlegen (z. B. „Kunde A, 40 Laptops“) – fpt zeigt die Melde-Adresse des Auftrags; alle Löschungen darüber gehören zum Auftrag, mit Sammel-PDF je Auftrag. Ohne Kunde: alle Aufträge anzeigen. | `fpt fleet auftrag` |
 | Löschfähigkeiten anzeigen | Welche Hardware-Löschverfahren das Laufwerk kann. | `fpt sanitize` |
 | Schnell-Löschen | Nur Partitionstabellen und Dateisystem-Signaturen entfernen. | `fpt wipe` |
 | Versteckte Bereiche (HPA/DCO) | Prüfen und optional entfernen. | `fpt hpa` |
@@ -298,7 +300,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 115 Assistenten.
+Insgesamt 117 Assistenten.
 
 ---
 

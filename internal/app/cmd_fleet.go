@@ -36,14 +36,30 @@ func init() {
                ohne NAME werden alle Zugänge aufgelistet. Die Übersicht zeigt, über welchen Zugang gemeldet wurde.
        Übersicht: Filter nach Kunde, Zeitraum und Suchtext; CSV-Export und Sammelbericht (Löschnachweis
                je Kunde zum Drucken/PDF) mit denselben Filtern.
-       Einzelne Löschungen melden: fpt wipe … --report fpts://HOST:PORT/TOKEN?fp=…  (oder FPT_REPORT)`, run: cmdFleet})
+       Einzelne Löschungen melden: fpt wipe … --report fpts://HOST:PORT/TOKEN?fp=…  (oder FPT_REPORT); dabei
+               erscheint die Löschung mit Fortschritt in der Live-Ansicht der Zentrale.
+       fleet benutzer --dir ORDNER [NAME [--rolle verwaltung|techniker|lesen] [--kunde K …] [--alle-kunden]
+                    [--kennwort] [--zwei-faktor] [--ohne-zwei-faktor] [--api-schluessel] [--sperren|--entsperren] [--entfernen]]
+       benutzer: Benutzerkonten mit Rollen – verwaltung (alles, auch Benutzer und Protokoll), techniker (ansehen,
+               melden, Aufträge), lesen (ansehen, exportieren). Mit --kunde sieht der Benutzer nur diese Kunden
+               (Mandanten). Anmeldung im Browser mit Kennwort, auf Wunsch mit Code-App (TOTP); API-Schlüssel für
+               die Schnittstelle (/api/openapi.json). Kennwort aus FPT_KENNWORT oder Eingabe. Ohne NAME: Liste.
+       fleet auftrag --dir ORDNER [--kunde K [--bezeichnung B] [--erwartet N] [--notiz T]] [--host IP]
+       auftrag: legt einen Auftrag an und zeigt seine Melde-Adresse (&a=…) – alle Meldungen darüber gehören
+               zum Auftrag (Sammel-PDF je Auftrag). Ohne --kunde: Liste der Aufträge.
+       fleet webhook --dir ORDNER [URL [--kunde K …] | --entfernen NR | --testen NR]
+       webhook: meldet jedes neue Zertifikat an Warenwirtschaft/ITAD-System (POST JSON, signiert mit
+               HMAC-SHA256 im Kopf X-FPT-Signatur). Ohne URL: Liste.
+       fleet protokoll --dir ORDNER [--pruefen] [--letzte N]
+       protokoll: wer hat wann was getan (Anmeldungen, Meldungen, Exporte, Benutzer …) als Hash-Kette;
+               --pruefen erkennt geänderte, eingefügte oder entfernte Einträge und zeigt den Kontrollwert.`, run: cmdFleet})
 }
 
 func cmdFleet(args []string) error {
 	c := find("fleet")
 	if len(args) == 0 {
 		printUsage(c)
-		return fmt.Errorf("Unterbefehl fehlt (server, agent oder zugang)")
+		return fmt.Errorf("Unterbefehl fehlt (server, agent, zugang, benutzer, auftrag, webhook, protokoll)")
 	}
 	switch args[0] {
 	case "server", "zentrale":
@@ -52,6 +68,14 @@ func cmdFleet(args []string) error {
 		return fleetAgent(c, args[1:])
 	case "zugang", "access":
 		return fleetAccess(c, args[1:])
+	case "benutzer", "user", "users":
+		return fleetUsers(c, args[1:])
+	case "auftrag", "auftraege", "job", "jobs":
+		return fleetJobs(c, args[1:])
+	case "webhook", "webhooks":
+		return fleetHooks(c, args[1:])
+	case "protokoll", "audit", "log":
+		return fleetAudit(c, args[1:])
 	}
 	return fmt.Errorf("unbekannter Unterbefehl %q", args[0])
 }
@@ -70,6 +94,7 @@ func fleetServer(c *command, args []string) error {
 	poweroff := fs.Bool("poweroff", false, "Rechner nach dem Löschen ausschalten")
 	operator := fs.String("operator", os.Getenv("FPT_OPERATOR"), "Bearbeiter in den Zertifikaten")
 	customer := fs.String("customer", "", "Kunde/Auftrag in den Zertifikaten")
+	job := fs.String("auftrag", "", "Auftragsnummer (fpt fleet auftrag): Netzwerkstart-Rechner melden in diesen Auftrag")
 	if _, err := parse(fs, args); err != nil {
 		return err
 	}
@@ -84,6 +109,12 @@ func fleetServer(c *command, args []string) error {
 	}
 	_, port, _ := net.SplitHostPort(*listen)
 	reportURL := srv.ReportURL(net.JoinHostPort(ip, port))
+	if *job != "" {
+		if _, ok := srv.JobByID(*job); !ok {
+			return fmt.Errorf("Auftrag %q gibt es nicht (fpt fleet auftrag --dir %s)", *job, *dir)
+		}
+		reportURL = srv.JobReportURL(net.JoinHostPort(ip, port), *job)
+	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		return err

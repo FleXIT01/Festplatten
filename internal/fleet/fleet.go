@@ -11,7 +11,6 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -60,6 +59,7 @@ type Record struct {
 	PCVendor string    `json:"rechner_hersteller,omitempty"`
 	PCModel  string    `json:"rechner_modell,omitempty"`
 	PCSerial string    `json:"rechner_seriennr,omitempty"`
+	Job      string    `json:"auftrag,omitempty"` // Auftragsnummer (Melde-Adresse mit &a=…)
 }
 
 // PC liefert die Rechnerangaben in einer Zeile.
@@ -88,6 +88,11 @@ type Server struct {
 	initrd      []byte
 	netboot     map[string][]byte // bootx64.efi, grubx64.efi, … für den Start mit Secure Boot
 	grubCfg     []byte
+	sess        *sessionStore
+	sessOnce    sync.Once
+	live        *liveStore
+	liveOnce    sync.Once
+	hookWG      sync.WaitGroup
 }
 
 // Open lädt bzw. erzeugt Zentrale-Ordner, TLS-Schlüssel und Zugangsschlüssel (bleiben
@@ -124,6 +129,10 @@ func Open(dir string) (*Server, error) {
 	}
 	if s.ReportToken, err = loadToken(filepath.Join(dir, "zentrale-melde-token.txt")); err != nil {
 		return nil, err
+	}
+	// Zentrale 2.0: Bestand beim ersten Start ins Protokoll übernehmen (alles andere bleibt, wie es war)
+	if _, err := os.Stat(filepath.Join(dir, auditFile)); os.IsNotExist(err) {
+		s.audit("zentrale", "eingerichtet", "", fmt.Sprintf("Zentrale 2.0: %d Zertifikate und %d Zugänge übernommen", len(s.Records()), len(s.Accesses())), "")
 	}
 	return s, nil
 }
@@ -167,6 +176,11 @@ func (s *Server) ReportURL(hostport string) string {
 }
 
 // SetBootFiles legt Kernel und Initrd des Live-Systems für den Netzwerkstart fest.
+// JobReportURL liefert die Melde-Adresse eines Auftrags.
+func (s *Server) JobReportURL(hostport, job string) string {
+	return fmt.Sprintf("fpts://%s/%s/%s?fp=%s", hostport, s.ReportToken, job, s.Fingerprint)
+}
+
 func (s *Server) SetBootFiles(kernel, initrd []byte) { s.kernel, s.initrd = kernel, initrd }
 
 // SetNetBoot legt die signierten Lader für den UEFI-Netzwerkstart mit Secure Boot fest
@@ -217,34 +231,6 @@ func (s *Server) logf(f string, a ...interface{}) {
 	}
 }
 
-func (s *Server) authOK(r *http.Request) bool { _, ok := s.authName(r); return ok }
-
-// authName prüft den Zugangsschlüssel: Hauptschlüssel der Zentrale („zentrale“) oder ein
-// benannter Zugang aus zugaenge.json (z. B. je Mitarbeiter oder Standort, einzeln widerrufbar).
-func (s *Server) authName(r *http.Request) (string, bool) {
-	t := r.Header.Get("X-FPT-Token")
-	if t == "" {
-		t = r.URL.Query().Get("t")
-	}
-	if t == "" {
-		if c, err := r.Cookie("fpt_zentrale"); err == nil {
-			t = c.Value
-		}
-	}
-	if t == "" {
-		return "", false
-	}
-	if subtle.ConstantTimeCompare([]byte(t), []byte(s.Token)) == 1 {
-		return "zentrale", true
-	}
-	for name, tok := range s.Accesses() {
-		if subtle.ConstantTimeCompare([]byte(t), []byte(tok)) == 1 {
-			return name, true
-		}
-	}
-	return "", false
-}
-
 const accessFile = "zugaenge.json"
 
 var safeName = regexp.MustCompile(`^[\p{L}\p{N} ._-]{1,40}$`)
@@ -274,7 +260,11 @@ func (s *Server) AddAccess(name string) (string, error) {
 	_, _ = rand.Read(r)
 	m[name] = hex.EncodeToString(r)
 	b, _ := json.MarshalIndent(m, "", "  ")
-	return m[name], os.WriteFile(filepath.Join(s.Dir, accessFile), b, 0o600)
+	if err := os.WriteFile(filepath.Join(s.Dir, accessFile), b, 0o600); err != nil {
+		return "", err
+	}
+	s.audit("Kommandozeile", "zugang.angelegt", name, "", "")
+	return m[name], nil
 }
 
 // RemoveAccess widerruft einen benannten Zugang.
@@ -287,6 +277,7 @@ func (s *Server) RemoveAccess(name string) error {
 	}
 	delete(m, name)
 	b, _ := json.MarshalIndent(m, "", "  ")
+	s.audit("Kommandozeile", "zugang.entfernt", name, "", "")
 	return os.WriteFile(filepath.Join(s.Dir, accessFile), b, 0o600)
 }
 
@@ -366,63 +357,39 @@ func (s *Server) Filtered(f Filter) []Record {
 
 var safeID = regexp.MustCompile(`^[0-9a-f-]{36}$`)
 
-// Handler liefert die HTTPS-Seite: Übersicht, Annahme, Export, Zertifikate.
+// Handler liefert die HTTPS-Seite: Übersicht, Annahme, Export, Zertifikate, Schnittstelle.
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/v1/report", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST erwartet", 405)
-			return
-		}
-		via, ok := s.authName(r)
-		if !ok && s.ReportToken != "" && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-FPT-Token")), []byte(s.ReportToken)) == 1 {
-			via, ok = "zentrale", true // wie bisher: Meldung über die Adresse der Zentrale
-		}
-		if !ok {
-			s.logf("abgewiesen (Zugangsschlüssel) von %s", r.RemoteAddr)
-			http.Error(w, "Zugangsschlüssel falsch", 401)
-			return
-		}
-		b, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
-		if err != nil {
-			http.Error(w, err.Error(), 400)
-			return
-		}
-		rec, err := s.Store(b, r.RemoteAddr, via)
-		if err != nil {
-			s.logf("Zertifikat von %s abgewiesen: %v", r.RemoteAddr, err)
-			http.Error(w, err.Error(), 422)
-			return
-		}
-		s.logf("Zertifikat %s von %s: %s %s – %s", rec.ID[:8], r.RemoteAddr, rec.Model, rec.Serial, rec.Result)
-		writeJSON(w, map[string]string{"id": rec.ID, "status": "gespeichert"})
-	})
+	mux.HandleFunc("/v1/report", s.handleReport)
+	s.registerV2(mux)
 	mux.HandleFunc("/export.csv", func(w http.ResponseWriter, r *http.Request) {
-		if !s.authOK(r) {
-			http.Error(w, "Zugangsschlüssel fehlt", 401)
+		p := s.need(w, r, "ansehen")
+		if p == nil {
 			return
 		}
+		recs := s.apiRecords(p, r)
+		s.audit(p.Name, "export.csv", "", fmt.Sprintf("%d Einträge", len(recs)), clientIP(r))
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", `attachment; filename="fpt-loeschungen.csv"`)
 		w.Write([]byte("\xef\xbb\xbf")) // BOM für Excel
 		cw := csv.NewWriter(w)
 		cw.Comma = ';'
-		cw.Write([]string{"Empfangen", "Zertifikat", "Art", "Modell", "Seriennummer", "Größe (Byte)", "Ergebnis", "Verfahren", "Rechnername", "Bearbeiter", "Kunde", "Inventarnr.", "Absender", "Zugang", "Rechner-Hersteller", "Rechner-Modell", "Rechner-Seriennr."})
-		for _, x := range s.Filtered(parseFilter(r)) {
-			cw.Write(csvsafe.Row([]string{x.Received.Local().Format("2006-01-02 15:04:05"), x.ID, x.Kind, x.Model, x.Serial, fmt.Sprint(x.Size), x.Result, x.Standard, x.Host, x.Operator, x.Customer, x.Asset, x.From, x.Via, x.PCVendor, x.PCModel, x.PCSerial}))
+		cw.Write([]string{"Empfangen", "Zertifikat", "Art", "Modell", "Seriennummer", "Größe (Byte)", "Ergebnis", "Verfahren", "Rechnername", "Bearbeiter", "Kunde", "Inventarnr.", "Absender", "Zugang", "Rechner-Hersteller", "Rechner-Modell", "Rechner-Seriennr.", "Auftrag"})
+		for _, x := range recs {
+			cw.Write(csvsafe.Row([]string{x.Received.Local().Format("2006-01-02 15:04:05"), x.ID, x.Kind, x.Model, x.Serial, fmt.Sprint(x.Size), x.Result, x.Standard, x.Host, x.Operator, x.Customer, x.Asset, x.From, x.Via, x.PCVendor, x.PCModel, x.PCSerial, x.Job}))
 		}
 		cw.Flush()
 	})
 	mux.HandleFunc("/etiketten.html", func(w http.ResponseWriter, r *http.Request) {
-		if !s.authOK(r) {
-			http.Error(w, "Zugangsschlüssel fehlt", 401)
+		p := s.need(w, r, "ansehen")
+		if p == nil {
 			return
 		}
 		var ps []*cert.Payload
-		for _, x := range s.Filtered(parseFilter(r)) {
+		for _, x := range s.apiRecords(p, r) {
 			if b, err := os.ReadFile(filepath.Join(s.Dir, "zertifikate", x.ID+".json")); err == nil {
-				if p, _, err := cert.VerifyBytes(b, ""); err == nil {
-					ps = append(ps, p)
+				if pl, _, err := cert.VerifyBytes(b, ""); err == nil {
+					ps = append(ps, pl)
 				}
 			}
 		}
@@ -434,16 +401,16 @@ func (s *Server) Handler() http.Handler {
 		w.Write([]byte(cert.RenderLabels(ps, format)))
 	})
 	mux.HandleFunc("/bericht.html", func(w http.ResponseWriter, r *http.Request) {
-		if !s.authOK(r) {
-			http.Error(w, "Zugangsschlüssel fehlt", 401)
+		p := s.need(w, r, "ansehen")
+		if p == nil {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write([]byte(s.Report(parseFilter(r))))
+		w.Write([]byte(s.report(p, r)))
 	})
 	mux.HandleFunc("/zertifikat/", func(w http.ResponseWriter, r *http.Request) {
-		if !s.authOK(r) {
-			http.Error(w, "Zugangsschlüssel fehlt", 401)
+		p := s.need(w, r, "ansehen")
+		if p == nil {
 			return
 		}
 		id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/zertifikat/"), ".html")
@@ -451,7 +418,8 @@ func (s *Server) Handler() http.Handler {
 		if strings.HasSuffix(r.URL.Path, ".json") {
 			id, ext = strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/zertifikat/"), ".json"), ".json"
 		}
-		if !safeID.MatchString(id) {
+		rec, ok := s.record(id)
+		if !safeID.MatchString(id) || !ok || !p.SeesCustomer(rec.Customer) {
 			http.NotFound(w, r)
 			return
 		}
@@ -462,21 +430,37 @@ func (s *Server) Handler() http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		if !s.authOK(r) {
+		p := s.principal(r)
+		if p == nil {
+			if len(s.Users()) > 0 {
+				http.Redirect(w, r, "/anmelden", http.StatusSeeOther)
+				return
+			}
 			http.Error(w, "Zugangsschlüssel fehlt – Adresse mit ?t=… aus der Ausgabe von „fpt fleet server“ öffnen", 401)
+			return
+		}
+		if !p.Can("ansehen") {
+			http.Error(w, "Dieser Schlüssel darf nur melden, nicht ansehen", 403)
 			return
 		}
 		if t := r.URL.Query().Get("t"); t != "" {
 			http.SetCookie(w, &http.Cookie{Name: "fpt_zentrale", Value: t, HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode, Path: "/"})
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write([]byte(s.dashboard(parseFilter(r))))
+		w.Header().Set("Content-Security-Policy", loginCSP)
+		w.Write([]byte(s.dashboard(p, r)))
 	})
 	return mux
 }
 
-// Store prüft ein empfangenes Zertifikat und legt es ab.
+// Store prüft ein empfangenes Zertifikat und legt es ab (Zugang mit allen Rechten).
 func (s *Server) Store(b []byte, from, via string) (*Record, error) {
+	return s.StoreAs(b, from, &Principal{Name: via, Role: RoleTech, Kind: "zugang"}, "")
+}
+
+// StoreAs prüft ein Zertifikat, ordnet es dem Auftrag zu, prüft den Kunden gegen den Zugang
+// und legt es ab. Neue Zertifikate gehen an die Webhooks und ins Protokoll.
+func (s *Server) StoreAs(b []byte, from string, who *Principal, job string) (*Record, error) {
 	p, env, err := cert.VerifyBytes(b, "")
 	if err != nil {
 		return nil, err
@@ -485,7 +469,22 @@ func (s *Server) Store(b []byte, from, via string) (*Record, error) {
 		return nil, errors.New("ungültige Zertifikats-ID")
 	}
 	rec := &Record{Received: time.Now().UTC(), From: from, ID: p.CertificateID, Kind: p.Kind, Result: p.Result, Standard: p.Standard,
-		Host: p.Host, Operator: p.Operator, Customer: p.Customer, Asset: p.AssetTag, KeyFP: cert.Fingerprint(mustHex(env.PublicKey)), Via: via}
+		Host: p.Host, Operator: p.Operator, Customer: p.Customer, Asset: p.AssetTag, KeyFP: cert.Fingerprint(mustHex(env.PublicKey)), Via: who.Name}
+	if job != "" {
+		j, ok := s.job(job)
+		if !safeJob.MatchString(job) || !ok {
+			return nil, fmt.Errorf("Auftrag %q gibt es nicht", clip(job, 20))
+		}
+		if rec.Customer == "" {
+			rec.Customer = j.Customer
+		} else if !strings.EqualFold(rec.Customer, j.Customer) {
+			return nil, fmt.Errorf("Kunde im Zertifikat (%s) passt nicht zum Auftrag (%s)", rec.Customer, j.Customer)
+		}
+		rec.Job = j.ID
+	}
+	if !who.SeesCustomer(rec.Customer) {
+		return nil, fmt.Errorf("%w: Kunde „%s“ gehört nicht zum Zugang %s", errForbidden, rec.Customer, who.Name)
+	}
 	if d := p.Device; d != nil {
 		rec.Model, rec.Serial, rec.Size = d.Model, d.Serial, d.Size
 	}
@@ -508,8 +507,12 @@ func (s *Server) Store(b []byte, from, via string) (*Record, error) {
 		return nil, err
 	}
 	defer f.Close()
-	_, err = f.Write(append(line, '\n'))
-	return rec, err
+	if _, err = f.Write(append(line, '\n')); err != nil {
+		return nil, err
+	}
+	s.audit(who.Name, "zertifikat.empfangen", rec.ID, strings.TrimSpace(rec.Model+" "+rec.Serial+" – "+rec.Result+" · "+rec.Customer), from)
+	s.fireHooks(rec, b)
+	return rec, nil
 }
 
 func mustHex(s string) []byte { b, _ := hex.DecodeString(s); return b }
@@ -552,26 +555,90 @@ func countOK(recs []Record) (ok, bad int) {
 	return
 }
 
-func (s *Server) dashboard(f Filter) string {
-	all := s.Records()
-	var recs []Record
+func (s *Server) dashboard(p *Principal, r *http.Request) string {
+	f, job, res := apiFilter(r)
+	recs := s.apiRecords(p, r)
 	customers := map[string]bool{}
-	for _, r := range all {
-		if r.Customer != "" {
-			customers[r.Customer] = true
+	for _, x := range s.visible(p, Filter{}) {
+		if x.Customer != "" {
+			customers[x.Customer] = true
 		}
-		if f.Match(r) {
-			recs = append(recs, r)
-		}
+	}
+	for _, c := range p.Customers {
+		customers[c] = true
 	}
 	ok, bad := countOK(recs)
 	e := html.EscapeString
+	q := f.query()
+	if job != "" {
+		q = withParam(q, "auftrag="+url.QueryEscape(job))
+	}
+	if res != "" {
+		q = withParam(q, "ergebnis="+url.QueryEscape(res))
+	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="de-AT"><head><meta charset="utf-8"><title>fpt Zentrale</title><meta http-equiv="refresh" content="60">
-<style>%s</style></head><body>
-<h1>fpt Zentrale – Löschungen</h1><div class="m" style="color:#57606a">Ordner %s · TLS-Fingerabdruck %s · %d Zugänge</div>
-<div class="k"><b>%d</b>Zertifikate</div><div class="k"><b class="ok">%d</b>erfolgreich</div><div class="k"><b class="bad">%d</b>fehlgeschlagen</div>
-<form method="get" action="/"><label>Kunde/Auftrag <select name="kunde"><option value="">alle</option>`, pageCSS, e(s.Dir), s.Fingerprint[:16]+"…", len(s.Accesses())+1, len(recs), ok, bad)
+	who := e(p.Name) + " · Rolle " + e(p.Role)
+	if !p.AllCustomers() {
+		who += " · Kunden: " + e(strings.Join(p.Customers, ", "))
+	}
+	logout := ""
+	if p.Kind == "sitzung" || len(s.Users()) > 0 {
+		logout = `<form method="post" action="/abmelden" style="display:inline;border:0;padding:0;background:none;margin:0"><button>Abmelden</button></form>`
+	}
+	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="de-AT"><head><meta charset="utf-8"><title>fpt Zentrale</title><meta http-equiv="refresh" content="30">
+<style>%s .bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.pb{background:#d0d7de;border-radius:4px;height:10px;min-width:120px}.pb i{display:block;height:10px;border-radius:4px;background:#0969da}</style></head><body>
+<div class="bar"><h1>fpt Zentrale – Löschungen</h1><div>%s %s</div></div><div class="m" style="color:#57606a">Ordner %s · TLS-Fingerabdruck %s · Schnittstelle: <a href="/api/openapi.json">/api/openapi.json</a></div>
+<div class="k"><b>%d</b>Zertifikate</div><div class="k"><b class="ok">%d</b>erfolgreich</div><div class="k"><b class="bad">%d</b>fehlgeschlagen</div>`,
+		pageCSS, who, logout, e(s.Dir), s.Fingerprint[:16]+"…", len(recs), ok, bad)
+	if live := s.Live(p); len(live) > 0 {
+		b.WriteString(`<h2>Laufende Löschungen</h2><table><tr><th>Station</th><th>Laufwerk</th><th>Kunde / Auftrag</th><th>Schritt</th><th>Fortschritt</th><th>Tempo</th><th>Rest</th><th>Stand</th></tr>`)
+		for _, l := range live {
+			pct := 0.0
+			if l.Total > 0 {
+				pct = float64(l.Done) * 100 / float64(l.Total)
+			}
+			state := e(l.Stage)
+			switch l.State {
+			case "fertig":
+				state = `<span class="ok">fertig</span>`
+			case "fehler":
+				state = `<span class="bad">Fehler</span> ` + e(l.Stage)
+			}
+			rest := ""
+			if l.ETA > 0 && l.State == "laeuft" {
+				rest = (time.Duration(l.ETA) * time.Second).Round(time.Minute).String()
+			}
+			rate := ""
+			if l.Rate > 0 {
+				rate = human(int64(l.Rate)) + "/s"
+			}
+			fmt.Fprintf(&b, `<tr><td>%s</td><td>%s<div class="m">%s</div></td><td>%s</td><td>%s</td><td><div class="pb"><i style="width:%.0f%%"></i></div>%.1f %%</td><td>%s</td><td>%s</td><td>%s</td></tr>`,
+				e(l.Station), e(strings.TrimSpace(l.Model+" "+l.Device)), e(l.Serial), e(strings.Trim(l.Customer+" / "+l.Job, " /")), state, pct, pct, rate, rest, l.Updated.Local().Format("15:04:05"))
+		}
+		b.WriteString(`</table>`)
+	}
+	var jobs []Job
+	for _, j := range s.Jobs() {
+		if p.SeesCustomer(j.Customer) {
+			jobs = append(jobs, j)
+		}
+	}
+	if len(jobs) > 0 {
+		b.WriteString(`<h2>Aufträge</h2><table><tr><th>Nr.</th><th>Kunde</th><th>Bezeichnung</th><th>gemeldet</th><th>erfolgreich</th><th>angelegt</th><th></th></tr>`)
+		for i, j := range jobs {
+			if i == 20 {
+				break
+			}
+			exp := ""
+			if j.Expected > 0 {
+				exp = fmt.Sprintf(" von %d", j.Expected)
+			}
+			fmt.Fprintf(&b, `<tr><td class="m">%s</td><td>%s</td><td>%s</td><td>%d%s</td><td class="ok">%d</td><td>%s</td><td><a href="/?auftrag=%s">anzeigen</a> · <a href="/bericht.pdf?auftrag=%s">Sammel-PDF</a></td></tr>`,
+				j.ID, e(j.Customer), e(j.Title), j.Done, exp, j.OK, j.Created.Local().Format("02.01.2006"), j.ID, j.ID)
+		}
+		b.WriteString(`</table>`)
+	}
+	fmt.Fprintf(&b, `<h2>Zertifikate</h2><form method="get" action="/"><label>Kunde/Auftrag <select name="kunde"><option value="">alle</option>`)
 	var cl []string
 	for c := range customers {
 		cl = append(cl, c)
@@ -590,28 +657,46 @@ func (s *Server) dashboard(f Filter) string {
 		}
 		return t.AddDate(0, 0, back).Format("2006-01-02")
 	}
-	fmt.Fprintf(&b, `</select></label><label>von <input type="date" name="von" value="%s"></label><label>bis <input type="date" name="bis" value="%s"></label>
-<label><input name="q" value="%s" placeholder="Seriennummer, Modell, Rechner …" style="width:240px"></label> <button>Anzeigen</button> <a href="/">zurücksetzen</a></form>
-<p><a href="/export.csv%s">CSV-Export</a> · <a href="/bericht.html%s" target="_blank">Sammelbericht (drucken/PDF)</a> · Etiketten: <a href="/etiketten.html%s" target="_blank">A4-Bogen</a>, <a href="/etiketten.html%s" target="_blank">62 × 29 mm</a> · aktualisiert sich jede Minute</p>
+	selRes := func(v string) string {
+		if v == res {
+			return " selected"
+		}
+		return ""
+	}
+	fmt.Fprintf(&b, `</select></label><label>Ergebnis <select name="ergebnis"><option value="">alle</option><option value="ERFOLGREICH"%s>erfolgreich</option><option value="FEHLGESCHLAGEN"%s>fehlgeschlagen</option></select></label>
+<label>von <input type="date" name="von" value="%s"></label><label>bis <input type="date" name="bis" value="%s"></label>
+<label><input name="q" value="%s" placeholder="Seriennummer, Inventarnr., Modell, Rechner …" style="width:260px"></label><input type="hidden" name="auftrag" value="%s"> <button>Anzeigen</button> <a href="/">zurücksetzen</a></form>
+<p>Export: <a href="/export.csv%s">CSV</a> · <a href="/export.json%s">JSON</a> · <a href="/bericht.pdf%s">Sammel-PDF</a> · <a href="/bericht.html%s" target="_blank">Sammelbericht zum Drucken</a> · Etiketten: <a href="/etiketten.html%s" target="_blank">A4-Bogen</a>, <a href="/etiketten.html%s" target="_blank">62 × 29 mm</a> · aktualisiert sich alle 30 s</p>
 <table><tr><th>Empfangen</th><th>Modell</th><th>Seriennummer</th><th>Größe</th><th>Ergebnis</th><th>Verfahren</th><th>Rechner</th><th>Kunde / Inventar</th><th>Zugang</th><th>Zertifikat</th></tr>`,
-		day(f.From, 0), day(f.To, -1), e(f.Q), e(f.query()), e(f.query()), e(f.query()), e(withParam(f.query(), "format=62x29")))
-	for _, r := range recs {
+		selRes("ERFOLGREICH"), selRes("FEHLGESCHLAGEN"), day(f.From, 0), day(f.To, -1), e(f.Q), e(job), e(q), e(q), e(q), e(q), e(q), e(withParam(q, "format=62x29")))
+	for i, x := range recs {
+		if i == 2000 {
+			fmt.Fprintf(&b, `<tr><td colspan="10">… %d weitere – Filter eingrenzen oder exportieren</td></tr>`, len(recs)-i)
+			break
+		}
 		cls := "ok"
-		if r.Result != "ERFOLGREICH" {
+		if x.Result != "ERFOLGREICH" {
 			cls = "bad"
 		}
-		fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td class="m">%s</td><td>%s</td><td class="%s">%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><a href="/zertifikat/%s.html">anzeigen</a> · <a href="/zertifikat/%s.json">JSON</a></td></tr>`,
-			r.Received.Local().Format("02.01.2006 15:04"), e(r.Model), e(r.Serial), human(r.Size), cls, e(r.Result), e(r.Standard),
-			e(strings.Trim(r.Host+" · "+r.PC(), " ·")), e(strings.Trim(r.Customer+" / "+r.Asset, " /")), e(r.Via), r.ID, r.ID)
+		fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td class="m">%s</td><td>%s</td><td class="%s">%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><a href="/zertifikat/%s.html">anzeigen</a> · <a href="/zertifikat/%s.json">JSON</a> · <a href="/api/v1/zertifikate/%s.pdf">PDF</a></td></tr>`,
+			x.Received.Local().Format("02.01.2006 15:04"), e(x.Model), e(x.Serial), human(x.Size), cls, e(x.Result), e(x.Standard),
+			e(strings.Trim(x.Host+" · "+x.PC(), " ·")), e(strings.Trim(x.Customer+" / "+x.Asset, " /")), e(x.Via), x.ID, x.ID, x.ID)
 	}
 	b.WriteString(`</table></body></html>`)
 	return b.String()
 }
 
+// report erzeugt den Sammelbericht für den Zugang p mit den Filtern der Anfrage.
+func (s *Server) report(p *Principal, r *http.Request) string {
+	f, _, _ := apiFilter(r)
+	return s.renderReport(f, s.apiRecords(p, r))
+}
+
 // Report erzeugt den Sammelbericht (Löschnachweis) für Kunde/Zeitraum – zum Drucken bzw. als PDF.
 // Jede Zeile verweist auf das einzeln signierte Zertifikat; der Bericht selbst ist eine Übersicht.
-func (s *Server) Report(f Filter) string {
-	recs := s.Filtered(f)
+func (s *Server) Report(f Filter) string { return s.renderReport(f, s.Filtered(f)) }
+
+func (s *Server) renderReport(f Filter, recs []Record) string {
 	sort.SliceStable(recs, func(i, j int) bool { return recs[i].Received.Before(recs[j].Received) })
 	ok, bad := countOK(recs)
 	var total int64
@@ -725,19 +810,23 @@ func (s *Server) BootHandler(baseURL, cmdline string) http.Handler {
 
 // ---------- Client ----------
 
-// Upload sendet ein Zertifikat (JSON-Datei) an die Zentrale: fpts://HOST:PORT?fp=…&t=…
-func Upload(reportURL string, certJSON []byte) error {
+// pinnedClient prüft die Melde-Adresse fpts://HOST:PORT/TOKEN[/AUFTRAG]?fp=… und liefert einen
+// HTTP-Client, der nur mit genau diesem TLS-Fingerabdruck spricht.
+func pinnedClient(reportURL string, timeout time.Duration) (*http.Client, string, string, string, error) {
 	u, err := url.Parse(reportURL)
 	if err != nil || u.Scheme != "fpts" || u.Host == "" {
-		return errors.New("Adresse der Zentrale muss fpts://HOST:PORT?fp=…&t=… lauten (zeigt „fpt fleet server“ an)")
+		return nil, "", "", "", errors.New("Adresse der Zentrale muss fpts://HOST:PORT?fp=…&t=… lauten (zeigt „fpt fleet server“ an)")
 	}
 	fp := strings.ToLower(strings.ReplaceAll(u.Query().Get("fp"), ":", ""))
-	tok := u.Query().Get("t")
+	tok, job := u.Query().Get("t"), u.Query().Get("a")
 	if tok == "" {
 		tok = strings.Trim(u.Path, "/")
+		if i := strings.IndexByte(tok, '/'); i >= 0 { // fpts://HOST/TOKEN/AUFTRAG?fp=…
+			tok, job = tok[:i], tok[i+1:]
+		}
 	}
 	if fp == "" || tok == "" {
-		return errors.New("Fingerabdruck (fp=) und Zugangsschlüssel (t=) fehlen in der Adresse der Zentrale")
+		return nil, "", "", "", errors.New("Fingerabdruck (fp=) und Zugangsschlüssel (t=) fehlen in der Adresse der Zentrale")
 	}
 	tlsCfg := &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS12,
 		VerifyPeerCertificate: func(raw [][]byte, _ [][]*x509.Certificate) error {
@@ -750,15 +839,27 @@ func Upload(reportURL string, certJSON []byte) error {
 			}
 			return nil
 		}}
-	cl := &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsCfg}}
+	cl := &http.Client{Timeout: timeout, Transport: &http.Transport{TLSClientConfig: tlsCfg}}
+	return cl, u.Host, tok, job, nil
+}
+
+// Upload sendet ein Zertifikat (JSON-Datei) an die Zentrale: fpts://HOST:PORT/TOKEN?fp=…[&a=AUFTRAG]
+func Upload(reportURL string, certJSON []byte) error {
+	cl, host, tok, job, err := pinnedClient(reportURL, 60*time.Second)
+	if err != nil {
+		return err
+	}
 	var last error
 	for try := 0; try < 4; try++ {
 		if try > 0 {
 			time.Sleep(time.Duration(try*try) * 3 * time.Second)
 		}
-		req, _ := http.NewRequest("POST", "https://"+u.Host+"/v1/report", bytes.NewReader(certJSON))
+		req, _ := http.NewRequest("POST", "https://"+host+"/v1/report", bytes.NewReader(certJSON))
 		req.Header.Set("X-FPT-Token", tok)
 		req.Header.Set("Content-Type", "application/json")
+		if job != "" {
+			req.Header.Set("X-FPT-Auftrag", job)
+		}
 		resp, err := cl.Do(req)
 		if err != nil {
 			last = err
@@ -773,7 +874,7 @@ func Upload(reportURL string, certJSON []byte) error {
 			return nil
 		}
 		last = fmt.Errorf("Zentrale: %s", strings.TrimSpace(string(body)))
-		if resp.StatusCode == 401 || resp.StatusCode == 422 {
+		if resp.StatusCode == 401 || resp.StatusCode == 403 || resp.StatusCode == 422 {
 			break // nicht wiederholen
 		}
 	}

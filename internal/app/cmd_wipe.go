@@ -513,6 +513,10 @@ func cmdWipe(args []string) error {
 			return
 		}
 		dev := deviceSection(d, t.inf)
+		if cm.report != "" { // Live-Ansicht der Zentrale: Fortschritt alle paar Sekunden melden
+			lr := startLiveReport(cm.report, t.path, dev.Model, dev.Serial, cm.customer, progs[i])
+			defer func() { lr.finish(res.ok, res.msg) }()
+		}
 		logf := func(f string, a ...interface{}) {
 			if multi == nil {
 				ui.Info("%s: %s", t.inf.Name, fmt.Sprintf(f, a...))

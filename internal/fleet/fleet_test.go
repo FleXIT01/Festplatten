@@ -100,7 +100,7 @@ func TestServerStoresVerifiedCertificates(t *testing.T) {
 		t.Fatal("Hauptschlüssel steht in der Melde-Adresse")
 	}
 	for _, p := range []string{"/", "/export.csv", "/bericht.html", "/etiketten.html", "/zertifikat/" + recs[2].ID + ".json"} {
-		if c, _ := get(p + "?t=" + s.ReportToken); c != 401 {
+		if c, _ := get(p + "?t=" + s.ReportToken); c != 401 && c != 403 {
 			t.Errorf("Melde-Schlüssel öffnet %s (Code %d)", p, c)
 		}
 	}
