@@ -297,7 +297,7 @@ func manPage(date string) string {
 	for _, e := range [][2]string{
 		{"FPT_KEY", t("Kennwort für verschlüsselte Laufwerke (Achtung: sichtbar in /proc und der Shell-Historie)",
 			"password for encrypted drives (note: visible in /proc and the shell history)")},
-		{"FPT_LANG", t("Sprache (de oder en)", "language (de or en)")},
+		{"FPT_LANG", t("Sprache (de, en, fr, it, es, nl, pl; ohne Angabe: Systemsprache)", "language (de, en, fr, it, es, nl, pl; unset: system language)")},
 		{"FPT_KEY_DIR", t("Ordner des Signierschlüssels für Zertifikate", "folder of the certificate signing key")},
 	} {
 		fmt.Fprintf(&b, ".TP\n.B %s\n%s\n", e[0], roffEsc(e[1]))

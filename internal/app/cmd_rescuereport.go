@@ -322,12 +322,12 @@ func pctText(p float64) string {
 	switch {
 	case p >= 100:
 		return "100 %"
-	case p >= 99.99 && ui.English:
+	case p >= 99.99 && ui.Lang == "en":
 		return "99.99 %"
 	case p >= 99.99:
 		return "99,99 %" // nie auf 100 % aufrunden, solange etwas fehlt
 	}
-	if ui.English {
+	if ui.Lang == "en" { // alle anderen Sprachen schreiben ein Dezimalkomma
 		return fmt.Sprintf("%.2f %%", p)
 	}
 	return strings.Replace(fmt.Sprintf("%.2f %%", p), ".", ",", 1)

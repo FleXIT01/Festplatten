@@ -165,16 +165,16 @@ for spec in "e2fsprogs /usr/sbin/resize2fs /usr/sbin/e2fsck /usr/sbin/dumpe2fs" 
   add_prog $spec || { echo "Werkzeug für Partitionsumbau nicht ladbar: $spec" >&2; exit 1; }
 done
 echo "Partitionsumbau: resize2fs, e2fsck, ntfsresize, xfs_growfs, xfs_repair, btrfs, fsck.fat, fsck.exfat, mkswap, dmsetup"
-# Tastaturbelegungen (binär für busybox loadkmap): de (Standard), at, ch, fr, uk, us
+# Tastaturbelegungen (binär für busybox loadkmap): de (Standard), at, ch, fr, it, es, nl, pl, uk, us
 mkdir -p "$WORK/initrd/usr/share/kmap"
-for km in de:de-latin1-nodeadkeys at:de-latin1-nodeadkeys ch:sg-latin1 fr:fr-latin1 uk:uk us:us; do
+for km in de:de-latin1-nodeadkeys at:de-latin1-nodeadkeys ch:sg-latin1 fr:fr-latin1 it:it es:es nl:nl pl:pl uk:uk us:us; do
   src=$(find /usr/share/keymaps /usr/share/kbd/keymaps \( -name "${km#*:}.kmap.gz" -o -name "${km#*:}.map.gz" \) 2>/dev/null | head -1 || true)
   if [ -n "$src" ]; then loadkeys -b "$src" > "$WORK/initrd/usr/share/kmap/${km%%:*}.bmap" 2>/dev/null || true
   else echo "Warnung: Tastaturbelegung ${km#*:} nicht gefunden (Paket console-data?)"; fi
 done
 cat > "$WORK/initrd/bin/tastatur" <<'KBD'
 #!/bin/sh
-# Tastaturbelegung wechseln: tastatur de|at|ch|fr|uk|us
+# Tastaturbelegung wechseln: tastatur de|at|ch|fr|it|es|nl|pl|uk|us
 if [ -z "$1" ] || [ ! -f "/usr/share/kmap/$1.bmap" ]; then
   echo "Aufruf: tastatur $(ls /usr/share/kmap | sed 's/.bmap//' | tr '\n' ' ')"; exit 1
 fi
@@ -235,29 +235,92 @@ hostname fpt-live
 export FPT_OPERATOR=""
 export FPT_LIVE=1   # fpt schützt damit den Live-Stick vor dem Überschreiben
 clear
-if [ "${FPT_LANG:-}" = en ]; then
+case "${FPT_LANG:-}" in
+en*)
 cat <<'BANNER'
- ______________________________________________________________
-|                                                              |
-|   Festplatten-Toolkit (fpt) – live system                    |
-|   Drives of this computer are NOT mounted.                   |
-|   Quit menu: 0   ·   shell: Ctrl+D or 'exit'                 |
-|   Network share for recovery from outside: fpt serve         |
-|   Keyboard (shell): tastatur de|at|ch|fr|uk|us               |
-|______________________________________________________________|
+ __________________________________________________________________
+|                                                                  |
+|   Festplatten-Toolkit (fpt) – live system                        |
+|   Drives of this computer are NOT mounted.                       |
+|   Quit menu: 0   ·   shell: Ctrl+D or 'exit'                     |
+|   Network share for recovery from outside: fpt serve             |
+|   Keyboard (shell): tastatur de|at|ch|fr|it|es|nl|pl|uk|us       |
+|__________________________________________________________________|
 BANNER
-else
+;;
+fr*)
 cat <<'BANNER'
- ______________________________________________________________
-|                                                              |
-|   Festplatten-Toolkit (fpt) – Live-System                    |
-|   Laufwerke dieses Rechners sind NICHT eingehängt.           |
-|   Menü beenden: 0   ·   Shell: Strg+D bzw. 'exit'            |
-|   Netzwerkfreigabe für Rettung von außen: fpt serve          |
-|   Tastatur (Shell): tastatur de|at|ch|fr|uk|us               |
-|______________________________________________________________|
+ __________________________________________________________________
+|                                                                  |
+|   Festplatten-Toolkit (fpt) – système live                       |
+|   Les disques de cet ordinateur ne sont PAS montés.              |
+|   Quitter le menu : 0   ·   shell : Ctrl+D ou 'exit'             |
+|   Partage réseau pour récupérer à distance : fpt serve           |
+|   Clavier (shell) : tastatur fr|de|at|ch|it|es|nl|pl|uk|us       |
+|__________________________________________________________________|
 BANNER
-fi
+;;
+it*)
+cat <<'BANNER'
+ __________________________________________________________________
+|                                                                  |
+|   Festplatten-Toolkit (fpt) – sistema live                       |
+|   I dischi di questo computer NON sono montati.                  |
+|   Uscire dal menu: 0   ·   shell: Ctrl+D o 'exit'                |
+|   Condivisione di rete per il recupero: fpt serve                |
+|   Tastiera (shell): tastatur it|de|at|ch|fr|es|nl|pl|uk|us       |
+|__________________________________________________________________|
+BANNER
+;;
+es*)
+cat <<'BANNER'
+ __________________________________________________________________
+|                                                                  |
+|   Festplatten-Toolkit (fpt) – sistema live                       |
+|   Las unidades de este equipo NO están montadas.                 |
+|   Salir del menú: 0   ·   shell: Ctrl+D o 'exit'                 |
+|   Recurso de red para recuperar desde fuera: fpt serve           |
+|   Teclado (shell): tastatur es|de|at|ch|fr|it|nl|pl|uk|us        |
+|__________________________________________________________________|
+BANNER
+;;
+nl*)
+cat <<'BANNER'
+ __________________________________________________________________
+|                                                                  |
+|   Festplatten-Toolkit (fpt) – livesysteem                        |
+|   De schijven van deze computer zijn NIET gekoppeld.             |
+|   Menu afsluiten: 0   ·   shell: Ctrl+D of 'exit'                |
+|   Netwerkshare voor herstel van buitenaf: fpt serve              |
+|   Toetsenbord (shell): tastatur nl|us|de|at|ch|fr|it|es|pl|uk    |
+|__________________________________________________________________|
+BANNER
+;;
+pl*)
+cat <<'BANNER'
+ __________________________________________________________________
+|                                                                  |
+|   Festplatten-Toolkit (fpt) – system live                        |
+|   Dyski tego komputera NIE są zamontowane.                       |
+|   Wyjście z menu: 0   ·   powłoka: Ctrl+D lub 'exit'             |
+|   Udział sieciowy do odzysku z zewnątrz: fpt serve               |
+|   Klawiatura (powłoka): tastatur pl|de|at|ch|fr|it|es|nl|uk|us   |
+|__________________________________________________________________|
+BANNER
+;;
+*)
+cat <<'BANNER'
+ __________________________________________________________________
+|                                                                  |
+|   Festplatten-Toolkit (fpt) – Live-System                        |
+|   Laufwerke dieses Rechners sind NICHT eingehängt.               |
+|   Menü beenden: 0   ·   Shell: Strg+D bzw. 'exit'                |
+|   Netzwerkfreigabe für Rettung von außen: fpt serve              |
+|   Tastatur (Shell): tastatur de|at|ch|fr|it|es|nl|pl|uk|us       |
+|__________________________________________________________________|
+BANNER
+;;
+esac
 cd /root
 # Flottenlöschung: fpt.auto=wipe (z. B. per Netzwerkstart von „fpt fleet server“) löscht nach einem
 # Countdown alle Laufwerke außer dem Startmedium und meldet die Zertifikate an die Zentrale
@@ -319,6 +382,21 @@ LABEL us
 LABEL remote
   KERNEL /boot/vmlinuz
   APPEND initrd=/boot/initrd.img $CMDLINE fpt.remote=1
+LABEL fr
+  KERNEL /boot/vmlinuz
+  APPEND initrd=/boot/initrd.img $CMDLINE kbd=fr fpt.lang=fr
+LABEL it
+  KERNEL /boot/vmlinuz
+  APPEND initrd=/boot/initrd.img $CMDLINE kbd=it fpt.lang=it
+LABEL es
+  KERNEL /boot/vmlinuz
+  APPEND initrd=/boot/initrd.img $CMDLINE kbd=es fpt.lang=es
+LABEL nl
+  KERNEL /boot/vmlinuz
+  APPEND initrd=/boot/initrd.img $CMDLINE kbd=us fpt.lang=nl
+LABEL pl
+  KERNEL /boot/vmlinuz
+  APPEND initrd=/boot/initrd.img $CMDLINE kbd=pl fpt.lang=pl
 EOF
 cat > "$ISO/boot/grub/grub.cfg" <<EOF
 set timeout=3
@@ -338,6 +416,28 @@ menuentry "Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-C
   linux /boot/vmlinuz $CMDLINE fpt.remote=1
   initrd /boot/initrd.img
 }
+submenu "Weitere Sprachen / Other languages (Français, Italiano, Español, Nederlands, Polski)" {
+  menuentry "Festplatten-Toolkit (fpt) Live - Français, clavier français" {
+    linux /boot/vmlinuz $CMDLINE kbd=fr fpt.lang=fr
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Italiano, tastiera italiana" {
+    linux /boot/vmlinuz $CMDLINE kbd=it fpt.lang=it
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Español, teclado español" {
+    linux /boot/vmlinuz $CMDLINE kbd=es fpt.lang=es
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Nederlands, US-toetsenbord" {
+    linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=nl
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Polski, klawiatura polska" {
+    linux /boot/vmlinuz $CMDLINE kbd=pl fpt.lang=pl
+    initrd /boot/initrd.img
+  }
+}
 EOF
 # loopback.cfg: Start des ISO direkt aus einer Datei (Multiboot-Sticks, GRUB-Loopback)
 cat > "$ISO/boot/grub/loopback.cfg" <<EOF
@@ -354,6 +454,28 @@ menuentry "Festplatten-Toolkit (fpt) Live - English, US keyboard" {
 menuentry "Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-Code)" {
   linux /boot/vmlinuz $CMDLINE fpt.remote=1
   initrd /boot/initrd.img
+}
+submenu "Weitere Sprachen / Other languages (Français, Italiano, Español, Nederlands, Polski)" {
+  menuentry "Festplatten-Toolkit (fpt) Live - Français, clavier français" {
+    linux /boot/vmlinuz $CMDLINE kbd=fr fpt.lang=fr
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Italiano, tastiera italiana" {
+    linux /boot/vmlinuz $CMDLINE kbd=it fpt.lang=it
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Español, teclado español" {
+    linux /boot/vmlinuz $CMDLINE kbd=es fpt.lang=es
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Nederlands, US-toetsenbord" {
+    linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=nl
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Polski, klawiatura polska" {
+    linux /boot/vmlinuz $CMDLINE kbd=pl fpt.lang=pl
+    initrd /boot/initrd.img
+  }
 }
 EOF
 cat > "$WORK/efi-embed.cfg" <<'EOF'

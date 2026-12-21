@@ -30,8 +30,13 @@ selbst beschreibt fpt nicht. Wie man vom Stick startet: [Praxis-Leitfaden, Absch
 | Festplatten-Toolkit (fpt) Live | Standard: Menü auf Deutsch, deutsche Tastatur. Startet nach 3 Sekunden von selbst. | `fpt` |
 | Festplatten-Toolkit (fpt) Live - English, US keyboard | Menü und Ausgaben auf Englisch, US-Tastatur. | `us` |
 | Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-Code) | Startet gleich die Fernbedienung: QR-Code mit dem Handy scannen, die Oberfläche öffnet sich dort. | `remote` |
+| Festplatten-Toolkit (fpt) Live - Français, clavier français | Unter „Weitere Sprachen“: Menü und Ausgaben auf Französisch, französische Tastatur. | `fr` |
+| Festplatten-Toolkit (fpt) Live - Italiano, tastiera italiana | Unter „Weitere Sprachen“: Menü und Ausgaben auf Italienisch, italienische Tastatur. | `it` |
+| Festplatten-Toolkit (fpt) Live - Español, teclado español | Unter „Weitere Sprachen“: Menü und Ausgaben auf Spanisch, spanische Tastatur. | `es` |
+| Festplatten-Toolkit (fpt) Live - Nederlands, US-toetsenbord | Unter „Weitere Sprachen“: Menü und Ausgaben auf Niederländisch, US-Tastatur. | `nl` |
+| Festplatten-Toolkit (fpt) Live - Polski, klawiatura polska | Unter „Weitere Sprachen“: Menü und Ausgaben auf Polnisch, polnische Tastatur. | `pl` |
 
-Zusätzliche Kernelparameter für Fachleute: `kbd=at|ch|fr|uk|us` (Tastatur), `fpt.lang=en`, `fpt.remote=1`,
+Zusätzliche Kernelparameter für Fachleute: `kbd=at|ch|fr|it|es|nl|pl|uk|us` (Tastatur), `fpt.lang=en|fr|it|es|nl|pl`, `fpt.remote=1`,
 `fpt.auto=wipe` (Flottenlöschung, siehe Handbuch).
 
 ### 1.2 Menü

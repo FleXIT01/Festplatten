@@ -440,7 +440,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     // Sprache und Darstellung wie ein Anwender umstellen (Knöpfe in der Seitenleiste)
     await page.evaluate(() => { location.hash = '#/'; });
     if (await page.evaluate(() => document.documentElement.dataset.theme) !== 'dark') await page.click('#themeBtn');
-    await Promise.all([page.waitForEvent('load'), page.click('#langBtn')]);
+    await Promise.all([page.waitForEvent('load'), page.selectOption('#langSel', 'en')]);
     await ready();
     if (await page.evaluate(() => LANG) !== 'en') fail('Sprache: Umschalten auf Englisch wirkt nicht');
     const exited = once(proc, 'exit');

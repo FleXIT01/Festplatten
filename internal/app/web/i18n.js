@@ -1,10 +1,14 @@
 'use strict';
-// Sprachumschaltung der Oberfläche (Deutsch/Englisch) ohne Eingriff in die Darstellung:
-// angezeigte Texte werden beim Einfügen ins Dokument anhand des Wörterbuchs ersetzt.
+// Sprachumschaltung der Oberfläche ohne Eingriff in die Darstellung: angezeigte Texte werden beim
+// Einfügen ins Dokument anhand des Wörterbuchs ersetzt. EN übersetzt Deutsch → Englisch; die weiteren
+// Sprachen (i18n-fr.js usw., setzen window.FPT_XL) übersetzen die englische Fassung weiter.
 // Ausgaben der Befehle (Protokoll eines Auftrags) bleiben deutsch.
 // Gespeichert in fpt (window.FPT_PREFS kommt mit der Seite) – der Browser-Speicher gilt nur je Port
 // und wäre nach jedem Neustart leer.
-const LANG = (window.FPT_PREFS && FPT_PREFS.lang) || localStorage.getItem('fptLang') || 'de'; // Standard: Deutsch (Österreich), Englisch nur auf Wunsch
+const LANGS = [['de', 'Deutsch'], ['en', 'English'], ['fr', 'Français'], ['it', 'Italiano'], ['es', 'Español'], ['nl', 'Nederlands'], ['pl', 'Polski']];
+const LANG = (window.FPT_PREFS && FPT_PREFS.lang) || localStorage.getItem('fptLang') || 'de'; // Standard: Deutsch (Österreich)
+const XL = (LANG !== 'de' && LANG !== 'en' && window.FPT_XL) || {};
+const xl = e => (XL[e] !== undefined ? XL[e] : e);
 document.documentElement.lang = LANG;
 
 const EN = {
@@ -576,8 +580,8 @@ const EN = {
 const EN_RE = [
   [/^(\d+) ausgewählt · (.+)$/, '$1 selected · $2'], [/^Alle (\d+) Attribute$/, 'All $1 attributes'], [/^Fehlerprotokoll \((\d+)\)$/, 'Error log ($1)'], [/^(\d+) gelöscht$/, '$1 deleted'],
   [/^(\d+) auffällig$/, '$1 suspicious'], [/^Lebensdauer (\d+) %$/, '$1 % life left'], [/^Fehler (\d+)$/, 'Error $1'],
-  [/^([\d.,]+ \S*B) von ([\d.,]+ \S*B)(.*)$/, (m, a, b, c) => `${a} of ${b}${c.includes(' · noch ') ? c.replace(' · noch ', ' · ') + ' left' : c}`],
-  [/^← (.+)$/, (m, a) => '← ' + (EN[a] || a)],
+  [/^([\d.,]+ \S*B) von ([\d.,]+ \S*B)(.*)$/, (m, a, b, c) => c.includes(' · noch ') ? xl('$1 of $2 · $3 left').replace('$1', a).replace('$2', b).replace('$3', c.replace(' · noch ', '')) : xl('$1 of $2').replace('$1', a).replace('$2', b) + c],
+  [/^← (.+)$/, (m, a) => '← ' + (EN[a] !== undefined ? xl(EN[a]) : a)],
   [/^Festplatten-Toolkit (\S+) – sicher löschen, retten, entschlüsseln, klonen, diagnostizieren\. Freie Software unter der Apache-Lizenz 2\.0\.$/, 'Festplatten-Toolkit $1 – secure erase, recover, decrypt, clone, diagnose. Free software under the Apache License 2.0.'],
   [/^Eintrag „Festplatten-Toolkit“ im Anwendungsmenü anlegen – danach startet fpt per Klick, ohne Terminal\.$/, 'Add “Festplatten-Toolkit” to the application menu – then fpt starts with a click, without a terminal.'],
   [/^Verknüpfung im Startmenü und auf dem Desktop anlegen – danach startet fpt per Klick, ohne Terminal\.$/, 'Create Start menu and desktop shortcuts – then fpt starts with a click, without a terminal.'],
@@ -593,13 +597,13 @@ const EN_PART = [[/(\d+) Durchgänge/g, '$1 passes'], [/(\d+) Durchgang\b/g, '$1
   [/\bZufall\b/g, 'random'], [/\bNullen\b/g, 'zeros'], [/\bEinsen\b/g, 'ones'], [/\bMuster\b/g, 'pattern'], [/ \+ Verifikation/g, ' + verification'], [/\boder\b/g, 'or']];
 
 function tr(s) {
-  if (LANG !== 'en' || !s) return s;
+  if (LANG === 'de' || !s) return s;
   const k = s.trim();
   if (!k) return s;
-  if (EN[k] !== undefined) return s.replace(k, EN[k]);
-  for (const [re, rep] of EN_RE) if (re.test(k)) return s.replace(k, k.replace(re, rep));
+  if (EN[k] !== undefined) return s.replace(k, xl(EN[k]));
+  for (const [re, rep] of EN_RE) if (re.test(k)) return s.replace(k, k.replace(re, typeof rep === 'string' ? xl(rep) : rep));
   let x = k;
-  for (const [re, rep] of EN_PART) x = x.replace(re, rep);
+  for (const [re, rep] of EN_PART) x = x.replace(re, xl(rep));
   return x === k ? s : s.replace(k, x);
 }
 
@@ -610,7 +614,7 @@ function trNode(n) {
   for (const c of n.childNodes) trNode(c);
 }
 
-if (LANG === 'en') {
+if (LANG !== 'de') {
   const nativeConfirm = window.confirm.bind(window);
   window.confirm = msg => nativeConfirm(tr(msg));
   new MutationObserver(ms => {
@@ -621,7 +625,13 @@ if (LANG === 'en') {
   }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
   document.addEventListener('DOMContentLoaded', () => trNode(document.body));
 }
-document.addEventListener('DOMContentLoaded', () => { const b = document.getElementById('langBtn'); if (b) b.textContent = LANG === 'de' ? 'EN' : 'DE'; });
+document.addEventListener('DOMContentLoaded', () => {
+  const sel = document.getElementById('langSel');
+  if (!sel) return;
+  for (const [k, name] of LANGS) { const o = document.createElement('option'); o.value = k; o.textContent = k.toUpperCase() + ' · ' + name; o.className = 'mono'; sel.appendChild(o); }
+  sel.value = LANGS.some(l => l[0] === LANG) ? LANG : 'de';
+  sel.addEventListener('change', () => setLang(sel.value));
+});
 
 function setLang(l) {
   localStorage.setItem('fptLang', l);

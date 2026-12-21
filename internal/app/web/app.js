@@ -14,7 +14,7 @@ async function api(path, opts = {}) {
 }
 const post = (p, body) => {
   // Aufträge laufen in der Sprache der Oberfläche (Standard Deutsch)
-  if (p === '/api/run' && typeof LANG !== 'undefined' && LANG === 'en' && body && typeof body === 'object') body = { ...body, env: { ...(body.env || {}), FPT_LANG: 'en' } };
+  if (p === '/api/run' && typeof LANG !== 'undefined' && LANG !== 'de' && body && typeof body === 'object') body = { ...body, env: { ...(body.env || {}), FPT_LANG: LANG } };
   return api(p, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) });
 };
 const $ = (s, el = document) => el.querySelector(s);
@@ -34,7 +34,6 @@ const ACTS = {
   refreshTaskDisks: () => refreshTaskDisks(),
   closeModal: () => closeModal(),
   setCase: () => setCase(''),
-  setLang: () => setLang(LANG === 'de' ? 'en' : 'de'),
   pickInto: el => pickInto(el.dataset.key, el.dataset.mode, el.dataset.ext ? JSON.parse(el.dataset.ext) : undefined),
   listDel: el => { W.val[el.dataset.key].splice(+el.dataset.i, 1); renderTask($('#view')); },
   listAddSel: el => { if (el.value) { W.val[el.dataset.key].push(el.value); renderTask($('#view')); } },
@@ -1003,7 +1002,7 @@ function confirmDanger(title, target, d, planArgs, umbau) {
       <p>Zum Bestätigen <b>${word}</b> eintippen:</p><input id="confIn" autocomplete="off"></div>
       <footer><button data-click="closeModal">Abbrechen</button><button class="danger" id="confOk" disabled>Ausführen</button></footer>`);
     const i = $('#confIn'), b = $('#confOk');
-    if (planArgs) post('/api/wipe-plan', { args: planArgs, env: LANG === 'en' ? { FPT_LANG: 'en' } : {} }).then(r => {
+    if (planArgs) post('/api/wipe-plan', { args: planArgs, env: LANG !== 'de' ? { FPT_LANG: LANG } : {} }).then(r => {
       const el = $('#confPlan');
       if (el) el.innerHTML = (r.lines || []).map(l => `<div>${esc(l)}</div>`).join('');
     }).catch(() => { const el = $('#confPlan'); if (el) el.remove(); });
@@ -1203,7 +1202,7 @@ function renderCarveResume(box, job) {
     <div class="row"><button class="primary" id="carveResume">${ic('play')} Carving fortsetzen</button>${fresh ? '<button id="carveRestart">Neu beginnen</button>' : ''}</div></div>`;
   const again = async flag => {
     const args = job.args.filter(a => a !== '--resume' && a !== '--restart').concat(flag);
-    const r = await post('/api/run', { args, env: LANG === 'en' ? { FPT_LANG: 'en' } : {}, title: job.title, json: false, kind: job.kind || '', meta: job.meta || {} });
+    const r = await post('/api/run', { args, env: LANG !== 'de' ? { FPT_LANG: LANG } : {}, title: job.title, json: false, kind: job.kind || '', meta: job.meta || {} });
     await refreshJobs();
     location.hash = '#/job/' + r.id;
   };

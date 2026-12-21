@@ -63,11 +63,19 @@ func yesNo(q string, def bool) bool {
 	if def {
 		d = "j"
 	}
-	if ui.English {
-		d = map[string]string{"j": "y", "n": "n"}[d]
+	yes := map[string]string{"de": "j", "en": "y", "fr": "o", "it": "s", "es": "s", "nl": "j", "pl": "t"}[ui.Lang]
+	if yes == "" {
+		yes = "j"
 	}
-	s := strings.ToLower(ui.Ask(ui.T(q)+ui.T(" (j/n)"), d))
-	return s == "j" || s == "ja" || s == "y" || s == "yes"
+	if def {
+		d = yes
+	}
+	s := strings.ToLower(ui.Ask(ui.T(q)+" ("+yes+"/n)", d))
+	switch s {
+	case yes, "j", "ja", "y", "yes", "o", "oui", "s", "si", "sí", "t", "tak":
+		return true
+	}
+	return false
 }
 
 // menuItems sind die Punkte des Textmenüs (auch im Live-System). Die Funktionsreferenz (docs/FUNKTIONEN.md)
@@ -103,6 +111,23 @@ var menuItems = []string{
 	"Sichern & Wiederherstellen (Laufwerk sichern, Stände, Dateien holen, zurückspielen)",
 }
 
+// langMenuLabel steht in allen Sprachen da – wer die aktuelle nicht lesen kann, findet so die Auswahl.
+const langMenuLabel = "Sprache · Language · Langue · Lingua · Idioma · Taal · Język"
+
+// menuLang wechselt die Sprache des Menüs (gilt auch für die aufgerufenen Befehle).
+func menuLang() {
+	for i, l := range ui.Langs {
+		fmt.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%d)", i+1)), l[1])
+	}
+	ch := strings.TrimSpace(ui.ReadLine("> "))
+	n, err := strconv.Atoi(ch)
+	if err != nil || n < 1 || n > len(ui.Langs) {
+		return
+	}
+	ui.SetLang(ui.Langs[n-1][0])
+	os.Setenv("FPT_LANG", ui.Lang)
+}
+
 func runMenu() error {
 	for {
 		fmt.Print("\x1b[2J\x1b[H")
@@ -117,9 +142,13 @@ func runMenu() error {
 		if runningLive() {
 			ui.Printf("  %s %s   %s %s\n", ui.Cyan(" n)"), ui.T("Neustart"), ui.Cyan("a)"), ui.T("Ausschalten"))
 		}
+		fmt.Printf("  %s %s\n", ui.Cyan(" s)"), langMenuLabel)
 		ui.Printf("  %s %s\n", ui.Cyan(" 0)"), ui.T("Beenden"))
 		ch := strings.ToLower(strings.TrimSpace(ui.ReadLine("\nAuswahl: ")))
 		switch ch {
+		case "s":
+			menuLang()
+			continue
 		case "n", "a":
 			if !runningLive() {
 				continue

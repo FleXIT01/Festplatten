@@ -104,7 +104,7 @@ func Run(args []string) int {
 	}
 	var rest []string
 	activeCase = os.Getenv("FPT_FALL")
-	ui.SetLang(os.Getenv("FPT_LANG"))                           // Standard: Deutsch (Österreich); Englisch mit --lang en
+	ui.SetLang(ui.StartLang())                                  // FPT_LANG, sonst Systemsprache; Standard Deutsch (Österreich)
 	disk.WriteGuard = rightsWriteGuard(os.Getenv("FPT_RIGHTS")) // Aufträge der Oberfläche mit eingeschränkten Rechten
 	var bases []string
 	if env := os.Getenv("FPT_BASIS"); env != "" {

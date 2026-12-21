@@ -17,7 +17,7 @@ import (
 // Zeichnen stimmt.
 
 type guiPrefs struct {
-	Lang  string `json:"lang,omitempty"`  // "de" oder "en"
+	Lang  string `json:"lang,omitempty"`  // "de", "en", "fr", "it", "es", "nl" oder "pl"
 	Theme string `json:"theme,omitempty"` // "light", "dark" oder leer (wie das System)
 }
 
@@ -39,16 +39,14 @@ func loadPrefs() guiPrefs {
 		}
 	}
 	p = p.clean()
-	if p.Lang == "" && ui.English { // fpt mit --lang en / FPT_LANG=en gestartet (z. B. Live-System fpt.lang=en)
-		p.Lang = "en"
+	if p.Lang == "" && ui.English { // fpt mit --lang / FPT_LANG gestartet (z. B. Live-System fpt.lang=fr) oder Systemsprache
+		p.Lang = ui.Lang
 	}
 	return p
 }
 
 func (p guiPrefs) clean() guiPrefs {
-	if p.Lang != "de" && p.Lang != "en" {
-		p.Lang = ""
-	}
+	p.Lang = ui.NormLang(p.Lang)
 	if p.Theme != "light" && p.Theme != "dark" {
 		p.Theme = ""
 	}
@@ -99,6 +97,14 @@ func (s *guiServer) prefsH(w http.ResponseWriter, r *http.Request) {
 
 // prefsScript: Einstellungen für die Seite (json.Marshal maskiert <, > und &).
 func prefsScript(nonce string) []byte {
-	b, _ := json.Marshal(loadPrefs())
-	return []byte(`<script nonce="` + nonce + `">window.FPT_PREFS=` + string(b) + ";</script>")
+	p := loadPrefs()
+	b, _ := json.Marshal(p)
+	out := `<script nonce="` + nonce + `">window.FPT_PREFS=` + string(b) + ";</script>"
+	// weitere Sprachen: Wörterbuch Englisch → Sprache vor i18n.js laden (setzt window.FPT_XL)
+	if p.Lang != "" && p.Lang != "de" && p.Lang != "en" {
+		if _, err := webFiles.ReadFile("web/i18n-" + p.Lang + ".js"); err == nil {
+			out += `<script src="/static/i18n-` + p.Lang + `.js"></script>`
+		}
+	}
+	return []byte(out)
 }

@@ -34,6 +34,9 @@ func TestMain(m *testing.M) {
 		os.Exit(Run(os.Args[1:]))
 	}
 	ata.SanitizeInitialWait, ata.SanitizePollInterval = time.Millisecond, time.Millisecond
+	if _, ok := os.LookupEnv("FPT_LANG"); !ok {
+		os.Setenv("FPT_LANG", "") // Tests erwarten Deutsch, unabhängig von der Sprache des Testrechners
+	}
 	pub, priv, err := ed25519.GenerateKey(crand.Reader)
 	if err != nil {
 		panic(err)

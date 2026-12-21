@@ -9,18 +9,56 @@ import (
 	"sync"
 )
 
-// Sprache der Ausgaben. Standard ist (österreichisches) Deutsch; Englisch nur auf
-// ausdrücklichen Wunsch (--lang en oder FPT_LANG=en). Übersetzt wird über das
-// Wörterbuch en (Schlüssel = deutscher Text bzw. Formatvorlage, exakt wie im Code).
-// Fehlt ein Eintrag, bleibt der deutsche Text stehen.
+// Sprache der Ausgaben. Standard ist (österreichisches) Deutsch. Weitere Sprachen: Englisch,
+// Französisch, Italienisch, Spanisch, Niederländisch, Polnisch – gewählt mit --lang, FPT_LANG oder
+// automatisch nach der Systemsprache (DetectLang). Übersetzt wird zweistufig: das Wörterbuch en
+// (Schlüssel = deutscher Text bzw. Formatvorlage, exakt wie im Code) liefert die englische Fassung,
+// die Wörterbücher der übrigen Sprachen (lang_xx.go) übersetzen diese englische Fassung weiter.
+// Fehlt ein Eintrag, bleibt der englische Text (fehlt auch dieser: der deutsche) stehen.
 
-// English ist gesetzt, wenn Ausgaben auf Englisch erscheinen sollen.
+// Lang ist die gewählte Sprache ("de", "en", "fr", "it", "es", "nl", "pl").
+var Lang = "de"
+
+// English ist gesetzt, wenn Ausgaben nicht auf Deutsch erscheinen (Englisch oder eine weitere Sprache,
+// die über das Englische übersetzt wird).
 var English bool
 
-// SetLang wählt die Sprache: "en…" = Englisch, alles andere = Deutsch.
-func SetLang(l string) {
+// Langs sind die unterstützten Sprachen mit ihrem eigenen Namen, in der Reihenfolge der Auswahl.
+var Langs = [][2]string{{"de", "Deutsch"}, {"en", "English"}, {"fr", "Français"}, {"it", "Italiano"}, {"es", "Español"}, {"nl", "Nederlands"}, {"pl", "Polski"}}
+
+// others: Wörterbücher der weiteren Sprachen, Schlüssel = englischer Text (siehe lang_xx.go).
+var others = map[string]map[string]string{}
+
+func register(lang string, pairs [][2]string) {
+	m := make(map[string]string, len(pairs))
+	for _, p := range pairs {
+		m[p[0]] = p[1]
+	}
+	others[lang] = m
+}
+
+// NormLang macht aus "fr_FR.UTF-8", "FR", "fr-CA" usw. das Kürzel einer unterstützten Sprache;
+// "" bei unbekannter Sprache.
+func NormLang(l string) string {
 	l = strings.ToLower(strings.TrimSpace(l))
-	English = strings.HasPrefix(l, "en")
+	if i := strings.IndexAny(l, "_-.@"); i >= 0 {
+		l = l[:i]
+	}
+	for _, x := range Langs {
+		if l == x[0] {
+			return l
+		}
+	}
+	return ""
+}
+
+// SetLang wählt die Sprache: "en…" = Englisch, "fr…" = Französisch usw., alles andere = Deutsch.
+func SetLang(l string) {
+	Lang = NormLang(l)
+	if Lang == "" {
+		Lang = "de"
+	}
+	English = Lang != "de"
 }
 
 // T übersetzt einen festen Text bzw. eine Formatvorlage.
@@ -28,18 +66,33 @@ func T(s string) string {
 	if !English || s == "" {
 		return s
 	}
+	return tlang(Lang, s)
+}
+
+func tlang(lang, s string) string {
 	if e, ok := en[s]; ok {
-		return e
+		return other(lang, e)
 	}
 	// führende/abschließende Zeilenumbrüche und Leerzeichen gehören nicht zum Schlüssel
 	core := strings.TrimSpace(s)
 	if core != s && core != "" {
 		if e, ok := en[core]; ok {
 			i := strings.Index(s, core)
-			return s[:i] + e + s[i+len(core):]
+			return s[:i] + other(lang, e) + s[i+len(core):]
 		}
 	}
 	return s
+}
+
+// other übersetzt einen englischen Text in eine weitere Sprache (sonst bleibt er englisch).
+func other(lang, e string) string {
+	if lang == "en" {
+		return e
+	}
+	if x, ok := others[lang][e]; ok {
+		return x
+	}
+	return e
 }
 
 // targs übersetzt Argumente: feste deutsche Texte und Fehlermeldungen.
@@ -79,14 +132,16 @@ type tmplPart struct {
 }
 
 var (
-	patOnce sync.Once
-	pats    []pattern
+	patMu sync.Mutex
+	pats  = map[string][]pattern{} // je Sprache
 )
 
 var verbRE = regexp.MustCompile(`%(\[(\d+)\])?[-+# 0]*[\d.*]*[a-zA-Z%]`)
 
-func compilePatterns() {
+func compilePatterns(lang string) []pattern {
+	var pats []pattern
 	for de, e := range en {
+		e = other(lang, e)
 		if !strings.Contains(de, "%") {
 			continue
 		}
@@ -137,6 +192,18 @@ func compilePatterns() {
 		pats = append(pats, p)
 	}
 	sort.Slice(pats, func(i, j int) bool { return pats[i].lit > pats[j].lit })
+	return pats
+}
+
+func patternsFor(lang string) []pattern {
+	patMu.Lock()
+	defer patMu.Unlock()
+	p, ok := pats[lang]
+	if !ok {
+		p = compilePatterns(lang)
+		pats[lang] = p
+	}
+	return p
 }
 
 // TE übersetzt eine fertig zusammengesetzte Meldung (z. B. Fehlertext) anhand der
@@ -145,27 +212,36 @@ func TE(msg string) string {
 	if !English || msg == "" {
 		return msg
 	}
-	return te(msg, 0)
+	return te(Lang, msg, 0)
 }
 
 // TEFor übersetzt wie TE, aber für eine ausdrücklich gewählte Sprache statt der Prozesseinstellung –
 // für Antworten der Oberfläche an einen Browser, der eine andere Sprache als der Server anzeigt.
 func TEFor(lang, msg string) string {
-	if !strings.HasPrefix(strings.ToLower(strings.TrimSpace(lang)), "en") || msg == "" {
+	lang = NormLang(lang)
+	if lang == "" || lang == "de" || msg == "" {
 		return msg
 	}
-	return te(msg, 0)
+	return te(lang, msg, 0)
 }
 
-func te(msg string, depth int) string {
+// TFor übersetzt wie T, aber für eine ausdrücklich gewählte Sprache.
+func TFor(lang, s string) string {
+	lang = NormLang(lang)
+	if lang == "" || lang == "de" || s == "" {
+		return s
+	}
+	return tlang(lang, s)
+}
+
+func te(lang, msg string, depth int) string {
 	if e, ok := en[msg]; ok {
-		return e
+		return other(lang, e)
 	}
 	if depth > 4 {
 		return msg
 	}
-	patOnce.Do(compilePatterns)
-	for _, p := range pats {
+	for _, p := range patternsFor(lang) {
 		if !strings.HasPrefix(msg, p.prefix) {
 			continue
 		}
@@ -178,7 +254,7 @@ func te(msg string, depth int) string {
 			if t.group == 0 {
 				b.WriteString(t.text)
 			} else if t.group < len(m) {
-				b.WriteString(te(m[t.group], depth+1))
+				b.WriteString(te(lang, m[t.group], depth+1))
 			}
 		}
 		return b.String()

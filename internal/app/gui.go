@@ -870,8 +870,8 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	lang := req.Env["FPT_LANG"] // Sprache der Browser-Oberfläche – Ablehnungen in derselben Sprache melden
-	if lang == "" && ui.English {
-		lang = "en"
+	if lang == "" {
+		lang = ui.Lang
 	}
 	c := find(req.Args[0])
 	if c == nil || c.name == "gui" || c.name == "menu" {
