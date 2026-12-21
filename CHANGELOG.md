@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.10.0] – 2026-12-21
 
 ### Neu
 - **F2FS lesen und gelöschte Dateien finden** (Android-Handys, SD-Karten, manche Linux-Rechner):
