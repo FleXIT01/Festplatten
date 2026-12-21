@@ -1,0 +1,72 @@
+name: Testdaten Fusion Drive
+
+# macOS legt aus zwei Abbildern ein echtes APFS-Fusion-Drive an (schnelle + langsame Stufe),
+# füllt es so, dass Daten auf beiden Stufen liegen, und legt die gepackten Abbilder samt
+# Prüfsummen im Zweig testdaten/fusion ab. Daraus entstehen die Testdaten für fpt.
+# Die Dateiinhalte sind gut packbar (Muster je Block), damit die Abbilder klein bleiben.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  anlegen:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Fusion Drive anlegen und füllen
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          hdiutil create -size 400m -layout NONE -o schnell.dmg
+          hdiutil create -size 800m -layout NONE -o langsam.dmg
+          A=$(hdiutil attach -nomount schnell.dmg | awk 'NR==1{print $1}')
+          B=$(hdiutil attach -nomount langsam.dmg | awk 'NR==1{print $1}')
+          diskutil list
+          diskutil apfs createContainer -main "$A" -secondary "$B"
+          diskutil list
+          C=$(diskutil list | awk '/APFS Container Scheme/ && /synthesized/ {f=1} f && /^\/dev\/disk/ {print $1; exit}')
+          [ -n "$C" ] || C=$(diskutil apfs list | awk '/Container Reference:/ {print $NF}' | tail -1)
+          echo "Container: $C"
+          diskutil apfs list
+          diskutil apfs addVolume "$C" APFS FUSION
+          M=/Volumes/FUSION
+          mkdir -p "$M/Daten/tief"
+          python3 - "$M" <<'PY'
+          import os, sys, hashlib
+          m = sys.argv[1]
+          def write(path, blocks):
+              with open(path, 'wb') as f:
+                  for i in range(blocks):
+                      line = (f"{os.path.relpath(path, m)} Block {i:08d} ".encode() * 200)[:4096]
+                      f.write(line)
+          for i in range(1, 61):
+              write(f"{m}/Daten/klein{i}.bin", 1 + (i * 37) % 40)
+          # groß genug, dass die schnelle Stufe nicht reicht
+          for i in range(1, 9):
+              write(f"{m}/Daten/tief/gross{i}.bin", 16000)
+          with open(f"{m}/text.txt", "w") as f:
+              f.write("Hallo vom Fusion Drive\n" * 300)
+          open(f"{m}/leer.txt", "w").close()
+          PY
+          for i in 5 10 15; do rm "$M/Daten/klein$i.bin"; done
+          sync
+          (cd "$M" && find . -type f -not -path './.*' -not -path '*/.fseventsd/*' -print0 | sort -z | xargs -0 shasum -a 256) > out/pruefsummen.txt
+          wc -l out/pruefsummen.txt
+          diskutil apfs list > out/apfs-list.txt
+          cat out/apfs-list.txt
+          diskutil unmount "$M" || true
+          hdiutil detach "$A" -force || true
+          hdiutil detach "$B" -force || true
+          for f in schnell langsam; do gzip -9 -c $f.dmg > out/$f.dmg.gz; done
+          ls -la out
+
+      - name: In den Zweig testdaten/fusion legen
+        run: |
+          set -euo pipefail
+          cd out
+          git init -q -b testdaten/fusion
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Testdaten Fusion Drive ($GITHUB_SHA)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" testdaten/fusion
