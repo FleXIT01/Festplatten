@@ -25,17 +25,17 @@ jobs:
             diskpart /s "$d\dp.txt" | Out-Host
             if ($LASTEXITCODE -ne 0) { throw "diskpart $f" }
           }
-          foreach ($i in 1..4) { Attach "$d\pool$i.vhdx" 4096 }
+          foreach ($i in 1..4) { Attach "$d\pool$i.vhdx" 5120 }
           Start-Sleep 3
           Get-PhysicalDisk | Format-Table FriendlyName, BusType, CanPool, CannotPoolReason, Size -AutoSize | Out-Host
-          $pd = Get-PhysicalDisk -CanPool $true
+          $pd = Get-PhysicalDisk -CanPool $true | Where-Object BusType -eq 'File Backed Virtual'
           if ($pd.Count -lt 4) { throw "nur $($pd.Count) Datenträger poolbar" }
           $ss = (Get-StorageSubSystem | Where-Object FriendlyName -like 'Windows Storage*' | Select-Object -First 1).FriendlyName
           Get-Volume | Format-Table DriveLetter, FileSystemLabel, SizeRemaining, Size -AutoSize | Out-Host
           $ok = $false
           foreach ($try in 1..3) {
             try { New-StoragePool -FriendlyName fptpool -StorageSubSystemFriendlyName $ss -PhysicalDisks $pd -ErrorAction Stop | Out-Host; $ok = $true; break }
-            catch { "Versuch ${try}: $_" | Out-Host; Get-PhysicalDisk | Format-Table FriendlyName, CanPool, CannotPoolReason, Size, AllocatedSize -AutoSize | Out-Host; Start-Sleep 10; $pd = Get-PhysicalDisk -CanPool $true }
+            catch { "Versuch ${try}: $_" | Out-Host; Get-PhysicalDisk | Format-Table FriendlyName, CanPool, CannotPoolReason, Size, AllocatedSize -AutoSize | Out-Host; Start-Sleep 10; $pd = Get-PhysicalDisk -CanPool $true | Where-Object BusType -eq 'File Backed Virtual' }
           }
           if (-not $ok) { throw "Pool konnte nicht angelegt werden" }
           $vds = @(

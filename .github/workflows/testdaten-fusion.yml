@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-14, macos-15]
+        os: [macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -31,8 +31,15 @@ jobs:
           diskutil list
           diskutil apfs createContainer -main "$A" -secondary "$B"
           diskutil list
-          C=$(diskutil list | awk '/APFS Container Scheme/ && /synthesized/ {f=1} f && /^\/dev\/disk/ {print $1; exit}')
-          [ -n "$C" ] || C=$(diskutil apfs list | awk '/Container Reference:/ {print $NF}' | tail -1)
+          C=$(diskutil apfs list -plist | python3 -c '
+          import plistlib, sys
+          d = plistlib.load(sys.stdin.buffer)
+          a = sys.argv[1].replace("/dev/", "")
+          for c in d["Containers"]:
+              if any(p["DeviceIdentifier"].startswith(a) for p in c["PhysicalStores"]):
+                  print(c["ContainerReference"])
+          ' "$A")
+          [ -n "$C" ] || { echo "Container nicht gefunden"; exit 1; }
           echo "Container: $C"
           diskutil apfs list
           diskutil apfs addVolume "$C" APFS FUSION
