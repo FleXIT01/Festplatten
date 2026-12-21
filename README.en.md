@@ -9,8 +9,12 @@
 **Securely wipe, recover data, resize partitions – one program file for Windows, Linux and macOS.**
 No installation, no dependencies, open source.
 
-🇦🇹 **Deutsch: [README.md](README.md)** · Default language of the program is German (Austrian spelling);
-English is available in the GUI (**EN/DE** switch) and on the command line with `--lang en` or `FPT_LANG=en`.
+🇦🇹 **Deutsch: [README.md](README.md)** · 🇫🇷 [Français](docs/KURZANLEITUNG-fr.md) · 🇮🇹 [Italiano](docs/KURZANLEITUNG-it.md) · 🇪🇸 [Español](docs/KURZANLEITUNG-es.md) · 🇳🇱 [Nederlands](docs/KURZANLEITUNG-nl.md) · 🇵🇱 [Polski](docs/KURZANLEITUNG-pl.md)
+
+fpt speaks **7 languages** from 2.10.0: German (default, Austrian spelling), English, French, Italian,
+Spanish, Dutch and Polish. Pick one at the bottom left of the window (the system language is detected), or
+use `--lang fr` / `FPT_LANG=fr` on the command line. Certificates and reports appear in the chosen language.
+The translations other than English have not yet been reviewed by native speakers – corrections welcome.
 
 <p align="center">
   <img src="docs/bilder/fpt-demo-en.gif" width="880" alt="fpt in action: drive overview, securely wiping a USB stick with a certificate, recovering deleted photos from a memory card">
@@ -51,8 +55,8 @@ fpt --lang en help            # all commands;  fpt --lang en <command> --help fo
    * **Windows:** `Starten-Windows.cmd` (or `Programm\Windows\Festplatten-Toolkit.exe`)
    * **Linux:** `Starten-Linux.sh` (once into the application menu: `./Starten-Linux.sh install-desktop`)
    * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`)
-3. Confirm the administrator password – the program window opens. Switch the language with **EN/DE**
-   at the bottom left.
+3. Confirm the administrator password – the program window opens. Switch the language with the
+   language list at the bottom left.
 
 The ready-to-run programs are in the folder [`Programm/`](Programm/) – nothing to install, nothing to build.
 
@@ -284,8 +288,10 @@ go test ./...
 sudo ./scripts/build-live.sh      # live ISO + boot components (Debian/Ubuntu)
 ```
 
-Translations live in `internal/ui/en.go` (key = German text exactly as in the code); the web interface
-uses `internal/app/web/i18n.js`. `TestEnglishHelpComplete` and `TestEnglishPlaceholders` check them.
+Translations live in `internal/ui/en.go` (key = German text exactly as in the code) and
+`internal/ui/lang_xx.go` (key = English text); the web interface uses `internal/app/web/i18n.js` and
+`i18n-xx.js`. `TestEnglishHelpComplete`, `TestOtherLanguagesComplete` and `TestGUILanguagesComplete`
+report every missing or outdated translation.
 
 ## Code signing and privacy
 

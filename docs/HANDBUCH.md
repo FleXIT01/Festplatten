@@ -182,10 +182,16 @@ Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere 
    zuerst**; virtuelle (Loop-/Snap-Geräte, eingehängte Abbilder wie DMG/VHD) sind standardmäßig ausgeblendet –
    zuschaltbar mit `fpt list --all`, in der Oberfläche über das Kästchen „Virtuelle Laufwerke“, dauerhaft mit
    `fpt config set show-virtual ja` (oder `FPT_SHOW_VIRTUAL=1`).
-5. **Sprache:** Standard ist Deutsch (österreichische Schreibweise). Englisch für Oberfläche *und*
-   Befehlsausgaben: in der GUI unten links **EN/DE**, auf der Kommandozeile `fpt --lang en BEFEHL …`
-   oder dauerhaft die Umgebungsvariable `FPT_LANG=en`; im Live-System der Startmenüeintrag
-   „English, US keyboard“ (Kernelparameter `fpt.lang=en`). Zertifikate und Fallakten bleiben deutsch.
+5. **Sprache:** Standard ist Deutsch (österreichische Schreibweise). Dazu kommen Englisch (`en`),
+   Französisch (`fr`), Italienisch (`it`), Spanisch (`es`), Niederländisch (`nl`) und Polnisch (`pl`) für
+   Oberfläche *und* Befehlsausgaben: in der GUI die Sprachauswahl unten links, im Menü die Taste **s**,
+   auf der Kommandozeile `fpt --lang fr BEFEHL …` oder dauerhaft `FPT_LANG=fr`; im Live-System die
+   Startmenüeinträge „English, US keyboard“ bzw. unter „Weitere Sprachen / Other languages“
+   (Kernelparameter `fpt.lang=xx`). Beim ersten Start übernimmt fpt die Sprache des Systems.
+   Zertifikate, Sammelberichte und Etiketten erscheinen in der gewählten Sprache; die signierten Daten
+   (JSON) bleiben deutsch, damit die Signatur unabhängig von der Anzeigesprache gilt. Fallakten bleiben
+   deutsch. Fehlt einem Text die Übersetzung, erscheint er auf Englisch. Die Übersetzungen außer Englisch
+   sind noch nicht muttersprachlich gegengelesen.
 6. **Aktualisieren:** `fpt update` zeigt die Version, `fpt update --check` prüft online auf eine neuere
    Fassung – ohne Voreinstellung aus dem GitHub-Projekt, mit Anzeige der Neuerungen; eine eigene Quelle legt
    `fpt config set update-url URL` fest. `fpt update --install` aktualisiert fpt selbst: lädt die passende

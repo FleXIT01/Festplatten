@@ -2,7 +2,7 @@
 
 🇦🇹 **Deutsch: [ANLEITUNG.md](ANLEITUNG.md)**
 
-fpt starts in **German** by default. Switch to English with **EN/DE** at the bottom left of the window
+fpt starts in **German** by default. Switch the language (German, English, French, Italian, Spanish, Dutch, Polish) in the list at the bottom left of the window
 (the choice is remembered); on the command line use `fpt --lang en …` or set `FPT_LANG=en`.
 The screenshots below show the German interface; the layout is identical in English.
 
@@ -165,7 +165,7 @@ After the start you see **all connected drives** as cards: name and size, device
 drive your system runs on is marked **SYSTEM · locked** and cannot be erased by fpt.
 
 On the left is the **sidebar** with all tasks, the **Jobs** (running and finished operations), the
-**Certificates** and **Info & help**. At the bottom: **Theme** (light/dark), **EN/DE** and **Quit**.
+**Certificates** and **Info & help**. At the bottom: **Theme** (light/dark), the **language list** and **Quit**.
 
 * **Drive view:** click a drive card for partitions, all actions for this drive and the SMART values.
 * **Wizards:** every task opens a wizard. On the right a **summary** shows exactly what will happen,

@@ -37,7 +37,7 @@ Vergleich: Blancco Drive Eraser, KillDisk Industrial, WipeDrive, BitRaser, Certu
 | Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
 |---|---|---|---|
 | ✅ Zertifikate nach **NIST SP 800-88 Rev. 2** und **IEEE 2883**, auf Wunsch mit RFC-3161-Zeitstempel | Blancco | – | – |
-| Zentrale: Rollen, Mandanten, dokumentierte REST-API, Weiterleitung an ERP/ITAD | Blancco Management Console | ★★ | ★★ |
+| ✅ Zentrale: Rollen, Mandanten, dokumentierte REST-API (OpenAPI), Webhooks zur Weiterleitung an ERP/ITAD – offen: fertige Anbindungen an bestimmte ERP-Systeme | Blancco Management Console | – | – |
 | ✅ Hardware-RAID-Controller erkennen (PERC/MegaRAID, Smart Array, Adaptec, Areca, 3ware, Intel RST): ehrlicher Löschplan für das Volume, JBOD/HBA-Anleitung, SMART-Hinweis | – | – | – |
 | Laufwerke hinter Hardware-RAID-Controllern direkt löschen (Controller-Durchgriff ohne JBOD) | Blancco, KillDisk | ★★ | ★★★ (ohne Hardware nicht prüfbar) |
 | ✅ NVMe in USB-Gehäusen mit JMicron/ASMedia/Realtek-Brücke (SMART, Fehlerprotokoll; Linux/Live) | smartmontools | – | – |
@@ -57,8 +57,8 @@ Vergleich: R-Studio, UFS Explorer, DMDE, ReclaiMe, Disk Drill, PhotoRec
 | Weitere Carving-Typen (heute über 60, PhotoRec ~480) – nur nach Bedarf, eigene Signaturen gehen schon (`--custom`) | PhotoRec | ★ | ★ je Typ |
 | ✅ ZFS (Einzelplatte, Spiegel, Stripe, RAID-Z1/2/3 auch mit fehlenden Platten; Snapshots, gelöschte Dateien aus älteren Transaktionen) – offen: dRAID, native Verschlüsselung | UFS Explorer, R-Studio, Klennet ZFS Recovery | – | – |
 | ✅ F2FS (Android, SD-Karten): vorhandene und gelöschte Dateien, Kompression LZ4/Zstd/LZO – offen: fscrypt entschlüsseln | UFS Explorer, R-Studio | – | – |
-| ReFS | UFS Explorer, R-Studio | ★★ | ★★★ |
-| Windows Storage Spaces, Apple Fusion Drive | R-Studio, UFS Explorer | ★ | ★★★ |
+| ✅ ReFS 3.x lesen – offen: gelöschte Dateien (nur über Carving), ReFS 1.x/2.x | UFS Explorer, R-Studio | – | – |
+| ✅ Windows Storage Spaces (einfach, Spiegel, Parität) und Apple Fusion Drive – offen: doppelte Parität, Schreib-Cache | R-Studio, UFS Explorer | – | – |
 | EFS-verschlüsselte NTFS-Dateien entschlüsseln (mit Schlüssel) | EnCase, Passware | ★ | ★★ |
 
 ## 3. Defekte Laufwerke

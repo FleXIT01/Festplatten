@@ -11,6 +11,8 @@ Ohne Installation, ohne Abhängigkeiten, Open Source.
 
 🇬🇧 **English: [README.en.md](README.en.md)** · [Guide](docs/GUIDE.md)
 
+🇫🇷 [Français](docs/KURZANLEITUNG-fr.md) · 🇮🇹 [Italiano](docs/KURZANLEITUNG-it.md) · 🇪🇸 [Español](docs/KURZANLEITUNG-es.md) · 🇳🇱 [Nederlands](docs/KURZANLEITUNG-nl.md) · 🇵🇱 [Polski](docs/KURZANLEITUNG-pl.md) – Kurzanleitungen; fpt selbst spricht diese Sprachen ab 2.10.0
+
 <p align="center">
   <img src="docs/bilder/fpt-demo-de.gif" width="880" alt="fpt in Aktion: Laufwerksübersicht, USB-Stick sicher löschen mit Zertifikat, gelöschte Fotos von einer Speicherkarte zurückholen">
   <br><sub>Ungeschnitten: echter Löschlauf mit Zertifikat und echte Rettung gelöschter Fotos (45 Sekunden).</sub>
@@ -307,7 +309,10 @@ degradierten RAID 5 aus VHDX-Dateien.
   Befehls), Dateiauswahl, mehrere Aufträge gleichzeitig mit Fortschritt, Restzeit und Benachrichtigung,
   Ergebnisliste gelöschter Dateien mit Suche und Auswahl, Zertifikatsübersicht mit **PDF-Download**,
   **Update-Prüfung und Selbst-Aktualisierung** (Info & Hilfe), Hell/Dunkel-Modus,
-  **Deutsch/Englisch** umschaltbar (Standard Deutsch; Befehlsausgaben auf Englisch mit `--lang en` bzw. `FPT_LANG=en`).
+  **7 Sprachen** umschaltbar: Deutsch, Englisch, Französisch, Italienisch, Spanisch, Niederländisch, Polnisch
+  (Auswahl links unten; die Sprache des Systems wird erkannt; Befehlsausgaben mit `--lang fr` bzw. `FPT_LANG=fr`).
+  Zertifikate und Berichte erscheinen in der gewählten Sprache (die signierten Daten bleiben gleich).
+  Die Übersetzungen außer Englisch sind noch nicht muttersprachlich gegengelesen – Korrekturen willkommen.
   Virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) sind standardmäßig ausgeblendet; echte Laufwerke stehen
   immer zuerst (zuschaltbar: Kästchen „Virtuelle Laufwerke“, `fpt list --all`, `fpt config set show-virtual ja`).
   Die GUI fordert Administratorrechte selbst an (Windows: UAC, macOS: Administratordialog, Linux: polkit). Sicherheit: nur lokal erreichbar,
@@ -368,8 +373,8 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
 * `go test ./...` – Unit- und Integrationstests mit simulierten Laufwerken (defekte Sektoren, „lügende“
   Firmware, gefälschte Sticks, Abbruch/Fortsetzen, Zertifikatsmanipulation, simuliertes Opal-Laufwerk).
   Vor jedem Hochladen läuft `scripts/check.sh` (Format, `go vet` für 9 Zielsysteme, alle Tests auch als
-  32-Bit-Programm, Kreuzkompilieren, GUI-Test mit echtem Browser, **alle 56 Assistenten auf Deutsch und
-  Englisch** samt echter Aufträge per Klick); Windows und macOS prüft der
+  32-Bit-Programm, Kreuzkompilieren, GUI-Test mit echtem Browser, **alle Assistenten in allen 7 Sprachen**
+  samt echter Aufträge per Klick, ein Test meldet jeden fehlenden übersetzten Text); Windows und macOS prüft der
   Workflow **„Volltest“** auf Knopfdruck.
 * **Gegen Referenzwerkzeuge geprüft** (jeweils bitgenau): Containerformate gegen qemu-img (13 Varianten),
   ewfacquire und dmg2img; Dateisysteme gegen mkfs.vfat/ntfs/exfat/ext4/xfs/btrfs, debugfs, xorriso;

@@ -18,6 +18,37 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Laufwerk vollständig geprüft, sagt ehrlich, was dabei nicht erfasst wird (Parität, Hot Spares,
   Reservebereiche), und nennt die Befehle für den JBOD/HBA-Modus und für SMART der Einzelplatten.
   Mangels Server-Hardware nur mit simulierten Laufwerken geprüft.
+- **Windows-Speicherplätze (Storage Spaces) lesen:** fpt findet die Pool-Datenbank auf den
+  Mitgliedsplatten und setzt die virtuellen Datenträger zusammen – einfach, Spiegel und Parität; fehlt
+  eine Platte, wird sie aus Spiegel bzw. Parität ergänzt. Quelle in allen Befehlen:
+  `spaces:PLATTE1+PLATTE2+…#NAME`, Übersicht mit `fpt spaces`. Geprüft mit echten Pools von Windows
+  Server 2025. Nicht unterstützt: doppelte Parität; ein Schreib-Cache (Write-Back) wird nicht gelesen –
+  was nur dort liegt, fehlt.
+- **ReFS 3.x lesen** (Windows Server ab 2016, „Dev Drive“ in Windows 11): Dateien, Ordner, Zeiten,
+  zerstückelte und kleine (residente) Dateien. Geprüft mit echten ReFS-3.14-Abbildern von Windows Server
+  2025 per Prüfsumme. Gelöschte Dateien findet fpt auf ReFS nicht (ReFS verwendet alte Stände sofort
+  wieder) – dafür bleibt „Dateien nach Typ suchen“.
+- **Apple Fusion Drive:** fpt liest beide Stufen eines APFS-Fusion-Containers (SSD und Festplatte) als
+  ein Laufwerk und sagt deutlich, wenn die Festplatten-Stufe fehlt. Geprüft mit einem echten Fusion
+  Drive, das macOS angelegt hat.
+- **Zentrale 2.0** (`fpt fleet`): Benutzer mit Rollen (Verwaltung, Techniker, nur lesen) und optionaler
+  Code-App als zweitem Faktor, Kunden sauber getrennt, Protokoll aller Änderungen als Hash-Kette,
+  dokumentierte REST-Schnittstelle (OpenAPI), Webhooks, Aufträge („Kunde X, 40 Rechner“) mit eigener
+  Melde-Adresse, Live-Ansicht laufender Löschungen, Sammel-PDF und JSON-Export.
+- **Fünf weitere Sprachen:** Französisch, Italienisch, Spanisch, Niederländisch und Polnisch – für die
+  Oberfläche, die Programmausgaben, Zertifikate (Text, HTML, PDF mit polnischen Buchstaben),
+  Sammelberichte und Etiketten. Auswahl links unten in der Oberfläche, im Menü (Taste **s**) und im
+  Startmenü des Live-Systems; beim ersten Start wird die Sprache des Systems erkannt. Je eine
+  Kurzanleitung liegt in `docs/KURZANLEITUNG-xx.md`. Die signierten Zertifikatsdaten bleiben unverändert.
+  **Ehrlich:** Die Übersetzungen sind noch nicht von Muttersprachlern gegengelesen – Korrekturen sind
+  willkommen (*Info & Hilfe → Problem melden*).
+- Automatische Prüfungen melden jeden Text, dem in einer Sprache die Übersetzung fehlt; der Browser-Test
+  öffnet alle Assistenten in allen 7 Sprachen.
+
+### Behoben
+- Auftragsnamen in der Oberfläche (z. B. „Gelöschte Dateien suchen – Ordner“) blieben in jeder Sprache
+  deutsch, auch auf Englisch.
+- Zertifikate erschienen immer auf Deutsch, auch bei englischer Oberfläche.
 
 ## [2.9.0] – 2026-12-20
 
