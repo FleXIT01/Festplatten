@@ -363,48 +363,48 @@ func trimAll(d disk.Device) string {
 
 // planSummary: was gelöscht und was nicht erfasst wurde – ehrlich, fürs Zertifikat.
 func planSummary(orig, used *wipePlan, hw *sanitize.Result, hwOK bool, dev *cert.DeviceSection, level, trimNote, sample string) []cert.KV {
-	kv := []cert.KV{{K: "Laufwerksart", V: orig.Class.Name}}
+	kv := []cert.KV{{K: ui.N("Laufwerksart"), V: orig.Class.Name}}
 	steps := used.describeDE()
 	if used != orig {
-		steps = "Firmware-Löschung fehlgeschlagen → " + steps
+		steps = fmt.Sprintf(ui.N("Firmware-Löschung fehlgeschlagen → %s"), steps)
 	}
-	kv = append(kv, cert.KV{K: "Vorgehen", V: steps}, cert.KV{K: "NIST SP 800-88", V: level})
-	hidden := "nicht vorhanden bzw. nicht prüfbar"
+	kv = append(kv, cert.KV{K: ui.N("Vorgehen"), V: steps}, cert.KV{K: ui.N("NIST SP 800-88"), V: level})
+	hidden := ui.N("nicht vorhanden bzw. nicht prüfbar")
 	if dev != nil && dev.HPA != "" {
 		hidden = dev.HPA
 	}
-	cover := "Nutzbereich: ja · versteckte Bereiche (HPA): " + hidden
+	cover := ui.N("Nutzbereich: ja") + " · " + fmt.Sprintf(ui.N("versteckte Bereiche (HPA): %s"), hidden)
 	if used.Partial != [2]int64{} {
-		cover = fmt.Sprintf("NUR Byte %d–%d (Teillöschung, %s) · übriger Nutzbereich unverändert · versteckte Bereiche und Reserve: nicht erfasst",
-			used.Partial[0], used.Partial[1], ui.SI(used.Partial[1]-used.Partial[0]))
+		cover = fmt.Sprintf(ui.N("NUR Byte %d–%d (Teillöschung, %s)"), used.Partial[0], used.Partial[1], ui.SI(used.Partial[1]-used.Partial[0])) +
+			" · " + ui.N("übriger Nutzbereich unverändert") + " · " + ui.N("versteckte Bereiche und Reserve: nicht erfasst")
 	}
 	switch {
 	case hwOK:
-		cover += " · Reserve-/Over-Provisioning-Bereiche: ja (Firmware-Löschung)"
+		cover += " · " + ui.N("Reserve-/Over-Provisioning-Bereiche: ja (Firmware-Löschung)")
 	case orig.Class.Flash:
-		cover += " · Reserve-/Over-Provisioning-Bereiche: NEIN (nur überschrieben)"
+		cover += " · " + ui.N("Reserve-/Over-Provisioning-Bereiche: NEIN (nur überschrieben)")
 	}
-	kv = append(kv, cert.KV{K: "Erfasst", V: cover})
+	kv = append(kv, cert.KV{K: ui.N("Erfasst"), V: cover})
 	if orig.reallocated > 0 {
-		v := fmt.Sprintf("%d (nicht überschreibbar", orig.reallocated)
+		v := fmt.Sprintf(ui.N("%d (nicht überschreibbar"), orig.reallocated)
 		if hwOK {
-			v += "; durch die Firmware-Löschung erfasst)"
+			v += ui.N("; durch die Firmware-Löschung erfasst)")
 		} else {
 			v += ")"
 		}
-		kv = append(kv, cert.KV{K: "Umgeleitete Sektoren", V: v})
+		kv = append(kv, cert.KV{K: ui.N("Umgeleitete Sektoren"), V: v})
 	}
 	if hw != nil && hw.Checked > 0 {
-		kv = append(kv, cert.KV{K: "Markerkontrolle", V: fmt.Sprintf("%d Stellen geprüft (davon %d vorher geschriebene Zufallsmarker), %d unverändert", hw.Checked, hw.Markers, hw.Unchanged)})
+		kv = append(kv, cert.KV{K: ui.N("Markerkontrolle"), V: fmt.Sprintf(ui.N("%d Stellen geprüft (davon %d vorher geschriebene Zufallsmarker), %d unverändert"), hw.Checked, hw.Markers, hw.Unchanged)})
 	}
 	if sample != "" {
-		kv = append(kv, cert.KV{K: "Nachkontrolle (Stichprobe)", V: sample})
+		kv = append(kv, cert.KV{K: ui.N("Nachkontrolle (Stichprobe)"), V: sample})
 	}
 	if trimNote != "" {
-		kv = append(kv, cert.KV{K: "TRIM", V: trimNote})
+		kv = append(kv, cert.KV{K: ui.N("TRIM"), V: trimNote})
 	}
 	for _, n := range used.Notes {
-		kv = append(kv, cert.KV{K: "Hinweis", V: n})
+		kv = append(kv, cert.KV{K: ui.N("Hinweis"), V: n})
 	}
 	return kv
 }

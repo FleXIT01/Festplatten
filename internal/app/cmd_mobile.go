@@ -96,7 +96,7 @@ func cmdMobile(args []string) error {
 		if p.IMEI != "" {
 			ui.Printf("  IMEI:            %s\n", p.IMEI)
 		}
-		ui.Printf("  Verschlüsselt:   %s\n", firstNonEmptyS(p.Encrypted, "unbekannt"))
+		ui.Printf("  Verschlüsselt:   %s\n", firstNonEmptyS(p.Encrypted, ui.N("unbekannt")))
 		if len(p.Accounts) > 0 {
 			ui.Printf("  Konten:          %s\n", strings.Join(p.Accounts, ", "))
 			ui.Warn("Vor dem Löschen abmelden (Google-/Apple-Konto), sonst Aktivierungs-/FRP-Sperre.")
@@ -186,12 +186,12 @@ func writeMobileCert(m certMeta, p *mobile.Phone, res *mobile.WipeResult) {
 		status = "am Gerät zu bestätigen/abzuschließen"
 	}
 	pl.Summary = []cert.KV{
-		{K: "Gerät", V: fmt.Sprintf("%s %s (%s)", p.Vendor, p.Model, p.OSVersion)},
-		{K: "IMEI", V: firstNonEmptyS(p.IMEI, "–")},
-		{K: "Verschlüsselt", V: firstNonEmptyS(p.Encrypted, "unbekannt")},
-		{K: "Verfahren", V: res.Method},
-		{K: "Status", V: status},
-		{K: "Hinweis", V: "Ohne Root/Jailbreak kein Zugriff auf den rohen Flash-Speicher; Löschung erfolgt über den geräteeigenen Werksreset."},
+		{K: ui.N("Gerät"), V: fmt.Sprintf(ui.N("%s %s (%s)"), p.Vendor, p.Model, p.OSVersion)},
+		{K: ui.N("IMEI"), V: firstNonEmptyS(p.IMEI, "–")},
+		{K: ui.N("Verschlüsselt"), V: firstNonEmptyS(p.Encrypted, ui.N("unbekannt"))},
+		{K: ui.N("Verfahren"), V: res.Method},
+		{K: ui.N("Status"), V: status},
+		{K: ui.N("Hinweis"), V: ui.N("Ohne Root/Jailbreak kein Zugriff auf den rohen Flash-Speicher; Löschung erfolgt über den geräteeigenen Werksreset.")},
 	}
 	pl.Details, _ = json.Marshal(map[string]interface{}{"phone": p, "log": res.Log})
 	writeCert(m, pl)

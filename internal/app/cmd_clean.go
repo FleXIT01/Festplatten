@@ -148,7 +148,7 @@ func cmdClean(args []string) error {
 	cm := getCert()
 	p := cert.NewPayload("disk-clean", "Festplatten-Toolkit", fpt.Version)
 	p.Device = deviceSection(d, inf)
-	p.Standard = "Reinigung: vollständiges Überschreiben + Neuanlage (kein Einhängen, keine Ausführung)"
+	p.Standard = ui.N("Reinigung: vollständiges Überschreiben + Neuanlage (kein Einhängen, keine Ausführung)")
 	p.Compliance = sanitizeCompliance("", "Clear")
 	// Löschung und Neuanlage getrennt ausweisen; das Gesamtergebnis sagt nicht mehr, als belegt ist.
 	erase := "ERFOLGREICH – ganzes Laufwerk überschrieben und geprüft"
@@ -170,17 +170,17 @@ func cmdClean(args []string) error {
 		p.Result = "TEILWEISE"
 	}
 	p.Summary = []cert.KV{
-		{K: "Löschung", V: erase},
-		{K: "Neuanlage", V: recreate},
-		{K: "Überschrieben", V: method.Name + " über das ganze Laufwerk"},
-		{K: "Versteckte Bereiche (HPA)", V: hpaNote},
-		{K: "Nicht beschreibbare Sektoren", V: fmt.Sprint(len(r.BadSectors))},
-		{K: "Gegenprobe (Carving)", V: proofNote},
-		{K: "Neue Partitionstabelle", V: tblDone},
-		{K: "Neues Dateisystem", V: fsDone},
+		{K: ui.N("Löschung"), V: erase},
+		{K: ui.N("Neuanlage"), V: recreate},
+		{K: ui.N("Überschrieben"), V: fmt.Sprintf(ui.N("%s über das ganze Laufwerk"), method.Name)},
+		{K: ui.N("Versteckte Bereiche (HPA)"), V: hpaNote},
+		{K: ui.N("Nicht beschreibbare Sektoren"), V: fmt.Sprint(len(r.BadSectors))},
+		{K: ui.N("Gegenprobe (Carving)"), V: proofNote},
+		{K: ui.N("Neue Partitionstabelle"), V: tblDone},
+		{K: ui.N("Neues Dateisystem"), V: fsDone},
 	}
 	for _, w := range r.Warnings {
-		p.Summary = append(p.Summary, cert.KV{K: "Einschränkung", V: w})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Einschränkung"), V: w})
 	}
 	writeCert(cm, p)
 

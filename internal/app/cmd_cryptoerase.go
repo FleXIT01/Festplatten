@@ -166,30 +166,30 @@ func cmdCryptoErase(args []string) error {
 	ok := verr != nil && !stillOpen() // VeraCrypt hat keinen erkennbaren Kopf: mit Kennwort echt nachprüfen
 	p := cert.NewPayload("crypto-erase", "Festplatten-Toolkit", fpt.Version)
 	p.Device = deviceSection(d, inf)
-	p.Standard = "Kryptografisches Löschen (NIST SP 800-88 Rev. 2, „Cryptographic Erase“) – " + kind
+	p.Standard = fmt.Sprintf(ui.N("Kryptografisches Löschen (NIST SP 800-88 Rev. 2, „Cryptographic Erase“) – %s"), kind)
 	p.Result = "ERFOLGREICH"
 	if !ok {
 		p.Result = "FEHLGESCHLAGEN"
 	}
 	p.Compliance = cryptoEraseCompliance(ok)
-	p.Summary = []cert.KV{{K: "Laufwerksart", V: cl.Name}, {K: "Verschlüsselung", V: fmt.Sprintf("%s ab Offset %d", kind, off)}}
+	p.Summary = []cert.KV{{K: ui.N("Laufwerksart"), V: cl.Name}, {K: ui.N("Verschlüsselung"), V: fmt.Sprintf(ui.N("%s ab Offset %d"), kind, off)}}
 	for _, a := range areas {
-		p.Summary = append(p.Summary, cert.KV{K: "Vernichtet", V: fmt.Sprintf("%s – %s bei %d (Zufall)", a.What, ui.SI(a.Len), a.Off)})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Vernichtet"), V: fmt.Sprintf(ui.N("%s – %s bei %d (Zufall)"), a.What, ui.SI(a.Len), a.Off)})
 	}
 	if !d.IsFile() {
-		p.Summary = append(p.Summary, cert.KV{K: "TRIM der Schlüsselbereiche", V: fmt.Sprintf("%d von %d", trimmed, len(areas))})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("TRIM der Schlüsselbereiche"), V: fmt.Sprintf(ui.N("%d von %d"), trimmed, len(areas))})
 	}
 	if ok {
-		p.Summary = append(p.Summary, cert.KV{K: "Kontrolle", V: "Verschlüsselung nicht mehr erkennbar, Schlüssel nicht wiederherstellbar"})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Kontrolle"), V: ui.N("Verschlüsselung nicht mehr erkennbar, Schlüssel nicht wiederherstellbar")})
 	} else {
-		p.Summary = append(p.Summary, cert.KV{K: "Kontrolle", V: "Verschlüsselung ist noch erkennbar – Schlüsselbereiche wurden nicht überschrieben"})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Kontrolle"), V: ui.N("Verschlüsselung ist noch erkennbar – Schlüsselbereiche wurden nicht überschrieben")})
 	}
-	p.Summary = append(p.Summary, cert.KV{K: "Hinweis", V: "Die übrigen Daten bleiben verschlüsselt auf dem Laufwerk und sind ohne den vernichteten Schlüssel nur Zufall."})
+	p.Summary = append(p.Summary, cert.KV{K: ui.N("Hinweis"), V: ui.N("Die übrigen Daten bleiben verschlüsselt auf dem Laufwerk und sind ohne den vernichteten Schlüssel nur Zufall.")})
 	if *system {
-		p.Summary = append(p.Summary, cert.KV{K: "Hinweis", V: "VeraCrypt-Rettungsdisk: enthält eine Kopie des Kopfes und ist gesondert zu vernichten."})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Hinweis"), V: ui.N("VeraCrypt-Rettungsdisk: enthält eine Kopie des Kopfes und ist gesondert zu vernichten.")})
 	}
 	if cl.Flash {
-		p.Summary = append(p.Summary, cert.KV{K: "Hinweis", V: "Flash-Speicher: Alte Kopien der Schlüsselbereiche in Reserveblöcken sind nicht ausgeschlossen – Schutz dann nur durch das Kennwort."})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Hinweis"), V: ui.N("Flash-Speicher: Alte Kopien der Schlüsselbereiche in Reserveblöcken sind nicht ausgeschlossen – Schutz dann nur durch das Kennwort.")})
 	}
 	p.Details, _ = json.Marshal(map[string]interface{}{"kind": kind, "offset": off, "areas": areas, "bytes": total})
 	writeCert(getCert(), p)

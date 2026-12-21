@@ -6,6 +6,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/barcode"
 	"github.com/flexit01/festplatten/internal/pdf"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 type codeLine struct {
@@ -37,7 +38,7 @@ func barcodes(p *Payload) []codeLine {
 func barcodesHTML(p *Payload) string {
 	var b strings.Builder
 	for _, c := range barcodes(p) {
-		b.WriteString(`<figure class="bc">` + barcode.SVG(c.mods, 1.4, 42) + `<figcaption>` + html.EscapeString(c.label+" "+c.text) + `</figcaption></figure>`)
+		b.WriteString(`<figure class="bc">` + barcode.SVG(c.mods, 1.4, 42) + `<figcaption>` + html.EscapeString(ui.T(c.label)+" "+c.text) + `</figcaption></figure>`)
 	}
 	if b.Len() == 0 {
 		return ""
@@ -56,7 +57,7 @@ func barcodesPDF(d *pdf.Doc, p *Payload, x, y, maxW float64) float64 {
 			continue
 		}
 		d.Color(0.34, 0.38, 0.42)
-		d.Text(x, y+7, pdf.Helvetica, 7.5, c.label+" "+c.text)
+		d.Text(x, y+7, pdf.Helvetica, 7.5, ui.T(c.label)+" "+c.text)
 		d.Color(0, 0, 0)
 		for _, r := range barcode.Runs(c.mods) {
 			d.Rect(x+float64(r[0]+barcode.Quiet)*mw, y+10, float64(r[1])*mw, 24)

@@ -1,19 +1,15 @@
 package cert
 
 import (
-	"fmt"
-
 	"github.com/flexit01/festplatten/internal/pdf"
 	"github.com/flexit01/festplatten/internal/qr"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // RenderPDF erzeugt das Zertifikat als PDF (A4) – druckfertig ohne Browser, mit QR-Code der
 // Zertifikat-ID. Inhalt wie HTML/TXT; maßgeblich für die Echtheit bleibt die signierte JSON-Datei.
 func RenderPDF(p *Payload, env *Envelope) []byte {
-	title := "Löschzertifikat"
-	if p.Kind == "destruction" {
-		title = "Vernichtungszertifikat"
-	}
+	title := certTitle(p)
 	d := pdf.New(title + " " + p.CertificateID)
 	const left, right = 50.0, 545.0
 	y := 70.0
@@ -30,7 +26,7 @@ func RenderPDF(p *Payload, env *Envelope) []byte {
 	}
 	d.Rect(right-150, y-20, 150, 28)
 	d.Color(1, 1, 1)
-	d.Text(right-140, y-1, pdf.HelveticaBold, 13, p.Result)
+	d.Text(right-140, y-1, pdf.HelveticaBold, 13, ui.TE(p.Result))
 	d.Color(0, 0, 0)
 	// QR-Code der Zertifikat-ID
 	if c, err := qr.Encode(LabelText(p)); err == nil {
@@ -56,8 +52,8 @@ func RenderPDF(p *Payload, env *Envelope) []byte {
 	foot := func() {
 		d.Color(0.55, 0.58, 0.62)
 		d.Line(left, 822, right, 822, 0.4, 0.82)
-		d.Text(left, 832, pdf.Helvetica, 7.5, p.Tool+" "+p.ToolVersion+"  ·  Zertifikat "+p.CertificateID)
-		d.Text(right-48, 832, pdf.Helvetica, 7.5, fmt.Sprintf("Seite %d", d.Pages()))
+		d.Text(left, 832, pdf.Helvetica, 7.5, p.Tool+" "+p.ToolVersion+"  ·  "+ui.T("Zertifikat")+" "+p.CertificateID)
+		d.Text(right-48, 832, pdf.Helvetica, 7.5, ui.Tf("Seite %d", d.Pages()))
 		d.Color(0, 0, 0)
 	}
 	newPage := func() {
@@ -67,12 +63,20 @@ func RenderPDF(p *Payload, env *Envelope) []byte {
 	}
 	for _, r := range rows(p) {
 		lines := pdf.Wrap(r[1], 62)
-		h := float64(len(lines))*12 + 6
+		// Lange Beschriftungen (v. a. in anderen Sprachen) umbrechen statt in die Wertespalte zu laufen.
+		labels := pdf.Wrap(r[0], 30)
+		n := len(lines)
+		if len(labels) > n {
+			n = len(labels)
+		}
+		h := float64(n)*12 + 6
 		if y+h > 760 {
 			newPage()
 		}
 		d.Color(0.34, 0.38, 0.42)
-		d.Text(left, y+9, pdf.HelveticaBold, 9, r[0])
+		for i, l := range labels {
+			d.Text(left, y+9+float64(i)*12, pdf.HelveticaBold, 9, l)
+		}
 		d.Color(0, 0, 0)
 		for i, l := range lines {
 			d.Text(left+165, y+9+float64(i)*12, pdf.Helvetica, 10, l)
@@ -84,9 +88,9 @@ func RenderPDF(p *Payload, env *Envelope) []byte {
 	if y > 640 {
 		newPage()
 	}
-	d.Text(left, y, pdf.HelveticaBold, 12, "Digitale Signatur")
+	d.Text(left, y, pdf.HelveticaBold, 12, ui.T("Digitale Signatur"))
 	y += 16
-	for _, kv := range [][2]string{{"Algorithmus", "Ed25519"}, {"Schlüssel-Fingerabdruck", env.Fingerprint}, {"Öffentlicher Schlüssel", env.PublicKey}, {"Signatur", env.Signature}} {
+	for _, kv := range [][2]string{{ui.T("Algorithmus"), "Ed25519"}, {ui.T("Schlüssel-Fingerabdruck"), env.Fingerprint}, {ui.T("Öffentlicher Schlüssel"), env.PublicKey}, {ui.T("Signatur"), env.Signature}} {
 		d.Text(left, y, pdf.HelveticaBold, 8, kv[0]+":")
 		y += 10
 		for _, l := range pdf.Wrap(kv[1], 88) {
@@ -96,7 +100,7 @@ func RenderPDF(p *Payload, env *Envelope) []byte {
 		y += 3
 	}
 	y += 6
-	for _, l := range pdf.Wrap("Die Echtheit lässt sich mit „fpt cert verify“ und der zugehörigen JSON-Datei prüfen. Jede nachträgliche Änderung macht die Signatur ungültig.", 100) {
+	for _, l := range pdf.Wrap(ui.T("Die Echtheit lässt sich mit „fpt cert verify“ und der zugehörigen JSON-Datei prüfen. Jede nachträgliche Änderung macht die Signatur ungültig."), 100) {
 		d.Color(0.34, 0.38, 0.42)
 		d.Text(left, y, pdf.Helvetica, 8.5, l)
 		y += 11
@@ -106,7 +110,7 @@ func RenderPDF(p *Payload, env *Envelope) []byte {
 		newPage()
 	}
 	sy := 800.0
-	for i, s := range []string{"Ort, Datum", "Unterschrift Bearbeiter", "Unterschrift Prüfer"} {
+	for i, s := range []string{ui.T("Ort, Datum"), ui.T("Unterschrift Bearbeiter"), ui.T("Unterschrift Prüfer")} {
 		x := left + float64(i)*170
 		d.Line(x, sy, x+150, sy, 0.6, 0)
 		d.Text(x, sy+11, pdf.Helvetica, 8, s)

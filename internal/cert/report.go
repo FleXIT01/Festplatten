@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/pdf"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // RenderReportPDF erzeugt einen Sammel-Löschbericht (ein Nachweis für viele Laufwerke) als PDF.
@@ -35,14 +36,14 @@ func RenderReportPDF(ps []*Payload, title, org string, logoPNG []byte) []byte {
 			fail++
 		}
 	}
-	d.Text(left, y+40, pdf.Helvetica, 10, fmt.Sprintf("Erstellt: %s   ·   %d Laufwerke   ·   %d erfolgreich   ·   %d fehlgeschlagen",
+	d.Text(left, y+40, pdf.Helvetica, 10, ui.Tf("Erstellt: %s   ·   %d Laufwerke   ·   %d erfolgreich   ·   %d fehlgeschlagen",
 		time.Now().Format("02.01.2006 15:04"), len(ps), ok, fail))
 
 	ty := y + 66
 	cols := []struct {
 		x float64
 		h string
-	}{{left, "Datum"}, {left + 90, "Gerät"}, {left + 240, "Seriennr."}, {left + 350, "Verfahren"}, {right - 60, "Ergebnis"}}
+	}{{left, ui.T("Datum")}, {left + 90, ui.T("Gerät")}, {left + 240, ui.T("Seriennr.")}, {left + 350, ui.T("Verfahren")}, {right - 60, ui.T("Ergebnis")}}
 	d.Color(0.34, 0.38, 0.41)
 	for _, c := range cols {
 		d.Text(c.x, ty, pdf.HelveticaBold, 9, c.h)
@@ -70,13 +71,13 @@ func RenderReportPDF(ps []*Payload, title, org string, logoPNG []byte) []byte {
 			d.Text(right-60, ty, pdf.HelveticaBold, 9, "OK")
 		} else {
 			d.Color(0.81, 0.13, 0.18)
-			d.Text(right-60, ty, pdf.HelveticaBold, 9, "FEHLER")
+			d.Text(right-60, ty, pdf.HelveticaBold, 9, ui.T("FEHLER"))
 		}
 		d.Color(0, 0, 0)
 		ty += 15
 	}
 	ty += 30
-	d.Text(left, ty, pdf.Helvetica, 9, "Unterschrift Verantwortliche/r: __________________________    Datum: ______________")
-	d.Text(left, ty+26, pdf.Helvetica, 9, "Zeuge/Zweitprüfung:            __________________________    Datum: ______________")
+	d.Text(left, ty, pdf.Helvetica, 9, fmt.Sprintf("%-32s__________________________    %s: ______________", ui.T("Unterschrift Verantwortliche/r")+":", ui.T("Datum")))
+	d.Text(left, ty+26, pdf.Helvetica, 9, fmt.Sprintf("%-32s__________________________    %s: ______________", ui.T("Zeuge / Zweitprüfung")+":", ui.T("Datum")))
 	return d.Bytes()
 }

@@ -17,6 +17,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // DeviceSection beschreibt das gelöschte Medium.
@@ -314,107 +316,107 @@ func humanSize(n int64) string {
 
 func rows(p *Payload) [][2]string {
 	r := [][2]string{
-		{"Zertifikats-ID", p.CertificateID},
+		{ui.T("Zertifikats-ID"), p.CertificateID},
 	}
 	if p.Chain != nil && p.Chain.Seq > 0 {
-		v := fmt.Sprintf("Nr. %d", p.Chain.Seq)
+		v := ui.Tf("Nr. %d", p.Chain.Seq)
 		if p.Chain.Prev != "" {
-			v += " (Vorgänger-Hash " + p.Chain.Prev[:12] + "…)"
+			v += ui.Tf(" (Vorgänger-Hash %s…)", p.Chain.Prev[:12])
 		} else {
-			v += " (erstes Glied)"
+			v += ui.T(" (erstes Glied)")
 		}
-		r = append(r, [2]string{"Prüfkette", v})
+		r = append(r, [2]string{ui.T("Prüfkette"), v})
 	}
 	r = append(r,
-		[2]string{"Art", kindName(p.Kind)},
-		[2]string{"Erstellt", p.Created.Format("02.01.2006 15:04:05 MST")},
-		[2]string{"Werkzeug", p.Tool + " " + p.ToolVersion},
-		[2]string{"Rechner / OS", p.Host + " / " + p.OS},
+		[2]string{ui.T("Art"), kindName(p.Kind)},
+		[2]string{ui.T("Erstellt"), p.Created.Format("02.01.2006 15:04:05 MST")},
+		[2]string{ui.T("Werkzeug"), p.Tool + " " + p.ToolVersion},
+		[2]string{ui.T("Rechner / OS"), p.Host + " / " + p.OS},
 	)
-	for _, kv := range [][2]string{{"Bearbeiter", p.Operator}, {"Organisation", p.Organization}, {"Kunde", p.Customer}, {"Inventarnr.", p.AssetTag}} {
+	for _, kv := range [][2]string{{ui.T("Bearbeiter"), p.Operator}, {ui.T("Organisation"), p.Organization}, {ui.T("Kunde"), p.Customer}, {ui.T("Inventarnr."), p.AssetTag}} {
 		if kv[1] != "" {
 			r = append(r, kv)
 		}
 	}
 	if d := p.Device; d != nil {
 		if d.Path != "" {
-			r = append(r, [2]string{"Gerät", d.Path})
+			r = append(r, [2]string{ui.T("Gerät"), d.Path})
 		}
-		r = append(r, [2]string{"Modell", d.Model}, [2]string{"Seriennummer", d.Serial})
+		r = append(r, [2]string{ui.T("Modell"), d.Model}, [2]string{ui.T("Seriennummer"), d.Serial})
 		if d.Size > 0 {
-			r = append(r, [2]string{"Kapazität", humanSize(d.Size)})
+			r = append(r, [2]string{ui.T("Kapazität"), humanSize(d.Size)})
 		}
 		mt := d.MediaType
 		if d.Transport != "" {
 			mt += " / " + d.Transport
 		}
-		r = append(r, [2]string{"Medientyp / Bus", mt})
+		r = append(r, [2]string{ui.T("Medientyp / Bus"), mt})
 		if d.SectorSize > 0 {
-			r = append(r, [2]string{"Sektorgröße", fmt.Sprintf("%d Bytes", d.SectorSize)})
+			r = append(r, [2]string{ui.T("Sektorgröße"), fmt.Sprintf("%d Bytes", d.SectorSize)})
 		}
 		if d.Firmware != "" {
-			r = append(r, [2]string{"Firmware", d.Firmware})
+			r = append(r, [2]string{ui.T("Firmware"), d.Firmware})
 		}
 		if d.NativeCapacity > 0 && d.NativeCapacity != d.Size {
-			r = append(r, [2]string{"Native Kapazität (ATA)", humanSize(d.NativeCapacity)})
+			r = append(r, [2]string{ui.T("Native Kapazität (ATA)"), humanSize(d.NativeCapacity)})
 		}
 		if d.HPA != "" {
-			r = append(r, [2]string{"HPA (versteckter Bereich)", d.HPA})
+			r = append(r, [2]string{ui.T("HPA (versteckter Bereich)"), ui.TE(d.HPA)})
 		}
 		if d.DCO != "" {
-			r = append(r, [2]string{"DCO", d.DCO})
+			r = append(r, [2]string{"DCO", ui.TE(d.DCO)})
 		}
 		if d.SmartBefore != nil && d.SmartAfter != nil {
-			r = append(r, [2]string{"SMART-Zustand (vorher → nachher)", d.SmartBefore.Health + " → " + d.SmartAfter.Health})
-			r = append(r, [2]string{"Defekte Sektoren (zugewiesen/schwebend, vorher → nachher)",
+			r = append(r, [2]string{ui.T("SMART-Zustand (vorher → nachher)"), ui.TE(d.SmartBefore.Health) + " → " + ui.TE(d.SmartAfter.Health)})
+			r = append(r, [2]string{ui.T("Defekte Sektoren (zugewiesen/schwebend, vorher → nachher)"),
 				fmt.Sprintf("%d/%d → %d/%d", d.SmartBefore.Reallocated, d.SmartBefore.Pending, d.SmartAfter.Reallocated, d.SmartAfter.Pending)})
 		} else if d.SmartHealth != "" {
-			r = append(r, [2]string{"SMART-Zustand", d.SmartHealth})
+			r = append(r, [2]string{ui.T("SMART-Zustand"), ui.TE(d.SmartHealth)})
 		}
 	}
 	if c := p.Computer; c != nil {
 		if vm := strings.TrimSpace(c.Vendor + " " + c.Model); vm != "" {
-			r = append(r, [2]string{"Rechner (Hersteller / Modell)", vm})
+			r = append(r, [2]string{ui.T("Rechner (Hersteller / Modell)"), vm})
 		}
-		for _, kv := range [][2]string{{"Rechner-Seriennummer", c.Serial}, {"Rechner-Typ", c.ChassisType}, {"Prozessor", c.CPU}, {"BIOS/Firmware", c.BIOS}} {
+		for _, kv := range [][2]string{{ui.T("Rechner-Seriennummer"), c.Serial}, {ui.T("Rechner-Typ"), c.ChassisType}, {ui.T("Prozessor"), c.CPU}, {ui.T("BIOS/Firmware"), c.BIOS}} {
 			if kv[1] != "" {
 				r = append(r, kv)
 			}
 		}
 		if c.RAMBytes > 0 {
-			r = append(r, [2]string{"Arbeitsspeicher", fmt.Sprintf("%.0f GB", float64(c.RAMBytes)/(1<<30))})
+			r = append(r, [2]string{ui.T("Arbeitsspeicher"), fmt.Sprintf("%.0f GB", float64(c.RAMBytes)/(1<<30))})
 		}
 		if c.BatteryPct > 0 {
-			b := fmt.Sprintf("%.0f %% der Nennkapazität", c.BatteryPct)
+			b := ui.Tf("%.0f %% der Nennkapazität", c.BatteryPct)
 			if c.BatteryCycle > 0 {
-				b += fmt.Sprintf(", %d Ladezyklen", c.BatteryCycle)
+				b += ui.Tf(", %d Ladezyklen", c.BatteryCycle)
 			}
-			r = append(r, [2]string{"Akku", b})
+			r = append(r, [2]string{ui.T("Akku"), b})
 		}
 	}
-	r = append(r, [2]string{"Verfahren / Standard", p.Standard})
+	r = append(r, [2]string{ui.T("Verfahren / Standard"), tv(p.Standard)})
 	if c := p.Compliance; c != nil {
 		lvl := c.Level
 		if lvl == "" {
-			lvl = "keine Stufe erreicht"
+			lvl = ui.T("keine Stufe erreicht")
 		}
-		r = append(r, [2]string{"Einstufung (" + c.NIST + ")", lvl})
+		r = append(r, [2]string{ui.Tf("Einstufung (%s)", c.NIST), lvl})
 		if c.IEEE != "" {
 			t := c.Level
 			if c.Technique != "" {
-				t += " – " + c.Technique
+				t += " – " + ui.TE(c.Technique)
 			}
-			r = append(r, [2]string{"Verfahren nach " + c.IEEE, t})
+			r = append(r, [2]string{ui.Tf("Verfahren nach %s", c.IEEE), t})
 		}
 		if c.Note != "" {
-			r = append(r, [2]string{"Einschränkung der Einstufung", c.Note})
+			r = append(r, [2]string{ui.T("Einschränkung der Einstufung"), ui.TE(c.Note)})
 		}
 	}
 	for _, kv := range p.Summary {
-		r = append(r, [2]string{kv.K, kv.V})
+		r = append(r, [2]string{ui.TE(kv.K), tv(kv.V)})
 	}
 	if p.Notes != "" {
-		r = append(r, [2]string{"Bemerkungen", p.Notes})
+		r = append(r, [2]string{ui.T("Bemerkungen"), p.Notes})
 	}
 	return r
 }
@@ -422,42 +424,68 @@ func rows(p *Payload) [][2]string {
 func kindName(k string) string {
 	switch k {
 	case "disk-wipe":
-		return "Laufwerkslöschung (Überschreiben)"
+		return ui.T("Laufwerkslöschung (Überschreiben)")
 	case "sanitize":
-		return "Hardware-Sanitize (Firmware-Löschbefehl)"
+		return ui.T("Hardware-Sanitize (Firmware-Löschbefehl)")
 	case "crypto-erase":
-		return "Krypto-Löschung (Schlüssel vernichtet)"
+		return ui.T("Krypto-Löschung (Schlüssel vernichtet)")
 	case "file-shred":
-		return "Sicheres Löschen von Dateien"
+		return ui.T("Sicheres Löschen von Dateien")
 	case "freespace-wipe":
-		return "Überschreiben des freien Speichers"
+		return ui.T("Überschreiben des freien Speichers")
 	case "destruction":
-		return "Physische Vernichtung des Datenträgers"
+		return ui.T("Physische Vernichtung des Datenträgers")
 	case "mobile-wipe":
-		return "Smartphone-Löschung (Werksreset)"
+		return ui.T("Smartphone-Löschung (Werksreset)")
 	case "write-block":
-		return "Schreibschutz-Protokoll (forensisch: Laufwerk unverändert)"
+		return ui.T("Schreibschutz-Protokoll (forensisch: Laufwerk unverändert)")
 	}
 	return k
 }
 
-// RenderText erzeugt eine Textfassung.
+// tv übersetzt einen gespeicherten Wert für die Anzeige; mit „ · “ verbundene Teile einzeln.
+func tv(v string) string {
+	parts := strings.Split(v, " · ")
+	for i, p := range parts {
+		parts[i] = ui.TE(p)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// certTitle: Löschzertifikat bzw. Vernichtungszertifikat in der eingestellten Sprache.
+func certTitle(p *Payload) string {
+	if p.Kind == "destruction" {
+		return ui.T("Vernichtungszertifikat")
+	}
+	return ui.T("Löschzertifikat")
+}
+
+// htmlLang: Sprachangabe des HTML-Dokuments.
+func htmlLang() string {
+	if ui.Lang == "" || ui.Lang == "de" {
+		return "de-AT"
+	}
+	return ui.Lang
+}
+
+// RenderText erzeugt eine Textfassung (Beschriftungen in der eingestellten Sprache; die signierten
+// Daten in der JSON-Datei bleiben unverändert).
 func RenderText(p *Payload, env *Envelope) string {
 	var b strings.Builder
 	b.WriteString("==============================================================\n")
-	b.WriteString("               LÖSCHZERTIFIKAT – " + p.Tool + "\n")
+	b.WriteString("               " + strings.ToUpper(certTitle(p)) + " – " + p.Tool + "\n")
 	b.WriteString("==============================================================\n\n")
-	b.WriteString(fmt.Sprintf("ERGEBNIS: %s\n\n", p.Result))
+	b.WriteString(strings.ToUpper(ui.T("Ergebnis")) + ": " + ui.TE(p.Result) + "\n\n")
 	for _, r := range rows(p) {
 		b.WriteString(fmt.Sprintf("%-28s %s\n", r[0]+":", r[1]))
 	}
 	b.WriteString("\n--------------------------------------------------------------\n")
-	b.WriteString("Digitale Signatur (Ed25519)\n")
-	b.WriteString("Schlüssel-Fingerabdruck: " + env.Fingerprint + "\n")
-	b.WriteString("Signatur: " + env.Signature + "\n")
-	b.WriteString("Prüfen mit: fpt cert verify <datei>.json\n\n\n")
-	b.WriteString("Unterschrift Bearbeiter:  ______________________   Datum: __________\n")
-	b.WriteString("Zeuge / Zweitprüfung:     ______________________   Datum: __________\n")
+	b.WriteString(ui.T("Digitale Signatur") + " (Ed25519)\n")
+	b.WriteString(ui.T("Schlüssel-Fingerabdruck") + ": " + env.Fingerprint + "\n")
+	b.WriteString(ui.T("Signatur") + ": " + env.Signature + "\n")
+	b.WriteString(ui.T("Prüfen mit: fpt cert verify <datei>.json") + "\n\n\n")
+	b.WriteString(fmt.Sprintf("%-26s______________________   %s: __________\n", ui.T("Unterschrift Bearbeiter")+":", ui.T("Datum")))
+	b.WriteString(fmt.Sprintf("%-26s______________________   %s: __________\n", ui.T("Zeuge / Zweitprüfung")+":", ui.T("Datum")))
 	return b.String()
 }
 
@@ -484,11 +512,11 @@ func RenderHTML(p *Payload, env *Envelope) string {
 	if len(p.Details) > 0 {
 		var pretty bytes.Buffer
 		if json.Indent(&pretty, p.Details, "", "  ") == nil {
-			details = "<details><summary>Technisches Protokoll</summary><pre>" + html.EscapeString(pretty.String()) + "</pre></details>"
+			details = "<details><summary>" + html.EscapeString(ui.T("Technisches Protokoll")) + "</summary><pre>" + html.EscapeString(pretty.String()) + "</pre></details>"
 		}
 	}
 	return `<!DOCTYPE html>
-<html lang="de-AT"><head><meta charset="utf-8"><title>Löschzertifikat ` + html.EscapeString(p.CertificateID) + `</title>
+<html lang="` + htmlLang() + `"><head><meta charset="utf-8"><title>` + html.EscapeString(certTitle(p)) + ` ` + html.EscapeString(p.CertificateID) + `</title>
 <style>
 body{font-family:Segoe UI,Helvetica,Arial,sans-serif;max-width:860px;margin:2em auto;color:#1f2328;padding:0 1em}
 h1{margin:0;font-size:1.7em}.sub{color:#57606a}
@@ -502,14 +530,14 @@ pre{font-size:.75em;background:#f6f8fa;padding:1em;overflow:auto}
 .bcs{display:flex;gap:2em;flex-wrap:wrap;margin-top:1em}.bc{margin:0}.bc svg{display:block;max-width:100%}.bc figcaption{font-size:.8em;color:#57606a}
 @media print{details{display:none}body{margin:0}}
 </style></head><body>
-<div class="head"><div>` + logoHTML(p) + `<h1>Löschzertifikat</h1><div class="sub">` + html.EscapeString(kindName(p.Kind)) + `</div></div>
-<div class="badge">` + html.EscapeString(p.Result) + `</div></div>
+<div class="head"><div>` + logoHTML(p) + `<h1>` + html.EscapeString(certTitle(p)) + `</h1><div class="sub">` + html.EscapeString(kindName(p.Kind)) + `</div></div>
+<div class="badge">` + html.EscapeString(ui.TE(p.Result)) + `</div></div>
 ` + barcodesHTML(p) + `
 <table>` + tr.String() + `</table>
-<h3>Digitale Signatur</h3>
-<div class="sig">Algorithmus: Ed25519<br>Schlüssel-Fingerabdruck: ` + html.EscapeString(env.Fingerprint) + `<br>Öffentlicher Schlüssel: ` + html.EscapeString(env.PublicKey) + `<br>Signatur: ` + html.EscapeString(env.Signature) + `</div>
-<p class="sub">Die Echtheit lässt sich mit <code>fpt cert verify</code> und der zugehörigen JSON-Datei prüfen. Jede nachträgliche Änderung macht die Signatur ungültig.</p>
+<h3>` + html.EscapeString(ui.T("Digitale Signatur")) + `</h3>
+<div class="sig">` + html.EscapeString(ui.T("Algorithmus")) + `: Ed25519<br>` + html.EscapeString(ui.T("Schlüssel-Fingerabdruck")) + `: ` + html.EscapeString(env.Fingerprint) + `<br>` + html.EscapeString(ui.T("Öffentlicher Schlüssel")) + `: ` + html.EscapeString(env.PublicKey) + `<br>` + html.EscapeString(ui.T("Signatur")) + `: ` + html.EscapeString(env.Signature) + `</div>
+<p class="sub">` + html.EscapeString(ui.T("Die Echtheit lässt sich mit „fpt cert verify“ und der zugehörigen JSON-Datei prüfen. Jede nachträgliche Änderung macht die Signatur ungültig.")) + `</p>
 ` + details + `
-<div class="signline"><div>Ort, Datum</div><div>Unterschrift Bearbeiter</div><div>Unterschrift Prüfer</div></div>
+<div class="signline"><div>` + html.EscapeString(ui.T("Ort, Datum")) + `</div><div>` + html.EscapeString(ui.T("Unterschrift Bearbeiter")) + `</div><div>` + html.EscapeString(ui.T("Unterschrift Prüfer")) + `</div></div>
 </body></html>`
 }

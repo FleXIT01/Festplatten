@@ -82,6 +82,41 @@ func (d *Doc) AddPage() {
 // Pages liefert die Anzahl der Seiten.
 func (d *Doc) Pages() int { return len(d.pages) }
 
+// extraGlyphs belegt in WinAnsi ungenutzte bzw. in Texten nie vorkommende Plätze (freistehende
+// Akzente, ƒ, †, ‡, ˆ, ˜, ¤, ¦) mit den polnischen Buchstaben, die WinAnsi fehlen (über /Differences).
+var extraGlyphs = []struct {
+	r    rune
+	code byte
+	name string
+}{
+	{'ą', 0x81, "aogonek"}, {'ć', 0x8D, "cacute"}, {'ę', 0x8F, "eogonek"}, {'ł', 0x90, "lslash"},
+	{'ń', 0x9D, "nacute"}, {'ś', 0x83, "sacute"}, {'ź', 0x86, "zacute"}, {'ż', 0x87, "zdotaccent"},
+	{'Ą', 0x88, "Aogonek"}, {'Ć', 0x98, "Cacute"}, {'Ę', 0xA4, "Eogonek"}, {'Ł', 0xA6, "Lslash"},
+	{'Ń', 0xA8, "Nacute"}, {'Ś', 0xAF, "Sacute"}, {'Ź', 0xB4, "Zacute"}, {'Ż', 0xB8, "Zdotaccent"},
+}
+
+var extra = func() map[rune]byte {
+	m := map[rune]byte{}
+	for _, g := range extraGlyphs {
+		m[g.r] = g.code
+	}
+	return m
+}()
+
+// reused: Ersatz für die Zeichen, deren Platz die polnischen Buchstaben belegen.
+var reused = map[rune]byte{'ƒ': 'f', '†': '+', '‡': '+', 'ˆ': '^', '˜': '~', '¤': '?', '¦': '|', '¨': '"', '¯': '-', '´': '\'', '¸': ','}
+
+// fontEncoding: WinAnsi plus die polnischen Buchstaben.
+func fontEncoding() string {
+	var b strings.Builder
+	b.WriteString("<< /Type /Encoding /BaseEncoding /WinAnsiEncoding /Differences [")
+	for _, g := range extraGlyphs {
+		fmt.Fprintf(&b, " %d /%s", g.code, g.name)
+	}
+	b.WriteString(" ] >>")
+	return b.String()
+}
+
 // winAnsi kodiert Text für die Standardschriften (nicht darstellbare Zeichen werden zu „?“).
 func winAnsi(s string) []byte {
 	special := map[rune]byte{'€': 0x80, '‚': 0x82, '„': 0x84, '…': 0x85, '‰': 0x89, '‹': 0x8B, '‘': 0x91, '’': 0x92, '“': 0x93, '”': 0x94,
@@ -104,6 +139,14 @@ func winAnsi(s string) []byte {
 				}
 				continue
 			}
+			b = append(b, v)
+			continue
+		}
+		if v, ok := extra[r]; ok {
+			b = append(b, v)
+			continue
+		}
+		if v, ok := reused[r]; ok { // Plätze sind mit polnischen Buchstaben belegt
 			b = append(b, v)
 			continue
 		}
@@ -187,7 +230,7 @@ func (d *Doc) Bytes() []byte {
 	}
 	obj(fmt.Sprintf("<< /Type /Pages /Count %d /Kids [%s] >>", n, strings.Join(kids, " ")))
 	for _, f := range []string{"Helvetica", "Helvetica-Bold", "Courier"} {
-		obj("<< /Type /Font /Subtype /Type1 /BaseFont /" + f + " /Encoding /WinAnsiEncoding >>")
+		obj("<< /Type /Font /Subtype /Type1 /BaseFont /" + f + " /Encoding " + fontEncoding() + " >>")
 	}
 	obj("<< /Title (" + string(winAnsi(d.Title)) + ") /Producer (Festplatten-Toolkit) >>")
 	// Bild-XObjects liegen hinter allen Seitenobjekten: Objektnummer = 7 + 2*n + idx

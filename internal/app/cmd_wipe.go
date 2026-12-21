@@ -122,16 +122,16 @@ func deviceSection(d disk.Device, inf *disk.Info) *cert.DeviceSection {
 		// HPA/DCO lückenlos ausweisen: auch wenn es keine gibt bzw. nicht zutrifft.
 		if s.HPA == "" {
 			if isATA {
-				s.HPA = "nicht vorhanden"
+				s.HPA = ui.N("nicht vorhanden")
 			} else {
-				s.HPA = "entfällt (kein ATA/SATA-Laufwerk)"
+				s.HPA = ui.N("entfällt (kein ATA/SATA-Laufwerk)")
 			}
 		}
 		if s.DCO == "" {
 			if isATA {
-				s.DCO = "nicht verändert"
+				s.DCO = ui.N("nicht verändert")
 			} else {
-				s.DCO = "entfällt (kein ATA/SATA-Laufwerk)"
+				s.DCO = ui.N("entfällt (kein ATA/SATA-Laufwerk)")
 			}
 		}
 		if snap := smartSnapshot(d); snap != nil {
@@ -162,19 +162,19 @@ func smartAfter(p *cert.Payload, d disk.Device) []cert.KV {
 	}
 	after := smartSnapshot(d)
 	if after == nil {
-		return []cert.KV{{K: "SMART nachher", V: "nach der Löschung nicht lesbar (Gerät ggf. neu anzuschließen)"}}
+		return []cert.KV{{K: ui.N("SMART nachher"), V: ui.N("nach der Löschung nicht lesbar (Gerät ggf. neu anzuschließen)")}}
 	}
 	p.Device.SmartAfter = after
 	b := p.Device.SmartBefore
 	var kv []cert.KV
-	kv = append(kv, cert.KV{K: "SMART (vorher → nachher)", V: fmt.Sprintf("%s → %s", b.Health, after.Health)})
+	kv = append(kv, cert.KV{K: ui.N("SMART (vorher → nachher)"), V: fmt.Sprintf(ui.N("%s → %s"), b.Health, after.Health)})
 	dRe := after.Reallocated - b.Reallocated
 	dPe := after.Pending - b.Pending
 	if dRe != 0 || dPe != 0 {
-		kv = append(kv, cert.KV{K: "Neue defekte Sektoren während der Löschung",
+		kv = append(kv, cert.KV{K: ui.N("Neue defekte Sektoren während der Löschung"),
 			V: fmt.Sprintf("neu zugewiesen: %+d, schwebend: %+d", dRe, dPe)})
 	} else {
-		kv = append(kv, cert.KV{K: "Defekte Sektoren", V: "keine Veränderung während der Löschung"})
+		kv = append(kv, cert.KV{K: ui.N("Defekte Sektoren"), V: ui.N("keine Veränderung während der Löschung")})
 	}
 	return kv
 }
@@ -193,7 +193,7 @@ func confidenceKV(checked, unchanged int, size int64) *cert.KV {
 		v += " (≈ " + ui.SI(int64(f*float64(size))) + ")"
 	}
 	v += fmt.Sprintf(" – %d Stichproben, 0 mit Restdaten", checked)
-	return &cert.KV{K: "Statistische Konfidenz", V: v}
+	return &cert.KV{K: ui.N("Statistische Konfidenz"), V: v}
 }
 
 func writeCert(m certMeta, p *cert.Payload) {
@@ -616,9 +616,9 @@ func cmdWipe(args []string) error {
 		p.Device = dev
 		level := orig.nist(hwOK)
 		if auto {
-			p.Standard = fmt.Sprintf("fpt Automatik – %s (NIST SP 800-88 %s)", orig.Class.Name, strings.SplitN(level, " ", 2)[0])
+			p.Standard = fmt.Sprintf(ui.N("fpt Automatik – %s (NIST SP 800-88 %s)"), orig.Class.Name, strings.SplitN(level, " ", 2)[0])
 		} else {
-			p.Standard = fmt.Sprintf("%s (%s), NIST SP 800-88 %s", m.Name, m.ID, strings.SplitN(level, " ", 2)[0])
+			p.Standard = fmt.Sprintf(ui.N("%s (%s), NIST SP 800-88 %s"), m.Name, m.ID, strings.SplitN(level, " ", 2)[0])
 		}
 		// Ohne Rücklesen ist der Erfolg nicht nachgewiesen: NIST SP 800-88 verlangt eine Verifikation.
 		// Das muss im Zertifikat sichtbar sein, nicht nur im Feld „Prüfmodus“.
@@ -647,7 +647,7 @@ func cmdWipe(args []string) error {
 		}
 		p.Summary = append(planSummary(orig, plan, hw, hwOK, dev, level, trimNote, sample), summarizeWipe(r, hw)...)
 		if unverified {
-			p.Summary = append(p.Summary, cert.KV{K: "Verifikation", V: "keine – mit --verify none abgeschaltet; der Löscherfolg ist nicht durch Rücklesen belegt (für NIST SP 800-88 nicht ausreichend)"})
+			p.Summary = append(p.Summary, cert.KV{K: ui.N("Verifikation"), V: ui.N("keine – mit --verify none abgeschaltet; der Löscherfolg ist nicht durch Rücklesen belegt (für NIST SP 800-88 nicht ausreichend)")})
 		}
 		if hw != nil && ok {
 			if c := confidenceKV(hw.Checked, hw.Unchanged, dev.Size); c != nil {
@@ -659,7 +659,7 @@ func cmdWipe(args []string) error {
 		}
 		if *proof && ok {
 			found, note := recoveryProof(d, rStart, rEnd)
-			p.Summary = append(p.Summary, cert.KV{K: "Gegenprobe (Carving)", V: note})
+			p.Summary = append(p.Summary, cert.KV{K: ui.N("Gegenprobe (Carving)"), V: note})
 			if found == 0 {
 				logf("Gegenprobe bestanden: keine Datei mehr auffindbar")
 			} else {
@@ -750,40 +750,41 @@ func summarizeWipe(r *wipe.Result, hw *sanitize.Result) []cert.KV {
 	var kv []cert.KV
 	if r == nil {
 		if hw != nil {
-			kv = append(kv, cert.KV{K: "Beginn / Ende", V: hw.Started.Format("02.01.2006 15:04:05") + " – " + hw.Finished.Format("02.01.2006 15:04:05")})
+			kv = append(kv, cert.KV{K: ui.N("Beginn / Ende"), V: hw.Started.Format("02.01.2006 15:04:05") + " – " + hw.Finished.Format("02.01.2006 15:04:05")})
 		}
 		return kv
 	}
 	if hw != nil {
-		st := "erfolgreich"
+		st := fmt.Sprintf(ui.N("%s – erfolgreich"), hw.Name)
 		if !hw.Success {
-			st = "fehlgeschlagen: " + hw.Error
+			st = fmt.Sprintf(ui.N("%s – fehlgeschlagen: %s"), hw.Name, hw.Error)
 		}
-		kv = append(kv, cert.KV{K: "Hardware-Sanitize", V: hw.Name + " – " + st})
+		kv = append(kv, cert.KV{K: ui.N("Hardware-Sanitize"), V: st})
 	}
-	kv = append(kv, cert.KV{K: "Bereich", V: fmt.Sprintf("Byte %d bis %d (%s)", r.Start, r.End, ui.SI(r.End-r.Start))})
+	kv = append(kv, cert.KV{K: ui.N("Bereich"), V: fmt.Sprintf(ui.N("Byte %d bis %d (%s)"), r.Start, r.End, ui.SI(r.End-r.Start))})
 	for _, p := range r.Passes {
-		v := fmt.Sprintf("%s, %s, %.0f MB/s", p.Pattern, ui.Duration(p.Finished.Sub(p.Started)), p.ThroughputMBs)
+		speed := fmt.Sprintf("%.0f MB/s", p.ThroughputMBs)
+		v := fmt.Sprintf("%s, %s, %s", p.Pattern, ui.Duration(p.Finished.Sub(p.Started)), speed)
 		if p.Verified {
 			if p.VerifyFailures == 0 {
-				v += fmt.Sprintf(", verifiziert (%s) ✔", ui.SI(p.VerifiedBytes))
+				v = fmt.Sprintf(ui.N("%s, %s, %s, verifiziert (%s) ✔"), p.Pattern, ui.Duration(p.Finished.Sub(p.Started)), speed, ui.SI(p.VerifiedBytes))
 			} else {
-				v += fmt.Sprintf(", VERIFIKATION: %d Sektoren abweichend", p.VerifyFailures)
+				v = fmt.Sprintf(ui.N("%s, %s, %s, VERIFIKATION: %d Sektoren abweichend"), p.Pattern, ui.Duration(p.Finished.Sub(p.Started)), speed, p.VerifyFailures)
 			}
 		}
-		kv = append(kv, cert.KV{K: fmt.Sprintf("Durchgang %d", p.Index), V: v})
+		kv = append(kv, cert.KV{K: fmt.Sprintf(ui.N("Durchgang %d"), p.Index), V: v})
 	}
-	kv = append(kv, cert.KV{K: "Beginn / Ende", V: r.Started.Format("02.01.2006 15:04:05") + " – " + r.Finished.Format("02.01.2006 15:04:05")})
-	kv = append(kv, cert.KV{K: "Dauer", V: ui.Duration(r.Finished.Sub(r.Started))})
-	kv = append(kv, cert.KV{K: "Nicht beschreibbare Sektoren", V: fmt.Sprint(len(r.BadSectors))})
+	kv = append(kv, cert.KV{K: ui.N("Beginn / Ende"), V: r.Started.Format("02.01.2006 15:04:05") + " – " + r.Finished.Format("02.01.2006 15:04:05")})
+	kv = append(kv, cert.KV{K: ui.N("Dauer"), V: ui.Duration(r.Finished.Sub(r.Started))})
+	kv = append(kv, cert.KV{K: ui.N("Nicht beschreibbare Sektoren"), V: fmt.Sprint(len(r.BadSectors))})
 	if r.Resumed {
-		kv = append(kv, cert.KV{K: "Hinweis", V: "Vorgang wurde nach Unterbrechung fortgesetzt"})
+		kv = append(kv, cert.KV{K: ui.N("Hinweis"), V: ui.N("Vorgang wurde nach Unterbrechung fortgesetzt")})
 	}
 	for _, w := range r.Warnings {
-		kv = append(kv, cert.KV{K: "Einschränkung", V: w})
+		kv = append(kv, cert.KV{K: ui.N("Einschränkung"), V: w})
 	}
 	if r.Error != "" {
-		kv = append(kv, cert.KV{K: "Fehler", V: r.Error})
+		kv = append(kv, cert.KV{K: ui.N("Fehler"), V: r.Error})
 	}
 	return kv
 }
@@ -873,7 +874,7 @@ func cmdSanitize(args []string) error {
 	noProof := class == "" || strings.HasPrefix(class, "–") || strings.Contains(class, "kein Nachweis")
 	switch {
 	case noProof:
-		p.Standard = "kein NIST-SP-800-88-Verfahren – " + r.Name + " gibt Blöcke nur frei, ohne Nachweis der Löschung"
+		p.Standard = fmt.Sprintf(ui.N("kein NIST-SP-800-88-Verfahren – %s gibt Blöcke nur frei, ohne Nachweis der Löschung"), r.Name)
 	default:
 		p.Standard = fmt.Sprintf("NIST SP 800-88: %s – %s", class, r.Name)
 	}
@@ -885,15 +886,15 @@ func cmdSanitize(args []string) error {
 	case noProof:
 		p.Result = "OHNE LÖSCHNACHWEIS"
 	}
-	p.Summary = []cert.KV{{K: "Verfahren", V: r.Name}, {K: "Dauer", V: ui.Duration(r.Finished.Sub(r.Started))}}
+	p.Summary = []cert.KV{{K: ui.N("Verfahren"), V: r.Name}, {K: ui.N("Dauer"), V: ui.Duration(r.Finished.Sub(r.Started))}}
 	if r.Success && !noProof && r.Checked == 0 {
-		p.Summary = append(p.Summary, cert.KV{K: "Kontrolle", V: "Firmware meldet Erfolg – ohne Markerkontrolle nicht unabhängig bestätigt (--check)"})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Kontrolle"), V: ui.N("Firmware meldet Erfolg – ohne Markerkontrolle nicht unabhängig bestätigt (--check)")})
 	}
 	if r.Error != "" {
-		p.Summary = append(p.Summary, cert.KV{K: "Fehler", V: r.Error})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Fehler"), V: r.Error})
 	}
 	if r.Checked > 0 {
-		p.Summary = append(p.Summary, cert.KV{K: "Fingerabdruck-Kontrolle", V: fmt.Sprintf("%d Stichproben, %d unverändert", r.Checked, r.Unchanged)})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Fingerabdruck-Kontrolle"), V: fmt.Sprintf(ui.N("%d Stichproben, %d unverändert"), r.Checked, r.Unchanged)})
 		if c := confidenceKV(r.Checked, r.Unchanged, dev.Size); c != nil {
 			p.Summary = append(p.Summary, *c)
 		}
@@ -906,7 +907,7 @@ func cmdSanitize(args []string) error {
 			ui.Warn("Cache vor der Nachkontrolle nicht geleert: %v", err)
 		}
 		if s := sampleContent(d); s != "" {
-			p.Summary = append(p.Summary, cert.KV{K: "Nachkontrolle (Stichprobe)", V: s})
+			p.Summary = append(p.Summary, cert.KV{K: ui.N("Nachkontrolle (Stichprobe)"), V: s})
 			ui.Info("Nachkontrolle: %s", s)
 		}
 	}
@@ -1067,7 +1068,7 @@ func cmdShred(args []string) error {
 	for _, r := range log {
 		total += r.Size
 	}
-	p.Summary = []cert.KV{{K: "Dateien gelöscht", V: fmt.Sprint(ok)}, {K: "Fehler", V: fmt.Sprint(fail)}, {K: "Datenmenge", V: ui.SI(total)}}
+	p.Summary = []cert.KV{{K: ui.N("Dateien gelöscht"), V: fmt.Sprint(ok)}, {K: ui.N("Fehler"), V: fmt.Sprint(fail)}, {K: ui.N("Datenmenge"), V: ui.SI(total)}}
 	p.Details, _ = json.Marshal(log)
 	writeCert(getCert(), p)
 	if fail > 0 {
@@ -1093,13 +1094,13 @@ func cmdWipeFree(args []string) error {
 	t0 := time.Now()
 	n, err := wipe.WipeFreeSpace(pos[0], *random, *passes)
 	p := cert.NewPayload("freespace-wipe", "Festplatten-Toolkit", fpt.Version)
-	p.Standard = fmt.Sprintf("Freispeicher-Überschreiben, %d Durchgang/Durchgänge, %s", *passes, map[bool]string{true: "Zufall", false: "Nullen"}[*random])
+	p.Standard = fmt.Sprintf(ui.N("Freispeicher-Überschreiben, %d Durchgang/Durchgänge, %s"), *passes, map[bool]string{true: ui.N("Zufall"), false: ui.N("Nullen")}[*random])
 	p.Result = "ERFOLGREICH"
 	if err != nil {
 		p.Result = "FEHLGESCHLAGEN"
-		p.Summary = append(p.Summary, cert.KV{K: "Fehler", V: err.Error()})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Fehler"), V: err.Error()})
 	}
-	p.Summary = append(p.Summary, cert.KV{K: "Ordner", V: pos[0]}, cert.KV{K: "Überschrieben", V: ui.SI(n)}, cert.KV{K: "Dauer", V: ui.Duration(time.Since(t0))})
+	p.Summary = append(p.Summary, cert.KV{K: ui.N("Ordner"), V: pos[0]}, cert.KV{K: ui.N("Überschrieben"), V: ui.SI(n)}, cert.KV{K: ui.N("Dauer"), V: ui.Duration(time.Since(t0))})
 	writeCert(getCert(), p)
 	if err != nil {
 		return err

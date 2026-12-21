@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -41,7 +42,7 @@ func TestLang(t *testing.T) {
 	if got := TE("etwas ganz Unbekanntes"); got != "etwas ganz Unbekanntes" {
 		t.Fatalf("Unbekanntes verändert: %q", got)
 	}
-	if got := TE("Durchgang 2/3 (Zufall)"); got != "Pass 2/3 (Zufall)" {
+	if got := TE("Durchgang 2/3 (Zufall)"); got != "Pass 2/3 (random)" {
 		t.Fatalf("Fortschritt: %q", got)
 	}
 }
@@ -58,5 +59,15 @@ func TestEnglishNoDuplicates(t *testing.T) {
 		if p[1] == "" {
 			t.Errorf("leere englische Fassung für %q", p[0])
 		}
+	}
+}
+
+func TestTEGreedyAlternative(t *testing.T) {
+	old, oldLang := English, Lang
+	defer func() { English, Lang = old, oldLang }()
+	SetLang("fr")
+	got := TE("Nullen (1 Durchgang) (zero), NIST SP 800-88 Clear")
+	if !strings.Contains(got, "1 passe") || strings.Contains(got, "Durchgang") {
+		t.Fatalf("TE: %q", got)
 	}
 }

@@ -1,9 +1,11 @@
 package app
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/cert"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // techniqueFor benennt ein Löschverfahren mit den Begriffen von IEEE 2883 (Overwrite, Block Erase,
@@ -25,7 +27,7 @@ func techniqueFor(method string) string {
 	case method == "ata-secure-erase":
 		return "Security Erase (ATA)"
 	}
-	return "Overwrite (alle adressierbaren Sektoren)"
+	return ui.N("Overwrite (alle adressierbaren Sektoren)")
 }
 
 // levelOf liest die Stufe aus einer Klassenangabe wie „Purge“, „Clear (bei Festplatten …)“ oder
@@ -50,11 +52,11 @@ func sanitizeCompliance(method, class string) *cert.Compliance {
 	switch {
 	case method == "trim":
 		c.IEEE = ""
-		c.Note = "TRIM gibt Blöcke nur frei – kein Löschverfahren nach NIST SP 800-88 oder IEEE 2883"
+		c.Note = ui.N("TRIM gibt Blöcke nur frei – kein Löschverfahren nach NIST SP 800-88 oder IEEE 2883")
 	case c.Level == "" && strings.Contains(class, "/"):
-		c.Note = "Stufe hängt vom Laufwerk ab (" + class + ") – hier nicht belegt"
+		c.Note = fmt.Sprintf(ui.N("Stufe hängt vom Laufwerk ab (%s) – hier nicht belegt"), class)
 	case c.Level == "Clear" && method == "":
-		c.Note = "Clear erfasst nur adressierbare Sektoren – bei Flash-Speicher bleiben Reserve- und Over-Provisioning-Bereiche unberührt"
+		c.Note = ui.N("Clear erfasst nur adressierbare Sektoren – bei Flash-Speicher bleiben Reserve- und Over-Provisioning-Bereiche unberührt")
 	}
 	return c
 }

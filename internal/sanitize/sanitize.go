@@ -53,18 +53,18 @@ func (h *HPAInfo) Describe() (hpa, dco string) {
 		return "", ""
 	}
 	if h.Error != "" {
-		return "nicht prüfbar: " + h.Error, ""
+		return fmt.Sprintf(ui.N("nicht prüfbar: %s"), h.Error), ""
 	}
 	ss := uint64(h.SectorSize)
 	if h.HPAActive {
-		hpa = fmt.Sprintf("AKTIV – %d Sektoren (%s) versteckt", h.NativeSectors-h.UserSectors, ui.SI(int64((h.NativeSectors-h.UserSectors)*ss)))
+		hpa = fmt.Sprintf(ui.N("AKTIV – %d Sektoren (%s) versteckt"), h.NativeSectors-h.UserSectors, ui.SI(int64((h.NativeSectors-h.UserSectors)*ss)))
 	} else if h.NativeSectors > 0 {
-		hpa = "nicht vorhanden"
+		hpa = ui.N("nicht vorhanden")
 	}
 	if h.DCOActive {
-		dco = fmt.Sprintf("AKTIV – Kapazität per DCO von %s auf %s reduziert", ui.SI(int64(h.DCOSectors*ss)), ui.SI(int64(h.NativeSectors*ss)))
+		dco = fmt.Sprintf(ui.N("AKTIV – Kapazität per DCO von %s auf %s reduziert"), ui.SI(int64(h.DCOSectors*ss)), ui.SI(int64(h.NativeSectors*ss)))
 	} else if h.DCOSectors > 0 {
-		dco = "nicht verändert"
+		dco = ui.N("nicht verändert")
 	}
 	return
 }

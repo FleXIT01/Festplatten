@@ -17,7 +17,7 @@ import (
 var translatedCalls = map[string]int{
 	"ui.Info": 0, "ui.OK": 0, "ui.Warn": 0, "ui.Err": 0, "ui.Header": 0, "ui.Printf": 0, "ui.Println": 0,
 	"ui.Ask": 0, "ui.Confirm": 0, "ui.ConfirmDestructive": 0, "ui.ReadLine": 0, "ui.NewProgress": 0,
-	"errors.New": 0, "fmt.Errorf": 0, "ui.T": 0, "ui.Tf": 0,
+	"errors.New": 0, "fmt.Errorf": 0, "ui.T": 0, "ui.Tf": 0, "ui.N": 0,
 	"fs.String": 2, "fs.Bool": 2, "fs.Int": 2, "fs.Int64": 2, "fs.Duration": 2, "fs.Float64": 2, "fs.Uint": 2, "fs.Var": 2,
 }
 

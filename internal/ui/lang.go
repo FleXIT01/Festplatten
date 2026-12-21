@@ -61,6 +61,10 @@ func SetLang(l string) {
 	English = Lang != "de"
 }
 
+// N markiert einen Text, der unverändert (deutsch) gespeichert wird – etwa in signierten
+// Zertifikatsdaten – und erst bei der Anzeige mit TE übersetzt wird. Der Übersetzungstest erfasst ihn.
+func N(s string) string { return s }
+
 // T übersetzt einen festen Text bzw. eine Formatvorlage.
 func T(s string) string {
 	if !English || s == "" {
@@ -121,7 +125,8 @@ func Tf(format string, a ...interface{}) string {
 
 type pattern struct {
 	re     *regexp.Regexp
-	prefix string // fester Anfang – schneller Vorfilter vor dem regulären Ausdruck
+	greedy *regexp.Regexp // dieselbe Vorlage mit gierigen Platzhaltern – zweite Lesart bei Klammern u. Ä.
+	prefix string         // fester Anfang – schneller Vorfilter vor dem regulären Ausdruck
 	tmpl   []tmplPart
 	lit    int
 }
@@ -169,7 +174,8 @@ func compilePatterns(lang string) []pattern {
 		if err != nil {
 			continue
 		}
-		p := pattern{re: r, lit: lit}
+		g, _ := regexp.Compile("(?s)" + strings.ReplaceAll(re.String(), "(.*?)", "(.*)"))
+		p := pattern{re: r, greedy: g, lit: lit}
 		if m := verbRE.FindStringIndex(de); m != nil {
 			p.prefix = de[:m[0]]
 		}
@@ -249,6 +255,13 @@ func te(lang, msg string, depth int) string {
 		if m == nil {
 			continue
 		}
+		// Kurze (nicht gierige) Platzhalter teilen „Nullen (1 Durchgang) (zero)“ an der ersten
+		// Klammer. Passt die gierige Lesart besser zu bekannten Texten, gilt sie.
+		if p.greedy != nil {
+			if g := p.greedy.FindStringSubmatch(msg); g != nil && known(g) > known(m) {
+				m = g
+			}
+		}
 		var b strings.Builder
 		for _, t := range p.tmpl {
 			if t.group == 0 {
@@ -260,4 +273,29 @@ func te(lang, msg string, depth int) string {
 		return b.String()
 	}
 	return msg
+}
+
+// known bewertet eine Lesart: Platzhalterwerte, die genau im Wörterbuch stehen, zählen
+// plus; Werte mit unausgeglichenen Klammern („1 Durchgang) (zero“) zählen minus.
+func known(m []string) int {
+	n := 0
+	for _, a := range m[1:] {
+		if _, ok := en[a]; ok {
+			n += 2
+		}
+		d, bad := 0, false
+		for _, c := range a {
+			switch c {
+			case '(':
+				d++
+			case ')':
+				d--
+				bad = bad || d < 0
+			}
+		}
+		if bad || d != 0 {
+			n -= 3
+		}
+	}
+	return n
 }

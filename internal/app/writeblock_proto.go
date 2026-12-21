@@ -222,7 +222,7 @@ func wbWriteProtocol(st *wbState, d disk.Device, cm certMeta) {
 		inf = &disk.Info{Path: st.Device, Model: st.Model, Serial: st.Serial}
 	}
 	p.Device = deviceSection(d, inf)
-	p.Standard = "Software-Schreibschutz des Betriebssystems (" + st.Method + ") mit Fingerabdruck vorher/nachher"
+	p.Standard = fmt.Sprintf(ui.N("Software-Schreibschutz des Betriebssystems (%s) mit Fingerabdruck vorher/nachher"), st.Method)
 	p.Result = "UNVERÄNDERT"
 	if !st.Unchanged {
 		p.Result = "VERÄNDERT"
@@ -241,9 +241,9 @@ func wbWriteProtocol(st *wbState, d disk.Device, cm certMeta) {
 		{K: "Fingerabdruck", V: what},
 	}
 	if !st.Full {
-		p.Summary = append(p.Summary, cert.KV{K: "Einschränkung", V: "Stichproben – für einen vollständigen Nachweis „fpt writeblock GERÄT --full“ oder das Image mit Prüfsumme verwenden"})
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Einschränkung"), V: ui.N("Stichproben – für einen vollständigen Nachweis „fpt writeblock GERÄT --full“ oder das Image mit Prüfsumme verwenden")})
 	}
-	p.Summary = append(p.Summary, cert.KV{K: "Einschränkung", V: "Software-Schreibschutz – ein Hardware-Schreibblocker bleibt die sicherste Wahl"})
+	p.Summary = append(p.Summary, cert.KV{K: ui.N("Einschränkung"), V: ui.N("Software-Schreibschutz – ein Hardware-Schreibblocker bleibt die sicherste Wahl")})
 	p.Details, _ = json.Marshal(st)
 	writeCert(cm, p)
 }

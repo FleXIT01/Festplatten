@@ -7,6 +7,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/barcode"
 	"github.com/flexit01/festplatten/internal/qr"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // LabelText ist der Inhalt des QR-Codes auf einem Etikett: mit jedem Handy lesbar und
@@ -30,7 +31,7 @@ func RenderLabels(ps []*Payload, format string) string {
 		page, label, grid = "size: 62mm 29mm; margin: 0", "width:62mm;height:29mm;page-break-after:always", "display:block"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="de-AT"><head><meta charset="utf-8"><title>Etiketten (%d)</title><style>
+	fmt.Fprintf(&b, `<!DOCTYPE html><html lang="%s"><head><meta charset="utf-8"><title>%s (%d)</title><style>
 @page { %s }
 body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}
 .sheet{%s}
@@ -44,20 +45,20 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}
 .ok{color:#000}.bad{text-decoration:underline}
 @media screen{body{background:#eee}.sheet{background:#fff;margin:8mm auto;width:max-content;box-shadow:0 0 6px #999}.l{outline:1px dashed #bbb}.np{text-align:center;margin:12px}}
 @media print{.np{display:none}}
-</style></head><body><div class="np"><button onclick="print()">Drucken</button> – %d Etikett(en), Format %s</div><div class="sheet">`, len(ps), page, grid, label, len(ps), e(format))
+</style></head><body><div class="np"><button onclick="print()">%s</button> – %s</div><div class="sheet">`, htmlLang(), e(ui.T("Etiketten")), len(ps), page, grid, label, e(ui.T("Drucken")), e(ui.Tf("%d Etikett(en), Format %s", len(ps), format)))
 	for _, p := range ps {
 		c, err := qr.Encode(LabelText(p))
 		svg := ""
 		if err == nil {
 			svg = c.SVG(80)
 		}
-		res := "GELÖSCHT ✔"
+		res := ui.T("GELÖSCHT") + " ✔"
 		cls := "ok"
 		switch {
 		case p.Kind == "destruction" && p.Result == "ERFOLGREICH":
-			res = "VERNICHTET ✔"
+			res = ui.T("VERNICHTET") + " ✔"
 		case p.Result != "ERFOLGREICH":
-			res, cls = p.Result+" ✖", "bad"
+			res, cls = ui.TE(p.Result)+" ✖", "bad"
 		}
 		model, serial, size := "", "", ""
 		if d := p.Device; d != nil {
