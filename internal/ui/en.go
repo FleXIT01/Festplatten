@@ -3120,4 +3120,9 @@ var enPairs = [...][2]string{
 	{"HPE Smart Array (P4xx/P8xx/E208/P408 …)", "HPE Smart Array (P4xx/P8xx/E208/P408 …)"},
 	{"Microchip/Adaptec SmartRAID/SmartHBA (auch Lenovo, Inspur)", "Microchip/Adaptec SmartRAID/SmartHBA (also Lenovo, Inspur)"},
 	{"Intel RST/VROC (Firmware-RAID)", "Intel RST/VROC (firmware RAID)"},
+	{"Fusion Drive: langsame Stufe fehlt", "Fusion Drive: slow tier missing"},
+	{"das ist die langsame Stufe (HDD) eines Fusion Drive – bitte die schnelle Stufe (SSD) als Quelle wählen (die HDD wird über --member gefunden)", "this is the slow tier (HDD) of a Fusion Drive – please choose the fast tier (SSD) as the source (the HDD is found via --member)"},
+	{"Fusion Drive: die langsame Stufe (HDD) wurde nicht gefunden – Dateien, die dort liegen, sind nicht lesbar (HDD mit --member angeben)", "Fusion Drive: the slow tier (HDD) was not found – files stored there cannot be read (give the HDD with --member)"},
+	{"nicht lesbar (Fusion-HDD fehlt)", "not readable (Fusion HDD missing)"},
+	{"liegt auf der langsamen Stufe (HDD) des Fusion Drive – HDD mit --member angeben", "stored on the slow tier (HDD) of the Fusion Drive – give the HDD with --member"},
 }

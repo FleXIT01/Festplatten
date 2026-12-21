@@ -34,6 +34,7 @@ type APFS struct {
 	hint      string
 	viewXID   uint64 // ≠ 0: Stand eines Snapshots lesen
 	snapName  string
+	fusion    *apFusion // Fusion Drive: schnelle + langsame Stufe
 }
 
 // fletcher64 nach Apple-Spezifikation (über Bytes 8..Ende).
@@ -53,7 +54,7 @@ func validObj(b []byte) bool {
 }
 
 func (a *APFS) block(n uint64) []byte {
-	if n == 0 || (a.blocks > 0 && n >= a.blocks) {
+	if n == 0 || (a.blocks > 0 && n >= a.blocks && !a.fusionBlock(n)) {
 		return nil
 	}
 	return read(a.r, a.off+int64(n)*a.bs, int(a.bs))
@@ -61,6 +62,11 @@ func (a *APFS) block(n uint64) []byte {
 
 // OpenAPFS öffnet einen APFS-Container ab off.
 func OpenAPFS(r ReaderAt, off int64) (*APFS, error) {
+	return openAPFS(r, off, nil)
+}
+
+// openAPFS: t2 ist bei einem Fusion Drive die schon bekannte langsame Stufe.
+func openAPFS(r ReaderAt, off int64, t2 ReaderAt) (*APFS, error) {
 	b0 := read(r, off, 4096)
 	if len(b0) < 4096 || string(b0[32:36]) != "NXSB" {
 		return nil, fmt.Errorf("kein APFS-Container")
@@ -85,6 +91,15 @@ func OpenAPFS(r ReaderAt, off int64) (*APFS, error) {
 	}
 	a.xid = le64(best, 16)
 	a.blocks = le64(best, 40)
+	if le64(best, 64)&apfsIncompatFusion != 0 && len(best) >= 1384 {
+		main, err := a.setupFusion(best, t2)
+		if err != nil {
+			return nil, err
+		}
+		if main != nil { // die langsame Stufe wurde angegeben – mit der schnellen öffnen
+			return openAPFS(main, 0, &offR{a.r, a.off})
+		}
+	}
 	a.nxUUID = append([]byte(nil), best[72:88]...)
 	if len(best) >= 1312 {
 		a.keylocker = [2]uint64{le64(best, 1296), le64(best, 1304)}
@@ -133,16 +148,29 @@ func (a *APFS) Volumes() int { return len(a.volumes) }
 
 // Kind liefert "APFS".
 func (a *APFS) Kind() string {
-	if a.snapName != "" {
-		return "APFS (" + a.volName + ", Snapshot „" + a.snapName + "“)"
+	name := a.volName
+	if a.fusion != nil {
+		name += ", Fusion Drive"
+		if a.fusion.t2 == nil {
+			name += " ohne HDD-Stufe"
+		}
 	}
-	return "APFS (" + a.volName + ")"
+	if a.snapName != "" {
+		return "APFS (" + name + ", Snapshot „" + a.snapName + "“)"
+	}
+	return "APFS (" + name + ")"
 }
 
 type btEntry struct{ key, val []byte }
 
 // nodeEntries liest Schlüssel/Werte eines B-Baum-Knotens.
 func nodeEntries(b []byte, bs int) (entries []btEntry, level int, ok bool) {
+	return nodeEntriesSized(b, bs, 16, 16)
+}
+
+// nodeEntriesSized wie nodeEntries, mit den festen Schlüssel-/Wertgrößen des Baums
+// (Objekt-Map: 16/16, Fusion-Mittelbaum: 8/16).
+func nodeEntriesSized(b []byte, bs, fixedKey, fixedVal int) (entries []btEntry, level int, ok bool) {
 	if len(b) < 56 {
 		return nil, 0, false
 	}
@@ -168,7 +196,7 @@ func nodeEntries(b []byte, bs int) (entries []btEntry, level int, ok bool) {
 				return nil, 0, false
 			}
 			ko, vo = int(le16(b, e)), int(le16(b, e+2))
-			kl, vl = 16, 16
+			kl, vl = fixedKey, fixedVal
 			if level > 0 {
 				vl = 8
 			}
@@ -588,6 +616,7 @@ func (a *APFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 		}
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	a.markFusionMissing(out)
 	return out, nil
 }
 
