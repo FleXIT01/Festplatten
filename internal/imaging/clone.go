@@ -320,9 +320,9 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 		next     = first
 		inFlight = 0
 		written  = map[int64]bool{}
-		durable  = first // alle Blöcke < durable sind geschrieben
-		firstBlk []byte  // Block 0 (Partitionstabelle) – wird zuletzt geschrieben
-		cp       *cloneState
+		durable  = first       // alle Blöcke < durable sind geschrieben
+		firstBlk []byte        // Block 0 (Partitionstabelle) – wird zuletzt geschrieben
+		cps      []*cloneState // Kandidaten für den Fortsetzungsstand, aufsteigend nach Offset
 		lastCP   = start
 		firstErr error
 	)
@@ -334,15 +334,28 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 			close(quit)
 		}
 	}
+	// checkpoint sichert den neuesten Kandidaten, bis zu dem alles geschrieben ist. Liest die
+	// Quelle schneller als das Ziel schreibt, liegen mehrere Kandidaten an – gesichert wird der
+	// späteste erreichte, ältere entfallen.
 	checkpoint := func() {
-		if cp == nil || durable*int64(bs) < cp.Offset || o.StateFile == "" {
+		if o.StateFile == "" {
 			return
 		}
+		i := -1
+		for j, c := range cps {
+			if c.Offset <= durable*int64(bs) {
+				i = j
+			}
+		}
+		if i < 0 {
+			return
+		}
+		cp := cps[i]
+		cps = cps[i+1:]
 		if dst.Sync() == nil {
 			cp.ReadErrors = errs + rerr.Load()
 			_ = saveCloneState(o.StateFile, cp, o.StateKey)
 		}
-		cp = nil
 	}
 	for next < nblocks || inFlight > 0 {
 		if firstErr != nil && inFlight == 0 {
@@ -393,12 +406,12 @@ func Clone(src, dst disk.Device, o Options) (*Result, error) {
 				break
 			}
 			// Zwischenstand für die Fortsetzung, bevor dieser Block in die Prüfsumme eingeht
-			if o.StateFile != "" && cp == nil && off-lastCP >= checkpointEvery {
+			if o.StateFile != "" && off-lastCP >= checkpointEvery {
 				if m, ok := h.(encoding.BinaryMarshaler); ok {
 					if hb, err := m.MarshalBinary(); err == nil {
 						c := *st
 						c.Offset, c.Hash, c.Skipped = off, hb, res.Skipped
-						cp, lastCP = &c, off
+						cps, lastCP = append(cps, &c), off
 					}
 				}
 			}
