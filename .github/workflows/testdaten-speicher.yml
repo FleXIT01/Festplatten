@@ -79,7 +79,7 @@ jobs:
           $sums | ConvertTo-Json -Depth 3 | Set-Content "$d\pruefsummen.json" -Encoding utf8
           Get-VirtualDisk | Format-List * | Out-File "$d\virtuelle-datentraeger.txt"
           # alles sauber trennen
-          Get-VirtualDisk | Disconnect-VirtualDisk -Confirm:$false
+          Get-VirtualDisk | Disconnect-VirtualDisk
           Set-StoragePool -FriendlyName fptpool -IsReadOnly $true -ErrorAction SilentlyContinue
           foreach ($f in (Get-ChildItem "$d\*.vhdx")) {
             "select vdisk file=`"$($f.FullName)`"`r`ndetach vdisk" | Set-Content "$d\dp.txt" -Encoding ascii

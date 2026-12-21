@@ -12,7 +12,12 @@ permissions:
 
 jobs:
   anlegen:
-    runs-on: macos-latest
+    # neuere macOS-Versionen legen keine Fusion Drives mehr an („deprecated“)
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-13, macos-14]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - name: Fusion Drive anlegen und füllen
@@ -66,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           cd out
-          git init -q -b testdaten/fusion
+          git init -q -b testdaten/fusion-${{ matrix.os }}
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" add -A
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "Testdaten Fusion Drive ($GITHUB_SHA)"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" testdaten/fusion
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" testdaten/fusion-${{ matrix.os }}
