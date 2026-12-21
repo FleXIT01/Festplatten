@@ -21,8 +21,9 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 	_ "github.com/flexit01/festplatten/internal/fde" // crypt: LUKS, BitLocker
 	"github.com/flexit01/festplatten/internal/fsx"
-	_ "github.com/flexit01/festplatten/internal/lvm"  // lvm: (Linux LVM2, Synology SHR)
-	_ "github.com/flexit01/festplatten/internal/raid" // raid:
+	_ "github.com/flexit01/festplatten/internal/lvm"    // lvm: (Linux LVM2, Synology SHR)
+	_ "github.com/flexit01/festplatten/internal/raid"   // raid:
+	_ "github.com/flexit01/festplatten/internal/spaces" // spaces: (Windows-Speicherplätze)
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/vdisk"
 	_ "github.com/flexit01/festplatten/internal/vdisk" // VHD, VHDX, VMDK, QCOW2, VDI, E01

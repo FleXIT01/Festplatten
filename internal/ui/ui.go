@@ -226,22 +226,40 @@ func Duration(d time.Duration) string {
 
 // ---------- Tabellen ----------
 
+// rawMark kennzeichnet Tabellenzellen, die nie übersetzt werden (Namen).
+const rawMark = "\x00"
+
+// Raw markiert einen Tabellenwert als Eigenname: Table übersetzt ihn nicht.
+func Raw(s string) string { return rawMark + s }
+
 // Table druckt eine einfache ausgerichtete Tabelle.
 func Table(w io.Writer, header []string, rows [][]string) {
+	unraw := func(c string) (string, bool) {
+		if strings.HasPrefix(c, rawMark) {
+			return c[len(rawMark):], true
+		}
+		return c, false
+	}
+	{
+		tr := make([][]string, len(rows))
+		for i, r := range rows {
+			tr[i] = make([]string, len(r))
+			for j, c := range r {
+				v, raw := unraw(c)
+				if English && !raw {
+					v = T(v)
+				}
+				tr[i][j] = v
+			}
+		}
+		rows = tr
+	}
 	if English {
 		h := make([]string, len(header))
 		for i, c := range header {
 			h[i] = T(c)
 		}
 		header = h
-		tr := make([][]string, len(rows))
-		for i, r := range rows {
-			tr[i] = make([]string, len(r))
-			for j, c := range r {
-				tr[i][j] = T(c)
-			}
-		}
-		rows = tr
 	}
 	widths := make([]int, len(header))
 	for i, h := range header {

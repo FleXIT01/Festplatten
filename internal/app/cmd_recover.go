@@ -729,6 +729,9 @@ func cmdUndelete(args []string) error {
 		if h := lvmHint(src, pos[0]); h != "" {
 			return errors.New(h)
 		}
+		if h := spacesHint(src, pos[0]); h != "" {
+			return errors.New(h)
+		}
 		return fmt.Errorf("kein unterstütztes Dateisystem gefunden")
 	}
 	return nil

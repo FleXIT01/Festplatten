@@ -274,6 +274,8 @@ const TASKS = [
   // RAID
   { id: 'lvm', cat: 'raid', icon: 'raid', title: 'LVM-Volumes anzeigen (Synology SHR, QNAP, Linux)', desc: 'Logische Volumes aus allen PVs der Gruppe zusammensetzen. Danach als Quelle „lvm:PV1+PV2#VOLUME“ in jedem Assistenten verwenden (Feld „Datei…“ bzw. eintippen).',
     fields: [{ k: 'pvs', type: 'disks', label: 'Physische Volumes (Partitionen, Images oder raid:…-Angabe)' }], args: v => ['lvm', 'show', ...v.pvs] },
+  { id: 'spaces', cat: 'raid', icon: 'raid', title: 'Windows-Speicherplätze anzeigen (Storage Spaces)', desc: 'Pool und virtuelle Datenträger aus allen Platten des Speicherpools zusammensetzen (einfach, Spiegel, Parität). Danach als Quelle „spaces:PLATTE1+PLATTE2#NAME“ in jedem Assistenten verwenden. Nur lesend.',
+    fields: [{ k: 'disks', type: 'disks', label: 'Platten des Speicherpools (Laufwerke oder Images)' }], args: v => ['spaces', 'show', ...v.disks] },
   { id: 'rauto', cat: 'raid', icon: 'raid', title: 'RAID/NAS automatisch zusammensetzen', desc: 'Mitglieder anhand ihrer Metadaten (md/Synology/QNAP) gruppieren, Reihenfolge und fehlende Platten bestimmen.', fields: [{ k: 'members', type: 'disks', label: 'Mitglieder (Partitionen/Images)' }], target: 'none', args: v => ['raid', 'auto'].concat(v.members.filter(x => x && x !== 'missing')) },
   { id: 'rdetect', cat: 'raid', icon: 'raid', title: 'RAID-Parameter ermitteln', desc: 'Ebene, Chunk, Layout, Reihenfolge – auch ohne Metadaten und mit fehlender Platte.', fields: [{ k: 'members', type: 'disks', label: 'Mitglieder (Laufwerke oder Images)' }, { k: 'levels', type: 'text', label: 'Nur Ebenen', ph: '5,6', opt: 1 }],
     args: v => { const a = ['raid', 'detect', ...v.members]; if (v.levels) a.push('--levels', v.levels); return a; } },

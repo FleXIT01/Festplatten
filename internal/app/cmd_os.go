@@ -137,7 +137,9 @@ func detectOS(src disk.Device, partN int) ([]osPart, error) {
 			p.FS, p.Label = tp.FS.Type, tp.FS.Label
 		}
 		if tp.FS == nil {
-			if !noFSExpected(tp) {
+			if strings.Contains(tp.TypeName, "Speicherplätze") {
+				p.Note = ui.T("Windows-Speicherpool – Systeme darin mit „fpt os spaces:PLATTE1+PLATTE2#NAME“ prüfen (Datenträger: fpt spaces show)")
+			} else if !noFSExpected(tp) {
 				p.Note = ui.T("kein bekanntes Dateisystem")
 			}
 		} else {

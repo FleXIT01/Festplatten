@@ -208,6 +208,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Assistent | Wozu | Befehl |
 |---|---|---|
 | LVM-Volumes anzeigen (Synology SHR, QNAP, Linux) | Logische Volumes aus allen PVs der Gruppe zusammensetzen. Danach als Quelle „lvm:PV1+PV2#VOLUME“ in jedem Assistenten verwenden (Feld „Datei…“ bzw. eintippen). | `fpt lvm show` |
+| Windows-Speicherplätze anzeigen (Storage Spaces) | Pool und virtuelle Datenträger aus allen Platten des Speicherpools zusammensetzen (einfach, Spiegel, Parität). Danach als Quelle „spaces:PLATTE1+PLATTE2#NAME“ in jedem Assistenten verwenden. Nur lesend. | `fpt spaces show` |
 | RAID/NAS automatisch zusammensetzen | Mitglieder anhand ihrer Metadaten (md/Synology/QNAP) gruppieren, Reihenfolge und fehlende Platten bestimmen. | `fpt raid auto` |
 | RAID-Parameter ermitteln | Ebene, Chunk, Layout, Reihenfolge – auch ohne Metadaten und mit fehlender Platte. | `fpt raid detect` |
 | RAID als Image zusammensetzen | Zusammengesetzten Verbund als Image speichern (danach normal retten). | `fpt image create` |
@@ -297,7 +298,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 114 Assistenten.
+Insgesamt 115 Assistenten.
 
 ---
 
@@ -358,6 +359,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt search` | suchen, grep | Stichwort oder Bytefolge in einem Laufwerk/Image suchen (forensische Suche) |
 | `fpt serve` | freigeben | Laufwerke verschlüsselt übers Netzwerk freigeben (nur lesend) – Rettung von einem anderen Rechner |
 | `fpt slack` | dateislack | Datei-Slack auswerten: Reste alter Dateien hinter dem Ende vorhandener Dateien |
+| `fpt spaces` |  | Windows-Speicherplätze (Storage Spaces) lesen: Pool und virtuelle Datenträger anzeigen |
 | `fpt thumbs` | vorschaubilder, thumbcache | Vorschaubilder aus Windows und Linux retten – zeigt auch längst gelöschte und überschriebene Fotos |
 | `fpt vss` | schattenkopien | Windows-Schattenkopien („Vorherige Versionen“) auflisten und als Quelle lesen |
 | `fpt writeblock` | schreibschutz | Software-Schreibschutz für ein Laufwerk (forensisch: vor dem Sichern nichts verändern) |

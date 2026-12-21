@@ -370,6 +370,8 @@ const EN = {
   'Vorschau': 'Preview', 'Vorschau wird geladen …': 'Loading preview …', 'Vorschau nicht möglich': 'Preview not possible', 'Schließen': 'Close',
   'Keine Bild-, Text- oder Medienvorschau möglich – Anfang der Datei (Hex):': 'No image, text or media preview possible – start of the file (hex):',
   'LVM-Volumes anzeigen (Synology SHR, QNAP, Linux)': 'Show LVM volumes (Synology SHR, QNAP, Linux)', 'Logische Volumes aus allen PVs der Gruppe zusammensetzen. Danach als Quelle „lvm:PV1+PV2#VOLUME“ in jedem Assistenten verwenden (Feld „Datei…“ bzw. eintippen).': 'Assemble logical volumes from all PVs of the group. Then use “lvm:PV1+PV2#VOLUME” as the source in any wizard (type it in).',
+  'Windows-Speicherplätze anzeigen (Storage Spaces)': 'Show Windows Storage Spaces', 'Pool und virtuelle Datenträger aus allen Platten des Speicherpools zusammensetzen (einfach, Spiegel, Parität). Danach als Quelle „spaces:PLATTE1+PLATTE2#NAME“ in jedem Assistenten verwenden. Nur lesend.': 'Assemble the pool and its virtual disks from all disks of the storage pool (simple, mirror, parity). Then use “spaces:DISK1+DISK2#NAME” as the source in any wizard. Read-only.',
+  'Platten des Speicherpools (Laufwerke oder Images)': 'Disks of the storage pool (drives or images)',
   'Physische Volumes (Partitionen, Images oder raid:…-Angabe)': 'Physical volumes (partitions, images or raid:… spec)',
   'Zuerst Dateisystem-Metadaten und belegte Daten retten (empfohlen)': 'Rescue file system metadata and used data first (recommended)',
   'Nur belegte Bereiche (viel schneller; NTFS, ext, FAT, exFAT)': 'Used areas only (much faster; NTFS, ext, FAT, exFAT)',
