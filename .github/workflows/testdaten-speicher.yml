@@ -81,7 +81,7 @@ jobs:
           }
           foreach ($v in $vds) {
             $x = $v.X
-            New-VirtualDisk -StoragePoolFriendlyName fptpool -FriendlyName $v.N -ResiliencySettingName $v.R -Size $v.S -ProvisioningType Fixed @x | Out-Host
+            New-VirtualDisk -StoragePoolFriendlyName fptpool -FriendlyName $v.N -ResiliencySettingName $v.R -Size $v.S -ProvisioningType Fixed -WriteCacheSize 0 @x | Out-Host
             $disk = Get-VirtualDisk -FriendlyName $v.N | Get-Disk
             Initialize-Disk -Number $disk.Number -PartitionStyle GPT
             $p = New-Partition -DiskNumber $disk.Number -UseMaximumSize -AssignDriveLetter
