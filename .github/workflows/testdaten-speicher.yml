@@ -101,6 +101,16 @@ jobs:
           fsutil fsinfo refsinfo "$($p.DriveLetter):" | Out-Host
           $sums | ConvertTo-Json -Depth 3 | Set-Content "$d\pruefsummen.json" -Encoding utf8
           Get-VirtualDisk | Format-List * | Out-File "$d\virtuelle-datentraeger.txt"
+          # erst sauber trennen und den Pool schreibschützen: dann schreibt Windows
+          # Cache und Pool-Datenbank vollständig auf die Platten
+          foreach ($v in Get-VirtualDisk) {
+            try { $v | Get-Disk | Set-Disk -IsOffline $true -ErrorAction Stop } catch { "Offline $($v.FriendlyName): $_" }
+            try { Disconnect-VirtualDisk -FriendlyName $v.FriendlyName -ErrorAction Stop } catch { "Trennen $($v.FriendlyName): $_" }
+          }
+          Get-VirtualDisk | Format-Table FriendlyName, IsManualAttach, OperationalStatus -AutoSize | Out-Host
+          Set-StoragePool -FriendlyName fptpool -IsReadOnly $true -ErrorAction SilentlyContinue
+          Update-StorageProviderCache -DiscoveryLevel Full -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 15
           # Rohinhalt der Pool-Datenträger sichern, solange sie angeschlossen sind
           # (Windows gibt die VHDX-Dateien eines Pools nicht mehr frei)
           foreach ($pdk in (Get-StoragePool -FriendlyName fptpool | Get-PhysicalDisk)) {
@@ -118,9 +128,6 @@ jobs:
             $out.Close(); $file.Close(); $src.Close()
             "PhysicalDrive$n ($($pdk.Size) Byte) -> $dst" | Out-Host
           }
-          # alles sauber trennen
-          foreach ($v in Get-VirtualDisk) { try { Disconnect-VirtualDisk -FriendlyName $v.FriendlyName -ErrorAction Stop } catch { "Trennen $($v.FriendlyName): $_" } }
-          Set-StoragePool -FriendlyName fptpool -IsReadOnly $true -ErrorAction SilentlyContinue
           foreach ($f in (Get-ChildItem "$d\*.vhdx")) {
             "select vdisk file=`"$($f.FullName)`"`r`ndetach vdisk" | Set-Content "$d\dp.txt" -Encoding ascii
             diskpart /s "$d\dp.txt" | Out-Host
