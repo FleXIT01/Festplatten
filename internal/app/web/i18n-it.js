@@ -171,6 +171,7 @@ window.FPT_XL = {
   "No partition table.": "Nessuna tabella delle partizioni.",
   "Start": "Inizio",
   "Size": "Dimensione",
+  "Label": "Etichetta",
   "Name": "Nome",
   "File system": "File system",
   "Type": "Tipo",

@@ -171,6 +171,7 @@ window.FPT_XL = {
   "No partition table.": "Geen partitietabel.",
   "Start": "Begin",
   "Size": "Grootte",
+  "Label": "Label",
   "Name": "Naam",
   "File system": "Bestandssysteem",
   "Type": "Type",
