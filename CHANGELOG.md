@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.11.0] – 2026-12-22
 
 ### Neu
 - **Neue Übersicht:** sechs Schnellaktionen (Löschen, Retten, Klonen, Sichern, Prüfen, Stick erstellen), alle
