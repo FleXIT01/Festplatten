@@ -49,7 +49,7 @@ jobs:
         shell: cmd
         run: call Starten-Windows.cmd && call Starten-Windows.cmd && dir Programm\Windows\Festplatten-Toolkit.exe
       - if: runner.os == 'macOS'
-        run: ./Starten-Mac.command && ./Starten-Mac.command && codesign --verify --deep Programm/Mac/Festplatten-Toolkit.app && Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt --version
+        run: ./Starten-Mac.command && ./Starten-Mac.command && Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt --version
       - if: runner.os == 'Linux'
         run: ./Starten-Linux.sh && ./Starten-Linux.sh && FPT_NUR_LADEN= ./Starten-Linux.sh --version
 

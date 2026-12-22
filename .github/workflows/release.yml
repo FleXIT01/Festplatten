@@ -134,7 +134,6 @@ jobs:
           path: dist/fpt-fernbedienung.apk
           if-no-files-found: ignore
 
-  # macOS-App ad hoc signieren (Apple Silicon verlangt eine gültige Signatur des Pakets)
   # Windows-Programme mit SignPath signieren (kostenlos für Open Source, dann keine SmartScreen-Warnung
   # „Unbekannter Herausgeber“). Läuft nur, wenn das Secret SIGNPATH_API_TOKEN und die Variable
   # SIGNPATH_ORGANIZATION_ID eingetragen sind; sonst bleiben die Programme unsigniert wie bisher.

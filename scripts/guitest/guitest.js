@@ -318,7 +318,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await exited;
     url = await startGUI(tmp);
     await page.goto(url + '#/jobs');
-    await page.locator(`[data-href="#/job/${partial.id}"]`).click();
+    await page.locator(`#jobList [href="#/job/${partial.id}"]`).click();
     await page.locator('#jresult').getByText('Rettung unvollständig').waitFor();
     assert.equal(await page.locator('#jresult .kv span').filter({ hasText: /^512 B$/ }).count(), 2);
     assert.deepEqual((await api('/api/job?id=' + partial.id)).rescue, saved.rescue);
@@ -975,6 +975,91 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.goto(url);
     await ready();
     if (fails === failsBefore) ok('Laufwerke werden beim An- und Abstecken erkannt; umgestecktes Laufwerk verliert die Auswahl, Löschdialog schließt');
+  }
+
+  // Nur mit der Tastatur und mit Screenreader: Jedes Bedienelement auf allen Seiten hat einen Namen, jedes Feld seine
+  // Beschriftung, nichts geht nur per Maus. Danach ein Assistent ohne Maus: Kachel → Feld → Dateidialog → Übernehmen.
+  {
+    const kb = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+    kb.on('pageerror', e => errors.push('Tastatur: ' + e.message));
+    await kb.goto(url);
+    await kb.waitForFunction(() => typeof S !== 'undefined' && S.info && S.disks && S.methods && $('#view h1'));
+    const check = name => kb.evaluate(name => {
+      const bad = [], seen = e => e.checkVisibility() && !e.closest('[aria-hidden=true]');
+      const label = e => (e.getAttribute('aria-label') || (e.getAttribute('aria-labelledby') || '').split(' ').map(i => (document.getElementById(i) || {}).textContent || '').join('') ||
+        (e.labels && [...e.labels].map(l => l.textContent).join('')) || (/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName) ? '' : e.innerText) || e.title || '').trim();
+      for (const e of document.querySelectorAll('a,button,input,select,textarea,summary,[tabindex="0"],[role=option]')) if (seen(e) && !label(e)) bad.push('ohne Namen: ' + e.outerHTML.slice(0, 90));
+      for (const e of document.querySelectorAll('[data-click],[data-pv]')) if (seen(e) && !/^(A|BUTTON|INPUT|SELECT)$/.test(e.tagName) && !e.querySelector('a[href],button')) bad.push('nur per Maus: ' + e.outerHTML.slice(0, 90));
+      for (const e of document.querySelectorAll('[aria-describedby],[aria-labelledby],label[for]')) for (const a of ['aria-describedby', 'aria-labelledby', 'for']) for (const i of (e.getAttribute(a) || '').split(' ').filter(Boolean)) if (!document.getElementById(i)) bad.push(a + ' ins Leere: ' + i);
+      const ids = [...document.querySelectorAll('[id]')].map(e => e.id), dup = ids.filter((x, i) => ids.indexOf(x) !== i);
+      if (dup.length) bad.push('doppelte id: ' + dup.join(', '));
+      if (document.querySelectorAll('#view h1').length !== 1) bad.push('nicht genau eine Hauptüberschrift');
+      return bad.map(b => name + ': ' + b);
+    }, name);
+    // Zwei Felder mit demselben Namen überschreiben sich gegenseitig (so ging in „Infizierte Platte“ die Bezeichnung verloren)
+    const twice = await kb.evaluate(() => TASKS.filter(t => new Set(t.fields.map(f => f.k)).size !== t.fields.length).map(t => t.id));
+    if (twice.length) fail('Assistenten mit doppeltem Feldnamen: ' + twice.join(', '));
+    kb.setDefaultTimeout(10000);
+    const pages = await kb.evaluate(() => ['#/jobs', '#/certs', '#/about', '#/', ...CATS.map(c => '#/cat/' + c[0]), ...TASKS.map(t => '#/task/' + t.id)]);
+    const bad = await check('Start');
+    for (const h of pages) {
+      await kb.evaluate(h => { location.hash = h; }, h);
+      await kb.waitForFunction(() => document.activeElement && document.activeElement.tagName === 'H1', null, { timeout: 5000 }).catch(() => bad.push(h + ': Fokus nicht auf der Überschrift'));
+      bad.push(...await check(h));
+    }
+    if (bad.length) fail('Bedienhilfen:\n   ' + [...new Set(bad)].slice(0, 25).join('\n   ')); else ok(`Bedienhilfen: ${pages.length} Seiten, alles benannt und per Tastatur erreichbar, Fokus auf der Überschrift`);
+    // Tastendruck für Tastendruck
+    const focus = () => kb.evaluate(() => { const a = document.activeElement; return a.id || a.getAttribute('href') || a.className || a.tagName; });
+    const tabTo = async (want, max = 60) => { for (let i = 0; i < max; i++) { if (await focus() === want) return; await kb.keyboard.press('Tab'); } throw new Error('mit Tab nicht erreichbar: ' + want + ' (zuletzt ' + await focus() + ')'); };
+    try {
+      await kb.evaluate(() => { location.hash = '#/cat/rescue'; });
+      await kb.waitForFunction(() => /^H1$/.test(document.activeElement.tagName) && location.hash === '#/cat/rescue');
+      assert.match(await kb.title(), /Datenrettung/);
+      await tabTo('#/task/undelete'); await kb.keyboard.press('Enter');
+      await kb.waitForSelector('#startBtn');
+      await tabTo('startBtn'); await kb.keyboard.press('Enter');
+      await kb.waitForFunction(() => document.activeElement.id === 'f-dev' && document.activeElement.getAttribute('aria-invalid') === 'true'); // fehlendes Feld ist markiert und hat den Fokus
+      await kb.keyboard.press('Tab');
+      assert.equal(await kb.evaluate(() => document.activeElement.dataset.click), 'pickInto');
+      await kb.keyboard.press('Enter');
+      await kb.waitForSelector('.fb-item');
+      assert.equal(await kb.evaluate(() => [document.activeElement.className, $('#app').inert, $('#modalBox').getAttribute('aria-labelledby')].join()), 'fb-list,true,modalTitle');
+      // Ordner des Tests öffnen, dort die Datei per Anfangsbuchstaben wählen; Rücktaste geht hoch
+      await kb.evaluate(d => { const b = $('[data-go]'); b.dataset.go = d; b.click(); }, tmp);
+      await kb.waitForFunction(d => $('.crumb').textContent === d, tmp);
+      await kb.keyboard.press('Backspace');
+      await kb.waitForFunction(d => $('.crumb').textContent === d, path.dirname(tmp));
+      await kb.keyboard.type(path.basename(tmp), { delay: 5 });
+      assert.equal(await kb.evaluate(() => $('.fb-item.sel .n').textContent), path.basename(tmp));
+      assert.equal(await kb.evaluate(() => $('.fb-list').getAttribute('aria-activedescendant') === $('.fb-item[aria-selected=true]').id), true);
+      await kb.keyboard.press('Enter');
+      await kb.waitForFunction(d => $('.crumb').textContent === d, tmp);
+      await kb.keyboard.type('fat16'); await kb.keyboard.press('Enter');
+      await kb.waitForFunction(() => $('#modal').classList.contains('hidden'));
+      assert.deepEqual(await kb.evaluate(() => [W.val.dev, document.activeElement.id, $('#app').inert]), [img, 'f-dev', false]);
+      // Das Neuzeichnen alle 2 s darf den Fokus nicht wegnehmen
+      await kb.evaluate(() => $('#nav a[href="#/certs"]').focus());
+      await kb.evaluate(async () => { S.jobs = []; navHTML(); $('#nav').dataset.h = ''; navHTML(); });
+      assert.equal(await focus(), '#/certs');
+      // Gefundene Dateien: Häkchen mit der Leertaste, die Liste bleibt stehen; Sortieren mit Eingabe
+      await kb.evaluate(() => { $('#view').innerHTML = '<h1>T</h1><div id="jresult"></div>'; renderUndelete($('#jresult'), { id: 'x', meta: { all: '1' }, result: [...Array(80)].map((_, n) => ({ key: 'k' + n, path: '/b/foto' + String(n).padStart(2, '0') + '.jpg', size: n + 1, deleted: true, chance: 'gut', modified: '2026-01-01T00:00:00Z' })) }); });
+      await kb.locator('[data-key=k60]').focus();
+      const before = await kb.evaluate(() => $('#uscroll').scrollTop);
+      await kb.keyboard.press('Space');
+      assert.deepEqual(await kb.evaluate(() => [document.activeElement.dataset.key, document.activeElement.checked, $('#uscroll').scrollTop]), ['k60', true, before]);
+      assert.ok(before > 0);
+      await kb.locator('[data-s=size]').focus(); await kb.keyboard.press('Enter'); await kb.keyboard.press('Enter');
+      assert.deepEqual(await kb.evaluate(() => [document.activeElement.dataset.s, document.activeElement.parentElement.getAttribute('aria-sort'), $('#utbody input').dataset.key]), ['size', 'descending', 'k79']);
+      // Löschdialog: Fokus im Eingabefeld, Tab bleibt im Dialog, Esc bricht ab und gibt den Fokus zurück
+      await kb.evaluate(() => { location.hash = '#/task/quick'; }); await kb.waitForSelector('#startBtn');
+      await kb.evaluate(() => { $('#startBtn').focus(); window.antwort = confirmDanger('Test', '/dev/x', null); });
+      assert.equal(await focus(), 'confIn');
+      for (let i = 0; i < 6; i++) { await kb.keyboard.press('Tab'); assert.ok(await kb.evaluate(() => document.activeElement === document.body || !!document.activeElement.closest('#modal,#toasts')), 'Fokus hinter dem Dialog'); }
+      await kb.keyboard.press('Escape');
+      assert.equal(await kb.evaluate(async () => [await window.antwort, document.activeElement.id].join()), 'false,startBtn');
+      ok('Tastatur: Assistent, Dateidialog, Dateiliste und Löschdialog ganz ohne Maus');
+    } catch (e) { fail('Tastatur: ' + e.message.split('\n').slice(0, 6).join(' | ') + ' @ ' + (String(e.stack).match(/js:(\d+)/) || [])[1]); }
+    await kb.close();
   }
 
   // Handy: eigene Ansicht (Leiste oben, Tabs unten, Menü als Schublade) – nichts ragt seitlich hinaus,

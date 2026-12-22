@@ -29,6 +29,8 @@ const qs = h => Object.fromEntries(new URLSearchParams((h.split('?')[1]) || ''))
 // so kommt die Oberfläche ohne Inline-Skripte aus (CSP ohne 'unsafe-inline' für Skripte).
 const ACTS = {
   nav: el => { location.hash = el.dataset.href; },
+  skip: () => focusContent(),
+  more: () => drawer(true),
   toggleVirtual: el => toggleVirtual(el.checked),
   refreshDash: () => refreshDash(),
   diskFilter: el => setDiskFilter(el),
@@ -50,7 +52,14 @@ for (const ev of ['click', 'change']) document.addEventListener(ev, e => {
   const f = el && ACTS[el.dataset[ev]];
   if (f) f(el, e);
 });
-function toast(msg, kind = '', onclick) { const t = document.createElement('div'); t.className = 'toast ' + kind; t.innerHTML = msg; t.onclick = () => { t.remove(); onclick && onclick(); }; $('#toasts').append(t); setTimeout(() => t.remove(), 9000); }
+function toast(msg, kind = '', onclick) { const t = document.createElement('div'); t.className = 'toast ' + kind; t.innerHTML = msg; t.onclick = () => { t.remove(); onclick && onclick(); }; if (kind === 'bad') t.setAttribute('role', 'alert'); toastKeys(t, 9000); }
+// Hinweise mit Aktion sind auch mit Tab und Eingabe erreichbar und bleiben stehen, solange der Fokus oder die Maus darauf ist.
+function toastKeys(t, ms) {
+  if (!$('button', t)) { t.tabIndex = 0; t.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t.click(); } }; }
+  $('#toasts').append(t);
+  const gone = () => { if (t.matches(':hover') || t.contains(document.activeElement)) setTimeout(gone, 2000); else t.remove(); };
+  setTimeout(gone, ms);
+}
 
 // ---------- Symbole ----------
 const P = {
@@ -84,7 +93,7 @@ const P = {
   play: 'M6 4l14 8-14 8z', stop: 'M6 6h12v12H6z', check: 'M4 12l5 5L20 6', x: 'M6 6l12 12M18 6L6 18',
   refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', key: 'M15 7a4 4 0 1 0 0 .01M12.5 9.5L3 19v2h3l1-1v-2h2v-2h2l1.5-1.5',
 };
-const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n] || P.info}"/></svg>`;
+const ic = (n, s = 18) => `<svg aria-hidden="true" viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n] || P.info}"/></svg>`;
 const mediaIcon = d => /USB|\bSD\b|Wechsel|Flash/i.test(d.media || '') || d.removable ? 'usb' : /SSD|NVMe/.test(d.media || '') ? 'ssd' : /Image/.test(d.media || '') ? 'file' : 'hdd';
 const FS_COL = { NTFS: 'var(--p1)', FAT32: 'var(--p3)', FAT16: 'var(--p3)', FAT12: 'var(--p3)', exFAT: 'var(--p6)', ext4: 'var(--p2)', ext3: 'var(--p2)', ext2: 'var(--p2)', XFS: 'var(--p2)', btrfs: 'var(--p2)', ZFS: 'var(--p2)', 'HFS+': 'var(--p4)', APFS: 'var(--p4)', BitLocker: 'var(--p5)', LUKS: 'var(--p5)', verschlüsselt: 'var(--p5)', swap: 'var(--p7)' };
 const fsCol = f => { if (!f) return 'var(--p7)'; for (const k in FS_COL) if (f.toLowerCase().startsWith(k.toLowerCase())) return FS_COL[k]; return 'var(--p7)'; };
@@ -143,8 +152,8 @@ const TASKS = [
       { k: 'countdown', type: 'number', label: 'Countdown vor dem Löschen (s)', def: 60 }, { k: 'poweroff', type: 'check', label: 'Rechner danach ausschalten', def: true }],
     args: v => { const a = ['fleet', 'server', '--dir', v.dir, '--method', v.method, '--countdown', String(v.countdown)]; if (v.iso) a.push('--iso', v.iso); if (v.poweroff) a.push('--poweroff'); return a; } },
   { id: 'clean', cat: 'wipe', icon: 'shield', danger: 1, title: 'Infizierte Platte sicher reinigen', desc: 'Für Datenträger mit Schadsoftware oder unbekanntem Inhalt: fpt hängt NICHTS ein und führt NICHTS aus, überschreibt das ganze Laufwerk (samt Bootsektoren und versteckten Bereichen) und legt danach eine frische Partition mit leerem Dateisystem an. Am sichersten über einen Schreibschutz-Adapter oder vom Live-System aus anschließen.',
-    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'fs', type: 'select', label: 'Neues Dateisystem', def: 'fat32', options: [['fat32', 'FAT32 (überall lesbar, ohne Zusatzwerkzeuge)'], ['exfat', 'exFAT (große Dateien)'], ['ntfs', 'NTFS (Windows)'], ['ext4', 'ext4 (Linux)']] }, { k: 'label', type: 'text', label: 'Bezeichnung', opt: 1 }, { k: 'random', type: 'check', label: 'Mit Zufall überschreiben (statt Nullen)', def: false }, { k: 'proof', type: 'check', label: 'Gegenprobe: danach nach Dateiresten suchen', def: true }, ...CERT, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }],
-    args: v => { const a = ['clean', v.dev, '--fs', v.fs]; if (v.label) a.push('--fs-label', v.label); if (v.random) a.push('--random'); if (v.proof) a.push('--proof'); return a.concat(certArgs(v)); } },
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk', write: 1 }, { k: 'fs', type: 'select', label: 'Neues Dateisystem', def: 'fat32', options: [['fat32', 'FAT32 (überall lesbar, ohne Zusatzwerkzeuge)'], ['exfat', 'exFAT (große Dateien)'], ['ntfs', 'NTFS (Windows)'], ['ext4', 'ext4 (Linux)']] }, { k: 'fslabel', type: 'text', label: 'Bezeichnung', opt: 1 }, { k: 'random', type: 'check', label: 'Mit Zufall überschreiben (statt Nullen)', def: false }, { k: 'proof', type: 'check', label: 'Gegenprobe: danach nach Dateiresten suchen', def: true }, ...CERT, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }],
+    args: v => { const a = ['clean', v.dev, '--fs', v.fs]; if (v.fslabel) a.push('--fs-label', v.fslabel); if (v.random) a.push('--random'); if (v.proof) a.push('--proof'); return a.concat(certArgs(v)); } },
   { id: 'cerase', cat: 'wipe', icon: 'shield', danger: 1, title: 'Krypto-Löschung (LUKS, BitLocker)', desc: 'Verschlüsselte Laufwerke in Sekunden löschen: Die Schlüsselbereiche werden vernichtet, der Rest ist danach nur noch Zufall – auch mit Kennwort oder Wiederherstellungsschlüssel.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', write: 1, allowFile: 1 }, { k: 'part', type: 'text', label: 'Partition (Nummer, leer = ganzes Laufwerk)', ph: 'z. B. 3', opt: 1 }, ...CERT, { k: 'certdir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }],
     args: v => ['crypto-erase', v.part ? v.dev + '#' + String(v.part).trim() : v.dev].concat(certArgs(v)) },
@@ -490,28 +499,31 @@ function navHTML() {
   const tm = cur.match(/^#\/task\/([^?/]+)/);
   if (tm) { const tk = TASKS.find(x => x.id === tm[1]); if (tk) cur = '#/cat/' + tk.cat; }
   const running = S.jobs.filter(j => !j.done).length;
-  const a = (h, icon, t, extra = '') => `<a href="${h}" class="${(cur === h || (h !== '#/' && cur.startsWith(h))) ? 'on' : ''}">${ic(icon)}<span>${t}</span>${extra}</a>`;
+  const a = (h, icon, t, extra = '') => `<a href="${h}" ${(cur === h || (h !== '#/' && cur.startsWith(h))) ? 'class="on" aria-current="page"' : ''}>${ic(icon)}<span>${t}</span>${extra}</a>`;
   let h = a('#/', 'home', 'Übersicht') + '<h6>Aufgaben</h6>';
   for (const [id, t, icon] of CATS) h += a('#/cat/' + id, icon, t);
   h += '<h6>Verlauf</h6>' + a('#/jobs', 'list', 'Aufträge', running ? `<span class="badge">${running}</span>` : '') + a('#/certs', 'cert', 'Zertifikate') + a('#/about', 'info', 'Info & Hilfe');
-  $('#nav').innerHTML = h;
+  setHTML($('#nav'), h);
   // Handy: Tabs unten (häufigste Ziele) und Seitentitel oben
-  const t = (hr, icon, label, extra = '') => `<a href="${hr}" class="${(cur === hr || (hr !== '#/' && cur.startsWith(hr))) ? 'on' : ''}">${ic(icon, 24)}<span>${label}</span>${extra}</a>`;
-  $('#tabbar').innerHTML = t('#/', 'home', 'Übersicht') + t('#/cat/wipe', 'trash', 'Löschen') + t('#/cat/rescue', 'life', 'Retten')
-    + t('#/jobs', 'list', 'Aufträge', running ? `<span class="badge">${running}</span>` : '') + `<button id="moreBtn" type="button">${ic('menu', 24)}<span>Mehr</span></button>`;
-  $('#moreBtn').onclick = () => drawer(true);
+  const t = (hr, icon, label, extra = '') => `<a href="${hr}" ${(cur === hr || (hr !== '#/' && cur.startsWith(hr))) ? 'class="on" aria-current="page"' : ''}>${ic(icon, 24)}<span>${label}</span>${extra}</a>`;
+  setHTML($('#tabbar'), t('#/', 'home', 'Übersicht') + t('#/cat/wipe', 'trash', 'Löschen') + t('#/cat/rescue', 'life', 'Retten')
+    + t('#/jobs', 'list', 'Aufträge', running ? `<span class="badge">${running}</span>` : '') + `<button id="moreBtn" type="button" data-click="more">${ic('menu', 24)}<span>Mehr</span></button>`);
   const on = $('#nav a.on span');
   $('#topTitle').textContent = on && cur !== '#/' ? on.textContent : cur.startsWith('#/disk/') ? 'Laufwerk' : cur.startsWith('#/job/') ? 'Auftrag' : 'Festplatten-Toolkit';
 }
-function drawer(open) { document.body.classList.toggle('drawer', open); }
+function drawer(open) {
+  document.body.classList.toggle('drawer', open);
+  $('#menuBtn').setAttribute('aria-expanded', String(open));
+  if (open) { const a = $('#nav a.on') || $('#nav a'); if (a) a.focus({ preventScroll: true }); }
+}
 
 // Jede Navigation zählt hoch. Seiten, die nachladen, prüfen danach, ob sie noch gezeigt werden –
 // sonst überschriebe eine langsame Seite die inzwischen geöffnete (z. B. Übersicht über einem Assistenten,
 // SMART-Werte von Laufwerk A im Kasten von Laufwerk B).
-let routeGen = 0;
+let routeGen = 0, routed = false;
 const stillShown = g => g === routeGen;
 async function route() {
-  const g = ++routeGen;
+  const g = ++routeGen, from = document.activeElement;
   if (shownJob) { shownJob.close(); shownJob = null; }
   S.pageDisk = null;
   navHTML();
@@ -529,7 +541,8 @@ async function route() {
     else if (parts[0] === 'certs') await viewCerts(v);
     else if (parts[0] === 'about') viewAbout(v);
     else v.innerHTML = '<div class="empty">Seite nicht gefunden</div>';
-  } catch (e) { if (stillShown(g)) v.innerHTML = `<div class="badbox">Fehler: ${esc(e.message)}</div>`; }
+  } catch (e) { if (stillShown(g)) v.innerHTML = `<h1>Fehler</h1><div class="badbox">Fehler: ${esc(e.message)}</div>`; }
+  if (stillShown(g)) { pageShown(routed && [from, document.body].includes(document.activeElement)); routed = true; }
 }
 
 // ---------- Übersicht ----------
@@ -641,14 +654,14 @@ function peChanged() {
 function peRender() {
   const box = $('#pe');
   if (!box) return;
-  if (!PE.dev) { box.innerHTML = `<h3>${ic('pie')} Aufteilung</h3><div class="mut">Bitte zuerst oben ein Laufwerk wählen.</div>`; return; }
-  if (!PE.lay) { box.innerHTML = `<h3>${ic('pie')} Aufteilung</h3>` + (PE.err ? `<div class="badbox">${esc(PE.err)}</div>` : `<div class="mut">Partitionen werden gelesen …</div>`); return; }
+  if (!PE.dev) { box.innerHTML = `<h2 class="h3">${ic('pie')} Aufteilung</h2><div class="mut">Bitte zuerst oben ein Laufwerk wählen.</div>`; return; }
+  if (!PE.lay) { box.innerHTML = `<h2 class="h3">${ic('pie')} Aufteilung</h2>` + (PE.err ? `<div class="badbox">${esc(PE.err)}</div>` : `<div class="mut">Partitionen werden gelesen …</div>`); return; }
   const l = PE.lay;
-  let h = `<div class="row"><h3 style="margin:0">${ic('pie')} Aufteilung</h3><span class="spacer"></span><button type="button" class="ghost" id="peReset">${ic('refresh')} Zurücksetzen</button></div>
+  let h = `<div class="row"><h2 class="h3" style="margin:0">${ic('pie')} Aufteilung</h2><span class="spacer"></span><button type="button" class="ghost" id="peReset">${ic('refresh')} Zurücksetzen</button></div>
     <div class="mut small">${esc(l.kind.toUpperCase())} · ${sz(l.sectors * l.sector_size)} · ${tr('Balken verschieben, am rechten Rand ziehen ändert die Größe. Graue Teile lassen sich nicht ändern.')}</div>
     ${l.tools === false && l.os === 'linux' ? '<p class="small warnbox">Es fehlen Werkzeuge für das Dateisystem – siehe Plan unten.</p>' : ''}
-    <div class="pe-bar" id="peBar"></div><div class="pe-scale mut small"><span>0</span><span>${sz(l.sectors * l.sector_size)}</span></div>
-    <div class="pe-rows" id="peRows"></div><div id="pePlan" class="pe-plan"></div>`;
+    <div class="pe-bar" id="peBar" aria-hidden="true"></div><div class="pe-scale mut small"><span>0</span><span>${sz(l.sectors * l.sector_size)}</span></div>
+    <div class="pe-rows" id="peRows"></div><div id="pePlan" class="pe-plan" role="status"></div>`;
   box.innerHTML = h;
   $('#peReset').onclick = () => { for (const k of Object.keys(PE.orig)) PE.geo[k] = { ...PE.orig[k] }; peChanged(); };
   peDraw();
@@ -669,13 +682,17 @@ function peDraw() {
   }
   bar.innerHTML = h;
   if (!rows) return;
+  if (rows.firstChild) { // nur die Zahlen ändern: Beim Weitertabben darf das nächste Feld nicht verschwinden
+    for (const el of $$('[data-pe]', rows)) { const g = PE.geo[el.dataset.i]; el.value = Math.round((el.dataset.pe === 'start' ? g.start : g.size) * ss / MiB); }
+    return;
+  }
   let r = `<div class="pe-row head"><span>Nr.</span><span>Dateisystem</span><span>Anfang (MiB)</span><span>Größe (MiB)</span><span></span></div>`;
   for (const p of l.partitions) {
     const g = PE.geo[p.index];
     r += `<div class="pe-row" data-i="${p.index}"><span><b>#${p.index}</b></span><span>${esc(p.fs || p.type || '–')}${p.label ? ' · ' + esc(p.label) : ''}${p.mounted && p.mounted.length ? `<br><span class="small" style="color:var(--bad)">${tr('eingehängt:')} ${esc(p.mounted.join(', '))}</span>` : ''}${p.why ? `<br><span class="small mut">${esc(p.why)}</span>` : ''}</span>
-      <span><span class="pe-ml">Anfang (MiB)</span><input type="number" min="0" step="1" data-pe="start" data-i="${p.index}" value="${Math.round(g.start * ss / MiB)}" ${p.move ? '' : 'disabled'}></span>
-      <span><span class="pe-ml">Größe (MiB)</span><input type="number" min="1" step="1" data-pe="size" data-i="${p.index}" value="${Math.round(g.size * ss / MiB)}" ${p.shrink || p.grow ? '' : 'disabled'}></span>
-      <span>${p.grow ? `<button type="button" class="ghost small" data-pe-max="${p.index}">Max</button>` : ''}</span></div>`;
+      <span><span class="pe-ml">Anfang (MiB)</span><input type="number" min="0" step="1" aria-label="#${p.index} ${tr('Anfang (MiB)')}" data-pe="start" data-i="${p.index}" value="${Math.round(g.start * ss / MiB)}" ${p.move ? '' : 'disabled'}></span>
+      <span><span class="pe-ml">Größe (MiB)</span><input type="number" min="1" step="1" aria-label="#${p.index} ${tr('Größe (MiB)')}" data-pe="size" data-i="${p.index}" value="${Math.round(g.size * ss / MiB)}" ${p.shrink || p.grow ? '' : 'disabled'}></span>
+      <span>${p.grow ? `<button type="button" class="ghost small" data-pe-max="${p.index}" aria-label="#${p.index} Max">Max</button>` : ''}</span></div>`;
   }
   rows.innerHTML = r;
 }
@@ -770,7 +787,7 @@ function renderSmart(box, x) {
 function viewCategory(v, id) {
   const c = CATS.find(x => x[0] === id) || CATS[0];
   let h = `<h1>${c[1]}</h1><p class="sub">Aufgabe wählen – ein Assistent führt durch die Einstellungen.</p><div class="grid g2">`;
-  for (const t of TASKS.filter(t => t.cat === c[0])) h += `<div class="card task ${t.danger === 1 ? 'danger' : ''}" data-click="nav" data-href="#/task/${esc(t.id)}"><div class="ti">${ic(t.icon, 20)}</div><div><b>${esc(t.title)}</b>${t.desc ? `<p>${esc(t.desc)}</p>` : ''}</div></div>`;
+  for (const t of TASKS.filter(t => t.cat === c[0])) h += `<a class="card task ${t.danger === 1 ? 'danger' : ''}" href="#/task/${esc(t.id)}"><div class="ti">${ic(t.icon, 20)}</div><div><b>${esc(t.title)}</b>${t.desc ? `<p>${esc(t.desc)}</p>` : ''}</div></a>`;
   v.innerHTML = h + '</div>';
 }
 
@@ -804,31 +821,34 @@ function diskOptions(f, cur) {
 }
 const diskListOptions = () => '<option value="">+ Laufwerk hinzufügen</option>' + S.disks.map(d => `<option value="${esc(d.path)}">${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}</option>`).join('');
 function fieldHTML(f, val) {
-  const v = val[f.k];
+  const v = val[f.k], id = 'f-' + f.k;
   const help = f.help ? (typeof f.help === 'function' ? f.help(val) : f.help) : '';
+  const at = `id="${id}" data-k="${f.k}"${help ? ` aria-describedby="${id}-h"` : ''}`; // Beschriftung und Hilfetext gehören zum Feld
+  const group = f.type === 'disks' || f.type === 'files';
   let inner = '';
   switch (f.type) {
     case 'disk':
-      inner = `<div class="inline"><select data-k="${f.k}">${diskOptions(f, v)}</select>${f.allowFile || f.allowDir ? `<button type="button" data-click="pickInto" data-key="${esc(f.k)}" data-mode="${f.save ? 'save' : f.allowDir ? 'dir' : 'file'}">${ic('folder')} Datei…</button>` : ''}<button type="button" class="ghost" title="Laufwerke neu einlesen" data-click="refreshTaskDisks">${ic('refresh')}</button></div>`; break;
+      inner = `<div class="inline"><select ${at}>${diskOptions(f, v)}</select>${f.allowFile || f.allowDir ? `<button type="button" data-click="pickInto" data-key="${esc(f.k)}" data-mode="${f.save ? 'save' : f.allowDir ? 'dir' : 'file'}">${ic('folder')} Datei…</button>` : ''}<button type="button" class="ghost" title="Laufwerke neu einlesen" aria-label="Laufwerke neu einlesen" data-click="refreshTaskDisks">${ic('refresh')}</button></div>`; break;
     case 'disks':
-      inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono ${x === 'missing' ? 'missing' : ''}" value="${esc(x)}" readonly><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}">${ic('x')}</button></div>`).join('') : '<div class="mut small" style="margin-bottom:6px">Noch keine Mitglieder – in der richtigen Reihenfolge hinzufügen, falls bekannt.</div>') +
-        `<div class="row"><select data-change="listAddSel" data-key="${esc(f.k)}">${diskListOptions()}</select><button type="button" data-click="listAddFile" data-key="${esc(f.k)}">${ic('folder')} Image…</button><button type="button" data-click="listAddMissing" data-key="${esc(f.k)}">fehlt (missing)</button></div>`; break;
+      inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono ${x === 'missing' ? 'missing' : ''}" value="${esc(x)}" readonly aria-label="${esc(tr(f.label))} ${i + 1}"><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}" title="Entfernen" aria-label="Entfernen">${ic('x')}</button></div>`).join('') : '<div class="mut small" style="margin-bottom:6px">Noch keine Mitglieder – in der richtigen Reihenfolge hinzufügen, falls bekannt.</div>') +
+        `<div class="row"><select aria-label="+ Laufwerk hinzufügen" data-change="listAddSel" data-key="${esc(f.k)}">${diskListOptions()}</select><button type="button" data-click="listAddFile" data-key="${esc(f.k)}">${ic('folder')} Image…</button><button type="button" data-click="listAddMissing" data-key="${esc(f.k)}">fehlt (missing)</button></div>`; break;
     case 'files':
-      inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono" value="${esc(x)}" readonly><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}">${ic('x')}</button></div>`).join('') : '') +
+      inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono" value="${esc(x)}" readonly aria-label="${esc(tr(f.label))} ${i + 1}"><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}" title="Entfernen" aria-label="Entfernen">${ic('x')}</button></div>`).join('') : '') +
         `<button type="button" data-click="listAddFile" data-key="${esc(f.k)}" data-ext="${esc(JSON.stringify(f.ext || []))}">${ic('folder')} Datei hinzufügen…</button>`; break;
     case 'file': case 'save': case 'dir':
-      inner = `<div class="inline"><input data-k="${f.k}" class="mono" value="${esc(v)}" placeholder="${esc(f.ph || '')}"><button type="button" data-click="pickInto" data-key="${esc(f.k)}" data-mode="${f.type === 'file' && f.allowDir ? 'any' : esc(f.type)}" data-ext="${esc(JSON.stringify(f.ext || []))}">${ic('folder')} Auswählen…</button></div>`; break;
+      inner = `<div class="inline"><input ${at} class="mono" value="${esc(v)}" placeholder="${esc(f.ph || '')}"><button type="button" data-click="pickInto" data-key="${esc(f.k)}" data-mode="${f.type === 'file' && f.allowDir ? 'any' : esc(f.type)}" data-ext="${esc(JSON.stringify(f.ext || []))}">${ic('folder')} Auswählen…</button></div>`; break;
     case 'select': {
       const opts = typeof f.options === 'function' ? f.options() : f.options;
-      inner = `<select data-k="${f.k}">${opts.map(([a, b]) => `<option value="${esc(a)}" ${a === v ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`; break;
+      inner = `<select ${at}>${opts.map(([a, b]) => `<option value="${esc(a)}" ${a === v ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`; break;
     }
-    case 'check': inner = `<label class="row" style="font-weight:400"><input type="checkbox" data-k="${f.k}" ${v ? 'checked' : ''}> ${esc(f.label)}</label>`; break;
-    case 'password': inner = `<input type="password" autocomplete="off" data-k="${f.k}" value="${esc(v)}">`; break;
-    case 'number': inner = `<input type="number" data-k="${f.k}" value="${esc(v)}">`; break;
-    default: inner = `<input data-k="${f.k}" value="${esc(v)}" placeholder="${esc(f.ph || '')}">`;
+    case 'check': inner = `<label class="row" style="font-weight:400"><input type="checkbox" ${at} ${v ? 'checked' : ''}> ${esc(f.label)}</label>`; break;
+    case 'password': inner = `<input type="password" autocomplete="off" ${at} value="${esc(v)}">`; break;
+    case 'number': inner = `<input type="number" ${at} value="${esc(v)}">`; break;
+    default: inner = `<input ${at} value="${esc(v)}" placeholder="${esc(f.ph || '')}">`;
   }
   if (f.type === 'parted') return '';
-  return `<div class="field">${f.type !== 'check' ? `<label class="f">${esc(f.label)}${f.opt ? ' <span class="mut small">(optional)</span>' : ''}</label>` : ''}${inner}${help ? `<div class="help">${esc(help)}</div>` : ''}</div>`;
+  const lbl = esc(f.label) + (f.opt ? ' <span class="mut small">(optional)</span>' : '');
+  return `<div class="field"${group ? ` role="group" aria-labelledby="${id}-l"` : ''}>${f.type === 'check' ? '' : group ? `<div class="f" id="${id}-l">${lbl}</div>` : `<label class="f" for="${id}">${lbl}</label>`}${inner}${help ? `<div class="help" id="${id}-h">${esc(help)}</div>` : ''}</div>`;
 }
 function readForm() {
   for (const el of $$('[data-k]', $('#view'))) W.val[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value.trim();
@@ -848,9 +868,9 @@ function renderTask(v) {
    <div class="grid task-grid ${t.fields.some(f => f.type === 'parted') ? 'one' : ''}"><div class="card" id="form">`;
   for (const f of t.fields) if (!f.show || f.show(val)) h += fieldHTML(f, val);
   const pf = t.fields.find(f => f.type === 'parted');
-  h += `</div>${pf ? '<div class="card pe" id="pe"></div>' : ''}<div class="card"><h3>Zusammenfassung</h3><div id="sum"></div><div style="margin-top:14px" class="row"><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic(isRescueTask(t.id) ? 'eye' : 'play')} ${isRescueTask(t.id) ? 'Vorschau' : danger ? 'Ausführen …' : 'Starten'}</button></div>
+  h += `</div>${pf ? '<div class="card pe" id="pe"></div>' : ''}<div class="card"><h2 class="h3">Zusammenfassung</h2><div id="sum"></div><div style="margin-top:14px" class="row"><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic(isRescueTask(t.id) ? 'eye' : 'play')} ${isRescueTask(t.id) ? 'Vorschau' : danger ? 'Ausführen …' : 'Starten'}</button></div>
    ${danger ? `<p class="small" style="color:var(--bad);margin-top:10px">${t.umbau ? 'Achtung: Diese Aktion baut die Partitionen um. Vorher sichern!' : 'Achtung: Diese Aktion verändert bzw. löscht Daten unwiderruflich.'}</p>` : ''}${S.info.admin ? '' : '<p class="small warnbox" style="margin-top:10px">fpt läuft ohne Administrator-/Root-Rechte – Laufwerkszugriffe schlagen fehl.</p>'}</div></div>`;
-  v.innerHTML = h;
+  keepFocus(v, () => { v.innerHTML = h; });
   const upd = () => { readForm(); let txt; try { txt = 'fpt ' + taskArgs().map(a => /\s/.test(a) ? `"${a}"` : a).join(' '); } catch (e) { txt = '…'; } $('#sum').innerHTML = summaryHTML() + `<div class="cmd" style="margin-top:10px">${esc(txt)}</div>`; };
   $('#form').addEventListener('input', upd);
   W.rendered = JSON.stringify(W.val); // Stand beim Zeichnen: abhängige Felder/Hilfetexte neu zeichnen, wenn sich etwas geändert hat
@@ -890,7 +910,7 @@ async function startTask() {
       if (PE.busy) { toast('Der Plan wird noch berechnet – bitte einen Moment.', 'bad'); return; }
       continue;
     }
-    if (f.type === 'disks' ? v[f.k].length < 2 : (v[f.k] === '' || v[f.k] == null)) { toast(`Bitte „${esc(f.label)}“ angeben.`, 'bad'); return; }
+    if (f.type === 'disks' ? v[f.k].length < 2 : (v[f.k] === '' || v[f.k] == null)) { toast(`Bitte „${esc(f.label)}“ angeben.`, 'bad'); const el = $('#f-' + f.k); if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); } return; }
   }
   const args = taskArgs();
   if (t.needCase) { // gewählter Ordner muss eine Fallakte sein – sonst klare Meldung statt fehlgeschlagenem Auftrag
@@ -959,7 +979,7 @@ function confirmDanger(title, target, d, planArgs, umbau) {
     openModal(`<header>${ic(umbau ? 'pie' : 'trash')}<b>${esc(title)}</b></header><div class="mb"><div class="badbox"><b>${umbau ? 'Partitionen werden umgebaut. Daten bleiben erhalten – bei einem Defekt des Laufwerks oder einem Fehler können sie trotzdem verloren gehen. Vorher sichern!' : 'Alle Daten auf dem Ziel gehen unwiderruflich verloren.'}</b></div>
       <div class="kv"><span>Ziel</span><span class="mono">${esc(target)}</span>${d ? `<span>Modell</span><span>${esc(d.model || '')}</span><span>Größe</span><span>${sz(d.size)}</span><span>Seriennummer</span><span class="mono">${esc(d.serial || '–')}</span>` : ''}</div>
       ${planArgs ? '<div id="confPlan" class="small" style="margin-top:8px">Vorgehen und Dauer werden ermittelt …</div>' : ''}
-      <p>Zum Bestätigen <b>${word}</b> eintippen:</p><input id="confIn" autocomplete="off"></div>
+      <p><label for="confIn">Zum Bestätigen <b>${word}</b> eintippen:</label></p><input id="confIn" autocomplete="off"></div>
       <footer><button data-click="closeModal">Abbrechen</button><button class="danger" id="confOk" disabled>Ausführen</button></footer>`);
     const i = $('#confIn'), b = $('#confOk');
     if (planArgs) post('/api/wipe-plan', { args: planArgs, env: LANG !== 'de' ? { FPT_LANG: LANG } : {} }).then(r => {
@@ -975,14 +995,12 @@ function confirmDanger(title, target, d, planArgs, umbau) {
 }
 
 // ---------- Modale Dialoge & Dateiauswahl ----------
-function openModal(html) { $('#modalBox').innerHTML = html; $('#modal').classList.remove('hidden'); }
-function closeModal() { $('#modal').classList.add('hidden'); const f = $('#modal').onclose; $('#modal').onclose = null; f && f(); }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').classList.contains('hidden')) closeModal(); });
+// openModal, hideModal und closeModal: siehe a11y.js
 async function pickInto(k, mode, ext) {
   readForm();
   const cur = W.val[k];
   const p = await pickFile({ mode, ext, start: cur });
-  if (p) { W.val[k] = p; renderTask($('#view')); }
+  if (p) { W.val[k] = p; renderTask($('#view')); refocus('#f-' + k); }
 }
 function pickFile(o) {
   // o.mode: file | save | dir | any
@@ -990,7 +1008,7 @@ function pickFile(o) {
     let dir = '', sel = '', name = '', want = o.mode === 'dir' ? (o.start || '') : '';
     if (o.start) { const i = Math.max(o.start.lastIndexOf('/'), o.start.lastIndexOf('\\')); if (o.mode === 'dir') dir = o.start; else if (i > 0) { dir = o.start.slice(0, i) || '/'; name = o.start.slice(i + 1); } }
     let done = false;
-    const finish = v => { if (done) return; done = true; $('#modal').onclose = null; $('#modal').classList.add('hidden'); res(v); };
+    const finish = v => { if (done) return; done = true; $('#modal').onclose = null; hideModal(); res(v); };
     const load = async d => {
       let r;
       try { r = await api('/api/browse?dir=' + encodeURIComponent(d)); } catch (e) { toast(esc(e.message), 'bad'); return; }
@@ -998,21 +1016,21 @@ function pickFile(o) {
       dir = r.dir;
       const ents = (r.entries || []).filter(e => e.dir || o.mode !== 'dir').filter(e => e.dir || !o.ext || !o.ext.length || o.ext.some(x => e.name.toLowerCase().endsWith(x)));
       const title = { file: 'Datei öffnen', save: 'Speichern unter', dir: 'Ordner wählen', any: 'Datei oder Ordner wählen' }[o.mode] || 'Auswählen';
-      openModal(`<header>${ic('folder')}<b>${title}</b><span class="spacer"></span><button class="ghost sm" id="fbClose">${ic('x')}</button></header><div class="mb">
+      openModal(`<header>${ic('folder')}<b>${title}</b><span class="spacer"></span><button class="ghost sm" id="fbClose" aria-label="Schließen">${ic('x')}</button></header><div class="mb">
         <div class="row" style="margin-bottom:8px">${r.roots.map(x => `<button class="sm" data-go="${esc(x.path)}">${esc(x.name)}</button>`).join('')}</div>
         <div class="row" style="margin-bottom:8px"><button class="sm" data-go="${esc(r.parent)}">↑ Übergeordnet</button><span class="crumb">${esc(r.dir)}</span></div>
         ${r.error ? `<div class="badbox">${esc(r.error)}</div>` : ''}
-        <div class="fb-list">${ents.map(e => `<div class="fb-item" data-p="${esc(e.path)}" data-dir="${e.dir ? 1 : ''}">${ic(e.dir ? 'folder' : 'file')}<span class="n">${esc(e.name)}</span><span class="mut small">${e.dir ? '' : sz(e.size)}</span><span class="mut small">${fmtDate(e.mtime)}</span></div>`).join('') || '<div class="empty">leer</div>'}</div>
-        ${o.mode === 'save' ? `<div class="field" style="margin-top:10px"><label class="f">Dateiname</label><input id="fbName" value="${esc(name)}"></div>` : ''}
-        ${o.mode === 'dir' ? `<div class="field" style="margin-top:10px"><label class="f">Ordner (auch neu – wird bei Bedarf angelegt)</label><input id="fbDir" class="mono" value="${esc(want || r.dir)}"></div>` : ''}
-        </div><footer><span class="mut small" style="margin-right:auto" id="fbSel">${esc(sel)}</span><button id="fbCancel">Abbrechen</button><button class="primary" id="fbOk">${o.mode === 'dir' ? 'Diesen Ordner wählen' : o.mode === 'save' ? 'Speichern' : 'Auswählen'}</button></footer>`);
+        <div class="fb-list" role="listbox" tabindex="0" aria-label="Dateien und Ordner">${ents.map((e, i) => `<div class="fb-item" role="option" aria-selected="false" id="fb${i}" data-p="${esc(e.path)}" data-dir="${e.dir ? 1 : ''}">${ic(e.dir ? 'folder' : 'file')}<span class="n">${esc(e.name)}</span><span class="mut small">${e.dir ? '' : sz(e.size)}</span><span class="mut small">${fmtDate(e.mtime)}</span></div>`).join('') || '<div class="empty">leer</div>'}</div>
+        ${o.mode === 'save' ? `<div class="field" style="margin-top:10px"><label class="f" for="fbName">Dateiname</label><input id="fbName" value="${esc(name)}"></div>` : ''}
+        ${o.mode === 'dir' ? `<div class="field" style="margin-top:10px"><label class="f" for="fbDir">Ordner (auch neu – wird bei Bedarf angelegt)</label><input id="fbDir" class="mono" value="${esc(want || r.dir)}"></div>` : ''}
+        </div><footer><span class="mut small" style="margin-right:auto" id="fbSel" role="status">${esc(sel)}</span><button id="fbCancel">Abbrechen</button><button class="primary" id="fbOk">${o.mode === 'dir' ? 'Diesen Ordner wählen' : o.mode === 'save' ? 'Speichern' : 'Auswählen'}</button></footer>`);
       $('#modal').onclose = () => finish(null);
       $('#fbClose').onclick = $('#fbCancel').onclick = () => finish(null);
       for (const b of $$('[data-go]')) b.onclick = () => load(b.dataset.go);
-      for (const it of $$('.fb-item')) {
-        it.onclick = () => { $$('.fb-item').forEach(x => x.classList.remove('sel')); it.classList.add('sel'); sel = it.dataset.p; $('#fbSel').textContent = sel; if (o.mode === 'save' && !it.dataset.dir) $('#fbName').value = sel.split(/[\\/]/).pop(); if (o.mode === 'dir' && it.dataset.dir) $('#fbDir').value = sel; };
-        it.ondblclick = () => { if (it.dataset.dir) load(it.dataset.p); else if (o.mode !== 'dir') finish(it.dataset.p); };
-      }
+      const pick = it => { $$('.fb-item').forEach(x => { x.classList.toggle('sel', x === it); x.setAttribute('aria-selected', String(x === it)); }); sel = it.dataset.p; $('#fbSel').textContent = sel; if (o.mode === 'save' && !it.dataset.dir) $('#fbName').value = sel.split(/[\\/]/).pop(); if (o.mode === 'dir' && it.dataset.dir) $('#fbDir').value = sel; };
+      const open = it => { if (it.dataset.dir) load(it.dataset.p); else if (o.mode !== 'dir') finish(it.dataset.p); };
+      fileKeys($('.fb-list'), { pick, open, up: () => load(r.parent) });
+      for (const i of [$('#fbName'), $('#fbDir')]) if (i) i.onkeydown = e => { if (e.key === 'Enter') $('#fbOk').click(); };
       $('#fbOk').onclick = () => {
         const sep = S.info.sep || '/';
         if (o.mode === 'dir') { const t = $('#fbDir').value.trim(); finish(t || dir); }
@@ -1046,21 +1064,22 @@ async function refreshJobs() {
   if ((location.hash || '') === '#/jobs') viewJobs($('#view'));
 }
 function progHTML(items, done, code) {
-  if (done) return `<div class="prog ${code === 0 ? 'ok' : 'bad'}"><div style="width:100%"></div></div>`;
-  if (!items || !items.length) return '<div class="prog ind"><div></div></div>';
+  if (done) return `<div class="prog ${code === 0 ? 'ok' : 'bad'}" aria-hidden="true"><div style="width:100%"></div></div>`;
+  if (!items || !items.length) return '<div class="prog ind" role="progressbar" aria-label="Fortschritt"><div></div></div>';
   return items.map(p => {
     const pct = p.total > 0 ? Math.min(100, p.done / p.total * 100) : -1;
     return `<div style="margin-bottom:8px"><div class="row small"><b>${esc(p.name ? p.name + ' · ' : '')}${esc(p.label || '')}</b><span class="spacer"></span>${pct >= 0 ? `<b>${pct.toFixed(1)} %</b>` : ''}</div>
-      <div class="prog ${pct < 0 ? 'ind' : ''}"><div style="width:${Math.max(pct, 0)}%"></div></div>
+      <div class="prog ${pct < 0 ? 'ind' : ''}" role="progressbar" aria-label="${esc(tr(p.label || 'Fortschritt'))}"${pct >= 0 ? ` aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"` : ''}><div style="width:${Math.max(pct, 0)}%"></div></div>
       <div class="row small mut">${p.total > 0 ? `${sz(p.done)} von ${sz(p.total)}` : p.done ? String(p.done) : ''}${p.rate > 0 && p.total > 0 ? ` · ${sz(p.rate)}/s` : ''}${p.eta > 0 ? ` · noch ${dur(p.eta)}` : ''}${p.extra ? ' · ' + esc(p.extra) : ''}</div></div>`;
   }).join('');
 }
 function viewJobs(v) {
   let h = `<div class="row"><h1>Aufträge</h1><span class="spacer"></span></div><p class="sub">Laufende und abgeschlossene Vorgänge – frühere Aufträge bleiben im Verlauf (letzte 200).</p>`;
   if (!S.jobs.length) h += '<div class="card empty">Noch keine Aufträge.</div>';
-  for (const j of S.jobs) h += `<div class="card" style="margin-bottom:10px;cursor:pointer" data-click="nav" data-href="#/job/${esc(j.id)}"><div class="row"><b>${esc(j.title)}</b>${j.meta && j.meta.verlauf ? ` <span class="chip" title="aus einer früheren Sitzung">${fmtDate(j.started)}</span>` : ''}<span class="spacer"></span>${j.done ? `<span class="chip ${j.code === 0 ? 'ok' : 'bad'}">${j.code === 0 ? 'fertig' : 'Fehler ' + j.code}</span>` : '<span class="chip acc">läuft</span>'}<span class="mut small">${fmtDate(j.started)}</span></div>
-     <div style="margin-top:8px">${progHTML(j.progress, j.done, j.code)}</div>${!j.done && j.last ? `<div class="mono small mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(j.last)}</div>` : ''}</div>`;
-  v.innerHTML = h;
+  for (const j of S.jobs) h += `<a class="card job" href="#/job/${esc(j.id)}"><div class="row"><b>${esc(j.title)}</b>${j.meta && j.meta.verlauf ? ` <span class="chip" title="aus einer früheren Sitzung">${fmtDate(j.started)}</span>` : ''}<span class="spacer"></span>${j.done ? `<span class="chip ${j.code === 0 ? 'ok' : 'bad'}">${j.code === 0 ? 'fertig' : 'Fehler ' + j.code}</span>` : '<span class="chip acc">läuft</span>'}<span class="mut small">${fmtDate(j.started)}</span></div>
+     <div style="margin-top:8px">${progHTML(j.progress, j.done, j.code)}</div>${!j.done && j.last ? `<div class="mono small mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(j.last)}</div>` : ''}</a>`;
+  if (!$('#jobList')) v.innerHTML = '<div id="jobList"></div>';
+  setHTML($('#jobList'), h);
 }
 let shownJob = null;
 async function viewJob(v, id) {
@@ -1069,17 +1088,17 @@ async function viewJob(v, id) {
   const jobURL = '/api/job?id=' + encodeURIComponent(id);
   const j = await api(jobURL, { cache: 'no-store' }).catch(err => { if (shownJob === view) throw err; });
   if (shownJob !== view) return;
-  v.innerHTML = `<div class="row"><a href="#/jobs" class="btn ghost">← Aufträge</a></div><div class="row" style="margin:8px 0 12px"><h1 style="margin:0">${esc(j.title)}</h1><span class="spacer"></span><span id="jstat"></span>
+  v.innerHTML = `<div class="row"><a href="#/jobs" class="btn ghost">← Aufträge</a></div><div class="row" style="margin:8px 0 12px"><h1 style="margin:0">${esc(j.title)}</h1><span class="spacer"></span><span id="jstat" role="status"></span>
      <button class="danger" id="jstop">${ic('stop')} Abbrechen</button><button id="jforget" class="ghost">Aus Liste entfernen</button></div>
      <div class="cmd" style="margin-bottom:12px">fpt ${esc(j.args.join(' '))}</div><div class="card" id="jprog"></div><div id="jresult"></div><div id="jnext"></div>
-     <h2>Ausgabe</h2><pre class="log" id="jlog"></pre>`;
+     <h2>Ausgabe</h2><pre class="log" id="jlog" tabindex="0" aria-label="Ausgabe"></pre>`;
   const log = $('#jlog');
   log.textContent = '';
   const current = () => shownJob === view && $('#jlog') === log;
   const setState = (prog, done, code) => {
     if (!current()) return;
     $('#jprog').innerHTML = progHTML(prog, done, code);
-    $('#jstat').innerHTML = done ? `<span class="chip ${code === 0 ? 'ok' : 'bad'}">${code === 0 ? '✔ abgeschlossen' : '✖ Fehler ' + code}</span>` : '<span class="chip acc">läuft …</span>';
+    setHTML($('#jstat'), done ? `<span class="chip ${code === 0 ? 'ok' : 'bad'}">${code === 0 ? '✔ abgeschlossen' : '✖ Fehler ' + code}</span>` : '<span class="chip acc">läuft …</span>');
     $('#jstop').style.display = done ? 'none' : ''; $('#jforget').style.display = done ? '' : 'none';
   };
   setState(j.progress, j.done, j.code);
@@ -1422,35 +1441,38 @@ function renderUndelete(box, j) {
   const st = { q: '', mode: j.meta?.all ? 'all' : 'del', sort: 'path', dir: 1, sel: new Set(), limit: 500, kind: '', minsz: 0, gallery: false };
   S.results[j.id] = st;
   const kinds = [...new Set(list.map(e => fileKind(e.path)))].sort();
-  const draw = () => {
+  const draw = () => keepFocus(box, redraw);
+  const redraw = () => {
     let rows = list.filter(e => (st.mode === 'all' || (st.mode === 'del' ? e.deleted : st.mode === 'good' ? e.deleted && /^gut/.test(e.chance) : !e.deleted)) && (!st.q || e.path.toLowerCase().includes(st.q))
       && (!st.kind || fileKind(e.path) === st.kind) && (!st.minsz || e.size >= st.minsz));
     rows.sort((a, b) => { const x = a[st.sort], y = b[st.sort]; return (x > y ? 1 : x < y ? -1 : 0) * st.dir; });
     const selSize = list.filter(e => st.sel.has(e.key)).reduce((a, e) => a + e.size, 0);
     const shown = rows.slice(0, st.limit);
-    const th = (k, t) => `<th class="sort" data-s="${k}">${t}${st.sort === k ? (st.dir > 0 ? ' ▲' : ' ▼') : ''}</th>`;
+    const th = (k, t) => `<th aria-sort="${st.sort === k ? (st.dir > 0 ? 'ascending' : 'descending') : 'none'}"><button type="button" class="sort" data-s="${k}">${t}${st.sort === k ? `<span aria-hidden="true">${st.dir > 0 ? ' ▲' : ' ▼'}</span>` : ''}</button></th>`;
+    const top = $('#uscroll') ? $('#uscroll').scrollTop : 0;
     box.innerHTML = `<h2>Gefundene Dateien <span class="chip">${list.length}</span> <span class="chip">${list.filter(e => e.deleted).length} gelöscht</span></h2>
-     <div class="card" style="padding:12px"><div class="row" style="margin-bottom:10px"><input id="uq" placeholder="Suchen (Pfad oder Name) …" value="${esc(st.q)}" style="max-width:320px">
-      <select id="um" style="max-width:220px"><option value="del">nur gelöschte</option><option value="good">gelöscht, gute Chance</option><option value="live">nur vorhandene</option><option value="all">alle</option></select>
-      <select id="uk" style="max-width:160px"><option value="">alle Typen</option>${kinds.map(k => `<option value="${k}">${k}</option>`).join('')}</select>
-      <select id="usz" style="max-width:160px"><option value="0">jede Größe</option><option value="10240">ab 10 KB</option><option value="102400">ab 100 KB</option><option value="1048576">ab 1 MB</option><option value="10485760">ab 10 MB</option></select>
+     <div class="card" style="padding:12px"><div class="row" style="margin-bottom:10px"><input id="uq" aria-label="Suchen (Pfad oder Name) …" placeholder="Suchen (Pfad oder Name) …" value="${esc(st.q)}" style="max-width:320px">
+      <select id="um" aria-label="Anzeigen" style="max-width:220px"><option value="del">nur gelöschte</option><option value="good">gelöscht, gute Chance</option><option value="live">nur vorhandene</option><option value="all">alle</option></select>
+      <select id="uk" aria-label="Dateityp" style="max-width:160px"><option value="">alle Typen</option>${kinds.map(k => `<option value="${k}">${k}</option>`).join('')}</select>
+      <select id="usz" aria-label="Größe" style="max-width:160px"><option value="0">jede Größe</option><option value="10240">ab 10 KB</option><option value="102400">ab 100 KB</option><option value="1048576">ab 1 MB</option><option value="10485760">ab 10 MB</option></select>
       <button class="sm" id="uall">Alle sichtbaren wählen</button><button class="sm ghost" id="unone">Auswahl leeren</button><button class="sm" id="ugood" title="Alle gelöschten mit guter Chance">Gute Chance wählen</button>
       <button class="sm ghost" id="ugal">${st.gallery ? 'Liste' : 'Miniaturen'}</button><span class="spacer"></span>
       <span class="mut">${st.sel.size} ausgewählt · ${sz(selSize)}</span><button class="primary" id="urec" ${st.sel.size ? '' : 'disabled'}>${ic('life')} Wiederherstellen …</button></div>
-      <div style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table><thead><tr><th></th>${th('path', 'Pfad')}${th('size', 'Größe')}${th('modified', 'Geändert')}${th('chance', 'Chance')}<th></th></tr></thead><tbody id="utbody">
-      ${shown.map(e => `<tr><td><input type="checkbox" data-key="${esc(e.key)}" ${st.sel.has(e.key) ? 'checked' : ''}></td><td class="mono small" style="word-break:break-all">${esc(e.path)}${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}</td><td>${sz(e.size)}</td><td class="small">${fmtDate(e.modified)}</td>
+      <div id="uscroll" tabindex="0" role="region" aria-label="Gefundene Dateien" style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table><thead><tr><td></td>${th('path', 'Pfad')}${th('size', 'Größe')}${th('modified', 'Geändert')}${th('chance', 'Chance')}<td></td></tr></thead><tbody id="utbody">
+      ${shown.map(e => `<tr><td><input type="checkbox" aria-label="${esc(e.path)}" data-key="${esc(e.key)}" ${st.sel.has(e.key) ? 'checked' : ''}></td><td class="mono small" style="word-break:break-all">${esc(e.path)}${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}</td><td>${sz(e.size)}</td><td class="small">${fmtDate(e.modified)}</td>
         <td><span class="chip ${/^gut|^vorhanden/.test(e.chance) ? 'ok' : /^teil/.test(e.chance) ? 'warn' : /überschr|verloren/.test(e.chance) ? 'bad' : ''}">${esc(e.chance)}</span></td>
-        <td>${e.size > 0 ? `<button class="sm ghost" data-pv="${esc(e.key)}" title="Vorschau">${ic('eye')}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Keine Treffer</td></tr>'}
+        <td>${e.size > 0 ? `<button class="sm ghost" data-pv="${esc(e.key)}" title="Vorschau" aria-label="${esc(tr('Vorschau'))}: ${esc(base(e.path))}">${ic('eye')}</button>` : ''}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">Keine Treffer</td></tr>'}
       </tbody></table>${rows.length > shown.length ? `<div class="empty"><button id="umore">${rows.length - shown.length} weitere anzeigen</button></div>` : ''}</div></div>`;
     if (st.gallery) {
       const imgs = shown.filter(e => isImg(e.path));
       const tb = $('#utbody');
       if (tb) tb.closest('table').outerHTML = `<div id="ugrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px">${
-        imgs.map(e => `<div class="card" style="padding:6px;text-align:center"><div class="thumb" data-pv="${esc(e.key)}" style="height:110px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:var(--bg2);border-radius:6px;overflow:hidden" title="${esc(e.path)}"><span class="mut small">${ic('eye')}</span></div>
+        imgs.map(e => `<div class="card" style="padding:6px;text-align:center"><button type="button" class="thumb" data-pv="${esc(e.key)}" aria-label="${esc(tr('Vorschau'))}: ${esc(base(e.path))}" style="height:110px;width:100%;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;background:var(--bg2);border-radius:6px;overflow:hidden" title="${esc(e.path)}"><span class="mut small">${ic('eye')}</span></button>
         <label class="small" style="display:flex;gap:4px;align-items:center;justify-content:center;margin-top:4px"><input type="checkbox" data-key="${esc(e.key)}" ${st.sel.has(e.key) ? 'checked' : ''}>${esc(base(e.path))}</label></div>`).join('') || '<div class="empty">Keine Bilder unter den Treffern</div>'}</div>`;
       const io = new IntersectionObserver((ents, obs) => { for (const en of ents) if (en.isIntersecting) { obs.unobserve(en.target); loadThumb(j, en.target, imgs.find(x => x.key === en.target.dataset.pv)); } }, { rootMargin: '200px' });
       for (const t of $$('#ugrid .thumb')) io.observe(t);
     }
+    if ($('#uscroll')) $('#uscroll').scrollTop = top; // sonst springt die Liste bei jedem Häkchen nach oben
     $('#um').value = st.mode;
     $('#uq').oninput = e => { st.q = e.target.value.toLowerCase(); const pos = e.target.selectionStart; draw(); const q = $('#uq'); q.focus(); q.setSelectionRange(pos, pos); };
     $('#um').onchange = e => { st.mode = e.target.value; draw(); };
@@ -1461,7 +1483,7 @@ function renderUndelete(box, j) {
     $('#uall').onclick = () => { rows.forEach(e => st.sel.add(e.key)); draw(); };
     $('#unone').onclick = () => { st.sel.clear(); draw(); };
     if ($('#umore')) $('#umore').onclick = () => { st.limit += 2000; draw(); };
-    for (const c of $$('th.sort', box)) c.onclick = () => { const k = c.dataset.s; st.dir = st.sort === k ? -st.dir : 1; st.sort = k; draw(); };
+    for (const c of $$('.sort', box)) c.onclick = () => { const k = c.dataset.s; st.dir = st.sort === k ? -st.dir : 1; st.sort = k; draw(); };
     for (const c of $$('input[data-key]', box)) c.onchange = () => { c.checked ? st.sel.add(c.dataset.key) : st.sel.delete(c.dataset.key); draw(); };
     for (const b of $$('[data-pv]', box)) b.onclick = () => previewFile(j, list.find(e => e.key === b.dataset.pv));
     $('#urec').onclick = async () => {
@@ -1548,28 +1570,27 @@ function savedToast(msg, path, dir, canOpen) {
     <div class="row" style="margin-top:8px">${canOpen ? '<button class="sm" data-a="file">Öffnen</button>' : ''}<button class="sm ghost" data-a="dir">Ordner öffnen</button></div>`;
   if (canOpen) $('[data-a=file]', t).onclick = e => { e.stopPropagation(); open(path); t.remove(); };
   $('[data-a=dir]', t).onclick = e => { e.stopPropagation(); open(dir); t.remove(); };
-  $('#toasts').append(t);
-  setTimeout(() => t.remove(), 15000);
+  toastKeys(t, 15000);
 }
 
 // ---------- Info ----------
 function viewAbout(v) {
   const i = S.info;
   v.innerHTML = `<h1>Info & Hilfe</h1><p class="sub">Festplatten-Toolkit ${esc(i.version)} – sicher löschen, retten, entschlüsseln, klonen, diagnostizieren. Freie Software unter der Apache-Lizenz 2.0.</p>
-   <div class="grid g2"><div class="card"><h3>Diese Sitzung</h3><div class="kv"><span>Rechner</span><span>${esc(i.host)}</span><span>System</span><span>${esc(i.os)} / ${esc(i.arch)}</span>
+   <div class="grid g2"><div class="card"><h2 class="h3">Diese Sitzung</h2><div class="kv"><span>Rechner</span><span>${esc(i.host)}</span><span>System</span><span>${esc(i.os)} / ${esc(i.arch)}</span>
     <span>Rechte</span><span>${i.admin ? '<span class="chip ok">Administrator/Root</span>' : '<span class="chip warn">eingeschränkt</span>'}</span><span>Zertifikate</span><span class="mono small">${esc(i.certDir)}</span><span>Rettungsziel</span><span class="mono small">${esc(i.outDir)}</span>
     <span>Bootbausteine</span><span class="mono small">${esc(i.assets || 'nicht vorhanden – werden bei Bedarf automatisch geladen (Multiboot/BIOS-Start)')}</span></div></div>
-   <div class="card"><h3>Version & Aktualisierung</h3><p class="mut">Installiert: <b>${esc(i.version)}</b></p><div class="row" style="margin:6px 0"><button class="btn" id="updBtn">${ic('refresh')} Auf neue Version prüfen</button></div><div id="updRes" class="small mut">Die Prüfung fragt nur die Veröffentlichungen des Projekts ab – es werden keine persönlichen Daten gesendet.</div></div>
-   <div class="card"><h3>Sicherheit</h3><ul style="margin:0;padding-left:18px"><li>Das Systemlaufwerk ist gegen Schreiben gesperrt.</li><li>Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“.</li><li>Rettungsfunktionen lesen nur von der Quelle.</li><li>Kennwörter werden nicht in Befehlszeilen übergeben.</li><li>Die Oberfläche ist nur von diesem Rechner aus erreichbar.</li></ul></div>
-   <div class="card"><h3>Tipps</h3><ul style="margin:0;padding-left:18px"><li>Gelöschte Dateien nie auf dasselbe Laufwerk retten.</li><li>Defekte Platten zuerst als Image sichern („Defektes Laufwerk sichern“), dann am Image arbeiten.</li><li>SSDs: Hardware-Löschung (Sanitize) ist schneller und gründlicher als Überschreiben.</li><li>Schritt-für-Schritt-Anleitung und Handbuch: siehe „Erste Schritte“.</li></ul></div>
-   <div class="card"><h3>Am Handy</h3><ul style="margin:0 0 10px;padding-left:18px"><li><b>Android-App</b> – installieren, dann den QR-Code mit der Kamera scannen und „Mit fpt öffnen“ wählen. Ohne Zertifikatswarnung, merkt sich das Live-System.</li><li><b>Web-App</b> (Android und iPhone) – im Browsermenü „Zum Startbildschirm hinzufügen“ (iPhone: Teilen → „Zum Home-Bildschirm“). Nach einem Neustart von fpt den QR-Code neu scannen.</li></ul>
+   <div class="card"><h2 class="h3">Version & Aktualisierung</h2><p class="mut">Installiert: <b>${esc(i.version)}</b></p><div class="row" style="margin:6px 0"><button class="btn" id="updBtn">${ic('refresh')} Auf neue Version prüfen</button></div><div id="updRes" class="small mut">Die Prüfung fragt nur die Veröffentlichungen des Projekts ab – es werden keine persönlichen Daten gesendet.</div></div>
+   <div class="card"><h2 class="h3">Sicherheit</h2><ul style="margin:0;padding-left:18px"><li>Das Systemlaufwerk ist gegen Schreiben gesperrt.</li><li>Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“.</li><li>Rettungsfunktionen lesen nur von der Quelle.</li><li>Kennwörter werden nicht in Befehlszeilen übergeben.</li><li>Die Oberfläche ist nur von diesem Rechner aus erreichbar.</li></ul></div>
+   <div class="card"><h2 class="h3">Tipps</h2><ul style="margin:0;padding-left:18px"><li>Gelöschte Dateien nie auf dasselbe Laufwerk retten.</li><li>Defekte Platten zuerst als Image sichern („Defektes Laufwerk sichern“), dann am Image arbeiten.</li><li>SSDs: Hardware-Löschung (Sanitize) ist schneller und gründlicher als Überschreiben.</li><li>Schritt-für-Schritt-Anleitung und Handbuch: siehe „Erste Schritte“.</li></ul></div>
+   <div class="card"><h2 class="h3">Am Handy</h2><ul style="margin:0 0 10px;padding-left:18px"><li><b>Android-App</b> – installieren, dann den QR-Code mit der Kamera scannen und „Mit fpt öffnen“ wählen. Ohne Zertifikatswarnung, merkt sich das Live-System.</li><li><b>Web-App</b> (Android und iPhone) – im Browsermenü „Zum Startbildschirm hinzufügen“ (iPhone: Teilen → „Zum Home-Bildschirm“). Nach einem Neustart von fpt den QR-Code neu scannen.</li></ul>
     <a class="btn" href="https://github.com/FleXIT01/Festplatten/releases/latest" target="_blank" rel="noopener">Android-App laden</a></div>
-   <div class="card"><h3>Problem melden</h3><p class="mut">Etwas funktioniert nicht (z. B. Netzwerk, WLAN, ein Laufwerk wird nicht erkannt)? Die Diagnose sammelt Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber, Kernel-Meldungen, Laufwerke und Boot-Modus in einer ZIP-Datei – ohne Kennwörter, Schlüssel oder Dateiinhalte. Einfach mitschicken.</p>
+   <div class="card"><h2 class="h3">Problem melden</h2><p class="mut">Etwas funktioniert nicht (z. B. Netzwerk, WLAN, ein Laufwerk wird nicht erkannt)? Die Diagnose sammelt Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber, Kernel-Meldungen, Laufwerke und Boot-Modus in einer ZIP-Datei – ohne Kennwörter, Schlüssel oder Dateiinhalte. Einfach mitschicken.</p>
     <div class="row" style="margin:6px 0"><button class="btn" id="diagBtn">${ic('download')} Diagnose ${i.local ? 'speichern' : 'herunterladen'}</button></div><div id="diagRes" class="small mut"></div></div>
-   <div class="card"><h3>Kommandozeile</h3><p class="mut">Jeder Assistent zeigt den entsprechenden Befehl – für Skripte und Wiederholung. Alle Befehle: <span class="mono">fpt help</span></p></div>
-   <div class="card"><h3>Erste Schritte</h3><ol style="margin:0 0 10px;padding-left:20px"><li><b>Übersicht</b>: alle Laufwerke mit Größe und Gesundheit – ein Klick zeigt Details und Aktionen.</li><li><b>Aufgabe wählen</b> (links), z. B. „Sicher löschen“ oder „Datenrettung“.</li><li><b>Assistent ausfüllen</b> – rechts steht, was passieren wird; „Ausführen“ startet.</li><li><b>Fortschritt</b> unter „Aufträge“; fpt meldet, wenn etwas fertig ist.</li></ol>
+   <div class="card"><h2 class="h3">Kommandozeile</h2><p class="mut">Jeder Assistent zeigt den entsprechenden Befehl – für Skripte und Wiederholung. Alle Befehle: <span class="mono">fpt help</span></p></div>
+   <div class="card"><h2 class="h3">Erste Schritte</h2><ol style="margin:0 0 10px;padding-left:20px"><li><b>Übersicht</b>: alle Laufwerke mit Größe und Gesundheit – ein Klick zeigt Details und Aktionen.</li><li><b>Aufgabe wählen</b> (links), z. B. „Sicher löschen“ oder „Datenrettung“.</li><li><b>Assistent ausfüllen</b> – rechts steht, was passieren wird; „Ausführen“ startet.</li><li><b>Fortschritt</b> unter „Aufträge“; fpt meldet, wenn etwas fertig ist.</li></ol>
     <a class="btn" href="https://github.com/FleXIT01/Festplatten/blob/main/docs/ANLEITUNG.md" target="_blank" rel="noopener">Anleitung öffnen</a> <a class="btn ghost" href="https://github.com/FleXIT01/Festplatten/blob/main/docs/HANDBUCH.md" target="_blank" rel="noopener">Handbuch</a></div>
-   <div class="card"><h3>Einrichten</h3>${i.os === 'darwin'
+   <div class="card"><h2 class="h3">Einrichten</h2>${i.os === 'darwin'
       ? '<p class="mut">„Festplatten-Toolkit.app“ in den Ordner „Programme“ ziehen – dann startet fpt per Klick aus dem Launchpad.</p>'
       : `<p class="mut">${i.os === 'windows' ? 'Verknüpfung im Startmenü und auf dem Desktop anlegen' : 'Eintrag „Festplatten-Toolkit“ im Anwendungsmenü anlegen'} – danach startet fpt per Klick, ohne Terminal.</p><button class="btn" id="instBtn">Einrichten</button>`}</div></div>`;
   const ib = $('#instBtn');

@@ -1137,5 +1137,12 @@ window.FPT_XL = {
   "The drive can only be used once it has a partition.": "Le disque n’est utilisable qu’avec une partition.",
   "In the space that was freed.": "Dans l’espace libéré.",
   "View result": "Voir le résultat",
-  "The self-test keeps running in the drive. Short: about 2 minutes, long: several hours.": "L’autotest continue dans le disque. Court : environ 2 minutes, long : plusieurs heures."
+  "The self-test keeps running in the drive. Short: about 2 minutes, long: several hours.": "L’autotest continue dans le disque. Court : environ 2 minutes, long : plusieurs heures.",
+  "Skip to content": "Aller au contenu",
+  "Main menu": "Menu principal",
+  "Quick access": "Accès rapide",
+  "Remove": "Retirer",
+  "Files and folders": "Fichiers et dossiers",
+  "Show": "Afficher",
+  "File type": "Type de fichier"
 };

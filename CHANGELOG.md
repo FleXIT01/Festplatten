@@ -22,6 +22,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Aktionen auf einer Seite.
 - **„Wie geht’s weiter?“ nach einem Auftrag:** z. B. nach dem Löschen „Zertifikat öffnen“, nach dem Klonen „Partition
   vergrößern“, nach dem Sichern „Sicherung prüfen“ – mit einem Klick und schon ausgefüllt.
+- **Bedienung ganz ohne Maus und mit Screenreader:** Alles ist mit Tab, Pfeiltasten und Eingabe erreichbar, auch der
+  Dateidialog (Anfangsbuchstaben springen, Rücktaste geht hoch). Felder sind mit Beschriftung und Hilfetext verknüpft,
+  Dialoge halten den Fokus, Hinweise und Fortschritt werden angesagt. Knöpfe und Texte haben mehr Kontrast.
 
 ### Geändert
 - **Fertige Programme gibt es nur noch bei den [Releases](https://github.com/FleXIT01/Festplatten/releases/latest),**
@@ -36,6 +39,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Behoben
 - SSDs hatten in der Oberfläche das Symbol eines USB-Sticks.
 - In den Fremdsprachen war die Zeile mit Geschwindigkeit und Restzeit verstümmelt.
+- **„Infizierte Platte sicher reinigen“:** Die eingegebene Bezeichnung ging in der Oberfläche verloren; war „Etikett mit
+  QR-Code“ angehakt, hieß das Laufwerk danach „true“.
+- Die Liste gefundener Dateien sprang bei jedem Häkchen nach oben.
 
 ## [2.10.1] – 2026-12-22
 

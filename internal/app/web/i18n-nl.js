@@ -1137,5 +1137,12 @@ window.FPT_XL = {
   "The drive can only be used once it has a partition.": "Pas met een partitie is de schijf te gebruiken.",
   "In the space that was freed.": "In de vrijgekomen ruimte.",
   "View result": "Resultaat bekijken",
-  "The self-test keeps running in the drive. Short: about 2 minutes, long: several hours.": "De zelftest loopt in de schijf door. Kort: circa 2 minuten, lang: enkele uren."
+  "The self-test keeps running in the drive. Short: about 2 minutes, long: several hours.": "De zelftest loopt in de schijf door. Kort: circa 2 minuten, lang: enkele uren.",
+  "Skip to content": "Naar de inhoud",
+  "Main menu": "Hoofdmenu",
+  "Quick access": "Snelle toegang",
+  "Remove": "Verwijderen",
+  "Files and folders": "Bestanden en mappen",
+  "Show": "Weergeven",
+  "File type": "Bestandstype"
 };

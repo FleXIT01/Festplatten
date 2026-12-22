@@ -28,7 +28,7 @@ function renderDash(v) {
   if (!S.usage) S.usage = {};
   v.innerHTML = `<div class="row dash-head"><div><h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p></div><span class="spacer"></span>
     <button data-click="openSearch" class="searchbtn">${ic('search')} <span>Suchen …</span> <kbd class="mono">${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : LANG === 'de' ? 'Strg K' : 'Ctrl K'}</kbd></button>
-    <button data-click="refreshDash">${ic('refresh')} <span>Aktualisieren</span></button></div>
+    <button data-click="refreshDash" aria-label="Aktualisieren">${ic('refresh')} <span>Aktualisieren</span></button></div>
   <section class="quick" aria-label="Schnellaktionen">${QUICK.map(([href, icon, col, t, d]) => `<a class="card" href="${href}"><i class="qi ${col}">${ic(icon, 22)}</i><span class="qt"><b>${t}</b><small>${d}</small></span></a>`).join('')}</section>
   <div class="grid g4 dstats" id="dStats"></div>
   <div class="dash">
@@ -57,7 +57,6 @@ function dashStats() {
   const health = !S.diskSmart ? '…' : bad ? `<span class="t-warn">${bad} auffällig</span>` : known ? '<span class="t-ok">alles gut</span>' : '<span>unbekannt</span>';
     setHTML($('#dStats'), `${stat('hdd', 'q-blue', 'Laufwerke', realDisks().length)}${stat('pie', 'q-violet', 'Gesamtkapazität', sz(total))}${stat('pulse', bad ? 'q-amber' : known ? 'q-green' : 'q-blue', 'Gesundheit', health)}${stat('list', 'q-cyan', 'Laufende Aufträge', S.jobs.filter(j => !j.done).length, 'dRunning')}`);
 }
-function setHTML(el, h) { if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
 
 // ---------- Laufwerke ----------
 function usageCell(d) {
@@ -254,7 +253,7 @@ function searchHits(idx, q) {
 }
 function openSearch() {
   if (!$('#modal').classList.contains('hidden')) return; // offene Dialoge nicht ersetzen
-  const back = document.activeElement, idx = searchIndex();
+  const idx = searchIndex();
   openModal(`<div class="sbox"><div class="sin">${ic('search', 20)}<input id="sq" type="text" role="combobox" aria-expanded="true" aria-controls="sres" aria-autocomplete="list" aria-label="Suchen" placeholder="Funktion oder Laufwerk suchen …" autocomplete="off" spellcheck="false"><button class="ghost sm" data-click="closeModal" aria-label="Schließen">${ic('x')}</button></div><div id="sres" role="listbox" aria-label="Treffer"></div></div>`);
   const inp = $('#sq'), res = $('#sres');
   let hits = [], sel = 0;
@@ -265,7 +264,6 @@ function openSearch() {
     inp.removeAttribute('aria-activedescendant');
     mark();
   };
-  $('#modal').onclose = () => { if (back && back.isConnected) back.focus(); };
   inp.addEventListener('input', draw);
   inp.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (hits.length) { sel = (sel + (e.key === 'ArrowDown' ? 1 : hits.length - 1)) % hits.length; mark(); } }
@@ -293,7 +291,7 @@ function pageStats() {
   if (u && u.known) $('#pUse').innerHTML = `<div class="use"><div class="meter ${u.used / u.known >= .95 ? 'bad' : u.used / u.known >= .85 ? 'warn' : ''}"><i style="width:${Math.min(100, u.used / u.known * 100).toFixed(1)}%"></i></div></div><span class="mut small">${sz(u.used)} von ${sz(u.known)}</span>`;
 }
 async function viewDisk(v, path) {
-  v.innerHTML = '<div class="empty">Laufwerk wird gelesen …</div>';
+  v.innerHTML = '<h1>Laufwerk</h1><div class="empty">Laufwerk wird gelesen …</div>';
   const g = routeGen, enc = encodeURIComponent(path);
   const d = await api('/api/disk?path=' + enc);
   if (!stillShown(g)) return;

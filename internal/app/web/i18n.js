@@ -669,6 +669,13 @@ const EN = {
   'Im frei gewordenen Platz.': 'In the space that was freed.',
   'Ergebnis ansehen': 'View result',
   'Der Selbsttest läuft im Laufwerk weiter. Kurz: rund 2 Minuten, lang: mehrere Stunden.': 'The self-test keeps running in the drive. Short: about 2 minutes, long: several hours.',
+  'Zum Inhalt springen': 'Skip to content',
+  'Hauptmenü': 'Main menu',
+  'Schnellzugriff': 'Quick access',
+  'Entfernen': 'Remove',
+  'Dateien und Ordner': 'Files and folders',
+  'Anzeigen': 'Show',
+  'Dateityp': 'File type',
 };
 
 // Texte mit eingesetzten Werten

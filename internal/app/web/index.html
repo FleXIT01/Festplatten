@@ -17,8 +17,9 @@
 <script src="/static/i18n.js"></script>
 </head>
 <body>
+<button type="button" id="skip" data-click="skip">Zum Inhalt springen</button>
 <header id="topbar">
-  <button class="ghost" id="menuBtn" aria-label="Menü"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button class="ghost" id="menuBtn" aria-label="Menü" aria-expanded="false" aria-controls="side"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <b id="topTitle">Festplatten-Toolkit</b>
   <button class="ghost" id="topSearch" data-click="openSearch" aria-label="Suchen" title="Suchen"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 1 0 0-14M21 21l-4.3-4.3"/></svg></button>
 </header>
@@ -28,7 +29,7 @@
       <svg viewBox="0 0 24 24" width="30" height="30"><rect x="2" y="4" width="20" height="16" rx="3" fill="var(--acc)"/><circle cx="16" cy="12" r="3.2" fill="#fff"/><rect x="5" y="8" width="6" height="1.6" rx=".8" fill="#fff" opacity=".8"/><rect x="5" y="11.2" width="4" height="1.6" rx=".8" fill="#fff" opacity=".6"/></svg>
       <div><b>Festplatten-Toolkit</b><small>Version {{VERSION}}</small></div>
     </div>
-    <nav id="nav"></nav>
+    <nav id="nav" aria-label="Hauptmenü"></nav>
     <div class="side-foot">
       <button class="ghost" id="themeBtn" title="Hell/Dunkel">◐ Darstellung</button>
       <select id="langSel" class="ghost" title="Sprache / Language / Langue / Lingua / Idioma / Taal / Język" aria-label="Sprache / Language"></select>
@@ -43,9 +44,10 @@
   </main>
 </div>
 <div id="scrim"></div>
-<nav id="tabbar"></nav>
-<div id="modal" class="modal hidden"><div class="modal-box" id="modalBox" role="dialog" aria-modal="true"></div></div>
-<div id="toasts"></div>
+<nav id="tabbar" aria-label="Schnellzugriff"></nav>
+<div id="modal" class="modal hidden"><div class="modal-box" id="modalBox" role="dialog" aria-modal="true" tabindex="-1"></div></div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<script src="/static/a11y.js"></script>
 <script src="/static/disks.js"></script>
 <script src="/static/dash.js"></script>
 <script src="/static/next.js"></script>

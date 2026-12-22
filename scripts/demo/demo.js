@@ -117,7 +117,7 @@ const SMART = {
   await caption(de ? 'Sicher löschen – mit Verifikation und signiertem Zertifikat' : 'Secure erase – verified, with a signed certificate');
   await page.evaluate(() => { location.hash = '#/cat/wipe'; });
   await wait(1200);
-  await click('.card.task[data-href="#/task/wipe"]', 1000);
+  await click('.card.task[href="#/task/wipe"]', 1000);
   await point(page.locator('select[data-k="dev"]'));
   await page.selectOption('select[data-k="dev"]', STICK);
   await page.evaluate(() => { W.val.method = 'zero'; W.val.verify = 'full'; renderTask($('#view')); });
