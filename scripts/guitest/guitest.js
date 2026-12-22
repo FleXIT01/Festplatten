@@ -866,9 +866,9 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     let n = 0;
     for (const [id, vals, code, lines, want] of cases) {
       const args = await page.evaluate(([id, vals]) => { const t = TASKS.find(t => t.id === id), v = {}; for (const f of t.fields) v[f.k] = defVal(f) ?? ''; return t.args({ ...v, ...vals }); }, [id, vals]);
-      job = { id: 'n' + ++n, title: 'Test', args, done: true, code, started: new Date(), lines };
+      job = { id: 'n' + ++n, title: 'Test ' + n, args, done: true, code, started: new Date(), lines };
       await page.evaluate(i => { location.hash = '#/job/' + i; }, job.id);
-      await page.waitForFunction(([l, w]) => $('#jlog') && $('#jlog').textContent === l && $$('#jnext .dtip').length >= w, [lines.join('\n'), want.length], { timeout: 4000 }).catch(() => {});
+      await page.waitForFunction(([t, l, w]) => $('#view h1') && $('#view h1').textContent.trim() === t && $('#jlog') && $('#jlog').textContent === l && $$('#jnext .dtip').length >= w, [job.title, lines.join('\n'), want.length], { timeout: 4000 }).catch(() => {});
       const got = await page.evaluate(() => $$('#jnext .dtip').map(a => a.dataset.click ? 'cert' : a.getAttribute('href') ? a.getAttribute('href').split(/[/?]/)[2] : ''));
       if (JSON.stringify(got) !== JSON.stringify(want)) fail(`Nächste Schritte nach ${id} (${code}): ${JSON.stringify(got)} statt ${JSON.stringify(want)}`);
       if (await page.evaluate(() => $$('#jnext i').some(i => !/ d="M/.test(i.innerHTML)))) fail('Nächste Schritte nach ' + id + ': Symbol fehlt');

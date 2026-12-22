@@ -44,6 +44,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **„Infizierte Platte sicher reinigen“:** Die eingegebene Bezeichnung ging in der Oberfläche verloren; war „Etikett mit
   QR-Code“ angehakt, hieß das Laufwerk danach „true“.
 - Die Liste gefundener Dateien sprang bei jedem Häkchen nach oben.
+- **macOS:** Eingehängte Abbilder (DMG, IMG) fehlten in der Laufwerksliste, auch mit „Virtuelle Laufwerke“.
 
 ## [2.10.1] – 2026-12-22
 

@@ -250,8 +250,10 @@ func List() ([]Info, error) {
 		if info == nil {
 			continue
 		}
-		if PlistString(info, "VirtualOrPhysical") == "Virtual" {
-			continue // APFS-Container (synthetisch)
+		// APFS-Container u. Ä. sind nur eine Sicht auf ein anderes Laufwerk. Eingehängte Abbilder meldet
+		// macOS auch als „Virtual“ – die gehören in die Liste.
+		if len(stores[id]) > 0 || PlistString(info, "VirtualOrPhysical") == "Virtual" && !strings.EqualFold(PlistString(info, "BusProtocol"), "Disk Image") {
+			continue
 		}
 		inf := Info{Path: "/dev/" + id, RawPath: "/dev/r" + id, Name: id, Index: i}
 		inf.Model = PlistString(info, "MediaName")

@@ -68,13 +68,14 @@ func TestMarkErkenntAnUndAbstecken(t *testing.T) {
 	name := dev[strings.LastIndex(dev, "/")+1:]
 	waitFor("Anstecken", func() bool { m := Mark(); return m != vorher && strings.Contains(m, name) })
 	drin := false
-	if l, err := List(); err == nil {
+	l, err := List()
+	if err == nil {
 		for _, d := range l {
 			drin = drin || d.Path == dev && d.Virtual
 		}
 	}
 	if !drin {
-		t.Errorf("%s fehlt in der Laufwerksliste", dev)
+		t.Errorf("%s fehlt in der Laufwerksliste (%v): %+v", dev, err, l)
 	}
 	mit := Mark()
 	if out, err := exec.Command(detach[0], append(detach[1:], dev)...).CombinedOutput(); err != nil {
