@@ -198,3 +198,27 @@ func TestCarveResume(t *testing.T) {
 		}
 	})
 }
+
+// Lässt sich der Bericht nicht schreiben, müssen Stand und Fundliste bleiben – sonst wäre die Liste
+// der Funde nach stundenlanger Suche weg.
+func TestCarveReportFails(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "fpt-carve-bericht.csv"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Run(resumeDisk(t), Options{OutDir: dir, Formats: resumeFormats()})
+	if err != nil || len(st.Files) == 0 {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if st.ReportError == "" {
+		t.Error("fehlender Bericht nicht gemeldet")
+	}
+	os.Remove(filepath.Join(dir, "fpt-carve-bericht.csv"))
+	st2, err := Run(resumeDisk(t), Options{OutDir: dir, Formats: resumeFormats(), Resume: true})
+	if err != nil || summary(st2) != summary(st) || st2.ReportError != "" {
+		t.Fatalf("Bericht nicht nachgeholt: %+v %v", st2, err)
+	}
+	if n := strings.Count(reportBody(t, dir), "\n"); n < len(st.Files) {
+		t.Errorf("Bericht hat nur %d Zeilen für %d Funde", n, len(st.Files))
+	}
+}

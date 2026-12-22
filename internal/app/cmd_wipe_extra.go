@@ -39,6 +39,9 @@ func recoveryProof(d disk.Device, start, end int64) (int, string) {
 	if err != nil {
 		return -1, "nicht durchführbar: " + err.Error()
 	}
+	if st.Unfinished { // angehalten: nichts gefunden heißt dann nicht „nichts mehr da“
+		return -1, fmt.Sprintf("abgebrochen – kein Ergebnis (nur %s durchsucht)", ui.SI(st.Scanned))
+	}
 	if len(st.Files) == 0 {
 		return 0, fmt.Sprintf("bestanden – keine Datei mehr auffindbar (%s durchsucht)", ui.SI(st.Scanned))
 	}

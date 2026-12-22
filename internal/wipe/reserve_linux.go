@@ -46,9 +46,15 @@ func fillReserve(dir, workDir string, block []byte) (written int64) {
 		n, err := f.Write(block)
 		written += int64(n)
 		if err != nil || n == 0 {
-			return written
+			break
 		}
 	}
+	// Auch Verzeichnis- und Verwaltungsblöcke der Füllung liegen auf früher belegtem Platz. Sie stehen
+	// zunächst nur im Journal; würden sie vorher wieder frei, bliebe dort der alte Inhalt. Deshalb das
+	// Journal jetzt ausschreiben (EXT4_IOC_CHECKPOINT, ab Linux 5.14).
+	var flags uint32
+	_, _, _ = syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), 0x4004662B, uintptr(unsafe.Pointer(&flags)))
+	return written
 }
 
 // hiddenReserve: Reserve, die statfs verschweigt (XFS_IOC_GET_RESBLKS).

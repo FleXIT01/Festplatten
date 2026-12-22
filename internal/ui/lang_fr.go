@@ -3394,6 +3394,8 @@ var frPairs = [...][2]string{
 	{"Not reachable (file system reserve)", "Inaccessible (réserve du système de fichiers)"},
 	{"%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything.", "%s sont gardés en réserve par le système de fichiers – des restes de fichiers supprimés peuvent y subsister. Seul l’effacement du disque entier élimine tout."},
 	{"adapter returns the native capacity only truncated", "l’adaptateur ne renvoie la capacité native que tronquée"},
+	{"aborted – no result (only %s scanned)", "interrompu – aucun résultat (seulement %s parcourus)"},
+	{"Report not written completely: %s – the finds are saved. Fix the cause (e.g. free up space) and run the same command with --resume.", "Rapport incomplet : %s – les fichiers trouvés sont enregistrés. Corrigez la cause (p. ex. libérer de l’espace) et relancez la même commande avec --resume."},
 }
 
 func init() { register("fr", frPairs[:]) }

@@ -3394,6 +3394,8 @@ var nlPairs = [...][2]string{
 	{"Not reachable (file system reserve)", "Niet bereikbaar (reserve van het bestandssysteem)"},
 	{"%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything.", "%s houdt het bestandssysteem in reserve – daar kunnen resten van verwijderde bestanden blijven staan. Alleen het wissen van de hele schijf verwijdert alles."},
 	{"adapter returns the native capacity only truncated", "adapter geeft de oorspronkelijke capaciteit slechts afgekapt door"},
+	{"aborted – no result (only %s scanned)", "afgebroken – geen resultaat (slechts %s doorzocht)"},
+	{"Report not written completely: %s – the finds are saved. Fix the cause (e.g. free up space) and run the same command with --resume.", "Rapport niet volledig geschreven: %s – de gevonden bestanden zijn opgeslagen. Los de oorzaak op (bijv. ruimte vrijmaken) en start dezelfde opdracht met --resume."},
 }
 
 func init() { register("nl", nlPairs[:]) }

@@ -5,7 +5,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // wipe --part löscht nur eine Partition; wipe --proof bestätigt per Carving.
@@ -43,5 +46,18 @@ func TestWipeProof(t *testing.T) {
 	o := mustOK(t, "wipe", img, "--method", "zero", "--proof", "--cert-dir", t.TempDir())
 	if !strings.Contains(o, "Gegenprobe") {
 		t.Fatalf("keine Gegenprobe: %s", o)
+	}
+}
+
+// Eine angehaltene Gegenprobe hat nichts bewiesen – auch wenn sie bis dahin nichts gefunden hat.
+func TestProofStopped(t *testing.T) {
+	atomic.StoreInt32(&Stop, 1)
+	defer atomic.StoreInt32(&Stop, 0)
+	d := testutil.NewMemDisk(40 << 20)
+	if n, note := recoveryProof(d, 0, 0); n >= 0 || !strings.Contains(note, "kein Ergebnis") {
+		t.Errorf("angehalten, aber: %d %q", n, note)
+	}
+	if n, err := findPlanted(d, []int64{0}); err == nil {
+		t.Errorf("Hardware-Test: angehalten, aber %d Funde ohne Fehler", n)
 	}
 }

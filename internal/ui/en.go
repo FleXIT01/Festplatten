@@ -3433,4 +3433,6 @@ var enPairs = [...][2]string{
 	{"Nicht erreichbar (Reserve des Dateisystems)", "Not reachable (file system reserve)"},
 	{"%s hält das Dateisystem in Reserve – dort können Reste gelöschter Dateien bleiben. Restlos geht es nur mit dem Löschen des ganzen Laufwerks.", "%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything."},
 	{"Adapter liefert die native Kapazität nur verkürzt", "adapter returns the native capacity only truncated"},
+	{"abgebrochen – kein Ergebnis (nur %s durchsucht)", "aborted – no result (only %s scanned)"},
+	{"Bericht nicht vollständig geschrieben: %s – die Funde sind gesichert. Ursache beheben (z. B. Platz schaffen) und denselben Befehl mit --resume starten.", "Report not written completely: %s – the finds are saved. Fix the cause (e.g. free up space) and run the same command with --resume."},
 }

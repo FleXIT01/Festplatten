@@ -47,6 +47,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   wenn der Name gleich anfängt (z. B. sda1 und sda10). Beschrieben wurde er nicht.
 - **Versteckter Bereich (HPA) hinter USB-Adaptern:** Liefert der Adapter die Größe nur verkürzt, meldet fpt jetzt
   „nicht prüfbar“ statt „nicht vorhanden“.
+- **Wurde die Gegenprobe nach dem Löschen abgebrochen, stand im Zertifikat trotzdem „bestanden“.** Jetzt steht dort
+  „abgebrochen – kein Ergebnis“. Dasselbe gilt für die Gegenprobe im Hardware-Test.
+- **Dateisuche (Carving):** Ließ sich der Bericht am Ende nicht schreiben (z. B. Datenträger voll), sagte fpt nichts
+  und löschte die gesicherte Liste der Funde. Jetzt warnt es, und `--resume` holt den Bericht nach.
 - Beim Schreddern mit „Datei behalten“ war die Datei danach bis zu 4 KB größer.
 - SSDs hatten in der Oberfläche das Symbol eines USB-Sticks.
 - In den Fremdsprachen war die Zeile mit Geschwindigkeit und Restzeit verstümmelt.

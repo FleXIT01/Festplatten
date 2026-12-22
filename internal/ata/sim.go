@@ -66,6 +66,21 @@ func scsiCmd(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Duration
 	return scsiCmdOS(fd, cdb, dir, data, timeout)
 }
 
+// SCSI führt einen beliebigen SCSI-Befehl aus.
+func SCSI(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Duration) ([]byte, error) {
+	sb, st, err := scsiCmd(fd, cdb, dir, data, timeout)
+	if err != nil {
+		return sb, err
+	}
+	if st != 0 {
+		k, asc, ascq := parseSense(sb)
+		if k != 0 && k != 1 {
+			return sb, &SCSIError{Status: st, Key: k, ASC: asc, ASCQ: ascq}
+		}
+	}
+	return sb, nil
+}
+
 func nvmeNSID(fd uintptr) uint32 {
 	if simFor(fd) != nil {
 		return 1

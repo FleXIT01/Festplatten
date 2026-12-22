@@ -3394,6 +3394,8 @@ var esPairs = [...][2]string{
 	{"Not reachable (file system reserve)", "No accesible (reserva del sistema de archivos)"},
 	{"%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything.", "%s los mantiene en reserva el sistema de archivos: allí pueden quedar restos de archivos borrados. Solo el borrado de toda la unidad lo elimina todo."},
 	{"adapter returns the native capacity only truncated", "el adaptador devuelve la capacidad nativa solo truncada"},
+	{"aborted – no result (only %s scanned)", "interrumpido – sin resultado (solo %s analizados)"},
+	{"Report not written completely: %s – the finds are saved. Fix the cause (e.g. free up space) and run the same command with --resume.", "Informe no escrito por completo: %s – los hallazgos están guardados. Corrija la causa (p. ej. liberar espacio) y ejecute el mismo comando con --resume."},
 }
 
 func init() { register("es", esPairs[:]) }

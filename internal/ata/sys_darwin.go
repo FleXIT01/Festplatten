@@ -19,11 +19,6 @@ func scsiCmdOS(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Durati
 	return nil, 0, errMac
 }
 
-// SCSI ist unter macOS nicht verfügbar.
-func SCSI(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Duration) ([]byte, error) {
-	return nil, errMac
-}
-
 func ataCmdOS(fd uintptr, r *Regs, ext bool, dir Dir, data []byte, timeout time.Duration, ckCond bool) error {
 	return errMac
 }

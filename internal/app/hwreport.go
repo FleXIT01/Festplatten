@@ -17,6 +17,7 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/qr"
 	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/wipe"
 )
 
 // Hardware-Berichte einreichen: aus einem Prüfprotokoll von „fpt hwtest“ entsteht ein fertig ausgefülltes
@@ -251,6 +252,9 @@ func findPlanted(d disk.Device, offs []int64) (int, error) {
 		st, err := carve.Run(d, carve.Options{Formats: carve.Formats, DryRun: true, Start: off, End: off + hwPlantSize, MinSize: 512, Stop: &Stop})
 		if err != nil {
 			return found, err
+		}
+		if st.Unfinished {
+			return found, wipe.ErrAborted
 		}
 		found += len(st.Files)
 	}

@@ -81,21 +81,6 @@ func scsiCmdOS(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Durati
 	return sb, h.Status, nil
 }
 
-// SCSI führt einen beliebigen SCSI-Befehl aus.
-func SCSI(fd uintptr, cdb []byte, dir Dir, data []byte, timeout time.Duration) ([]byte, error) {
-	sb, st, err := scsiCmd(fd, cdb, dir, data, timeout)
-	if err != nil {
-		return sb, err
-	}
-	if st != 0 {
-		k, asc, ascq := parseSense(sb)
-		if k != 0 && k != 1 {
-			return sb, &SCSIError{Status: st, Key: k, ASC: asc, ASCQ: ascq}
-		}
-	}
-	return sb, nil
-}
-
 func ataCmdOS(fd uintptr, r *Regs, ext bool, dir Dir, data []byte, timeout time.Duration, ckCond bool) error {
 	sectors := len(data) / 512
 	if dir != DirNone && r.Count == 0 {

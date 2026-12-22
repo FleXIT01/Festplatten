@@ -379,7 +379,9 @@ func cmdCarve(args []string) error {
 		if ssd {
 			zeroShareHint(st.ZeroBytes, st.Scanned)
 		}
-		if !*dry {
+		if st.ReportError != "" {
+			ui.Warn("Bericht nicht vollständig geschrieben: %s – die Funde sind gesichert. Ursache beheben (z. B. Platz schaffen) und denselben Befehl mit --resume starten.", st.ReportError)
+		} else if !*dry && (err == nil || st.Unfinished) {
 			ui.OK("Bericht: %s", filepath.Join(out, "fpt-carve-bericht.csv"))
 		}
 		if st.Unfinished || errors.Is(err, carve.ErrDeviceGone) {

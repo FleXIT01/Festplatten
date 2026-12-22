@@ -3394,6 +3394,8 @@ var plPairs = [...][2]string{
 	{"Not reachable (file system reserve)", "Niedostępne (rezerwa systemu plików)"},
 	{"%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything.", "%s system plików trzyma w rezerwie – mogą tam pozostać resztki usuniętych plików. Wszystko usuwa tylko wymazanie całego dysku."},
 	{"adapter returns the native capacity only truncated", "adapter zwraca pojemność natywną tylko w skróconej postaci"},
+	{"aborted – no result (only %s scanned)", "przerwano – brak wyniku (przeszukano tylko %s)"},
+	{"Report not written completely: %s – the finds are saved. Fix the cause (e.g. free up space) and run the same command with --resume.", "Raport nie został zapisany w całości: %s – znalezione pliki są zapisane. Usuń przyczynę (np. zwolnij miejsce) i uruchom to samo polecenie z --resume."},
 }
 
 func init() { register("pl", plPairs[:]) }
