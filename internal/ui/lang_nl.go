@@ -3391,6 +3391,9 @@ var nlPairs = [...][2]string{
 	{"not readable after erasure (device may need to be reconnected)", "na het wissen niet leesbaar (apparaat eventueel opnieuw aansluiten)"},
 	{"%s no longer gets security updates – best keep it offline or use the fpt live stick.", "%s krijgt geen beveiligingsupdates meer – houd hem liefst offline of gebruik de fpt-livestick."},
 	{"Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control", "Afstandsbediening geblokkeerd: %s krijgt geen beveiligingsupdates meer. Veilig gaat het met de fpt-livestick: start de computer ervan en kies afstandsbediening"},
+	{"Not reachable (file system reserve)", "Niet bereikbaar (reserve van het bestandssysteem)"},
+	{"%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything.", "%s houdt het bestandssysteem in reserve – daar kunnen resten van verwijderde bestanden blijven staan. Alleen het wissen van de hele schijf verwijdert alles."},
+	{"adapter returns the native capacity only truncated", "adapter geeft de oorspronkelijke capaciteit slechts afgekapt door"},
 }
 
 func init() { register("nl", nlPairs[:]) }

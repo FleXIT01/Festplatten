@@ -3391,6 +3391,9 @@ var itPairs = [...][2]string{
 	{"not readable after erasure (device may need to be reconnected)", "non leggibile dopo la cancellazione (eventualmente ricollegare il dispositivo)"},
 	{"%s no longer gets security updates – best keep it offline or use the fpt live stick.", "%s non riceve più aggiornamenti di sicurezza: meglio tenerlo scollegato da Internet o usare la chiavetta live fpt."},
 	{"Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control", "Controllo remoto bloccato: %s non riceve più aggiornamenti di sicurezza. In sicurezza si usa la chiavetta live fpt: avvia il computer da lì, poi scegli il controllo remoto"},
+	{"Not reachable (file system reserve)", "Non raggiungibile (riserva del file system)"},
+	{"%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything.", "%s sono tenuti di riserva dal file system: lì possono restare tracce di file eliminati. Solo la cancellazione dell’intero disco elimina tutto."},
+	{"adapter returns the native capacity only truncated", "l’adattatore restituisce la capacità nativa solo troncata"},
 }
 
 func init() { register("it", itPairs[:]) }

@@ -68,6 +68,9 @@ func ShredFile(path string, m Method, verify bool, keep bool) FileResult {
 	}
 	d.Close()
 	if keep {
+		if err := os.Truncate(path, r.Size); err != nil { // Auffüllung bis zur Clustergrenze wieder entfernen
+			r.Error = err.Error()
+		}
 		return r
 	}
 	// Truncate + Umbenennen + Löschen
@@ -151,15 +154,18 @@ func ShredTree(paths []string, m Method, verify bool, log func(FileResult)) (int
 // WipeFreeSpace füllt den freien Speicher eines Dateisystems mit Daten
 // (Nullen oder Zufall) und löscht die Füllung anschließend wieder.
 // Überschreibt damit Reste bereits gelöschter Dateien (wie BCWipe/cipher /w).
-func WipeFreeSpace(dir string, random bool, passes int) (int64, error) {
+//
+// ext4 und XFS halten einen Teil des freien Platzes zurück, auch vor root – dort blieben Altdaten
+// stehen. Bei ext4 füllt fpt mit root-Rechten am Schluss auch diese Reserve. reserved: Platz, der
+// unerreichbar blieb (soweit das Dateisystem ihn meldet).
+func WipeFreeSpace(dir string, random bool, passes int) (total, reserved int64, err error) {
 	if passes < 1 {
 		passes = 1
 	}
-	var total int64
 	for pass := 0; pass < passes; pass++ {
 		workDir, err := os.MkdirTemp(dir, ".fpt-freespace-")
 		if err != nil {
-			return total, err
+			return total, reserved, err
 		}
 		var gen generator
 		if random {
@@ -207,6 +213,7 @@ func WipeFreeSpace(dir string, random bool, passes int) (int64, error) {
 			_ = f.Sync()
 			f.Close()
 		}
+		written += fillReserve(dir, workDir, buf[:4096])
 		prog.Finish()
 		total += written
 		// kleine Dateien füllen Restplatz in der MFT/Verzeichnissen
@@ -221,14 +228,15 @@ func WipeFreeSpace(dir string, random bool, passes int) (int64, error) {
 				break
 			}
 		}
+		reserved = unusedBytes(dir) // solange die Füllung noch liegt
 		if err := os.RemoveAll(workDir); err != nil {
-			return total, err
+			return total, reserved, err
 		}
 		if ferr != nil && written == 0 {
-			return total, ferr
+			return total, reserved, ferr
 		}
 	}
-	return total, nil
+	return total, reserved, nil
 }
 
 // QuickWipeSignatures löscht Partitionstabellen und Dateisystem-Signaturen

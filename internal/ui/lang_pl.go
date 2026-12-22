@@ -3391,6 +3391,9 @@ var plPairs = [...][2]string{
 	{"not readable after erasure (device may need to be reconnected)", "nieczytelne po usunięciu (może być konieczne ponowne podłączenie urządzenia)"},
 	{"%s no longer gets security updates – best keep it offline or use the fpt live stick.", "%s nie otrzymuje już aktualizacji zabezpieczeń – najlepiej odłącz go od internetu lub użyj pendrive’a live fpt."},
 	{"Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control", "Zdalne sterowanie zablokowane: %s nie otrzymuje już aktualizacji zabezpieczeń. Bezpiecznie działa pendrive live fpt: uruchom z niego komputer i wybierz zdalne sterowanie"},
+	{"Not reachable (file system reserve)", "Niedostępne (rezerwa systemu plików)"},
+	{"%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything.", "%s system plików trzyma w rezerwie – mogą tam pozostać resztki usuniętych plików. Wszystko usuwa tylko wymazanie całego dysku."},
+	{"adapter returns the native capacity only truncated", "adapter zwraca pojemność natywną tylko w skróconej postaci"},
 }
 
 func init() { register("pl", plPairs[:]) }

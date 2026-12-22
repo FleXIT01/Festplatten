@@ -172,6 +172,11 @@ func ReadNativeMax(d disk.Device, id *Identify) (uint64, error) {
 	if r.LBA == 0 {
 		return 0, fmt.Errorf("Gerät lieferte keine native Maximaladresse (Adapter ohne Register-Rückgabe?)")
 	}
+	// Manche USB-Adapter geben nur die unteren 24 Bit zurück. Weniger als die sichtbare Größe kann nicht
+	// stimmen – ohne diese Prüfung hieße es „keine HPA vorhanden“, obwohl niemand nachgesehen hat.
+	if r.LBA+1 < id.Sectors {
+		return 0, fmt.Errorf("Adapter liefert die native Kapazität nur verkürzt")
+	}
 	return r.LBA + 1, nil
 }
 

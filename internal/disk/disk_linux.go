@@ -203,18 +203,28 @@ func swapsOn(disk string) []string {
 		}
 		real, _ := filepath.EvalSymlinks(fs[0])
 		b := filepath.Base(real)
-		if b == disk || strings.HasPrefix(b, disk) || holdsDevice(disk, b) {
+		if onDisk(disk, b) || holdsDevice(disk, b) {
 			out = append(out, fs[0])
 		}
 	}
 	return out
 }
 
+// onDisk: name ist das Laufwerk (bzw. die Partition) disk selbst oder eine Partition darauf. Nur den
+// Anfang des Namens zu vergleichen, träfe auch fremde: sda1 → sda10, sda → sdaa, loop1 → loop10.
+func onDisk(disk, name string) bool {
+	if name == disk {
+		return true
+	}
+	_, err := os.Stat("/sys/block/" + disk + "/" + name + "/partition")
+	return err == nil
+}
+
 func holdsDevice(disk, dm string) bool {
 	slaves, _ := os.ReadDir("/sys/class/block/" + dm + "/slaves")
 	for _, s := range slaves {
 		n := s.Name()
-		if n == disk || strings.HasPrefix(n, disk) || holdsDevice(disk, n) {
+		if onDisk(disk, n) || holdsDevice(disk, n) {
 			return true
 		}
 	}

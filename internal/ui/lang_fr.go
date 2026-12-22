@@ -3391,6 +3391,9 @@ var frPairs = [...][2]string{
 	{"not readable after erasure (device may need to be reconnected)", "illisible après l'effacement (reconnecter éventuellement l'appareil)"},
 	{"%s no longer gets security updates – best keep it offline or use the fpt live stick.", "%s ne reçoit plus de mises à jour de sécurité – de préférence, laissez-le hors ligne ou utilisez la clé live fpt."},
 	{"Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control", "Télécommande bloquée : %s ne reçoit plus de mises à jour de sécurité. La voie sûre est la clé live fpt : démarrez l’ordinateur dessus, puis choisissez la télécommande"},
+	{"Not reachable (file system reserve)", "Inaccessible (réserve du système de fichiers)"},
+	{"%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything.", "%s sont gardés en réserve par le système de fichiers – des restes de fichiers supprimés peuvent y subsister. Seul l’effacement du disque entier élimine tout."},
+	{"adapter returns the native capacity only truncated", "l’adaptateur ne renvoie la capacité native que tronquée"},
 }
 
 func init() { register("fr", frPairs[:]) }

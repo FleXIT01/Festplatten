@@ -30,6 +30,8 @@ jobs:
           [ -z "$f" ] || { echo "nicht formatiert: $f"; exit 1; }
       - run: go vet ./...
       - run: go test ./...
+      - name: Laufwerkszugriffe an echten Blockgeräten (Loop, als root)
+        run: go test -count=1 -run Loop -v -exec 'sudo FPT_NEED_LOOP=1' ./internal/disk ./internal/ata ./internal/wipe
 
   test-32bit:
     # alte PCs, Raspberry Pi, Windows 32 Bit: Ausrichtung, Überläufe

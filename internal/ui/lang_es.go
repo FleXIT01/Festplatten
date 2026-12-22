@@ -3391,6 +3391,9 @@ var esPairs = [...][2]string{
 	{"not readable after erasure (device may need to be reconnected)", "no legible tras el borrado (puede que haya que volver a conectar el dispositivo)"},
 	{"%s no longer gets security updates – best keep it offline or use the fpt live stick.", "%s ya no recibe actualizaciones de seguridad: mejor desconéctelo de Internet o use el USB live de fpt."},
 	{"Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control", "Control remoto bloqueado: %s ya no recibe actualizaciones de seguridad. Lo seguro es el USB live de fpt: arranque el equipo desde él y elija el control remoto"},
+	{"Not reachable (file system reserve)", "No accesible (reserva del sistema de archivos)"},
+	{"%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything.", "%s los mantiene en reserva el sistema de archivos: allí pueden quedar restos de archivos borrados. Solo el borrado de toda la unidad lo elimina todo."},
+	{"adapter returns the native capacity only truncated", "el adaptador devuelve la capacidad nativa solo truncada"},
 }
 
 func init() { register("es", esPairs[:]) }

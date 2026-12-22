@@ -39,6 +39,15 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   auf ein anderes Laufwerk zeigen, das jetzt denselben Namen hat (das Löschen selbst war schon abgesichert).
 
 ### Behoben
+- **„Freien Speicher überschreiben“ ließ unter Linux auf ext4 einen Rest übrig** (bis zu 2 % der Partition). Dieser
+  Teil ist eine Reserve, die das Dateisystem sogar vor root zurückhält. Mit root-Rechten überschreibt fpt sie jetzt
+  mit; einzelne 4-KB-Blöcke können bleiben. Bei XFS und btrfs geht das nicht – dort sagt fpt, wie viel nicht
+  erreichbar war, und schreibt es ins Zertifikat.
+- **Linux: Vor dem Schreiben auf eine Partition schaltete fpt manchmal auch einen fremden Auslagerungsspeicher ab,**
+  wenn der Name gleich anfängt (z. B. sda1 und sda10). Beschrieben wurde er nicht.
+- **Versteckter Bereich (HPA) hinter USB-Adaptern:** Liefert der Adapter die Größe nur verkürzt, meldet fpt jetzt
+  „nicht prüfbar“ statt „nicht vorhanden“.
+- Beim Schreddern mit „Datei behalten“ war die Datei danach bis zu 4 KB größer.
 - SSDs hatten in der Oberfläche das Symbol eines USB-Sticks.
 - In den Fremdsprachen war die Zeile mit Geschwindigkeit und Restzeit verstümmelt.
 - **„Infizierte Platte sicher reinigen“:** Die eingegebene Bezeichnung ging in der Oberfläche verloren; war „Etikett mit

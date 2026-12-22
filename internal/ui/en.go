@@ -3430,4 +3430,7 @@ var enPairs = [...][2]string{
 	{"nach der Löschung nicht lesbar (Gerät ggf. neu anzuschließen)", "not readable after erasure (device may need to be reconnected)"},
 	{"%s bekommt keine Sicherheitsupdates mehr – am besten vom Internet trennen oder den fpt-Live-Stick verwenden.", "%s no longer gets security updates – best keep it offline or use the fpt live stick."},
 	{"Fernbedienung gesperrt: %s bekommt keine Sicherheitsupdates mehr. Sicher geht es mit dem fpt-Live-Stick: Rechner davon starten, dann Fernbedienung wählen", "Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control"},
+	{"Nicht erreichbar (Reserve des Dateisystems)", "Not reachable (file system reserve)"},
+	{"%s hält das Dateisystem in Reserve – dort können Reste gelöschter Dateien bleiben. Restlos geht es nur mit dem Löschen des ganzen Laufwerks.", "%s is held in reserve by the file system – remains of deleted files may stay there. Only wiping the whole drive removes everything."},
+	{"Adapter liefert die native Kapazität nur verkürzt", "adapter returns the native capacity only truncated"},
 }

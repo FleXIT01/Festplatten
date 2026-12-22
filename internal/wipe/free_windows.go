@@ -20,3 +20,6 @@ func freeBytes(dir string) int64 {
 	}
 	return int64(free)
 }
+
+// unusedBytes: noch freier Platz (GetDiskFreeSpaceEx, unabhängig von Kontingenten).
+func unusedBytes(dir string) int64 { return freeBytes(dir) }

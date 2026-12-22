@@ -1092,7 +1092,7 @@ func cmdWipeFree(args []string) error {
 	}
 	ui.Info("Fülle freien Speicher in %s – das Dateisystem ist währenddessen kurzzeitig voll.", pos[0])
 	t0 := time.Now()
-	n, err := wipe.WipeFreeSpace(pos[0], *random, *passes)
+	n, reserved, err := wipe.WipeFreeSpace(pos[0], *random, *passes)
 	p := cert.NewPayload("freespace-wipe", "Festplatten-Toolkit", fpt.Version)
 	p.Standard = fmt.Sprintf(ui.N("Freispeicher-Überschreiben, %d Durchgang/Durchgänge, %s"), *passes, map[bool]string{true: ui.N("Zufall"), false: ui.N("Nullen")}[*random])
 	p.Result = "ERFOLGREICH"
@@ -1101,11 +1101,17 @@ func cmdWipeFree(args []string) error {
 		p.Summary = append(p.Summary, cert.KV{K: ui.N("Fehler"), V: err.Error()})
 	}
 	p.Summary = append(p.Summary, cert.KV{K: ui.N("Ordner"), V: pos[0]}, cert.KV{K: ui.N("Überschrieben"), V: ui.SI(n)}, cert.KV{K: ui.N("Dauer"), V: ui.Duration(time.Since(t0))})
+	if reserved > 0 {
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Nicht erreichbar (Reserve des Dateisystems)"), V: ui.SI(reserved)})
+	}
 	writeCert(getCert(), p)
 	if err != nil {
 		return err
 	}
 	ui.OK("%s freier Speicher überschrieben", ui.SI(n))
+	if reserved > 0 {
+		ui.Warn("%s hält das Dateisystem in Reserve – dort können Reste gelöschter Dateien bleiben. Restlos geht es nur mit dem Löschen des ganzen Laufwerks.", ui.SI(reserved))
+	}
 	return nil
 }
 

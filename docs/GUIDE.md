@@ -288,7 +288,7 @@ has that the current state no longer has.
   On Linux without a desktop: `sudo fpt gui --no-window` and open the shown address (e.g. via SSH tunnel).
 * **No drives visible / "without administrator rights":** the rights prompt was declined – quit and
   restart fpt and confirm it (Windows: right-click → "Run as administrator"; Linux/macOS: `sudo fpt gui`).
-* **A drive is missing:** click **Refresh**; connect USB drives directly, not via a passive hub.
+* **A drive is missing:** newly connected drives appear on their own after about 2 seconds, otherwise click **Refresh**; connect USB drives directly, not via a passive hub.
 * **A drive cannot be selected:** the system drive is locked on purpose – use the live system.
 * **macOS: "is damaged and can't be opened":** `xattr -dr com.apple.quarantine "/Applications/Festplatten-Toolkit.app"`
 * **Antivirus warning:** new unsigned programs with drive access are sometimes flagged. Check the
