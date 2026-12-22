@@ -1,12 +1,16 @@
-// hardwareliste erzeugt docs/HARDWARE.md aus den eingereichten Hardware-Berichten (GitHub-Issues mit dem
-// Label „hardware“, angelegt über „Bericht einreichen“ in fpt). Gelesen wird nur der maschinenlesbare
-// JSON-Teil; jeder Wert wird für Markdown entschärft – Issue-Texte sind fremde Eingaben.
+// hardwareliste erzeugt docs/HARDWARE.md aus den eingereichten Hardware-Berichten (GitHub-Issues, angelegt
+// über „Bericht einreichen“ in fpt). Erkannt werden sie am maschinenlesbaren JSON-Teil, nicht an einem
+// Label: Labels in der Adresse übernimmt GitHub nur bei Mitarbeitenden des Projekts. Gelesen wird nur
+// dieser JSON-Teil; jeder Wert wird für Markdown entschärft – Issue-Texte sind fremde Eingaben.
+//
+// Berichte aus der Zeit vor „Bericht einreichen“ (von Hand geschrieben) stehen in frueher.json.
 //
 //	go run ./scripts/hardwareliste > docs/HARDWARE.md             (holt die Issues über die GitHub-API)
 //	go run ./scripts/hardwareliste -issues issues.json > HARDWARE.md (aus einer gespeicherten Liste)
 package main
 
 import (
+	_ "embed"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -30,6 +34,9 @@ type issue struct {
 	} `json:"labels"`
 	PullRequest json.RawMessage `json:"pull_request"`
 }
+
+//go:embed frueher.json
+var frueher []byte
 
 type step struct {
 	Name   string `json:"name"`
@@ -129,7 +136,7 @@ func fetch() ([]issue, error) {
 	}
 	var all []issue
 	for page := 1; page <= 20; page++ {
-		req, _ := http.NewRequest("GET", fmt.Sprintf("https://api.github.com/repos/%s/issues?labels=hardware&state=all&per_page=100&page=%d", repo, page), nil)
+		req, _ := http.NewRequest("GET", fmt.Sprintf("https://api.github.com/repos/%s/issues?state=all&per_page=100&page=%d", repo, page), nil)
 		req.Header.Set("Accept", "application/vnd.github+json")
 		if t := os.Getenv("GITHUB_TOKEN"); t != "" {
 			req.Header.Set("Authorization", "Bearer "+t)
@@ -167,12 +174,28 @@ func has(is issue, name string) bool {
 	return false
 }
 
-func render(w io.Writer, issues []issue) {
-	type row struct {
-		is issue
-		s  *summary
+type row struct {
+	is issue
+	s  *summary
+}
+
+// earlier liest die von Hand übernommenen Berichte (Issue-Nummer und Kurzfassung).
+func earlier() ([]row, error) {
+	var list []struct {
+		Issue int `json:"issue"`
+		summary
+	}
+	if err := json.Unmarshal(frueher, &list); err != nil {
+		return nil, fmt.Errorf("frueher.json: %w", err)
 	}
 	var rows []row
+	for i := range list {
+		rows = append(rows, row{issue{Number: list[i].Issue}, &list[i].summary})
+	}
+	return rows, nil
+}
+
+func render(w io.Writer, issues []issue, rows ...row) {
 	for _, is := range issues {
 		if len(is.PullRequest) > 0 && string(is.PullRequest) != "null" || has(is, "ungültig") || has(is, "invalid") {
 			continue
@@ -244,5 +267,10 @@ func main() {
 		fmt.Fprintln(os.Stderr, "hardwareliste:", err)
 		os.Exit(1)
 	}
-	render(os.Stdout, issues)
+	old, err := earlier()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hardwareliste:", err)
+		os.Exit(1)
+	}
+	render(os.Stdout, issues, old...)
 }

@@ -1,9 +1,20 @@
 name: Volltest Windows und macOS
 
-# Teure Läufe (Windows zählt doppelt, macOS zehnfach): nur manuell
-# (Actions → „Volltest Windows und macOS“ → Run workflow), z. B. vor einem Release.
+# Jede Woche, bei Änderungen an diesem Ablauf und auf Knopfdruck (z. B. vor einer neuen Version).
 on:
+  schedule:
+    - cron: '23 3 * * 2'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/volltest.yml']
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: volltest
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -18,7 +29,7 @@ jobs:
         with:
           go-version: stable
       - run: go vet ./...
-      - run: go test ./...
+      - run: go test -timeout 30m ./...
       - name: "macOS: echte DMG-Dateien von hdiutil (alle Kompressionen, mehrteilig)"
         if: runner.os == 'macOS'
         run: go build -o fpt-test ./cmd/fpt && sh scripts/dmgcheck.sh ./fpt-test

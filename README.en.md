@@ -281,6 +281,8 @@ fpt --lang en raid detect nas1.img nas2.img missing nas4.img
 
 ## Building
 
+Report bugs, submit hardware reports, translate or contribute code: **[CONTRIBUTING.md](CONTRIBUTING.md#english)**.
+
 ```bash
 scripts/check.sh                  # all checks locally – before every push
 go test ./...

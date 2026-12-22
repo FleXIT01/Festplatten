@@ -521,8 +521,8 @@ Weitere Fälle: [Handbuch, Kapitel 13](HANDBUCH.md#13-fehlerbehebung) und
 
 ## 13. Für Betreuer: neue Version herausbringen
 
-Der Ablauf ist so gebaut, dass **keine GitHub-Actions-Minuten nötig sind**. Alles läuft lokal auf einem
-Linux-Rechner mit Go.
+Geprüft und gebaut wird lokal auf einem Linux-Rechner mit Go. GitHub prüft nach dem Hochladen alles noch
+einmal und baut nach dem Tag die Veröffentlichung.
 
 ```bash
 # 1. Versionsnummer in version.go erhöhen, CHANGELOG.md ergänzen
@@ -542,13 +542,13 @@ sudo -E env "PATH=$PATH" VERSION=X.Y.Z ./scripts/build-live.sh
 git push origin main
 ```
 
-* `scripts/programm.sh` macht dasselbe wie der Workflow „Programme im Repository“, nur kostenlos. Es
-  verweigert den Bau, solange nicht committete Änderungen da sind. Sonst wäre das Ergebnis nicht
-  bitgleich nachbaubar.
-* **GitHub Actions** laufen nur auf Knopfdruck (*Actions → Workflow → Run workflow*). Keiner nutzt einen
-  macOS-Runner, der zehnfach zählen würde. Die Mac-App signiert Go beim Bauen selbst ad hoc.
+* `scripts/programm.sh` macht dasselbe wie der Workflow „Programme im Repository“. Es verweigert den Bau,
+  solange nicht committete Änderungen da sind. Sonst wäre das Ergebnis nicht bitgleich nachbaubar.
+* **GitHub Actions** (für öffentliche Repositorys kostenlos): „Test und Build“ läuft bei jeder Änderung auf
+  `main`, „Volltest Windows und macOS“ und „Fuzzing“ jede Woche. Alle drei gibt es auch auf Knopfdruck
+  (*Actions → Workflow → Run workflow*). **Vor dem Tag** nachsehen, ob „Test und Build“ grün ist.
 * **Release mit Live-ISO:** Ein Tag `vX.Y.Z` (`git tag v2.5.0 && git push origin v2.5.0`) startet
-  `release.yml`. Das kostet etwa 15 Linux-Minuten und legt alle Programme, das Live-ISO und die
-  Prüfsummen in ein GitHub-Release.
-* Rote Läufe mit dem Hinweis „recent account payments have failed“ sind **kein Codefehler**. GitHub hat sie
-  mangels Guthaben gar nicht gestartet.
+  `release.yml`. Das dauert rund 30 Minuten und legt alle Programme, das Live-ISO, die Android-App und die
+  signierten Prüfsummen in ein GitHub-Release. Danach verteilt `verteilen.yml` an die Paketquellen.
+* **Schlüssel sichern:** `scripts/schluessel-pruefen.sh` prüft, ob die gesicherten Signierschlüssel
+  vollständig sind und zu den veröffentlichten Versionen passen.

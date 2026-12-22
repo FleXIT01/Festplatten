@@ -1,6 +1,6 @@
 # fpt im Vergleich mit professioneller Software – Stand und was noch fehlt
 
-Stand: 13. Dezember 2026 (fpt 2.7.3 + Änderungen für 2.8.0). Verglichen wird je Bereich mit den bekannten kommerziellen und freien Werkzeugen.
+Stand: 22. Dezember 2026 (fpt 2.10.0). Verglichen wird je Bereich mit den bekannten kommerziellen und freien Werkzeugen.
 Legende: ★★★ hoch · ★★ mittel · ★ gering · ✅ umgesetzt · 🧑 braucht dich (Hardware, Konto, Entscheidung)
 
 ## Kurzfazit
@@ -10,10 +10,10 @@ der **Glaubwürdigkeit**: echte Fremddaten, Hardware-Nachweise, Fehlerbehandlung
 gearbeitet. Gegen echte Images von Digital Corpora und CIRCL geprüft, fanden sich fünf echte Fehler, alle
 behoben (siehe unten). Seitdem dazugekommen: Zertifikate nach NIST SP 800-88 Rev. 2 / IEEE 2883, Fragmente
 beim Carving zusammensetzen, Video-Reparatur, VeraCrypt vollständig, WLAN im Live-System, Bedienung per Handy
-(eigene Ansicht, Web-App, Android-App), Diagnose zum Mitschicken und – für 2.8.0 – Partitionen umbauen samt
-Dateisystem sowie signierte Veröffentlichungen. Offen sind vor allem Dinge, die echte
-Hardware oder deine Entscheidung brauchen; was am echten Gerät zu prüfen ist, steht in der
-[Prüfliste](PRUEFLISTE.md).
+(eigene Ansicht, Web-App, Android-App), Diagnose zum Mitschicken, Partitionen umbauen samt Dateisystem,
+signierte Veröffentlichungen, inkrementelle Sicherung, Zentrale mit Rollen und Schnittstelle, Paketquellen
+und sieben Sprachen. Offen sind vor allem Nachweise an echter Hardware und mehr Nutzer; was am echten Gerät
+zu prüfen ist, steht in der [Prüfliste](PRUEFLISTE.md), was schon geprüft wurde, in [HARDWARE.md](HARDWARE.md).
 
 ## Glaubwürdigkeit und Qualität
 
@@ -28,7 +28,7 @@ Hardware oder deine Entscheidung brauchen; was am echten Gerät zu prüfen ist, 
 | ✅ **Windows 11 echt** (Issue #2) | Schattenkopien eines echten Windows 11 gelesen (umbenannte, gelöschte und geänderte Datei im alten Stand vorhanden, 123 178 Dateien ohne Fehler wiederhergestellt), NTFS-Änderungsjournal in der Zeitachse |
 | 🧑 **Schreibschutz unter Windows** ★★ | nur teilweise bestätigt (auf den Stick wurde nichts geschrieben, der Aufruf selbst ist aber nicht protokolliert) |
 | ✅/🧑 **Hardware** (Issue #1) | 9 Laufwerke ohne Löschen geprüft: Erkennung, SMART, HPA/DCO, Direktlesen in Ordnung. Offen: Löschbefehle mit `--destructive` an echten Laufwerken |
-| ✅ **Fuzzing und Sicherheits-Review** | alle Parser für fremde Daten (Dateisysteme, Images, Netzwerk-Rettung, Zentrale, Zeitstempel, SQLite, Tresor) laufend gefuzzt, auch als 32-Bit-Programm; externes Review vom Dezember 2026 vollständig nachgestellt und behoben (Pfad-Traversal, Überläufe, Rechteprüfung, Melde-Schlüssel) |
+| ✅ **Fuzzing und Sicherheits-Review** | alle Parser für fremde Daten (Dateisysteme, Images, Netzwerk-Rettung, Zentrale, Zeitstempel, SQLite, Tresor) jede Woche automatisch gefuzzt, auch als 32-Bit-Programm; externes Review vom Dezember 2026 vollständig nachgestellt und behoben (Pfad-Traversal, Überläufe, Rechteprüfung, Melde-Schlüssel) |
 | 🧑 **Netzwerk, WLAN und Handys an echten Geräten** ★★ | in VMs und im Android-Emulator geprüft, an echter Hardware nur teilweise. Abhilfe: [Prüfliste](PRUEFLISTE.md) durchgehen, bei Problemen die Diagnose (Menü 26) mitschicken |
 
 ## 1. Sicher löschen
@@ -88,7 +88,7 @@ Vergleich: Acronis, Macrium Reflect, Clonezilla, GParted, MiniTool
 | ✅ Partitionen verschieben/verkleinern/vergrößern samt Dateisystem (NTFS, ext2/3/4, btrfs, XFS größer, Swap), Probelauf auf Snapshot, Journal gegen Stromausfall, grafischer Editor, Assistenten „C: vergrößern“/„Platz schaffen“; geprüft mit Windows-`chkdsk` | GParted, MiniTool | – | – |
 | ✅ FAT16/FAT32/exFAT selbst verkleinern/vergrößern; Umbau direkt unter Windows (NTFS über Windows) und macOS (HFS+/APFS über diskutil); geprüft mit `chkdsk` bzw. `verifyVolume` | GParted, MiniTool | – | – |
 | Probelauf auf einer Zwischenschicht auch unter Windows/macOS (heute nur Linux) | – | ★ | ★★ |
-| Inkrementelle Sicherung, Zeitplan, einzelne Dateien aus der Sicherung | Macrium, Acronis | ★★ | ★★★ |
+| ✅ Inkrementelle Sicherung (komprimiert, verschlüsselt, Zeitplan, einzelne Dateien zurückholen; Windows mit Schattenkopie) | Macrium, Acronis | – | – |
 | Eigene Formatierer für NTFS/exFAT/ext4 (heute Systemwerkzeuge, FAT32 eigen) | MiniTool | ★ | ★★★ |
 
 ## 6. Diagnose
@@ -112,18 +112,18 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 ## 8. Veröffentlichung und Pakete
 | Punkt | Stand |
 |---|---|
-| 🧑 Repository aufräumen: Absender der Commits, Programme in Releases statt im Repository | deine Entscheidung (siehe unten) |
+| Fertige Programme liegen zusätzlich im Repository (`Programm/`); jede Version macht es rund 80 MB größer | bleibt vorerst so (entschieden 22.12.2026) |
 | ✅ Öffentlich, Releases mit reproduzierbaren Builds, Prüfsummen und Herkunftsnachweis; Selbst-Aktualisierung (Programm, Live-Stick, Android-App) | – |
-| ✅ Signierte Veröffentlichungen (Ed25519 über `SHA256SUMS.txt`, geprüft bei Selbst-Aktualisierung und ISO-Download) | 🧑 einmalig `scripts/update-key.sh` |
-| Code-Signatur (SignPath für Open Source kostenlos), winget, `.deb`, Homebrew | erst mit Publikum |
+| ✅ Signierte Veröffentlichungen (Ed25519 über `SHA256SUMS.txt`, geprüft bei Selbst-Aktualisierung und ISO-Download) | – |
+| ✅ Paketquellen: apt, dnf/zypper, Homebrew, Scoop; winget wartet auf Microsoft; Chocolatey, Snap und AUR brauchen noch Konten | Stand: [PLAN-2.9.md](PLAN-2.9.md) |
+| Code-Signatur für Windows (SignPath, für Open Source kostenlos) | im Dezember 2026 abgelehnt, weil das Projekt noch zu unbekannt ist; später neu beantragen |
+| ✅ Automatische Tests bei jeder Änderung, wöchentlich Volltest auf Windows/macOS und Fuzzing | – |
 
 ## Empfohlene Reihenfolge ab jetzt
 
 1. 🧑 `fpt hwtest --destructive` an echten Laufwerken, die ohnehin gelöscht werden – größter Gewinn an Glaubwürdigkeit.
 2. 🧑 [Prüfliste](PRUEFLISTE.md) an echten Rechnern und Handys durchgehen; bei Problemen die Diagnose mitschicken.
-3. 🧑 Schreibschutz unter Windows von Hand bestätigen (Schattenkopien und Journal: ✅).
-4. Android-App ohne Selbst-Installation (Updates über den Browser), danach Fehlalarm bei Google melden.
-5. Live-Stick-Aktualisierung kleiner machen (nur den fpt-Teil tauschen) und die Go-Version im Release festlegen.
-6. ✅ Groß (2.8.0): Partitionen umbauen samt Dateisystem, mit Stromausfall-Schutz, Probelauf und grafischem
-   Editor; signierte Veröffentlichungen (🧑 Schlüssel einmalig einrichten).
-7. ✅ 2.9.0: ZFS-RAID-Z, SMART-Datenbank je Modell, NVMe-USB-Brücken, inkrementelle Sicherung.
+3. 🧑 Bekannter werden (Reddit, Hacker News): bringt Rückmeldungen und ist Voraussetzung für SignPath.
+4. Einfacher Einstieg: Startseite „Was willst du tun?“ mit wenigen großen Knöpfen, der Rest unter „Mehr“.
+5. Barrierefreiheit der Oberfläche (Screenreader, Bedienung nur mit der Tastatur).
+6. Mehr Tests für die direkten Laufwerkszugriffe, die größten Funktionen im Code aufteilen.

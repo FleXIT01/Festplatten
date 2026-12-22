@@ -1,4 +1,5 @@
-# Erzeugt docs/HARDWARE.md aus den eingereichten Hardware-Berichten (Issues mit Label „hardware“).
+# Erzeugt docs/HARDWARE.md aus den eingereichten Hardware-Berichten (Issues mit dem Kennzeichen
+# „fpt-hwbericht-v1“ im maschinenlesbaren Teil) und setzt bei ihnen das Label „hardware“.
 # Issue-Texte sind fremde Eingaben: Sie werden nur als Daten gelesen (JSON-Teil), nie ausgeführt;
 # das Programm entschärft jeden Wert für Markdown.
 name: Hardware-Liste
@@ -8,11 +9,14 @@ on:
     types: [opened, edited, labeled, unlabeled, closed, reopened, deleted]
   schedule:
     - cron: '17 4 * * 1'
+  push:
+    branches: [main]
+    paths: ['scripts/hardwareliste/**', '.github/workflows/hardware.yml']
   workflow_dispatch:
 
 permissions:
   contents: write
-  issues: read
+  issues: write # nur für das Label
 
 concurrency:
   group: hardware-liste
@@ -20,13 +24,22 @@ concurrency:
 
 jobs:
   liste:
-    if: github.event_name != 'issues' || contains(github.event.issue.labels.*.name, 'hardware') || github.event.action == 'unlabeled' || github.event.action == 'deleted'
+    if: github.event_name != 'issues' || contains(github.event.issue.body, 'fpt-hwbericht-v1')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version: stable
+      - name: Label setzen (bequemes Filtern; für die Liste nicht nötig)
+        if: github.event_name == 'issues' && github.event.action == 'opened'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NR: ${{ github.event.issue.number }}
+        run: |
+          gh label create hardware --force --color 1D76DB --description "Ergebnis von fpt hwtest"
+          gh issue edit "$NR" --add-label hardware
       - name: Liste erzeugen
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

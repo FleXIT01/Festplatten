@@ -5,8 +5,19 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Behoben
+- **Eingereichte Hardware-Berichte landeten nie in der Liste der geprüften Hardware.** Die Liste suchte nach
+  einem Label, das GitHub bei Einreichungen von außen gar nicht setzt. Jetzt erkennt sie die Berichte am Inhalt.
+  Die neun Laufwerke aus dem ersten, von Hand geschriebenen Bericht sind nachgetragen.
 - **Anleitung für apt, dnf und zypper:** In README und Anleitung fehlte in der Adresse der Paketquelle
   `/apt` bzw. `/rpm`, die Befehle endeten mit „404 Not Found“. Die Paketquelle selbst war in Ordnung.
+
+### Projekt
+- **Automatische Tests laufen wieder:** bei jeder Änderung alle Tests (64 und 32 Bit), alle Zielsysteme und
+  alle Assistenten in 7 Sprachen mit echtem Browser; jede Woche der Volltest auf Windows und macOS und das
+  Fuzzing aller Parser, auch als 32-Bit-Programm.
+- **[CONTRIBUTING.md](CONTRIBUTING.md)** (Deutsch und Englisch) und eine Vorlage für Fehlermeldungen.
+- `scripts/schluessel-pruefen.sh` prüft, ob gesicherte Signierschlüssel vollständig sind und passen.
+- [VERGLEICH.md](docs/VERGLEICH.md) auf dem Stand von 2.10.0.
 
 ## [2.10.0] – 2026-12-21
 

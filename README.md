@@ -374,8 +374,8 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
   Firmware, gefälschte Sticks, Abbruch/Fortsetzen, Zertifikatsmanipulation, simuliertes Opal-Laufwerk).
   Vor jedem Hochladen läuft `scripts/check.sh` (Format, `go vet` für 9 Zielsysteme, alle Tests auch als
   32-Bit-Programm, Kreuzkompilieren, GUI-Test mit echtem Browser, **alle Assistenten in allen 7 Sprachen**
-  samt echter Aufträge per Klick, ein Test meldet jeden fehlenden übersetzten Text); Windows und macOS prüft der
-  Workflow **„Volltest“** auf Knopfdruck.
+  samt echter Aufträge per Klick, ein Test meldet jeden fehlenden übersetzten Text). GitHub prüft dasselbe
+  noch einmal bei jeder Änderung; jede Woche laufen der **Volltest** auf Windows und macOS und das **Fuzzing**.
 * **Gegen Referenzwerkzeuge geprüft** (jeweils bitgenau): Containerformate gegen qemu-img (13 Varianten),
   ewfacquire und dmg2img; Dateisysteme gegen mkfs.vfat/ntfs/exfat/ext4/xfs/btrfs, debugfs, xorriso;
   GPT/MBR gegen sgdisk/fdisk; FAT32-Schreiber gegen fsck.vfat; LZFSE/LZVN gegen den Referenz-Encoder,
@@ -453,6 +453,8 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
 
 ## Bauen und Mitarbeit
 
+Fehler melden, Hardware-Berichte einreichen, übersetzen, Code beitragen: **[CONTRIBUTING.md](CONTRIBUTING.md)**.
+
 ```bash
 scripts/check.sh                  # alle Prüfungen lokal (wie früher die CI) – vor jedem Push
 scripts/check.sh --voll           # zusätzlich Fuzzing (64 und 32 Bit) und Live-ISO
@@ -466,11 +468,9 @@ sudo ./scripts/build-live.sh      # Live-ISO + Bootbausteine (Debian/Ubuntu, sie
 Releases: Ein Tag `vX.Y.Z` startet `.github/workflows/release.yml` – alle Programme, Live-ISO und
 Prüfsummen landen automatisch in einem GitHub-Release.
 
-**GitHub-Actions sparsam** (privates Repository: 2000 Minuten im Monat, Windows zählt doppelt, macOS
-zehnfach): Pushes starten **keinen** Workflow. Geprüft wird lokal mit `scripts/check.sh`, die Programme in
-`Programm/` baut `scripts/programm.sh` lokal (alle Systeme, auch die Mac-App, auf Linux). Nur ein Tag
-`vX.Y.Z` startet „Release“ (ca. 15 Linux-Minuten, ohne macOS-Runner). „Programme im Repository“,
-„Test und Build“, „Volltest Windows und macOS“ und „Fuzzing“ gibt es auf Knopfdruck (Actions → Run workflow).
+**GitHub Actions:** „Test und Build“ läuft bei jeder Änderung und jedem Pull Request, „Volltest Windows und
+macOS“ und „Fuzzing“ jede Woche. Ein Tag `vX.Y.Z` startet „Release“. Die Programme in `Programm/` baut
+`scripts/programm.sh` lokal (alle Systeme, auch die Mac-App, auf Linux).
 Der ganze Ablauf einer neuen Version: [Praxis-Leitfaden, Abschnitt 13](docs/PRAXIS.md#13-für-betreuer-neue-version-herausbringen).
 
 Optionale Referenztests mit externen Daten: `FPT_APFS_DATA`, `FPT_FVE_DATA` (Testdaten des

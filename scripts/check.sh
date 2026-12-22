@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lokale Prüfung – ersetzt die CI bei jedem Push (kostet keine GitHub-Actions-Minuten).
+# Lokale Prüfung vor jedem Push – dasselbe prüft GitHub danach noch einmal („Test und Build“).
 # Läuft auf jedem Linux-Rechner mit Go; optional Chrome/Chromium (GUI-Test),
 # xorriso/QEMU (Live-System) und libewf/sleuthkit (Referenzvergleiche).
 #

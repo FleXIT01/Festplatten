@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Sicherheitslücke melden / Report a vulnerability
+    url: https://github.com/FleXIT01/Festplatten/security/policy
+    about: Bitte vertraulich, nicht als öffentliches Issue. / Please report privately.
+  - name: Anleitung / Guide
+    url: https://github.com/FleXIT01/Festplatten/blob/main/docs/ANLEITUNG.md
+    about: Schritt für Schritt erklärt, mit Hilfe bei Problemen (Kapitel 7).

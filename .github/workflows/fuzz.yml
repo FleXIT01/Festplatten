@@ -1,10 +1,15 @@
 name: Fuzzing
 
-# Füttert alle Parser mit zufällig veränderten Eingaben (Absturz-/Endlosschleifen-Suche).
-# Nur manuell (Actions → Fuzzing → Run workflow), um Actions-Minuten zu sparen.
-# Ein Fund wird als Artefakt „fuzz-fund-…“ gespeichert; die Datei nach
-# testdata/fuzz/<Ziel>/ kopieren, dann prüft go test ./... ihn dauerhaft.
+# Füttert alle Parser mit zufällig veränderten Eingaben (Absturz-/Endlosschleifen-Suche): jede Woche,
+# bei Änderungen an diesem Ablauf und auf Knopfdruck. Auch als 32-Bit-Programm, weil nur dort große
+# Werte aus Dateiköpfen negativ werden. Ein Fund wird als Artefakt „fuzz-fund-…“ gespeichert; die Datei
+# nach testdata/fuzz/<Ziel>/ kopieren, dann prüft go test ./... ihn dauerhaft.
 on:
+  schedule:
+    - cron: '41 2 * * 4'
+  push:
+    branches: [main]
+    paths: ['.github/workflows/fuzz.yml']
   workflow_dispatch:
     inputs:
       dauer:
@@ -12,30 +17,47 @@ on:
         default: "1m"
         required: true
 
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzzing
+  cancel-in-progress: true
+
 jobs:
   fuzz:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, "386"]
+        teil: [0, 1, 2, 3]
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
+    env:
+      GOARCH: ${{ matrix.arch }}
+      DAUER: ${{ inputs.dauer || '1m' }}
+      TEIL: ${{ matrix.teil }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - name: Fuzzing aller Ziele
+      - name: Fuzzing (jedes vierte Ziel)
         run: |
-          fail=0
-          for t in $(grep -rho '^func Fuzz[A-Za-z0-9_]*' --include=*_test.go internal | sort -u | sed 's/func //'); do
-            for pkg in $(grep -rl "^func $t(" --include=*_test.go internal | xargs -n1 dirname | sort -u); do
-              echo "::group::$pkg $t"
-              if ! go test "./$pkg" -run '^$' -fuzz "^$t\$" -fuzztime "${{ inputs.dauer }}"; then
-                echo "::error::Fund in $pkg $t"; fail=1
-              fi
-              echo "::endgroup::"
-            done
-          done
+          fail=0; i=0
+          while IFS=: read -r datei ziel; do
+            i=$((i+1)); [ $((i % 4)) = "$TEIL" ] || continue
+            pkg=$(dirname "$datei")
+            echo "::group::$pkg $ziel"
+            if ! go test "./$pkg" -run '^$' -fuzz "^$ziel\$" -fuzztime "$DAUER"; then
+              echo "::error::Fund in $pkg $ziel"; fail=1
+            fi
+            echo "::endgroup::"
+          done < <(grep -ro '^func Fuzz[A-Za-z0-9_]*' --include=*_test.go internal | sed 's/func //' | sort -u)
+          [ $i -gt 0 ] || { echo "keine Ziele gefunden"; exit 1; }
           exit $fail
       - if: failure()
         uses: actions/upload-artifact@v5
         with:
-          name: fuzz-fund-${{ github.run_id }}
+          name: fuzz-fund-${{ matrix.arch }}-${{ matrix.teil }}-${{ github.run_id }}
           path: internal/**/testdata/fuzz/**

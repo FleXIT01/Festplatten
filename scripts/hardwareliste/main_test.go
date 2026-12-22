@@ -47,3 +47,19 @@ func TestHardwareliste(t *testing.T) {
 		}
 	}
 }
+
+// Berichte ohne Label zählen auch (GitHub übernimmt Labels aus der Adresse nur bei Mitarbeitenden),
+// dazu die von Hand übernommenen aus der Zeit davor.
+func TestFruehereBerichte(t *testing.T) {
+	old, err := earlier()
+	if err != nil || len(old) != 9 {
+		t.Fatalf("frueher.json: %d Berichte, %v", len(old), err)
+	}
+	var b bytes.Buffer
+	render(&b, []issue{{Number: 12, Body: body(summary{Format: "fpt-hwbericht-v1", Model: "Ohne Label", Steps: []step{{Name: "SMART", Status: "OK"}}})}}, old...)
+	for _, want := range []string{"10 Berichte", "Ohne Label", "Samsung SSD 870 QVO 4TB", "4 TB", "nur lesend geprüft", "issues/1)"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("fehlt %q:\n%s", want, b.String())
+		}
+	}
+}

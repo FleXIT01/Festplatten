@@ -1,9 +1,20 @@
 name: Test und Build
 
-# Nur noch auf Knopfdruck (Actions → „Test und Build“ → Run workflow): bei jedem Push
-# prüft vorher scripts/check.sh lokal – das kostet keine GitHub-Actions-Minuten.
+# Bei jeder Änderung auf main und bei jedem Pull Request: Tests (64/32 Bit), alle Systeme übersetzen,
+# Oberfläche mit echtem Browser. Alle Programme und das Live-ISO baut nur der Lauf auf Knopfdruck
+# (Actions → „Test und Build“ → Run workflow) – für Veröffentlichungen macht das release.yml.
 on:
+  push:
+    branches: [main]
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
@@ -13,6 +24,10 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
+      - name: gofmt
+        run: |
+          f=$(gofmt -l .)
+          [ -z "$f" ] || { echo "nicht formatiert: $f"; exit 1; }
       - run: go vet ./...
       - run: go test ./...
 
@@ -27,6 +42,22 @@ jobs:
       - run: GOARCH=386 go vet ./...
       - run: GOARCH=386 go test -timeout 30m ./... # fde braucht als 32-Bit-Programm fast 10 Minuten
       - run: GOOS=linux GOARCH=arm go vet ./...
+
+  systeme:
+    # für alle Systeme prüfen (auch die Tests) und mit der ältesten unterstützten Go-Version übersetzen
+    runs-on: ubuntu-latest
+    env:
+      CGO_ENABLED: "0"
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: for t in windows/amd64 windows/386 windows/arm64 darwin/amd64 darwin/arm64 linux/arm64; do echo "== $t"; GOOS=${t%/*} GOARCH=${t#*/} go vet ./... || exit 1; done
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.20.14"
+      - run: for o in linux windows darwin; do echo "== Go 1.20 $o"; GOOS=$o GOARCH=amd64 go build -o /dev/null ./cmd/... || exit 1; done
 
   gui-smoke:
     # Oberfläche mit echtem Chrome im App-Modus (Windows/macOS: Workflow „Volltest“)
@@ -45,8 +76,24 @@ jobs:
       - name: als root nach der Rechteanforderung, Fenster als Benutzer
         run: GUISMOKE_MODE=root go run ./scripts/guismoke ./fpt-test
 
+  assistenten:
+    # alle Assistenten in allen Sprachen, Aufträge per Klick gegen Images und simulierte Laufwerke
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Playwright
+        run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium
+      - name: Testbau mit Testschlüssel
+        run: go build -ldflags "-X github.com/flexit01/festplatten/internal/updsign.testKey=$(sed -n 's/.*"public":"\([^"]*\)".*/\1/p' scripts/guitest/testkey.json)" -o fpt-test ./cmd/fpt
+      - run: node scripts/guitest/guitest.js ./fpt-test
+
   build:
     needs: test
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -68,6 +115,7 @@ jobs:
 
   live-iso:
     needs: test
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

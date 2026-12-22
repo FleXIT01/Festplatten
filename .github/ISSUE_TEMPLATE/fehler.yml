@@ -1,0 +1,44 @@
+name: Fehler melden / Bug report
+description: Etwas funktioniert nicht wie erwartet / Something does not work as expected
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke fürs Melden! Deutsch oder Englisch, beides passt. **Sicherheitslücken bitte nicht hier**, sondern vertraulich (siehe SECURITY.md).
+        Thanks for reporting! German or English. **Please do not report security issues here** (see SECURITY.md).
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert? / What happened?
+      description: Was hast du gemacht, was hast du erwartet, was kam stattdessen? Am besten mit der Fehlermeldung oder einem Bildschirmfoto.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: fpt-Version
+      placeholder: "2.10.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options:
+        - Windows
+        - Linux
+        - macOS
+        - fpt-Live-System
+        - Android-App
+    validations:
+      required: true
+  - type: input
+    id: laufwerk
+    attributes:
+      label: Laufwerk und Anschluss / Drive and connection
+      placeholder: "Samsung 870 EVO 1 TB, USB-Gehäuse"
+  - type: textarea
+    id: diagnose
+    attributes:
+      label: Diagnose / Diagnostics
+      description: "In fpt: Info & Hilfe → Problem melden speichert eine ZIP-Datei. Sie enthält keine Kennwörter oder Dateiinhalte, aber zum Beispiel Laufwerksmodelle und Netzwerkkarten. Bitte vorher kurz ansehen und dann hier hineinziehen."
