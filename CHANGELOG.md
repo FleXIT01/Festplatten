@@ -23,6 +23,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **„Wie geht’s weiter?“ nach einem Auftrag:** z. B. nach dem Löschen „Zertifikat öffnen“, nach dem Klonen „Partition
   vergrößern“, nach dem Sichern „Sicherung prüfen“ – mit einem Klick und schon ausgefüllt.
 
+### Geändert
+- **Fertige Programme gibt es nur noch bei den [Releases](https://github.com/FleXIT01/Festplatten/releases/latest),**
+  der Ordner `Programm/` ist nicht mehr im Repository. README und Anleitungen haben dafür direkte Download-Knöpfe.
+  `Starten-Windows.cmd`, `Starten-Mac.command` und `Starten-Linux.sh` laden das passende Programm beim ersten Mal
+  selbst und prüfen die Prüfsumme.
+
 ### Sicherheit
 - Steckt man um, während ein Assistent oder der Löschdialog offen ist, hebt fpt die Auswahl auf. Vorher konnte sie
   auf ein anderes Laufwerk zeigen, das jetzt denselben Namen hat (das Löschen selbst war schon abgesichert).

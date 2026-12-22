@@ -138,8 +138,7 @@ jobs:
   # Windows-Programme mit SignPath signieren (kostenlos für Open Source, dann keine SmartScreen-Warnung
   # „Unbekannter Herausgeber“). Läuft nur, wenn das Secret SIGNPATH_API_TOKEN und die Variable
   # SIGNPATH_ORGANIZATION_ID eingetragen sind; sonst bleiben die Programme unsigniert wie bisher.
-  # Signierte .exe sind nicht mehr bitgleich mit scripts/build.sh – das Prüfen mit scripts/reproduce gilt
-  # dann für die unsignierten Fassungen in Programm/.
+  # Signierte .exe sind nicht mehr bitgleich mit scripts/build.sh – scripts/reproduce meldet sie dann als abweichend.
   windows-signieren:
     needs: [binaries]
     runs-on: ubuntu-latest

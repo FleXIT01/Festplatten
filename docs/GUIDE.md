@@ -51,28 +51,17 @@ Each task is described in full below; complete worked examples with every step a
 
 ## 1. Download
 
-**Easiest:** on the [project page](https://github.com/FleXIT01/Festplatten) click the green button
-**Code → Download ZIP** and extract it (or use `git clone`). The folder already contains the
-**ready-to-run programs** for Windows, Mac and Linux under `Programm/`:
-
-| System | Double-click |
-|---|---|
-| Windows | `Starten-Windows.cmd` (or `Programm\Windows\Festplatten-Toolkit.exe`) |
-| Linux (PC and 64-bit Raspberry Pi) | `Starten-Linux.sh` – in a terminal: `./Starten-Linux.sh` |
-| Mac (Intel or Apple silicon) | `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`) |
-
-**Single files:** all programs are also available on the **Releases** page under "Assets" (when a
-release has been published). You only need **one** file:
+You need exactly **one** file for your system. Click it to download the latest version:
 
 | Your system | File |
 |---|---|
-| Windows 10 / 11 | `fpt-gui-windows-amd64.exe` |
-| Windows on ARM | `fpt-gui-windows-arm64.exe` |
-| Windows 7 / 8 / 8.1 | `fpt-gui-windows-legacy-amd64.exe` |
-| Mac (Intel or Apple silicon), macOS 11 or newer | `fpt-macos-app.zip` |
-| Linux (normal PC) | `fpt-linux-amd64` |
-| Linux on Raspberry Pi | `fpt-linux-arm64` (64 bit) or `fpt-linux-armv7` (32 bit) |
-| Computer no longer boots | `fpt-live.iso` (see [live system](#computer-no-longer-boots-live-system)) |
+| Windows 10 / 11 | [`fpt-gui-windows-amd64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe) |
+| Windows on ARM | [`fpt-gui-windows-arm64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-arm64.exe) |
+| Windows 7 / 8 / 8.1 | [`fpt-gui-windows-legacy-amd64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-legacy-amd64.exe) |
+| Mac (Intel or Apple silicon), macOS 11 or newer | [`fpt-macos-app.zip`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip) |
+| Linux (normal PC) | [`fpt-linux-amd64`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64) |
+| Linux on Raspberry Pi | [`fpt-linux-arm64`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-arm64) (64 bit) or [`fpt-linux-armv7`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-armv7) (32 bit) |
+| Computer no longer boots | [`fpt-live.iso`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-live.iso) (see [live system](#computer-no-longer-boots-live-system)) |
 
 fpt is **a single program** without installation. It changes nothing on your system until you run a task.
 
@@ -300,7 +289,7 @@ has that the current state no longer has.
 * **A drive cannot be selected:** the system drive is locked on purpose – use the live system.
 * **macOS: "is damaged and can't be opened":** `xattr -dr com.apple.quarantine "/Applications/Festplatten-Toolkit.app"`
 * **Antivirus warning:** new unsigned programs with drive access are sometimes flagged. Check the
-  checksums (`SHA256SUMS.txt`, `BUILDINFO.txt`) or rebuild bit-identically with `go run ./scripts/reproduce Programm`.
+  checksums (`SHA256SUMS.txt`, `BUILDINFO.txt`) or rebuild bit-identically with `go run ./scripts/reproduce FOLDER`.
 * **Anything else (network, Wi-Fi, a drive not detected …):** save a diagnosis and attach it to your report –
   **Info & help → Report a problem → Save diagnosis** (saved to *Downloads*; on a phone it is downloaded),
   in the live system menu item **26** (onto a second USB stick), or `fpt support`. The ZIP file contains no

@@ -112,7 +112,7 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 ## 8. Veröffentlichung und Pakete
 | Punkt | Stand |
 |---|---|
-| Fertige Programme liegen zusätzlich im Repository (`Programm/`); jede Version macht es rund 80 MB größer | bleibt vorerst so (entschieden 22.12.2026) |
+| ✅ Fertige Programme nur noch bei den Releases, nicht mehr im Repository (ab 2.11.0) | – |
 | ✅ Öffentlich, Releases mit reproduzierbaren Builds, Prüfsummen und Herkunftsnachweis; Selbst-Aktualisierung (Programm, Live-Stick, Android-App) | – |
 | ✅ Signierte Veröffentlichungen (Ed25519 über `SHA256SUMS.txt`, geprüft bei Selbst-Aktualisierung und ISO-Download) | – |
 | ✅ Paketquellen: apt, dnf/zypper, Homebrew, Scoop; winget wartet auf Microsoft; Chocolatey, Snap und AUR brauchen noch Konten | Stand: [PLAN-2.9.md](PLAN-2.9.md) |

@@ -69,33 +69,17 @@ Schritten stehen im [Handbuch](HANDBUCH.md#durchgespielte-beispiele).
 
 ## 1. Herunterladen
 
-**Am einfachsten:** Auf der [Projektseite](https://github.com/FleXIT01/Festplatten) auf den grünen
-Knopf **Code → Download ZIP** klicken und die ZIP-Datei entpacken (oder `git clone` verwenden).
-Der Ordner enthält unter `Programm/` bereits die **fertigen Programme** für Windows, Mac und Linux.
-Starten Sie dann einfach:
-
-| System | Doppelklick auf |
-|---|---|
-| Windows | `Starten-Windows.cmd` (oder `Programm\Windows\Festplatten-Toolkit.exe`) |
-| Linux (PC und Raspberry Pi 64 Bit) | `Starten-Linux.sh` – im Terminal: `./Starten-Linux.sh` |
-| Mac | `Programm/Mac/Festplatten-Toolkit.app` (oder `Starten-Mac.command`) |
-
-Weiter geht es mit den Hinweisen zum ersten Start in [Abschnitt 2](#2-installieren-und-starten)
-(die Warnungen beim ersten Start sind auf allen Systemen dieselben).
-
-**Einzelne Dateien:** Alternativ stehen alle Programme auf der Seite
-**[Releases](https://github.com/FleXIT01/Festplatten/releases)** unter „Assets“ – auch für ältere
-Systeme. Sie brauchen nur **eine** Datei:
+Sie brauchen genau **eine** Datei für Ihr System. Ein Klick lädt die neueste Version:
 
 | Ihr System | Datei |
 |---|---|
-| Windows 10 / 11 | `fpt-gui-windows-amd64.exe` |
-| Windows auf ARM (z. B. Surface Pro X) | `fpt-gui-windows-arm64.exe` |
-| Windows 7 / 8 / 8.1 | `fpt-gui-windows-legacy-amd64.exe` |
-| Mac (Intel oder Apple M1/M2/M3/M4), macOS 11 oder neuer | `fpt-macos-app.zip` |
-| Linux (normaler PC) | `fpt-linux-amd64` |
-| Linux auf Raspberry Pi | `fpt-linux-arm64` (64 Bit) bzw. `fpt-linux-armv7` (32 Bit) |
-| Rechner startet nicht mehr | `fpt-live.iso` (siehe [Live-System](#rechner-startet-nicht-mehr-live-system)) |
+| Windows 10 / 11 | [`fpt-gui-windows-amd64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe) |
+| Windows auf ARM (z. B. Surface Pro X) | [`fpt-gui-windows-arm64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-arm64.exe) |
+| Windows 7 / 8 / 8.1 | [`fpt-gui-windows-legacy-amd64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-legacy-amd64.exe) |
+| Mac (Intel oder Apple M1/M2/M3/M4), macOS 11 oder neuer | [`fpt-macos-app.zip`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip) |
+| Linux (normaler PC) | [`fpt-linux-amd64`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64) |
+| Linux auf Raspberry Pi | [`fpt-linux-arm64`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-arm64) (64 Bit) bzw. [`fpt-linux-armv7`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-armv7) (32 Bit) |
+| Rechner startet nicht mehr | [`fpt-live.iso`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-live.iso) (siehe [Live-System](#rechner-startet-nicht-mehr-live-system)) |
 
 
 fpt ist **ein einziges Programm** ohne Installation. Es verändert nichts am System, solange Sie

@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Baut die startfertigen Programme in Programm/ – lokal, ohne GitHub Actions (kostenlos).
-# Macht genau dasselbe wie der Workflow „Programme im Repository“.
+# Baut die startfertigen Programme (Windows, Linux, Mac-App) zum Ausprobieren nach Programm/. Der Ordner bleibt
+# lokal (.gitignore) – veröffentlicht werden die Programme nur über Releases (Tag vX.Y.Z).
 #
 #   scripts/programm.sh            # Version aus version.go
 #   GOTOOLCHAIN=go1.26.8 scripts/programm.sh   # bestimmte offizielle Go-Version (Go lädt sie selbst)
 #
-# Danach prüfen und hochladen:
+# Danach prüfen:
 #   go run ./scripts/reproduce Programm      # bitgleich nachbaubar? (muss „5/5“ melden)
-#   git add Programm && git commit -m "Programme: fpt X.Y.Z" && git push
 #
 # Wichtig: Vor dem Aufruf alle Änderungen committen. Go vermerkt im Programm, ob der Arbeitsbaum
 # geändert war (vcs.modified); dann ist das Programm nicht mehr bitgleich nachbaubar.

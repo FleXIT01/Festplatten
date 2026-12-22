@@ -30,8 +30,8 @@ die Systeme unterscheiden, steht es dabei.
 
 | | Windows | Linux | macOS |
 |---|---|---|---|
-| **Programm** | `Programm\Windows\Festplatten-Toolkit.exe` (Oberfläche) | `Programm/Linux/fpt` | `Programm/Mac/Festplatten-Toolkit.app` |
-| **Kommandozeile** | `fpt-windows-amd64.exe` aus einem Release, in einer **Eingabeaufforderung als Administrator** | `sudo ./Programm/Linux/fpt …` | `sudo Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt …` |
+| **Programm** | `fpt-gui-windows-amd64.exe` (Oberfläche) | `fpt-linux-amd64` | `Festplatten-Toolkit.app` |
+| **Kommandozeile** | `fpt-windows-amd64.exe`, in einer **Eingabeaufforderung als Administrator** | `sudo ./fpt-linux-amd64 …` | `sudo /Applications/Festplatten-Toolkit.app/Contents/MacOS/fpt …` |
 | **Laufwerke anzeigen** | Oberfläche → Übersicht, oder `fpt list` | `lsblk -o NAME,SIZE,MODEL,TRAN` oder `fpt list` | `diskutil list` oder `fpt list` |
 | **Gerätename** | `\\.\PhysicalDrive2` oder kurz `2` | `/dev/sdb`, `/dev/nvme0n1` | `disk4` |
 | **Partition** | `2#1` | `/dev/sdb1` oder `/dev/sdb#1` | `disk4s1` oder `disk4#1` |
@@ -47,27 +47,23 @@ Administrator- bzw. Root-Rechte. Die Oberfläche fragt beim Start selbst danach.
 
 ## 2. fpt holen und aktuell halten
 
-**Erstmals:** Auf GitHub *Code → Download ZIP* und entpacken, oder:
-
-```bash
-git clone https://github.com/FleXIT01/Festplatten.git
-```
-
-Die startfertigen Programme liegen danach im Ordner `Programm/`. Es muss nichts gebaut oder installiert
-werden.
+**Erstmals:** Die Datei für das eigene System von der
+[Release-Seite](https://github.com/FleXIT01/Festplatten/releases/latest) laden. Welche das ist, steht in der
+[Anleitung](ANLEITUNG.md#1-herunterladen). Es muss nichts gebaut oder installiert werden.
 
 **Aktualisieren:**
 
 | Weg | So geht's |
 |---|---|
-| Mit Git (Linux, Mac, Windows mit Git) | im Ordner `git pull` |
-| Ohne Git | ZIP neu herunterladen und den alten Ordner ersetzen. Eigene Zertifikate vorher herauskopieren! |
+| Oberfläche | *Info & Hilfe → Version & Aktualisierung → Jetzt aktualisieren* |
+| Kommandozeile | `fpt update --install` |
+| Paketverwaltung (`apt`, `dnf`, `winget`, `brew` …) | wie jedes andere Programm, z. B. `sudo apt upgrade` |
 
-**Version prüfen:** `fpt version`, oder in der Oberfläche unter **Info**. Die Version steht auch in
-`Programm/VERSION`.
+**Version prüfen:** `fpt version`, oder in der Oberfläche unter **Info**.
 
-**Echtheit prüfen (optional):** `go run ./scripts/reproduce Programm` baut alle Programme aus dem Quellcode
-nach und vergleicht sie Bit für Bit. Erwartet wird „5/5 identisch“. Siehe README, Abschnitt „Echtheit prüfen“.
+**Echtheit prüfen (optional):** Die Dateien samt `BUILDINFO.txt` aus dem Release in einen Ordner laden und im
+Repository `go run ./scripts/reproduce ORDNER` aufrufen: Das baut sie aus dem Quellcode nach und vergleicht Bit für
+Bit. Siehe README, Abschnitt „Echtheit prüfen“.
 
 ---
 
@@ -90,7 +86,7 @@ ausbauen lässt.
   sudo apt install busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin \
        grub-common xorriso mtools zstd kbd console-data golang-go
   cd Festplatten && git pull
-  sudo -E env "PATH=$PATH" VERSION=$(cat Programm/VERSION) ./scripts/build-live.sh
+  sudo -E env "PATH=$PATH" VERSION=$(sed -n 's/^var Version = "\(.*\)"/\1/p' version.go) ./scripts/build-live.sh
   # Ergebnis: dist/fpt-live.iso
   ```
 
@@ -104,7 +100,7 @@ Der Stick wird **komplett überschrieben**. 1 GB genügt.
 | System | So geht's |
 |---|---|
 | **Oberfläche (alle)** | *USB & Start → fpt-Live-Stick erstellen*, nur den Stick wählen (ISO wird gefunden oder geladen). fpt prüft nach dem Schreiben jedes Byte. |
-| **Linux** | `lsblk -o NAME,SIZE,MODEL,TRAN` (Stick hat `TRAN usb`), dann `sudo ./Programm/Linux/fpt usb live /dev/sdX` (eigene ISO: `--iso dist/fpt-live.iso`) |
+| **Linux** | `lsblk -o NAME,SIZE,MODEL,TRAN` (Stick hat `TRAN usb`), dann `sudo ./fpt-linux-amd64 usb live /dev/sdX` (eigene ISO: `--iso dist/fpt-live.iso`) |
 | **macOS** | `diskutil list` (Stick: „external, physical“), dann `sudo …/fpt usb live disk4` |
 | **Windows** | Oberfläche (siehe oben). Kommandozeile als Administrator: `fpt usb live 2` |
 
@@ -530,20 +526,16 @@ einmal und baut nach dem Tag die Veröffentlichung.
 scripts/check.sh
 git commit -am "…" 
 
-# 3. Startfertige Programme in Programm/ bauen (Windows, Linux, Mac-App)
-GOTOOLCHAIN=go1.26.8 scripts/programm.sh
-go run ./scripts/reproduce Programm      # muss „5/5“ bitgleich melden
-git add Programm && git commit -m "Programme: fpt X.Y.Z"
-
-# 4. Live-ISO bauen und testen (optional, für Live-Sticks)
+# 3. Live-ISO bauen und testen (optional, für Live-Sticks)
 sudo -E env "PATH=$PATH" VERSION=X.Y.Z ./scripts/build-live.sh
 
-# 5. Hochladen
+# 4. Hochladen und veröffentlichen – GitHub baut, prüft und signiert dann alles
 git push origin main
+git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
-* `scripts/programm.sh` macht dasselbe wie der Workflow „Programme im Repository“. Es verweigert den Bau,
-  solange nicht committete Änderungen da sind. Sonst wäre das Ergebnis nicht bitgleich nachbaubar.
+* **Zum Ausprobieren vor dem Tag** baut `scripts/programm.sh` Windows-, Linux- und Mac-Programm nach `Programm/`.
+  Der Ordner bleibt lokal; ins Repository kommen seit 2.11.0 keine fertigen Programme mehr.
 * **GitHub Actions** (für öffentliche Repositorys kostenlos): „Test und Build“ läuft bei jeder Änderung auf
   `main`, „Volltest Windows und macOS“ und „Fuzzing“ jede Woche. Alle drei gibt es auch auf Knopfdruck
   (*Actions → Workflow → Run workflow*). **Vor dem Tag** nachsehen, ob „Test und Build“ grün ist.

@@ -18,6 +18,13 @@ Ohne Installation, ohne Abhängigkeiten, Open Source.
   <br><sub>Ungeschnitten: echter Löschlauf mit Zertifikat und echte Rettung gelöschter Fotos (45 Sekunden).</sub>
 </p>
 
+<p align="center">
+  <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe"><img src="https://img.shields.io/badge/Download-Windows-0078D4?style=for-the-badge" alt="Download Windows" height="42"></a>
+  <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip"><img src="https://img.shields.io/badge/Download-Mac-333333?style=for-the-badge&logo=apple&logoColor=white" alt="Download Mac" height="42"></a>
+  <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64"><img src="https://img.shields.io/badge/Download-Linux-E95420?style=for-the-badge&logo=linux&logoColor=white" alt="Download Linux" height="42"></a>
+  <br><sub>Weitere: <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-live.iso">Live-Stick (ISO)</a> · <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-fernbedienung.apk">Handy-App (Android)</a> · <a href="https://github.com/FleXIT01/Festplatten/releases/latest">alle Dateien, auch ARM, 32 Bit und Windows 7/8</a></sub>
+</p>
+
 ## Warum fpt?
 
 * **Eine Datei statt zehn Werkzeugen.** Löschen, Retten, Entschlüsseln, Klonen, Partitionieren, Live-USB –
@@ -33,10 +40,6 @@ Ohne Installation, ohne Abhängigkeiten, Open Source.
 * **Vertrauenswürdig.** Open Source (Apache-2.0), reproduzierbare Builds, signierte Veröffentlichungen,
   keine Telemetrie. Sicherheitslücken bitte vertraulich melden: [SECURITY.md](SECURITY.md).
 
-**Herunterladen:** [neueste Version](https://github.com/FleXIT01/Festplatten/releases/latest) –
-Windows `fpt-gui-windows-amd64.exe`, macOS `fpt-macos-app.zip`, Linux `fpt-linux-amd64`,
-Live-Stick `fpt-live.iso`, Handy-App `fpt-fernbedienung.apk`. Oder alles auf einmal: siehe [Sofort starten](#sofort-starten).
-
 ```
 fpt                     # interaktives Menü
 fpt gui                 # grafische Oberfläche im eigenen Programmfenster
@@ -45,17 +48,17 @@ fpt help                # alle Befehle,  fpt <befehl> --help für Details
 
 ## Sofort starten
 
-1. Einzelne Programmdatei von den [Releases](https://github.com/FleXIT01/Festplatten/releases/latest) laden –
-   **oder** oben auf **Code → Download ZIP** klicken (oder `git clone https://github.com/FleXIT01/Festplatten.git`)
-   und die ZIP-Datei entpacken.
-2. Im Ordner doppelklicken:
-   * **Windows:** `Starten-Windows.cmd` (oder `Programm\Windows\Festplatten-Toolkit.exe`)
-   * **Linux:** `Starten-Linux.sh` (einmalig ins Anwendungsmenü: `./Starten-Linux.sh install-desktop`)
-   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (oder `Starten-Mac.command`)
-3. Administratorkennwort bestätigen – das Programmfenster öffnet sich.
+1. **Programm herunterladen:** [Windows](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe) · [Mac](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip) ·
+   [Linux](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64) – eine einzige Datei, nichts installieren.
+2. **Starten:**
+   * **Windows:** Doppelklick. Meldet sich SmartScreen: *Weitere Informationen → Trotzdem ausführen*.
+   * **Mac:** ZIP entpacken, „Festplatten-Toolkit.app“ öffnen (beim ersten Mal fragt macOS nach: [so geht’s](docs/ANLEITUNG.md#macos)).
+   * **Linux:** `chmod +x fpt-linux-amd64 && ./fpt-linux-amd64 gui`
+3. Administratorkennwort bestätigen – das Programmfenster öffnet sich. Neue Versionen holt fpt danach auf Knopfdruck selbst.
 
-Die fertigen Programme liegen im Ordner [`Programm/`](Programm/) – nichts installieren, nichts bauen.
-
+Lieber über die Paketverwaltung (`apt`, `dnf`, `winget`, `brew` …)? Siehe [Mit Paketverwaltung installieren](#mit-paketmanager-installieren-ab-290).
+Wer das ganze Projekt geladen hat (*Code → Download ZIP*), startet `Starten-Windows.cmd`, `Starten-Mac.command` oder
+`Starten-Linux.sh`: Das holt beim ersten Mal das passende Programm und prüft die Prüfsumme.
 
 🚀 **Neu hier? → [Anleitung: installieren und benutzen](docs/ANLEITUNG.md)** (Schritt für Schritt, mit Bildern)
 
@@ -103,9 +106,8 @@ Das Demo-Video als MP4 und weitere Aufnahmen entstehen mit [`scripts/demo/`](scr
 
 ## Download und Plattformen
 
-Die startfertigen Programme für Windows, Linux und Mac liegen immer aktuell im Ordner
-[`Programm/`](Programm/). Alle weiteren Varianten (32 Bit, ARM, Windows 7/8, Live-ISO) gibt es unter
-**Releases**; dort wird bei jedem Versions-Tag alles automatisch gebaut. Die Windows-Programme
+Alle Programme gibt es unter [**Releases**](https://github.com/FleXIT01/Festplatten/releases/latest) – auch für 32 Bit,
+ARM und Windows 7/8, dazu die Live-ISO. Jede Version baut GitHub automatisch aus dem Quellcode. Die Windows-Programme
 haben noch keine Herausgeber-Signatur, SmartScreen kann deshalb warnen
 (siehe [Code-Signatur und Datenschutz](#code-signatur-und-datenschutz)).
 
@@ -407,7 +409,7 @@ GitHub oder den Herausgeber prüfen, dass ein Programm genau aus diesem Quellcod
 
 ```
 git clone https://github.com/FleXIT01/Festplatten.git && cd Festplatten
-go run ./scripts/reproduce PFAD/ZUM/DOWNLOAD     # oder: go run ./scripts/reproduce Programm
+go run ./scripts/reproduce PFAD/ZUM/DOWNLOAD     # Ordner mit den geladenen Dateien und BUILDINFO.txt
 ```
 
 Das Werkzeug checkt den Commit in einem eigenen Ordner aus, baut jede Datei mit derselben (offiziellen)
@@ -460,8 +462,8 @@ scripts/check.sh                  # alle Prüfungen lokal (wie früher die CI) �
 scripts/check.sh --voll           # zusätzlich Fuzzing (64 und 32 Bit) und Live-ISO
 go test ./...                     # nur Tests
 ./scripts/build.sh                # alle Programme nach dist/ (Legacy-Builds, wenn GO120 gesetzt ist)
-scripts/programm.sh               # startfertige Programme in Programm/ (wie der Workflow, nur kostenlos)
-go run ./scripts/reproduce Programm   # bitgleich nachbaubar?
+scripts/programm.sh               # nur Windows, Linux und Mac-App nach Programm/ (bleibt lokal)
+go run ./scripts/reproduce dist   # bitgleich nachbaubar?
 sudo ./scripts/build-live.sh      # Live-ISO + Bootbausteine (Debian/Ubuntu, siehe Kopf des Skripts)
 ```
 
@@ -469,8 +471,8 @@ Releases: Ein Tag `vX.Y.Z` startet `.github/workflows/release.yml` – alle Prog
 Prüfsummen landen automatisch in einem GitHub-Release.
 
 **GitHub Actions:** „Test und Build“ läuft bei jeder Änderung und jedem Pull Request, „Volltest Windows und
-macOS“ und „Fuzzing“ jede Woche. Ein Tag `vX.Y.Z` startet „Release“. Die Programme in `Programm/` baut
-`scripts/programm.sh` lokal (alle Systeme, auch die Mac-App, auf Linux).
+macOS“ und „Fuzzing“ jede Woche. Ein Tag `vX.Y.Z` startet „Release“. Fertige Programme liegen
+seit 2.11.0 nur noch bei den Releases, nicht mehr im Repository.
 Der ganze Ablauf einer neuen Version: [Praxis-Leitfaden, Abschnitt 13](docs/PRAXIS.md#13-für-betreuer-neue-version-herausbringen).
 
 Optionale Referenztests mit externen Daten: `FPT_APFS_DATA`, `FPT_FVE_DATA` (Testdaten des

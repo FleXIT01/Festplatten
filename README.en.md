@@ -21,6 +21,13 @@ The translations other than English have not yet been reviewed by native speaker
   <br><sub>Uncut: a real wipe with certificate and a real recovery of deleted photos (45 seconds).</sub>
 </p>
 
+<p align="center">
+  <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe"><img src="https://img.shields.io/badge/Download-Windows-0078D4?style=for-the-badge" alt="Download Windows" height="42"></a>
+  <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip"><img src="https://img.shields.io/badge/Download-Mac-333333?style=for-the-badge&logo=apple&logoColor=white" alt="Download Mac" height="42"></a>
+  <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64"><img src="https://img.shields.io/badge/Download-Linux-E95420?style=for-the-badge&logo=linux&logoColor=white" alt="Download Linux" height="42"></a>
+  <br><sub>More: <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-live.iso">live stick (ISO)</a> · <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-fernbedienung.apk">phone app (Android)</a> · <a href="https://github.com/FleXIT01/Festplatten/releases/latest">all files, including ARM, 32-bit and Windows 7/8</a></sub>
+</p>
+
 ## Why fpt?
 
 * **One file instead of ten tools.** Wipe, recover, decrypt, clone, partition, live USB – all implemented
@@ -36,10 +43,6 @@ The translations other than English have not yet been reviewed by native speaker
 * **Trustworthy.** Open source (Apache-2.0), reproducible builds, signed releases, no telemetry. Please
   report vulnerabilities privately: [SECURITY.md](SECURITY.md).
 
-**Download:** [latest release](https://github.com/FleXIT01/Festplatten/releases/latest) –
-Windows `fpt-gui-windows-amd64.exe`, macOS `fpt-macos-app.zip`, Linux `fpt-linux-amd64`,
-live stick `fpt-live.iso`, phone app `fpt-fernbedienung.apk`. Or everything at once: see [Quick start](#quick-start).
-
 ```
 fpt --lang en                 # interactive menu (in English)
 fpt --lang en gui             # graphical interface in its own window
@@ -48,18 +51,18 @@ fpt --lang en help            # all commands;  fpt --lang en <command> --help fo
 
 ## Quick start
 
-1. Download a single program file from the [releases](https://github.com/FleXIT01/Festplatten/releases/latest) –
-   **or** click **Code → Download ZIP** at the top (or `git clone https://github.com/FleXIT01/Festplatten.git`)
-   and extract the ZIP file.
-2. Double-click in the folder:
-   * **Windows:** `Starten-Windows.cmd` (or `Programm\Windows\Festplatten-Toolkit.exe`)
-   * **Linux:** `Starten-Linux.sh` (once into the application menu: `./Starten-Linux.sh install-desktop`)
-   * **Mac:** `Programm/Mac/Festplatten-Toolkit.app` (or `Starten-Mac.command`)
+1. **Download the program:** [Windows](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe) · [Mac](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip) ·
+   [Linux](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64) – a single file, nothing to install.
+2. **Start it:**
+   * **Windows:** double-click. If SmartScreen appears: *More info → Run anyway*.
+   * **Mac:** extract the ZIP, open "Festplatten-Toolkit.app" (macOS asks the first time: [how to](docs/GUIDE.md#macos)).
+   * **Linux:** `chmod +x fpt-linux-amd64 && ./fpt-linux-amd64 gui`
 3. Confirm the administrator password – the program window opens. Switch the language with the
-   language list at the bottom left.
+   language list at the bottom left. fpt then updates itself at the click of a button.
 
-The ready-to-run programs are in the folder [`Programm/`](Programm/) – nothing to install, nothing to build.
-
+Prefer a package manager (`apt`, `dnf`, `winget`, `brew` …)? See [Install with a package manager](#install-with-a-package-manager-from-290).
+If you downloaded the whole project (*Code → Download ZIP*), run `Starten-Windows.cmd`, `Starten-Mac.command` or
+`Starten-Linux.sh`: the first run fetches the right program and verifies its checksum.
 
 🚀 **New here? → [Guide: install and use](docs/GUIDE.md)** · Full details (German): [Handbuch](docs/HANDBUCH.md) · Changes: [CHANGELOG.md](CHANGELOG.md)
 
@@ -258,7 +261,7 @@ fpt --lang en raid detect nas1.img nas2.img missing nas4.img
   Windows sticks; **fleet wipe via network boot with enforced Secure Boot** (shim → GRUB → kernel via
   fpt's TFTP, router DHCP + dnsmasq proxy DHCP).
 * **Fuzzing** of all parsers (14 fuzz targets) without crashes.
-* **Reproducible builds**: `BUILDINFO.txt` + `go run ./scripts/reproduce Programm` rebuilds and compares bit by bit.
+* **Reproducible builds**: `BUILDINFO.txt` + `go run ./scripts/reproduce FOLDER` rebuilds and compares bit by bit.
 
 ## Limitations
 

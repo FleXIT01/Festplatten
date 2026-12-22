@@ -11,12 +11,12 @@ certificaat), gegevens herstellen, klonen, back-ups maken en diagnose stellen.
 ## 1. Downloaden en starten
 
 - **Het eenvoudigst:** download op de [releasepagina](https://github.com/FleXIT01/Festplatten/releases/latest)
-  het bestand voor uw systeem, of de hele map (**Code → Download ZIP**).
-- **Windows:** dubbelklik op `Starten-Windows.cmd` (of `Programm\Windows\Festplatten-Toolkit.exe`).
+  het bestand voor uw systeem.
+- **Windows:** download [`fpt-gui-windows-amd64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe) en dubbelklik erop.
   Met winget: `winget install FleXIT01.Festplatten-Toolkit`.
-- **macOS:** open `Programm/Mac/Festplatten-Toolkit.app` (de eerste keer: rechtsklik → Open).
+- **macOS:** download [`fpt-macos-app.zip`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip), pak uit en open de app (de eerste keer vraagt macOS toestemming in *Systeeminstellingen → Privacy en beveiliging*).
   Met Homebrew: `brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten` en dan `brew install fpt`.
-- **Linux:** dubbelklik op `Starten-Linux.sh`, of installeer het pakket (`apt`, `dnf`, `zypper` – zie de
+- **Linux:** download [`fpt-linux-amd64`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64) en start `chmod +x fpt-linux-amd64 && ./fpt-linux-amd64 gui`, of installeer het pakket (`apt`, `dnf`, `zypper` – zie de
   [README](../README.en.md#install-with-a-package-manager-from-290)).
 
 De interface opent in een venster. fpt vraagt om beheerdersrechten, omdat het rechtstreeks op de schijven

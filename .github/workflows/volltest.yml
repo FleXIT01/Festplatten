@@ -6,7 +6,7 @@ on:
     - cron: '23 3 * * 2'
   push:
     branches: [main]
-    paths: ['.github/workflows/volltest.yml', '**/*_windows.go', '**/*_darwin.go', 'scripts/guismoke/**', 'scripts/macapp/**']
+    paths: ['.github/workflows/volltest.yml', '**/*_windows.go', '**/*_darwin.go', 'scripts/guismoke/**', 'scripts/macapp/**', 'Starten-*']
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,25 @@ jobs:
       - name: "macOS: echte DMG-Dateien von hdiutil (alle Kompressionen, mehrteilig)"
         if: runner.os == 'macOS'
         run: go build -o fpt-test ./cmd/fpt && sh scripts/dmgcheck.sh ./fpt-test
+
+  starter:
+    # Starten-…: lädt das Programm der neuesten Veröffentlichung, prüft die Prüfsumme und legt es ab
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      FPT_NUR_LADEN: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - if: runner.os == 'Windows'
+        shell: cmd
+        run: call Starten-Windows.cmd && call Starten-Windows.cmd && dir Programm\Windows\Festplatten-Toolkit.exe
+      - if: runner.os == 'macOS'
+        run: ./Starten-Mac.command && ./Starten-Mac.command && codesign --verify --deep Programm/Mac/Festplatten-Toolkit.app && Programm/Mac/Festplatten-Toolkit.app/Contents/MacOS/fpt --version
+      - if: runner.os == 'Linux'
+        run: ./Starten-Linux.sh && ./Starten-Linux.sh && FPT_NUR_LADEN= ./Starten-Linux.sh --version
 
   gui-smoke:
     # Grafische Oberfläche mit echtem Browser im App-Modus: Windows (Edge), macOS (Chrome)

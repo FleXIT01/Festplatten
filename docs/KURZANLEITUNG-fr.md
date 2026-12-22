@@ -12,12 +12,12 @@ sécurisée (avec certificat), récupérer des données, cloner, sauvegarder et 
 ## 1. Télécharger et démarrer
 
 - **Le plus simple :** sur la [page des versions](https://github.com/FleXIT01/Festplatten/releases/latest),
-  téléchargez le fichier pour votre système, ou le dossier complet (**Code → Download ZIP**).
-- **Windows :** double-cliquez sur `Starten-Windows.cmd` (ou `Programm\Windows\Festplatten-Toolkit.exe`).
+  téléchargez le fichier pour votre système.
+- **Windows :** téléchargez [`fpt-gui-windows-amd64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe) et double-cliquez dessus.
   Avec winget : `winget install FleXIT01.Festplatten-Toolkit`.
-- **macOS :** ouvrez `Programm/Mac/Festplatten-Toolkit.app` (au premier lancement : clic droit → Ouvrir).
+- **macOS :** téléchargez [`fpt-macos-app.zip`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip), décompressez et ouvrez l'application (au premier lancement, macOS demande une confirmation dans *Réglages Système → Confidentialité et sécurité*).
   Avec Homebrew : `brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten` puis `brew install fpt`.
-- **Linux :** double-cliquez sur `Starten-Linux.sh`, ou installez le paquet (`apt`, `dnf`, `zypper` – voir
+- **Linux :** téléchargez [`fpt-linux-amd64`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64) et lancez `chmod +x fpt-linux-amd64 && ./fpt-linux-amd64 gui`, ou installez le paquet (`apt`, `dnf`, `zypper` – voir
   [README](../README.en.md#install-with-a-package-manager-from-290)).
 
 L'interface s'ouvre dans une fenêtre. fpt demande les droits d'administrateur, car il accède directement

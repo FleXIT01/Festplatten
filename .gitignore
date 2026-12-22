@@ -6,6 +6,8 @@ fpt-carve/
 /fpt
 /fpt.exe
 /tmp/
+# fertige Programme: gibt es bei den Releases (Starten-… und scripts/programm.sh legen sie hier ab)
+/Programm/
 hwtest-protokolle/
 .env
 # Android-Signierschlüssel nie hochladen

@@ -83,8 +83,8 @@ SHA-256-Fingerabdruck
 
 Prüfen mit `apksigner verify --print-certs fpt-fernbedienung.apk`.
 
-**Nachbauen:** Die Programme im Ordner [`Programm/`](Programm/) sind bitgleich nachbaubar
-(`go run ./scripts/reproduce Programm`, Go-Version siehe `Programm/BUILDINFO.txt`).
+**Nachbauen:** Die Programme jeder Veröffentlichung sind bitgleich nachbaubar: `BUILDINFO.txt` und die gewünschten
+Dateien in einen Ordner laden, dann im Repository `go run ./scripts/reproduce ORDNER`.
 
 ## Sicherheitsmerkmale im Überblick
 
@@ -148,8 +148,8 @@ Public key: `FS11unejaZUpoyE+N6Dq6EqUqmw/+OZ8THxWnU7UH3s=` (also in
 Android app signing certificate SHA-256:
 `61:FB:6C:CE:E4:9C:A2:0A:4B:6F:7C:E3:70:99:2D:A1:BC:9A:15:90:25:2A:DF:6B:33:9C:53:4F:66:EA:AA:F0`.
 
-The binaries in [`Programm/`](Programm/) are bit-for-bit reproducible
-(`go run ./scripts/reproduce Programm`).
+The binaries of every release are bit-for-bit reproducible: download `BUILDINFO.txt` and the files into a
+folder, then run `go run ./scripts/reproduce FOLDER` in the repository.
 
 ### Security properties
 
