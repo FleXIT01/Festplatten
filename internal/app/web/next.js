@@ -1,0 +1,73 @@
+'use strict';
+// „Wie geht's weiter?“ – passende nächste Schritte nach einem fertigen Auftrag.
+
+// Schritt: {icon, col, title, text, href} oder {…, cert} (Zertifikat öffnen)
+function nextSteps(j) {
+  const a = j.args || [], [cmd, sub] = a, out = [];
+  if (!j.done || a.includes('--dry-run')) return out;
+  const link = (id, q) => '#/task/' + id + '?' + new URLSearchParams(q);
+  const add = (icon, col, title, text, href) => out.push({ icon, col, title, text, href });
+  const disk = p => S.disks.find(d => d.path === p);
+  const isDev = p => !!disk(p) || /^(\/dev\/|\\\\[.?]\\)/.test(p || '');
+  const boot = dev => add('refresh', 'q-blue', 'Windows startet davon nicht?', 'Die Startreparatur prüft zuerst nur und ändert nichts.', link('bootrepair', { dev }));
+  if (j.code !== 0) {
+    // Lesefehler: nicht noch einmal mit Gewalt, sondern schonend. Nur wenn die Ausgabe wirklich davon spricht.
+    const src = cmd === 'clone' ? sub : cmd === 'image' && sub === 'create' ? a[2] : '';
+    if (src && isDev(src) && (j.lines || []).some(l => /Lesefehler|read error|unlesbar|unreadable|input\/output error/i.test(l))) add('life', 'q-red', 'Laufwerk hat Lesefehler', 'Jetzt schonend sichern: überspringt defekte Stellen und lässt sich fortsetzen.', link('rescue', { dev: src }));
+    return out;
+  }
+  if (['wipe', 'sanitize', 'crypto-erase'].includes(cmd)) {
+    const quick = a.includes('--quick'), part = a.some(x => /^--part(=|$)/.test(x)) || (cmd === 'crypto-erase' && /#\d+$/.test(sub));
+    if (!quick) out.push({ icon: 'cert', col: 'q-green', title: 'Zertifikat öffnen', text: 'Der Nachweis über die Löschung als PDF.', cert: true });
+    if (!quick && S.info.live) add('usb', 'q-amber', 'Zertifikat auf USB-Stick sichern', 'Das Live-System vergisst es beim Ausschalten.', link('certsave', {}));
+    if (!part && isDev(sub)) add('pie', 'q-violet', 'Laufwerk wieder benutzen', 'Neue Partitionstabelle anlegen, danach eine Partition.', link('ptab', { dev: sub }));
+  } else if (cmd === 'clone') {
+    const s = disk(sub), d = disk(a[2]);
+    if (d && s && d.size > s.size * 1.01 && !a.includes('--extend')) add('pie', 'q-violet', 'Partition vergrößern', 'Das neue Laufwerk ist größer – den zusätzlichen Platz nutzen.', link('pextend', { dev: d.path }));
+    if (isDev(a[2])) {
+      add('copy', 'q-amber', 'Vor dem Neustart ein Laufwerk abstecken', 'Zwei gleiche Laufwerke bringen das System durcheinander.');
+      boot(a[2]);
+    }
+  } else if (cmd === 'image' && sub === 'create' && a[3]) {
+    add('check', 'q-green', 'Image prüfen', 'Vergleicht die gespeicherte Prüfsumme.', link('imgv', { file: a[3] }));
+    add('search', 'q-blue', 'Dateien darin suchen', 'Auch gelöschte – das Laufwerk bleibt dabei unberührt.', link('undelete', { dev: a[3] }));
+  } else if ((cmd === 'image' && sub === 'restore') || (cmd === 'backup' && sub === 'restore')) {
+    if (isDev(a[3])) { add('pie', 'q-violet', 'Partition vergrößern', 'Falls das Laufwerk größer ist als das alte.', link('pextend', { dev: a[3] })); boot(a[3]); }
+  } else if (cmd === 'backup' && sub === 'run') {
+    add('check', 'q-green', 'Sicherung prüfen', 'Sicher ist sie erst, wenn sie sich lesen lässt.', link('bkcheck', { dir: a[3] }));
+    if (!S.info.live) add('clock', 'q-blue', 'Automatisch sichern', 'Ab jetzt nach Zeitplan, ohne daran zu denken.', link('bkplan', { src: a[2], dir: a[3] }));
+  } else if ((cmd === 'carve' && a[2]) || (cmd === 'undelete' && a.includes('--select') && a.includes('--out'))) {
+    const dir = cmd === 'carve' ? a[2] : a[a.indexOf('--out') + 1];
+    add('file', 'q-blue', 'Fotos nach Datum sortieren', 'Gefundene Fotos in Ordner nach Jahr und Monat.', link('photosort', { src: dir }));
+    add('copy', 'q-violet', 'Doppelte Dateien finden', 'Beim Retten entstehen oft Kopien.', link('photodups', { dir }));
+    add('refresh', 'q-green', 'Bilder/Videos reparieren', 'Für Dateien, die sich nicht öffnen lassen.', link('repair', { src: dir }));
+  } else if (cmd === 'usb' && ['linux', 'live', 'windows', 'write', 'multiboot'].includes(sub)) {
+    const dev = ['live', 'multiboot'].includes(sub) ? a[2] : a[3];
+    add('boot', 'q-green', 'Vom Stick starten', 'Stick auswerfen, am Ziel-PC anstecken und beim Einschalten F12, F8, F11 oder Esc drücken.');
+    if (isDev(dev)) add('refresh', 'q-blue', 'Später wieder als normaler Stick', 'Windows zeigt ihn danach oft viel zu klein an – das behebt fpt.', link('usbreset', { dev }));
+  } else if (cmd === 'part' && sub === 'create-table') {
+    add('pie', 'q-violet', 'Partition anlegen', 'Erst mit einer Partition lässt sich das Laufwerk benutzen.', link('padd', { dev: a[2] }));
+  } else if (cmd === 'part' && ['shrink', 'platz'].includes(sub)) {
+    add('pie', 'q-violet', 'Partition anlegen', 'Im frei gewordenen Platz.', link('padd', { dev: a[2] }));
+  } else if (cmd === 'smart' && a.includes('--test')) {
+    add('pulse', 'q-cyan', 'Ergebnis ansehen', 'Der Selbsttest läuft im Laufwerk weiter. Kurz: rund 2 Minuten, lang: mehrere Stunden.', link('smart', { dev: sub }));
+  }
+  return out;
+}
+async function renderNext(box, j) {
+  if (!box) return;
+  const g = routeGen;
+  let steps = nextSteps(j);
+  if (steps.some(s => s.cert)) {
+    // Nur anbieten, was dieser Auftrag wirklich geschrieben hat: Der Dateiname steht in seiner Ausgabe.
+    const r = await api('/api/certs').catch(() => null);
+    if (!stillShown(g) || !box.isConnected) return;
+    const text = (j.lines || []).join('\n'), c = r && (r.certs || []).find(c => c.file && text.includes(base(c.file)));
+    steps = steps.flatMap(s => !s.cert ? [s] : c ? [{ ...s, open: c.pdf || c.file }] : []);
+  }
+  if (!steps.length) return;
+  box.innerHTML = `<section class="card next" aria-labelledby="hNext"><h2 id="hNext">Wie geht’s weiter?</h2><div class="nexts">${steps.map(s => {
+    const inner = `<i class="qi ${s.col}">${ic(s.icon, 18)}</i><span class="qt"><b>${s.title}</b><small>${s.text}</small></span>`;
+    return s.href ? `<a class="dtip" href="${esc(s.href)}">${inner}</a>` : s.open ? `<button type="button" class="dtip" data-click="openCert" data-file="${esc(s.open)}">${inner}</button>` : `<div class="dtip">${inner}</div>`;
+  }).join('')}</div></section>`;
+}

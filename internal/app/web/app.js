@@ -67,6 +67,7 @@ const P = {
   raid: 'M3 4h7v7H3zM14 4h7v7h-7zM3 13h7v7H3zM14 13h7v7h-7z',
   copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
   archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4',
+  flame: 'M14 14.8V5a2 2 0 0 0-4 0v9.8a4 4 0 1 0 4 0M12 9v8',
   clock: 'M12 2a10 10 0 1 0 0 20 10 10 0 1 0 0-20M12 6v6l4 2',
   upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
   pie: 'M12 2v10l8 4A10 10 0 1 1 12 2zM14 2.2A10 10 0 0 1 21.8 12H14z',
@@ -512,6 +513,7 @@ const stillShown = g => g === routeGen;
 async function route() {
   const g = ++routeGen;
   if (shownJob) { shownJob.close(); shownJob = null; }
+  S.pageDisk = null;
   navHTML();
   const h = location.hash || '#/';
   const v = $('#view');
@@ -742,36 +744,6 @@ async function viewDashboard(v) {
   else renderDash(v);
 }
 // ---------- Laufwerk ----------
-async function viewDisk(v, path) {
-  v.innerHTML = '<div class="empty">Laufwerk wird gelesen …</div>';
-  const g = routeGen;
-  const d = await api('/api/disk?path=' + encodeURIComponent(path));
-  if (!stillShown(g)) return;
-  S.shownDisk = path;
-  const inf = d.info || {}, parts = (d.table && d.table.parts) || [];
-  const enc = encodeURIComponent(path);
-  const act = (id, t, icon, danger) => `<a class="btn ${danger ? '' : ''}" href="#/task/${id}?dev=${enc}">${ic(icon)} ${t}</a>`;
-  let h = `<div class="row"><div class="dicon">${ic(mediaIcon({ media: d.media, removable: inf.removable }), 24)}</div><div><h1>${esc(inf.model || base(path))}</h1><div class="mut mono small">${esc(path)}</div></div><span class="spacer"></span><b style="font-size:20px">${sz(d.size)}</b></div>
-  <div class="row" style="margin:10px 0 0">${d.media ? `<span class="chip">${esc(d.media)}</span>` : ''}${inf.transport ? `<span class="chip">${esc(inf.transport.toUpperCase())}</span>` : ''}${inf.serial ? `<span class="chip mono">SN ${esc(inf.serial)}</span>` : ''}${inf.firmware ? `<span class="chip">FW ${esc(inf.firmware)}</span>` : ''}<span class="chip">Sektor ${d.sector} B</span>${inf.system ? `<span class="chip bad">SYSTEM – ${esc(inf.system_reason || 'gesperrt')}</span>` : ''}</div>
-  <h2>Partitionen ${d.table ? `<span class="chip">${esc(d.table.kind.toUpperCase())}</span>` : ''}</h2>${partBar(d.size, parts, true)}`;
-  if (parts.length) {
-    h += `<div class="card" style="padding:0;overflow:auto"><table><thead><tr><th>#</th><th>Name</th><th>Dateisystem</th><th>Typ</th><th>Start</th><th>Größe</th><th></th></tr></thead><tbody>`;
-    for (const p of parts) h += `<tr><td>${p.index}</td><td>${esc(p.label || p.name || '')}</td><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${fsCol(p.fs)}"></i> ${esc(p.fs || '–')}</td><td class="small">${esc(p.type)}${p.boot ? ' · aktiv' : ''}</td><td class="mono small">${sz(p.start)}</td><td>${sz(p.size)}</td>
-      <td><a class="btn sm" href="#/task/undelete?dev=${enc}">Dateien retten</a></td></tr>`;
-    h += '</tbody></table></div>';
-  } else h += `<p class="mut">${esc(d.tableError || 'Keine Partitionstabelle.')}</p>`;
-  if (d.table && d.table.problems && d.table.problems.length) h += `<div class="warnbox" style="margin-top:10px">${d.table.problems.map(esc).join('<br>')} <a href="#/task/pfix?dev=${enc}">→ reparieren</a></div>`;
-  h += `<h2>Aktionen</h2><div class="grid g3">
-   <div class="card"><h3>${ic('life')} Daten retten</h3><div class="row">${act('undelete', 'Gelöschte Dateien', 'search')}${act('carve', 'Carving', 'file')}${act('rescue', 'Defekte Platte sichern', 'life')}${act('pscan', 'Partitionen suchen', 'pie')}</div></div>
-   <div class="card"><h3>${ic('copy')} Sichern</h3><div class="row">${act('imgc', 'Image erstellen', 'file')}${act('clone', 'Klonen', 'copy')}${act('pbak', 'Tabelle sichern', 'file')}</div></div>
-   <div class="card"><h3>${ic('pulse')} Diagnose</h3><div class="row">${act('smart', 'SMART / Selbsttest', 'pulse')}${act('surface', 'Oberflächentest', 'search')}${act('bench', 'Benchmark', 'pulse')}${inf.removable ? act('fake', 'Fälschungstest', 'usb') : ''}${act('vendor', 'Firmware', 'chip')}</div></div>
-   <div class="card"><h3>${ic('lock')} Verschlüsselung</h3><div class="row">${act('cinfo', 'Erkennen', 'search')}${act('unlock', 'Entschlüsseln', 'key')}${act('opal', 'Opal-Status', 'shield')}</div></div>
-   <div class="card"><h3>${ic('trash')} Löschen</h3><div class="row">${inf.system ? '<span class="mut">Systemlaufwerk – gesperrt</span>' : act('wipe', 'Sicher löschen', 'trash') + act('sanitize', 'Hardware-Löschung', 'chip') + act('quick', 'Schnell-Löschen', 'x')}</div></div>
-   <div class="card"><h3>${ic('pie')} Partitionieren</h3><div class="row">${inf.system ? '<span class="mut">Systemlaufwerk – gesperrt</span>' : act('padd', 'Anlegen', 'pie') + act('pfmt', 'Formatieren', 'refresh') + act('ptab', 'Neue Tabelle', 'pie')}</div></div></div>
-  <h2>Gesundheit</h2><div id="smartBox" class="card"><div class="mut">SMART wird gelesen …</div></div>`;
-  v.innerHTML = h;
-  api('/api/disk?smart=1&path=' + enc).then(x => { if (stillShown(g)) renderSmart($('#smartBox'), x); }).catch(e => { const b = stillShown(g) && $('#smartBox'); if (b) b.innerHTML = `<span class="mut">${esc(e.message)}</span>`; });
-}
 function renderSmart(box, x) {
   if (!box) return;
   const s = x.smart;
@@ -1099,7 +1071,7 @@ async function viewJob(v, id) {
   if (shownJob !== view) return;
   v.innerHTML = `<div class="row"><a href="#/jobs" class="btn ghost">← Aufträge</a></div><div class="row" style="margin:8px 0 12px"><h1 style="margin:0">${esc(j.title)}</h1><span class="spacer"></span><span id="jstat"></span>
      <button class="danger" id="jstop">${ic('stop')} Abbrechen</button><button id="jforget" class="ghost">Aus Liste entfernen</button></div>
-     <div class="cmd" style="margin-bottom:12px">fpt ${esc(j.args.join(' '))}</div><div class="card" id="jprog"></div><div id="jresult"></div>
+     <div class="cmd" style="margin-bottom:12px">fpt ${esc(j.args.join(' '))}</div><div class="card" id="jprog"></div><div id="jresult"></div><div id="jnext"></div>
      <h2>Ausgabe</h2><pre class="log" id="jlog"></pre>`;
   const log = $('#jlog');
   log.textContent = '';
@@ -1139,6 +1111,7 @@ async function viewJob(v, id) {
   stream.addEventListener('done', e => { view.finish({ code: +e.data }); refreshJobs(); });
 }
 function onJobDone(j) {
+  renderNext($('#jnext'), j);
   if (j.args && j.args[0] === 'update' && j.args.includes('--install') && j.code === 0 && !(j.meta && j.meta.verlauf)) restartAfterUpdate($('#jresult'));
   if (j.args && j.args[0] === 'carve' && j.code !== 0 && (j.lines || []).some(l => !l.startsWith('$') && /--resume/.test(l))) renderCarveResume($('#jresult'), j);
   if (j.args && j.args[0] === 'datamap' && j.code === 0) {

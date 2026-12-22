@@ -241,29 +241,126 @@ func rememberSmart(cur []monSample) {
 	}
 }
 
-// smartHistory liefert den Verlauf eines Laufwerks: eigene Messungen und – falls vorhanden – die von „fpt monitor“.
+// allSamples: eigener Verlauf der Oberfläche plus der von „fpt monitor“, zeitlich geordnet.
+func allSamples() []monSample {
+	var all []monSample
+	if p := smartHistPath(); p != "" {
+		smartHistMu.Lock()
+		all = readSmartHist(p)
+		smartHistMu.Unlock()
+	}
+	_, certDir, _ := defaultDirs()
+	if c := config.Load().CertDir; c != "" {
+		certDir = c
+	}
+	all = append(all, readSmartHist(filepath.Join(certDir, monitorLogName))...)
+	sort.SliceStable(all, func(i, j int) bool { return all[i].Time.Before(all[j].Time) })
+	return all
+}
+
+// smartHistory liefert den Verlauf eines Laufwerks (?model=…&serial=…), auf höchstens 200 Punkte ausgedünnt.
 func (s *guiServer) smartHistory(w http.ResponseWriter, r *http.Request) {
-	key := driveKey(r.URL.Query().Get("model"), r.URL.Query().Get("serial"))
 	out := []monSample{}
-	if key != "" {
-		var all []monSample
-		if p := smartHistPath(); p != "" {
-			smartHistMu.Lock()
-			all = readSmartHist(p)
-			smartHistMu.Unlock()
-		}
-		_, certDir, _ := defaultDirs()
-		if c := config.Load().CertDir; c != "" {
-			certDir = c
-		}
-		all = append(all, readSmartHist(filepath.Join(certDir, monitorLogName))...)
-		for _, m := range all {
+	if key := driveKey(r.URL.Query().Get("model"), r.URL.Query().Get("serial")); key != "" {
+		for _, m := range allSamples() {
 			if driveKey(m.Model, m.Serial) == key {
 				out = append(out, m)
 			}
 		}
-		sort.SliceStable(out, func(i, j int) bool { return out[i].Time.Before(out[j].Time) })
 		out = thinSamples(out, 200)
+	}
+	writeJSON(w, out)
+}
+
+// smartChange: eine Verschlechterung, die sich aus dem Verlauf ergibt – auch wenn das Laufwerk selbst noch
+// „gut“ meldet.
+type smartChange struct {
+	Model  string    `json:"model"`
+	Serial string    `json:"serial"`
+	Kind   string    `json:"kind"` // life, realloc, pending, uncorr, media, crc
+	From   int64     `json:"from"`
+	To     int64     `json:"to"`
+	Since  time.Time `json:"since"`
+}
+
+const (
+	lifeWindow = 365 * 24 * time.Hour // Lebensdauer: über ein Jahr vergleichen
+	lifeDrop   = 10                   // … ab so vielen Prozentpunkten melden
+	errWindow  = 90 * 24 * time.Hour  // Fehlerzähler: nur neue Fehler der letzten 3 Monate
+)
+
+// smartChanges vergleicht die letzte Messung eines Laufwerks (l: zeitlich geordnet) mit den früheren.
+func smartChanges(l []monSample) []smartChange {
+	// Betriebsstunden laufen nie zurück. Tun sie es, meldet ein USB-Gehäuse dieselbe Nummer für eine andere
+	// Platte – ältere Messungen gehören dann nicht dazu.
+	for i := len(l) - 1; i > 0; i-- {
+		if l[i-1].PowerOnH > l[i].PowerOnH {
+			l = l[i:]
+			break
+		}
+	}
+	if len(l) < 2 {
+		return nil
+	}
+	last := l[len(l)-1]
+	var out []smartChange
+	add := func(kind string, from, to int64, since time.Time) {
+		out = append(out, smartChange{last.Model, last.Serial, kind, from, to, since})
+	}
+	for _, m := range l {
+		if m.HealthPct < 0 || last.Time.Sub(m.Time) > lifeWindow {
+			continue
+		}
+		if last.HealthPct >= 0 && m.HealthPct-last.HealthPct >= lifeDrop {
+			add("life", int64(m.HealthPct), int64(last.HealthPct), m.Time)
+		}
+		break
+	}
+	for _, c := range []struct {
+		kind string
+		get  func(monSample) int64
+	}{
+		{"realloc", func(m monSample) int64 { return m.Reallocated }},
+		{"pending", func(m monSample) int64 { return m.Pending }},
+		{"uncorr", func(m monSample) int64 { return m.Uncorrect }},
+		{"media", func(m monSample) int64 { return m.MediaErrors }},
+		{"crc", func(m monSample) int64 { return m.CRCErrors }},
+	} {
+		to, first := c.get(last), -1
+		for i, m := range l {
+			if last.Time.Sub(m.Time) <= errWindow {
+				first = i
+				break
+			}
+		}
+		from := c.get(l[first])
+		if to <= from {
+			continue
+		}
+		since := l[first].Time // letzter Tag, an dem es noch der alte Wert war
+		for _, m := range l[first:] {
+			if c.get(m) == from {
+				since = m.Time
+			}
+		}
+		add(c.kind, from, to, since)
+	}
+	return out
+}
+
+func (s *guiServer) smartChangesH(w http.ResponseWriter, r *http.Request) {
+	by := map[string][]monSample{}
+	var order []string
+	for _, m := range allSamples() {
+		k := driveKey(m.Model, m.Serial)
+		if by[k] == nil {
+			order = append(order, k)
+		}
+		by[k] = append(by[k], m)
+	}
+	out := []smartChange{}
+	for _, k := range order {
+		out = append(out, smartChanges(by[k])...)
 	}
 	writeJSON(w, out)
 }

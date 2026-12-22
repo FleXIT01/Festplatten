@@ -24,6 +24,7 @@ function diskMatches(d, f) {
 const realDisks = () => S.disks.filter(d => d.media !== 'virtuell');
 
 function renderDash(v) {
+  S.pageDisk = null;
   if (!S.usage) S.usage = {};
   v.innerHTML = `<div class="row dash-head"><div><h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p></div><span class="spacer"></span>
     <button data-click="openSearch" class="searchbtn">${ic('search')} <span>Suchen …</span> <kbd class="mono">${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : LANG === 'de' ? 'Strg K' : 'Ctrl K'}</kbd></button>
@@ -48,13 +49,13 @@ function renderDash(v) {
 }
 
 // Nur schreiben, wenn sich etwas geändert hat – sonst gingen Fokus und Textauswahl alle 2 s verloren.
+const stat = (icon, col, label, val, id = '') => `<div class="card stat dstat"><i class="qi ${col}">${ic(icon, 20)}</i><div><span>${label}</span><b${id ? ` id="${id}"` : ''}>${val}</b></div></div>`;
 function dashStats() {
   const total = realDisks().reduce((a, d) => a + d.size, 0);
   const bad = S.disks.filter(d => d.health === 'SCHLECHT' || d.health === 'VORSICHT').length;
   const known = S.disks.some(d => d.health === 'GUT') || bad;
   const health = !S.diskSmart ? '…' : bad ? `<span class="t-warn">${bad} auffällig</span>` : known ? '<span class="t-ok">alles gut</span>' : '<span>unbekannt</span>';
-  const stat = (icon, col, label, val, id = '') => `<div class="card stat dstat"><i class="qi ${col}">${ic(icon, 20)}</i><div><span>${label}</span><b${id ? ` id="${id}"` : ''}>${val}</b></div></div>`;
-  setHTML($('#dStats'), `${stat('hdd', 'q-blue', 'Laufwerke', realDisks().length)}${stat('pie', 'q-violet', 'Gesamtkapazität', sz(total))}${stat('pulse', bad ? 'q-amber' : known ? 'q-green' : 'q-blue', 'Gesundheit', health)}${stat('list', 'q-cyan', 'Laufende Aufträge', S.jobs.filter(j => !j.done).length, 'dRunning')}`);
+    setHTML($('#dStats'), `${stat('hdd', 'q-blue', 'Laufwerke', realDisks().length)}${stat('pie', 'q-violet', 'Gesamtkapazität', sz(total))}${stat('pulse', bad ? 'q-amber' : known ? 'q-green' : 'q-blue', 'Gesundheit', health)}${stat('list', 'q-cyan', 'Laufende Aufträge', S.jobs.filter(j => !j.done).length, 'dRunning')}`);
 }
 function setHTML(el, h) { if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
 
@@ -119,26 +120,41 @@ function dashJobs() {
 }
 
 // ---------- Empfehlungen ----------
+// Verschlechterungen aus dem SMART-Verlauf. Bei Magnetplatten ist die Lebensdauer nur geschätzt – dort zählen
+// allein die Fehlerzähler.
+const CHANGES = { life: 'Lebensdauer', realloc: 'Neu zugewiesen', pending: 'Schwebend', uncorr: 'Unkorrigierbar', media: 'Medienfehler', crc: 'Übertragungsfehler' };
+const diskChanges = d => (S.changes || []).filter(c => d.serial && c.serial === d.serial && c.model === (d.model || '') && !(c.kind === 'life' && d.media === 'HDD'));
+const changeHTML = c => `<span class="chg"><span>${CHANGES[c.kind]}</span> <b>${c.from}${c.kind === 'life' ? ' %' : ''} → ${c.to}${c.kind === 'life' ? ' %' : ''}</b> <span class="mut">seit ${new Date(c.since).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span></span>`;
+async function loadChanges() { S.changes = await api('/api/smart-changes').catch(() => S.changes) || []; }
+
+// Empfehlungen zu einem Laufwerk
+function diskAdvice(d) {
+  const out = [], q = encodeURIComponent(d.path), u = S.usage[d.path];
+  const add = (kind, icon, title, text, href) => out.push({ kind, icon, title, dev: d.model || d.path, text, href });
+  const ch = diskChanges(d), worse = ch.filter(c => c.kind !== 'crc').map(changeHTML).join(''), cable = ch.filter(c => c.kind === 'crc').map(changeHTML).join('');
+  if (d.health === 'SCHLECHT') add('bad', 'life', 'Laufwerk fällt aus', '<span>Jetzt Daten retten, bevor es ganz ausfällt.</span>' + worse, '#/task/rescue?dev=' + q);
+  else if (d.health === 'VORSICHT') add('warn', 'archive', 'SMART-Warnung', '<span>Jetzt sichern und das Laufwerk beobachten.</span>' + worse, '#/task/bkrun?src=' + q);
+  else if (worse) add('warn', 'archive', 'Laufwerk wird schlechter', worse + '<span>Jetzt sichern und das Laufwerk beobachten.</span>', '#/task/bkrun?src=' + q);
+  if (cable) add('warn', 'pulse', 'Übertragungsfehler nehmen zu', cable + '<span>Kabel, Adapter oder Anschluss tauschen.</span>', diskURL(d.path));
+  if (d.temp >= (d.media === 'HDD' ? 55 : 70)) add('warn', 'pulse', 'Laufwerk ist sehr warm', 'Kühlung und Lüfter prüfen.', diskURL(d.path));
+  if (u && u.known && u.used / u.known >= .95 && !isExternal(d)) add('warn', 'pie', 'Laufwerk ist fast voll', 'Platz schaffen oder auf ein größeres klonen.', '#/task/clone?src=' + q);
+  return out;
+}
 function dashAdvice() {
-  const out = [];
-  const add = (kind, icon, title, dev, text, href) => out.push({ kind, icon, title, dev, text, href });
-  const q = p => encodeURIComponent(p);
-  for (const d of S.disks) {
-    const name = d.model || d.path, u = S.usage[d.path];
-    if (d.health === 'SCHLECHT') add('bad', 'life', 'Laufwerk fällt aus', name, 'Jetzt Daten retten, bevor es ganz ausfällt.', '#/task/rescue?dev=' + q(d.path));
-    else if (d.health === 'VORSICHT') add('warn', 'archive', 'SMART-Warnung', name, 'Jetzt sichern und das Laufwerk beobachten.', '#/task/bkrun?src=' + q(d.path));
-    if (d.temp >= (d.media === 'HDD' ? 55 : 70)) add('warn', 'pulse', 'Laufwerk ist sehr warm', name, 'Kühlung und Lüfter prüfen.', diskURL(d.path));
-    if (u && u.known && u.used / u.known >= .95 && !isExternal(d)) add('warn', 'pie', 'Laufwerk ist fast voll', name, 'Platz schaffen oder auf ein größeres klonen.', '#/task/clone?src=' + q(d.path));
-  }
-  if (S.info.live && S.dashCerts && S.dashCerts.length) add('acc', 'cert', 'Zertifikate sichern', '', 'Das Live-System vergisst sie beim Ausschalten.', '#/task/certsave');
-  if (!S.info.live && S.disks.length && !S.jobs.some(j => j.args && j.args[0] === 'backup')) add('acc', 'archive', 'Noch keine Sicherung mit fpt', '', 'Ein paar Klicks, und alles ist doppelt da.', '#/task/bkrun');
+  const out = S.disks.flatMap(diskAdvice);
+  const add = (icon, title, text, href) => out.push({ kind: 'acc', icon, title, dev: '', text, href });
+  if (S.info.live && S.dashCerts && S.dashCerts.length) add('cert', 'Zertifikate sichern', 'Das Live-System vergisst sie beim Ausschalten.', '#/task/certsave');
+  if (!S.info.live && S.disks.length && !S.jobs.some(j => j.args && j.args[0] === 'backup')) add('archive', 'Noch keine Sicherung mit fpt', 'Ein paar Klicks, und alles ist doppelt da.', '#/task/bkrun');
   const rank = { bad: 0, warn: 1, acc: 2 };
   return out.sort((a, b) => rank[a.kind] - rank[b.kind]).slice(0, 5);
 }
+const TIP_COL = { bad: 'q-red', warn: 'q-amber', acc: 'q-blue' };
+const tipHTML = (a, withDev) => `<a class="dtip" href="${esc(a.href)}"><i class="qi ${TIP_COL[a.kind]}">${ic(a.icon, 18)}</i><span class="qt"><b>${a.title}</b>${withDev && a.dev ? `<span class="small mono">${esc(a.dev)}</span>` : ''}<small>${a.text}</small></span></a>`;
 function dashTips() {
-  const col = { bad: 'q-red', warn: 'q-amber', acc: 'q-blue' };
-  const l = dashAdvice();
-  setHTML($('#dTips'), l.length ? l.map(a => `<a class="dtip" href="${esc(a.href)}"><i class="qi ${col[a.kind]}">${ic(a.icon, 18)}</i><span class="qt"><b>${a.title}</b>${a.dev ? `<span class="small mono">${esc(a.dev)}</span>` : ''}<small>${a.text}</small></span></a>`).join('') : `<p class="mut dnone">${S.diskSmart ? 'Alles in Ordnung – nichts zu tun.' : 'Laufwerke werden geprüft …'}</p>`);
+  const one = S.pageDisk; // auf der Laufwerksseite nur das gezeigte Laufwerk
+  const l = one ? diskAdvice(one).map(a => ({ ...a, href: a.href === diskURL(one.path) ? '#/task/smart?dev=' + encodeURIComponent(one.path) : a.href })) : dashAdvice();
+  const ready = one ? one.health !== undefined : S.diskSmart;
+  setHTML($('#dTips'), l.length ? l.map(a => tipHTML(a, !one)).join('') : `<p class="mut dnone">${ready ? 'Alles in Ordnung – nichts zu tun.' : 'Laufwerke werden geprüft …'}</p>`);
 }
 
 // ---------- Zertifikate ----------
@@ -155,17 +171,18 @@ function dashCerts() {
 // ---------- SMART-Verlauf ----------
 const trendDisks = () => S.disks.filter(d => d.serial && d.media !== 'virtuell');
 function dashTrendCtl() {
-  const l = trendDisks();
-  if (!l.some(d => d.path === S.trendDev)) S.trendDev = (l.find(d => d.health === 'SCHLECHT' || d.health === 'VORSICHT') || l[0] || {}).path;
+  const one = S.pageDisk, l = one ? (one.serial ? [one] : []) : trendDisks();
+  if (one) S.trendDev = one.path;
+  else if (!l.some(d => d.path === S.trendDev)) S.trendDev = (l.find(d => d.health === 'SCHLECHT' || d.health === 'VORSICHT') || l[0] || {}).path;
   const m = S.trendMetric || 'temp';
-  setHTML($('#dTrendCtl'), !l.length ? '' : `<select data-change="trendDev" aria-label="Laufwerk">${l.map(d => `<option class="mono" value="${esc(d.path)}" ${d.path === S.trendDev ? 'selected' : ''}>${esc(d.model || d.path)}</option>`).join('')}</select>
+  setHTML($('#dTrendCtl'), !l.length ? '' : `${one ? '' : `<select data-change="trendDev" aria-label="Laufwerk">${l.map(d => `<option class="mono" value="${esc(d.path)}" ${d.path === S.trendDev ? 'selected' : ''}>${esc(d.model || d.path)}</option>`).join('')}</select>`}
     <div class="seg" role="group" aria-label="Messwert"><button type="button" data-click="trendMetric" data-m="temp" aria-pressed="${m === 'temp'}">Temperatur</button><button type="button" data-click="trendMetric" data-m="health" aria-pressed="${m === 'health'}">Lebensdauer</button></div>`);
 }
 async function dashTrend() {
   const box = $('#dTrend'), g = routeGen, dev = S.trendDev;
-  const d = S.disks.find(x => x.path === dev);
+  const d = S.pageDisk || S.disks.find(x => x.path === dev);
   if (!box) return;
-  if (!d) { box.innerHTML = '<p class="mut dnone">Kein Laufwerk mit Seriennummer gefunden.</p>'; return; }
+  if (!d || !d.serial) { box.innerHTML = '<p class="mut dnone">Kein Laufwerk mit Seriennummer gefunden.</p>'; return; }
   const l = await api('/api/smart-history?model=' + encodeURIComponent(d.model || '') + '&serial=' + encodeURIComponent(d.serial)).catch(() => []);
   if (!stillShown(g) || S.trendDev !== dev || !box.isConnected) return;
   drawTrend(box, l || [], S.trendMetric || 'temp');
@@ -259,3 +276,69 @@ function openSearch() {
   inp.focus();
 }
 document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(); } });
+
+// ---------- Laufwerksseite ----------
+// Alles zu einem Laufwerk: Zustand, Belegung, Partitionen, Verlauf, Empfehlungen und passende Aktionen.
+const HEALTH = { GUT: ['q-green', 't-ok'], VORSICHT: ['q-amber', 't-warn'], SCHLECHT: ['q-red', 't-bad'] };
+function pageStats() {
+  const d = S.pageDisk, s = d && d.smart;
+  if (!d) return;
+  const [qc, tc] = HEALTH[d.health] || ['q-blue', ''];
+  const wait = d.health === undefined ? '…' : '';
+  const u = S.usage[d.path];
+  setHTML($('#pStats'), stat('pulse', qc, 'Zustand', wait || `<span class="${tc}">${d.health ? esc(d.health) : 'unbekannt'}</span>`) +
+    stat('flame', 'q-amber', 'Temperatur', wait || (d.temp > 0 ? d.temp + ' °C' : '–')) +
+    stat('pie', 'q-violet', 'Belegt', !u ? '…' : !u.known ? 'unbekannt' : `<span>${Math.min(100, u.used / u.known * 100).toFixed(0)} %</span>`) +
+    stat('clock', 'q-cyan', 'Betriebsstunden', wait || (s && s.power_on_hours ? s.power_on_hours.toLocaleString('de-AT') + ' h' : '–')));
+  if (u && u.known) $('#pUse').innerHTML = `<div class="use"><div class="meter ${u.used / u.known >= .95 ? 'bad' : u.used / u.known >= .85 ? 'warn' : ''}"><i style="width:${Math.min(100, u.used / u.known * 100).toFixed(1)}%"></i></div></div><span class="mut small">${sz(u.used)} von ${sz(u.known)}</span>`;
+}
+async function viewDisk(v, path) {
+  v.innerHTML = '<div class="empty">Laufwerk wird gelesen …</div>';
+  const g = routeGen, enc = encodeURIComponent(path);
+  const d = await api('/api/disk?path=' + enc);
+  if (!stillShown(g)) return;
+  S.shownDisk = path;
+  if (!S.usage) S.usage = {};
+  const inf = d.info || {}, parts = (d.table && d.table.parts) || [];
+  const page = S.pageDisk = { ...inf, path, media: d.media || '', size: d.size, health: undefined, temp: -1 };
+  const act = (id, t, icon) => `<a class="btn sm" href="#/task/${id}?${/^(clone|imgc|bkrun)$/.test(id) ? 'src' : 'dev'}=${enc}">${ic(icon, 15)} ${t}</a>`;
+  const locked = '<span class="mut small">Systemlaufwerk – gesperrt</span>';
+  const group = (icon, col, title, btns) => `<div class="actg"><h3><i class="qi ${col}">${ic(icon, 16)}</i> ${title}</h3><div class="row">${btns}</div></div>`;
+  const danger = [group('trash', 'q-red', 'Löschen', inf.system ? locked : act('wipe', 'Sicher löschen', 'trash') + act('sanitize', 'Hardware-Löschung', 'chip') + act('quick', 'Schnell-Löschen', 'x')),
+    group('pie', 'q-violet', 'Partitionieren', inf.system ? locked : act('padd', 'Anlegen', 'pie') + act('pfmt', 'Formatieren', 'refresh') + act('ptab', 'Neue Tabelle', 'pie'))];
+  const problems = d.table && d.table.problems && d.table.problems.length ? `<div class="warnbox" style="margin-top:10px">${d.table.problems.map(esc).join('<br>')} <a href="#/task/pfix?dev=${enc}">→ reparieren</a></div>` : '';
+  v.innerHTML = `<div class="row dhead"><a href="#/" class="btn ghost sm">← Übersicht</a></div>
+  <div class="row pdisk"><i class="qi ${isExternal(inf) ? 'q-amber' : /SSD/.test(d.media) ? 'q-blue' : 'q-violet'}">${ic(mediaIcon({ media: d.media, removable: inf.removable }), 24)}</i><div class="pname"><h1>${esc(inf.model || base(path))}</h1><div class="mut mono small">${esc(path)}</div></div><b class="psize">${sz(d.size)}</b></div>
+  <div class="row pchips">${d.media ? `<span class="chip">${esc(d.media)}</span>` : ''}${inf.transport ? `<span class="chip">${esc(inf.transport.toUpperCase())}</span>` : ''}${inf.serial ? `<span class="chip mono">SN ${esc(inf.serial)}</span>` : ''}${inf.firmware ? `<span class="chip">FW ${esc(inf.firmware)}</span>` : ''}<span class="chip">Sektor ${d.sector} B</span>${inf.system ? `<span class="chip bad">SYSTEM – ${esc(inf.system_reason || 'gesperrt')}</span>` : ''}</div>
+  <div class="grid g4 dstats" id="pStats"></div>
+  <div class="dash pdash">
+    <div class="dcol">
+      <section class="card d-parts" aria-labelledby="hParts"><div class="dh"><h2 id="hParts">Partitionen</h2>${d.table ? `<span class="chip">${esc(d.table.kind.toUpperCase())}</span>` : ''}</div>${partBar(d.size, parts, true)}<div id="pUse"></div>
+        ${parts.length ? `<div class="scroll"><table><thead><tr><th>#</th><th>Name</th><th>Dateisystem</th><th>Typ</th><th>Start</th><th>Größe</th></tr></thead><tbody>${parts.map(p => `<tr><td>${p.index}</td><td>${esc(p.label || p.name || '')}</td><td><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${fsCol(p.fs)}"></i> ${esc(p.fs || '–')}</td><td class="small">${esc(p.type)}${p.boot ? ' · aktiv' : ''}</td><td class="mono small">${sz(p.start)}</td><td>${sz(p.size)}</td></tr>`).join('')}</tbody></table></div>` : `<p class="mut">${esc(d.tableError || 'Keine Partitionstabelle.')}</p>`}${problems}</section>
+      <section class="card d-trend" aria-labelledby="hTrend"><div class="dh"><h2 id="hTrend">SMART-Verlauf</h2><span class="spacer"></span><span id="dTrendCtl" class="row"></span></div><div id="dTrend"></div></section>
+      <section class="card d-smart" aria-labelledby="hSmart"><div class="dh"><h2 id="hSmart">Gesundheit</h2></div><div id="smartBox"><div class="mut">SMART wird gelesen …</div></div></section>
+    </div>
+    <div class="dcol">
+      <section class="card d-tips" aria-labelledby="hTips"><div class="dh"><h2 id="hTips">Empfehlungen</h2></div><div id="dTips"></div></section>
+      <section class="card d-acts" aria-labelledby="hActs"><div class="dh"><h2 id="hActs">Aktionen</h2></div><div class="acts">
+        ${group('life', 'q-green', 'Daten retten', act('undelete', 'Gelöschte Dateien', 'search') + act('carve', 'Carving', 'file') + act('rescue', 'Defekte Platte sichern', 'life') + act('pscan', 'Partitionen suchen', 'pie'))}
+        ${group('archive', 'q-violet', 'Sichern', act('bkrun', 'Jetzt sichern', 'archive') + act('clone', 'Klonen', 'copy') + act('imgc', 'Image erstellen', 'file') + act('pbak', 'Tabelle sichern', 'file'))}
+        ${group('pulse', 'q-cyan', 'Diagnose', act('smart', 'SMART / Selbsttest', 'pulse') + act('surface', 'Oberflächentest', 'search') + act('bench', 'Benchmark', 'pulse') + act('os', 'Betriebssystem', 'info') + (inf.removable ? act('fake', 'Fälschungstest', 'usb') : '') + act('vendor', 'Firmware', 'chip'))}
+        ${group('lock', 'q-blue', 'Verschlüsselung', act('cinfo', 'Erkennen', 'search') + act('unlock', 'Entschlüsseln', 'key') + act('opal', 'Opal-Status', 'shield'))}
+        ${danger.join('')}</div></section>
+    </div>
+  </div>`;
+  pageStats(); dashTips(); dashTrendCtl();
+  const x = await api('/api/disk?smart=1&path=' + enc).catch(e => ({ smartError: e.message }));
+  if (!stillShown(g)) return;
+  renderSmart($('#smartBox'), x);
+  page.smart = x.smart;
+  page.health = (x.smart && x.smart.health) || '';
+  page.temp = x.smart ? x.smart.temperature_c : -1;
+  await loadChanges();
+  if (!stillShown(g)) return;
+  pageStats(); dashTips(); dashTrend();
+  // Belegung zuletzt, und nie von einem Laufwerk, das gerade ausfällt
+  if (!S.usage[path]) S.usage[path] = page.health === 'SCHLECHT' ? { used: 0, known: 0, unknown: d.size } : await api('/api/usage?path=' + enc).catch(() => ({ used: 0, known: 0, unknown: d.size }));
+  if (stillShown(g)) { pageStats(); dashTips(); }
+}

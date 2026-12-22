@@ -55,7 +55,7 @@ button.primary,.btn.primary{background:var(--acc);border-color:var(--acc);color:
 button.danger{background:var(--bad);border-color:var(--bad);color:#fff;font-weight:600}
 button.ghost{border-color:transparent;background:transparent;color:var(--mut)}button.ghost:hover{color:var(--fg);background:var(--panel2)}
 button:disabled{opacity:.5;cursor:not-allowed}
-button.sm{padding:4px 10px;font-size:13px}
+button.sm,.btn.sm{padding:4px 10px;font-size:13px}
 input,select,textarea{font:inherit;color:var(--fg);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:7px 10px;width:100%}
 input:focus,select:focus{outline:2px solid var(--acc2);border-color:var(--acc)}
 input[type=checkbox]{width:auto}
@@ -234,13 +234,22 @@ table.disks tbody tr{cursor:pointer}table.disks tbody tr:last-child td{border-bo
 .shit{display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:8px;color:var(--fg);text-decoration:none}.shit svg{color:var(--acc);flex:none}
 .shit span{min-width:0;flex:1}.shit b{display:block}.shit small{display:block;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shit[aria-selected=true]{background:var(--acc2)}.shit:hover{background:var(--panel2)}
+/* Nächste Schritte */
+.next{margin-top:12px}.next h2{margin:0 0 6px;font-size:15.5px}.nexts{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 20px}button.dtip{border:0;background:none;text-align:left;font:inherit;align-items:flex-start;width:calc(100% + 16px);justify-content:flex-start}div.dtip:hover{background:none}
+/* Laufwerksseite */
+.dstat b .t-bad{color:var(--bad)}.chg{display:block}.dtip small b{font-size:inherit;color:var(--fg);white-space:nowrap}.dtip small>span{display:block}.dtip small .chg>span{display:inline}
+.dhead{margin-bottom:8px}.pdisk{flex-wrap:nowrap;gap:12px}.pdisk .qi{width:46px;height:46px}.pname{flex:1;min-width:0}.pname h1{margin:0;overflow-wrap:anywhere}.psize{font-size:20px;white-space:nowrap}.pchips{margin:10px 0 14px}
+.pdash{grid-template-columns:minmax(0,1fr) 320px}.scroll{overflow-x:auto;margin-top:10px}#pUse{margin-top:10px;display:flex;align-items:center;gap:10px}#pUse:empty{display:none}#pUse .use{flex:1}
+.acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}.actg h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13.5px}.actg .qi{width:26px;height:26px;border-radius:7px}.actg .row{gap:6px}
 @media (max-width:900px) and (min-width:761px){.searchbtn kbd,.searchbtn>span{display:none}table.disks .qi{display:none}table.disks td,table.disks th{padding-left:4px;padding-right:4px}.c-use{min-width:0}.meter{display:none}}
-@media (max-width:1180px){.quick{grid-template-columns:repeat(3,minmax(0,1fr))}.dash{grid-template-columns:minmax(0,1fr)}.dash>.dcol{display:contents}.d-jobs,.d-tips{order:1}.d-trend{order:2}.d-recent{order:3}.d-certs{order:4}}
+@media (max-width:1180px){.quick{grid-template-columns:repeat(3,minmax(0,1fr))}.dash{grid-template-columns:minmax(0,1fr)}.dash>.dcol{display:contents}.d-jobs,.d-tips{order:1}.d-trend{order:2}.d-recent{order:3}.d-certs{order:4}.pdash .d-tips{order:0}.pdash .d-acts{order:1}.pdash .d-parts{order:0}.d-smart{order:3}}
 @media (max-width:760px){
   .dash-head{margin-bottom:12px}.dash-head .searchbtn,.dash-head button>span{display:none}.dash-head .sub{margin:0}.dash-head>button{flex:none}
   .quick{gap:10px}.quick a{align-items:center;text-align:center;padding:14px 6px}.quick small{display:none}.quick b{overflow-wrap:anywhere;hyphens:auto}
   .dstat{padding:10px}.dstat .qi{display:none}
   .dash,.dcol{display:flex;flex-direction:column;gap:12px}.dash>.dcol{display:contents}.dash>.dcol>*{width:100%}
+  .dhead .btn{flex:none}.d-parts th:nth-child(5),.d-parts td:nth-child(5),.d-parts th:first-child,.d-parts td:first-child{display:none}
+  .pdisk .qi{display:none}.pdash .dcol>.d-tips{order:0}.pdash .dcol>.d-acts{order:1}.pdash .dcol>.d-parts{order:2}.pdash .dcol>.d-trend{order:3}.pdash .dcol>.d-smart{order:4}.actg .btn{padding:9px 12px}
   .d-jobs{order:1}.d-tips{order:2}.d-disks{order:3}.d-trend{order:4}.d-recent{order:5}.d-certs{order:6}
   .seg button{padding:8px 12px;font-size:14px}#dTrendCtl select{max-width:100%;font-size:16px;flex:1 1 100%}
   table.disks,table.disks tbody{display:block}table.disks thead{display:none}

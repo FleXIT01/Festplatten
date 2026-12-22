@@ -4,10 +4,12 @@ import (
 	"compress/gzip"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -162,5 +164,51 @@ func TestAusduennen(t *testing.T) {
 	o := thinSamples(l, 200)
 	if len(o) != 200 || o[0].PowerOnH != 0 || o[199].PowerOnH != 1000 {
 		t.Fatalf("%d Punkte, %d … %d", len(o), o[0].PowerOnH, o[len(o)-1].PowerOnH)
+	}
+}
+
+// Verschlechterung aus dem Verlauf: nur echte, neue Veränderungen – und nie zwei Platten vermischen.
+func TestSmartVerschlechterung(t *testing.T) {
+	t0 := time.Date(2026, 1, 1, 8, 0, 0, 0, time.UTC)
+	m := func(tag, life int, realloc, crc, stunden int64) monSample {
+		return monSample{Time: t0.AddDate(0, 0, tag), Model: "M", Serial: "S", Health: "GUT", HealthPct: life, Reallocated: realloc, CRCErrors: crc, PowerOnH: stunden}
+	}
+	for _, c := range []struct {
+		name string
+		l    []monSample
+		want string
+	}{
+		{"eine Messung", []monSample{m(0, 90, 5, 5, 1)}, ""},
+		{"unverändert", []monSample{m(0, 90, 5, 5, 1), m(50, 88, 5, 5, 2)}, ""},
+		{"Lebensdauer", []monSample{m(0, 90, 0, 0, 1), m(30, 85, 0, 0, 2), m(60, 78, 0, 0, 3)}, "life 90>78 @0"},
+		{"Lebensdauer unbekannt", []monSample{m(0, -1, 0, 0, 1), m(60, 40, 0, 0, 3)}, ""},
+		{"Lebensdauer plötzlich nicht lesbar", []monSample{m(0, 90, 0, 0, 1), m(60, -1, 0, 0, 3)}, ""},
+		{"Lebensdauer über Jahre", []monSample{m(0, 90, 0, 0, 1), m(700, 80, 0, 0, 2), m(1000, 78, 0, 0, 3)}, ""},
+		{"neue Sektoren", []monSample{m(0, 90, 0, 0, 1), m(40, 90, 0, 0, 2), m(50, 90, 8, 0, 3)}, "realloc 0>8 @40"},
+		{"alte Fehler", []monSample{m(0, 90, 0, 0, 1), m(10, 90, 8, 0, 2), m(200, 90, 8, 0, 3)}, ""},
+		{"Kabel", []monSample{m(0, 90, 0, 3, 1), m(10, 90, 0, 9, 2)}, "crc 3>9 @0"},
+		{"andere Platte im selben Gehäuse", []monSample{m(0, 90, 0, 0, 9000), m(10, 40, 8, 9, 20), m(11, 40, 8, 9, 21)}, ""},
+		{"nach Plattenwechsel", []monSample{m(0, 90, 0, 0, 9000), m(10, 40, 8, 9, 20), m(11, 40, 9, 9, 21)}, "realloc 8>9 @10"},
+	} {
+		var got []string
+		for _, x := range smartChanges(c.l) {
+			got = append(got, fmt.Sprintf("%s %d>%d @%d", x.Kind, x.From, x.To, int(x.Since.Sub(t0).Hours()/24)))
+		}
+		if g := strings.Join(got, ", "); g != c.want {
+			t.Errorf("%s: %q, erwartet %q", c.name, g, c.want)
+		}
+	}
+}
+
+func TestSmartChangesSchnittstelle(t *testing.T) {
+	t.Setenv("FPT_HISTORY", filepath.Join(t.TempDir(), "v.jsonl"))
+	t0 := time.Now().Add(-48 * time.Hour)
+	rememberSmart([]monSample{{Time: t0, Model: "M", Serial: "A", Health: "GUT", HealthPct: 90}, {Time: t0, Model: "M", Serial: "B", Health: "GUT", HealthPct: 90}})
+	rememberSmart([]monSample{{Time: t0.Add(24 * time.Hour), Model: "M", Serial: "A", Health: "GUT", HealthPct: 70}, {Time: t0.Add(24 * time.Hour), Model: "M", Serial: "B", Health: "GUT", HealthPct: 90}})
+	w := httptest.NewRecorder()
+	(&guiServer{}).smartChangesH(w, httptest.NewRequest("GET", "/api/smart-changes", nil))
+	var out []smartChange
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || len(out) != 1 || out[0].Serial != "A" || out[0].To != 70 {
+		t.Fatalf("%s %v", w.Body, err)
 	}
 }

@@ -50,6 +50,23 @@ type monSample struct {
 	Warnings    []string  `json:"warnings,omitempty"`
 }
 
+// newSample macht aus einem SMART-Bericht eine Messung für den Verlauf.
+func newSample(path string, r *smart.Report, inf *disk.Info) monSample {
+	s := monSample{Time: time.Now(), Device: path, Health: r.Health, HealthPct: r.HealthPct,
+		Temperature: r.TemperatureC, Reallocated: r.Reallocated, Pending: r.Pending, PowerOnH: r.PowerOnHours,
+		Uncorrect: r.Uncorrect, CRCErrors: r.CRCErrors}
+	if r.NVMe != nil {
+		s.WearPct = r.NVMe.PercentageUsed
+		if r.NVMe.MediaErrors != nil && r.NVMe.MediaErrors.IsInt64() {
+			s.MediaErrors = r.NVMe.MediaErrors.Int64()
+		}
+	}
+	if inf != nil {
+		s.Model, s.Serial = inf.Model, inf.Serial
+	}
+	return s
+}
+
 func cmdMonitor(args []string) error {
 	c := find("monitor")
 	fs := flags(c)
@@ -138,18 +155,7 @@ func cmdMonitor(args []string) error {
 			if err != nil {
 				continue
 			}
-			s := monSample{Time: time.Now(), Device: path, Health: r.Health, HealthPct: r.HealthPct,
-				Temperature: r.TemperatureC, Reallocated: r.Reallocated, Pending: r.Pending, PowerOnH: r.PowerOnHours,
-				Uncorrect: r.Uncorrect, CRCErrors: r.CRCErrors}
-			if r.NVMe != nil {
-				s.WearPct = r.NVMe.PercentageUsed
-				if r.NVMe.MediaErrors != nil && r.NVMe.MediaErrors.IsInt64() {
-					s.MediaErrors = r.NVMe.MediaErrors.Int64()
-				}
-			}
-			if inf := disk.InfoFor(path); inf != nil {
-				s.Model, s.Serial = inf.Model, inf.Serial
-			}
+			s := newSample(path, r, disk.InfoFor(path))
 			// Warnungen (auch bei Verschlechterung gegenüber der letzten Messung)
 			var pp *monSample
 			if p, ok := prev[path]; ok {

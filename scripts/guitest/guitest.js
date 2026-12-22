@@ -689,7 +689,8 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     const t0 = Date.now(), job = { id: 'x1', title: 'Laufwerk klonen', args: ['clone'], done: false, code: 0, started: new Date(t0), last: '',
       progress: [{ name: '', label: 'Kopieren', done: 25e9, total: 100e9, rate: 1e8, eta: 750 }] };
     const hist = [20, 10, 1].map((d, i) => ({ time: new Date(t0 - d * 864e5), model: 'm', serial: 's', health: 'GUT', health_percent: 90 - i, temperature_c: 36 + i }));
-    const routes = { '/api/disks': () => disks, '/api/jobs': () => [job], '/api/smart-history': () => hist, '/api/certs': () => ({ dir: '/z', certs: [{ file: 'zertifikat.json', pdf: 'zertifikat.pdf', kind: 'wipe', device: evil, created: new Date(t0), result: 'ERFOLGREICH', valid: true }] }),
+    const routes = { '/api/smart-changes': () => [{ model: 'Gut SSD', serial: 'A1', kind: 'life', from: 90, to: 78, since: new Date(t0 - 40 * 864e5) }, { model: 'Alte HDD', serial: 'B1', kind: 'life', from: 100, to: 10, since: new Date(t0) }],
+      '/api/disks': () => disks, '/api/jobs': () => [job], '/api/smart-history': () => hist, '/api/certs': () => ({ dir: '/z', certs: [{ file: 'zertifikat.json', pdf: 'zertifikat.pdf', kind: 'wipe', device: evil, created: new Date(t0), result: 'ERFOLGREICH', valid: true }] }),
       '/api/usage': u => { const d = u.searchParams.get('path'); asked.push(d); return d === '/dev/a' ? { used: 25e10, known: 1e12, unknown: 0 } : { used: 0, known: 0, unknown: 6e10, reasons: ['LUKS'] }; } };
     const match = u => !!routes[u.pathname];
     let slow = 0;
@@ -705,6 +706,9 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (asked.includes('/dev/b')) fail('Übersicht: sterbendes Laufwerk für die Belegung gelesen');
     if (st.tips[0] !== '#/task/rescue?dev=%2Fdev%2Fb') fail('Übersicht: Empfehlung für defektes Laufwerk: ' + st.tips.join(' '));
     if (st.xss || st.img) fail('Übersicht: Laufwerksname als HTML ausgeführt');
+    const worse = await page.evaluate(() => $$('.dtip').map(a => a.textContent.replace(/\s+/g, ' ')));
+    if (!worse.some(t => /Laufwerk wird schlechter.*Gut SSD.*Lebensdauer 90 % → 78 % seit \d\d\.\d\d\.\d{4}/.test(t))) fail('Übersicht: Verschlechterung nicht gemeldet: ' + worse.join(' | '));
+    if (worse.some(t => /100 % → 10 %/.test(t))) fail('Übersicht: geschätzte Lebensdauer einer Magnetplatte als Verschleiß gemeldet');
     for (const h of st.quick) { // jede Schnellaktion führt auf eine vorhandene Seite
       const okPage = await page.evaluate(h => { const [, k, id] = h.split('/'); return k === 'task' ? TASKS.some(t => t.id === id) : CATS.some(c => c[0] === id); }, h);
       if (!okPage) fail('Schnellaktion ohne Ziel: ' + h);
@@ -764,6 +768,135 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.goto(url);
     await ready();
     if (fails === failsBefore) ok('Übersicht: Schnellaktionen, Filter, Belegung, Empfehlungen, Verlauf, Aufträge und Suche (nur Tastatur), 7 Sprachen');
+  }
+
+  // Laufwerksseite: Zustand, Verlauf, Belegung, Empfehlungen und Aktionen eines Laufwerks auf einer Seite.
+  {
+    const failsBefore = fails, t0 = Date.now(), asked = [];
+    const sick = p => p === '/dev/krank';
+    const routes = {
+      '/api/disk': u => { const p = u.searchParams.get('path'), sm = u.searchParams.get('smart');
+        return { path: p, size: 1e12, sector: 512, media: 'SSD', info: { path: p, model: 'Test <b>SSD</b>', serial: 'S1', transport: 'sata', size: 1e12, system: p === '/dev/sys', system_reason: 'läuft davon' },
+          table: { kind: 'gpt', parts: [{ index: 1, start: 1048576, size: 9e11, fs: 'ntfs', type: 'Daten', label: 'Windows' }] },
+          ...(sm ? { smart: { health: sick(p) ? 'SCHLECHT' : 'GUT', health_percent: 78, temperature_c: 41, power_on_hours: 12345, attributes: [{ id: 5, name: 'Neu zugewiesene Sektoren', current: 100, worst: 100, threshold: 10, raw: 0 }] } } : {}) }; },
+      '/api/usage': u => { asked.push(u.searchParams.get('path')); return { used: 45e10, known: 9e11, unknown: 0 }; },
+      '/api/smart-history': () => [30, 1].map((d, i) => ({ time: new Date(t0 - d * 864e5), health: 'GUT', health_percent: 90 - i * 12, temperature_c: 40 + i })),
+      '/api/smart-changes': () => [{ model: 'Test <b>SSD</b>', serial: 'S1', kind: 'life', from: 90, to: 78, since: new Date(t0 - 30 * 864e5) }, { model: 'Test <b>SSD</b>', serial: 'S1', kind: 'crc', from: 0, to: 7, since: new Date(t0 - 3 * 864e5) }],
+    };
+    const match = u => !!routes[u.pathname];
+    await page.route(match, r => { const u = new URL(r.request().url()); return r.fulfill({ json: routes[u.pathname](u) }); });
+    const open = async p => {
+      await page.evaluate(p => { S.usage = {}; location.hash = '#/'; location.hash = diskURL(p); }, p);
+      await page.waitForFunction(p => $('#view .pname .mono') && $('#view .pname .mono').textContent === p && /12.345/.test($('#pStats').textContent) && $('.trend') && !/…/.test($('#pStats').textContent), p, { timeout: 8000 }).catch(() => fail('Laufwerksseite unvollständig: ' + p));
+    };
+    await open('/dev/gut');
+    let st = await page.evaluate(() => ({ stats: $('#pStats').innerText.replace(/\s+/g, ' '), tips: $('#dTips').textContent.replace(/\s+/g, ' '), hrefs: $$('.acts a').map(a => a.getAttribute('href')), b: !!$('#view h1 b'), over: document.documentElement.scrollWidth > innerWidth }));
+    if (!/GUT/.test(st.stats) || !/41 °C/.test(st.stats) || !/50 %/.test(st.stats)) fail('Laufwerksseite: Werte ' + st.stats);
+    if (!/Laufwerk wird schlechter.*90 % → 78 %/.test(st.tips) || !/Übertragungsfehler nehmen zu.*0 → 7/.test(st.tips)) fail('Laufwerksseite: Empfehlungen ' + st.tips);
+    if (st.b) fail('Laufwerksseite: Laufwerksname als HTML ausgeführt');
+    for (const h of st.hrefs) { // jede Aktion öffnet ihren Assistenten mit diesem Laufwerk
+      const good = await page.evaluate(h => { const [, k, q] = h.match(/#\/task\/(\w+)\?(.*)/), t = TASKS.find(t => t.id === k), key = q.split('=')[0]; return !!t && t.fields.some(f => f.k === key || (key === 'dev' && f.k === 'src')); }, h);
+      if (!good) fail('Laufwerksseite: Aktion ohne Ziel: ' + h);
+    }
+    await open('/dev/krank');
+    if (asked.includes('/dev/krank')) fail('Laufwerksseite: ausfallendes Laufwerk für die Belegung gelesen');
+    if (!/Laufwerk fällt aus/.test(await page.textContent('#dTips'))) fail('Laufwerksseite: Warnung fehlt');
+    await open('/dev/sys');
+    if (await page.evaluate(() => $$('.acts a').some(a => /\/(wipe|sanitize|quick|padd|pfmt|ptab)\?/.test(a.getAttribute('href'))))) fail('Laufwerksseite: Löschen am Systemlaufwerk angeboten');
+    const vp = page.viewportSize();
+    for (const w of [375, 800, 1100]) {
+      await page.setViewportSize({ width: w, height: 800 });
+      await open('/dev/gut');
+      const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (o > 0) fail(`Laufwerksseite: ${o} px zu breit bei ${w} px`);
+    }
+    await page.setViewportSize(vp);
+    for (const lang of ['en', 'fr', 'it', 'es', 'nl', 'pl', 'de']) {
+      await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.evaluate(l => { location.hash = '#/about'; setLang(l); }, lang)]);
+      await page.waitForFunction(l => typeof S !== 'undefined' && LANG === l && $('#view h1'), lang, { timeout: 20000 }).catch(() => fail(`[${lang}] Seite lädt nicht`));
+      if (lang === 'de') break;
+      await open('/dev/gut');
+      const g = germanLines(await visibleText('#view'));
+      const en = lang === 'en' ? [] : await page.evaluate(() => { const v = new Set(Object.values(FPT_XL)); return [...new Set($('#view').innerText.split('\n').map(x => x.trim()))].filter(l => FPT_XL[l] !== undefined && FPT_XL[l] !== l && !v.has(l)); });
+      if (g.length || en.length) fail(`[${lang}] Laufwerksseite: unübersetzt: ` + [...g, ...en].join(' | '));
+    }
+    await page.unroute(match);
+    await page.goto(url);
+    await ready();
+    if (fails === failsBefore) ok('Laufwerksseite: Zustand, Belegung, Verlauf, Verschlechterung, Aktionen, 3 Breiten, 7 Sprachen');
+  }
+
+  // „Wie geht's weiter?“: Die Schritte entstehen aus den echten Argumenten der Assistenten; jeder führt in einen
+  // Assistenten, der die Angaben (Laufwerk, Ordner, Datei) wirklich übernimmt.
+  {
+    const failsBefore = fails;
+    const mk = (path, size) => ({ path, name: path.slice(5), model: 'M ' + path, serial: path, size, media: 'SSD', transport: 'sata', partitions: [] });
+    const disks = [mk('/dev/a', 1e12), mk('/dev/b', 2e12)];
+    const wf = '/z/zertifikat-7.json';
+    let job = null;
+    const routes = { '/api/disks': () => disks, '/api/disk-mark': () => ({ mark: 'x' }), '/api/job': () => job, '/api/jobs': () => job ? [{ ...job, lines: undefined }] : [], '/api/certs': () => ({ dir: '/z', certs: [{ file: '/z/fremd.json', pdf: '/z/fremd.pdf' }, { file: wf, pdf: '/z/zertifikat-7.pdf' }] }) };
+    const match = u => !!routes[u.pathname];
+    await page.route(match, r => r.fulfill({ json: routes[new URL(r.request().url()).pathname]() }));
+    await page.goto('about:blank');
+    await page.goto(url);
+    await ready();
+    // [Assistent, Werte, Rückgabewert, Ausgabe, erwartete Ziele ('' = nur Hinweis, 'cert' = Zertifikat)]
+    const cases = [
+      ['wipe', { dev: '/dev/b' }, 0, ['✔ Zertifikat: ' + wf], ['cert', 'ptab']],
+      ['wipe', { dev: '/dev/b', cert: false }, 0, ['fertig'], ['ptab']],
+      ['wipe', { dev: '/dev/b' }, 1, ['Fehler'], []],
+      ['quick', { dev: '/dev/b' }, 0, [], ['ptab']],
+      ['clone', { src: '/dev/a', dst: '/dev/b' }, 0, [], ['pextend', '', 'bootrepair']],
+      ['clone', { src: '/dev/a', dst: '/dev/b', extend: true }, 0, [], ['', 'bootrepair']],
+      ['clone', { src: '/dev/b', dst: '/dev/a' }, 0, [], ['', 'bootrepair']],
+      ['clone', { src: '/dev/a', dst: '/dev/b' }, 1, ['✖ Lesefehler bei 12 MB'], ['rescue']],
+      ['clone', { src: '/dev/a', dst: '/dev/b' }, 130, ['abgebrochen'], []],
+      ['imgc', { src: '/dev/a', dst: '/z/p&1.img.gz' }, 0, [], ['imgv', 'undelete']],
+      ['imgr', { file: '/z/p.img', dev: '/dev/b' }, 0, [], ['pextend', 'bootrepair']],
+      ['bkrun', { src: '/dev/a', dir: '/z/Meine Sicherung' }, 0, [], ['bkcheck', 'bkplan']],
+      ['bkrestore', { dir: '/z/s', dst: '/dev/b' }, 0, [], ['pextend', 'bootrepair']],
+      ['carve', { dev: '/dev/a', out: '/z/fund' }, 0, [], ['photosort', 'photodups', 'repair']],
+      ['usblinux', { distro: 'debian', dev: '/dev/b' }, 0, [], ['', 'usbreset']],
+      ['usbwin', { iso: '/z/w.iso', dev: '/dev/b' }, 0, [], ['', 'usbreset']],
+      ['ptab', { dev: '/dev/b', kind: 'gpt' }, 0, [], ['padd']],
+      ['pshrink', { dev: '/dev/b', nr: 1, size: '10G' }, 0, [], ['padd']],
+      ['smart', { dev: '/dev/a', test: 'short' }, 0, [], ['smart']],
+      ['smart', { dev: '/dev/a' }, 0, [], []],
+    ];
+    let n = 0;
+    for (const [id, vals, code, lines, want] of cases) {
+      const args = await page.evaluate(([id, vals]) => { const t = TASKS.find(t => t.id === id), v = {}; for (const f of t.fields) v[f.k] = defVal(f) ?? ''; return t.args({ ...v, ...vals }); }, [id, vals]);
+      job = { id: 'n' + ++n, title: 'Test', args, done: true, code, started: new Date(), lines };
+      await page.evaluate(i => { location.hash = '#/job/' + i; }, job.id);
+      await page.waitForFunction(([l, w]) => $('#jlog') && $('#jlog').textContent === l && $$('#jnext .dtip').length >= w, [lines.join('\n'), want.length], { timeout: 4000 }).catch(() => {});
+      const got = await page.evaluate(() => $$('#jnext .dtip').map(a => a.dataset.click ? 'cert' : a.getAttribute('href') ? a.getAttribute('href').split(/[/?]/)[2] : ''));
+      if (JSON.stringify(got) !== JSON.stringify(want)) fail(`Nächste Schritte nach ${id} (${code}): ${JSON.stringify(got)} statt ${JSON.stringify(want)}`);
+      if (await page.evaluate(() => $$('#jnext i').some(i => !/ d="M/.test(i.innerHTML)))) fail('Nächste Schritte nach ' + id + ': Symbol fehlt');
+      const bad = await page.evaluate(() => { const out = [], keep = location.hash;
+        for (const a of $$('#jnext a')) { const h = a.getAttribute('href'), [, tid] = h.match(/task\/(\w+)/); const box = document.createElement('div'); document.body.append(box);
+          const old = $('#view'); old.id = 'x'; box.id = 'view'; viewTask(box, tid, qs(h)); readForm();
+          for (const [k, v] of Object.entries(qs(h))) if (W.val[k] !== v) out.push(`${h}: ${k}=${W.val[k]}`);
+          box.remove(); old.id = 'view'; }
+        return out; });
+      if (bad.length) fail('Nächste Schritte nach ' + id + ': Angaben gehen verloren: ' + bad.join(' | '));
+      const cert = await page.evaluate(() => { const b = $('#jnext [data-click=openCert]'); return b && b.dataset.file; });
+      if (want.includes('cert') && cert !== '/z/zertifikat-7.pdf') fail('Nächste Schritte: falsches Zertifikat ' + cert);
+    }
+    for (const lang of ['en', 'fr', 'it', 'es', 'nl', 'pl', 'de']) {
+      job = { id: 's' + lang, title: 'Test', args: ['clone', '/dev/a', '/dev/b'], done: true, code: 0, started: new Date(), lines: [] };
+      await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.evaluate(l => { location.hash = '#/about'; setLang(l); }, lang)]);
+      await page.waitForFunction(l => typeof S !== 'undefined' && LANG === l && $('#view h1'), lang, { timeout: 20000 }).catch(() => fail(`[${lang}] Seite lädt nicht`));
+      if (lang === 'de') break;
+      await page.evaluate(i => { location.hash = '#/job/' + i; }, job.id);
+      await page.waitForSelector('#jnext .dtip', { timeout: 4000 }).catch(() => fail(`[${lang}] Nächste Schritte fehlen`));
+      const g = germanLines(await visibleText('#jnext'));
+      if (g.length) fail(`[${lang}] Nächste Schritte: unübersetzt: ` + g.join(' | '));
+    }
+    await page.unroute(match);
+    await page.goto('about:blank');
+    await page.goto(url);
+    await ready();
+    if (fails === failsBefore) ok(`Nächste Schritte nach ${cases.length} Auftragsarten: richtige Ziele, Angaben übernommen, Zertifikat des Auftrags, 7 Sprachen`);
   }
 
   // Automatische Erkennung: Laufwerk an- und abstecken ohne „Aktualisieren“. Wichtig für die Sicherheit: Wird

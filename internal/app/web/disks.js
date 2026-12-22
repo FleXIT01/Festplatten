@@ -25,7 +25,7 @@ async function loadDisks(smart) {
     const l = list.find(l => sameDisk(l, d));
     if (l && l.health && !d.health) { d.health = l.health; d.temp = l.temp; }
   }
-  if (smart) S.diskSmart = true;
+  if (smart) { await loadChanges(); S.diskSmart = true; }
   return S.disks;
 }
 
@@ -87,6 +87,7 @@ async function readFresh(paths) {
     return l || { ...d, pending: false };
   });
   for (const p of paths) if (S.usage) delete S.usage[p];
+  await loadChanges();
   showDisks(paths);
 }
 // Offene Seite nachziehen, ohne sie neu zu zeichnen: Eingaben, Fokus und Bildlauf bleiben.

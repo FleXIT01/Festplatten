@@ -15,6 +15,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Suche mit Strg+K** über alle Assistenten, Seiten und Laufwerke.
 - **Laufwerke werden von selbst erkannt:** Ein an- oder abgestecktes Laufwerk erscheint bzw. verschwindet nach rund
   2 Sekunden, mit Hinweis. Schlafende Platten weckt das nicht auf. „Aktualisieren“ gibt es weiterhin.
+- **Warnung, wenn ein Laufwerk schlechter wird:** fpt vergleicht die gespeicherten SMART-Werte und meldet z. B.
+  „Lebensdauer 90 % → 78 %“, neue defekte Sektoren oder zunehmende Übertragungsfehler (Kabel) – auch wenn das
+  Laufwerk selbst noch „GUT“ meldet.
+- **Neue Laufwerksseite:** Zustand, Temperatur, Belegung, Partitionen, SMART-Verlauf, Empfehlungen und alle passenden
+  Aktionen auf einer Seite.
+- **„Wie geht’s weiter?“ nach einem Auftrag:** z. B. nach dem Löschen „Zertifikat öffnen“, nach dem Klonen „Partition
+  vergrößern“, nach dem Sichern „Sicherung prüfen“ – mit einem Klick und schon ausgefüllt.
 
 ### Sicherheit
 - Steckt man um, während ein Assistent oder der Löschdialog offen ist, hebt fpt die Auswahl auf. Vorher konnte sie

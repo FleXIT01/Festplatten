@@ -212,7 +212,7 @@ func cmdGUI(args []string) error {
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
 		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/restart": s.restartH,
 		"/api/case": s.caseH, "/api/prefs": s.prefsH, "/api/power": s.powerH, "/api/support": s.supportH, "/api/part-plan": s.partPlan,
-		"/api/usage": s.usage, "/api/disk-mark": s.diskMark, "/api/smart-history": s.smartHistory,
+		"/api/usage": s.usage, "/api/disk-mark": s.diskMark, "/api/smart-changes": s.smartChangesH, "/api/smart-history": s.smartHistory,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}
@@ -650,8 +650,7 @@ func (s *guiServer) disks(w http.ResponseWriter, r *http.Request) {
 				if rep, err := smart.Read(dev); err == nil {
 					out[i].Health, out[i].Temp = rep.Health, rep.TemperatureC
 					if !d.Virtual && rep.Health != "UNBEKANNT" {
-						samples[i] = monSample{Time: time.Now(), Device: d.Path, Model: d.Model, Serial: d.Serial, Health: rep.Health,
-							HealthPct: rep.HealthPct, Temperature: rep.TemperatureC, Reallocated: rep.Reallocated, Pending: rep.Pending, PowerOnH: rep.PowerOnHours}
+						samples[i] = newSample(d.Path, rep, &d)
 					}
 				}
 			}
