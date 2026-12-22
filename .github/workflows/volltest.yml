@@ -6,7 +6,7 @@ on:
     - cron: '23 3 * * 2'
   push:
     branches: [main]
-    paths: ['.github/workflows/volltest.yml', '**/*_windows.go', '**/*_darwin.go', 'scripts/guismoke/**', 'scripts/macapp/**', 'Starten-*']
+    paths: ['.github/workflows/volltest.yml', '**/*_windows.go', '**/*_darwin.go', 'scripts/guismoke/**', 'scripts/macapp/**', 'scripts/dmgcheck.sh', 'Starten-*']
   workflow_dispatch:
 
 permissions:

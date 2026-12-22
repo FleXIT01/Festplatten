@@ -32,6 +32,7 @@ def ok(cond, good, bad):
     print(("OK      " if cond else "FEHLER  ") + (good if cond else bad), flush=True)
     if not cond:
         fails.append(bad)
+        lage()
 
 
 def screen(name):
@@ -39,9 +40,39 @@ def screen(name):
         f.write(subprocess.run(["adb", "exec-out", "screencap", "-p"], capture_output=True).stdout)
 
 
+anfragen = []  # was die App beim Test-Server abgerufen hat
+
+
+def lage():
+    """Bei einem Fehler sagen, was wirklich los war: sichtbare Texte, Vordergrund, Anfragen, Protokoll der App."""
+    x = dump()
+    print("        sichtbar:   %s" % [t for t in re.findall(r'text="([^"]+)"', x)][:25])
+    print("        Pakete:     %s" % sorted(set(re.findall(r'package="([^"]+)"', x))))
+    print("        uiautomator: %s" % letzter_dump.strip()[-200:])
+    print("        Anfragen:   %s" % anfragen[-8:])
+    fokus = [z.strip() for z in adb("shell", "dumpsys", "window", check=False).splitlines() if "mCurrentFocus" in z]
+    print("        Vordergrund: %s" % fokus[:2], flush=True)
+
+
+letzter_dump = ""
+
+
 def dump():
-    adb("shell", "uiautomator", "dump", "/sdcard/ui.xml", check=False)
-    return adb("shell", "cat", "/sdcard/ui.xml", check=False)
+    # Alte Datei zuerst löschen: Scheitert uiautomator, käme sonst unbemerkt der vorige Bildschirm zurück.
+    global letzter_dump
+    r = subprocess.run(["adb", "shell", "rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml"], capture_output=True, text=True)
+    letzter_dump = r.stdout + r.stderr
+    x = adb("shell", "cat", "/sdcard/ui.xml", check=False)
+    # Auf ausgelasteten Rechnern meldet Android „System UI/Launcher reagiert nicht“ über der App. Fremde Dialoge
+    # dieser Art wegtippen – einer über fpt selbst bleibt stehen und lässt den Test scheitern.
+    m = re.search(r'text="([^"]*(?:isn.{1,6}t responding|reagiert nicht)[^"]*)"', x)
+    if m and "fpt" not in m.group(1).lower():
+        print("        (Systemdialog weggetippt: %s)" % m.group(1), flush=True)
+        for node in re.findall(r'<node [^>]*>', x):
+            if re.search(r'text="(Wait|Warten)"', node):
+                x1, y1, x2, y2 = map(int, re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', node).groups())
+                adb("shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2))
+    return x
 
 
 def wait_text(pattern, timeout=60):
@@ -149,8 +180,8 @@ class H(http.server.SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=srv, **kw)
 
-    def log_message(self, *a):
-        pass
+    def log_message(self, fmt, *a):
+        anfragen.append(time.strftime("%H:%M:%S ") + fmt % a)
 
 
 httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 8090), H)
