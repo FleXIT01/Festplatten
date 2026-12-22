@@ -1,12 +1,12 @@
 name: Volltest Windows und macOS
 
-# Jede Woche, bei Änderungen an diesem Ablauf und auf Knopfdruck (z. B. vor einer neuen Version).
+# Jede Woche, bei Änderungen an Windows-/macOS-Code oder an diesem Ablauf und auf Knopfdruck (z. B. vor einer neuen Version).
 on:
   schedule:
     - cron: '23 3 * * 2'
   push:
     branches: [main]
-    paths: ['.github/workflows/volltest.yml']
+    paths: ['.github/workflows/volltest.yml', '**/*_windows.go', '**/*_darwin.go', 'scripts/guismoke/**', 'scripts/macapp/**']
   workflow_dispatch:
 
 permissions:
