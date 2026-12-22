@@ -112,9 +112,9 @@ and points `fpt update` to the right command.
 
 | System | Set up once and install | Update |
 |---|---|---|
-| **Ubuntu, Debian, Mint** | `curl -fsSL https://flexit01.github.io/Festplatten/fpt.gpg \| sudo tee /usr/share/keyrings/fpt.gpg >/dev/null`<br>`echo "deb [signed-by=/usr/share/keyrings/fpt.gpg] https://flexit01.github.io/Festplatten stable main" \| sudo tee /etc/apt/sources.list.d/fpt.list`<br>`sudo apt update && sudo apt install fpt` | `sudo apt update && sudo apt upgrade` |
-| **Fedora, RHEL** | `sudo curl -fsSL -o /etc/yum.repos.d/fpt.repo https://flexit01.github.io/Festplatten/fpt.repo`<br>`sudo dnf install fpt` | `sudo dnf upgrade` |
-| **openSUSE** | `sudo zypper addrepo https://flexit01.github.io/Festplatten/fpt.repo`<br>`sudo zypper install fpt` | `sudo zypper update` |
+| **Ubuntu, Debian, Mint** | `curl -fsSL https://flexit01.github.io/Festplatten/fpt.gpg \| sudo tee /usr/share/keyrings/fpt.gpg >/dev/null`<br>`echo "deb [signed-by=/usr/share/keyrings/fpt.gpg] https://flexit01.github.io/Festplatten/apt stable main" \| sudo tee /etc/apt/sources.list.d/fpt.list`<br>`sudo apt update && sudo apt install fpt` | `sudo apt update && sudo apt upgrade` |
+| **Fedora, RHEL** | `sudo curl -fsSL -o /etc/yum.repos.d/fpt.repo https://flexit01.github.io/Festplatten/rpm/fpt.repo`<br>`sudo dnf install fpt` | `sudo dnf upgrade` |
+| **openSUSE** | `sudo zypper addrepo https://flexit01.github.io/Festplatten/rpm/fpt.repo`<br>`sudo zypper install fpt` | `sudo zypper update` |
 | **Arch, Manjaro** *(coming soon)* | `yay -S fpt-bin` (AUR) | `yay -Syu` |
 | **Snap** *(coming soon)* | `sudo snap install fpt --classic` | automatic |
 | **macOS, Linux (Homebrew)** | `brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten`<br>`brew install fpt` | `brew upgrade fpt` |

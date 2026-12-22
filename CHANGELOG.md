@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben
+- **Anleitung für apt, dnf und zypper:** In README und Anleitung fehlte in der Adresse der Paketquelle
+  `/apt` bzw. `/rpm`, die Befehle endeten mit „404 Not Found“. Die Paketquelle selbst war in Ordnung.
+
 ## [2.10.0] – 2026-12-21
 
 ### Neu

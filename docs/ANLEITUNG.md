@@ -176,7 +176,7 @@ Im Terminal geht auch: `sudo ./fpt-linux-amd64 gui`.
 **Lieber über die Paketverwaltung?** Ubuntu und Debian (Mint ebenso) – einmal im Terminal:
 ```
 curl -fsSL https://flexit01.github.io/Festplatten/fpt.gpg | sudo tee /usr/share/keyrings/fpt.gpg >/dev/null
-echo "deb [signed-by=/usr/share/keyrings/fpt.gpg] https://flexit01.github.io/Festplatten stable main" | sudo tee /etc/apt/sources.list.d/fpt.list
+echo "deb [signed-by=/usr/share/keyrings/fpt.gpg] https://flexit01.github.io/Festplatten/apt stable main" | sudo tee /etc/apt/sources.list.d/fpt.list
 sudo apt update && sudo apt install fpt
 ```
 Danach steht „Festplatten-Toolkit“ im Anwendungsmenü und fpt kommt mit den normalen Aktualisierungen
