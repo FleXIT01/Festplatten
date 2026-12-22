@@ -105,8 +105,8 @@ Das Demo-Video als MP4 und weitere Aufnahmen entstehen mit [`scripts/demo/`](scr
 
 Die startfertigen Programme für Windows, Linux und Mac liegen immer aktuell im Ordner
 [`Programm/`](Programm/). Alle weiteren Varianten (32 Bit, ARM, Windows 7/8, Live-ISO) gibt es unter
-**Releases**; dort wird bei jedem Versions-Tag alles automatisch gebaut. Windows-Signatur: Free code
-signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org)
+**Releases**; dort wird bei jedem Versions-Tag alles automatisch gebaut. Die Windows-Programme
+haben noch keine Herausgeber-Signatur, SmartScreen kann deshalb warnen
 (siehe [Code-Signatur und Datenschutz](#code-signatur-und-datenschutz)).
 
 ### Starten – auf jedem System per Doppelklick
@@ -513,12 +513,9 @@ docs/               Anleitung, Praxis-Leitfaden, Funktionsreferenz (erzeugt), Ha
 
 ## Code-Signatur und Datenschutz
 
-Die Windows-Programme werden – sobald eingerichtet – kostenlos signiert: **Free code signing provided by
-[SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).**
-Signiert wird nur, was die Release-Pipeline dieses Repositorys aus einem getaggten Stand baut.
-
-* Mitwirkende (Committer) und Prüfer (Reviewer): [FleXIT01](https://github.com/FleXIT01)
-* Freigabe jeder Signatur (Approver): [FleXIT01](https://github.com/FleXIT01)
+Die Windows-Programme sind derzeit **nicht** mit einem Herausgeber-Zertifikat signiert. Windows SmartScreen
+kann deshalb „Unbekannter Herausgeber“ melden (*Weitere Informationen → Trotzdem ausführen*). Ob ein Download
+echt ist, zeigen die mit Ed25519 signierten Prüfsummen jeder Veröffentlichung, siehe [SECURITY.md](SECURITY.md).
 
 **Datenschutz:** fpt überträgt keine Daten an andere Rechner im Netz, außer der Benutzer verlangt es
 ausdrücklich – z. B. „Nach Aktualisierung suchen“, Download eines Live-Systems oder einer Linux-ISO,

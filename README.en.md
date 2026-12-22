@@ -67,7 +67,7 @@ The ready-to-run programs are in the folder [`Programm/`](Programm/) – nothing
 
 ## Download and platforms
 
-All downloads are on the [Releases page](https://github.com/FleXIT01/Festplatten/releases/latest). Windows code signing: free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org) (see [Code signing and privacy](#code-signing-and-privacy)).
+All downloads are on the [Releases page](https://github.com/FleXIT01/Festplatten/releases/latest). The Windows programs do not carry a publisher signature yet, so SmartScreen may warn (see [Code signing and privacy](#code-signing-and-privacy)).
 
 | System | Download | Start |
 |---|---|---|
@@ -295,12 +295,9 @@ report every missing or outdated translation.
 
 ## Code signing and privacy
 
-Once set up, the Windows programs are signed free of charge: **Free code signing provided by
-[SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).**
-Only what the release pipeline of this repository builds from a tagged commit gets signed.
-
-* Committers and reviewers: [FleXIT01](https://github.com/FleXIT01)
-* Approvers: [FleXIT01](https://github.com/FleXIT01)
+The Windows programs are currently **not** signed with a publisher certificate, so Windows SmartScreen may
+report an "Unknown publisher" (*More info → Run anyway*). To check that a download is genuine, use the
+Ed25519-signed checksums of every release, see [SECURITY.md](SECURITY.md).
 
 **Privacy:** This program will not transfer any information to other networked systems unless
 specifically requested by the user or the person installing or operating it – e.g. "Check for updates",
