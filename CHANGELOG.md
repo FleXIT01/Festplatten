@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.10.1] – 2026-12-22
 
 ### Behoben
 - **Windows: Beim Erstellen eines Linux-Sticks blieb das geladene Abbild liegen** (mehrere GB im
