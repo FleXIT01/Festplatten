@@ -3,10 +3,29 @@
 package flock
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"syscall"
 	"time"
 )
+
+// transient: Löscht ein anderer Prozess die Sperrdatei gerade, meldet Windows beim Anlegen kurz „Zugriff
+// verweigert“ statt „vorhanden“ (Löschen steht noch aus); Virenscanner lösen „wird verwendet“ aus.
+func transient(err error) bool {
+	const sharingViolation = syscall.Errno(32)
+	return errors.Is(err, syscall.ERROR_ACCESS_DENIED) || errors.Is(err, sharingViolation)
+}
+
+// release löscht die Sperrdatei; hält sie noch jemand kurz offen, mit Wiederholung.
+func release(path string) {
+	for i := 0; i < 100; i++ {
+		if err := os.Remove(path); err == nil || os.IsNotExist(err) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
 
 // staleAfter: Eine Sperrdatei, die älter ist, stammt von einem abgestürzten Prozess (Einträge dauern ms).
 const staleAfter = 2 * time.Minute
@@ -25,5 +44,5 @@ func tryLock(path string) (func(), bool, error) {
 	}
 	fmt.Fprintf(f, "%d\n", os.Getpid())
 	f.Close()
-	return func() { _ = os.Remove(path) }, true, nil
+	return func() { release(path) }, true, nil
 }

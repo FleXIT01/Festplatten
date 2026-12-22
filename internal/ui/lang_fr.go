@@ -2577,6 +2577,7 @@ var frPairs = [...][2]string{
 	{"Flavour %s not in latest-releases.yaml", "Variante %s absente de latest-releases.yaml"},
 	{"Verification successful – everything read back and compared", "Vérification réussie – tout a été relu et comparé"},
 	{"Temporary file deleted (with --behalten it is kept for more sticks).", "Fichier temporaire supprimé (avec --behalten, il est conservé pour d’autres clés)."},
+	{"Temporary file not deleted: %v", "Fichier temporaire non supprimé : %v"},
 	{"the image (%s) is larger than the stick (%s)", "l’image (%s) est plus grande que la clé (%s)"},
 	{"the image is larger than the stick (%s) – please use a larger stick", "l’image est plus grande que la clé (%s) – veuillez utiliser une clé plus grande"},
 	{"the image is empty", "l’image est vide"},

@@ -103,6 +103,7 @@ type guiServer struct {
 	order    []string
 	lastBeat atomic.Int64 // letztes Lebenszeichen der Oberfläche (Unix-Millisekunden); atomic.Int64 ist auch auf 32-Bit richtig ausgerichtet
 	beats    int32
+	lastReq  atomic.Int64 // letzte Anfrage der Oberfläche (Unix-Millisekunden); sie fragt alle 2 Sekunden die Aufträge ab
 	byeAt    atomic.Int64 // Seite wurde verlassen (Fenster zu oder neu geladen), Unix-Millisekunden
 	quit     chan struct{}
 	tmp      string
@@ -263,6 +264,7 @@ func cmdGUI(args []string) error {
 	// läuft: Es startet sich über den Explorer ohne Administratorrechte neu, und der von fpt gestartete
 	// Prozess endet sofort. Dann zählen die Lebenszeichen der Seite statt des Prozessendes.
 	handedOff := false
+	var handoffAt int64 // Prozessende; 0 = die Seite hatte sich da noch nie gemeldet
 	start := time.Now()
 	s.lastBeat.Store(start.UnixMilli())
 	tick := time.NewTicker(time.Second)
@@ -275,6 +277,10 @@ func cmdGUI(args []string) error {
 		case <-winDone:
 			if !handedOff && time.Since(winStart) < windowHandoffTime {
 				handedOff = true
+				handoffAt = 0
+				if atomic.LoadInt32(&s.beats) > 0 {
+					handoffAt = time.Now().UnixMilli()
+				}
 				winDone = make(chan struct{}) // schließt nie: ab jetzt entscheiden die Lebenszeichen
 				continue
 			}
@@ -294,12 +300,13 @@ func cmdGUI(args []string) error {
 				return nil
 			}
 			// Standardbrowser oder übergebenes Fenster: an den Lebenszeichen der Seite erkennen, ob sie zu ist
+			closed := handedOff && closedEarly(time.Now(), handoffAt, s.lastReq.Load())
 			if (win == nil || handedOff) && !*noWindow && !*noBrowser && !*remote &&
-				pageGone(time.Now(), start, s.lastBeat.Load(), s.byeAt.Load(), atomic.LoadInt32(&s.beats)) {
+				(closed || pageGone(time.Now(), start, s.lastBeat.Load(), s.byeAt.Load(), atomic.LoadInt32(&s.beats))) {
 				if s.activeJobs() == 0 {
 					return nil
 				}
-				if handedOff && s.byeAt.Load() >= s.lastBeat.Load() {
+				if closed || handedOff && s.byeAt.Load() >= s.lastBeat.Load() {
 					ui.Warn("Fenster geschlossen, aber es laufen noch Aufträge – öffne es erneut.")
 					s.byeAt.Store(0)
 					s.lastBeat.Store(time.Now().UnixMilli())
@@ -334,6 +341,14 @@ func pageGone(now, start time.Time, lastBeat, byeAt int64, beats int32) bool {
 		return true
 	}
 	return false
+}
+
+// closedEarly unterscheidet die Übergabe von einem Fenster, das der Benutzer gleich nach dem Start wieder
+// geschlossen hat (oder dessen Browser abgestürzt ist): War die Seite beim Prozessende (handoffAt) schon
+// geladen, müsste sie weiter alle 2 Sekunden anfragen. Bleibt das 10 Sekunden lang aus, ist sie zu – sonst
+// liefe fpt noch 3 Minuten unsichtbar weiter. Ab der ersten späteren Anfrage gilt wieder pageGone.
+func closedEarly(now time.Time, handoffAt, lastReq int64) bool {
+	return handoffAt > 0 && lastReq < handoffAt+1500 && now.UnixMilli()-handoffAt >= 10000
 }
 
 func (s *guiServer) stopAll() {
@@ -403,6 +418,7 @@ func (s *guiServer) auth(h http.HandlerFunc) http.HandlerFunc {
 			http.Error(w, "Zugangsschlüssel fehlt oder falsch", http.StatusUnauthorized)
 			return
 		}
+		s.lastReq.Store(time.Now().UnixMilli())
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Content-Security-Policy", guiCSP(""))
 		h(w, r)

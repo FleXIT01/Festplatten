@@ -35,3 +35,26 @@ func TestPageGone(t *testing.T) {
 		}
 	}
 }
+
+func TestClosedEarly(t *testing.T) {
+	end := time.Unix(1_800_000_000, 0)
+	ms := func(d time.Duration) int64 { return end.Add(d).UnixMilli() }
+	for _, c := range []struct {
+		name      string
+		now       time.Duration
+		handoffAt int64
+		lastReq   int64
+		want      bool
+	}{
+		{"gerade beendet, noch warten", 5 * time.Second, ms(0), ms(-time.Second), false},
+		{"keine Anfrage mehr seit dem Prozessende", 10 * time.Second, ms(0), ms(-time.Second), true},
+		{"letzte Anfrage im Moment des Schließens", 10 * time.Second, ms(0), ms(200 * time.Millisecond), true},
+		{"Edge: Fenster lebt in anderem Prozess weiter", 10 * time.Second, ms(0), ms(9 * time.Second), false},
+		{"Edge: lange offen, minimiert (seltene Anfragen)", time.Hour, ms(0), ms(50 * time.Minute), false},
+		{"Seite war beim Prozessende noch nicht geladen", time.Minute, 0, 0, false},
+	} {
+		if got := closedEarly(end.Add(c.now), c.handoffAt, c.lastReq); got != c.want {
+			t.Errorf("%s: closedEarly = %v, erwartet %v", c.name, got, c.want)
+		}
+	}
+}

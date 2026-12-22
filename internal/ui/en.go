@@ -2547,6 +2547,7 @@ var enPairs = [...][2]string{
 	{"Variante %s nicht in latest-releases.yaml", "Flavour %s not in latest-releases.yaml"},
 	{"Verifikation erfolgreich – alles zurückgelesen und verglichen", "Verification successful – everything read back and compared"},
 	{"Zwischendatei gelöscht (mit --behalten bleibt sie für weitere Sticks liegen).", "Temporary file deleted (with --behalten it is kept for more sticks)."},
+	{"Zwischendatei nicht gelöscht: %v", "Temporary file not deleted: %v"},
 	{"das Abbild (%s) ist größer als der Stick (%s)", "the image (%s) is larger than the stick (%s)"},
 	{"das Abbild ist größer als der Stick (%s) – bitte einen größeren Stick nehmen", "the image is larger than the stick (%s) – please use a larger stick"},
 	{"das Abbild ist leer", "the image is empty"},

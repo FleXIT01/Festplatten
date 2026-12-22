@@ -519,17 +519,24 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (/Alle angeschlossenen Laufwerke/.test(await seen())) fail('Wettlauf: Übersicht hat den geöffneten Assistenten überschrieben');
     await page.unroute(isDisks);
     const disks = await page.evaluate(() => S.disks.map(d => d.path));
-    if (disks.length < 2) fail('Wettlauf: zu wenige (simulierte) Laufwerke für den Test');
+    if (!disks.length) fail('Wettlauf: kein Laufwerk für den Test');
     else {
-      const [a, b] = disks;
+      // Zwei vorgetäuschte Laufwerke: Prüfrechner haben oft nur eines, und nicht jedes ist lesbar
+      const a = '/dev/erstlaufwerk', b = '/dev/zweitlaufwerk';
+      const detail = p => ({ json: { size: 1e9, media: 'SSD', info: { path: p, model: 'Test ' + p } } });
+      await page.evaluate(ps => { for (const path of ps) S.disks.push({ ...S.disks[0], path }); }, [a, b]);
       const isA = u => u.pathname === '/api/disk' && u.searchParams.get('path') === a;
-      await page.route(isA, slow(1500));
+      const isB = u => u.pathname === '/api/disk' && u.searchParams.get('path') === b;
+      await page.route(isA, async r => { await new Promise(f => setTimeout(f, 1500)); await r.fulfill(detail(a)).catch(() => {}); });
+      await page.route(isB, r => r.fulfill(detail(b)));
       await page.evaluate(([a, b]) => { location.hash = '#/disk/' + encodeURIComponent(a); setTimeout(() => { window.__views = []; location.hash = '#/disk/' + encodeURIComponent(b); }, 100); }, [a, b]);
       await watch();
       await page.waitForTimeout(3000);
       const after = (await seen()).split('\n').filter(x => x.includes('Laufwerk wird gelesen') === false);
+      if (!after.some(x => x.includes(b))) fail('Wettlauf: zweites Laufwerk wurde nicht angezeigt');
       if (after.some(x => x.includes(a) && !x.includes(b))) fail(`Wettlauf: Laufwerk ${a} überschreibt ${b}`);
       await page.unroute(isA);
+      await page.unroute(isB);
     }
     const isCerts = u => u.pathname === '/api/certs';
     await page.route(isCerts, slow(1500));

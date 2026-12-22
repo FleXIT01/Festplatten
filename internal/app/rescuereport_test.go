@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -103,7 +104,7 @@ func TestRescueReportPDF(t *testing.T) {
 	if _, err := exec.LookPath("pdftotext"); err != nil {
 		t.Skip("pdftotext nicht installiert")
 	}
-	txt, err := exec.Command("pdftotext", "-layout", pdfFile, "-").Output()
+	txt, err := exec.Command("pdftotext", "-enc", "UTF-8", "-layout", pdfFile, "-").Output()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,6 +118,9 @@ func TestRescueReportPDF(t *testing.T) {
 	if strings.Contains(s, "fpt-carve-bericht") {
 		t.Error("fpt-eigener Bericht als gerettete Datei gezählt")
 	}
+	if _, err := exec.LookPath("pdfinfo"); err != nil {
+		return // unter Windows liegt nur pdftotext bei (Git)
+	}
 	if info, err := exec.Command("pdfinfo", pdfFile).CombinedOutput(); err != nil || !regexp.MustCompile(`Pages:\s+2\n`).Match(info) {
 		t.Errorf("pdfinfo: %v\n%s", err, info)
 	}
@@ -127,7 +131,11 @@ func TestRescueReportNeedsInput(t *testing.T) {
 		t.Fatalf("ohne Angaben: Exit %d\n%s", code, out)
 	}
 	mapFile, _ := reportFixture(t)
-	if code, out := runFpt(t, "rescue-report", "--map", mapFile, "--out", "/dev/sda"); code == 0 || !strings.Contains(out, "ist ein Laufwerk") {
+	dev := "/dev/sda"
+	if runtime.GOOS == "windows" {
+		dev = `\\.\PhysicalDrive0`
+	}
+	if code, out := runFpt(t, "rescue-report", "--map", mapFile, "--out", dev); code == 0 || !strings.Contains(out, "ist ein Laufwerk") {
 		t.Fatalf("Laufwerk als Ziel angenommen: Exit %d\n%s", code, out)
 	}
 	bad := filepath.Join(t.TempDir(), "kaputt.map")

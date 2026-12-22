@@ -5,6 +5,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Behoben
+- **Windows: Beim Erstellen eines Linux-Sticks blieb das geladene Abbild liegen** (mehrere GB im
+  Zwischenspeicher), obwohl fpt es danach löschen sollte. Klappt das Löschen einmal nicht, sagt fpt das jetzt.
+- **Windows: Schreiben mehrere fpt-Vorgänge gleichzeitig in dieselbe Fallakte oder Zertifikats-Prüfkette,**
+  konnte ein Eintrag mit „Zugriff verweigert“ scheitern. fpt wartet jetzt kurz und versucht es noch einmal.
+- **fpt lief nach dem Schließen des Fensters bis zu 3 Minuten unsichtbar weiter,** wenn man die Oberfläche in den
+  ersten 20 Sekunden wieder geschlossen hat oder der Browser dabei abgestürzt ist. Jetzt endet es nach rund
+  10 Sekunden.
 - **Eingereichte Hardware-Berichte landeten nie in der Liste der geprüften Hardware.** Die Liste suchte nach
   einem Label, das GitHub bei Einreichungen von außen gar nicht setzt. Jetzt erkennt sie die Berichte am Inhalt.
   Die neun Laufwerke aus dem ersten, von Hand geschriebenen Bericht sind nachgetragen.

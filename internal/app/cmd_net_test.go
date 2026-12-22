@@ -11,6 +11,7 @@ import (
 
 // Nachgebautes /sys: Realtek-Karte mit Kabel, Intel-WLAN, Handy per USB-Tethering, Karte ohne Treiber.
 func TestNetDiagnose(t *testing.T) {
+	skipOnWindows(t, "/sys-Pfade enthalten Doppelpunkte")
 	root := t.TempDir()
 	old := sysRoot
 	sysRoot = root

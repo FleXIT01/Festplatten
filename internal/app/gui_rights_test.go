@@ -102,9 +102,13 @@ func TestGUIRightsResolvesDevicePaths(t *testing.T) {
 	}
 	dir := t.TempDir()
 	t.Chdir(dir) // „null“ darf hier keine Datei sein
+	short := "null"
+	if runtime.GOOS == "darwin" { // macOS: nur „diskN“ ist eine Kurzform
+		short = "disk0"
+	}
 	for _, args := range [][]string{
 		{"rescue", "quelle.img", link},
-		{"rescue", "quelle.img", "null"},
+		{"rescue", "quelle.img", short},
 		{"rescue", "quelle.img", "sim:ata:stick"},
 		{"unlock", "quelle.img", "--out", link},
 		{"dbrecover", "a.sqlite", "--out=" + link},

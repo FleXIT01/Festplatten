@@ -15,6 +15,7 @@ import (
 func TestGUICertSaveToDownloads(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home) // Windows
 	for _, k := range []string{"SUDO_UID", "PKEXEC_UID", "FPT_DESKTOP_UID"} {
 		t.Setenv(k, "")
 	}

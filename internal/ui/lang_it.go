@@ -2577,6 +2577,7 @@ var itPairs = [...][2]string{
 	{"Flavour %s not in latest-releases.yaml", "Variante %s non presente in latest-releases.yaml"},
 	{"Verification successful – everything read back and compared", "Verifica riuscita – tutto riletto e confrontato"},
 	{"Temporary file deleted (with --behalten it is kept for more sticks).", "File temporaneo eliminato (con --behalten viene conservato per altre chiavette)."},
+	{"Temporary file not deleted: %v", "File temporaneo non eliminato: %v"},
 	{"the image (%s) is larger than the stick (%s)", "l’immagine (%s) è più grande della chiavetta (%s)"},
 	{"the image is larger than the stick (%s) – please use a larger stick", "l’immagine è più grande della chiavetta (%s) – usa una chiavetta più grande"},
 	{"the image is empty", "l’immagine è vuota"},

@@ -2577,6 +2577,7 @@ var nlPairs = [...][2]string{
 	{"Flavour %s not in latest-releases.yaml", "Variant %s niet in latest-releases.yaml"},
 	{"Verification successful – everything read back and compared", "Controle geslaagd – alles teruggelezen en vergeleken"},
 	{"Temporary file deleted (with --behalten it is kept for more sticks).", "Tijdelijk bestand verwijderd (met --behalten wordt het bewaard voor meer sticks)."},
+	{"Temporary file not deleted: %v", "Tijdelijk bestand niet verwijderd: %v"},
 	{"the image (%s) is larger than the stick (%s)", "de image (%s) is groter dan de stick (%s)"},
 	{"the image is larger than the stick (%s) – please use a larger stick", "de image is groter dan de stick (%s) – gebruik een grotere stick"},
 	{"the image is empty", "de image is leeg"},

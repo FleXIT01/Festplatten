@@ -25,3 +25,6 @@ func tryLock(path string) (func(), bool, error) {
 		f.Close()
 	}, true, nil
 }
+
+// transient: Unter Unix gibt es keine vorübergehenden Fehler beim Öffnen der Sperrdatei.
+func transient(error) bool { return false }

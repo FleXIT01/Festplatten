@@ -84,6 +84,7 @@ func TestMaskCmdline(t *testing.T) {
 
 // Nachgebautes /sys: WLAN-Karte ohne Treiber, Ethernet mit Treiber, USB-Gerät mit und ohne Treiber.
 func TestDiagHardware(t *testing.T) {
+	skipOnWindows(t, "/sys-Pfade enthalten Doppelpunkte")
 	root := t.TempDir()
 	old := sysRoot
 	sysRoot = root

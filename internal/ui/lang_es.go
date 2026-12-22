@@ -2577,6 +2577,7 @@ var esPairs = [...][2]string{
 	{"Flavour %s not in latest-releases.yaml", "Variante %s no está en latest-releases.yaml"},
 	{"Verification successful – everything read back and compared", "Verificación correcta – todo releído y comparado"},
 	{"Temporary file deleted (with --behalten it is kept for more sticks).", "Archivo temporal eliminado (con --behalten se conserva para más memorias)."},
+	{"Temporary file not deleted: %v", "Archivo temporal no eliminado: %v"},
 	{"the image (%s) is larger than the stick (%s)", "la imagen (%s) es mayor que la memoria (%s)"},
 	{"the image is larger than the stick (%s) – please use a larger stick", "la imagen es mayor que la memoria (%s) – usa una memoria más grande"},
 	{"the image is empty", "la imagen está vacía"},

@@ -52,8 +52,8 @@ func TestAutoFindsHubPort(t *testing.T) {
 func TestCommand(t *testing.T) {
 	log := filepath.Join(t.TempDir(), "log mit Leerzeichen")
 	spec := "cmd:echo {state} >> '" + log + "'"
-	if runtime.GOOS == "windows" { // cmd.exe: Anführungszeichen, kein Leerzeichen vor >>
-		spec = `cmd:echo {state}>> "` + log + `"`
+	if runtime.GOOS == "windows" { // cmd.exe: Anführungszeichen; „echo off“ schriebe nichts, „echo(off“ schon
+		spec = `cmd:echo({state}>> "` + log + `"`
 	}
 	c, err := New(spec, "", time.Millisecond)
 	if err != nil {
@@ -62,7 +62,7 @@ func TestCommand(t *testing.T) {
 	if err := c.Cycle(); err != nil {
 		t.Fatal(err)
 	}
-	if b, _ := os.ReadFile(log); strings.TrimSpace(string(b)) != "off\non" {
+	if b, _ := os.ReadFile(log); strings.Join(strings.Fields(string(b)), " ") != "off on" {
 		t.Fatalf("Ablauf %q", b)
 	}
 	if _, err := New("quatsch", "", 0); err == nil {

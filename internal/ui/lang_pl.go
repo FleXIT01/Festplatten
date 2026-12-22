@@ -2577,6 +2577,7 @@ var plPairs = [...][2]string{
 	{"Flavour %s not in latest-releases.yaml", "Wariantu %s nie ma w latest-releases.yaml"},
 	{"Verification successful – everything read back and compared", "Weryfikacja udana – wszystko odczytane i porównane"},
 	{"Temporary file deleted (with --behalten it is kept for more sticks).", "Plik tymczasowy usunięty (z --behalten zostaje zachowany dla kolejnych pendrive’ów)."},
+	{"Temporary file not deleted: %v", "Plik tymczasowy nie został usunięty: %v"},
 	{"the image (%s) is larger than the stick (%s)", "obraz (%s) jest większy niż pendrive (%s)"},
 	{"the image is larger than the stick (%s) – please use a larger stick", "obraz jest większy niż pendrive (%s) – użyj większego pendrive’a"},
 	{"the image is empty", "obraz jest pusty"},

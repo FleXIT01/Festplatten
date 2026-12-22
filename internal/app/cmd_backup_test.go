@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -143,9 +144,15 @@ func TestSicherungZeitplanDateien(t *testing.T) {
 	if systemdOnCalendar(h) != "*-*-* *:07:00" {
 		t.Fatal("stündlich")
 	}
-	tm, err := os.ReadFile(filepath.Join(root, "etc/systemd/system/fpt-sicherung-nacht.timer"))
-	if err != nil || !strings.Contains(string(tm), "Persistent=true") {
-		t.Fatalf("Timer: %v %s", err, tm)
+	// Eintrag beim Zeitplaner des Systems (Windows: nur der Befehl schtasks, keine Datei)
+	entry, want := filepath.Join(root, "etc/systemd/system/fpt-sicherung-nacht.timer"), "Persistent=true"
+	if runtime.GOOS == "darwin" {
+		entry, want = filepath.Join(root, "Library/LaunchDaemons/at.fpt.sicherung.nacht.plist"), "run-job"
+	}
+	if runtime.GOOS != "windows" {
+		if tm, err := os.ReadFile(entry); err != nil || !strings.Contains(string(tm), want) {
+			t.Fatalf("Zeitplan: %v %s", err, tm)
+		}
 	}
 	out := mustOK(t, "backup", "schedule", "list")
 	if !strings.Contains(out, "nacht") {
@@ -157,8 +164,8 @@ func TestSicherungZeitplanDateien(t *testing.T) {
 		t.Fatalf("run-job:\n%s", out)
 	}
 	mustOK(t, "backup", "schedule", "remove", "nacht")
-	if _, err := os.Stat(filepath.Join(root, "etc/systemd/system/fpt-sicherung-nacht.timer")); err == nil {
-		t.Fatal("Timer nicht entfernt")
+	if _, err := os.Stat(entry); err == nil {
+		t.Fatal("Zeitplan nicht entfernt")
 	}
 	if code, _ := runFpt(t, "backup", "schedule", "add", "../böse", img, repo); code == 0 {
 		t.Fatal("ungültiger Name angenommen")

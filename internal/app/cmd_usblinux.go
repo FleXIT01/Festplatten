@@ -264,6 +264,7 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 		if err := linuxBootCheck(d, e); err != nil {
 			return err
 		}
+		in.Close() // vor dem Löschen: Windows löscht keine geöffneten Dateien
 		linuxFinish(e, cached, o.keep)
 		return nil
 	}
@@ -307,6 +308,7 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 	if err := linuxBootCheck(d, e); err != nil {
 		return err
 	}
+	in.Close()
 	linuxFinish(e, cached, o.keep)
 	return nil
 }
@@ -359,6 +361,8 @@ func linuxFinish(e *distro.Entry, cached string, keep bool) {
 			ui.Info("Abbild behalten: %s (nochmal schreiben ohne neuen Download)", cached)
 		} else if err := os.Remove(cached); err == nil {
 			ui.Info("Zwischendatei gelöscht (mit --behalten bleibt sie für weitere Sticks liegen).")
+		} else {
+			ui.Warn("Zwischendatei nicht gelöscht: %v", err)
 		}
 	}
 	switch {
