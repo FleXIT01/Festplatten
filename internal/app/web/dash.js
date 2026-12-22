@@ -25,16 +25,11 @@ const realDisks = () => S.disks.filter(d => d.media !== 'virtuell');
 
 function renderDash(v) {
   if (!S.usage) S.usage = {};
-  const total = realDisks().reduce((a, d) => a + d.size, 0);
-  const bad = S.disks.filter(d => d.health === 'SCHLECHT' || d.health === 'VORSICHT').length;
-  const known = S.disks.some(d => d.health === 'GUT') || bad;
-  const health = !S.diskSmart ? '…' : bad ? `<span class="t-warn">${bad} auffällig</span>` : known ? '<span class="t-ok">alles gut</span>' : '<span>unbekannt</span>';
-  const stat = (icon, col, label, val, id = '') => `<div class="card stat dstat"><i class="qi ${col}">${ic(icon, 20)}</i><div><span>${label}</span><b${id ? ` id="${id}"` : ''}>${val}</b></div></div>`;
   v.innerHTML = `<div class="row dash-head"><div><h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p></div><span class="spacer"></span>
     <button data-click="openSearch" class="searchbtn">${ic('search')} <span>Suchen …</span> <kbd class="mono">${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : LANG === 'de' ? 'Strg K' : 'Ctrl K'}</kbd></button>
     <button data-click="refreshDash">${ic('refresh')} <span>Aktualisieren</span></button></div>
   <section class="quick" aria-label="Schnellaktionen">${QUICK.map(([href, icon, col, t, d]) => `<a class="card" href="${href}"><i class="qi ${col}">${ic(icon, 22)}</i><span class="qt"><b>${t}</b><small>${d}</small></span></a>`).join('')}</section>
-  <div class="grid g4 dstats">${stat('hdd', 'q-blue', 'Laufwerke', realDisks().length)}${stat('pie', 'q-violet', 'Gesamtkapazität', sz(total))}${stat('pulse', bad ? 'q-amber' : known ? 'q-green' : 'q-blue', 'Gesundheit', health)}${stat('list', 'q-cyan', 'Laufende Aufträge', S.jobs.filter(j => !j.done).length, 'dRunning')}</div>
+  <div class="grid g4 dstats" id="dStats"></div>
   <div class="dash">
     <div class="dcol">
       <section class="card d-disks" aria-labelledby="hDisks"><div class="dh"><h2 id="hDisks">Laufwerke</h2><span class="spacer"></span><div class="seg" role="group" aria-label="Laufwerke filtern">${DISK_FILTERS.map(([k, t]) => `<button type="button" data-click="diskFilter" data-f="${k}" aria-pressed="${(S.diskFilter || 'all') === k}">${t}</button>`).join('')}</div></div>
@@ -49,10 +44,18 @@ function renderDash(v) {
       <section class="card d-certs" aria-labelledby="hCerts"><div class="dh"><h2 id="hCerts">Zertifikate</h2><span class="spacer"></span><a href="#/certs">Alle anzeigen</a></div><div id="dCerts"></div></section>
     </div>
   </div>`;
-  dashDisks(); dashJobs(); dashTips(); dashCerts(); dashTrendCtl(); dashTrend(); dashUsage();
+  dashStats(); dashDisks(); dashJobs(); dashTips(); dashCerts(); dashTrendCtl(); dashTrend(); dashUsage();
 }
 
 // Nur schreiben, wenn sich etwas geändert hat – sonst gingen Fokus und Textauswahl alle 2 s verloren.
+function dashStats() {
+  const total = realDisks().reduce((a, d) => a + d.size, 0);
+  const bad = S.disks.filter(d => d.health === 'SCHLECHT' || d.health === 'VORSICHT').length;
+  const known = S.disks.some(d => d.health === 'GUT') || bad;
+  const health = !S.diskSmart ? '…' : bad ? `<span class="t-warn">${bad} auffällig</span>` : known ? '<span class="t-ok">alles gut</span>' : '<span>unbekannt</span>';
+  const stat = (icon, col, label, val, id = '') => `<div class="card stat dstat"><i class="qi ${col}">${ic(icon, 20)}</i><div><span>${label}</span><b${id ? ` id="${id}"` : ''}>${val}</b></div></div>`;
+  setHTML($('#dStats'), `${stat('hdd', 'q-blue', 'Laufwerke', realDisks().length)}${stat('pie', 'q-violet', 'Gesamtkapazität', sz(total))}${stat('pulse', bad ? 'q-amber' : known ? 'q-green' : 'q-blue', 'Gesundheit', health)}${stat('list', 'q-cyan', 'Laufende Aufträge', S.jobs.filter(j => !j.done).length, 'dRunning')}`);
+}
 function setHTML(el, h) { if (el && el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; } }
 
 // ---------- Laufwerke ----------
@@ -73,7 +76,7 @@ function dashDisks() {
   else h = `<table class="disks"><thead><tr><th>Laufwerk</th><th>Typ</th><th>Größe</th><th>Zustand</th><th>Belegt</th></tr></thead><tbody>` + list.map(d => `<tr data-click="nav" data-href="${esc(diskURL(d.path))}">
       <td class="c-name"><div class="dname"><i class="qi ${isExternal(d) ? 'q-amber' : /SSD/.test(d.media) ? 'q-blue' : 'q-violet'}">${ic(mediaIcon(d), 20)}</i><div><a href="${esc(diskURL(d.path))}"><b>${esc(d.model || d.name || d.path)}</b></a><span class="mut small mono">${esc(d.path)}</span></div></div></td>
       <td class="c-type"><span>${esc(d.media)}</span>${d.transport && d.transport !== 'nvme' ? `<span class="mut small mono">${esc(d.transport.toUpperCase())}</span>` : ''}${d.system ? '<span class="chip acc" title="Das laufende System – zum Löschen gesperrt">System</span>' : ''}</td>
-      <td class="c-size">${sz(d.size)}</td><td class="c-health">${healthChip(d.health, d.temp) || (S.diskSmart ? '<span class="mut small">unbekannt</span>' : '<span class="mut small">…</span>')}</td>
+      <td class="c-size">${sz(d.size)}</td><td class="c-health">${healthChip(d.health, d.temp) || (S.diskSmart && !d.pending ? '<span class="mut small">unbekannt</span>' : '<span class="mut small">…</span>')}</td>
       <td class="c-use" data-use="${esc(d.path)}">${usageCell(d)}</td></tr>`).join('') + '</tbody></table>';
   setHTML($('#dDisks'), h);
 }
@@ -92,10 +95,11 @@ async function dashUsage() {
   S.usageBusy = true;
   try {
     for (const d of [...S.disks]) {
-      if (S.usage[d.path]) continue;
+      if (S.usage[d.path] || d.pending) continue;
       if (!S.diskSmart || !stillShown(g)) break; // erst den Zustand kennen, dann lesen
       let u = { used: 0, known: 0, unknown: d.size };
       if (d.health !== 'SCHLECHT') u = await api('/api/usage?path=' + encodeURIComponent(d.path)).catch(() => u);
+      if (!S.disks.some(x => sameDisk(x, d))) continue; // inzwischen abgesteckt
       S.usage[d.path] = u;
       if (!stillShown(g)) break;
       dashDisks();

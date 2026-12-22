@@ -1090,5 +1090,10 @@ window.FPT_XL = {
   "Save certificates": "Guardar los certificados",
   "fpt records the readings at most twice a day when the overview is opened. From the second reading on, the history appears here.": "fpt guarda las mediciones como máximo dos veces al día al abrir el resumen. A partir de la segunda medición aparece aquí el historial.",
   "partly unknown": "en parte desconocido",
-  "encrypted, empty or unknown file system": "cifrado, vacío o sistema de archivos desconocido"
+  "encrypted, empty or unknown file system": "cifrado, vacío o sistema de archivos desconocido",
+  "Drive connected": "Unidad conectada",
+  "Drive removed": "Unidad retirada",
+  "The selected drive is no longer there. Please select again.": "La unidad elegida ya no está. Selecciónela de nuevo.",
+  "This drive is no longer connected.": "Esta unidad ya no está conectada.",
+  "Back to overview": "Ir al resumen"
 };

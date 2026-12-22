@@ -13,6 +13,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **SMART-Verlauf:** fpt merkt sich Temperatur und Lebensdauer (höchstens zweimal am Tag, nur auf diesem Rechner)
   und zeigt sie als Kurve.
 - **Suche mit Strg+K** über alle Assistenten, Seiten und Laufwerke.
+- **Laufwerke werden von selbst erkannt:** Ein an- oder abgestecktes Laufwerk erscheint bzw. verschwindet nach rund
+  2 Sekunden, mit Hinweis. Schlafende Platten weckt das nicht auf. „Aktualisieren“ gibt es weiterhin.
+
+### Sicherheit
+- Steckt man um, während ein Assistent oder der Löschdialog offen ist, hebt fpt die Auswahl auf. Vorher konnte sie
+  auf ein anderes Laufwerk zeigen, das jetzt denselben Namen hat (das Löschen selbst war schon abgesichert).
 
 ### Behoben
 - SSDs hatten in der Oberfläche das Symbol eines USB-Sticks.

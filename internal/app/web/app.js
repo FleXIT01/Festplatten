@@ -731,7 +731,6 @@ function healthChip(hv, temp) {
   const k = hv === 'GUT' ? 'ok' : hv === 'VORSICHT' ? 'warn' : hv === 'SCHLECHT' ? 'bad' : '';
   return `<span class="chip ${k}">${esc(hv)}</span>` + (temp > 0 ? ` <span class="chip">${temp} °C</span>` : '');
 }
-async function loadDisks(smart) { const q = []; if (smart) q.push('smart=1'); if (S.showVirtual) q.push('all=1'); S.disks = (await api('/api/disks' + (q.length ? '?' + q.join('&') : ''))) || []; if (smart) S.diskSmart = true; return S.disks; }
 function toggleVirtual(on) { const g = routeGen; S.showVirtual = on; S.diskSmart = false; loadDisks(false).then(() => { if (!stillShown(g)) return; renderDash($('#view')); loadDisks(true).then(() => { if (stillShown(g)) renderDash($('#view')); }).catch(() => { }); }); }
 // „Aktualisieren“-Knöpfe: neu einlesen, aber nur zeichnen, wenn die Seite noch offen ist
 function refreshDash() { const g = routeGen; loadDisks(true).then(() => { S.usage = {}; if (stillShown(g)) renderDash($('#view')); }); }
@@ -748,6 +747,7 @@ async function viewDisk(v, path) {
   const g = routeGen;
   const d = await api('/api/disk?path=' + encodeURIComponent(path));
   if (!stillShown(g)) return;
+  S.shownDisk = path;
   const inf = d.info || {}, parts = (d.table && d.table.parts) || [];
   const enc = encodeURIComponent(path);
   const act = (id, t, icon, danger) => `<a class="btn ${danger ? '' : ''}" href="#/task/${id}?dev=${enc}">${ic(icon)} ${t}</a>`;
@@ -830,6 +830,7 @@ function diskOptions(f, cur) {
   if (cur && !S.disks.find(d => d.path === cur)) o += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
   return o;
 }
+const diskListOptions = () => '<option value="">+ Laufwerk hinzufügen</option>' + S.disks.map(d => `<option value="${esc(d.path)}">${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}</option>`).join('');
 function fieldHTML(f, val) {
   const v = val[f.k];
   const help = f.help ? (typeof f.help === 'function' ? f.help(val) : f.help) : '';
@@ -839,7 +840,7 @@ function fieldHTML(f, val) {
       inner = `<div class="inline"><select data-k="${f.k}">${diskOptions(f, v)}</select>${f.allowFile || f.allowDir ? `<button type="button" data-click="pickInto" data-key="${esc(f.k)}" data-mode="${f.save ? 'save' : f.allowDir ? 'dir' : 'file'}">${ic('folder')} Datei…</button>` : ''}<button type="button" class="ghost" title="Laufwerke neu einlesen" data-click="refreshTaskDisks">${ic('refresh')}</button></div>`; break;
     case 'disks':
       inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono ${x === 'missing' ? 'missing' : ''}" value="${esc(x)}" readonly><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}">${ic('x')}</button></div>`).join('') : '<div class="mut small" style="margin-bottom:6px">Noch keine Mitglieder – in der richtigen Reihenfolge hinzufügen, falls bekannt.</div>') +
-        `<div class="row"><select data-change="listAddSel" data-key="${esc(f.k)}"><option value="">+ Laufwerk hinzufügen</option>${S.disks.map(d => `<option value="${esc(d.path)}">${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}</option>`).join('')}</select><button type="button" data-click="listAddFile" data-key="${esc(f.k)}">${ic('folder')} Image…</button><button type="button" data-click="listAddMissing" data-key="${esc(f.k)}">fehlt (missing)</button></div>`; break;
+        `<div class="row"><select data-change="listAddSel" data-key="${esc(f.k)}">${diskListOptions()}</select><button type="button" data-click="listAddFile" data-key="${esc(f.k)}">${ic('folder')} Image…</button><button type="button" data-click="listAddMissing" data-key="${esc(f.k)}">fehlt (missing)</button></div>`; break;
     case 'files':
       inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono" value="${esc(x)}" readonly><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}">${ic('x')}</button></div>`).join('') : '') +
         `<button type="button" data-click="listAddFile" data-key="${esc(f.k)}" data-ext="${esc(JSON.stringify(f.ext || []))}">${ic('folder')} Datei hinzufügen…</button>`; break;
@@ -907,7 +908,8 @@ function summaryHTML() {
 }
 async function startTask() {
   readForm();
-  const task = W, t = W.t, v = { ...W.val }, hash = location.hash;
+  const task = W, t = W.t, v = { ...W.val }, hash = location.hash, dropped = W.dropped;
+  const stale = () => W !== task || W.dropped !== dropped || location.hash !== hash; // Seite verlassen oder Laufwerk abgesteckt
   for (const f of t.fields) {
     if (f.opt || f.type === 'check' || f.type === 'select' || (f.show && !f.show(v))) continue; // Auswahllisten haben immer eine gültige Wahl (auch „alle“/„nein“ = leer)
     if (f.type === 'parted') {
@@ -924,15 +926,18 @@ async function startTask() {
     if (!c.ok) { toast(`${tr('Im Ordner')} <span class="mono">${esc(v.fall)}</span> ${tr('liegt keine Fallakte (fall.json fehlt). Bitte den Ordner der Fallakte auswählen oder zuerst „Fallakte anlegen“.')}`, 'bad'); return; }
   }
   const danger = typeof t.danger === 'function' ? t.danger(v) : !!t.danger;
+  // Bestätigt wird das Laufwerk, das jetzt gewählt ist. Steckt danach unter dem Namen ein anderes, verweigert
+  // fpt das Schreiben (FPT_EXPECT) – deshalb hier merken und nicht nach dem Bestätigen neu nachschlagen.
+  const picked = S.disks.find(d => d.path === (v[t.target || 'dev'] || v.dev));
   if (danger) {
     const target = t.cat === 'case' ? v.fall || S.fall : v[t.target || 'dev'] || v.dev || v.path || '';
     const d = S.disks.find(d => d.path === target);
     if (d && d.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
     const ok = await confirmDanger(t.title, target, d, args[0] === 'wipe' ? args : null, args[0] === 'part' && t.umbau);
-    if (!ok) return;
+    if (!ok || stale()) return;
   }
   const env = {};
-  if (danger) { const d = S.disks.find(d => d.path === (v[t.target || 'dev'] || v.dev)); if (d) env.FPT_EXPECT = `${d.path}=${d.serial || ''}:${d.size}`; } // bestätigtes Laufwerk: fpt prüft vor dem ersten Schreiben, ob es noch dasselbe ist
+  if (danger && picked) env.FPT_EXPECT = `${picked.path}=${picked.serial || ''}:${picked.size}`; // fpt prüft vor dem ersten Schreiben, ob es noch dasselbe ist
   for (const f of t.fields) if (f.env && v[f.k]) env[f.env] = v[f.k];
   if (S.fall && args[0] !== 'fall') env.FPT_FALL = S.fall; // Fallakten-Befehle verwalten die Akte selbst
   try {
@@ -948,12 +953,12 @@ async function startTask() {
           args[1] = addr.toString();
         }
         const plan = await post('/api/rescue-plan', { source: args[1], target: v.dst, map_file: v.map, token: env.FPT_TOKEN, resume_only: task.resumeOnly, lang: LANG });
-        if (W !== task || location.hash !== hash || !(await confirmRescue(plan, task.resumeOnly))) return;
+        if (stale() || !(await confirmRescue(plan, task.resumeOnly))) return;
       } finally {
         start.disabled = false;
       }
     }
-    if (W !== task || location.hash !== hash) return;
+    if (stale()) return;
     const r = await post('/api/run', { args, env, title: t.title + (v.dev ? ' – ' + base(v.dev) : v.src ? ' – ' + base(v.src) : ''), json: !!t.json, kind: t.kind || '', meta: t.meta ? t.meta(v) : {} });
     S.jobEnv[r.id] = env; // nur im Speicher dieser Seite (z. B. Kennwort für die spätere Wiederherstellung)
     if (t.after) t.after(v);
@@ -1052,7 +1057,10 @@ async function refreshJobs() {
   try { S.jobs = (await api('/api/jobs', { cache: 'no-store' })) || []; } catch (e) { return; }
   let anyDone = false; // gerade fertig geworden: Belegung und Zertifikate können sich geändert haben
   for (const j of S.jobs) {
-    if (j.done && S.seenDone[j.id] === false) anyDone = true;
+    if (j.done && S.seenDone[j.id] === false) {
+      anyDone = true;
+      for (const d of S.disks) if ((j.args || []).some(a => String(a).startsWith(d.path))) (S.reread = S.reread || new Set()).add(d.path); // Inhalt kann neu sein
+    }
     if (j.done && S.seenDone[j.id] === false) toast(`${j.code === 0 ? '✔' : '✖'} <b>${esc(j.title)}</b><br><span class="mut small">${j.code === 0 ? 'abgeschlossen' : 'beendet mit Fehler ' + j.code}</span>`, j.code === 0 ? 'ok' : 'bad', () => location.hash = '#/job/' + j.id);
     S.seenDone[j.id] = j.done;
   }
@@ -1690,7 +1698,10 @@ window.addEventListener('hashchange', () => drawer(false));
   window.addEventListener('pagehide', () => { try { navigator.sendBeacon('/api/bye?t=' + encodeURIComponent(T), ''); } catch (e) { } });
   renderBanner();
   await refreshJobs();
+  S.mark = (await api('/api/disk-mark').catch(() => ({}))).mark; // vor der Liste: was danach angesteckt wird, fällt auf
   await loadDisks(false).catch(() => { });
   route();
   setInterval(refreshJobs, 2000);
+  setInterval(watchDisks, 2000);
+  document.addEventListener('visibilitychange', watchDisks);
 })();

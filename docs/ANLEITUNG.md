@@ -469,7 +469,8 @@ Windows alternativ Rechtsklick → „Als Administrator ausführen“, unter Lin
 `sudo fpt gui`.
 
 **Mein Laufwerk fehlt in der Liste.**
-Auf **Aktualisieren** klicken (Übersicht). USB-Laufwerke direkt am Rechner anschließen, nicht über
+Angesteckte Laufwerke erscheinen nach rund 2 Sekunden von selbst. Sonst auf **Aktualisieren** klicken
+(Übersicht). USB-Laufwerke direkt am Rechner anschließen, nicht über
 einen passiven Hub. Defekte Laufwerke melden sich manchmal erst nach einer Minute.
 
 **Ein Laufwerk kann nicht ausgewählt werden.**

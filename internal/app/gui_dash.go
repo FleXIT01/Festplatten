@@ -2,7 +2,9 @@ package app
 
 import (
 	"bufio"
+	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -291,4 +293,26 @@ func newestFiles(files []string, n int) []string {
 		files = files[:n]
 	}
 	return files
+}
+
+// listMark lässt sich in Tests ersetzen.
+var listMark = disk.Mark
+
+var markCache struct {
+	sync.Mutex
+	at  time.Time
+	val string
+}
+
+// diskMark: kurze Kennung der angeschlossenen Laufwerke. Die Oberfläche fragt sie alle 2 Sekunden ab und
+// liest nur neu ein, wenn sie sich geändert hat (Laufwerk an- oder abgesteckt). Mehrere offene Fenster
+// (PC und Handy) teilen sich eine Abfrage.
+func (s *guiServer) diskMark(w http.ResponseWriter, r *http.Request) {
+	markCache.Lock()
+	defer markCache.Unlock()
+	if time.Since(markCache.at) > time.Second {
+		sum := sha256.Sum256([]byte(listMark()))
+		markCache.at, markCache.val = time.Now(), hex.EncodeToString(sum[:8])
+	}
+	writeJSON(w, map[string]string{"mark": markCache.val})
 }

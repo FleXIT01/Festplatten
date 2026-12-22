@@ -1090,5 +1090,10 @@ window.FPT_XL = {
   "Save certificates": "Certificaten opslaan",
   "fpt records the readings at most twice a day when the overview is opened. From the second reading on, the history appears here.": "fpt bewaart de meetwaarden hoogstens twee keer per dag bij het openen van het overzicht. Vanaf de tweede meting staat hier het verloop.",
   "partly unknown": "deels onbekend",
-  "encrypted, empty or unknown file system": "versleuteld, leeg of onbekend bestandssysteem"
+  "encrypted, empty or unknown file system": "versleuteld, leeg of onbekend bestandssysteem",
+  "Drive connected": "Schijf aangesloten",
+  "Drive removed": "Schijf verwijderd",
+  "The selected drive is no longer there. Please select again.": "De gekozen schijf is er niet meer. Kies opnieuw.",
+  "This drive is no longer connected.": "Deze schijf is niet meer aangesloten.",
+  "Back to overview": "Naar het overzicht"
 };

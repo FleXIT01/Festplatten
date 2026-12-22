@@ -766,6 +766,84 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (fails === failsBefore) ok('Übersicht: Schnellaktionen, Filter, Belegung, Empfehlungen, Verlauf, Aufträge und Suche (nur Tastatur), 7 Sprachen');
   }
 
+  // Automatische Erkennung: Laufwerk an- und abstecken ohne „Aktualisieren“. Wichtig für die Sicherheit: Wird
+  // umgesteckt, darf eine Auswahl nie still auf das neue Laufwerk mit demselben Namen zeigen.
+  {
+    const failsBefore = fails;
+    const mk = (path, model, serial, size, media = 'HDD', o = {}) => ({ path, name: base(path), model, serial, size, media, transport: 'sata', removable: false, system: false, partitions: [], ...o });
+    const base = p => p.split('/').pop();
+    const A = mk('/dev/a', 'Platte A', 'A1', 1e12), B = mk('/dev/b', 'Stick B', 'B1', 6e10, 'Flash', { transport: 'usb', removable: true }), C = mk('/dev/b', 'Archivplatte C', 'C9', 4e12);
+    let now = [A], mark = 1, asked = [], runs = [];
+    const plug = l => { now = l; mark++; };
+    const match = u => ['/api/disks', '/api/disk-mark', '/api/usage', '/api/run', '/api/wipe-plan', '/api/disk'].includes(u.pathname);
+    await page.route(match, r => {
+      const u = new URL(r.request().url()), q = u.searchParams, only = q.getAll('only');
+      if (u.pathname === '/api/disk-mark') return r.fulfill({ json: { mark: 'm' + mark } });
+      if (u.pathname === '/api/usage') return r.fulfill({ json: { used: 1e9, known: 1e10, unknown: 0 } });
+      if (u.pathname === '/api/wipe-plan') return r.fulfill({ json: { lines: [] } });
+      if (u.pathname === '/api/run') { runs.push(r.request().postDataJSON()); return r.fulfill({ status: 500, body: 'nur Test' }); }
+      if (u.pathname === '/api/disk') { const d = now.find(d => d.path === q.get('path')); return d ? r.fulfill({ json: { info: d, media: d.media, size: d.size, sector: 512 } }) : r.fulfill({ status: 500, body: 'weg' }); }
+      asked.push(u.search);
+      return r.fulfill({ json: now.filter(d => !only.length || only.includes(d.path)).map(d => q.get('brief') ? d : { ...d, health: q.get('smart') ? 'GUT' : '', temp: 30 }) });
+    });
+    const until = (what, fn, arg) => page.waitForFunction(fn, arg, { timeout: 8000 }).catch(() => fail('Erkennung: ' + what));
+    await page.goto('about:blank');
+    await page.goto(url + '#/');
+    await ready();
+    await until('Übersicht lädt nicht', () => $$('.c-use').length === 1 && /10 %/.test($('.c-use').textContent));
+    await page.focus('.seg [data-f=all]');
+    asked = [];
+    plug([A, B]);
+    await until('angesteckter Stick erscheint nicht', () => /Stick B/.test($('#dDisks').textContent) && /GUT/.test($$('.c-health')[1].textContent) && /10 %/.test($$('.c-use')[1].textContent) && /Laufwerk angesteckt/.test($('#toasts').textContent) && $('#dStats b').textContent === '2');
+    if (await page.evaluate(() => document.activeElement.dataset.f) !== 'all') fail('Erkennung: Tastaturfokus geht verloren');
+    if (asked.length !== 2 || !/brief=1/.test(asked[0]) || !/only=%2Fdev%2Fb/.test(asked[1])) fail('Erkennung: liest nicht nur das neue Laufwerk: ' + asked.join(' | '));
+    await page.waitForTimeout(2500);
+    if (asked.length !== 2) fail('Erkennung: liest ohne Änderung erneut: ' + asked.join(' | '));
+    plug([A]);
+    await until('abgesteckter Stick bleibt stehen', () => !/Stick B/.test($('#dDisks').textContent) && /Laufwerk entfernt/.test($('#toasts').textContent));
+    // Assistent offen, Auswahlliste zieht nach, Eingaben bleiben
+    await page.evaluate(() => { location.hash = '#/task/wipe'; });
+    await until('Löschassistent öffnet nicht', () => $('#form select[data-k=dev]'));
+    await page.selectOption('#form select[data-k=dev]', '/dev/a');
+    plug([A, B]);
+    await until('Auswahlliste zieht nicht nach', () => $('#form select[data-k=dev] option[value="/dev/b"]') && $('#form select[data-k=dev]').value === '/dev/a');
+    // Umstecken bei offener Auswahl: gleicher Name, anderes Laufwerk
+    await page.selectOption('#form select[data-k=dev]', '/dev/b');
+    plug([A, C]);
+    await until('Auswahl zeigt still auf ein anderes Laufwerk', () => $('#form select[data-k=dev]').value === '' && W.val.dev === '' && /nicht mehr da/.test($('#toasts').textContent));
+    if (!/Archivplatte C/.test(await page.textContent('#form select[data-k=dev]'))) fail('Erkennung: neues Laufwerk fehlt in der Auswahl');
+    // Umstecken bei offenem Löschdialog: Dialog schließt, nichts startet
+    plug([A, B]);
+    await until('Stick fehlt in der Auswahl', () => /Stick B/.test($('#form select[data-k=dev]').textContent));
+    await page.selectOption('#form select[data-k=dev]', '/dev/b');
+    await page.click('#startBtn');
+    await page.waitForSelector('#confIn');
+    await page.fill('#confIn', 'LÖSCHEN');
+    plug([A, C]);
+    await until('Löschdialog bleibt nach dem Umstecken offen', () => $('#modal').classList.contains('hidden') && W.val.dev === '');
+    if (runs.length) fail('Erkennung: Löschen trotz Umsteckens gestartet: ' + JSON.stringify(runs));
+    // Umgesteckt und sofort bestätigt, bevor die Oberfläche es merkt: Der Auftrag nennt das bestätigte Laufwerk
+    plug([A, B]);
+    await until('Stick fehlt in der Auswahl', () => /Stick B/.test($('#form select[data-k=dev]').textContent));
+    await page.selectOption('#form select[data-k=dev]', '/dev/b');
+    await page.click('#startBtn');
+    await page.waitForSelector('#confIn');
+    await page.fill('#confIn', 'LÖSCHEN');
+    await page.click('#confOk');
+    await until('Auftrag startet nicht', () => /Start fehlgeschlagen/.test($('#toasts').textContent));
+    if (runs.length !== 1 || runs[0].env.FPT_EXPECT !== '/dev/b=B1:60000000000') fail('Erkennung: bestätigtes Laufwerk nicht mitgegeben: ' + JSON.stringify(runs));
+    // Laufwerksseite
+    await page.evaluate(() => { location.hash = diskURL('/dev/b'); });
+    await until('Laufwerksseite öffnet nicht', () => /Stick B/.test($('#view h1') && $('#view h1').textContent));
+    plug([A]);
+    await until('Laufwerksseite merkt das Abstecken nicht', () => /nicht mehr angeschlossen/.test($('#view').textContent));
+    await page.unroute(match);
+    await page.goto('about:blank');
+    await page.goto(url);
+    await ready();
+    if (fails === failsBefore) ok('Laufwerke werden beim An- und Abstecken erkannt; umgestecktes Laufwerk verliert die Auswahl, Löschdialog schließt');
+  }
+
   // Handy: eigene Ansicht (Leiste oben, Tabs unten, Menü als Schublade) – nichts ragt seitlich hinaus,
   // Menü öffnet und schließt, der passende Tab ist markiert, Eingabefelder lösen am iPhone keinen Zoom aus,
   // die Web-App-Beschreibung („Zum Startbildschirm“) startet mit gültigem Zugang. Am PC bleibt alles wie gehabt.

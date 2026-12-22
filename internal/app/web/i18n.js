@@ -622,6 +622,11 @@ const EN = {
   'fpt merkt sich beim Öffnen der Übersicht höchstens zweimal am Tag die Messwerte. Ab der zweiten Messung steht hier der Verlauf.': 'fpt records the readings at most twice a day when the overview is opened. From the second reading on, the history appears here.',
   'teils unbekannt': 'partly unknown',
   'verschlüsselt, leer oder unbekanntes Dateisystem': 'encrypted, empty or unknown file system',
+  'Laufwerk angesteckt': 'Drive connected',
+  'Laufwerk entfernt': 'Drive removed',
+  'Das gewählte Laufwerk ist nicht mehr da. Bitte neu auswählen.': 'The selected drive is no longer there. Please select again.',
+  'Dieses Laufwerk ist nicht mehr angeschlossen.': 'This drive is no longer connected.',
+  'Zur Übersicht': 'Back to overview',
 };
 
 // Texte mit eingesetzten Werten

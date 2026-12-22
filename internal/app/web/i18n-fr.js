@@ -1090,5 +1090,10 @@ window.FPT_XL = {
   "Save certificates": "Enregistrer les certificats",
   "fpt records the readings at most twice a day when the overview is opened. From the second reading on, the history appears here.": "fpt enregistre les mesures au plus deux fois par jour à l’ouverture de l’aperçu. L’historique s’affiche ici dès la deuxième mesure.",
   "partly unknown": "en partie inconnu",
-  "encrypted, empty or unknown file system": "chiffré, vide ou système de fichiers inconnu"
+  "encrypted, empty or unknown file system": "chiffré, vide ou système de fichiers inconnu",
+  "Drive connected": "Disque branché",
+  "Drive removed": "Disque retiré",
+  "The selected drive is no longer there. Please select again.": "Le disque choisi n’est plus là. Veuillez en choisir un autre.",
+  "This drive is no longer connected.": "Ce disque n’est plus branché.",
+  "Back to overview": "Vers l’aperçu"
 };

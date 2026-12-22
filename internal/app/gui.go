@@ -212,7 +212,7 @@ func cmdGUI(args []string) error {
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
 		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/restart": s.restartH,
 		"/api/case": s.caseH, "/api/prefs": s.prefsH, "/api/power": s.powerH, "/api/support": s.supportH, "/api/part-plan": s.partPlan,
-		"/api/usage": s.usage, "/api/smart-history": s.smartHistory,
+		"/api/usage": s.usage, "/api/disk-mark": s.diskMark, "/api/smart-history": s.smartHistory,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}
@@ -603,11 +603,29 @@ func (s *guiServer) disks(w http.ResponseWriter, r *http.Request) {
 	all := r.URL.Query().Get("all") == "1" || showVirtualDrives()
 	list, hidden := disk.Visible(list, all)
 	w.Header().Set("X-Hidden-Virtual", fmt.Sprint(hidden))
+	// ?only=PFAD (mehrfach): nur diese Laufwerke lesen. ?brief=1: kein Laufwerk öffnen. Beides für die
+	// automatische Erkennung – ein neu angesteckter Stick soll nicht alle anderen Platten aufwecken.
+	if only := r.URL.Query()["only"]; len(only) > 0 {
+		var l []disk.Info
+		for _, d := range list {
+			for _, p := range only {
+				if d.Path == p {
+					l = append(l, d)
+					break
+				}
+			}
+		}
+		list = l
+	}
+	brief := r.URL.Query().Get("brief") == "1"
 	out := make([]diskRow, len(list))
 	samples := make([]monSample, len(list))
 	var wg sync.WaitGroup
 	for i, d := range list {
 		out[i] = diskRow{Info: d, Media: d.MediaType(), Temp: -1}
+		if brief {
+			continue
+		}
 		wg.Add(1)
 		go func(i int, d disk.Info) {
 			defer wg.Done()

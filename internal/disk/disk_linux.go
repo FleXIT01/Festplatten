@@ -346,6 +346,16 @@ var systemMounts = map[string]string{
 }
 
 // List zählt alle Laufwerke auf.
+// skipBlock: Blockgeräte, die keine Laufwerke sind (RAM-Disks, Device-Mapper, Disketten, optische, Netz).
+func skipBlock(name string) bool {
+	for _, p := range []string{"ram", "zram", "dm-", "fd", "sr", "nbd"} {
+		if strings.HasPrefix(name, p) {
+			return true
+		}
+	}
+	return false
+}
+
 func List() ([]Info, error) {
 	ents, err := os.ReadDir("/sys/block")
 	if err != nil {
@@ -369,8 +379,7 @@ func List() ([]Info, error) {
 	idx := 0
 	for _, e := range ents {
 		name := e.Name()
-		if strings.HasPrefix(name, "ram") || strings.HasPrefix(name, "zram") || strings.HasPrefix(name, "dm-") ||
-			strings.HasPrefix(name, "fd") || strings.HasPrefix(name, "sr") || strings.HasPrefix(name, "nbd") {
+		if skipBlock(name) {
 			continue
 		}
 		sys := "/sys/block/" + name
