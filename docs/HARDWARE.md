@@ -8,4 +8,16 @@ entsteht automatisch aus den Berichten; jede Zeile verweist auf den vollständig
 an diesen Stellen nichts mehr finden. **Bestätigt** heißt: Der Bericht wurde von Hand gesichtet.
 Ohne diesen Vermerk sind es Angaben der Einreichenden.
 
-*Noch keine Berichte – der erste kann von dir kommen.*
+9 Berichte.
+
+| Laufwerk | Größe | Anschluss | Hardware-Löschung | Gegenprobe | Fehler | fpt | System | Bericht |
+|---|---|---|---|---|---|---|---|---|
+| Crucial CT500MX500SSD1<br><sub>FW M3CR023</sub> | 500 GB | ATA | nur lesend geprüft | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
+| EMTEC X160 1TB<br><sub>FW SBFM6H.5</sub> | 1 TB | ATA | nur lesend geprüft | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
+| Samsung SSD 860 EVO 500GB<br><sub>FW RVT03B6Q</sub> | 500 GB | ATA | nur lesend geprüft | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
+| Samsung SSD 860 EVO 500GB<br><sub>FW RVT02B6Q</sub> | 500 GB | ATA | nur lesend geprüft | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
+| Samsung SSD 870 QVO 1TB<br><sub>FW SVQ01B6Q</sub> | 1 TB | ATA | nur lesend geprüft | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
+| Samsung SSD 870 QVO 4TB<br><sub>FW SVQ02B6Q</sub> | 4 TB | ATA | nur lesend geprüft | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
+| SanDisk 32 GB (USB-Stick)<br><sub>FW –</sub> | 32 GB | SCSI (USB) | nur lesend geprüft | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
+| Seagate ST2000LX001-1RG174<br><sub>FW SDM1</sub> | 2 TB | ATA | nur lesend geprüft | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
+| TOSHIBA DT01ACA200<br><sub>FW MX4OABB0</sub> | 2 TB | ATA | nur lesend geprüft | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
