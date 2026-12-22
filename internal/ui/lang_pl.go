@@ -3389,6 +3389,8 @@ var plPairs = [...][2]string{
 	{"Encryption", "Szyfrowanie"},
 	{"Hidden areas (HPA)", "Ukryte obszary (HPA)"},
 	{"not readable after erasure (device may need to be reconnected)", "nieczytelne po usunięciu (może być konieczne ponowne podłączenie urządzenia)"},
+	{"%s no longer gets security updates – best keep it offline or use the fpt live stick.", "%s nie otrzymuje już aktualizacji zabezpieczeń – najlepiej odłącz go od internetu lub użyj pendrive’a live fpt."},
+	{"Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control", "Zdalne sterowanie zablokowane: %s nie otrzymuje już aktualizacji zabezpieczeń. Bezpiecznie działa pendrive live fpt: uruchom z niego komputer i wybierz zdalne sterowanie"},
 }
 
 func init() { register("pl", plPairs[:]) }

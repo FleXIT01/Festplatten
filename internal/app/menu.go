@@ -135,6 +135,9 @@ func runMenu() error {
 		if !isAdmin() {
 			ui.Warn("Ohne Administrator-/Root-Rechte sind keine Laufwerksoperationen möglich.")
 		}
+		if v := oldWindows(); v != "" {
+			ui.Warn("%s bekommt keine Sicherheitsupdates mehr – am besten vom Internet trennen oder den fpt-Live-Stick verwenden.", v)
+		}
 		items := menuItems
 		for i, it := range items {
 			ui.Printf("  %s %s\n", ui.Cyan(fmt.Sprintf("%2d)", i+1)), it)
@@ -398,6 +401,10 @@ func runMenu() error {
 				runSub("serve", pickDevice("Laufwerk"))
 			}
 		case "20":
+			if err := remoteAllowed(); err != nil {
+				ui.Warn("%v", err)
+				break
+			}
 			ui.Println("  Rechte der Fernbedienung: alles (auch löschen) · retten (Daten retten, nichts löschen) · lesen (nur ansehen)")
 			r := strings.ToLower(ui.Ask("Rechte", "alles"))
 			if rightsLevels[r] == 0 {

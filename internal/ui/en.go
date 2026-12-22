@@ -3428,4 +3428,6 @@ var enPairs = [...][2]string{
 	{"Verschlüsselung", "Encryption"},
 	{"Versteckte Bereiche (HPA)", "Hidden areas (HPA)"},
 	{"nach der Löschung nicht lesbar (Gerät ggf. neu anzuschließen)", "not readable after erasure (device may need to be reconnected)"},
+	{"%s bekommt keine Sicherheitsupdates mehr – am besten vom Internet trennen oder den fpt-Live-Stick verwenden.", "%s no longer gets security updates – best keep it offline or use the fpt live stick."},
+	{"Fernbedienung gesperrt: %s bekommt keine Sicherheitsupdates mehr. Sicher geht es mit dem fpt-Live-Stick: Rechner davon starten, dann Fernbedienung wählen", "Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control"},
 }

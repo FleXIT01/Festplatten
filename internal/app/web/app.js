@@ -1654,6 +1654,7 @@ function setCase(dir) {
 function renderBanner() {
   let h = '';
   if (!S.info.admin) h += '<div class="warnbox">fpt läuft ohne Administrator-/Root-Rechte – Laufwerke können nicht gelesen oder geschrieben werden. Unter Windows „Als Administrator ausführen“, sonst mit <span class="mono">sudo fpt gui</span> starten.</div>';
+  if (S.info.oldOS) h += `<div class="warnbox" id="oldOS"><b>${esc(S.info.oldOS)}</b> <span>bekommt keine Sicherheitsupdates mehr. Am besten vom Internet trennen oder den fpt-Live-Stick verwenden. Die Fernbedienung ist hier gesperrt.</span></div>`;
   if (S.fall) h += `<div class="infobox" style="display:flex;gap:10px;align-items:center">${ic('shield')}<span>Aktive Fallakte: <b class="mono">${esc(S.fall)}</b> – alle Aufträge werden dort protokolliert.</span><span class="spacer"></span><button class="sm ghost" data-click="setCase">Schließen</button></div>`;
   $('#banner').innerHTML = h;
 }

@@ -1144,5 +1144,6 @@ window.FPT_XL = {
   "Remove": "Retirer",
   "Files and folders": "Fichiers et dossiers",
   "Show": "Afficher",
-  "File type": "Type de fichier"
+  "File type": "Type de fichier",
+  "no longer gets security updates. Best keep it offline or use the fpt live stick. Remote control is blocked here.": "ne reçoit plus de mises à jour de sécurité. De préférence, laissez-le hors ligne ou utilisez la clé live fpt. La télécommande est bloquée ici."
 };

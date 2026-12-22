@@ -1144,5 +1144,6 @@ window.FPT_XL = {
   "Remove": "Usuń",
   "Files and folders": "Pliki i foldery",
   "Show": "Pokaż",
-  "File type": "Typ pliku"
+  "File type": "Typ pliku",
+  "no longer gets security updates. Best keep it offline or use the fpt live stick. Remote control is blocked here.": "nie otrzymuje już aktualizacji zabezpieczeń. Najlepiej odłącz go od internetu lub użyj pendrive’a live fpt. Zdalne sterowanie jest tu zablokowane."
 };

@@ -3389,6 +3389,8 @@ var nlPairs = [...][2]string{
 	{"Encryption", "Versleuteling"},
 	{"Hidden areas (HPA)", "Verborgen gebieden (HPA)"},
 	{"not readable after erasure (device may need to be reconnected)", "na het wissen niet leesbaar (apparaat eventueel opnieuw aansluiten)"},
+	{"%s no longer gets security updates – best keep it offline or use the fpt live stick.", "%s krijgt geen beveiligingsupdates meer – houd hem liefst offline of gebruik de fpt-livestick."},
+	{"Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control", "Afstandsbediening geblokkeerd: %s krijgt geen beveiligingsupdates meer. Veilig gaat het met de fpt-livestick: start de computer ervan en kies afstandsbediening"},
 }
 
 func init() { register("nl", nlPairs[:]) }

@@ -676,6 +676,7 @@ const EN = {
   'Dateien und Ordner': 'Files and folders',
   'Anzeigen': 'Show',
   'Dateityp': 'File type',
+  'bekommt keine Sicherheitsupdates mehr. Am besten vom Internet trennen oder den fpt-Live-Stick verwenden. Die Fernbedienung ist hier gesperrt.': 'no longer gets security updates. Best keep it offline or use the fpt live stick. Remote control is blocked here.',
 };
 
 // Texte mit eingesetzten Werten

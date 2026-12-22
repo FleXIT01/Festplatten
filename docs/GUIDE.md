@@ -57,11 +57,14 @@ You need exactly **one** file for your system. Click it to download the latest v
 |---|---|
 | Windows 10 / 11 | [`fpt-gui-windows-amd64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe) |
 | Windows on ARM | [`fpt-gui-windows-arm64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-arm64.exe) |
-| Windows 7 / 8 / 8.1 | [`fpt-gui-windows-legacy-amd64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-legacy-amd64.exe) |
+| Windows 7 / 8 / 8.1 (no remote control, see below) | [`fpt-gui-windows-legacy-amd64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-legacy-amd64.exe) |
 | Mac (Intel or Apple silicon), macOS 11 or newer | [`fpt-macos-app.zip`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip) |
 | Linux (normal PC) | [`fpt-linux-amd64`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64) |
 | Linux on Raspberry Pi | [`fpt-linux-arm64`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-arm64) (64 bit) or [`fpt-linux-armv7`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-armv7) (32 bit) |
 | Computer no longer boots | [`fpt-live.iso`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-live.iso) (see [live system](#computer-no-longer-boots-live-system)) |
+
+> **Windows 7, 8 and 8.1** no longer get security updates from Microsoft. fpt runs there, but remote control over the
+> network is blocked. Best keep such a computer offline, or start it from the fpt live stick – remote control works there.
 
 fpt is **a single program** without installation. It changes nothing on your system until you run a task.
 

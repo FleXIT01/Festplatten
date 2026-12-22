@@ -3389,6 +3389,8 @@ var esPairs = [...][2]string{
 	{"Encryption", "Cifrado"},
 	{"Hidden areas (HPA)", "Áreas ocultas (HPA)"},
 	{"not readable after erasure (device may need to be reconnected)", "no legible tras el borrado (puede que haya que volver a conectar el dispositivo)"},
+	{"%s no longer gets security updates – best keep it offline or use the fpt live stick.", "%s ya no recibe actualizaciones de seguridad: mejor desconéctelo de Internet o use el USB live de fpt."},
+	{"Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control", "Control remoto bloqueado: %s ya no recibe actualizaciones de seguridad. Lo seguro es el USB live de fpt: arranque el equipo desde él y elija el control remoto"},
 }
 
 func init() { register("es", esPairs[:]) }

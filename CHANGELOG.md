@@ -33,6 +33,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   selbst und prüfen die Prüfsumme.
 
 ### Sicherheit
+- **Windows 7, 8 und 8.1:** fpt weist jetzt deutlich darauf hin, dass es dort keine Sicherheitsupdates mehr gibt. Die
+  Fernbedienung über das Netz ist dort gesperrt; über den fpt-Live-Stick geht sie auf demselben Rechner weiterhin.
 - Steckt man um, während ein Assistent oder der Löschdialog offen ist, hebt fpt die Auswahl auf. Vorher konnte sie
   auf ein anderes Laufwerk zeigen, das jetzt denselben Namen hat (das Löschen selbst war schon abgesichert).
 

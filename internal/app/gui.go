@@ -148,6 +148,9 @@ func cmdGUI(args []string) error {
 		return fmt.Errorf("--rights: lesen, retten oder alles")
 	}
 	if *remote {
+		if err := remoteAllowed(); err != nil {
+			return err
+		}
 		*noWindow = true
 	}
 	if *deskEnv != "" && isAdmin() {
@@ -529,6 +532,7 @@ func (s *guiServer) info(w http.ResponseWriter, r *http.Request) {
 		"rights": s.rights,
 		"local":  s.allowed == nil, // lokale Oberfläche (nicht Fernbedienung)
 		"live":   runningLive(),    // Live-System: Neustart/Ausschalten anbieten
+		"oldOS":  oldWindows(),     // Windows ohne Sicherheitsupdates: Hinweis zeigen
 	})
 }
 

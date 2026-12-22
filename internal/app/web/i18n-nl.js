@@ -1144,5 +1144,6 @@ window.FPT_XL = {
   "Remove": "Verwijderen",
   "Files and folders": "Bestanden en mappen",
   "Show": "Weergeven",
-  "File type": "Bestandstype"
+  "File type": "Bestandstype",
+  "no longer gets security updates. Best keep it offline or use the fpt live stick. Remote control is blocked here.": "krijgt geen beveiligingsupdates meer. Houd hem liefst offline of gebruik de fpt-livestick. De afstandsbediening is hier geblokkeerd."
 };

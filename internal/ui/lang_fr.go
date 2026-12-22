@@ -3389,6 +3389,8 @@ var frPairs = [...][2]string{
 	{"Encryption", "Chiffrement"},
 	{"Hidden areas (HPA)", "Zones cachées (HPA)"},
 	{"not readable after erasure (device may need to be reconnected)", "illisible après l'effacement (reconnecter éventuellement l'appareil)"},
+	{"%s no longer gets security updates – best keep it offline or use the fpt live stick.", "%s ne reçoit plus de mises à jour de sécurité – de préférence, laissez-le hors ligne ou utilisez la clé live fpt."},
+	{"Remote control blocked: %s no longer gets security updates. The safe way is the fpt live stick: start the computer from it, then choose remote control", "Télécommande bloquée : %s ne reçoit plus de mises à jour de sécurité. La voie sûre est la clé live fpt : démarrez l’ordinateur dessus, puis choisissez la télécommande"},
 }
 
 func init() { register("fr", frPairs[:]) }
