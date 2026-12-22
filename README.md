@@ -86,7 +86,7 @@ Wer das ganze Projekt geladen hat (*Code → Download ZIP*), startet `Starten-Wi
 
 ![Die Oberfläche von fpt](docs/bilder/01-uebersicht.png)
 
-Das Demo-Video als MP4 und weitere Aufnahmen entstehen mit [`scripts/demo/`](scripts/demo/) – reproduzierbar aus dem Quellcode.
+Demo-Video und alle Bilder entstehen mit [`scripts/demo/`](scripts/demo/) – reproduzierbar aus dem Quellcode.
 
 ---
 

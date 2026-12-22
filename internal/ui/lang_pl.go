@@ -3349,6 +3349,7 @@ var plPairs = [...][2]string{
 	{"Previous erasure", "Poprzednie wymazanie"},
 	{"Witness", "Świadek"},
 	{"random", "losowo"},
+	{"ones", "jedynki"},
 	{"Random (1 pass)", "Losowo (1 przebieg)"},
 	{"not applicable (not an ATA/SATA drive)", "nie dotyczy (to nie dysk ATA/SATA)"},
 	{"fpt automatic – %s (NIST SP 800-88 %s)", "fpt automatycznie – %s (NIST SP 800-88 %s)"},

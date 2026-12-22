@@ -210,7 +210,8 @@ Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere 
 Adressleiste). Ist keiner dieser Browser installiert, öffnet sich der Standardbrowser. Das Fenster zu
 schließen beendet fpt; laufen dann noch Aufträge, öffnet sich das Fenster erneut.
 
-* **Übersicht**: alle Laufwerke als Karten mit Größe, Art, Partitionsgrafik und Gesundheitszustand.
+* **Übersicht**: Schnellaktionen, alle Laufwerke als Tabelle mit Art, Größe, Zustand und Belegung, dazu laufende
+  Aufträge, Empfehlungen, Zertifikate und der SMART-Verlauf.
   Ein Klick öffnet die **Laufwerksansicht** mit Partitionstabelle, SMART-Werten und allen Aktionen.
 * **Aufgaben** (linke Leiste): jede Funktion als Assistent. Rechts steht eine Zusammenfassung mit dem
   entsprechenden Kommandozeilenbefehl. Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“;

@@ -3349,6 +3349,7 @@ var itPairs = [...][2]string{
 	{"Previous erasure", "Cancellazione precedente"},
 	{"Witness", "Testimone"},
 	{"random", "casuale"},
+	{"ones", "uno"},
 	{"Random (1 pass)", "Casuale (1 passaggio)"},
 	{"not applicable (not an ATA/SATA drive)", "non applicabile (non è un'unità ATA/SATA)"},
 	{"fpt automatic – %s (NIST SP 800-88 %s)", "fpt automatico – %s (NIST SP 800-88 %s)"},

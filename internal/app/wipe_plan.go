@@ -317,10 +317,14 @@ func (p *wipePlan) steps(tr bool) string {
 		s = append(s, f("Firmware-Löschung „%s“ mit Markerkontrolle", p.HardwareN))
 	}
 	if p.Overwrite != nil {
+		name := p.Overwrite.Name
+		if i := strings.LastIndex(name, " ("); i > 0 && strings.Contains(name[i:], "Durchg") {
+			name = name[:i] // „Nullen (1 Durchgang)“: die Zahl folgt ohnehin
+		}
 		if len(p.Overwrite.Passes) == 1 {
-			s = append(s, f("überschreiben: %s (1 Durchgang)", p.Overwrite.Name))
+			s = append(s, f("überschreiben: %s (1 Durchgang)", name))
 		} else {
-			s = append(s, f("überschreiben: %s (%d Durchgänge)", p.Overwrite.Name, len(p.Overwrite.Passes)))
+			s = append(s, f("überschreiben: %s (%d Durchgänge)", name, len(p.Overwrite.Passes)))
 		}
 	}
 	if p.Trim {

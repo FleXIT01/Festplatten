@@ -3388,6 +3388,7 @@ var enPairs = [...][2]string{
 	{"Vorherige Löschung", "Previous erasure"},
 	{"Zeuge", "Witness"},
 	{"Zufall", "random"},
+	{"Einsen", "ones"},
 	{"Zufall (1 Durchgang)", "Random (1 pass)"},
 	{"entfällt (kein ATA/SATA-Laufwerk)", "not applicable (not an ATA/SATA drive)"},
 	{"fpt Automatik – %s (NIST SP 800-88 %s)", "fpt automatic – %s (NIST SP 800-88 %s)"},

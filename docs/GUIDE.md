@@ -149,17 +149,19 @@ updates then come through the package manager.
 
 ## 3. The interface
 
-![Overview with all drives](bilder/01-uebersicht.png)
+![Overview with all drives](bilder/01-uebersicht-en.png)
 
-After the start you see **all connected drives** as cards: name and size, device name (Windows
-`\\.\PhysicalDrive1`, Linux `/dev/sdb`, Mac `/dev/disk2`), a coloured bar with the partitions and the
-**health**: **GOOD**, **CAUTION** (first warning signs – back up!) or **BAD** (failure imminent). The
-drive your system runs on is marked **SYSTEM · locked** and cannot be erased by fpt.
+At the top are the **quick actions** (wipe, recover, clone, back up, check, create a stick). Below them you
+see **all connected drives** in a table: name, device name (Windows `\\.\PhysicalDrive1`, Linux `/dev/sdb`,
+Mac `/dev/disk2`), type, size, **health** – **GOOD**, **CAUTION** (first warning signs – back up!) or
+**BAD** (failure imminent) – and how full the drive is. The drive your system runs on is marked **System**
+and cannot be erased by fpt. On the right are active jobs, recommendations and the latest certificates, below
+the SMART history. **Search** (Ctrl+K) finds every function and drive.
 
 On the left is the **sidebar** with all tasks, the **Jobs** (running and finished operations), the
 **Certificates** and **Info & help**. At the bottom: **Theme** (light/dark), the **language list** and **Quit**.
 
-* **Drive view:** click a drive card for partitions, all actions for this drive and the SMART values.
+* **Drive view:** click a drive for partitions, all actions for this drive and the SMART values.
 * **Wizards:** every task opens a wizard. On the right a **summary** shows exactly what will happen,
   including the matching command line. Only **Run** starts it.
 * **Jobs:** every started operation shows progress, speed and remaining time; several can run at once.
@@ -187,8 +189,8 @@ Before selling, giving away or disposing of a drive, normal deleting or formatti
 6. Click **Run**, check the details – the dialog also shows the procedure and the **estimated duration**
    (measured read speed, passes and verification) – and type the confirmation word.
 7. Afterwards the **wipe certificate** (signed JSON plus **PDF**, HTML and text) is in
-   `Documents/fpt-Zertifikate` and under **Certificates** in the sidebar. Certificates are always written
-   in German.
+   `Documents/fpt-Zertifikate` and under **Certificates** in the sidebar. Certificates are
+   written in the language of the interface.
 8. All certificates in a folder form a **proof chain**. **Certificates** → **Verify proof chain** shows whether
    all of them are complete and unchanged – if one is missing or altered, fpt names the position.
 

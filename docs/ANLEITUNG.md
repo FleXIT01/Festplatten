@@ -204,15 +204,22 @@ starten Sie fpt direkt von einem USB-Stick:
 
 ![Übersicht mit allen Laufwerken](bilder/01-uebersicht.png)
 
-Nach dem Start sehen Sie **alle angeschlossenen Laufwerke** als Karten:
+Ganz oben stehen die **Schnellaktionen**: Löschen, Retten, Klonen, Sichern, Prüfen und Stick erstellen.
+Darunter sehen Sie **alle angeschlossenen Laufwerke** in einer Tabelle:
 
-* **Name und Größe**, darunter die Gerätebezeichnung (Windows: `\\.\PhysicalDrive1`, Linux: `/dev/sdb`,
-  Mac: `/dev/disk2`).
-* Ein **farbiger Balken** zeigt die Partitionen (Bereiche) des Laufwerks.
-* **Gesundheit:** **GUT**, **VORSICHT** (erste Warnzeichen – Daten sichern!) oder
+* **Name**, darunter die Gerätebezeichnung (Windows: `\\.\PhysicalDrive1`, Linux: `/dev/sdb`,
+  Mac: `/dev/disk2`), dazu **Typ** und **Größe**.
+* **Zustand:** **GUT**, **VORSICHT** (erste Warnzeichen – Daten sichern!) oder
   **SCHLECHT** (Ausfall droht – sofort sichern), daneben die Temperatur.
-* Das Laufwerk, auf dem Ihr System läuft, ist als **SYSTEM · gesperrt** markiert. Es kann mit fpt
+* **Belegt:** wie voll das Laufwerk ist. Bei verschlüsselten oder unbekannten Laufwerken steht „unbekannt“.
+* Das Laufwerk, auf dem Ihr System läuft, ist mit **System** markiert. Es kann mit fpt
   nicht gelöscht oder überschrieben werden – ein Schutz vor Versehen.
+
+Rechts stehen **aktive Aufträge**, **Empfehlungen** (z. B. „SMART-Warnung: jetzt sichern“) und die letzten
+**Zertifikate**, unten der **SMART-Verlauf**. Er füllt sich mit der Zeit. Mit **Suchen** (Strg+K) finden Sie
+jede Funktion und jedes Laufwerk. Am Handy steht alles untereinander:
+
+<img src="bilder/08-handy.png" width="280" alt="Übersicht am Handy">
 
 Links ist die **Seitenleiste** mit allen Aufgaben, den **Aufträgen** (laufende und fertige
 Vorgänge), den **Zertifikaten** und **Info & Hilfe**. Unten: **Darstellung** (hell/dunkel),
@@ -220,12 +227,13 @@ die **Sprachauswahl** (Deutsch, Englisch, Französisch, Italienisch, Spanisch, N
 
 ### Laufwerksansicht
 
-Ein Klick auf eine Laufwerkskarte öffnet die Details:
+Ein Klick auf ein Laufwerk öffnet die Details:
 
 ![Laufwerksansicht mit Partitionen und Aktionen](bilder/02-laufwerk.png)
 
-Oben stehen die **Partitionen**, darunter **alle Aktionen** für dieses Laufwerk, nach Themen
-geordnet. Ganz unten steht die **Gesundheit** mit den Werten der Laufwerks-Selbstüberwachung (SMART):
+Links stehen die **Partitionen** und der **SMART-Verlauf**, rechts **Empfehlungen** und **alle Aktionen** für
+dieses Laufwerk, nach Themen geordnet. Darunter steht die **Gesundheit** mit den Werten der
+Laufwerks-Selbstüberwachung (SMART):
 
 ![Gesundheit des Laufwerks](bilder/02b-gesundheit.png)
 
@@ -263,9 +271,12 @@ Vor dem Verkauf, Verschenken oder Entsorgen eines Laufwerks reicht normales Lös
 
    ![Assistent „Laufwerk sicher löschen“](bilder/04-assistent-loeschen.png)
 
-4. **Verfahren:** Die Vorgabe **NIST SP 800-88 Clear (Zufall) – 1 Durchgang** ist der heutige
-   Standard und reicht für Festplatten, SSDs und Sticks. Verfahren mit mehreren Durchgängen (z. B.
-   „US DoD 5220.22-M (ECE)“ mit 7 Durchgängen) dauern nur länger, sind aber nicht sicherer. Für Behörden oder Kunden ist das passende Verfahren auswählbar.
+4. **Verfahren:** **Automatisch – passend zur Laufwerksart** stehen lassen. Festplatten werden einmal
+   überschrieben. SSDs und NVMe-Laufwerke löscht ihre eigene Firmware – das erreicht auch die
+   Reservebereiche, an die kein Überschreiben herankommt. USB-Sticks und Speicherkarten werden einmal
+   überschrieben und vollständig geprüft. Verfahren mit mehreren Durchgängen (z. B. „US DoD 5220.22-M (ECE)“
+   mit 7 Durchgängen) dauern nur länger, sind aber nicht sicherer. Verlangt eine Behörde oder ein Kunde
+   ein bestimmtes Verfahren, können Sie es hier auswählen.
 5. **Bearbeiter**, **Kunde/Auftrag** und **Inventarnummer** sind optional und erscheinen im
    Löschzertifikat.
 6. **Ausführen** klicken, die Angaben prüfen und zur Bestätigung **LÖSCHEN** eintippen:

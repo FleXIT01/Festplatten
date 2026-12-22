@@ -53,6 +53,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   und löschte die gesicherte Liste der Funde. Jetzt warnt es, und `--resume` holt den Bericht nach.
 - Beim Schreddern mit „Datei behalten“ war die Datei danach bis zu 4 KB größer.
 - SSDs hatten in der Oberfläche das Symbol eines USB-Sticks.
+- Das Löschverfahren „Nullen“ stand beim Bestätigen als „Nullen (1 Durchgang) (1 Durchgang)“ da.
+- Bei langen Beschriftungen rutschte das Kästchen in eine eigene Zeile.
 - In den Fremdsprachen war die Zeile mit Geschwindigkeit und Restzeit verstümmelt.
 - **„Infizierte Platte sicher reinigen“:** Die eingegebene Bezeichnung ging in der Oberfläche verloren; war „Etikett mit
   QR-Code“ angehakt, hieß das Laufwerk danach „true“.

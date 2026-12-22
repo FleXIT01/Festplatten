@@ -196,18 +196,38 @@ Damit fpt mehr Leute erreicht.
 
 ---
 
-## Stand der Paketquellen (nach 2.10.0)
+## Stand der Paketquellen (nach 2.10.1)
 
 | Paketquelle | Stand | Was noch fehlt |
 |---|---|---|
-| apt/dnf (GitHub Pages) | ✅ 2.10.0 veröffentlicht; Signatur, Index und Paket-Download geprüft | am echten Ubuntu/Fedora einmal installieren |
+| apt/dnf (GitHub Pages) | ✅ 2.10.1 veröffentlicht (Index geprüft); Signatur und Paket-Download zuletzt mit 2.10.0 geprüft | am echten Ubuntu/Fedora einmal installieren |
 | winget | ⏳ Vorschläge eingereicht: 2.9.0 (microsoft/winget-pkgs#512614), 2.10.0 (#513632) | Microsoft prüft von Hand (evtl. CLA bestätigen) |
-| Chocolatey | ⚠ Upload von 2.9.0 und 2.10.0 abgelehnt (403) | prüfen: Paketname „fpt“ schon vergeben? E-Mail bestätigt? API-Key richtig kopiert? Danach Workflow „Verteilen“ mit v2.10.0 neu starten |
+| Chocolatey | ⚠ Upload von 2.9.0, 2.10.0 und 2.10.1 abgelehnt (403) | prüfen: Paketname „fpt“ schon vergeben? E-Mail bestätigt? API-Key richtig kopiert? Danach Workflow „Verteilen“ mit dem neuesten Tag neu starten |
 | Homebrew, Scoop | ✅ brauchen keine Zugangsdaten | – |
 | Snap | ⏳ Konto bei Snapcraft wird von Hand freigeschaltet | danach `snapcraft login`, Name „fpt“ reservieren, „classic“ im Forum beantragen, Secret `SNAPCRAFT_STORE_CREDENTIALS`; dann Workflow „Verteilen“ mit dem Tag erneut starten |
 | AUR (fpt-bin) | ⏸ AUR nimmt gerade keine neuen Konten an | Konto anlegen, Schlüssel `~/.ssh/aur-fpt.pub` hinterlegen, Secret `AUR_SSH_PRIVATE_KEY` |
 | SignPath (Windows-Signatur) | ✖ Antrag im Dezember 2026 abgelehnt: Projekt noch zu wenig bekannt (Sterne, Artikel, Diskussionen) | später mit mehr Bekanntheit neu beantragen; nach Zusage Projekt `Festplatten` + Richtlinie `release-signing`, Secret `SIGNPATH_API_TOKEN`, Variable `SIGNPATH_ORGANIZATION_ID` |
 | Flatpak | ✖ bewusst nicht | Sandbox kann keine Laufwerke öffnen |
+
+## 2.11.0 – einfacher und stabiler
+
+| Punkt | Stand |
+|---|---|
+| Neue Übersicht mit Schnellaktionen, Suche, Empfehlungen, SMART-Verlauf | ✅ |
+| Laufwerke beim An- und Abstecken von selbst erkennen | ✅ |
+| Warnung, wenn ein Laufwerk schlechter wird | ✅ |
+| Neue Laufwerksseite, „Wie geht’s weiter?“ nach einem Auftrag | ✅ |
+| Bedienung nur mit Tastatur und mit Screenreader | ✅ |
+| `Programm/` entfernt, Download-Knöpfe, Starter laden selbst | ✅ |
+| Windows 7/8: Hinweis, Fernbedienung gesperrt | ✅ |
+| Mehr Tests für Laufwerkszugriffe, große Funktionen aufgeteilt | ✅ |
+| Neue Bilder und Videos (`scripts/demo/`) | ✅ |
+
+Noch nicht an echter Hardware geprüft: An-/Abstecken und Belegung unter Windows und macOS, Hinweis unter Windows 7/8.
+
+## 3.0.0
+
+Erst, wenn das Löschen an echter Hardware nachgewiesen ist (`docs/HARDWARE.md`) und fpt Nutzer hat.
 
 ## Entscheidungen
 

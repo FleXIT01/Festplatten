@@ -3349,6 +3349,7 @@ var esPairs = [...][2]string{
 	{"Previous erasure", "Borrado anterior"},
 	{"Witness", "Testigo"},
 	{"random", "aleatorio"},
+	{"ones", "unos"},
 	{"Random (1 pass)", "Aleatorio (1 pasada)"},
 	{"not applicable (not an ATA/SATA drive)", "no aplicable (no es una unidad ATA/SATA)"},
 	{"fpt automatic – %s (NIST SP 800-88 %s)", "fpt automático – %s (NIST SP 800-88 %s)"},

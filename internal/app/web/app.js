@@ -841,7 +841,7 @@ function fieldHTML(f, val) {
       const opts = typeof f.options === 'function' ? f.options() : f.options;
       inner = `<select ${at}>${opts.map(([a, b]) => `<option value="${esc(a)}" ${a === v ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`; break;
     }
-    case 'check': inner = `<label class="row" style="font-weight:400"><input type="checkbox" ${at} ${v ? 'checked' : ''}> ${esc(f.label)}</label>`; break;
+    case 'check': inner = `<label class="row ck"><input type="checkbox" ${at} ${v ? 'checked' : ''}> ${esc(f.label)}</label>`; break;
     case 'password': inner = `<input type="password" autocomplete="off" ${at} value="${esc(v)}">`; break;
     case 'number': inner = `<input type="number" ${at} value="${esc(v)}">`; break;
     default: inner = `<input ${at} value="${esc(v)}" placeholder="${esc(f.ph || '')}">`;

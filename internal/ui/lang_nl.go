@@ -3349,6 +3349,7 @@ var nlPairs = [...][2]string{
 	{"Previous erasure", "Vorige wissing"},
 	{"Witness", "Getuige"},
 	{"random", "willekeurig"},
+	{"ones", "enen"},
 	{"Random (1 pass)", "Willekeurig (1 doorgang)"},
 	{"not applicable (not an ATA/SATA drive)", "niet van toepassing (geen ATA/SATA-schijf)"},
 	{"fpt automatic – %s (NIST SP 800-88 %s)", "fpt automatisch – %s (NIST SP 800-88 %s)"},

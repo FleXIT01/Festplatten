@@ -3349,6 +3349,7 @@ var frPairs = [...][2]string{
 	{"Previous erasure", "Effacement précédent"},
 	{"Witness", "Témoin"},
 	{"random", "aléatoire"},
+	{"ones", "uns"},
 	{"Random (1 pass)", "Aléatoire (1 passe)"},
 	{"not applicable (not an ATA/SATA drive)", "sans objet (pas un disque ATA/SATA)"},
 	{"fpt automatic – %s (NIST SP 800-88 %s)", "fpt automatique – %s (NIST SP 800-88 %s)"},
