@@ -676,6 +676,96 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
   }
   await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.selectOption('#langSel', 'de')]);
 
+  // Übersicht mit vorgetäuschten Laufwerken: Filter, Belegung (nie geraten), Empfehlungen, Verlauf, Suche
+  // mit der Tastatur, laufende Aufträge ohne Neuzeichnen der Seite, Texte in allen Sprachen.
+  {
+    const failsBefore = fails;
+    const evil = '<img src=x onerror="window.__xss=1">';
+    const mk = o => ({ name: '', table: null, virtual: false, removable: false, system: false, transport: 'sata', ...o });
+    const disks = [mk({ path: '/dev/a', model: 'Gut SSD', serial: 'A1', size: 1e12, media: 'SSD', health: 'GUT', temp: 35 }),
+      mk({ path: '/dev/b', model: 'Alte HDD', serial: 'B1', size: 2e12, media: 'HDD', health: 'SCHLECHT', temp: 60 }),
+      mk({ path: '/dev/c', model: evil, serial: '', size: 6e10, media: 'Flash', transport: 'usb', removable: true, health: 'UNBEKANNT', temp: -1 })];
+    const asked = [];
+    const t0 = Date.now(), job = { id: 'x1', title: 'Laufwerk klonen', args: ['clone'], done: false, code: 0, started: new Date(t0), last: '',
+      progress: [{ name: '', label: 'Kopieren', done: 25e9, total: 100e9, rate: 1e8, eta: 750 }] };
+    const hist = [20, 10, 1].map((d, i) => ({ time: new Date(t0 - d * 864e5), model: 'm', serial: 's', health: 'GUT', health_percent: 90 - i, temperature_c: 36 + i }));
+    const routes = { '/api/disks': () => disks, '/api/jobs': () => [job], '/api/smart-history': () => hist, '/api/certs': () => ({ dir: '/z', certs: [{ file: 'zertifikat.json', pdf: 'zertifikat.pdf', kind: 'wipe', device: evil, created: new Date(t0), result: 'ERFOLGREICH', valid: true }] }),
+      '/api/usage': u => { const d = u.searchParams.get('path'); asked.push(d); return d === '/dev/a' ? { used: 25e10, known: 1e12, unknown: 0 } : { used: 0, known: 0, unknown: 6e10, reasons: ['LUKS'] }; } };
+    const match = u => !!routes[u.pathname];
+    let slow = 0;
+    await page.route(match, async r => { const u = new URL(r.request().url()); if (slow && u.pathname === '/api/usage') await new Promise(f => setTimeout(f, slow)); return r.fulfill({ json: routes[u.pathname](u) }); });
+    await page.goto('about:blank'); // sonst wechselt nur die Raute und die echten Laufwerke bleiben
+    await page.goto(url + '#/');
+    await ready();
+    await page.waitForFunction(() => $('#dDisks') && /25 %/.test($('#dDisks').textContent) && !$$('.c-use').some(e => /…/.test(e.textContent)) && $('.trend'), null, { timeout: 8000 }).catch(() => fail('Übersicht: Belegung oder Verlauf erscheint nicht'));
+    const st = await page.evaluate(() => ({ rows: $$('table.disks tbody tr').length, use: $$('.c-use').map(e => e.textContent.trim()), tips: $$('.dtip').map(a => a.getAttribute('href')),
+      quick: $$('.quick a').map(a => a.getAttribute('href')), xss: !!window.__xss, img: !!$('#view img') }));
+    if (st.rows !== 3) fail('Übersicht: ' + st.rows + ' statt 3 Laufwerke');
+    if (!/^25 %$/.test(st.use[0]) || st.use[1] !== 'unbekannt' || st.use[2] !== 'unbekannt') fail('Übersicht: Belegung ' + JSON.stringify(st.use));
+    if (asked.includes('/dev/b')) fail('Übersicht: sterbendes Laufwerk für die Belegung gelesen');
+    if (st.tips[0] !== '#/task/rescue?dev=%2Fdev%2Fb') fail('Übersicht: Empfehlung für defektes Laufwerk: ' + st.tips.join(' '));
+    if (st.xss || st.img) fail('Übersicht: Laufwerksname als HTML ausgeführt');
+    for (const h of st.quick) { // jede Schnellaktion führt auf eine vorhandene Seite
+      const okPage = await page.evaluate(h => { const [, k, id] = h.split('/'); return k === 'task' ? TASKS.some(t => t.id === id) : CATS.some(c => c[0] === id); }, h);
+      if (!okPage) fail('Schnellaktion ohne Ziel: ' + h);
+    }
+    for (const [f, n] of [['ssd', 1], ['hdd', 1], ['ext', 1], ['all', 3]]) {
+      await page.click(`.seg [data-f=${f}]`);
+      const got = await page.evaluate(() => [$$('table.disks tbody tr').length, $('.seg [data-f][aria-pressed=true]').dataset.f]);
+      if (got[0] !== n || got[1] !== f) fail(`Übersicht: Filter ${f} zeigt ${got}`);
+    }
+    // Seite verlassen und wieder öffnen, während noch gelesen wird: Belegung erscheint trotzdem
+    slow = 700;
+    await page.click('[data-click=refreshDash]');
+    await page.waitForFunction(() => S.usageBusy, null, { timeout: 5000 }).catch(() => fail('Übersicht: Aktualisieren liest die Belegung nicht neu'));
+    await page.evaluate(() => { location.hash = '#/about'; });
+    await page.waitForTimeout(100);
+    await page.evaluate(() => { location.hash = '#/'; });
+    await page.waitForFunction(() => $('#dDisks') && !/…/.test($$('.c-use').map(e => e.textContent).join()) && $$('.c-use').length === 3, null, { timeout: 8000 }).catch(() => fail('Übersicht: Belegung bleibt nach dem Zurückkehren auf „…“'));
+    slow = 0;
+    // Auftrag läuft weiter: nur der Kasten ändert sich, die Seite bleibt stehen (Fokus bleibt)
+    await page.focus('.seg [data-f=ssd]');
+    job.progress[0].done = 50e9;
+    await page.waitForFunction(() => $('#dJobs') && /50\.0 %/.test($('#dJobs').textContent), null, { timeout: 6000 }).catch(() => fail('Übersicht: Fortschritt wird nicht aktualisiert'));
+    if (await page.evaluate(() => document.activeElement.dataset.f) !== 'ssd') fail('Übersicht: Aktualisierung nimmt den Tastaturfokus weg');
+    await page.click('[data-m=health]');
+    await page.waitForFunction(() => $('.trend-tab') && /88 %/.test($('.trend-tab').textContent), null, { timeout: 4000 }).catch(() => fail('Übersicht: Verlauf der Lebensdauer fehlt'));
+    // Kurznamen der Schnellaktionen führen die Trefferliste an
+    for (const [q, want] of [['stick', '#/cat/usb'], ['löschen', '#/task/wipe'], ['klonen', '#/task/clone']]) {
+      const h = await page.evaluate(q => searchHits(searchIndex(), q)[0].h, q);
+      if (h !== want) fail(`Suche „${q}“ findet zuerst ${h}`);
+    }
+    // Suche nur mit der Tastatur
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('laufwerk klon');
+    const first = await page.evaluate(() => $('.shit[aria-selected=true]').getAttribute('href'));
+    if (first !== '#/task/clone') fail('Suche „laufwerk klon“ findet zuerst ' + first);
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(200);
+    if (await page.evaluate(() => location.hash !== '#/task/clone' || !$('#modal').classList.contains('hidden'))) fail('Suche: Enter öffnet den Treffer nicht');
+    await page.keyboard.press('Control+k');
+    await page.keyboard.type('xyzgibtesnicht');
+    if (!/Nichts gefunden/.test(await page.textContent('#sres'))) fail('Suche: Hinweis bei keinem Treffer fehlt');
+    await page.keyboard.press('Escape');
+    if (await page.evaluate(() => !$('#modal').classList.contains('hidden'))) fail('Suche: Esc schließt nicht');
+    for (const lang of ['en', 'fr', 'it', 'es', 'nl', 'pl', 'de']) {
+      await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.evaluate(l => { location.hash = '#/'; setLang(l); }, lang)]);
+      await page.waitForFunction(l => typeof S !== 'undefined' && LANG === l && $('.trend') && $('.dtip'), lang, { timeout: 20000 }).catch(() => fail(`[${lang}] Übersicht lädt nicht`));
+      if (lang === 'de') break;
+      const prog = await page.evaluate(() => $('#dJobs .mut').textContent.trim());
+      if (lang === 'en' ? prog !== '50.0 GB of 100 GB · 100 MB/s · 12 min 30 s left' : !/^50\.0 GB \S+ 100 GB · 100 MB\/s · .*12 min 30 s/.test(prog)) fail(`[${lang}] Fortschrittstext: ${prog}`);
+      await page.keyboard.press('Control+k');
+      const g = germanLines((await visibleText('#view')) + '\n' + (await visibleText('#modal'))).filter(l => !/Gut SSD|Alte HDD/.test(l));
+      const en = lang === 'en' ? [] : await page.evaluate(() => { const v = new Set(Object.values(FPT_XL)); return [...new Set(($('#view').innerText + '\n' + $('#modal').innerText).split('\n').map(x => x.trim()))].filter(l => FPT_XL[l] !== undefined && FPT_XL[l] !== l && !v.has(l)); });
+      if (g.length || en.length) fail(`[${lang}] Übersicht: unübersetzt: ` + [...g, ...en].join(' | '));
+      await page.keyboard.press('Escape');
+    }
+    await page.unroute(match);
+    await page.goto(url);
+    await ready();
+    if (fails === failsBefore) ok('Übersicht: Schnellaktionen, Filter, Belegung, Empfehlungen, Verlauf, Aufträge und Suche (nur Tastatur), 7 Sprachen');
+  }
+
   // Handy: eigene Ansicht (Leiste oben, Tabs unten, Menü als Schublade) – nichts ragt seitlich hinaus,
   // Menü öffnet und schließt, der passende Tab ist markiert, Eingabefelder lösen am iPhone keinen Zoom aus,
   // die Web-App-Beschreibung („Zum Startbildschirm“) startet mit gültigem Zugang. Am PC bleibt alles wie gehabt.

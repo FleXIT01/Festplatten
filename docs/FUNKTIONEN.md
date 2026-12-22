@@ -119,7 +119,8 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 
 | Ansicht | Inhalt |
 |---|---|
-| Übersicht | alle Laufwerke mit Partitionsgrafik, Größe, Art und Gesundheit; Klick öffnet die Laufwerksansicht |
+| Übersicht | Schnellaktionen (Löschen, Retten, Klonen, Sichern, Prüfen, Stick), alle Laufwerke mit Größe, Art, Zustand und Belegung (Filter SSD/HDD/extern; Klick öffnet die Laufwerksansicht), laufende Aufträge, Empfehlungen, SMART-Verlauf, letzte Aktionen und Zertifikate |
+| Suche (Strg+K) | findet jeden Assistenten, jede Seite und jedes Laufwerk; komplett mit der Tastatur bedienbar |
 | Laufwerksansicht | Partitionen, SMART-Details, passende Aufgaben für dieses Laufwerk |
 | Aufgaben (Kategorien links) | die Assistenten aus 3.2 |
 | Aufträge | laufende und fertige Aufträge mit Fortschritt, Restzeit und Ausgabe; mehrere gleichzeitig; Benachrichtigung am Ende |

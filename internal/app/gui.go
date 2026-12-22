@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -211,6 +212,7 @@ func cmdGUI(args []string) error {
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
 		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/restart": s.restartH,
 		"/api/case": s.caseH, "/api/prefs": s.prefsH, "/api/power": s.powerH, "/api/support": s.supportH, "/api/part-plan": s.partPlan,
+		"/api/usage": s.usage, "/api/smart-history": s.smartHistory,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}
@@ -602,6 +604,7 @@ func (s *guiServer) disks(w http.ResponseWriter, r *http.Request) {
 	list, hidden := disk.Visible(list, all)
 	w.Header().Set("X-Hidden-Virtual", fmt.Sprint(hidden))
 	out := make([]diskRow, len(list))
+	samples := make([]monSample, len(list))
 	var wg sync.WaitGroup
 	for i, d := range list {
 		out[i] = diskRow{Info: d, Media: d.MediaType(), Temp: -1}
@@ -628,11 +631,16 @@ func (s *guiServer) disks(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Query().Get("smart") == "1" {
 				if rep, err := smart.Read(dev); err == nil {
 					out[i].Health, out[i].Temp = rep.Health, rep.TemperatureC
+					if !d.Virtual && rep.Health != "UNBEKANNT" {
+						samples[i] = monSample{Time: time.Now(), Device: d.Path, Model: d.Model, Serial: d.Serial, Health: rep.Health,
+							HealthPct: rep.HealthPct, Temperature: rep.TemperatureC, Reallocated: rep.Reallocated, Pending: rep.Pending, PowerOnH: rep.PowerOnHours}
+					}
 				}
 			}
 		}(i, d)
 	}
 	wg.Wait()
+	rememberSmart(samples)
 	writeJSON(w, out)
 }
 
@@ -1279,6 +1287,10 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 		s.mu.Unlock()
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
+	limit, _ := strconv.Atoi(r.URL.Query().Get("limit")) // Übersicht: nur die neuesten, ohne Prüfkette
+	if limit > 0 {
+		files = newestFiles(files, limit)
+	}
 	type row struct {
 		File       string    `json:"file"`
 		HTML       string    `json:"html,omitempty"`
@@ -1308,7 +1320,9 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 	chainErr := map[string]string{}
 	chainIntact := false
 	chainLen := 0
-	if entries, intact, err := cert.VerifyChain(dir, ""); err == nil && len(entries) > 0 {
+	if limit > 0 {
+		// Prüfkette nur auf der Zertifikatsseite
+	} else if entries, intact, err := cert.VerifyChain(dir, ""); err == nil && len(entries) > 0 {
 		chainIntact, chainLen = intact, len(entries)
 		for _, e := range entries {
 			chainSeq[e.File] = e.Seq

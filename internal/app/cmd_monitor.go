@@ -30,10 +30,13 @@ func init() {
 		run: cmdMonitor})
 }
 
+const monitorLogName = "fpt-smart-verlauf.jsonl"
+
 type monSample struct {
 	Time        time.Time `json:"time"`
 	Device      string    `json:"device"`
 	Model       string    `json:"model,omitempty"`
+	Serial      string    `json:"serial,omitempty"`
 	Health      string    `json:"health"`
 	HealthPct   int       `json:"health_percent"`
 	Temperature int       `json:"temperature_c"`
@@ -72,7 +75,7 @@ func cmdMonitor(args []string) error {
 		if dir == "" {
 			dir = "."
 		}
-		*logPath = filepath.Join(dir, "fpt-smart-verlauf.jsonl")
+		*logPath = filepath.Join(dir, monitorLogName)
 	}
 	if err := os.MkdirAll(filepath.Dir(*logPath), 0o755); err != nil {
 		return err
@@ -145,7 +148,7 @@ func cmdMonitor(args []string) error {
 				}
 			}
 			if inf := disk.InfoFor(path); inf != nil {
-				s.Model = inf.Model
+				s.Model, s.Serial = inf.Model, inf.Serial
 			}
 			// Warnungen (auch bei Verschlechterung gegenüber der letzten Messung)
 			var pp *monSample

@@ -2,6 +2,22 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- **Neue Übersicht:** sechs Schnellaktionen (Löschen, Retten, Klonen, Sichern, Prüfen, Stick erstellen), alle
+  Laufwerke als Tabelle mit Filter, laufende Aufträge mit Restzeit, Empfehlungen, letzte Aktionen und Zertifikate.
+  Dazu ein neues dunkles Design in Blau; das helle bleibt wählbar.
+- **Belegung je Laufwerk.** Bei verschlüsselten oder unbekannten Dateisystemen steht „unbekannt“, fpt rät nicht.
+  Laufwerke, die gerade ausfallen, werden dafür nicht gelesen.
+- **SMART-Verlauf:** fpt merkt sich Temperatur und Lebensdauer (höchstens zweimal am Tag, nur auf diesem Rechner)
+  und zeigt sie als Kurve.
+- **Suche mit Strg+K** über alle Assistenten, Seiten und Laufwerke.
+
+### Behoben
+- SSDs hatten in der Oberfläche das Symbol eines USB-Sticks.
+- In den Fremdsprachen war die Zeile mit Geschwindigkeit und Restzeit verstümmelt.
+
 ## [2.10.1] – 2026-12-22
 
 ### Behoben

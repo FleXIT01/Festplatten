@@ -31,6 +31,11 @@ const ACTS = {
   nav: el => { location.hash = el.dataset.href; },
   toggleVirtual: el => toggleVirtual(el.checked),
   refreshDash: () => refreshDash(),
+  diskFilter: el => setDiskFilter(el),
+  trendDev: el => { S.trendDev = el.value; dashTrend(); },
+  trendMetric: el => { S.trendMetric = el.dataset.m; for (const b of $$('.seg [data-m]')) b.setAttribute('aria-pressed', String(b === el)); dashTrend(); },
+  openSearch: () => openSearch(),
+  openCert: el => openCert(el.dataset.file),
   refreshTaskDisks: () => refreshTaskDisks(),
   closeModal: () => closeModal(),
   setCase: () => setCase(''),
@@ -79,7 +84,7 @@ const P = {
   refresh: 'M21 12a9 9 0 1 1-3-6.7L21 8M21 3v5h-5', key: 'M15 7a4 4 0 1 0 0 .01M12.5 9.5L3 19v2h3l1-1v-2h2v-2h2l1.5-1.5',
 };
 const ic = (n, s = 18) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${P[n] || P.info}"/></svg>`;
-const mediaIcon = d => /USB|SD|Wechsel/i.test(d.media || '') || d.removable ? 'usb' : /SSD|NVMe/.test(d.media || '') ? 'ssd' : /Image/.test(d.media || '') ? 'file' : 'hdd';
+const mediaIcon = d => /USB|\bSD\b|Wechsel|Flash/i.test(d.media || '') || d.removable ? 'usb' : /SSD|NVMe/.test(d.media || '') ? 'ssd' : /Image/.test(d.media || '') ? 'file' : 'hdd';
 const FS_COL = { NTFS: 'var(--p1)', FAT32: 'var(--p3)', FAT16: 'var(--p3)', FAT12: 'var(--p3)', exFAT: 'var(--p6)', ext4: 'var(--p2)', ext3: 'var(--p2)', ext2: 'var(--p2)', XFS: 'var(--p2)', btrfs: 'var(--p2)', ZFS: 'var(--p2)', 'HFS+': 'var(--p4)', APFS: 'var(--p4)', BitLocker: 'var(--p5)', LUKS: 'var(--p5)', verschlüsselt: 'var(--p5)', swap: 'var(--p7)' };
 const fsCol = f => { if (!f) return 'var(--p7)'; for (const k in FS_COL) if (f.toLowerCase().startsWith(k.toLowerCase())) return FS_COL[k]; return 'var(--p7)'; };
 
@@ -729,7 +734,7 @@ function healthChip(hv, temp) {
 async function loadDisks(smart) { const q = []; if (smart) q.push('smart=1'); if (S.showVirtual) q.push('all=1'); S.disks = (await api('/api/disks' + (q.length ? '?' + q.join('&') : ''))) || []; if (smart) S.diskSmart = true; return S.disks; }
 function toggleVirtual(on) { const g = routeGen; S.showVirtual = on; S.diskSmart = false; loadDisks(false).then(() => { if (!stillShown(g)) return; renderDash($('#view')); loadDisks(true).then(() => { if (stillShown(g)) renderDash($('#view')); }).catch(() => { }); }); }
 // „Aktualisieren“-Knöpfe: neu einlesen, aber nur zeichnen, wenn die Seite noch offen ist
-function refreshDash() { const g = routeGen; loadDisks(true).then(() => { if (stillShown(g)) renderDash($('#view')); }); }
+function refreshDash() { const g = routeGen; loadDisks(true).then(() => { S.usage = {}; if (stillShown(g)) renderDash($('#view')); }); }
 function refreshTaskDisks() { const g = routeGen; loadDisks(false).then(() => { if (stillShown(g)) renderTask($('#view')); }); }
 async function viewDashboard(v) {
   v.innerHTML = `<h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p><div class="empty">Laufwerke werden gelesen …</div>`;
@@ -737,28 +742,6 @@ async function viewDashboard(v) {
   if (!S.disks.length || !S.diskSmart) { await loadDisks(false); if (!stillShown(g)) return; renderDash(v); loadDisks(true).then(() => { if (stillShown(g)) renderDash(v); }).catch(() => { }); }
   else renderDash(v);
 }
-function renderDash(v) {
-  const total = S.disks.reduce((a, d) => a + d.size, 0);
-  const running = S.jobs.filter(j => !j.done).length;
-  const bad = S.disks.filter(d => d.health === 'SCHLECHT' || d.health === 'VORSICHT').length;
-  let h = `<div class="row"><div><h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p></div><span class="spacer"></span><label class="small mut" style="display:flex;align-items:center;gap:6px;cursor:pointer" title="Loop-/Snap-Geräte und eingehängte Abbilder (DMG/VHD) mitanzeigen"><input type="checkbox" ${S.showVirtual ? 'checked' : ''} data-change="toggleVirtual"> Virtuelle Laufwerke</label><button data-click="refreshDash">${ic('refresh')} Aktualisieren</button></div>
-  <div class="grid g4" style="margin-bottom:18px">
-    <div class="card stat"><span>Laufwerke</span><b>${S.disks.length}</b></div>
-    <div class="card stat"><span>Gesamtkapazität</span><b>${sz(total)}</b></div>
-    <div class="card stat"><span>Gesundheit</span><b>${S.diskSmart ? (bad ? `<span style="color:var(--warn)">${bad} auffällig</span>` : '<span style="color:var(--ok)">alles gut</span>') : '…'}</b></div>
-    <div class="card stat"><span>Laufende Aufträge</span><b>${running}</b></div></div><div class="grid g2">`;
-  if (!S.disks.length) h += `<div class="card empty">Keine Laufwerke gefunden${S.info.admin ? '' : ' – fpt läuft ohne Administrator-/Root-Rechte'}.<br><br><a class="btn" href="#/task/undelete">Mit einer Image-Datei arbeiten</a></div>`;
-  for (const d of S.disks) {
-    const parts = (d.table && d.table.parts) || [];
-    h += `<div class="card disk-card" data-click="nav" data-href="#/disk/${esc(encodeURIComponent(d.path))}">
-      <div class="disk-head"><div class="dicon">${ic(mediaIcon(d), 24)}</div><div style="flex:1;min-width:0"><b>${esc(d.model || d.name || d.path)}</b><span class="mut small mono">${esc(d.path)}</span></div>
-      <div style="text-align:right"><b style="font-size:17px">${sz(d.size)}</b><div>${healthChip(d.health, d.temp)}</div></div></div>
-      ${partBar(d.size, parts)}
-      <div class="row small mut"><span class="chip">${esc(d.media)}</span>${d.transport ? `<span class="chip">${esc(d.transport.toUpperCase())}</span>` : ''}${d.table ? `<span class="chip">${esc(d.table.kind.toUpperCase())}</span>` : ''}${d.system ? '<span class="chip bad">SYSTEM · gesperrt</span>' : ''}${d.removable ? '<span class="chip acc">Wechseldatenträger</span>' : ''}<span class="spacer"></span>${d.serial ? 'SN ' + esc(d.serial) : ''}</div></div>`;
-  }
-  v.innerHTML = h + '</div>';
-}
-
 // ---------- Laufwerk ----------
 async function viewDisk(v, path) {
   v.innerHTML = '<div class="empty">Laufwerk wird gelesen …</div>';
@@ -1067,10 +1050,16 @@ function pickFile(o) {
 // ---------- Aufträge ----------
 async function refreshJobs() {
   try { S.jobs = (await api('/api/jobs', { cache: 'no-store' })) || []; } catch (e) { return; }
+  let anyDone = false; // gerade fertig geworden: Belegung und Zertifikate können sich geändert haben
   for (const j of S.jobs) {
+    if (j.done && S.seenDone[j.id] === false) anyDone = true;
     if (j.done && S.seenDone[j.id] === false) toast(`${j.code === 0 ? '✔' : '✖'} <b>${esc(j.title)}</b><br><span class="mut small">${j.code === 0 ? 'abgeschlossen' : 'beendet mit Fehler ' + j.code}</span>`, j.code === 0 ? 'ok' : 'bad', () => location.hash = '#/job/' + j.id);
     S.seenDone[j.id] = j.done;
   }
+  if ((location.hash || '#/').split('?')[0] === '#/' && $('#dJobs')) {
+    dashJobs();
+    if (anyDone) { S.usage = {}; dashDisks(); dashUsage(); dashCerts(); dashTips(); }
+  } else if (anyDone) S.usage = {};
   const finished = shownJob && S.jobs.find(j => j.id === shownJob.id && j.done);
   if (finished && shownJob.finish) shownJob.finish(finished);
   navHTML();
@@ -1546,22 +1535,24 @@ async function viewCerts(v, dir) {
   }
   v.innerHTML = h;
   $('#cdir').onclick = async () => { const d = await pickFile({ mode: 'dir', start: r.dir }); if (d) viewCerts(v, d); };
-  for (const b of $$('[data-open]')) b.onclick = async () => {
-    const p = b.dataset.open, url = '/api/certfile?t=' + encodeURIComponent(T) + '&path=' + encodeURIComponent(p);
-    if (!/\.pdf$/i.test(p)) { window.open(url, '_blank'); return; }
-    if (S.info.local) {
-      // Lokal legt fpt das PDF selbst im Download-Ordner ab – das App-Fenster hat keine Download-Leiste
-      // und würde dafür ein Zusatzfenster bzw. einen Speichern-Dialog öffnen.
-      try {
-        const r = await api('/api/certsave?path=' + encodeURIComponent(p), { method: 'POST' });
-        certSaved(r.path, r.dir);
-      } catch (e) { toast('PDF konnte nicht gespeichert werden: ' + esc(e.message), 'bad'); }
-      return;
-    }
-    const name = p.split(/[\\/]/).pop();
-    if (window.FptApp) { FptApp.download(new URL(url, location.href).href, name); return; } // Android-App: in Downloads
-    const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-  };
+  for (const b of $$('[data-open]')) b.onclick = () => openCert(b.dataset.open);
+}
+// Zertifikat anzeigen bzw. (PDF) speichern
+async function openCert(p) {
+  const url = '/api/certfile?t=' + encodeURIComponent(T) + '&path=' + encodeURIComponent(p);
+  if (!/\.pdf$/i.test(p)) { window.open(url, '_blank'); return; }
+  if (S.info.local) {
+    // Lokal legt fpt das PDF selbst im Download-Ordner ab – das App-Fenster hat keine Download-Leiste
+    // und würde dafür ein Zusatzfenster bzw. einen Speichern-Dialog öffnen.
+    try {
+      const r = await api('/api/certsave?path=' + encodeURIComponent(p), { method: 'POST' });
+      certSaved(r.path, r.dir);
+    } catch (e) { toast('PDF konnte nicht gespeichert werden: ' + esc(e.message), 'bad'); }
+    return;
+  }
+  const name = p.split(/[\\/]/).pop();
+  if (window.FptApp) { FptApp.download(new URL(url, location.href).href, name); return; } // Android-App: in Downloads
+  const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
 }
 
 // Hinweis nach dem Speichern eines Zertifikat-PDFs, mit „Öffnen“ und „Ordner öffnen“.
