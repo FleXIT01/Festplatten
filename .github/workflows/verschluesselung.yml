@@ -67,11 +67,22 @@ jobs:
           [ "$before" = "$($S sfdisk -d "$L")" ] || { echo "Partitionstabelle verändert"; exit 1; }
           for typ in luks veracrypt; do ./fpt encrypt "c-$typ" --type $typ --size 60M; done
           pruefe c-luks.luks luks exfat; pruefe c-veracrypt.hc veracrypt exfat
+
+  linux-veracrypt:
+    runs-on: ubuntu-24.04 # für neuere Ausgaben hat die Paketquelle noch kein VeraCrypt
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
       - name: Echtes VeraCrypt öffnet und beschreibt den Container
         run: |
           set -euo pipefail
+          go build -o fpt ./cmd/fpt
           sudo add-apt-repository -y ppa:unit193/encryption > /dev/null
-          sudo apt-get install -y -qq veracrypt
+          sudo apt-get update -qq; sudo apt-get install -y -qq veracrypt exfatprogs "linux-modules-extra-$(uname -r)"
+          sudo modprobe -a exfat dm_crypt loop
           veracrypt --text --version
           ./fpt encrypt v --type veracrypt --size 60M > /dev/null
           mkdir -p v; sudo veracrypt --text --non-interactive --password "$FPT_KEY" --pim 0 --keyfiles "" --protect-hidden no v.hc "$PWD/v"
@@ -152,7 +163,7 @@ jobs:
             if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Output "✖ $v hängt"; $schlecht += $v; continue }
             for ($i = 0; $i -lt 20 -and -not (Test-Path V:\); $i++) { Start-Sleep -Milliseconds 500 }
             if (-not (Test-Path V:\)) { Write-Output "✖ $v nicht eingebunden (Exit $($p.ExitCode))"; $schlecht += $v; continue }
-            'Hallo' | Set-Content V:\a.txt; Get-Volume V | Format-Table
+            'Hallo' | Set-Content V:\a.txt; if ((Get-Content V:\a.txt) -ne 'Hallo') { throw "${v}: Datei nicht lesbar" }
             $p = Start-Process $vc -ArgumentList '/dismount V /quit /silent /force' -PassThru; $p.WaitForExit(60000) | Out-Null
             Write-Output "✔ $v"
           }
