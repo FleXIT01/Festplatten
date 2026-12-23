@@ -143,6 +143,7 @@ jobs:
         shell: pwsh
         env:
           CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
+          NUR: ${{ inputs.nur }}
         run: |
           if (-not $env:CHOCO_API_KEY) { Write-Output "::warning::Kein Secret CHOCO_API_KEY – Chocolatey übersprungen"; exit 0 }
           cd verteilen\chocolatey

@@ -458,14 +458,16 @@ if ($LASTEXITCODE) { throw "choco pack: $LASTEXITCODE" }
 `
 
 const chocoPush = `# Lädt das Paket zu Chocolatey hoch (Schlüssel in CHOCO_API_KEY). Nicht Teil des Pakets.
-# Solange noch keine Version freigegeben ist, nimmt Chocolatey keine weitere an (403): kein Fehler, später nachreichen.
+# Solange noch keine Version freigegeben ist, nimmt Chocolatey keine weitere an. choco meldet dann nur „403 (Forbidden)“, wie
+# bei einem falschen Schlüssel. Beim Release ist das ein Hinweis, beim gezielten Nachreichen (NUR=chocolatey) ein Fehler.
 $paket = (Get-ChildItem (Join-Path $PSScriptRoot '*.nupkg')).FullName
 $aus = (choco push $paket --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY 2>&1 | Out-String)
 $code = $LASTEXITCODE
 Write-Output $aus
-if ($code -and $aus -match 'previous\s+version\s+in\s+a\s+submitted\s+state') {
-  Write-Output '::warning::Chocolatey prüft noch eine frühere Version. {{.Version}} nach deren Freigabe nachreichen: Actions, Verteilen, Run workflow, Tag v{{.Version}}, chocolatey'
-  exit 0
+if ($code -and $aus -match '\b403\b') {
+  $art = if ($env:NUR -eq 'chocolatey') { 'error' } else { 'warning' }
+  Write-Output "::${art}::Chocolatey nimmt {{.Version}} nicht an (403). Meist wartet dort noch eine frühere Version auf Freigabe: danach nachreichen (Actions, Verteilen, Run workflow, Tag v{{.Version}}, chocolatey). Sonst CHOCO_API_KEY prüfen."
+  if ($art -eq 'warning') { exit 0 }
 }
 exit $code
 `

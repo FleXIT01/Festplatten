@@ -142,7 +142,8 @@ jobs:
           cd verteilen\chocolatey
           .\packen.ps1
           # Hochladen mit nachgestellter Antwort von Chocolatey (nichts verlässt den Rechner)
-          foreach ($f in @(@(0, 'was pushed successfully', 0), @(1, "403 (This package has a previous version in a submitted state, and no approved stable releases.)", 0), @(1, '403 (Forbidden)', 1))) {
+          foreach ($f in @(@(0, 'was pushed successfully', 0, ''), @(1, 'Response status code does not indicate success: 403 (Forbidden).', 0, ''), @(1, 'Response status code does not indicate success: 403 (Forbidden).', 1, 'chocolatey'), @(1, '500 (Internal Server Error)', 1, ''))) {
+            $env:NUR = $f[3]
             function global:choco { Write-Output $f[1]; $global:LASTEXITCODE = $f[0] }
             .\hochladen.ps1
             if ($LASTEXITCODE -ne $f[2]) { throw "Hochladen: '$($f[1])' ergibt $LASTEXITCODE statt $($f[2])" }
