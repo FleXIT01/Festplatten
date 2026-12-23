@@ -1264,6 +1264,9 @@ Gut zu wissen:
 
 * **Alte Daten:** Ohne `--full` („Alles überschreiben“) bleibt Früheres mit Rettungsprogrammen lesbar, bis es
   überschrieben ist.
+* **VeraCrypt-Container aus fpt 2.11.2 oder älter:** Das Programm VeraCrypt nimmt das Kennwort an, zeigt aber kein
+  lesbares Laufwerk. Nicht formatieren: fpt liest den Container weiterhin (`crypt:DATEI`). Die Dateien herausholen und in
+  einen neuen Container kopieren.
 * **VeraCrypt-Stick unter Windows:** Windows hält ihn für unformatiert und bietet das Formatieren an – immer „Abbrechen“.
 * **BitLocker:** Den Wiederherstellungsschlüssel speichert fpt **vor** dem Verschlüsseln als Textdatei (`--key-dir`,
   nie auf dem Laufwerk selbst). Das Windows-Laufwerk (C:) verschlüsselt fpt nicht.

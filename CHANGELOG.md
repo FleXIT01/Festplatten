@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.12.0] – 2026-12-23
 
 ### Neu
 - **Verschlüsseln, fertig zum Benutzen:** USB-Stick, Laufwerk, Partition oder Containerdatei sind nach dem Verschlüsseln
