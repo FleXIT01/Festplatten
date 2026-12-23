@@ -1157,8 +1157,16 @@ function renderHWSubmit(box, job) {
   const link = line.slice(pre.length);
   box.innerHTML = `<div class="card ok" style="margin-top:12px"><div class="row"><h2 style="margin:0">${ic('upload')} Bericht einreichen</h2></div>
     <p class="small">Danke! Der Bericht hilft, fpt auf weiterer Hardware zu bestätigen. Übertragen wird nur, was in der Ausgabe unten unter „Das wird übertragen“ steht – die Seriennummer ist gekürzt. Auf GitHub (kostenloses Konto) nur noch „Submit new issue“ drücken; vorher lässt sich alles ändern.</p>
-    <div class="row"><a class="btn primary" id="hwSubmit" target="_blank" rel="noopener">${ic('upload')} Auf GitHub einreichen</a></div></div>`;
+    <div class="row"><a class="btn primary" id="hwSubmit" target="_blank" rel="noopener">${ic('upload')} Auf GitHub einreichen</a><button class="btn" id="hwCopy">Bericht kopieren</button></div>
+    <p class="small mut">Zeigt GitHub einen Fehler oder ein leeres Formular? Dort zuerst anmelden und dann hier noch einmal klicken. Klappt es nicht: „Bericht kopieren“ und den Text auf GitHub in ein neues Issue einfügen.</p>
+    <textarea class="mono" id="hwText" readonly rows="8" style="width:100%" aria-label="Text des Berichts" hidden></textarea></div>`;
   box.querySelector('#hwSubmit').href = link;
+  const text = new URL(link).searchParams.get('body') || '';
+  box.querySelector('#hwCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(text); toast('Bericht kopiert.', 'ok'); } catch (e) { // ohne Zwischenablage: Text zum Markieren zeigen
+      const ta = box.querySelector('#hwText'); ta.value = text; ta.hidden = false; ta.focus(); ta.select();
+    }
+  };
 }
 
 // Nach dem Aktualisieren: fpt mit der neuen Fassung neu starten (gleiche Adresse) und die Seite neu laden.
@@ -1678,6 +1686,14 @@ window.addEventListener('hashchange', route);
 $('#menuBtn').onclick = () => drawer(true);
 $('#scrim').onclick = () => drawer(false);
 $('#nav').addEventListener('click', e => { if (e.target.closest('a')) drawer(false); });
+// Projektseiten im normalen Browser des Benutzers öffnen: das App-Fenster hat ein eigenes Profil ohne GitHub-Anmeldung.
+document.addEventListener('click', async e => {
+  const a = e.target.closest && e.target.closest('a[target="_blank"]');
+  if (!a || !a.href.startsWith('https://github.com/FleXIT01/Festplatten/') || !S.info || !S.info.local) return;
+  e.preventDefault();
+  const href = a.href;
+  try { await post('/api/extern', { url: href }); toast('Im Browser geöffnet.', 'ok'); } catch (err) { window.open(href, '_blank', 'noopener'); }
+});
 window.addEventListener('hashchange', () => drawer(false));
 (async () => {
   applyTheme();

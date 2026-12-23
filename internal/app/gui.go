@@ -113,7 +113,8 @@ type guiServer struct {
 	rights   string          // Rechtestufe: lesen, retten, alles
 	writeMu  sync.Mutex
 	writers  map[string]guiWriteReservation
-	restart  func() error // Neustart nach dem Aktualisieren (nil: nicht möglich, z. B. Fernbedienung)
+	extern   map[string]externLink // kurze Adressen für den Standardbrowser (externGo)
+	restart  func() error          // Neustart nach dem Aktualisieren (nil: nicht möglich, z. B. Fernbedienung)
 }
 
 func (s *guiServer) activeJobs() int {
@@ -204,6 +205,7 @@ func cmdGUI(args []string) error {
 	mux := http.NewServeMux()
 	static, _ := fs.Sub(webFiles, "web")
 	mux.HandleFunc("/", s.hostOnly(s.index))
+	mux.HandleFunc("/go/", s.hostOnly(s.externGo))
 	mux.HandleFunc("/manifest.webmanifest", s.hostOnly(s.manifest))
 	mux.Handle("/static/", s.hostOnlyH(http.StripPrefix("/static/", http.FileServer(http.FS(static)))))
 	for p, h := range map[string]http.HandlerFunc{
@@ -213,7 +215,7 @@ func cmdGUI(args []string) error {
 		"/api/rescue-image": s.rescueImage, "/api/rescue-affected": s.rescueAffected,
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
-		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/restart": s.restartH,
+		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/extern": s.externOpen, "/api/restart": s.restartH,
 		"/api/case": s.caseH, "/api/prefs": s.prefsH, "/api/power": s.powerH, "/api/support": s.supportH, "/api/part-plan": s.partPlan,
 		"/api/usage": s.usage, "/api/disk-mark": s.diskMark, "/api/smart-changes": s.smartChangesH, "/api/smart-history": s.smartHistory,
 	} {
@@ -366,18 +368,7 @@ func (s *guiServer) stopAll() {
 	}
 }
 
-func openBrowser(url string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	case "darwin":
-		cmd = asDesktopUser("open", url)
-	default:
-		cmd = asDesktopUser("xdg-open", url)
-	}
-	_ = cmd.Start()
-}
+func openBrowser(url string) { go func() { _ = startBrowser(url) }() }
 
 // ---------- Zugriffsschutz ----------
 

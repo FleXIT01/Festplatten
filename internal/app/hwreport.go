@@ -27,8 +27,11 @@ import (
 const (
 	hwRepo        = "https://github.com/FleXIT01/Festplatten"
 	hwIssueMarker = "fpt-hwbericht-v1"
-	hwURLMax      = 7500 // GitHub nimmt Adressen bis etwa 8 KB an
-	hwLinkPrefix  = "Bericht einreichen: "
+	// Wer nicht angemeldet ist, kommt über die Anmeldeseite zum Formular zurück – die Adresse steht dort noch
+	// einmal kodiert drin. Wird sie dabei länger als rund 8000 Zeichen, lässt GitHub sie weg und das Formular
+	// ist nach dem Anmelden leer. Gemessen: 7701 geht, der nächstlängere Test (rund 8500) nicht mehr.
+	hwLoginMax   = 7500
+	hwLinkPrefix = "Bericht einreichen: "
 )
 
 // shortSerial kürzt eine Seriennummer so, dass gleiche Laufwerke erkennbar bleiben, das einzelne
@@ -82,7 +85,15 @@ func hwSummaryOf(rep *hwReport, detail int) hwSummary {
 	for _, st := range rep.Steps {
 		d := ""
 		if detail > 0 {
-			d = clip(strings.ReplaceAll(st.Detail, rep.Serial, shortSerial(rep.Serial)), detail)
+			full := st.Detail
+			if rep.Serial != "" {
+				full = strings.ReplaceAll(full, rep.Serial, shortSerial(rep.Serial))
+			}
+			d = clip(full, detail)
+		}
+		// Das Ergebnis der Gegenprobe ist der eigentliche Nachweis – es bleibt auch im kürzesten Bericht.
+		if i := strings.Index(st.Detail, "Gegenprobe:"); i >= 0 && !strings.Contains(d, "auffindbar") {
+			d = clip(st.Detail[i:], 60)
 		}
 		s.Steps = append(s.Steps, hwSumStep{Name: st.Name, Status: st.Status, Detail: d})
 	}
@@ -95,22 +106,32 @@ func hwIssue(rep *hwReport) (title, body, link string) {
 	if strings.TrimSpace(rep.Model) == "" {
 		title = "Hardware-Prüfung: unbekanntes Laufwerk"
 	}
-	for _, detail := range []int{160, 80, 30, 0} {
-		body = hwIssueBody(rep, hwSummaryOf(rep, detail))
+	// Erst den maschinenlesbaren Teil kürzen, dann die Tabelle; -1 = ohne Tabelle.
+	for _, n := range [][2]int{{160, 160}, {160, 0}, {80, 0}, {30, 0}, {0, 0}, {-1, 0}} {
+		body = hwIssueBody(rep, hwSummaryOf(rep, n[0]), hwSummaryOf(rep, n[1]))
+		if n[0] < 0 {
+			body = hwIssueBody(rep, hwSummary{}, hwSummaryOf(rep, n[1]))
+		}
 		q := url.Values{}
 		q.Set("template", "hardware-protokoll.md")
 		q.Set("labels", "hardware")
 		q.Set("title", title)
 		q.Set("body", body)
 		link = hwRepo + "/issues/new?" + q.Encode()
-		if len(link) <= hwURLMax {
+		if len(loginURL(link)) <= hwLoginMax {
 			break
 		}
 	}
 	return title, body, link
 }
 
-func hwIssueBody(rep *hwReport, s hwSummary) string {
+// loginURL: so leitet GitHub nicht angemeldete Besucher weiter.
+func loginURL(link string) string {
+	return "https://github.com/login?return_to=" + url.QueryEscape(link)
+}
+
+// hwIssueBody: table füllt die lesbare Tabelle (ohne Schritte: keine Tabelle), s den maschinenlesbaren Teil.
+func hwIssueBody(rep *hwReport, table, s hwSummary) string {
 	var b strings.Builder
 	ok, warn, fail, na := 0, 0, 0, 0
 	for _, st := range rep.Steps {
@@ -131,8 +152,10 @@ func hwIssueBody(rep *hwReport, s hwSummary) string {
 	}
 	fmt.Fprintf(&b, "**System:** %s · fpt %s · schreibende Tests: %s\n", mdEsc(s.System), mdEsc(s.Version), map[bool]string{true: "ja", false: "nein"}[s.Destructive])
 	fmt.Fprintf(&b, "**Ergebnis:** %d OK · %d Warnung · %d Fehler · %d nicht unterstützt/übersprungen\n\n", ok, warn, fail, na)
-	b.WriteString("| Schritt | Ergebnis | Einzelheiten |\n|---|---|---|\n")
-	for _, st := range s.Steps {
+	if len(table.Steps) > 0 {
+		b.WriteString("| Schritt | Ergebnis | Einzelheiten |\n|---|---|---|\n")
+	}
+	for _, st := range table.Steps {
 		fmt.Fprintf(&b, "| %s | %s | %s |\n", mdEsc(st.Name), mdEsc(st.Status), mdEsc(st.Detail))
 	}
 	b.WriteString("\n**Bemerkungen** (z. B. USB-Adapter, Auffälligkeiten – gern ergänzen):\n\n\n")

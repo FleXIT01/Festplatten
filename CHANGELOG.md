@@ -2,6 +2,13 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben
+- **Hardware-Bericht einreichen:** „Auf GitHub einreichen“ öffnet jetzt den normalen Browser, in dem man angemeldet
+  ist, statt des eigenen fpt-Fensters. Der Bericht ist kürzer, damit das ausgefüllte Formular auch nach dem Anmelden
+  da ist. Das Ergebnis der Gegenprobe geht beim Kürzen nicht mehr verloren. Neu: Knopf „Bericht kopieren“.
+
 ## [2.11.0] – 2026-12-22
 
 ### Neu

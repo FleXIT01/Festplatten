@@ -26,8 +26,8 @@ func TestHWIssue(t *testing.T) {
 		rep.Steps = append(rep.Steps, hwStep{Name: "Schritt mit langem Namen", Status: "OK", Detail: strings.Repeat("Einzelheit S6PTNM0T123456X | <b>x</b> ", 20)})
 	}
 	title, body, link := hwIssue(rep)
-	if len(link) > hwURLMax {
-		t.Fatalf("Adresse zu lang: %d", len(link))
+	if n := len(loginURL(link)); n > hwLoginMax {
+		t.Fatalf("Adresse überlebt die Anmeldung bei GitHub nicht: %d", n)
 	}
 	u, err := url.Parse(link)
 	if err != nil || u.Host != "github.com" || u.Path != "/FleXIT01/Festplatten/issues/new" {
@@ -100,4 +100,33 @@ func TestHWSubmitAusDatei(t *testing.T) {
 		t.Fatal("leerer Ordner nicht gemeldet")
 	}
 	_ = os.Remove(files[0])
+}
+
+// Ein voller Bericht mit allen Löschverfahren passt durch die Anmeldung, und die Gegenprobe bleibt erhalten.
+func TestHWIssueGegenprobeBleibt(t *testing.T) {
+	rep := &hwReport{Tool: "fpt", Version: "2.11.0", System: "windows/amd64", Model: "BEISPIEL NVME 1TB", Firmware: "AB12", Protocol: "NVMe", Size: 1e12, Destructive: true}
+	for i := 0; i < 9; i++ {
+		rep.Steps = append(rep.Steps, hwStep{Name: "Direktes Lesen (ohne Betriebssystem-Treiberpfad)", Status: "OK", Detail: strings.Repeat("Größe geprüft, ", 12)})
+	}
+	for _, m := range []string{"nvme-sanitize-crypto", "nvme-sanitize-block", "nvme-sanitize-overwrite", "nvme-format-crypto", "nvme-format-erase"} {
+		rep.Steps = append(rep.Steps, hwStep{Name: "Hardware-Löschung " + m, Status: "OK", Detail: "in 12 s; 64 Stichproben alle verändert; Gegenprobe: 0 von 16 Testdateien auffindbar"})
+	}
+	_, body, link := hwIssue(rep)
+	if n := len(loginURL(link)); n > hwLoginMax {
+		t.Fatalf("zu lang: %d", n)
+	}
+	i, j := strings.Index(body, "```json\n"), strings.LastIndex(body, "\n```")
+	var s hwSummary
+	if i < 0 || j < i || json.Unmarshal([]byte(body[i+8:j]), &s) != nil {
+		t.Fatal("maschinenlesbarer Teil fehlt")
+	}
+	n := 0
+	for _, st := range s.Steps {
+		if strings.Contains(st.Detail, "Gegenprobe: 0 von 16") {
+			n++
+		}
+	}
+	if n != 5 {
+		t.Fatalf("Gegenprobe in %d von 5 Verfahren erhalten", n)
+	}
 }
