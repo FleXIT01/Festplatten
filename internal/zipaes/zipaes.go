@@ -22,6 +22,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/flexit01/festplatten/internal/crypt"
 )
@@ -280,7 +281,7 @@ func clip(n uint64) uint32 {
 
 // Encrypted meldet, ob die ZIP-Datei AES-verschlüsselte Einträge hat.
 func Encrypted(p string) bool {
-	r, err := zip.OpenReader(p)
+	r, err := openZip(p)
 	if err != nil {
 		return false
 	}
@@ -296,7 +297,7 @@ func Encrypted(p string) bool {
 // Extract entpackt nach dir (auch unverschlüsselte Einträge). Vorhandene Dateien werden nicht überschrieben;
 // Einträge, die aus dir hinausführen würden, sind ein Fehler.
 func Extract(p, dir string, pw []byte, o Options) (files int, err error) {
-	r, err := zip.OpenReader(p)
+	r, err := openZip(p)
 	if err != nil {
 		return 0, err
 	}
@@ -354,7 +355,7 @@ func extract(f *zip.File, dst string, pw []byte, o Options) (err error) {
 
 // Verify liest und entschlüsselt alle Dateien und vergleicht die Prüfsummen, ohne etwas zu schreiben.
 func Verify(p string, pw []byte, o Options) (files int, err error) {
-	r, err := zip.OpenReader(p)
+	r, err := openZip(p)
 	if err != nil {
 		return 0, err
 	}
@@ -479,4 +480,31 @@ func aesExtra(b []byte) (ver uint16, strength byte, actual uint16, ok bool) {
 		b = b[n:]
 	}
 	return
+}
+
+// cp850: Zeichen 0x80–0xFF der westeuropäischen DOS-Kodierung.
+var cp850 = []rune("ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑªº¿®¬½¼¡«»░▒▓│┤ÁÂÀ©╣║╗╝¢¥┐└┴┬├─┼ãÃ╚╔╩╦╠═╬¤ðÐÊËÈıÍÎÏ┘┌█▄¦Ì▀ÓßÔÒõÕµþÞÚÛÙýÝ¯´\u00ad±‗¾¶§÷¸°¨·¹³²■\u00a0")
+
+// openZip öffnet ein Archiv und stellt die Namen richtig: 7-Zip und der Explorer speichern Umlaute unter Windows
+// ohne UTF-8-Kennzeichen in der DOS-Kodierung.
+func openZip(p string) (*zip.ReadCloser, error) {
+	r, err := zip.OpenReader(p)
+	if err != nil {
+		return r, err
+	}
+	for _, f := range r.File {
+		if f.Flags&0x800 != 0 || utf8.ValidString(f.Name) {
+			continue
+		}
+		var b strings.Builder
+		for i := 0; i < len(f.Name); i++ {
+			if c := f.Name[i]; c < 0x80 {
+				b.WriteByte(c)
+			} else {
+				b.WriteRune(cp850[c-0x80])
+			}
+		}
+		f.Name = b.String()
+	}
+	return r, nil
 }

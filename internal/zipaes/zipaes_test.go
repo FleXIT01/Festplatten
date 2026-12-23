@@ -135,3 +135,31 @@ func TestExtractUnsafe(t *testing.T) {
 		}
 	}
 }
+
+// Archive aus Windows: Umlaute in DOS-Kodierung ohne Kennzeichen, von Linux/macOS UTF-8 ohne Kennzeichen.
+func TestExtractDOSNames(t *testing.T) {
+	if len(cp850) != 128 {
+		t.Fatal(len(cp850))
+	}
+	p := filepath.Join(t.TempDir(), "x.zip")
+	f, _ := os.Create(p)
+	zw := zip.NewWriter(f)
+	for _, n := range []string{"Belege \x99sterreich/gro\xe1.txt", "\x84\x94\x81\x8e\x9a.txt", "schön.txt"} {
+		w, err := zw.CreateHeader(&zip.FileHeader{Name: n, NonUTF8: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		w.Write([]byte("x"))
+	}
+	zw.Close()
+	f.Close()
+	to := t.TempDir()
+	if n, err := Extract(p, to, nil, Options{}); err != nil || n != 3 {
+		t.Fatal(n, err)
+	}
+	for _, n := range []string{"Belege Österreich/groß.txt", "äöüÄÜ.txt", "schön.txt"} {
+		if _, err := os.Stat(filepath.Join(to, filepath.FromSlash(n))); err != nil {
+			t.Error(err)
+		}
+	}
+}
