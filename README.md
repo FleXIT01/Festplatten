@@ -160,7 +160,7 @@ fpt erkennt das und verweist bei `fpt update` auf den richtigen Befehl.
 | **macOS, Linux (Homebrew)** | `brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten`<br>`brew install fpt` | `brew upgrade fpt` |
 | **Windows (winget)** *(ab Freigabe durch Microsoft)* | `winget install FleXIT01.Festplatten-Toolkit` | `winget upgrade FleXIT01.Festplatten-Toolkit` |
 | **Windows (Scoop)** | `scoop bucket add festplatten https://github.com/FleXIT01/Festplatten`<br>`scoop install fpt` | `scoop update fpt` |
-| **Windows (Chocolatey)** *(in Vorbereitung)* | `choco install fpt` | `choco upgrade fpt` |
+| **Windows (Chocolatey)** *(in Vorbereitung)* | `choco install festplatten-toolkit` | `choco upgrade festplatten-toolkit` |
 | **Einzelne Pakete** | `.deb`, `.rpm`, `.pkg.tar.zst` (Arch) und `.apk` (Alpine) liegen bei jeder Veröffentlichung unter **Releases** | – |
 
 Die Pakete enthalten Programm, man-Seite (`man fpt`), Tab-Vervollständigung für bash, zsh und fish sowie

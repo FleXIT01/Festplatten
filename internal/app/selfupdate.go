@@ -223,7 +223,7 @@ func installedBy(exe string, getenv func(string) string, readFile func(string) (
 	case strings.Contains(low, "/scoop/apps/") || strings.Contains(low, "/scoop/shims/"):
 		return "Scoop", "scoop update fpt"
 	case strings.Contains(low, "/chocolatey/lib/") || strings.Contains(low, "/chocolatey/bin/"):
-		return "Chocolatey", "choco upgrade fpt"
+		return "Chocolatey", "choco upgrade festplatten-toolkit"
 	case strings.Contains(low, "/microsoft/winget/packages/") || strings.Contains(low, "/microsoft/winget/links/"):
 		return "winget", "winget upgrade FleXIT01.Festplatten-Toolkit"
 	}

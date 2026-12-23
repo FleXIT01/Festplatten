@@ -139,7 +139,7 @@ jobs:
         run: |
           if (-not $env:CHOCO_API_KEY) { Write-Output "::warning::Kein Secret CHOCO_API_KEY – Chocolatey übersprungen"; exit 0 }
           cd verteilen\chocolatey
-          choco pack fpt.nuspec
+          choco pack festplatten-toolkit.nuspec
           choco push (Get-ChildItem *.nupkg).Name --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY
 
   aur:

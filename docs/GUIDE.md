@@ -318,4 +318,4 @@ fpt leaves nothing behind except `Documents/fpt-Zertifikate` and `Documents/fpt-
 * **Linux:** `~/.local/bin/fpt install-desktop --remove` (all users: `sudo … --system --remove`); installed as
   a package: `sudo apt remove fpt` (or `dnf remove`, `zypper remove`, `pacman -R fpt-bin`, `snap remove`)
 * **Homebrew, winget, Scoop, Chocolatey:** `brew uninstall fpt`, `winget uninstall FleXIT01.Festplatten-Toolkit`,
-  `scoop uninstall fpt`, `choco uninstall fpt`
+  `scoop uninstall fpt`, `choco uninstall festplatten-toolkit`

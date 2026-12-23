@@ -528,4 +528,4 @@ auf dem Rechner.
   für alle Benutzer) – sonst einfach die Datei löschen. Über die Paketverwaltung installiert:
   `sudo apt remove fpt` (bzw. `dnf remove`, `zypper remove`, `pacman -R fpt-bin`, `snap remove`).
 * **Homebrew, winget, Scoop, Chocolatey:** `brew uninstall fpt`, `winget uninstall FleXIT01.Festplatten-Toolkit`,
-  `scoop uninstall fpt`, `choco uninstall fpt`.
+  `scoop uninstall fpt`, `choco uninstall festplatten-toolkit`.

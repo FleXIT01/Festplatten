@@ -140,8 +140,8 @@ jobs:
         shell: pwsh
         run: |
           cd verteilen\chocolatey
-          choco pack fpt.nuspec
-          choco install fpt -s . -y --no-progress
+          choco pack festplatten-toolkit.nuspec
+          choco install festplatten-toolkit -s . -y --no-progress
           $env:PATH = "$env:ChocolateyInstall\bin;$env:PATH"
           fpt --version
           if (-not (Test-Path "$env:ChocolateyInstall\bin\Festplatten-Toolkit.exe")) { throw "Shim für das Fensterprogramm fehlt" }
@@ -156,7 +156,7 @@ jobs:
           $r = TabExpansion2 -inputScript 'fpt back' -cursorColumn 8
           $r.CompletionMatches.CompletionText
           if ($r.CompletionMatches.CompletionText -notcontains 'backup') { throw "Vervollständigung liefert kein backup" }
-          choco uninstall fpt -y
+          choco uninstall festplatten-toolkit -y
       - name: winget
         shell: pwsh
         run: |

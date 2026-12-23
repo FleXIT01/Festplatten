@@ -176,7 +176,7 @@ func TestInstalledBy(t *testing.T) {
 		{"/home/a/fpt", none, marker("deb"), ""},
 		{"/opt/homebrew/Cellar/fpt/2.9.0/bin/fpt", none, noFile, "Homebrew"},
 		{`C:\Users\a\scoop\apps\fpt\current\fpt.exe`, none, noFile, "Scoop"},
-		{`C:\ProgramData\chocolatey\lib\fpt\tools\fpt.exe`, none, noFile, "Chocolatey"},
+		{`C:\ProgramData\chocolatey\lib\festplatten-toolkit\tools\fpt.exe`, none, noFile, "Chocolatey"},
 		{`C:\Users\a\AppData\Local\Microsoft\WinGet\Packages\FleXIT01\fpt.exe`, none, noFile, "winget"},
 		{"/snap/fpt/12/bin/fpt", env(map[string]string{"SNAP_NAME": "fpt"}), noFile, "Snap"},
 		{`C:\Tools\Festplatten-Toolkit.exe`, none, noFile, ""},

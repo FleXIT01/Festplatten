@@ -123,7 +123,7 @@ and points `fpt update` to the right command.
 | **macOS, Linux (Homebrew)** | `brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten`<br>`brew install fpt` | `brew upgrade fpt` |
 | **Windows (winget)** *(once approved by Microsoft)* | `winget install FleXIT01.Festplatten-Toolkit` | `winget upgrade FleXIT01.Festplatten-Toolkit` |
 | **Windows (Scoop)** | `scoop bucket add festplatten https://github.com/FleXIT01/Festplatten`<br>`scoop install fpt` | `scoop update fpt` |
-| **Windows (Chocolatey)** *(coming soon)* | `choco install fpt` | `choco upgrade fpt` |
+| **Windows (Chocolatey)** *(coming soon)* | `choco install festplatten-toolkit` | `choco upgrade festplatten-toolkit` |
 | **Single packages** | `.deb`, `.rpm`, `.pkg.tar.zst` (Arch) and `.apk` (Alpine) are attached to every release | – |
 
 The packages contain the program, a man page (`man fpt`), tab completion for bash, zsh and fish and the

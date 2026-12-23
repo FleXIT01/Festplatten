@@ -114,7 +114,7 @@ func generate(d data, out string) ([]string, error) {
 		filepath.Join(wdir, wingetID+".installer.yaml"):    wingetInstaller,
 		filepath.Join(wdir, wingetID+".locale.en-US.yaml"): wingetLocaleEN,
 		filepath.Join(wdir, wingetID+".locale.de-DE.yaml"): wingetLocaleDE,
-		"chocolatey/fpt.nuspec":                            chocoNuspec,
+		"chocolatey/festplatten-toolkit.nuspec":            chocoNuspec,
 		"chocolatey/tools/chocolateyinstall.ps1":           chocoInstall,
 		"aur/PKGBUILD":                                     pkgbuild,
 		"aur/.SRCINFO":                                     srcinfo,
@@ -353,10 +353,11 @@ ManifestType: locale
 ManifestVersion: 1.9.0
 `
 
+// Der Name „fpt“ gehört auf Chocolatey schon einem anderen Programm (Flexera Policy Tool).
 const chocoNuspec = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
-    <id>fpt</id>
+    <id>festplatten-toolkit</id>
     <version>{{.Version}}</version>
     <title>Festplatten-Toolkit</title>
     <authors>FleXIT01</authors>
@@ -390,8 +391,8 @@ if ($arm) {
   $cli = @{ Url = '{{.URL "fpt-windows-amd64.exe"}}'; Sum = '{{.S "fpt-windows-amd64.exe"}}' }
   $gui = @{ Url = '{{.URL "fpt-gui-windows-amd64.exe"}}'; Sum = '{{.S "fpt-gui-windows-amd64.exe"}}' }
 }
-Get-ChocolateyWebFile -PackageName 'fpt' -FileFullPath (Join-Path $tools 'fpt.exe') -Url64bit $cli.Url -Checksum64 $cli.Sum -ChecksumType64 'sha256' -Url $cli.Url -Checksum $cli.Sum -ChecksumType 'sha256'
-Get-ChocolateyWebFile -PackageName 'fpt' -FileFullPath (Join-Path $tools 'Festplatten-Toolkit.exe') -Url64bit $gui.Url -Checksum64 $gui.Sum -ChecksumType64 'sha256' -Url $gui.Url -Checksum $gui.Sum -ChecksumType 'sha256'
+Get-ChocolateyWebFile -PackageName 'festplatten-toolkit' -FileFullPath (Join-Path $tools 'fpt.exe') -Url64bit $cli.Url -Checksum64 $cli.Sum -ChecksumType64 'sha256' -Url $cli.Url -Checksum $cli.Sum -ChecksumType 'sha256'
+Get-ChocolateyWebFile -PackageName 'festplatten-toolkit' -FileFullPath (Join-Path $tools 'Festplatten-Toolkit.exe') -Url64bit $gui.Url -Checksum64 $gui.Sum -ChecksumType64 'sha256' -Url $gui.Url -Checksum $gui.Sum -ChecksumType 'sha256'
 Install-ChocolateyShortcut -ShortcutFilePath (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Festplatten-Toolkit.lnk') -TargetPath (Join-Path $tools 'Festplatten-Toolkit.exe')
 `
 

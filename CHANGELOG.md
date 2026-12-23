@@ -2,6 +2,11 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Geändert
+- **Chocolatey:** Das Paket heißt dort `festplatten-toolkit`, weil der Name `fpt` schon einem anderen Programm gehört.
+
 ## [2.11.1] – 2026-12-23
 
 ### Neu

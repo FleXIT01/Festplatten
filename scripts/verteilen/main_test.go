@@ -46,7 +46,7 @@ func TestGenerate(t *testing.T) {
 	if err := json.Unmarshal(b, &j); err != nil || j["version"] != "9.8.7" {
 		t.Fatalf("Scoop-JSON: %v %v", err, j["version"])
 	}
-	for _, f := range []string{"Formula/fpt.rb", "aur/PKGBUILD", "aur/.SRCINFO", "snap/snapcraft.yaml", "chocolatey/fpt.nuspec"} {
+	for _, f := range []string{"Formula/fpt.rb", "aur/PKGBUILD", "aur/.SRCINFO", "snap/snapcraft.yaml", "chocolatey/festplatten-toolkit.nuspec"} {
 		b, _ := os.ReadFile(filepath.Join(out, f))
 		if !strings.Contains(string(b), "9.8.7") {
 			t.Errorf("%s ohne Version", f)
