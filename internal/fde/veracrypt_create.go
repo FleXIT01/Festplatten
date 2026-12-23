@@ -110,7 +110,9 @@ func FormatVeraCryptDevice(d disk.Device, pw []byte, cipher string) (*Volume, er
 	h := make([]byte, vcEncHeaderSize)
 	copy(h[0:4], "VERA")
 	binary.BigEndian.PutUint16(h[4:6], 5) // Formatversion
-	binary.BigEndian.PutUint16(h[6:8], 5) // Mindestprogrammversion
+	// Mindestprogrammversion: Steht hier weniger als 1.0b, hält VeraCrypt unter Windows das Volume für das alte
+	// Format und sucht die Daten gleich hinter dem Kopf (Ntvol.c, LegacyVolume) – das Laufwerk erscheint als RAW.
+	binary.BigEndian.PutUint16(h[6:8], 0x010b)
 	binary.BigEndian.PutUint64(h[36:44], uint64(dataLen))
 	binary.BigEndian.PutUint64(h[44:52], hdrArea)
 	binary.BigEndian.PutUint64(h[52:60], uint64(dataLen))

@@ -1,6 +1,7 @@
 package fde
 
 import (
+	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -86,6 +87,30 @@ func TestFormatDeviceSectorAligned(t *testing.T) {
 					t.Error("Startsignatur auf verschlüsseltem Laufwerk")
 				}
 			})
+		}
+	}
+}
+
+// Unter 0x10b behandelt VeraCrypt unter Windows das Volume als altes Format und findet die Daten nicht.
+func TestVeraCryptRequiredVersion(t *testing.T) {
+	pw := []byte("Laufwerk-Kennwort")
+	p := filepath.Join(t.TempDir(), "d.img")
+	os.WriteFile(p, make([]byte, 2<<20), 0o600)
+	d, err := disk.Open(p, disk.OpenOptions{Write: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := FormatVeraCryptDevice(d, pw, ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, off := range []int64{0, d.Size() - 2*vcHiddenHeaderOffset} { // Haupt- und Sicherungskopf
+		h, _, _, err := vcParseHeader(d, off, pw, VeraCryptOptions{Hash: "sha512", Cipher: "AES"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := binary.BigEndian.Uint16(h[6:8]); v != 0x010b {
+			t.Errorf("Kopf bei %d: Mindestversion %#x", off, v)
 		}
 	}
 }

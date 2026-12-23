@@ -17,6 +17,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Behoben
 - **LÖSCHEN zweimal eintippen:** Wer den Dialog mit der Eingabetaste bestätigte, bekam ihn gleich noch einmal, obwohl der
   Auftrag schon lief.
+- **VeraCrypt-Container aus fpt gingen unter Windows nicht:** VeraCrypt nahm das Kennwort an, das Laufwerk war dann aber
+  nicht lesbar („kein erkanntes Dateisystem“). Betroffen sind alle Container, die fpt bis 2.11.2 angelegt hat. Die Daten
+  darin sind nicht verloren: Mit fpt öffnen und in einen neuen Container kopieren. **Das Laufwerk nicht formatieren**,
+  wenn Windows das anbietet.
 - **VeraCrypt-Laufwerke unter Windows und macOS:** Sticks und Platten, die ganz mit VeraCrypt verschlüsselt sind, konnte
   fpt dort nicht öffnen („The parameter is incorrect“). Containerdateien waren nicht betroffen.
 - **Windows, Start aus PowerShell 7:** Funktionen, die Windows PowerShell brauchen, scheitern nicht mehr an falschen
