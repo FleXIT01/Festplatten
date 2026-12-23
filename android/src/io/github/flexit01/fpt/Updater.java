@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
@@ -73,6 +74,22 @@ final class Updater {
             if (ASSET.equals(x.optString("name"))) r.apkUrl = x.optString("browser_download_url");
             if ("SHA256SUMS.txt".equals(x.optString("name"))) r.sumsUrl = x.optString("browser_download_url");
         }
+        return r;
+    }
+
+    /** Merkt sich die zuletzt gefundene Veröffentlichung (nur in den privaten Einstellungen der App). */
+    static void remember(Context c, Release r) {
+        c.getSharedPreferences("fpt", 0).edit().putString("relVersion", r.version).putString("relApk", r.apkUrl)
+                .putString("relSums", r.sumsUrl).putString("relPage", r.page).apply();
+    }
+
+    static Release remembered(Context c) {
+        SharedPreferences p = c.getSharedPreferences("fpt", 0);
+        Release r = new Release();
+        r.version = p.getString("relVersion", "0");
+        r.apkUrl = p.getString("relApk", null);
+        r.sumsUrl = p.getString("relSums", null);
+        r.page = p.getString("relPage", "");
         return r;
     }
 

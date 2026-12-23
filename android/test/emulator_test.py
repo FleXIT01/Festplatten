@@ -208,7 +208,26 @@ ok(x is not None and version() == "0.0.1", "falsche Prüfsumme: nichts installie
 
 publish(good)
 start_app()
-ok(tap_text(r'^(Jetzt aktualisieren|Update now)$', 60), "„Jetzt aktualisieren“ getippt", "Knopf „Jetzt aktualisieren“ fehlt")
+ok(wait_text(r'text="(Jetzt aktualisieren|Update now)"', 60) is not None, "App bietet das Update wieder an", "Knopf „Jetzt aktualisieren“ fehlt")
+# App beendet und neu geöffnet, Suche erst in 6 Stunden wieder fällig: Der Hinweis muss trotzdem da sein.
+adb("shell", "am", "force-stop", PKG)
+vorher = len(anfragen)
+adb("shell", "am", "start", "-W", "-n", PKG + "/.MainActivity")
+ok(wait_text(r'text="(Jetzt aktualisieren|Update now)"', 60) is not None and len(anfragen) == vorher,
+   "App neu geöffnet: Hinweis auf 9.9.9 ist noch da, ohne neue Abfrage", "Hinweis auf die neue Version nach dem Neuöffnen verschwunden")
+# Zeichnet Android die Ansicht gerade neu, geht ein Tipp ins Leere. Wie ein Mensch dann noch einmal tippen –
+# gezählt wird, ob die App wirklich zu laden beginnt.
+geladen = False
+for _ in range(3):
+    if not tap_text(r'^(Jetzt aktualisieren|Update now)$', 30):
+        break
+    end = time.time() + 15
+    while time.time() < end and not geladen:
+        geladen = any("SHA256SUMS" in a for a in anfragen[vorher:])
+        time.sleep(0.5)
+    if geladen:
+        break
+ok(geladen, "„Jetzt aktualisieren“ getippt, App lädt", "App beginnt nach „Jetzt aktualisieren“ nicht zu laden")
 time.sleep(3)
 screen("4-installer")
 tapped = tap_text(r'^(Update|UPDATE|Aktualisieren|AKTUALISIEREN|Install|INSTALL|Installieren|INSTALLIEREN)$', 60)

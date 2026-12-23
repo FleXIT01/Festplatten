@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         setTitle(getString(R.string.app_name));
         build();
+        offer(Updater.remembered(this)); // Hinweis bleibt, auch wenn Android die Ansicht neu aufbaut oder die App neu startet
         handle(getIntent());
     }
 
@@ -61,7 +62,7 @@ public class MainActivity extends Activity {
         super.onResume();
         showRecent();
         long last = getSharedPreferences("fpt", 0).getLong("lastCheck", 0);
-        if (found == null && System.currentTimeMillis() - last > 6 * 3600 * 1000L) checkUpdate(false);
+        if (System.currentTimeMillis() - last > 6 * 3600 * 1000L) checkUpdate(false);
     }
 
     private int dp(int v) {
@@ -238,11 +239,8 @@ public class MainActivity extends Activity {
                     getSharedPreferences("fpt", 0).edit().putLong("lastCheck", System.currentTimeMillis()).apply();
                     ui.post(new Runnable() {
                         public void run() {
-                            if (Versions.newer(r.version, mine) && r.apkUrl != null) {
-                                found = r;
-                                updateText.setText(L.t("Neue Version ", "New version ") + r.version.replaceFirst("^v", "") + L.t(" verfügbar (installiert: ", " available (installed: ") + mine + ")");
-                                updateBox.setVisibility(View.VISIBLE);
-                            } else if (manual) {
+                            Updater.remember(MainActivity.this, r);
+                            if (!offer(r) && manual) {
                                 Toast.makeText(MainActivity.this, L.t("fpt ist aktuell (", "fpt is up to date (") + mine + ")", Toast.LENGTH_LONG).show();
                             }
                         }
@@ -256,6 +254,17 @@ public class MainActivity extends Activity {
                 }
             }
         }).start();
+    }
+
+    /** Zeigt den Hinweis, wenn r neuer ist als die installierte App. Ein laufendes Update wird nicht gestört. */
+    private boolean offer(Updater.Release r) {
+        String mine = Updater.installedVersion(this);
+        boolean newer = r.apkUrl != null && Versions.newer(r.version, mine);
+        if (!updateBtn.isEnabled()) return newer;
+        found = newer ? r : null;
+        if (newer) updateText.setText(L.t("Neue Version ", "New version ") + r.version.replaceFirst("^v", "") + L.t(" verfügbar (installiert: ", " available (installed: ") + mine + ")");
+        updateBox.setVisibility(newer ? View.VISIBLE : View.GONE);
+        return newer;
     }
 
     private void runUpdate() {
