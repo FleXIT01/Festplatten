@@ -81,8 +81,9 @@ jobs:
           set -euo pipefail
           go build -o fpt ./cmd/fpt
           sudo add-apt-repository -y ppa:unit193/encryption > /dev/null
-          sudo apt-get update -qq; sudo apt-get install -y -qq veracrypt exfatprogs "linux-modules-extra-$(uname -r)"
-          sudo modprobe -a exfat dm_crypt loop
+          sudo apt-get update -qq; sudo apt-get install -y -qq veracrypt exfatprogs
+          sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" || true
+          for m in exfat dm_crypt loop; do sudo modprobe $m || echo "ohne $m"; done
           veracrypt --text --version
           ./fpt encrypt v --type veracrypt --size 60M > /dev/null
           mkdir -p v; sudo veracrypt --text --non-interactive --password "$FPT_KEY" --pim 0 --keyfiles "" --protect-hidden no v.hc "$PWD/v"
@@ -152,22 +153,38 @@ jobs:
           $n = (Get-Disk | Where-Object { $_.Location -eq $vhd }).Number
           ./fpt.exe encrypt "\\.\PhysicalDrive$n" --type veracrypt --yes; if ($LASTEXITCODE) { throw "Laufwerk: $LASTEXITCODE" }
           ./fpt.exe encrypt c --type veracrypt --size 60M; if ($LASTEXITCODE) { throw "Container: $LASTEXITCODE" }
-          # Vergleich: ein Container, den VeraCrypt selbst angelegt hat. Geht auch der nicht auf, liegt es am Testrechner.
-          $f = Start-Process 'C:\Program Files\VeraCrypt\VeraCrypt Format.exe' -ArgumentList "/create `"$pwd\k.hc`" /size 40M /password $env:FPT_KEY /hash sha512 /encryption AES /filesystem FAT /pim 0 /silent /force" -PassThru
-          if (-not $f.WaitForExit(180000)) { throw 'VeraCrypt Format hängt' }
-          Get-Service veracrypt -ErrorAction SilentlyContinue | Format-Table; Get-Item $vc | ForEach-Object { $_.VersionInfo.FileVersion }
-          ./fpt.exe unlock k.hc --out k.img --yes; if ($LASTEXITCODE) { throw 'fpt öffnet den Container von VeraCrypt nicht' }
-          $schlecht = @()
-          foreach ($v in @("$pwd\k.hc", "$pwd\c.hc", "\Device\Harddisk$n\Partition0")) {
-            $p = Start-Process $vc -ArgumentList "/volume `"$v`" /letter V /password $env:FPT_KEY /quit /silent" -PassThru
-            if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Output "✖ $v hängt"; $schlecht += $v; continue }
-            for ($i = 0; $i -lt 20 -and -not (Test-Path V:\); $i++) { Start-Sleep -Milliseconds 500 }
-            if (-not (Test-Path V:\)) { Write-Output "✖ $v nicht eingebunden (Exit $($p.ExitCode))"; $schlecht += $v; continue }
-            'Hallo' | Set-Content V:\a.txt; if ((Get-Content V:\a.txt) -ne 'Hallo') { throw "${v}: Datei nicht lesbar" }
-            $p = Start-Process $vc -ArgumentList '/dismount V /quit /silent /force' -PassThru; $p.WaitForExit(60000) | Out-Null
-            Write-Output "✔ $v"
+          ./fpt.exe encrypt f --type veracrypt --fs fat32 --size 60M; if ($LASTEXITCODE) { throw "Container FAT32: $LASTEXITCODE" }
+          # Vergleich: Container, die VeraCrypt selbst angelegt hat. Gehen auch die nicht auf, liegt es am Testrechner.
+          foreach ($t in 'FAT', 'exFAT') {
+            $f = Start-Process 'C:\Program Files\VeraCrypt\VeraCrypt Format.exe' -ArgumentList "/create `"$pwd\k$t.hc`" /size 60M /password $env:FPT_KEY /hash sha512 /encryption AES /filesystem $t /pim 0 /silent /force" -PassThru
+            if (-not $f.WaitForExit(180000)) { throw 'VeraCrypt Format hängt' }
+            ./fpt.exe unlock "k$t.hc" --out "k$t.img" --yes > $null; if ($LASTEXITCODE) { throw 'fpt öffnet den Container von VeraCrypt nicht' }
           }
-          if ($schlecht) { throw ($schlecht -join ', ') }
+          ./fpt.exe unlock c.hc --out c.img --yes > $null
+          foreach ($i in 'kexFAT.img', 'c.img') { $i; Format-Hex $i -Count 128 | Out-String }
+          function Versuch($v, $l) {
+            $p = Start-Process $vc -ArgumentList "/volume `"$v`" /letter $l /password $env:FPT_KEY /quit /silent" -PassThru
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); "✖ $v hängt"; return }
+            for ($i = 0; $i -lt 20 -and -not [IO.Directory]::Exists("${l}:\"); $i++) { Start-Sleep -Milliseconds 500 }
+            $ok = $false
+            try { [IO.File]::WriteAllText("${l}:\a.txt", 'Hallo'); $ok = [IO.File]::ReadAllText("${l}:\a.txt") -eq 'Hallo' } catch { "  $_" }
+            if ($ok) { "✔ $v" } else {
+              "✖ $v (Exit $($p.ExitCode))"
+              cmd /c "dir ${l}: 2>&1 & fsutil fsinfo volumeinfo ${l}:\ 2>&1 & echo n| chkdsk ${l}: 2>&1"
+            }
+            $p = Start-Process $vc -ArgumentList "/dismount $l /quit /silent /force" -PassThru; $p.WaitForExit(60000) | Out-Null
+          }
+          $r = @(); $platte = "\Device\Harddisk$n\Partition0"
+          $r += Versuch "$pwd\kFAT.hc" P; $r += Versuch "$pwd\kexFAT.hc" Q; $r += Versuch "$pwd\f.hc" R; $r += Versuch "$pwd\c.hc" S; $r += Versuch $platte T
+          # Laufwerk ab- und wieder anstecken
+          "select vdisk file=`"$vhd`"`ndetach vdisk" | Set-Content dp.txt -Encoding ascii; diskpart /s dp.txt | Out-Null
+          "select vdisk file=`"$vhd`"`nattach vdisk" | Set-Content dp.txt -Encoding ascii; diskpart /s dp.txt | Out-Null
+          $n = (Get-Disk | Where-Object { $_.Location -eq $vhd }).Number; $r += "neu angesteckt: $n"
+          $r += Versuch "\Device\Harddisk$n\Partition0" U
+          $r
+          Get-WinEvent -LogName System -MaxEvents 12 | Format-Table -Wrap TimeCreated, ProviderName, Message
+          if ($r -match '^✖') { exit 1 }
+          exit 0
 
   macos:
     runs-on: macos-latest
