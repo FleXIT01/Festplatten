@@ -147,7 +147,7 @@ jobs:
           if (-not $env:CHOCO_API_KEY) { Write-Output "::warning::Kein Secret CHOCO_API_KEY – Chocolatey übersprungen"; exit 0 }
           cd verteilen\chocolatey
           .\packen.ps1
-          choco push (Get-ChildItem *.nupkg).Name --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY
+          .\hochladen.ps1
 
   aur:
     needs: [beschreibungen]

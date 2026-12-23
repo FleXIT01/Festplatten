@@ -20,7 +20,7 @@ func TestGenerate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 14 {
+	if len(names) != 15 {
 		t.Fatalf("%d Dateien: %v", len(names), names)
 	}
 	all := ""

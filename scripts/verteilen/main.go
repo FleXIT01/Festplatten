@@ -120,6 +120,7 @@ func generate(d data, out string) ([]string, error) {
 		"chocolatey/tools/chocolateyuninstall.ps1":         chocoUninstall,
 		"chocolatey/tools/VERIFICATION.txt":                chocoVerification,
 		"chocolatey/packen.ps1":                            chocoPack,
+		"chocolatey/hochladen.ps1":                         chocoPush,
 		"aur/PKGBUILD":                                     pkgbuild,
 		"aur/.SRCINFO":                                     srcinfo,
 		"snap/snapcraft.yaml":                              snapcraft,
@@ -454,6 +455,19 @@ foreach ($d in $dateien) {
 }
 choco pack festplatten-toolkit.nuspec
 if ($LASTEXITCODE) { throw "choco pack: $LASTEXITCODE" }
+`
+
+const chocoPush = `# Lädt das Paket zu Chocolatey hoch (Schlüssel in CHOCO_API_KEY). Nicht Teil des Pakets.
+# Solange noch keine Version freigegeben ist, nimmt Chocolatey keine weitere an (403): kein Fehler, später nachreichen.
+$paket = (Get-ChildItem (Join-Path $PSScriptRoot '*.nupkg')).FullName
+$aus = (choco push $paket --source https://push.chocolatey.org/ --api-key $env:CHOCO_API_KEY 2>&1 | Out-String)
+$code = $LASTEXITCODE
+Write-Output $aus
+if ($code -and $aus -match 'previous\s+version\s+in\s+a\s+submitted\s+state') {
+  Write-Output '::warning::Chocolatey prüft noch eine frühere Version. {{.Version}} nach deren Freigabe nachreichen: Actions, Verteilen, Run workflow, Tag v{{.Version}}, chocolatey'
+  exit 0
+}
+exit $code
 `
 
 const pkgbuild = `# Maintainer: FleXIT01 <284653808+FleXIT01@users.noreply.github.com>
