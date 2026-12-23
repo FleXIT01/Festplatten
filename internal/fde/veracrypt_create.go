@@ -9,145 +9,173 @@ import (
 	"os"
 
 	"github.com/flexit01/festplatten/internal/crypt"
+	"github.com/flexit01/festplatten/internal/disk"
 )
 
-// CreateVeraCrypt legt eine VeraCrypt-Containerdatei an, die das echte VeraCrypt
-// öffnen kann: AES-256 im XTS-Modus, PBKDF2-HMAC-SHA-512 (500000 Iterationen),
-// normales Volume. Geschrieben werden Haupt- und Sicherungskopf (je eigenes Salz,
-// dieselben Hauptschlüssel) und ein verschlüsselter Datenbereich. Nach dem
-// Einhängen in VeraCrypt wird der Datenbereich dort einmalig formatiert.
-//
-// Das Kopfformat ist dasselbe, das der (gegen echtes VeraCrypt geprüfte) Leser
-// liest; Haupt- und Sicherungskopf werden unabhängig entschlüsselbar abgelegt.
+// vcMaxPassword: längstes Kennwort (Bytes), das VeraCrypt annimmt.
+const vcMaxPassword = 128
+
+// CreateVeraCrypt legt eine VeraCrypt-Containerdatei mit AES an, siehe CreateVeraCryptOpts.
 func CreateVeraCrypt(path string, pw []byte, size int64) error {
 	return CreateVeraCryptOpts(path, pw, size, "AES")
 }
 
-// CreateVeraCryptOpts legt einen VeraCrypt-Container mit wählbarem Verfahren an (AES,
-// Serpent, Twofish, Camellia oder einer der Kaskaden, die das echte VeraCrypt anlegt;
-// siehe VeraCryptCipherNames(true)). Schlüsselableitung PBKDF2-HMAC-SHA-512.
+// CreateVeraCryptOpts legt einen leeren VeraCrypt-Container an (siehe CreateVeraCryptFile) und schließt ihn.
 func CreateVeraCryptOpts(path string, pw []byte, size int64, cipher string) error {
+	v, err := CreateVeraCryptFile(path, pw, size, cipher)
+	if err != nil {
+		return err
+	}
+	if err = v.Fill(nil, nil); err == nil {
+		err = v.Sync()
+	}
+	if e := v.Close(); err == nil {
+		err = e
+	}
+	return err
+}
+
+// CreateVeraCryptFile legt eine VeraCrypt-Containerdatei an, die das echte VeraCrypt öffnen kann, und liefert
+// sie beschreibbar geöffnet. Verfahren: AES, Serpent, Twofish, Camellia oder eine der Kaskaden, die das echte
+// VeraCrypt anlegt (siehe VeraCryptCipherNames(true)); XTS-Modus, PBKDF2-HMAC-SHA-512 mit 500000 Iterationen.
+func CreateVeraCryptFile(path string, pw []byte, size int64, cipher string) (*Volume, error) {
+	if _, err := vcCreateCheck(pw, size&^511, cipher); err != nil { // vor dem Anlegen der Datei
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // wie LUKS2: nur für den Besitzer
+	if err != nil {
+		return nil, err
+	}
+	err = f.Truncate(size &^ 511) // 512er-Vielfaches
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	var d disk.Device
+	if err == nil {
+		d, err = disk.Open(path, disk.OpenOptions{Write: true})
+	}
+	if err != nil {
+		os.Remove(path)
+		return nil, err
+	}
+	v, err := FormatVeraCryptDevice(d, pw, cipher)
+	if err != nil {
+		d.Close()
+		os.Remove(path)
+		return nil, err
+	}
+	return v, nil
+}
+
+func vcCreateCheck(pw []byte, size int64, cipher string) (vcEA, error) {
 	if cipher == "" {
 		cipher = "AES"
 	}
 	ea, ok := vcEAByName(cipher)
 	if !ok || !ea.create {
-		return fmt.Errorf("VeraCrypt legt das Verfahren %q nicht an (möglich: %v)", cipher, VeraCryptCipherNames(true))
+		return ea, fmt.Errorf("VeraCrypt legt das Verfahren %q nicht an (möglich: %v)", cipher, VeraCryptCipherNames(true))
 	}
-	const hdrArea = 2 * vcHiddenHeaderOffset // 131072
+	if len(pw) == 0 {
+		return ea, fmt.Errorf("kein Kennwort angegeben")
+	}
+	if len(pw) > vcMaxPassword {
+		return ea, fmt.Errorf("Kennwort zu lang – VeraCrypt nimmt höchstens %d Bytes", vcMaxPassword)
+	}
+	const hdrArea = 2 * vcHiddenHeaderOffset
 	if size < 3*hdrArea {
-		return fmt.Errorf("VeraCrypt-Container braucht mindestens %d Bytes", 3*hdrArea)
+		return ea, fmt.Errorf("VeraCrypt-Container braucht mindestens %d Bytes", 3*hdrArea)
 	}
-	// 512er-Vielfaches.
-	size &^= 511
-	dataStart := int64(hdrArea)
-	dataLen := size - 2*hdrArea // Datenbereich zwischen Haupt- und Sicherungskopfbereich
-	if dataLen <= 0 {
-		return fmt.Errorf("Container zu klein für Daten")
-	}
+	return ea, nil
+}
 
-	mk := make([]byte, 2*ea.keySize()) // Hauptschlüssel: Daten- + Tweak-Schlüssel aller Chiffren
-	if _, err := rand.Read(mk); err != nil {
-		return err
-	}
-
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600) // wie LUKS2: nur für den Besitzer
+// FormatVeraCryptDevice legt auf einem geöffneten, beschreibbaren Laufwerk (Partition, Datei) ein normales
+// VeraCrypt-Volume an und liefert es beschreibbar zurück: Haupt- und Sicherungskopf mit je eigenem Salz und
+// denselben Hauptschlüsseln, der Rest der beiden Kopfbereiche ist Zufall. Der Datenbereich bleibt unberührt –
+// alte Daten stehen dort noch, bis sie überschrieben sind (siehe Volume.Fill).
+//
+// Das Kopfformat ist dasselbe, das der (gegen echtes VeraCrypt geprüfte) Leser liest.
+func FormatVeraCryptDevice(d disk.Device, pw []byte, cipher string) (*Volume, error) {
+	size := d.Size() &^ 511
+	ea, err := vcCreateCheck(pw, size, cipher)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer f.Close()
-	if err := f.Truncate(size); err != nil {
-		return err
+	const hdrArea = 2 * vcHiddenHeaderOffset // 131072: Kopf und Platz für den Kopf eines versteckten Volumes
+	ss := d.SectorSize()
+	if ss < 512 {
+		ss = 512
 	}
+	dataLen := size - 2*hdrArea
+	mk := randB(2 * ea.keySize()) // Hauptschlüssel: Daten- + Tweak-Schlüssel aller Chiffren
+	h := make([]byte, vcEncHeaderSize)
+	copy(h[0:4], "VERA")
+	binary.BigEndian.PutUint16(h[4:6], 5) // Formatversion
+	binary.BigEndian.PutUint16(h[6:8], 5) // Mindestprogrammversion
+	binary.BigEndian.PutUint64(h[36:44], uint64(dataLen))
+	binary.BigEndian.PutUint64(h[44:52], hdrArea)
+	binary.BigEndian.PutUint64(h[52:60], uint64(dataLen))
+	binary.BigEndian.PutUint32(h[64:68], uint32(ss))
+	copy(h[192:192+len(mk)], mk)
+	binary.BigEndian.PutUint32(h[8:12], crc32.ChecksumIEEE(h[192:448]))
+	binary.BigEndian.PutUint32(h[188:192], crc32.ChecksumIEEE(h[0:188]))
 
-	// Kopf (448 Byte, entschlüsselt) zusammenbauen.
-	buildHeader := func() []byte {
-		h := make([]byte, vcEncHeaderSize)
-		copy(h[0:4], "VERA")
-		binary.BigEndian.PutUint16(h[4:6], 5)   // Formatversion
-		binary.BigEndian.PutUint16(h[6:8], 5)   // Mindestprogrammversion
-		binary.BigEndian.PutUint64(h[28:36], 0) // keine versteckte Größe
-		binary.BigEndian.PutUint64(h[36:44], uint64(dataLen))
-		binary.BigEndian.PutUint64(h[44:52], uint64(dataStart))
-		binary.BigEndian.PutUint64(h[52:60], uint64(dataLen))
-		binary.BigEndian.PutUint32(h[60:64], 0)   // Flags
-		binary.BigEndian.PutUint32(h[64:68], 512) // Sektorgröße
-		copy(h[192:192+len(mk)], mk)
-		binary.BigEndian.PutUint32(h[8:12], crc32.ChecksumIEEE(h[192:448]))
-		binary.BigEndian.PutUint32(h[188:192], crc32.ChecksumIEEE(h[0:188]))
-		return h
-	}
-
-	// Einen Kopf (Salz + verschlüsselter Block) an Offset schreiben.
-	writeHeader := func(off int64) error {
-		salt := make([]byte, vcSaltSize)
-		if _, err := rand.Read(salt); err != nil {
-			return err
+	// Zuerst der Sicherungskopf am Ende, dann der Hauptkopf. In einem Stück geschrieben: Laufwerke nehmen
+	// unter Windows und macOS nur ganze Sektoren.
+	for _, off := range []int64{size - hdrArea, 0} {
+		b := disk.AlignedBuf(hdrArea)
+		if _, err := rand.Read(b); err != nil {
+			return nil, err
 		}
-		hk := crypt.PBKDF2(sha512.New, pw, salt, 500000, 2*ea.keySize())
-		x, err := ea.fromKey(hk)
+		x, err := ea.fromKey(crypt.PBKDF2(sha512.New, pw, b[:vcSaltSize], 500000, 2*ea.keySize()))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		enc := buildHeader()
-		x.EncryptSector(enc, 0) // verschlüsseln (Dateneinheit 0, Blöcke 0..27)
-		if _, err := f.WriteAt(salt, off); err != nil {
-			return err
+		enc := b[vcSaltSize : vcSaltSize+vcEncHeaderSize]
+		copy(enc, h)
+		x.EncryptSector(enc, 0) // Dateneinheit 0, Blöcke 0..27
+		if _, err := d.WriteAt(b, off); err != nil {
+			return nil, err
 		}
-		if _, err := f.WriteAt(enc, off+vcSaltSize); err != nil {
-			return err
-		}
-		return nil
 	}
-
-	// Kopfbereiche (außer dem eigentlichen Kopf) mit Zufall füllen – wie bei VeraCrypt.
-	fillRandom := func(off, n int64) error {
-		buf := make([]byte, 1<<16)
-		for n > 0 {
-			m := int64(len(buf))
-			if n < m {
-				m = n
-			}
-			if _, err := rand.Read(buf[:m]); err != nil {
-				return err
-			}
-			if _, err := f.WriteAt(buf[:m], off); err != nil {
-				return err
-			}
-			off += m
-			n -= m
-		}
-		return nil
+	if err := d.Sync(); err != nil {
+		return nil, err
 	}
-
-	// Reihenfolge: zuerst Kopfbereiche mit Zufall, dann die echten Köpfe darüber.
-	if err := fillRandom(0, hdrArea); err != nil { // primärer + versteckter Kopfbereich
-		return err
-	}
-	if err := fillRandom(size-hdrArea, hdrArea); err != nil { // Sicherungskopfbereich
-		return err
-	}
-	if err := writeHeader(0); err != nil { // Hauptkopf
-		return err
-	}
-	if err := writeHeader(size - hdrArea); err != nil { // primärer Sicherungskopf
-		return err
-	}
-
-	// Datenbereich: verschlüsselte Nullen (unformatiert; in VeraCrypt formatieren).
-	dc, err := ea.fromKey(mk)
+	c, err := ea.fromKey(mk)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	sector := make([]byte, 512)
-	zero := make([]byte, 512)
-	for o := int64(0); o < dataLen; o += 512 {
-		copy(sector, zero)
-		unit := uint64((dataStart + o) / 512)
-		dc.EncryptSector(sector, unit)
-		if _, err := f.WriteAt(sector, dataStart+o); err != nil {
+	return &Volume{key: mk, src: d, off: hdrArea, size: dataLen, sectorSize: vcDataUnit, ivOffset: hdrArea / vcDataUnit, c: c,
+		kind: "veracrypt", Hash: "sha512", cipher: ea.Name(), rw: true, Info: fmt.Sprintf("VeraCrypt (%s-XTS, SHA-512)", ea.Name())}, nil
+}
+
+// Fill überschreibt den ganzen Datenbereich mit verschlüsselten Nullen: Alte Daten sind danach weg, und von
+// außen ist nicht zu sehen, wie viel belegt ist. progress bekommt die geschriebenen Bytes je Schritt.
+func (v *Volume) Fill(progress func(int64), stop func() bool) error {
+	b := make([]byte, 4<<20)
+	for off := int64(0); off < v.size; {
+		if stop != nil && stop() {
+			return fmt.Errorf("abgebrochen")
+		}
+		n := v.size - off
+		if n > int64(len(b)) {
+			n = int64(len(b))
+		}
+		if _, err := v.WriteAt(b[:n], off); err != nil {
 			return err
 		}
+		off += n
+		if progress != nil {
+			progress(n)
+		}
 	}
-	return f.Sync()
+	return nil
+}
+
+// Reopen öffnet ein selbst angelegtes Volume noch einmal nur mit dem Kennwort (Gegenprobe, nur lesend).
+func (v *Volume) Reopen(pw []byte) (*Volume, error) {
+	if v.kind == "veracrypt" {
+		o := VeraCryptOptions{Hash: v.Hash, Cipher: v.cipher}
+		return OpenVeraCryptOpts(v.src, 0, pw, false, o)
+	}
+	return OpenLUKS(v.src, 0, pw)
 }

@@ -1,0 +1,173 @@
+name: Verschlüsselung prüfen
+
+# fpt verschlüsselt, danach öffnen fremde Programme das Ergebnis, schreiben eine Datei hinein, und fpt liest sie zurück:
+#   Linux: cryptsetup (LUKS2 und VeraCrypt-Format) und das echte VeraCrypt; Laufwerk, Partition und Containerdatei
+#   Windows: BitLocker (Windows 11) und das echte VeraCrypt
+#   macOS: APFS mit diskutil
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "internal/fde/*create*.go"
+      - "internal/fsx/exfatformat.go"
+      - "internal/fsx/format.go"
+      - "internal/app/cmd_encrypt*.go"
+      - ".github/workflows/verschluesselung.yml"
+
+permissions:
+  contents: read
+
+env:
+  FPT_KEY: Pruef-Kennwort-2026
+  FPT_LANG: de
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Werkzeuge
+        run: |
+          go build -o fpt ./cmd/fpt
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq cryptsetup exfatprogs dosfstools "linux-modules-extra-$(uname -r)"
+          sudo modprobe -a exfat vfat dm_crypt loop
+      - name: cryptsetup öffnet und beschreibt alles
+        run: |
+          set -euo pipefail
+          S="sudo -E"
+          pruefe() { # Gerät/Datei, Verfahren, Dateisystem
+            local extra=(); [ "$2" = veracrypt ] && extra=(--type tcrypt --veracrypt)
+            printf %s "$FPT_KEY" | $S cryptsetup open "${extra[@]}" "$1" geheim -
+            [ "$3" = keins ] && $S mkfs.ext4 -q /dev/mapper/geheim
+            $S blkid /dev/mapper/geheim
+            case $3 in exfat) $S fsck.exfat -n /dev/mapper/geheim;; fat32) $S fsck.vfat -n /dev/mapper/geheim;; esac
+            mkdir -p m; $S mount /dev/mapper/geheim m
+            head -c 3000000 /dev/urandom | tee soll.bin | $S tee m/daten.bin > /dev/null
+            $S umount m; $S cryptsetup close geheim
+            $S ./fpt unlock "$1" --out offen.img --yes > /dev/null
+            mkdir -p m; $S mount -o loop,ro offen.img m; $S cmp m/daten.bin soll.bin; $S umount m; $S rm -f offen.img
+            if printf falsch-falsch | $S cryptsetup open "${extra[@]}" "$1" geheim - 2>/dev/null; then echo "falsches Kennwort angenommen"; exit 1; fi
+            echo "✔ $1 $2 $3"
+          }
+          truncate -s 400M l.img; L=$($S losetup -fP --show l.img)
+          for typ in luks veracrypt; do for fs in exfat fat32 keins; do
+            $S ./fpt encrypt "$L" --type $typ --fs $fs --label GEHEIM --yes; pruefe "$L" $typ $fs
+          done; done
+          $S ./fpt encrypt "$L" --type veracrypt --full --yes | tr '\r' '\n' | tail -3; pruefe "$L" veracrypt exfat
+          $S wipefs -aq "$L"; printf 'label: gpt\nsize=150M\nsize=200M\n' | $S sfdisk -q "$L"; $S partprobe "$L"; sleep 1
+          before=$($S sfdisk -d "$L")
+          for typ in luks veracrypt; do $S ./fpt encrypt "${L}p2" --type $typ --yes > /dev/null; pruefe "${L}p2" $typ exfat; done
+          [ "$before" = "$($S sfdisk -d "$L")" ] || { echo "Partitionstabelle verändert"; exit 1; }
+          for typ in luks veracrypt; do ./fpt encrypt "c-$typ" --type $typ --size 60M; done
+          pruefe c-luks.luks luks exfat; pruefe c-veracrypt.hc veracrypt exfat
+      - name: Echtes VeraCrypt öffnet und beschreibt den Container
+        run: |
+          set -euo pipefail
+          sudo add-apt-repository -y ppa:unit193/encryption > /dev/null
+          sudo apt-get install -y -qq veracrypt
+          veracrypt --text --version
+          ./fpt encrypt v --type veracrypt --size 60M > /dev/null
+          mkdir -p v; sudo veracrypt --text --non-interactive --password "$FPT_KEY" --pim 0 --keyfiles "" --protect-hidden no v.hc "$PWD/v"
+          echo Hallo | sudo tee v/a.txt; ls -la v; sudo veracrypt --text --dismount v.hc || sudo veracrypt --text --unmount v.hc
+          ./fpt unlock v.hc --out offen.img --yes > /dev/null; mkdir -p m; sudo mount -o loop,ro offen.img m; grep Hallo m/a.txt; sudo umount m
+
+  windows-bitlocker:
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: BitLocker einrichten, sperren, mit Kennwort und Schlüssel öffnen
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          go build -o fpt.exe ./cmd/fpt
+          $vhd = Join-Path $env:RUNNER_TEMP 'b.vhdx'
+          @"
+          create vdisk file="$vhd" maximum=600 type=expandable
+          select vdisk file="$vhd"
+          attach vdisk
+          convert gpt
+          create partition primary
+          format quick fs=ntfs label=DATEN
+          assign letter=Q
+          "@ | Set-Content dp.txt -Encoding ascii
+          diskpart /s dp.txt
+          'bleibt erhalten' | Set-Content Q:\alt.txt
+          ./fpt.exe encrypt Q: --type bitlocker --key-dir schluessel --yes
+          if ($LASTEXITCODE) { throw "fpt meldet $LASTEXITCODE" }
+          $f = Get-ChildItem schluessel\*.txt; $rec = (Get-Content $f | Select-String '^\d{6}(-\d{6}){7}$').ToString()
+          if ((Get-Content Q:\alt.txt) -ne 'bleibt erhalten') { throw 'Datei weg' }
+          'neu' | Set-Content Q:\neu.txt
+          Lock-BitLocker -MountPoint Q: -ForceDismount | Out-Null
+          if (Test-Path Q:\alt.txt) { throw 'nicht gesperrt' }
+          Unlock-BitLocker -MountPoint Q: -Password (ConvertTo-SecureString $env:FPT_KEY -AsPlainText -Force) | Out-Null
+          if ((Get-Content Q:\neu.txt) -ne 'neu') { throw 'Kennwort öffnet nicht' }
+          Lock-BitLocker -MountPoint Q: -ForceDismount | Out-Null
+          Unlock-BitLocker -MountPoint Q: -RecoveryPassword $rec | Out-Null
+          if ((Get-Content Q:\alt.txt) -ne 'bleibt erhalten') { throw 'Wiederherstellungsschlüssel öffnet nicht' }
+          Get-BitLockerVolume -MountPoint Q: | Format-List VolumeStatus, EncryptionMethod, KeyProtector
+          ./fpt.exe encrypt Q: --type bitlocker --key-dir schluessel --yes
+          if (-not $LASTEXITCODE) { throw 'ein zweites Mal verschlüsselt' }
+          exit 0
+
+  windows-veracrypt:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Echtes VeraCrypt öffnet Container und Laufwerk
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          go build -o fpt.exe ./cmd/fpt
+          choco install veracrypt -y --no-progress | Select-Object -Last 5
+          $vc = 'C:\Program Files\VeraCrypt\VeraCrypt.exe'
+          $vhd = Join-Path $env:RUNNER_TEMP 'v.vhd'
+          "create vdisk file=`"$vhd`" maximum=300 type=fixed`nselect vdisk file=`"$vhd`"`nattach vdisk`nconvert gpt" | Set-Content dp.txt -Encoding ascii
+          diskpart /s dp.txt
+          $n = (Get-Disk | Where-Object { $_.Location -eq $vhd }).Number
+          ./fpt.exe encrypt "\\.\PhysicalDrive$n" --type veracrypt --yes; if ($LASTEXITCODE) { throw "Laufwerk: $LASTEXITCODE" }
+          ./fpt.exe encrypt c --type veracrypt --size 60M; if ($LASTEXITCODE) { throw "Container: $LASTEXITCODE" }
+          foreach ($v in @("$pwd\c.hc", "\Device\Harddisk$n\Partition0")) {
+            $p = Start-Process $vc -ArgumentList "/volume `"$v`" /letter V /password $env:FPT_KEY /quit /silent" -PassThru
+            if (-not $p.WaitForExit(120000)) { throw 'VeraCrypt hängt' }
+            if (-not (Test-Path V:\)) { throw "$v nicht eingebunden" }
+            'Hallo' | Set-Content V:\a.txt; Get-Volume V | Format-Table
+            $p = Start-Process $vc -ArgumentList '/dismount V /quit /silent /force' -PassThru; $p.WaitForExit(60000) | Out-Null
+            Write-Output "✔ $v"
+          }
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: APFS verschlüsseln, sperren, mit Kennwort öffnen
+        run: |
+          set -euo pipefail
+          go build -o fpt ./cmd/fpt
+          hdiutil create -size 600m -layout NONE -o t.dmg
+          DEV=$(hdiutil attach -nomount t.dmg | awk 'NR==1{print $1}')
+          sudo -E ./fpt encrypt "$DEV" --type apfs --label GEHEIM --yes
+          V=$(diskutil info -plist GEHEIM | plutil -extract DeviceIdentifier raw -)
+          echo Hallo > /Volumes/GEHEIM/a.txt
+          diskutil apfs lockVolume "$V"
+          if diskutil apfs unlockVolume "$V" -passphrase falsch-falsch; then echo "falsches Kennwort angenommen"; exit 1; fi
+          diskutil apfs unlockVolume "$V" -passphrase "$FPT_KEY"
+          grep Hallo /Volumes/GEHEIM/a.txt
+          diskutil info "$V" | grep -i -E "filevault|encrypt"

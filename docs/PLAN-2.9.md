@@ -202,7 +202,7 @@ Damit fpt mehr Leute erreicht.
 |---|---|---|
 | apt/dnf (GitHub Pages) | ✅ 2.11.1 veröffentlicht (Index geprüft); Signatur und Paket-Download zuletzt mit 2.10.0 geprüft | am echten Ubuntu/Fedora einmal installieren |
 | winget | ⏳ Vorschläge eingereicht: 2.9.0 (microsoft/winget-pkgs#512614), 2.10.0 (#513632) | Microsoft prüft von Hand (evtl. CLA bestätigen) |
-| Chocolatey | ⏳ Uploads bis 2.11.1 abgelehnt (403): Der Name „fpt“ gehört dort dem Flexera Policy Tool. Paket heißt ab der nächsten Version `festplatten-toolkit` | lädt beim nächsten Release von selbst hoch, danach prüft Chocolatey von Hand; kommt wieder 403: API-Key neu eintragen |
+| Chocolatey | ⏳ `festplatten-toolkit` 2.11.2 hochgeladen und angenommen, wartet auf die Prüfung durch Chocolatey | nur auf Mails von Chocolatey achten (auch Spam); neue Versionen lädt der Release von selbst hoch |
 | Homebrew, Scoop | ✅ brauchen keine Zugangsdaten | – |
 | Snap | ⏳ Konto bei Snapcraft wird von Hand freigeschaltet | danach `snapcraft login`, Name „fpt“ reservieren, „classic“ im Forum beantragen, Secret `SNAPCRAFT_STORE_CREDENTIALS`; dann Workflow „Verteilen“ mit dem Tag erneut starten |
 | AUR (fpt-bin) | ⏸ AUR nimmt gerade keine neuen Konten an | Konto anlegen, Schlüssel `~/.ssh/aur-fpt.pub` hinterlegen, Secret `AUR_SSH_PRIVATE_KEY` |

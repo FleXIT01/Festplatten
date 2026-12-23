@@ -112,6 +112,19 @@ const CATS = [
 const casesDir = () => S.info.outDir.replace(/fpt-Rettung$/, 'fpt-Fallakten');
 const CASE_FIELD = { k: 'fall', type: 'dir', label: 'Ordner der Fallakte', def: () => S.fall || casesDir(),
   help: () => S.fall ? '' : 'Keine Fallakte aktiv – Ordner einer vorhandenen Fallakte auswählen (enthält fall.json). Sie wird damit aktiv.' };
+// Verschlüsseln: Verfahren je System, Dateisysteme, Feld für ein neues Kennwort
+const encDefault = () => S.info.os === 'linux' ? 'luks' : 'veracrypt';
+const encKinds = dev => [['veracrypt', 'VeraCrypt – für Windows, macOS und Linux'], ['luks', 'LUKS2 – für Linux'],
+  ...(dev && S.info.os === 'windows' ? [['bitlocker', 'BitLocker – für Windows, Daten bleiben erhalten']] : []), ...(dev && S.info.os === 'darwin' ? [['apfs', 'APFS – nur für den Mac']] : [])];
+const ENC_HELP = {
+  veracrypt: 'Zum Öffnen braucht jeder Rechner das kostenlose Programm VeraCrypt. Windows will den Stick beim Anstecken formatieren – dort immer „Abbrechen“.',
+  luks: 'Linux fragt beim Anstecken nach dem Kennwort, ohne Zusatzprogramm. Windows und macOS können es nicht öffnen.',
+  bitlocker: 'Einrichten geht mit Windows Pro, Enterprise und Education, öffnen mit jedem Windows. Der Wiederherstellungsschlüssel wird im Ausgabeordner gespeichert.',
+  apfs: 'Der Mac fragt beim Anstecken nach dem Kennwort. Windows und Linux können es nicht öffnen.',
+};
+const ENC_FS = [['exfat', 'exFAT (empfohlen)'], ['fat32', 'FAT32 (Dateien bis 4 GB, für alte Geräte)'], ['keins', 'keines – später selbst formatieren']];
+const encOwn = v => v.kind === 'luks' || v.kind === 'veracrypt';
+const newKey = label => ({ k: 'key', type: 'password', env: 'FPT_KEY', min: 8, again: 1, label: label || 'Kennwort (mind. 8 Zeichen)' });
 const TASKS = [
   // Sicher löschen
   { id: 'mobinfo', cat: 'wipe', icon: 'chip', title: 'Smartphone: Infos', desc: 'Angeschlossene Handys erkennen (Android per USB-Debugging, iPhone per „Vertrauen“) und Gerätedaten anzeigen.',
@@ -191,7 +204,7 @@ const TASKS = [
       { k: 'name', type: 'text', label: 'Benutzername (leer = alle anzeigen)', ph: 'z. B. Anna', opt: 1 },
       { k: 'role', type: 'select', label: 'Rolle', options: [['', 'unverändert'], ['verwaltung', 'Verwaltung'], ['techniker', 'Techniker'], ['lesen', 'nur lesen']], def: '', show: v => !!v.name },
       { k: 'cust', type: 'text', label: 'Nur diese Kunden (durch Komma getrennt, leer = unverändert)', ph: 'z. B. Kunde A, Kunde B', opt: 1, show: v => !!v.name },
-      { k: 'pw', type: 'password', env: 'FPT_KENNWORT', label: 'Kennwort setzen (mind. 10 Zeichen, leer = unverändert)', opt: 1, show: v => !!v.name },
+      { k: 'pw', type: 'password', env: 'FPT_KENNWORT', min: 10, again: 1, label: 'Kennwort setzen (mind. 10 Zeichen, leer = unverändert)', opt: 1, show: v => !!v.name },
       { k: 'totp', type: 'check', label: 'Code-App (zweiter Faktor) einrichten – QR-Code erscheint in der Ausgabe', show: v => !!v.name },
       { k: 'api', type: 'check', label: 'Neuen API-Schlüssel für die Schnittstelle erzeugen', show: v => !!v.name },
       { k: 'rm', type: 'check', label: 'Benutzer löschen', show: v => !!v.name }],
@@ -281,14 +294,23 @@ const TASKS = [
   { id: 'decryptd', cat: 'crypt', icon: 'lock', danger: 1, title: 'Dauerhaft entschlüsseln', desc: 'Verschlüsseltes Laufwerk mit Kennwort in ein offenes Image (oder Laufwerk) umwandeln.',
     fields: [{ k: 'dev', type: 'disk', label: 'Verschlüsselte Quelle', allowFile: 1 }, { k: 'out', type: 'save', label: 'Ziel (offenes Image)', def: () => S.info.outDir + S.info.sep + 'entschluesselt.img' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort' }],
     args: v => ['decrypt', v.dev, v.out] },
-    { id: 'encfile', cat: 'crypt', icon: 'lock', title: 'Verschlüsselten Container anlegen', desc: 'Neue LUKS2- oder VeraCrypt-Datei (AES-256), danach als Quelle „crypt:DATEI“ nutzbar oder unter Linux mit cryptsetup; VeraCrypt-Container öffnet auch das echte VeraCrypt.',
-    fields: [{ k: 'out', type: 'save', label: 'Ziel-Datei', def: () => S.info.outDir + S.info.sep + 'container.luks' }, { k: 'size', type: 'text', label: 'Größe', ph: 'z. B. 2G' }, { k: 'vc', type: 'check', label: 'VeraCrypt-Format (statt LUKS2) – danach in VeraCrypt einmalig formatieren', def: false }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (mind. 8 Zeichen)' }],
-    target: 'none', args: v => { const a = ['encrypt', v.out, '--size', v.size]; if (v.vc) a.push('--veracrypt'); return a; } },
-  { id: 'encdev', cat: 'crypt', icon: 'lock', danger: 1, title: 'Laufwerk/USB-Stick verschlüsseln', desc: 'Laufwerk oder Partition in einen leeren LUKS2-Container umwandeln – ALLE Daten gehen verloren!',
-    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk/Partition', write: 1 }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (mind. 8 Zeichen)' }],
-    args: v => ['encrypt', v.dev] },
+  { id: 'encdev', cat: 'crypt', icon: 'lock', danger: v => v.kind !== 'bitlocker', title: 'Laufwerk oder USB-Stick verschlüsseln', desc: 'Danach fertig formatiert und sofort zu benutzen. Der bisherige Inhalt geht verloren (außer bei BitLocker).',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk/Partition', write: 1, parts: 1 }, { k: 'kind', type: 'select', label: 'Verfahren', def: () => encDefault(), options: () => encKinds(1), help: v => ENC_HELP[v.kind] },
+      { k: 'fs', type: 'select', label: 'Dateisystem', def: 'exfat', options: ENC_FS, show: v => encOwn(v) }, { k: 'name', type: 'text', label: 'Name des Laufwerks', opt: 1, show: v => v.kind !== 'bitlocker' },
+      { k: 'full', type: 'check', label: 'Alles überschreiben', help: 'Damit auch frühere Daten sicher weg sind. Dauert so lange, wie das Laufwerk zum Vollschreiben braucht.', show: v => v.kind !== 'apfs' }, newKey()],
+    args: v => { const a = ['encrypt', v.dev, '--type', v.kind]; if (encOwn(v)) a.push('--fs', v.fs); if (v.kind !== 'bitlocker' && v.name) a.push('--label', v.name); if (v.kind === 'bitlocker') a.push('--key-dir', S.info.outDir); if (v.full && v.kind !== 'apfs') a.push('--full'); return a; } },
+  { id: 'enczip', cat: 'crypt', icon: 'file', title: 'Dateien oder Ordner verschlüsseln (ZIP)', desc: 'AES-256-ZIP zum Verschicken oder Ablegen. Öffnen mit 7-Zip, WinRAR, Keka oder fpt.',
+    fields: [{ k: 'src', type: 'file', label: 'Datei oder Ordner', allowDir: 1 }, { k: 'out', type: 'save', label: 'Ziel (ZIP-Datei)', def: () => S.info.outDir + S.info.sep + 'verschluesselt.zip', help: 'Dateinamen und Größen bleiben ohne Kennwort sichtbar. Sollen auch sie geheim sein: Datei-Tresor nehmen.' }, newKey('Kennwort (mind. 8 Zeichen, ohne Umlaute)')],
+    target: 'none', args: v => ['encrypt', v.src, '--zip', v.out] },
+  { id: 'deczip', cat: 'crypt', icon: 'key', title: 'Verschlüsselte ZIP-Datei öffnen', desc: 'Entpackt AES-verschlüsselte ZIP-Dateien, auch von 7-Zip oder WinRAR. Vorhandene Dateien werden nicht überschrieben.',
+    fields: [{ k: 'file', type: 'file', label: 'ZIP-Datei', ext: ['.zip'] }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'zip-inhalt' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort' }],
+    target: 'none', args: v => ['decrypt', v.file, v.out] },
+  { id: 'encfile', cat: 'crypt', icon: 'lock', title: 'Verschlüsselten Container anlegen', desc: 'Eine Datei, die sich wie ein verschlüsseltes Laufwerk öffnen lässt – fertig formatiert.',
+    fields: [{ k: 'out', type: 'save', label: 'Ziel-Datei', def: () => S.info.outDir + S.info.sep + 'container', help: 'Die Endung (.luks oder .hc) ergänzt fpt.' }, { k: 'size', type: 'text', label: 'Größe', ph: 'z. B. 2G' }, { k: 'kind', type: 'select', label: 'Verfahren', def: () => encDefault(), options: () => encKinds(0), help: v => ENC_HELP[v.kind] },
+      { k: 'fs', type: 'select', label: 'Dateisystem', def: 'exfat', options: ENC_FS }, newKey()],
+    target: 'none', args: v => ['encrypt', v.out, '--type', v.kind, '--fs', v.fs, '--size', v.size] },
   { id: 'vaultc', cat: 'crypt', icon: 'lock', title: 'Datei-Tresor anlegen', desc: 'Einen Ordner verschlüsselt in eine Tresordatei packen. Optional ein zweiter, verborgener Ordner mit eigenem Kennwort.',
-    fields: [{ k: 'out', type: 'save', label: 'Tresordatei (.luks)', def: () => S.info.outDir + S.info.sep + 'tresor.luks' }, { k: 'dir', type: 'dir', label: 'Ordner (hineinpacken)' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (mind. 8 Zeichen)' }, { k: 'hidden', type: 'dir', label: 'Verborgener Ordner (optional)', opt: 1 }, { k: 'key2', type: 'password', env: 'FPT_KEY2', label: 'Kennwort für verborgenen Tresor', opt: 1, show: v => v.hidden }],
+    fields: [{ k: 'out', type: 'save', label: 'Tresordatei (.luks)', def: () => S.info.outDir + S.info.sep + 'tresor.luks' }, { k: 'dir', type: 'dir', label: 'Ordner (hineinpacken)' }, newKey(), { k: 'hidden', type: 'dir', label: 'Verborgener Ordner (optional)', opt: 1 }, { k: 'key2', type: 'password', env: 'FPT_KEY2', min: 8, again: 1, label: 'Kennwort für verborgenen Tresor', show: v => v.hidden }],
     target: 'none', args: v => { const a = ['vault', 'create', v.out, v.dir]; if (v.hidden) a.push('--hidden', v.hidden); return a; } },
   { id: 'vaulto', cat: 'crypt', icon: 'lock', title: 'Datei-Tresor öffnen', desc: 'Tresordatei entpacken. Das Kennwort entscheidet, welcher Inhalt (sichtbar oder verborgen) erscheint.',
     fields: [{ k: 'file', type: 'file', label: 'Tresordatei' }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'tresor-inhalt' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort' }],
@@ -361,7 +383,7 @@ const TASKS = [
     target: 'dst', args: v => { const a = ['clone', v.src, v.dst, '--verify']; if (v.skip) a.push('--skip-errors'); if (v.used) a.push('--used-only'); if (v.extend) a.push('--extend'); return a; } },
   { id: 'imgc', cat: 'image', icon: 'file', title: 'Image erstellen / konvertieren', desc: 'Komprimiert (.img.gz), roh (.img), verschlüsselt (.luks) oder als VHD für Windows/Hyper-V.', fields: [{ k: 'src', type: 'disk', label: 'Quelle (auch VHDX, VMDK, QCOW2, E01, Ex01, DMG …)', allowFile: 1 }, { k: 'dst', type: 'save', label: 'Ziel-Datei', def: () => S.info.outDir + S.info.sep + 'sicherung.img.gz' }, { k: 'skip', type: 'check', label: 'Lesefehler überspringen' }, { k: 'used', type: 'check', label: 'Nur belegte Bereiche (viel schneller; NTFS, ext, FAT, exFAT)' }, { k: 'fixed', type: 'check', label: 'VHD mit fester Größe', show: v => /\.vhd$/i.test(v.dst || '') },
       { k: 'enc', type: 'check', label: 'Verschlüsseln (LUKS2, AES-256 – unter Linux auch mit cryptsetup lesbar)', show: v => !/\.(vhd|e01)$/i.test(v.dst || '') },
-      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort für das Image (mindestens 8 Zeichen – ohne Kennwort keine Wiederherstellung!)', show: v => v.enc }],
+      { k: 'key', type: 'password', env: 'FPT_KEY', min: 8, again: 1, label: 'Kennwort für das Image (mindestens 8 Zeichen – ohne Kennwort keine Wiederherstellung!)', show: v => v.enc }],
     args: v => { const dst = v.enc ? v.dst.replace(/(\.img)?\.gz$/i, '.luks') : v.dst; const a = ['image', 'create', v.src, dst]; if (v.enc) a.push('--encrypt'); if (v.skip) a.push('--skip-errors'); if (v.fixed) a.push('--fixed'); if (v.used) a.push('--used-only'); return a; } },
   { id: 'e01', cat: 'image', icon: 'shield', title: 'Forensische Sicherung (E01)', desc: 'EnCase-kompatibles Abbild mit Fallangaben, MD5 und SHA-1 – lesbar in EnCase, X-Ways, FTK, Autopsy.',
     fields: [{ k: 'src', type: 'disk', label: 'Beweismittel (Laufwerk oder Image)', allowFile: 1 }, { k: 'dst', type: 'save', label: 'Ziel (.E01, auf einem ANDEREN Laufwerk)', def: () => S.info.outDir + S.info.sep + 'beweis.E01' },
@@ -814,9 +836,12 @@ function diskOptions(f, cur) {
     if (f.removable && !d.removable && !/USB|SD/i.test(d.transport + d.media)) continue;
     const lock = f.write && d.system;
     o += `<option value="${esc(d.path)}" ${d.path === cur ? 'selected' : ''} ${lock ? 'disabled' : ''}>${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}${lock ? ' (Systemlaufwerk, gesperrt)' : ''}</option>`;
-    if (!f.write && d.table) for (const p of d.table.parts || []) if (p.path) o += `<option value="${esc(p.path)}">  ↳ ${esc(p.path)}</option>`;
+    if (f.parts && !lock) for (const p of d.partitions || []) { // Windows: mit Buchstaben („E:“), sonst /dev/sdb1
+      const v = S.info.os === 'windows' ? (/^[A-Z]:$/i.test(p.name) ? p.name : '') : p.path;
+      if (v) o += `<option value="${esc(v)}" ${v === cur ? 'selected' : ''}>  ↳ ${esc(v)}${p.size ? ' – ' + sz(p.size) : ''}</option>`;
+    }
   }
-  if (cur && !S.disks.find(d => d.path === cur)) o += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
+  if (cur && !S.disks.find(d => d.path === cur) && !o.includes(`value="${esc(cur)}" selected`)) o += `<option value="${esc(cur)}" selected>${esc(cur)}</option>`;
   return o;
 }
 const diskListOptions = () => '<option value="">+ Laufwerk hinzufügen</option>' + S.disks.map(d => `<option value="${esc(d.path)}">${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}</option>`).join('');
@@ -842,7 +867,8 @@ function fieldHTML(f, val) {
       inner = `<select ${at}>${opts.map(([a, b]) => `<option value="${esc(a)}" ${a === v ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select>`; break;
     }
     case 'check': inner = `<label class="row ck"><input type="checkbox" ${at} ${v ? 'checked' : ''}> ${esc(f.label)}</label>`; break;
-    case 'password': inner = `<input type="password" autocomplete="off" ${at} value="${esc(v)}">`; break;
+    case 'password': inner = `<input type="password" autocomplete="${f.again ? 'new-password' : 'off'}" ${at} value="${esc(v)}">` + // neues Kennwort: zweimal eingeben, ein Tippfehler sperrt sonst aus
+      (f.again ? `<label class="f" for="${id}_2" style="margin-top:8px">Kennwort wiederholen</label><input type="password" autocomplete="new-password" id="${id}_2" data-k="${f.k}_2" value="${esc(val[f.k + '_2'] || '')}">` : ''); break;
     case 'number': inner = `<input type="number" ${at} value="${esc(v)}">`; break;
     default: inner = `<input ${at} value="${esc(v)}" placeholder="${esc(f.ph || '')}">`;
   }
@@ -851,7 +877,7 @@ function fieldHTML(f, val) {
   return `<div class="field"${group ? ` role="group" aria-labelledby="${id}-l"` : ''}>${f.type === 'check' ? '' : group ? `<div class="f" id="${id}-l">${lbl}</div>` : `<label class="f" for="${id}">${lbl}</label>`}${inner}${help ? `<div class="help" id="${id}-h">${esc(help)}</div>` : ''}</div>`;
 }
 function readForm() {
-  for (const el of $$('[data-k]', $('#view'))) W.val[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.value.trim();
+  for (const el of $$('[data-k]', $('#view'))) W.val[el.dataset.k] = el.type === 'checkbox' ? el.checked : el.type === 'password' ? el.value : el.value.trim();
 }
 function taskArgs() {
   const v = { ...W.val };
@@ -911,6 +937,12 @@ async function startTask() {
       continue;
     }
     if (f.type === 'disks' ? v[f.k].length < 2 : (v[f.k] === '' || v[f.k] == null)) { toast(`Bitte „${esc(f.label)}“ angeben.`, 'bad'); const el = $('#f-' + f.k); if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); } return; }
+  }
+  for (const f of t.fields) { // neues Kennwort: Fehler hier zeigen, nicht erst nach dem Bestätigen im Auftrag
+    if (f.type !== 'password' || !f.min || (f.show && !f.show(v)) || !v[f.k]) continue;
+    const err = [...v[f.k]].length < f.min ? `${tr('Kennwort zu kurz – mindestens')} ${f.min} ${tr('Zeichen')}` : v[f.k].trim() !== v[f.k] ? tr('Das Kennwort darf nicht mit einem Leerzeichen beginnen oder enden.')
+      : f.again && v[f.k] !== v[f.k + '_2'] ? tr('Die beiden Kennwörter stimmen nicht überein.') : '';
+    if (err) { toast(esc(err), 'bad'); const el = $('#f-' + f.k + (err === tr('Die beiden Kennwörter stimmen nicht überein.') ? '_2' : '')); if (el) { el.setAttribute('aria-invalid', 'true'); el.focus(); } return; }
   }
   const args = taskArgs();
   if (t.needCase) { // gewählter Ordner muss eine Fallakte sein – sonst klare Meldung statt fehlgeschlagenem Auftrag
@@ -989,7 +1021,8 @@ function confirmDanger(title, target, d, planArgs, umbau) {
     i.focus();
     i.oninput = () => b.disabled = i.value.trim().toUpperCase() !== word;
     b.onclick = () => { $('#modal').onclose = null; closeModal(); res(true); };
-    i.onkeydown = e => { if (e.key === 'Enter' && !b.disabled) b.click(); };
+    // preventDefault: Der Fokus springt beim Schließen auf „Starten“ zurück – sonst löst derselbe Tastendruck dort noch einmal aus.
+    i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!b.disabled && !e.repeat) b.click(); } };
     $('#modal').onclose = () => res(false);
   });
 }
@@ -1030,7 +1063,7 @@ function pickFile(o) {
       const pick = it => { $$('.fb-item').forEach(x => { x.classList.toggle('sel', x === it); x.setAttribute('aria-selected', String(x === it)); }); sel = it.dataset.p; $('#fbSel').textContent = sel; if (o.mode === 'save' && !it.dataset.dir) $('#fbName').value = sel.split(/[\\/]/).pop(); if (o.mode === 'dir' && it.dataset.dir) $('#fbDir').value = sel; };
       const open = it => { if (it.dataset.dir) load(it.dataset.p); else if (o.mode !== 'dir') finish(it.dataset.p); };
       fileKeys($('.fb-list'), { pick, open, up: () => load(r.parent) });
-      for (const i of [$('#fbName'), $('#fbDir')]) if (i) i.onkeydown = e => { if (e.key === 'Enter') $('#fbOk').click(); };
+      for (const i of [$('#fbName'), $('#fbDir')]) if (i) i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('#fbOk').click(); } };
       $('#fbOk').onclick = () => {
         const sep = S.info.sep || '/';
         if (o.mode === 'dir') { const t = $('#fbDir').value.trim(); finish(t || dir); }

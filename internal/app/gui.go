@@ -785,7 +785,7 @@ func jobEnvVars(env map[string]string) ([]string, error) {
 	var out []string
 	for k, v := range env {
 		switch k {
-		case "FPT_KEY", "FPT_KEYFILE", "FPT_TOKEN", "FPT_OPAL_PASSWORD", "FPT_FALL", "FPT_LANG", "FPT_BASIS", "FPT_SMTP_USER", "FPT_SMTP_PASSWORD", "FPT_KENNWORT", expectEnv:
+		case "FPT_KEY", "FPT_KEY2", "FPT_KEYFILE", "FPT_TOKEN", "FPT_OPAL_PASSWORD", "FPT_FALL", "FPT_LANG", "FPT_BASIS", "FPT_SMTP_USER", "FPT_SMTP_PASSWORD", "FPT_KENNWORT", expectEnv:
 			if v != "" {
 				out = append(out, k+"="+v)
 			}

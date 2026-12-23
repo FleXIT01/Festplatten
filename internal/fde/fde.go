@@ -25,6 +25,7 @@ type Volume struct {
 	key       []byte
 	Info      string
 	Hash      string // VeraCrypt: Kurzname der erkannten Schlüsselableitung (sha512, …, argon2); sonst leer
+	cipher    string // VeraCrypt, selbst angelegt: Name des Verfahrens
 	rw        bool   // selbst angelegter Container (CreateLUKS2): beschreibbar
 	mu        sync.Mutex
 	buf       []byte

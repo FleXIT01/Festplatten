@@ -28,6 +28,10 @@ var reportTail = map[string]bool{"wipe": true, "clone": true, "image": true, "re
 var reportSecret = map[string]bool{"decrypt": true, "encrypt": true, "crypto-erase": true, "crack": true, "findkey": true, "keyshare": true,
 	"unlock": true, "vault": true, "opal": true, "cert": true, "fleet": true, "mobile": true, "config": true, "netz": true}
 
+// reportErrors: geheime Befehle, deren Fehlermeldung („✖ …“) nie ein Kennwort enthält – sie darf mit, sonst weiß
+// niemand, was los war. Alles andere der Ausgabe bleibt weg.
+var reportErrors = map[string]bool{"encrypt": true, "decrypt": true, "unlock": true, "vault": true}
+
 // reportFlagValues: Schalter, deren Wert keine persönlichen Angaben enthält.
 var reportFlagValues = map[string]bool{"method": true, "verify": true, "passes": true, "fs": true, "type": true, "format": true,
 	"scheme": true, "table": true, "level": true, "size": true, "block": true, "bs": true}
@@ -170,7 +174,7 @@ func jobReport(args, lines []string, code int, secrets func([]string) []string) 
 		title += " " + args[1]
 	}
 	fmt.Fprintf(&b, "**Befehl:** `fpt %s`\n**Ergebnis:** %s\n", strings.ReplaceAll(cmd, "`", "'"), res)
-	if reportSecret[args[0]] {
+	if reportSecret[args[0]] && !(code != 0 && reportErrors[args[0]]) {
 		b.WriteString("\n(Ausgabe weggelassen: Sie kann bei diesem Befehl Kennwörter oder Schlüssel enthalten.)\n")
 		return title, b.String()
 	}
@@ -182,7 +186,7 @@ func jobReport(args, lines []string, code int, secrets func([]string) []string) 
 		if t == "" || strings.HasPrefix(t, "$") || strings.HasPrefix(t, hwLinkPrefix) {
 			continue
 		}
-		mark := strings.HasPrefix(t, "✖") || strings.HasPrefix(t, "⚠")
+		mark := strings.HasPrefix(t, "✖") || strings.HasPrefix(t, "⚠") && !reportSecret[args[0]]
 		if mark || reportTail[args[0]] && i >= len(lines)-25 {
 			keep = append(keep, reportScrub(l, sec))
 		}

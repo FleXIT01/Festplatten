@@ -2,6 +2,26 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- **Verschlüsseln, fertig zum Benutzen:** USB-Stick, Laufwerk, Partition oder Containerdatei sind nach dem Verschlüsseln
+  gleich formatiert (exFAT oder FAT32). Zur Wahl stehen VeraCrypt (Windows, macOS, Linux), LUKS2 (Linux), BitLocker
+  (Windows Pro/Enterprise/Education, die Daten bleiben erhalten) und APFS (Mac). Auf Wunsch überschreibt fpt dabei alles
+  Alte. Bisher ging in der Oberfläche nur LUKS2, und formatieren musste man selbst.
+- **Dateien und Ordner als verschlüsselte ZIP** (AES-256), zu öffnen mit 7-Zip, WinRAR, Keka oder fpt. fpt entpackt auch
+  AES-ZIP-Dateien anderer Programme.
+- **Kennwort zweimal eingeben:** Die Oberfläche prüft neue Kennwörter vor dem Start (Länge, Tippfehler, Leerzeichen am
+  Rand).
+
+### Behoben
+- **LÖSCHEN zweimal eintippen:** Wer den Dialog mit der Eingabetaste bestätigte, bekam ihn gleich noch einmal, obwohl der
+  Auftrag schon lief.
+- **Datei-Tresor mit verborgenem Ordner** ließ sich aus der Oberfläche nicht anlegen.
+- **`fpt encrypt` ersetzt keine vorhandene Datei mehr**, auch keinen älteren Container.
+- **Fehler auf GitHub melden:** Schlägt das Verschlüsseln oder Entschlüsseln fehl, steht jetzt die Fehlermeldung im
+  Bericht (ohne Namen und Pfade). Bisher fehlte sie, und der Grund war nicht zu erkennen.
+
 ## [2.11.2] – 2026-12-23
 
 ### Geändert

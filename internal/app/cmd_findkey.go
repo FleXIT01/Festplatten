@@ -9,6 +9,7 @@ import (
 	"github.com/flexit01/festplatten/internal/imaging"
 	"github.com/flexit01/festplatten/internal/keyfind"
 	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/zipaes"
 )
 
 func init() {
@@ -122,8 +123,9 @@ var _ = disk.List
 
 func init() {
 	register(&command{name: "decrypt", aliases: []string{"entschluesseln"}, group: "Datenrettung",
-		short: "Verschlüsseltes Laufwerk dauerhaft entschlüsseln (LUKS/BitLocker → offenes Image oder Laufwerk)",
+		short: "Verschlüsseltes Laufwerk dauerhaft entschlüsseln (→ offenes Image oder Laufwerk) oder verschlüsselte ZIP-Datei entpacken",
 		usage: `decrypt QUELLE ZIEL [--part N] [--verify]
+       decrypt DATEI.zip ORDNER   (AES-verschlüsselte ZIP-Datei entpacken)
        Liest die entschlüsselten Daten (Kennwort per FPT_KEY/Eingabe) und schreibt sie offen nach ZIEL
        (Image-Datei oder Laufwerk). Aus einem verschlüsselten wird ein ganz normales, lesbares Volume.`,
 		run: cmdDecrypt})
@@ -141,6 +143,9 @@ func cmdDecrypt(args []string) error {
 	}
 	if err := need(pos, 2, c); err != nil {
 		return err
+	}
+	if fi, err := os.Stat(pos[0]); err == nil && fi.Mode().IsRegular() && zipaes.Encrypted(pos[0]) {
+		return decryptZip(pos[0], pos[1])
 	}
 	src := "crypt:" + pos[0]
 	if *partN > 0 {
@@ -180,5 +185,20 @@ func cmdDecrypt(args []string) error {
 		return err
 	}
 	ui.OK("Entschlüsselt: %s nach %s, SHA-256 %s", ui.SI(res.Bytes), pos[1], res.SHA256)
+	return nil
+}
+
+// decryptZip entpackt eine AES-verschlüsselte ZIP-Datei nach dir.
+func decryptZip(p, dir string) error {
+	pw := os.Getenv("FPT_KEY")
+	if pw == "" {
+		pw = ui.ReadPassword("Kennwort: ")
+	}
+	n, err := zipaes.Extract(p, dir, []byte(pw), zipaes.Options{Stop: stopRequested,
+		Skip: func(name string, _ error) { ui.Warn("übersprungen (Verknüpfung oder Sonderdatei): %s", name) }})
+	if err != nil {
+		return err
+	}
+	ui.OK("%d Dateien entschlüsselt und geprüft: %s", n, dir)
 	return nil
 }

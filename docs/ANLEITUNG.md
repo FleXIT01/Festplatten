@@ -42,6 +42,8 @@ die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte
 | Platz für ein zweites System (z. B. Linux) | Partitionen → **Platz für Linux schaffen** | `fpt part platz` |
 | Partitionen verschieben oder in der Größe ändern | Partitionen → **Partitionen bearbeiten** | `fpt part umbau` |
 | Verschlüsseltes Laufwerk öffnen (BitLocker/LUKS/VeraCrypt/FileVault) | Verschlüsselung → **Entschlüsseln** | `fpt unlock` |
+| USB-Stick oder Laufwerk verschlüsseln | Verschlüsselung → **Laufwerk oder USB-Stick verschlüsseln** | `fpt encrypt` |
+| Dateien verschlüsselt verschicken | Verschlüsselung → **Dateien oder Ordner verschlüsseln (ZIP)** | `fpt encrypt … --zip` |
 | Eigenes Kennwort vergessen | Verschlüsselung → **Kennwort suchen** | `fpt crack` |
 | Ist der billige Stick wirklich so groß? | Diagnose → **Fälschungstest USB/SD** | `fpt fakecheck` |
 | Ist die Platte noch gesund? | Diagnose → **Gesundheit / SMART** | `fpt smart` |

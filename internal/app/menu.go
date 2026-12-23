@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -378,7 +379,7 @@ func runMenu() error {
 		case "16":
 			runSub("gui")
 		case "17":
-			s := ui.Ask("1) BitLocker/LUKS/VeraCrypt/FileVault prüfen  2) entschlüsseltes Image erstellen  3) Opal-Status  4) Opal entsperren  5) Opal PSID-Werksreset", "1")
+			s := ui.Ask("1) BitLocker/LUKS/VeraCrypt/FileVault prüfen  2) entschlüsseltes Image erstellen  3) Opal-Status  4) Opal entsperren  5) Opal PSID-Werksreset  6) Laufwerk verschlüsseln", "1")
 			switch s {
 			case "1":
 				runSub("unlock", pickDevice("Laufwerk oder Image"))
@@ -390,6 +391,15 @@ func runMenu() error {
 				runSub("opal", pickDevice("Laufwerk"), "--unlock", "--user", ui.Ask("Benutzer", "Admin1"))
 			case "5":
 				runSub("opal", pickDevice("Laufwerk"), "--psid-revert", ui.Ask("PSID vom Etikett", ""))
+			case "6":
+				def, kinds := "1", []string{"veracrypt", "luks", "bitlocker", "apfs"}
+				if runtime.GOOS == "linux" {
+					def = "2"
+				}
+				k := ui.Ask("1) VeraCrypt (alle Systeme)  2) LUKS2 (Linux)  3) BitLocker (Windows, Daten bleiben)  4) APFS (Mac)", def)
+				if i := strings.Index("1234", k); len(k) == 1 && i >= 0 {
+					runSub("encrypt", pickDevice("Laufwerk"), "--type", kinds[i])
+				}
 			}
 		case "18":
 			ui.Println("  Mitglieder mit Leerzeichen trennen, fehlende Platte als 'missing'.")

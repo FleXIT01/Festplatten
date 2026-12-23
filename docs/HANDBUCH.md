@@ -97,18 +97,18 @@ Ziel: einen verschlüsselten Container erstellen und zeigen, wie man ein vergess
 eigenen Container!) durchprobiert.
 
 ```bash
-fpt encrypt tresor.hc --veracrypt --cipher AES-Twofish --size 2G   # 1) Container anlegen
+fpt encrypt tresor.hc --type veracrypt --cipher AES-Twofish --size 2G   # 1) Container anlegen
 fpt crack tresor.hc --veracrypt --cipher AES-Twofish \             # 2) Kennwort suchen (eigener Container)
     --wordlist woerter.txt --rules
 fpt unlock tresor.hc --out offen.img                               # 3) Mit Kennwort öffnen
 ```
 
-Was passiert: `encrypt --veracrypt` legt einen echten VeraCrypt-Container an, den auch das Original-
-VeraCrypt öffnet; `--cipher` wählt Einzelchiffre oder Kaskade (AES, Serpent, Twofish, Camellia oder
+Was passiert: `encrypt --type veracrypt` legt einen echten VeraCrypt-Container an (fertig mit exFAT formatiert),
+den auch das Original-VeraCrypt öffnet; `--cipher` wählt Einzelchiffre oder Kaskade (AES, Serpent, Twofish, Camellia oder
 z. B. AES-Twofish). `crack` probiert Kennwörter aus einer Wortliste mit Regeln durch – gibt man
 `--cipher` an, muss fpt nicht alle Verfahren testen und ist viel schneller. Es gibt keine Hintertür:
-starke Zufallskennwörter bleiben praktisch unknackbar. Oberfläche: **Verschlüsselung → Verschlüsseln**
-bzw. **Kennwort suchen**.
+starke Zufallskennwörter bleiben praktisch unknackbar. Oberfläche: **Verschlüsselung →
+Verschlüsselten Container anlegen** bzw. **Vergessenes Kennwort suchen**.
 
 ### Beispiel 5: Auf eine neue, größere SSD umziehen
 
@@ -1231,18 +1231,47 @@ sudo fpt opal /dev/nvme0n1 --psid-revert ABCD…   # Werksreset, ALLE Daten weg
 
 ---
 
-### Selbst verschlüsseln (Laufwerk, Container, Tresor)
+### Selbst verschlüsseln (Laufwerk, Container, Dateien, Tresor)
+
+Welches Verfahren? Danach, **wo** es später aufgehen soll:
+
+| Verfahren | Öffnen unter | Zusatzprogramm | Bisherige Daten |
+|---|---|---|---|
+| `veracrypt` | Windows, macOS, Linux | VeraCrypt (kostenlos) | gehen verloren |
+| `luks` (Standard) | Linux | keines | gehen verloren |
+| `bitlocker` | jedes Windows; einrichten nur mit Pro, Enterprise oder Education | keines | **bleiben erhalten** |
+| `apfs` | macOS | keines | gehen verloren |
+| `--zip` (einzelne Dateien, Ordner) | überall | 7-Zip, WinRAR, Keka oder fpt | Originale bleiben liegen |
 
 ```bash
-sudo fpt encrypt /dev/sdb                 # Laufwerk/USB-Stick in LUKS2 umwandeln (leert es!)
-fpt encrypt geheim.luks --size 2G         # neue verschlüsselte Containerdatei (LUKS2)
-fpt encrypt geheim.hc --veracrypt --size 2G  # VeraCrypt-Container – öffnet auch im echten VeraCrypt
-fpt vault create tresor.luks ~/Belege     # Ordner verschlüsselt einpacken
-fpt vault open tresor.luks ~/wieder-da    # entpacken
+sudo fpt encrypt /dev/sdb --type veracrypt        # USB-Stick für alle Systeme (leert ihn!)
+sudo fpt encrypt /dev/sdb --label GEHEIM          # LUKS2 für Linux, Name des Laufwerks
+sudo fpt encrypt /dev/sdb2 --full                 # nur eine Partition, alles Alte überschreiben
+fpt encrypt E: --type bitlocker                   # Windows: Daten bleiben erhalten
+fpt encrypt geheim.hc --type veracrypt --size 2G  # Containerdatei
+fpt encrypt ~/Belege --zip belege.zip             # Ordner zum Verschicken
+fpt decrypt belege.zip ~/wieder-da                # ZIP entpacken (auch von 7-Zip/WinRAR)
+fpt vault create tresor.luks ~/Belege             # Ordner einpacken, auch die Namen sind geheim
+fpt vault open tresor.luks ~/wieder-da            # entpacken
 ```
 
-Alles nutzt LUKS2 (AES-256-XTS, Argon2id) und lässt sich mit `crypt:…` bzw. unter Linux mit `cryptsetup`
-öffnen. Ein **verborgener Tresor** (zweites Kennwort, eigener Ordner) entsteht mit
+Laufwerke und Container sind danach fertig formatiert (`--fs exfat`, `fat32` oder `keins`), und fpt öffnet sie zur
+Gegenprobe noch einmal mit dem Kennwort. Das Kennwort braucht mindestens 8 Zeichen; `FPT_KEY` ersetzt die Eingabe.
+Oberfläche: **Verschlüsselung → Laufwerk oder USB-Stick verschlüsseln**, **Dateien oder Ordner verschlüsseln (ZIP)**,
+**Verschlüsselten Container anlegen**.
+
+Gut zu wissen:
+
+* **Alte Daten:** Ohne `--full` („Alles überschreiben“) bleibt Früheres mit Rettungsprogrammen lesbar, bis es
+  überschrieben ist.
+* **VeraCrypt-Stick unter Windows:** Windows hält ihn für unformatiert und bietet das Formatieren an – immer „Abbrechen“.
+* **BitLocker:** Den Wiederherstellungsschlüssel speichert fpt **vor** dem Verschlüsseln als Textdatei (`--key-dir`,
+  nie auf dem Laufwerk selbst). Das Windows-Laufwerk (C:) verschlüsselt fpt nicht.
+* **ZIP:** Dateinamen und Größen sind ohne Kennwort sichtbar. Sollen sie geheim sein: Tresor oder Container nehmen.
+  Der Windows-Explorer öffnet AES-ZIP nicht.
+
+LUKS2 nutzt AES-256-XTS mit Argon2id, VeraCrypt AES-256-XTS mit SHA-512. In fpt öffnet man alles mit `crypt:…`.
+Ein **verborgener Tresor** (zweites Kennwort, eigener Ordner) entsteht mit
 `fpt vault create … --hidden ~/Streng-geheim`; beim Öffnen entscheidet das Kennwort, welcher Inhalt
 erscheint. Das ist eine einfache Abstreitbarkeit – für Fachleute sind zwei LUKS-Köpfe erkennbar, also kein
 vollwertiges verstecktes Volume wie bei VeraCrypt.

@@ -80,7 +80,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
           case 'file': if (!f.opt) W.val[f.k] = img; break;
           case 'save': if (!f.opt) W.val[f.k] = tmp + '/aus-' + id + '-' + f.k + (/E01/.test(f.label) ? '.E01' : '.img'); break;
           case 'dir': W.val[f.k] = tmp + '/ordner-' + id + '-' + f.k; break;
-          case 'password': W.val[f.k] = 'geheim'; break;
+          case 'password': W.val[f.k] = 'geheim-Wort-1'; if (f.again) W.val[f.k + '_2'] = W.val[f.k]; break;
           case 'number': if ((W.val[f.k] === '' || W.val[f.k] == null) && !f.opt) W.val[f.k] = 1; break;
           case 'check': case 'select': break;
           default: if (!W.val[f.k] && !f.opt) W.val[f.k] = 'Test';
@@ -181,6 +181,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     ['rescue', 'sim:ata:r5'], ['smart', 'sim:ata:r6'], ['info', 'sim:ata:r7'], ['caps', 'sim:nvme:r8'],
     ['hpa', 'sim:ata:r9'], ['clone', 'sim:ata:r10'], ['wipe', 'sim:ata:r11'], ['fzugang', 'sim:ata:r12'],
     ['pbak', 'sim:ata:r13'], ['imgv', 'sim:ata:r14'], ['datamap', 'sim:ata:r15'], ['slack', 'sim:ata:r16'],
+    ['encdev', 'sim:ata:r17'], ['encfile', ''], ['enczip', ''], ['deczip', ''],
   ];
   let fullRescue;
   for (const lang of ['de', 'en']) {
@@ -188,12 +189,24 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.goto(url);
     await ready();
     for (const [id, sim] of runs) {
-      if (lang === 'en' && !['smart', 'wipe', 'undelete', 'datamap'].includes(id)) continue;
+      if (lang === 'en' && !['smart', 'wipe', 'undelete', 'datamap', 'encdev', 'enczip'].includes(id)) continue;
       const have = await page.evaluate(id => !!TASKS.find(t => t.id === id), id);
       if (!have) { fail(`Aufgabe ${id} gibt es nicht`); continue; }
       await fill(id, sim);
       if (id === 'wipe') await page.evaluate(() => { W.val.method = 'zero'; W.val.verify = 'last'; renderTask($('#view')); });
       if (id === 'fzugang') await page.evaluate(() => { W.val.name = 'Testzugang'; renderTask($('#view')); });
+      if (id === 'encdev') { // Kennwortfehler zeigt die Seite sofort, nicht erst der Auftrag
+        for (const [a, b] of [['kurz', 'kurz'], [' Leerzeichen', ' Leerzeichen'], ['geheim-Wort-1', 'geheim-Wort-2']]) {
+          await page.fill('#f-key', a); await page.fill('#f-key_2', b); await page.click('#startBtn');
+          await page.waitForTimeout(150);
+          if (await page.locator('#confIn').isVisible() || !await page.locator('.toast').count()) fail(`[${lang}] Kennwort „${a}“/„${b}“ angenommen`);
+        }
+        await page.fill('#f-key', 'geheim-Wort-1'); await page.fill('#f-key_2', 'geheim-Wort-1');
+        await page.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
+      }
+      if (id === 'encfile') await page.evaluate(() => { W.val.size = '20M'; renderTask($('#view')); });
+      if (id === 'enczip') await page.evaluate(out => { W.val.out = out; renderTask($('#view')); }, `${tmp}/sicher-${lang}.zip`);
+      if (id === 'deczip') await page.evaluate(f => { W.val.file = f; renderTask($('#view')); }, `${tmp}/sicher-de.zip`);
       if (id === 'imgv') await page.evaluate(img => { W.val.file = img; renderTask($('#view')); }, img);
       const rescueStatus = url => url.pathname === '/api/job' || url.pathname === '/api/stream';
       let loadedPending = false;
@@ -226,7 +239,17 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       }
       if (await page.locator('#confIn').isVisible().catch(() => false)) {
         await page.fill('#confIn', 'LÖSCHEN');
-        await page.click('#confOk');
+        if (id === 'encdev') { // mit Enter bestätigen: Dialog bleibt zu, genau ein Auftrag (früher ging er gleich wieder auf)
+          let posts = 0;
+          const count = r => { if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/run') posts++; };
+          page.on('request', count);
+          await page.keyboard.press('Enter');
+          await page.waitForTimeout(400);
+          page.off('request', count);
+          if (await page.locator('#confIn').isVisible().catch(() => false)) fail(`[${lang}] Bestätigungsdialog nach Enter wieder offen`);
+          else if (posts !== 1) fail(`[${lang}] Enter im Dialog: ${posts} Aufträge statt 1`);
+          else ok(`[${lang}] Enter bestätigt genau einmal`);
+        } else await page.click('#confOk');
       }
       await page.waitForFunction(() => /^#\/job\//.test(location.hash), null, { timeout: 10000 }).catch(() => {});
       const jid = await page.evaluate(() => (location.hash.match(/#\/job\/(.+)/) || [])[1]);

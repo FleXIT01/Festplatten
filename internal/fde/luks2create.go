@@ -178,18 +178,31 @@ func FormatLUKS2Device(d disk.Device, password []byte, o CreateOptions) (*Volume
 	if d.Size() <= luksDataOffset {
 		return nil, fmt.Errorf("Ziel zu klein für LUKS2 (mindestens %d MiB)", (luksDataOffset>>20)+1)
 	}
+	if ss := int64(d.SectorSize()); o.Sector == 0 && ss == 4096 {
+		o.Sector = ss // 4K-Laufwerke nehmen nur ganze Sektoren
+	}
 	mk, h1, h2, area, err := luks2Artifacts(password, &o)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := d.WriteAt(h1, 0); err != nil {
+	// Alles vor den Nutzdaten in einem Zug: So verschwinden auch Kennungen alter Dateisysteme. Danach die
+	// Zweitkopie einer GPT-Partitionstabelle am Laufwerksende.
+	head := disk.AlignedBuf(luksDataOffset)
+	copy(head, h1)
+	copy(head[luksHdrSize:], h2)
+	copy(head[luksKeyArea:], area)
+	if _, err := d.WriteAt(head, 0); err != nil {
 		return nil, err
 	}
-	if _, err := d.WriteAt(h2, luksHdrSize); err != nil {
-		return nil, err
+	tail := int64(1 << 20)
+	if room := d.Size() - luksDataOffset; tail > room {
+		tail = room
 	}
-	if _, err := d.WriteAt(area, luksKeyArea); err != nil {
-		return nil, err
+	tail &^= 4095
+	if end := d.Size() &^ 4095; tail > 0 {
+		if _, err := d.WriteAt(disk.AlignedBuf(int(tail)), end-tail); err != nil {
+			return nil, err
+		}
 	}
 	if err := d.Sync(); err != nil {
 		return nil, err
@@ -198,8 +211,8 @@ func FormatLUKS2Device(d disk.Device, password []byte, o CreateOptions) (*Volume
 	if err != nil {
 		return nil, err
 	}
-	return &Volume{key: mk, src: d, off: luksDataOffset, size: d.Size() - luksDataOffset, sectorSize: o.Sector, c: c, kind: "LUKS2", rw: true,
-		Info: fmt.Sprintf("LUKS2, aes-xts-plain64, 512-Bit, Argon2id (%d MiB, %d Durchläufe)", o.Memory>>10, o.Time)}, nil
+	return &Volume{key: mk, src: d, off: luksDataOffset, size: (d.Size() - luksDataOffset) / o.Sector * o.Sector, sectorSize: o.Sector, c: c, kind: "LUKS2", rw: true,
+		Info: fmt.Sprintf("LUKS2, aes-xts-plain64, 512-Bit, Argon2id (%d MiB, t=%d)", o.Memory>>10, o.Time)}, nil
 }
 
 func CreateLUKS2(path string, password []byte, o CreateOptions) (*Volume, error) {
@@ -240,7 +253,7 @@ func CreateLUKS2(path string, password []byte, o CreateOptions) (*Volume, error)
 		d.Close()
 		return nil, err
 	}
-	v := &Volume{key: mk, src: d, off: luksDataOffset, size: d.Size() - luksDataOffset, sectorSize: o.Sector, c: c, kind: "LUKS2", rw: true,
-		Info: fmt.Sprintf("LUKS2, aes-xts-plain64, 512-Bit, Argon2id (%d MiB, %d Durchläufe)", o.Memory>>10, o.Time)}
+	v := &Volume{key: mk, src: d, off: luksDataOffset, size: (d.Size() - luksDataOffset) / o.Sector * o.Sector, sectorSize: o.Sector, c: c, kind: "LUKS2", rw: true,
+		Info: fmt.Sprintf("LUKS2, aes-xts-plain64, 512-Bit, Argon2id (%d MiB, t=%d)", o.Memory>>10, o.Time)}
 	return v, nil
 }

@@ -1435,16 +1435,22 @@ func waitForDevice(oldPath, serial string, size int64, max time.Duration) (strin
 }
 
 // newImagePassword liefert das Kennwort für ein neues verschlüsseltes Image (FPT_KEY oder zweimalige Eingabe).
-func newImagePassword() (string, error) {
+func newImagePassword() (string, error) { return askNewPassword("Kennwort für das Image: ") }
+
+// askNewPassword fragt ein neues Kennwort ab (FPT_KEY oder zweimalige Eingabe) und lehnt ab, was später Ärger macht.
+func askNewPassword(prompt string) (string, error) {
 	pw := os.Getenv("FPT_KEY")
 	if pw == "" {
-		pw = ui.ReadPassword("Kennwort für das Image: ")
+		pw = ui.ReadPassword(prompt)
 		if pw != "" && ui.ReadPassword("Kennwort wiederholen: ") != pw {
 			return "", fmt.Errorf("die Kennwörter stimmen nicht überein")
 		}
 	}
 	if len([]rune(pw)) < 8 {
 		return "", fmt.Errorf("Kennwort zu kurz – mindestens 8 Zeichen")
+	}
+	if strings.TrimSpace(pw) != pw {
+		return "", fmt.Errorf("das Kennwort beginnt oder endet mit einem Leerzeichen – das geht beim Eintippen später leicht verloren")
 	}
 	return pw, nil
 }

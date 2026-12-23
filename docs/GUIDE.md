@@ -27,6 +27,8 @@ command line; in the interface use the path shown in the middle column.
 | Remove individual files for good | Secure erase → **Erase files/folders** | `fpt shred` |
 | Move to a new, larger SSD | Clone & images → **Clone drive** | `fpt clone` |
 | Open an encrypted drive (BitLocker/LUKS/VeraCrypt/FileVault) | Encryption → **Decrypt** | `fpt unlock` |
+| Encrypt a USB stick or drive | Encryption → **Encrypt a drive or USB stick** | `fpt encrypt` |
+| Send files encrypted | Encryption → **Encrypt files or folders (ZIP)** | `fpt encrypt … --zip` |
 | Forgot your own password | Encryption → **Find password** | `fpt crack` |
 | Is the cheap stick really that big? | Diagnostics → **Fake check USB/SD** | `fpt fakecheck` |
 | Is the drive still healthy? | Diagnostics → **Health / SMART** | `fpt smart` |

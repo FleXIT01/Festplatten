@@ -187,8 +187,10 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Vergessenes Kennwort suchen | Eigenes LUKS-/BitLocker-Laufwerk mit Wortliste und Regeln durchprobieren. Nur für eigene Laufwerke! Starke Zufallskennwörter bleiben unknackbar. | `fpt crack` |
 | Schlüssel im Speicherabbild suchen | AES-Schlüssel (z. B. BitLocker/LUKS eines laufenden Systems) in einem RAM-Abbild oder hiberfil.sys finden. Nur eigene Systeme. | `fpt findkey` |
 | Dauerhaft entschlüsseln | Verschlüsseltes Laufwerk mit Kennwort in ein offenes Image (oder Laufwerk) umwandeln. | `fpt decrypt` |
-| Verschlüsselten Container anlegen | Neue LUKS2- oder VeraCrypt-Datei (AES-256), danach als Quelle „crypt:DATEI“ nutzbar oder unter Linux mit cryptsetup; VeraCrypt-Container öffnet auch das echte VeraCrypt. | `fpt encrypt` |
-| Laufwerk/USB-Stick verschlüsseln | Laufwerk oder Partition in einen leeren LUKS2-Container umwandeln – ALLE Daten gehen verloren! | `fpt encrypt` |
+| Laufwerk oder USB-Stick verschlüsseln | Danach fertig formatiert und sofort zu benutzen. Der bisherige Inhalt geht verloren (außer bei BitLocker). | `fpt encrypt` |
+| Dateien oder Ordner verschlüsseln (ZIP) | AES-256-ZIP zum Verschicken oder Ablegen. Öffnen mit 7-Zip, WinRAR, Keka oder fpt. | `fpt encrypt` |
+| Verschlüsselte ZIP-Datei öffnen | Entpackt AES-verschlüsselte ZIP-Dateien, auch von 7-Zip oder WinRAR. Vorhandene Dateien werden nicht überschrieben. | `fpt decrypt` |
+| Verschlüsselten Container anlegen | Eine Datei, die sich wie ein verschlüsseltes Laufwerk öffnen lässt – fertig formatiert. | `fpt encrypt` |
 | Datei-Tresor anlegen | Einen Ordner verschlüsselt in eine Tresordatei packen. Optional ein zweiter, verborgener Ordner mit eigenem Kennwort. | `fpt vault create` |
 | Datei-Tresor öffnen | Tresordatei entpacken. Das Kennwort entscheidet, welcher Inhalt (sichtbar oder verborgen) erscheint. | `fpt vault open` |
 | Schlüssel aufteilen (Shamir) | Ein Kennwort in mehrere Teile aufteilen; eine Mindestzahl genügt zur Wiederherstellung. Teile getrennt aufbewahren. | `fpt keyshare split` |
@@ -306,7 +308,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 117 Assistenten.
+Insgesamt 119 Assistenten.
 
 ---
 
@@ -350,11 +352,11 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt unlock` | entsperren | BitLocker (Vista–Win11), LUKS1/2, VeraCrypt/TrueCrypt und APFS-FileVault entschlüsseln – Analyse oder entschlüsseltes Image |
 | `fpt datamap` | datenkarte, entropy | Datenkarte: wo auf dem Datenträger Text, Fotos/Videos, Verschlüsseltes, Leeres liegt |
 | `fpt dbrecover` | db-retten | Beschädigte Datenbanken auslesen (SQLite) – rettet Datensätze, die ein Treiber ablehnt |
-| `fpt encrypt` | verschluesseln, verschlüsseln | Laufwerk, Partition oder neue Containerdatei mit LUKS2 (AES-256) oder VeraCrypt verschlüsseln |
+| `fpt encrypt` | verschluesseln, verschlüsseln | Laufwerk, Stick, Partition, Containerdatei oder Dateien und Ordner verschlüsseln (LUKS2, VeraCrypt, BitLocker, APFS, ZIP) |
 | `fpt vault` | tresor | Verschlüsselter Datei-Tresor (Ordner hinein/heraus), optional mit verborgenem zweiten Tresor |
 | `fpt fall` | case, akte, fallakte | Fallakte mit lückenlosem, fälschungssicherem Protokoll (Chain of Custody) |
 | `fpt findkey` | schluessel-suchen | AES-Schlüssel in einem RAM-Abbild oder einer Ruhezustandsdatei (hiberfil.sys) suchen |
-| `fpt decrypt` | entschluesseln | Verschlüsseltes Laufwerk dauerhaft entschlüsseln (LUKS/BitLocker → offenes Image oder Laufwerk) |
+| `fpt decrypt` | entschluesseln | Verschlüsseltes Laufwerk dauerhaft entschlüsseln (→ offenes Image oder Laufwerk) oder verschlüsselte ZIP-Datei entpacken |
 | `fpt keyshare` | schluesselteilen, shamir | Kennwort/Schlüssel in mehrere Teile aufteilen (Shamir) – k von n genügen zur Wiederherstellung |
 | `fpt lvm` |  | Linux-LVM2 lesen (auch Synology SHR, QNAP): Volumegruppen und logische Volumes anzeigen |
 | `fpt photos` | fotos | Gerettete Fotos nach Aufnahmedatum sortieren und Duplikate finden |

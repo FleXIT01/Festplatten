@@ -77,7 +77,8 @@ Wer das ganze Projekt geladen hat (*Code → Download ZIP*), startet `Starten-Wi
 | **Gelöschte Dateien** zurückholen | *Datenrettung → Gelöschte Dateien suchen* | `fpt undelete QUELLE --out ZIEL` | [Praxis 9](docs/PRAXIS.md#9-auftrag-daten-retten) |
 | **Defekte Platte** retten | *Datenrettung → Defektes Laufwerk sichern* | `fpt rescue GERÄT abbild.img` | [Praxis 9](docs/PRAXIS.md#9-auftrag-daten-retten) |
 | Rechner startet nicht / Platte im Laptop bearbeiten | — | **Live-Stick** `fpt usb live GERÄT` | [Praxis 3–4](docs/PRAXIS.md#3-live-stick-erstellen) |
-| BitLocker, LUKS, **VeraCrypt** öffnen oder anlegen | *Verschlüsselung* | `fpt unlock`, `fpt encrypt --veracrypt` | [Praxis 10](docs/PRAXIS.md#10-veracrypt-in-der-praxis) |
+| BitLocker, LUKS, **VeraCrypt** öffnen | *Verschlüsselung* | `fpt unlock` | [Praxis 10](docs/PRAXIS.md#10-veracrypt-in-der-praxis) |
+| Stick, Laufwerk, Dateien **verschlüsseln** | *Verschlüsselung* | `fpt encrypt` | [Handbuch](docs/HANDBUCH.md#selbst-verschlüsseln-laufwerk-container-dateien-tresor) |
 | Verdacht auf **BIOS-/Boot-Schädling**, Boot-Taste unbekannt | *Diagnose → Boot- & Firmware-Sicherheit* | `fpt bootsec`, `fpt bootsec --keys` | [Praxis 7](docs/PRAXIS.md#7-verdacht-auf-bios-uefi-schädling) |
 | **C: zu klein**, Partition verschieben/vergrößern | *Partitionen → C: vergrößern* bzw. *Partitionen bearbeiten* | `fpt part umbau GERÄT NR:size=…` | [Funktionsreferenz](docs/FUNKTIONEN.md) |
 | Laufwerk **regelmäßig sichern** (nur Änderungen, verschlüsselt, Zeitplan) | *Sichern → Jetzt sichern* bzw. *Sicherung planen* | `fpt backup run GERÄT ORDNER` | [Anleitung 6](docs/ANLEITUNG.md#laufwerk-regelmäßig-sichern) |
@@ -243,7 +244,8 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Vorschaubilder** | `fpt thumbs` | Windows (thumbcache Vista bis 11) und Linux (GNOME/KDE/XFCE, **mit Name des Originals**), auch aus **gelöschten Resten** auf dem ganzen Laufwerk – zeigt Fotos, deren Original längst überschrieben ist |
 | Verlorene Partitionen | `fpt part scan [--deep] [--write gpt\|mbr]` | auch über Sicherungs-Bootsektoren/-Superblöcke |
 | Reparatur | `fpt part fix`, `fpt part bootfix` | GPT aus Sicherung, NTFS/FAT32/exFAT-Bootsektoren |
-| **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, SHA-512/SHA-256, PIM, verstecktes Volume, Sicherungskopf; **Systemverschlüsselung** des Windows-Bootlaufwerks (Kopf in Sektor 62); Container auch **anlegen** mit `fpt encrypt --veracrypt`), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
+| **Entschlüsselung** | `fpt unlock`, Quelle `crypt:GERÄT#PART` | **BitLocker** Vista–Windows 11 (Kennwort, Wiederherstellungsschlüssel, .BEK), **LUKS1/2** (PBKDF2, Argon2), **VeraCrypt/TrueCrypt** (AES-256-XTS, SHA-512/SHA-256, PIM, verstecktes Volume, Sicherungskopf; **Systemverschlüsselung** des Windows-Bootlaufwerks (Kopf in Sektor 62)), **APFS FileVault** (Kennwort oder Wiederherstellungsschlüssel, auch aus CoreStorage konvertiert) |
+| **Verschlüsseln** | `fpt encrypt` | Laufwerk, Stick, Partition oder Containerdatei mit **VeraCrypt** (alle Systeme), **LUKS2** (Linux), **BitLocker** (Windows, Daten bleiben erhalten) oder **APFS** (Mac), sofort formatiert; Dateien und Ordner als **AES-256-ZIP** |
 | **RAID-Rekonstruktion** | `fpt raid detect`, Quelle `raid:…` | RAID 0/1/4/5/6/10/JBOD, md-Metadaten (mdadm, Synology, QNAP), **fehlende Platten**, **Parametersuche ohne Metadaten** |
 | **Windows-Schattenkopien** | `fpt vss list`, Quelle `vss:QUELLE#N` | frühere Dateistände („Vorherige Versionen“), z. B. nach Erpressungssoftware |
 | **LVM2** (Synology SHR, QNAP) | `fpt lvm show`, Quelle `lvm:PV1+PV2#VOLUME` | lineare, gestreifte und gespiegelte Volumes über mehrere PVs, auch auf RAID; gegen echtes lvm2 geprüft |
