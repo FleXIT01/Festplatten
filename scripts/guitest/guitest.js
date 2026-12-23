@@ -1128,11 +1128,10 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
         if (h === '#/task/wipe' && (r.on !== 'Löschen' || r.title !== 'Sicher löschen')) { bad++; fail(`${dev}: Assistent „Sicher löschen“ – Tab „${r.on}“, Titel „${r.title}“`); }
       }
       await mp.click('#menuBtn');
-      await mp.waitForTimeout(400);
-      const open = await mp.evaluate(() => document.getElementById('side').getBoundingClientRect().left >= 0);
+      const bis = f => mp.waitForFunction(f, null, { timeout: 10000 }).then(() => true, () => false); // Ergebnis zählt, nicht die Dauer der Animation
+      const open = await bis(() => document.getElementById('side').getBoundingClientRect().left >= 0);
       await mp.click('#nav a[href="#/cat/diag"]');
-      await mp.waitForTimeout(400);
-      const closed = await mp.evaluate(() => document.getElementById('side').getBoundingClientRect().right <= 0 && location.hash === '#/cat/diag');
+      const closed = await bis(() => document.getElementById('side').getBoundingClientRect().right <= 0 && location.hash === '#/cat/diag');
       if (!open || !closed) { bad++; fail(`${dev}: Menü-Schublade (offen ${open}, nach Auswahl zu und gewechselt ${closed})`); }
       const man = await mp.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); const m = await (await fetch(l.href)).json(); const st = await fetch(m.start_url); return { name: m.name, display: m.display, ok: st.ok, icons: m.icons.length }; });
       if (man.display !== 'standalone' || !man.ok || man.icons < 2) { bad++; fail(`${dev}: Web-App-Beschreibung ${JSON.stringify(man)}`); }
