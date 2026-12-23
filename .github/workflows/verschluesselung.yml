@@ -41,7 +41,7 @@ jobs:
       - name: cryptsetup öffnet und beschreibt alles
         run: |
           set -euo pipefail
-          S="sudo -E"
+          S="sudo env FPT_KEY=$FPT_KEY FPT_LANG=de"
           pruefe() { # Gerät/Datei, Verfahren, Dateisystem
             local extra=(); [ "$2" = veracrypt ] && extra=(--type tcrypt --veracrypt)
             printf %s "$FPT_KEY" | $S cryptsetup open "${extra[@]}" "$1" geheim -
@@ -141,14 +141,22 @@ jobs:
           $n = (Get-Disk | Where-Object { $_.Location -eq $vhd }).Number
           ./fpt.exe encrypt "\\.\PhysicalDrive$n" --type veracrypt --yes; if ($LASTEXITCODE) { throw "Laufwerk: $LASTEXITCODE" }
           ./fpt.exe encrypt c --type veracrypt --size 60M; if ($LASTEXITCODE) { throw "Container: $LASTEXITCODE" }
-          foreach ($v in @("$pwd\c.hc", "\Device\Harddisk$n\Partition0")) {
+          # Vergleich: ein Container, den VeraCrypt selbst angelegt hat. Geht auch der nicht auf, liegt es am Testrechner.
+          $f = Start-Process 'C:\Program Files\VeraCrypt\VeraCrypt Format.exe' -ArgumentList "/create `"$pwd\k.hc`" /size 40M /password $env:FPT_KEY /hash sha512 /encryption AES /filesystem FAT /pim 0 /silent /force" -PassThru
+          if (-not $f.WaitForExit(180000)) { throw 'VeraCrypt Format hängt' }
+          Get-Service veracrypt -ErrorAction SilentlyContinue | Format-Table; Get-Item $vc | ForEach-Object { $_.VersionInfo.FileVersion }
+          ./fpt.exe unlock k.hc --out k.img --yes; if ($LASTEXITCODE) { throw 'fpt öffnet den Container von VeraCrypt nicht' }
+          $schlecht = @()
+          foreach ($v in @("$pwd\k.hc", "$pwd\c.hc", "\Device\Harddisk$n\Partition0")) {
             $p = Start-Process $vc -ArgumentList "/volume `"$v`" /letter V /password $env:FPT_KEY /quit /silent" -PassThru
-            if (-not $p.WaitForExit(120000)) { throw 'VeraCrypt hängt' }
-            if (-not (Test-Path V:\)) { throw "$v nicht eingebunden" }
+            if (-not $p.WaitForExit(120000)) { $p.Kill(); Write-Output "✖ $v hängt"; $schlecht += $v; continue }
+            for ($i = 0; $i -lt 20 -and -not (Test-Path V:\); $i++) { Start-Sleep -Milliseconds 500 }
+            if (-not (Test-Path V:\)) { Write-Output "✖ $v nicht eingebunden (Exit $($p.ExitCode))"; $schlecht += $v; continue }
             'Hallo' | Set-Content V:\a.txt; Get-Volume V | Format-Table
             $p = Start-Process $vc -ArgumentList '/dismount V /quit /silent /force' -PassThru; $p.WaitForExit(60000) | Out-Null
             Write-Output "✔ $v"
           }
+          if ($schlecht) { throw ($schlecht -join ', ') }
 
   macos:
     runs-on: macos-latest
