@@ -9,7 +9,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "internal/fde/*create*.go"
+      - "internal/fde/*.go"
       - "internal/fsx/exfatformat.go"
       - "internal/fsx/format.go"
       - "internal/app/cmd_encrypt*.go"
