@@ -113,8 +113,8 @@ func hwIssue(rep *hwReport) (title, body, link string) {
 			body = hwIssueBody(rep, hwSummary{}, hwSummaryOf(rep, n[1]))
 		}
 		q := url.Values{}
+		// Kein „labels“: Ohne Schreibrecht im Projekt antwortet GitHub darauf mit 404. Die Vorlage setzt es selbst.
 		q.Set("template", "hardware-protokoll.md")
-		q.Set("labels", "hardware")
 		q.Set("title", title)
 		q.Set("body", body)
 		link = hwRepo + "/issues/new?" + q.Encode()
@@ -216,7 +216,9 @@ func showHWSubmission(rep *hwReport, file string, noOpen bool) {
 		}
 		return
 	}
-	openBrowser(link)
+	if err := openExternal(link); err != nil {
+		ui.Info("Der Browser ließ sich nicht öffnen – bitte die Adresse oben selbst öffnen.")
+	}
 }
 
 // newestHWReport sucht das jüngste Prüfprotokoll im Ordner.

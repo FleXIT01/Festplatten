@@ -300,6 +300,9 @@ has that the current state no longer has.
   in the live system menu item **26** (onto a second USB stick), or `fpt support`. The ZIP file contains no
   passwords, keys or file contents. A step-by-step list for testing on real hardware (German):
   [Prüfliste](PRUEFLISTE.md).
+* **A job failed, or you want to give feedback:** below every finished job there is **Report on GitHub**. Read the
+  suggested text, add what happened, then **Open on GitHub** and send it there (free account). fpt removes paths,
+  names and serial numbers first and opens your default browser, whichever it is.
 * **Help confirm fpt on real drives:** **Diagnostics → Hardware test**, then **Submit on GitHub** – the
   report is pre-filled (serial number shortened), you only sign in and send it. All reports end up in
   [tested hardware](HARDWARE.md).

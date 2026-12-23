@@ -1090,7 +1090,7 @@ async function viewJob(v, id) {
   if (shownJob !== view) return;
   v.innerHTML = `<div class="row"><a href="#/jobs" class="btn ghost">← Aufträge</a></div><div class="row" style="margin:8px 0 12px"><h1 style="margin:0">${esc(j.title)}</h1><span class="spacer"></span><span id="jstat" role="status"></span>
      <button class="danger" id="jstop">${ic('stop')} Abbrechen</button><button id="jforget" class="ghost">Aus Liste entfernen</button></div>
-     <div class="cmd" style="margin-bottom:12px">fpt ${esc(j.args.join(' '))}</div><div class="card" id="jprog"></div><div id="jresult"></div><div id="jnext"></div>
+     <div class="cmd" style="margin-bottom:12px">fpt ${esc(j.args.join(' '))}</div><div class="card" id="jprog"></div><div id="jresult"></div><div id="jnext"></div><div id="jreport"></div>
      <h2>Ausgabe</h2><pre class="log" id="jlog" tabindex="0" aria-label="Ausgabe"></pre>`;
   const log = $('#jlog');
   log.textContent = '';
@@ -1139,6 +1139,7 @@ function onJobDone(j) {
       <div class="row" style="margin-top:8px"><a class="btn ghost" href="${src}" target="_blank">In eigenem Fenster öffnen</a></div>`;
   }
   if (j.args && j.args[0] === 'hwtest') renderHWSubmit($('#jresult'), j);
+  if (!$('#hwSubmit')) renderReport($('#jreport'), j);
   if (j.kind === 'rescue') renderRescueResult($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
   else if (j.kind === 'undelete-scan') {
@@ -1158,15 +1159,11 @@ function renderHWSubmit(box, job) {
   box.innerHTML = `<div class="card ok" style="margin-top:12px"><div class="row"><h2 style="margin:0">${ic('upload')} Bericht einreichen</h2></div>
     <p class="small">Danke! Der Bericht hilft, fpt auf weiterer Hardware zu bestätigen. Übertragen wird nur, was in der Ausgabe unten unter „Das wird übertragen“ steht – die Seriennummer ist gekürzt. Auf GitHub (kostenloses Konto) nur noch „Submit new issue“ drücken; vorher lässt sich alles ändern.</p>
     <div class="row"><a class="btn primary" id="hwSubmit" target="_blank" rel="noopener">${ic('upload')} Auf GitHub einreichen</a><button class="btn" id="hwCopy">Bericht kopieren</button></div>
-    <p class="small mut">Zeigt GitHub einen Fehler oder ein leeres Formular? Dort zuerst anmelden und dann hier noch einmal klicken. Klappt es nicht: „Bericht kopieren“ und den Text auf GitHub in ein neues Issue einfügen.</p>
+    <p class="small mut">${GH_HELP}</p>
     <textarea class="mono" id="hwText" readonly rows="8" style="width:100%" aria-label="Text des Berichts" hidden></textarea></div>`;
   box.querySelector('#hwSubmit').href = link;
   const text = new URL(link).searchParams.get('body') || '';
-  box.querySelector('#hwCopy').onclick = async () => {
-    try { await navigator.clipboard.writeText(text); toast('Bericht kopiert.', 'ok'); } catch (e) { // ohne Zwischenablage: Text zum Markieren zeigen
-      const ta = box.querySelector('#hwText'); ta.value = text; ta.hidden = false; ta.focus(); ta.select();
-    }
-  };
+  box.querySelector('#hwCopy').onclick = () => copyText(text, box.querySelector('#hwText'));
 }
 
 // Nach dem Aktualisieren: fpt mit der neuen Fassung neu starten (gleiche Adresse) und die Seite neu laden.
@@ -1594,7 +1591,7 @@ function viewAbout(v) {
    <div class="card"><h2 class="h3">Am Handy</h2><ul style="margin:0 0 10px;padding-left:18px"><li><b>Android-App</b> – installieren, dann den QR-Code mit der Kamera scannen und „Mit fpt öffnen“ wählen. Ohne Zertifikatswarnung, merkt sich das Live-System.</li><li><b>Web-App</b> (Android und iPhone) – im Browsermenü „Zum Startbildschirm hinzufügen“ (iPhone: Teilen → „Zum Home-Bildschirm“). Nach einem Neustart von fpt den QR-Code neu scannen.</li></ul>
     <a class="btn" href="https://github.com/FleXIT01/Festplatten/releases/latest" target="_blank" rel="noopener">Android-App laden</a></div>
    <div class="card"><h2 class="h3">Problem melden</h2><p class="mut">Etwas funktioniert nicht (z. B. Netzwerk, WLAN, ein Laufwerk wird nicht erkannt)? Die Diagnose sammelt Netzwerkkarten mit Treiber und Zustand, Geräte ohne Treiber, Kernel-Meldungen, Laufwerke und Boot-Modus in einer ZIP-Datei – ohne Kennwörter, Schlüssel oder Dateiinhalte. Einfach mitschicken.</p>
-    <div class="row" style="margin:6px 0"><button class="btn" id="diagBtn">${ic('download')} Diagnose ${i.local ? 'speichern' : 'herunterladen'}</button></div><div id="diagRes" class="small mut"></div></div>
+    <div class="row" style="margin:6px 0"><button class="btn" id="diagBtn">${ic('download')} Diagnose ${i.local ? 'speichern' : 'herunterladen'}</button></div><div id="diagRes" class="small mut"></div><p class="small mut">Die ZIP-Datei kannst du auf GitHub einfach in das Textfeld ziehen.</p><div id="aboutReport"></div></div>
    <div class="card"><h2 class="h3">Kommandozeile</h2><p class="mut">Jeder Assistent zeigt den entsprechenden Befehl – für Skripte und Wiederholung. Alle Befehle: <span class="mono">fpt help</span></p></div>
    <div class="card"><h2 class="h3">Erste Schritte</h2><ol style="margin:0 0 10px;padding-left:20px"><li><b>Übersicht</b>: alle Laufwerke mit Größe und Gesundheit – ein Klick zeigt Details und Aktionen.</li><li><b>Aufgabe wählen</b> (links), z. B. „Sicher löschen“ oder „Datenrettung“.</li><li><b>Assistent ausfüllen</b> – rechts steht, was passieren wird; „Ausführen“ startet.</li><li><b>Fortschritt</b> unter „Aufträge“; fpt meldet, wenn etwas fertig ist.</li></ol>
     <a class="btn" href="https://github.com/FleXIT01/Festplatten/blob/main/docs/ANLEITUNG.md" target="_blank" rel="noopener">Anleitung öffnen</a> <a class="btn ghost" href="https://github.com/FleXIT01/Festplatten/blob/main/docs/HANDBUCH.md" target="_blank" rel="noopener">Handbuch</a></div>
@@ -1607,6 +1604,7 @@ function viewAbout(v) {
     refreshJobs();
     location.hash = '#/job/' + r.id;
   };
+  renderReport($('#aboutReport'));
   const db = $('#diagBtn');
   if (db) db.onclick = async () => {
     db.disabled = true; $('#diagRes').textContent = 'Sammle …';
@@ -1686,14 +1684,6 @@ window.addEventListener('hashchange', route);
 $('#menuBtn').onclick = () => drawer(true);
 $('#scrim').onclick = () => drawer(false);
 $('#nav').addEventListener('click', e => { if (e.target.closest('a')) drawer(false); });
-// Projektseiten im normalen Browser des Benutzers öffnen: das App-Fenster hat ein eigenes Profil ohne GitHub-Anmeldung.
-document.addEventListener('click', async e => {
-  const a = e.target.closest && e.target.closest('a[target="_blank"]');
-  if (!a || !a.href.startsWith('https://github.com/FleXIT01/Festplatten/') || !S.info || !S.info.local) return;
-  e.preventDefault();
-  const href = a.href;
-  try { await post('/api/extern', { url: href }); toast('Im Browser geöffnet.', 'ok'); } catch (err) { window.open(href, '_blank', 'noopener'); }
-});
 window.addEventListener('hashchange', () => drawer(false));
 (async () => {
   applyTheme();

@@ -36,6 +36,9 @@ func TestHWIssue(t *testing.T) {
 	if u.Query().Get("body") != body || u.Query().Get("title") != title || u.Query().Get("template") != "hardware-protokoll.md" {
 		t.Fatal("Adresse enthält Titel/Text/Vorlage nicht")
 	}
+	if u.Query().Has("labels") {
+		t.Fatal("labels ergibt für Fremde 404")
+	}
 	if strings.Contains(body, "S6PTNM0T123456X") || strings.Contains(title, "S6PTNM0T123456X") {
 		t.Fatal("vollständige Seriennummer im Bericht")
 	}

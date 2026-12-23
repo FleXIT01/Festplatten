@@ -1,0 +1,215 @@
+package app
+
+import (
+	"fmt"
+	"net/http"
+	"os"
+	"os/user"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"sort"
+	"strings"
+
+	fpt "github.com/flexit01/festplatten"
+	"github.com/flexit01/festplatten/internal/disk"
+)
+
+// „Auf GitHub melden“ für jeden Auftrag: fpt schlägt einen Text vor, den der Nutzer sieht und ändern kann;
+// abgeschickt wird erst auf GitHub. Issues sind öffentlich, deshalb kommt nur hinein, was sicher harmlos ist:
+// Pfade, Namen, Seriennummern und Adressen werden ersetzt, Befehle mit Kennwörtern liefern keine Ausgabe.
+
+// reportTail: Ausgabe besteht aus Geräte- und Fortschrittsmeldungen – die letzten Zeilen dürfen mit.
+var reportTail = map[string]bool{"wipe": true, "clone": true, "image": true, "rescue": true, "smart": true, "hwtest": true,
+	"usb": true, "part": true, "surface": true, "fakecheck": true, "bench": true, "sanitize": true, "hpa": true, "firmware": true,
+	"bootrepair": true, "bootsec": true, "update": true, "raid": true, "lvm": true, "spaces": true, "info": true, "list": true}
+
+// reportSecret: Argumente oder Ausgabe können Kennwörter und Schlüssel enthalten – gar keine Ausgabe.
+var reportSecret = map[string]bool{"decrypt": true, "encrypt": true, "crypto-erase": true, "crack": true, "findkey": true, "keyshare": true,
+	"unlock": true, "vault": true, "opal": true, "cert": true, "fleet": true, "mobile": true, "config": true, "netz": true}
+
+// reportFlagValues: Schalter, deren Wert keine persönlichen Angaben enthält.
+var reportFlagValues = map[string]bool{"method": true, "verify": true, "passes": true, "fs": true, "type": true, "format": true,
+	"scheme": true, "table": true, "level": true, "size": true, "block": true, "bs": true}
+
+var (
+	reWord   = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+	reDevice = regexp.MustCompile(`^(/dev/[A-Za-z0-9/_-]+|\\\\\.\\[A-Za-z0-9]+|sim:[a-z:]+)$`)
+	rePath   = regexp.MustCompile(`(^|[\s"'„“«(=\[…])((?:[A-Za-z]:\\|\\\\|~?/)[^\s"'„“”»,;)\]]+)`)
+	reQuoted = regexp.MustCompile(`["„“«']([^"„“”«»']*[/\\][^"„“”«»']*)["“”»']`) // Pfade mit Leerzeichen stehen meist in Anführungszeichen
+	reSerial = regexp.MustCompile(`(?i)\b(SN|S/N|Seriennummer|Serial(?: number)?)([:=\s]+)([^\s,;)]+)`)
+	reHidden = regexp.MustCompile(`(?i)\d{6}(?:-\d{6}){7}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:[0-9a-f]{2}:){5}[0-9a-f]{2}|\b\d{1,3}(?:\.\d{1,3}){3}\b|[^\s@]+@[^\s@]+\.[a-z]{2,}|\b[0-9a-f]{32,}\b`)
+)
+
+// reportCommand liefert den Befehl ohne persönliche Angaben und die weggelassenen Werte.
+func reportCommand(args []string) (string, []string) {
+	var out, hidden []string
+	flag := ""
+	for i, a := range args {
+		switch {
+		case strings.HasPrefix(a, "-"):
+			name, val := a, ""
+			if k := strings.Index(a, "="); k > 0 {
+				name, val = a[:k], a[k+1:]
+			}
+			flag = strings.TrimLeft(name, "-")
+			if val != "" && !reportFlagValues[flag] {
+				hidden = append(hidden, val)
+				a = name + "=…"
+			}
+			if val != "" {
+				flag = ""
+			}
+			out = append(out, a)
+			continue
+		case i == 0, i == 1 && reWord.MatchString(a) && len(a) <= 14, reDevice.MatchString(a), flag != "" && reportFlagValues[flag]:
+			out = append(out, a)
+		default:
+			hidden = append(hidden, a)
+			out = append(out, "…"+safeExt(a))
+		}
+		flag = ""
+	}
+	return strings.Join(out, " "), hidden
+}
+
+func safeExt(p string) string {
+	e := filepath.Ext(p)
+	if len(e) < 2 || len(e) > 6 || !reWord.MatchString(strings.ToLower(e[1:])) {
+		return ""
+	}
+	return e
+}
+
+// reportScrub ersetzt in einer Ausgabezeile alles, was Person, Rechner oder einzelnes Gerät verrät.
+func reportScrub(s string, secrets []string) string {
+	for _, x := range secrets {
+		s = strings.ReplaceAll(s, x, "…"+safeExt(x))
+	}
+	s = reHidden.ReplaceAllString(s, "…")
+	s = reQuoted.ReplaceAllStringFunc(s, func(m string) string {
+		p := reQuoted.FindStringSubmatch(m)
+		if reDevice.MatchString(p[1]) {
+			return m
+		}
+		return "„…" + safeExt(p[1]) + "“"
+	})
+	s = rePath.ReplaceAllStringFunc(s, func(m string) string {
+		p := rePath.FindStringSubmatch(m)
+		if reDevice.MatchString(strings.TrimRight(p[2], ".:")) {
+			return m
+		}
+		return p[1] + "…" + safeExt(p[2])
+	})
+	s = reSerial.ReplaceAllStringFunc(s, func(m string) string {
+		p := reSerial.FindStringSubmatch(m)
+		return p[1] + p[2] + shortSerial(p[3])
+	})
+	s = strings.ReplaceAll(s, "……", "…")
+	return clip(strings.ReplaceAll(s, "```", "'''"), 200)
+}
+
+// reportSecrets: Werte, die nie in einem Bericht stehen dürfen, längste zuerst.
+func reportSecrets(hidden []string) []string {
+	add := append([]string{}, hidden...)
+	if h, err := os.UserHomeDir(); err == nil {
+		add = append(add, h)
+	}
+	if h, err := os.Hostname(); err == nil {
+		add = append(add, h)
+	}
+	if u, err := user.Current(); err == nil && u.Username != "root" {
+		add = append(add, u.Username, u.Name)
+		if k := strings.LastIndex(u.Username, `\`); k >= 0 {
+			add = append(add, u.Username[k+1:])
+		}
+	}
+	if u := desktopUser(); u != nil {
+		add = append(add, u.home, u.name)
+	}
+	if l, err := disk.List(); err == nil {
+		for _, d := range l {
+			add = append(add, strings.TrimSpace(d.Serial))
+		}
+	}
+	var out []string
+	for _, x := range add {
+		if len([]rune(x)) >= 3 && x != "root" {
+			out = append(out, x)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return len(out[i]) > len(out[j]) })
+	return out
+}
+
+func reportSystem() string {
+	name := map[string]string{"windows": "Windows", "darwin": "macOS", "linux": "Linux"}[runtime.GOOS]
+	if runningLive() {
+		name = "fpt-Live-System"
+	}
+	return name + " (" + runtime.GOARCH + ")"
+}
+
+// jobReport schlägt Titel und Text vor. args leer: allgemeine Meldung ohne Auftrag.
+func jobReport(args, lines []string, code int, secrets func([]string) []string) (title, body string) {
+	var b strings.Builder
+	b.WriteString("**Was ist passiert?** (bitte in ein, zwei Sätzen ergänzen)\n\n\n")
+	fmt.Fprintf(&b, "**System:** %s · fpt %s\n", reportSystem(), fpt.Version)
+	if len(args) == 0 {
+		b.WriteString("**Laufwerk und Anschluss:** \n")
+		return "Problem: ", b.String()
+	}
+	cmd, hidden := reportCommand(args)
+	title = "Rückmeldung: fpt " + args[0]
+	res := "erfolgreich"
+	if code != 0 {
+		title = "Fehler: fpt " + args[0]
+		res = fmt.Sprintf("Fehler %d", code)
+	}
+	if len(args) > 1 && reWord.MatchString(args[1]) && len(args[1]) <= 14 {
+		title += " " + args[1]
+	}
+	fmt.Fprintf(&b, "**Befehl:** `fpt %s`\n**Ergebnis:** %s\n", strings.ReplaceAll(cmd, "`", "'"), res)
+	if reportSecret[args[0]] {
+		b.WriteString("\n(Ausgabe weggelassen: Sie kann bei diesem Befehl Kennwörter oder Schlüssel enthalten.)\n")
+		return title, b.String()
+	}
+	sec := secrets(hidden)
+	var keep []string
+	for i, l := range lines {
+		l = strings.TrimRight(l, " \r\n")
+		t := strings.TrimSpace(l)
+		if t == "" || strings.HasPrefix(t, "$") || strings.HasPrefix(t, hwLinkPrefix) {
+			continue
+		}
+		mark := strings.HasPrefix(t, "✖") || strings.HasPrefix(t, "⚠")
+		if mark || reportTail[args[0]] && i >= len(lines)-25 {
+			keep = append(keep, reportScrub(l, sec))
+		}
+	}
+	if len(keep) > 25 {
+		keep = keep[len(keep)-25:]
+	}
+	if len(keep) > 0 {
+		b.WriteString("\n**Ausgabe (Auszug, Pfade und Namen entfernt):**\n```\n" + strings.Join(keep, "\n") + "\n```\n")
+	}
+	return title, b.String()
+}
+
+// report (GET ?id=…) liefert den Vorschlag für einen Auftrag, ohne id eine allgemeine Meldung.
+func (s *guiServer) report(w http.ResponseWriter, r *http.Request) {
+	var args, lines []string
+	code := 0
+	if r.URL.Query().Get("id") != "" {
+		j := s.jobByID(r)
+		if j == nil {
+			http.Error(w, "unbekannter Auftrag", 404)
+			return
+		}
+		j.mu.Lock()
+		args, lines, code = append(args, j.Args...), append(lines, j.lines...), j.Code
+		j.mu.Unlock()
+	}
+	title, body := jobReport(args, lines, code, reportSecrets)
+	writeJSON(w, map[string]string{"title": title, "body": body})
+}

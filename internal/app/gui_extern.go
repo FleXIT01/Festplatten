@@ -1,16 +1,19 @@
 package app
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"net/url"
 	"os/exec"
 	"path"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -89,18 +92,29 @@ func (s *guiServer) externGo(w http.ResponseWriter, r *http.Request) {
 
 // startBrowser öffnet eine Adresse mit dem Standardprogramm und meldet, wenn das nicht geht.
 func startBrowser(url string) error {
-	var cmd *exec.Cmd
 	switch runtime.GOOS {
 	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+		return runBrowser(exec.Command("rundll32", "url.dll,FileProtocolHandler", url))
 	case "darwin":
-		cmd = asDesktopUser("open", url)
-	default:
-		if _, err := exec.LookPath("xdg-open"); err != nil {
-			return err
-		}
-		cmd = asDesktopUser("xdg-open", url)
+		return runBrowser(asDesktopUser("open", url))
 	}
+	err := errors.New("kein Browser gefunden")
+	for _, c := range linuxOpeners {
+		if _, e := exec.LookPath(c[0]); e != nil {
+			continue
+		}
+		if err = runBrowser(asDesktopUser(c[0], append(append([]string{}, c[1:]...), url)...)); err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+// linuxOpeners: zuerst der eingestellte Standardbrowser, sonst irgendein vorhandener.
+var linuxOpeners = [][]string{{"xdg-open"}, {"gio", "open"}, {"sensible-browser"}, {"x-www-browser"}, {"firefox"}, {"firefox-esr"},
+	{"librewolf"}, {"google-chrome"}, {"chromium"}, {"chromium-browser"}, {"brave-browser"}, {"microsoft-edge"}, {"vivaldi"}, {"opera"}, {"epiphany"}, {"konqueror"}, {"falkon"}}
+
+func runBrowser(cmd *exec.Cmd) error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
@@ -109,9 +123,51 @@ func startBrowser(url string) error {
 	select {
 	case err := <-done:
 		if err != nil {
-			return errors.New("kein Browser gefunden: " + err.Error())
+			return err
 		}
 	case <-time.After(3 * time.Second): // läuft noch: der Browser selbst
 	}
 	return nil
+}
+
+// openExternal öffnet eine auch sehr lange Adresse von der Kommandozeile aus. Der Browser bekommt nur eine
+// kurze lokale Adresse, die einmal weiterleitet (siehe oben: Windows und lange Adressen).
+func openExternal(link string) error {
+	if len(link) < 1800 {
+		return startBrowser(link)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return err
+	}
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	p := "/go/" + hex.EncodeToString(b)
+	fetched := make(chan struct{})
+	var once sync.Once
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != p || r.Host != ln.Addr().String() {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		http.Redirect(w, r, link, http.StatusFound)
+		once.Do(func() { close(fetched) })
+	})}
+	go func() { _ = srv.Serve(ln) }()
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(ctx) // laufende Antwort noch zu Ende schicken
+	}()
+	if err := startBrowser("http://" + ln.Addr().String() + p); err != nil {
+		return err
+	}
+	select {
+	case <-fetched:
+		return nil
+	case <-time.After(20 * time.Second):
+		return errors.New("der Browser hat die Seite nicht abgerufen")
+	}
 }

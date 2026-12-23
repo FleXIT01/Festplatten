@@ -9,7 +9,8 @@
 //
 // Aufruf: node scripts/guitest/guitest.js PFAD/ZU/fpt     (aus dem Projektordner)
 'use strict';
-const { chromium } = require('playwright');
+const playwright = require('playwright');
+const BROWSER = process.env.GUITEST_BROWSER || 'chromium'; // chromium, firefox oder webkit (Safari)
 const { spawn } = require('child_process');
 const { once } = require('events');
 const assert = require('node:assert/strict');
@@ -45,6 +46,11 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     proc.once('exit', c => { clearTimeout(timer); rej(new Error('fpt gui beendet: ' + c)); });
     proc.once('error', e => { clearTimeout(timer); rej(e); });
   });
+  // Der „Standardbrowser“ dieses Tests schreibt nur auf, was er öffnen soll.
+  const opened = path.join(tmp, 'geoeffnet.txt'), fakeBin = path.join(tmp, 'bin');
+  fs.mkdirSync(fakeBin);
+  fs.writeFileSync(path.join(fakeBin, 'xdg-open'), `#!/bin/sh\nprintf %s "$1" > '${opened}'\n`, { mode: 0o755 });
+  env.PATH = fakeBin + path.delimiter + env.PATH;
   let url = await startGUI();
   const api = async (p, body) => {
     const base = new URL(url);
@@ -54,7 +60,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     return response.json();
   };
 
-  const browser = await chromium.launch();
+  const browser = await playwright[BROWSER].launch();
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push('JS-Fehler: ' + e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 3).join(' ').trim()));
@@ -1215,6 +1221,43 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       const dis = await page.$eval('input[data-pe="size"][data-i="1"]', e => e.disabled);
       if (!dis) fail('Partitionseditor: Größe einer Partition ohne Dateisystem änderbar');
     } catch (e) { fail('Partitionseditor: ' + e.message); }
+  }
+
+  // „Auf GitHub melden“: nach jedem Auftrag und unter Info & Hilfe; der Standardbrowser bekommt das fertige Formular.
+  if (process.platform === 'linux') {
+    await page.evaluate(l => localStorage.setItem('fptLang', l), 'de');
+    const geheim = path.join(tmp, 'Familie Huber', 'liste.img');
+    const waitJob = async id => { for (;;) { const j = await api('/api/job?id=' + id); if (j.done) return j; await page.waitForTimeout(100); } };
+    const melden = async (box, was, soll) => {
+      await page.locator(box + ' summary').click();
+      await page.waitForFunction(b => $(b + ' .rbody') && $(b + ' .rbody').value, box);
+      const body = await page.locator(box + ' .rbody').inputValue();
+      if (body.includes('Huber') || body.includes(tmp)) fail(`Melden (${was}): Pfad im Bericht: ${body}`);
+      if (!soll.test(body)) fail(`Melden (${was}): Text unvollständig: ${body}`);
+      await page.locator(box + ' .rtitle').fill('Mein Titel');
+      await page.locator(box + ' .rbody').fill(body + '\nÄnderung von mir ' + 'x'.repeat(9000));
+      fs.rmSync(opened, { force: true });
+      const pages = page.context().pages().length;
+      await page.locator(box + ' .rgo').click();
+      for (let i = 0; i < 50 && !fs.existsSync(opened); i++) await page.waitForTimeout(100);
+      if (!fs.existsSync(opened)) return fail(`Melden (${was}): Standardbrowser nicht geöffnet`);
+      const r = await fetch(fs.readFileSync(opened, 'utf8'), { redirect: 'manual' });
+      const to = new URL(r.headers.get('location') || 'about:blank');
+      if (to.origin + to.pathname !== 'https://github.com/FleXIT01/Festplatten/issues/new' || to.searchParams.get('title') !== 'Mein Titel' || !to.searchParams.get('body').includes('Änderung von mir')) fail(`Melden (${was}): falsche Adresse ${String(to).slice(0, 200)}`);
+      else if (encodeURIComponent(String(to)).length > 7500) fail(`Melden (${was}): Adresse zu lang für die Anmeldung bei GitHub`);
+      else if (page.context().pages().length !== pages) fail(`Melden (${was}): zusätzliches Fenster im App-Profil`);
+      else ok(`Auf GitHub melden (${was}): geändertes Formular im Standardbrowser, ohne Pfade`);
+    };
+    for (const [was, args, soll] of [['Fehler', ['info', geheim], /Fehler \d/], ['Erfolg', ['list'], /erfolgreich/]]) {
+      const { id } = await api('/api/run', { args, title: 'Meldetest ' + was });
+      await waitJob(id);
+      await page.goto(url + '#/job/' + id); await page.reload();
+      await page.locator('#jreport summary').waitFor();
+      await melden('#jreport', was, soll);
+    }
+    await page.goto(url + '#/about'); await page.reload(); await ready();
+    await page.locator('#aboutReport summary').waitFor();
+    await melden('#aboutReport', 'Info & Hilfe', /System:/);
   }
 
   // Selbst aktualisieren wie ein Anwender: „Auf neue Version prüfen“ → „Jetzt aktualisieren“.

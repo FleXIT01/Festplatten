@@ -4,10 +4,20 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Neu
+- **Alles auf GitHub melden:** Unter jedem fertigen Auftrag und unter *Info & Hilfe → Problem melden* gibt es jetzt
+  „Auf GitHub melden“. fpt füllt die Meldung aus, man kann sie vorher lesen und ändern. Pfade, Namen, Adressen und
+  Seriennummern werden entfernt; bei Befehlen mit Kennwörtern kommt keine Ausgabe hinein.
+
 ### Behoben
 - **Hardware-Bericht einreichen:** „Auf GitHub einreichen“ öffnet jetzt den normalen Browser, in dem man angemeldet
   ist, statt des eigenen fpt-Fensters. Der Bericht ist kürzer, damit das ausgefüllte Formular auch nach dem Anmelden
   da ist. Das Ergebnis der Gegenprobe geht beim Kürzen nicht mehr verloren. Neu: Knopf „Bericht kopieren“.
+- **Einreichen ging nur mit Schreibrecht im Projekt:** Laut GitHub führt die bisherige Adresse bei allen anderen zu
+  einer Fehlerseite (404), weil sie eine Markierung setzen wollte. Die setzt jetzt die Vorlage.
+- **Alle Browser:** Klappt der eingestellte Standardbrowser unter Linux nicht, nimmt fpt den nächsten vorhandenen
+  (Firefox, Chrome, Chromium, Brave, Edge, Vivaldi, Opera …). Die Oberfläche wird jetzt auch mit Firefox und der
+  Safari-Technik (WebKit) automatisch getestet.
 
 ## [2.11.0] – 2026-12-22
 

@@ -496,6 +496,11 @@ Einstellungen dort fort, wo sie aufgehört haben.
 In `Dokumente/fpt-Zertifikate` und `Dokumente/fpt-Rettung` (in jedem Assistenten änderbar). Den
 genauen Pfad zeigt **Info & Hilfe**.
 
+**Ein Auftrag ist fehlgeschlagen, oder ich will eine Rückmeldung geben.**
+Unter jedem fertigen Auftrag steht **Auf GitHub melden**. Aufklappen, den vorgeschlagenen Text kurz durchlesen und
+ergänzen, was passiert ist, dann **Auf GitHub öffnen** und dort absenden (kostenloses Konto). Pfade, Namen und
+Seriennummern entfernt fpt vorher. Geöffnet wird der eingestellte Standardbrowser, egal welcher.
+
 **Etwas anderes klappt nicht (Netzwerk, WLAN, Laufwerk wird nicht erkannt …).**
 Diagnose speichern und dem Fehlerbericht beilegen: in der Oberfläche **Info & Hilfe → Problem melden →
 Diagnose speichern** (landet in *Downloads*; über die Fernbedienung am Handy wird sie heruntergeladen), im

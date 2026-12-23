@@ -82,16 +82,22 @@ jobs:
     # alle Assistenten in allen Sprachen, Aufträge per Klick gegen Images und simulierte Laufwerke
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit] # Chrome/Edge/Brave/Opera, Firefox, Safari
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version: stable
       - name: Playwright
-        run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps chromium
+        run: npm install --no-save --no-package-lock playwright@1 && npx playwright install --with-deps ${{ matrix.browser }}
       - name: Testbau mit Testschlüssel
         run: go build -ldflags "-X github.com/flexit01/festplatten/internal/updsign.testKey=$(sed -n 's/.*"public":"\([^"]*\)".*/\1/p' scripts/guitest/testkey.json)" -o fpt-test ./cmd/fpt
       - run: node scripts/guitest/guitest.js ./fpt-test
+        env:
+          GUITEST_BROWSER: ${{ matrix.browser }}
 
   build:
     needs: test

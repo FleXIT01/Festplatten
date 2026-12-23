@@ -44,6 +44,7 @@ func cmdSupport(args []string) error {
 	}
 	ui.OK("Diagnose gespeichert: %s", where)
 	ui.Info("Sie enthält keine Kennwörter, Schlüssel oder Dateiinhalte – vor dem Versenden gern prüfen (normale ZIP-Datei mit Textdateien).")
+	ui.Info("Auf GitHub melden (kostenloses Konto), die ZIP-Datei dort ins Textfeld ziehen: %s", hwRepo+"/issues/new/choose")
 	return nil
 }
 
