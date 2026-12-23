@@ -14,6 +14,10 @@ func asDesktopUser(name string, args ...string) *exec.Cmd { return exec.Command(
 
 func chownTree(string) error { return nil }
 
+// Aus PowerShell 7 gestartet, erbt fpt deren Modulpfad. Windows PowerShell, das fpt für BitLocker, Sicherungen und
+// Verknüpfungen aufruft, lädt damit die falschen Module und scheitert. Ohne die Variable nimmt sie ihren eigenen Pfad.
+func init() { os.Unsetenv("PSModulePath") }
+
 // hideWindow verhindert aufblitzende Konsolenfenster bei Unterprozessen.
 func hideWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW

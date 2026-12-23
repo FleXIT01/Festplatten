@@ -17,6 +17,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Behoben
 - **LÖSCHEN zweimal eintippen:** Wer den Dialog mit der Eingabetaste bestätigte, bekam ihn gleich noch einmal, obwohl der
   Auftrag schon lief.
+- **VeraCrypt-Laufwerke unter Windows und macOS:** Sticks und Platten, die ganz mit VeraCrypt verschlüsselt sind, konnte
+  fpt dort nicht öffnen („The parameter is incorrect“). Containerdateien waren nicht betroffen.
+- **Windows, Start aus PowerShell 7:** Funktionen, die Windows PowerShell brauchen, scheitern nicht mehr an falschen
+  Modulen.
 - **Datei-Tresor mit verborgenem Ordner** ließ sich aus der Oberfläche nicht anlegen.
 - **`fpt encrypt` ersetzt keine vorhandene Datei mehr**, auch keinen älteren Container.
 - **Fehler auf GitHub melden:** Schlägt das Verschlüsseln oder Entschlüsseln fehl, steht jetzt die Fehlermeldung im

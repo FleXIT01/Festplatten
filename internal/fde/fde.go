@@ -31,6 +31,27 @@ type Volume struct {
 	buf       []byte
 }
 
+// readSrc/writeSrc: Zugriff auf das Laufwerk. Verschlüsselt wird bei VeraCrypt immer in 512-Byte-Einheiten,
+// Laufwerke mit 4096-Byte-Sektoren nehmen aber nur ganze Sektoren.
+func (v *Volume) readSrc(b []byte, off int64) error {
+	if int64(v.src.SectorSize()) <= v.sectorSize {
+		return disk.ReadFull(v.src, b, off)
+	}
+	r, err := disk.ReadSectors(v.src, off, len(b))
+	if err == nil && copy(b, r) < len(b) {
+		err = io.ErrUnexpectedEOF
+	}
+	return err
+}
+
+func (v *Volume) writeSrc(b []byte, off int64) error {
+	if int64(v.src.SectorSize()) <= v.sectorSize {
+		_, err := v.src.WriteAt(b, off)
+		return err
+	}
+	return disk.WriteSectors(v.src, off, b)
+}
+
 func (v *Volume) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 || off >= v.size {
 		return 0, io.EOF
@@ -58,7 +79,7 @@ func (v *Volume) ReadAt(p []byte, off int64) (int, error) {
 			v.buf = make([]byte, need)
 		}
 		b := v.buf[:need]
-		if err := disk.ReadFull(v.src, b, v.off+s*ss); err != nil {
+		if err := v.readSrc(b, v.off+s*ss); err != nil {
 			return done, err
 		}
 		for k := int64(0); k < cnt; k++ {
@@ -123,7 +144,7 @@ func (v *Volume) WriteAt(p []byte, off int64) (int, error) {
 			lo, hi := int(k*ss), int((k+1)*ss)
 			if from > lo || from+n < hi {
 				sec := make([]byte, ss)
-				if err := disk.ReadFull(v.src, sec, v.off+(s+k)*ss); err != nil {
+				if err := v.readSrc(sec, v.off+(s+k)*ss); err != nil {
 					return done, err
 				}
 				v.c.DecryptSector(sec, v.ivOffset+uint64(s+k))
@@ -138,7 +159,7 @@ func (v *Volume) WriteAt(p []byte, off int64) (int, error) {
 		for k := int64(0); k < cnt; k++ {
 			v.c.EncryptSector(b[k*ss:(k+1)*ss], v.ivOffset+uint64(s+k))
 		}
-		if _, err := v.src.WriteAt(b, v.off+s*ss); err != nil {
+		if err := v.writeSrc(b, v.off+s*ss); err != nil {
 			return done, err
 		}
 		done += n

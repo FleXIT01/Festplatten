@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"hash"
 	"hash/crc32"
+	"io"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -233,14 +234,14 @@ func vcParseHeader(d disk.Device, hdrOff int64, pw []byte, o VeraCryptOptions) (
 	if err != nil {
 		return nil, vcPRF{}, vcEA{}, err
 	}
-	salt := make([]byte, vcSaltSize)
-	if _, err := d.ReadAt(salt, hdrOff); err != nil {
+	h, err := disk.ReadSectors(d, hdrOff, vcSaltSize+vcEncHeaderSize) // Windows und macOS lesen Laufwerke nur in ganzen Sektoren
+	if err != nil {
 		return nil, vcPRF{}, vcEA{}, err
 	}
-	enc := make([]byte, vcEncHeaderSize)
-	if _, err := d.ReadAt(enc, hdrOff+vcSaltSize); err != nil {
-		return nil, vcPRF{}, vcEA{}, err
+	if len(h) < vcSaltSize+vcEncHeaderSize {
+		return nil, vcPRF{}, vcEA{}, io.ErrUnexpectedEOF
 	}
+	salt, enc := h[:vcSaltSize:vcSaltSize], h[vcSaltSize:]
 	type result struct {
 		buf []byte
 		p   vcPRF

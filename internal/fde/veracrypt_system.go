@@ -32,8 +32,8 @@ const (
 // HasBootSignature: Sektor 0 trägt 0x55AA (MBR bzw. Schutz-MBR einer GPT) – Voraussetzung für ein
 // Bootlaufwerk und damit für eine Systemverschlüsselung.
 func HasBootSignature(d disk.Device) bool {
-	b := make([]byte, 512)
-	if n, _ := d.ReadAt(b, 0); n < 512 {
+	b, err := disk.ReadSectors(d, 0, 512)
+	if err != nil || len(b) < 512 {
 		return false
 	}
 	return b[510] == 0x55 && b[511] == 0xAA
