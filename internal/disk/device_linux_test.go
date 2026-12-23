@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/testutil"
@@ -181,6 +182,38 @@ func TestLoopUnmountBeforeWrite(t *testing.T) {
 	}
 	d.Close()
 	if _, err := os.Stat("/sys/class/block/" + path[5:] + "p2"); err == nil {
+		t.Error("alte Partition noch da")
+	}
+}
+
+// Nach dem Schreiben sieht sich das System (udev) die Partitionen oft noch kurz an. Das Einlesen der neuen
+// Tabelle darf daran nicht scheitern, sonst zeigt Linux die alten Partitionen weiter an.
+func TestLoopRereadPartitionsBusy(t *testing.T) {
+	path, _ := testutil.Loop(t, 16<<20, 512)
+	partition(t, path)
+	d, err := disk.Open(path, disk.OpenOptions{Write: true, Exclusive: true, PrepareWrite: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	if _, err := d.WriteAt(make([]byte, 1<<20), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	p1, err := os.Open(path + "p1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed := make(chan struct{})
+	go func() { time.Sleep(300 * time.Millisecond); p1.Close(); close(closed) }()
+	err = disk.RereadPartitions(d)
+	<-closed
+	if err != nil {
+		t.Fatalf("kurz belegte Partition: %v", err)
+	}
+	if _, err := os.Stat("/sys/class/block/" + path[5:] + "p1"); err == nil {
 		t.Error("alte Partition noch da")
 	}
 }

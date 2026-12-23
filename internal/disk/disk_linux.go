@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -130,15 +131,21 @@ func FlushCache(d Device) error {
 }
 
 // RereadPartitions fordert den Kernel auf, die Partitionstabelle neu einzulesen.
+// Der Kernel lehnt das ab (EBUSY), solange eine Partition offen ist. Direkt nach dem Schreiben ist das oft
+// nur kurz udev, das sich die Partitionen ansieht – darum bis zu zwei Sekunden lang wiederholen.
 func RereadPartitions(d Device) error {
 	if d.IsFile() {
 		return nil
 	}
-	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, d.Fd(), blkRRPart, 0)
-	if e != 0 {
-		return e
+	for end := time.Now().Add(2 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		_, _, e := syscall.Syscall(syscall.SYS_IOCTL, d.Fd(), blkRRPart, 0)
+		if e == 0 {
+			return nil
+		}
+		if e != syscall.EBUSY || time.Now().After(end) {
+			return e
+		}
 	}
-	return nil
 }
 
 // Discard sendet TRIM/UNMAP für einen Bereich (secure=true: BLKSECDISCARD).
