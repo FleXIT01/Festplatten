@@ -898,6 +898,7 @@ var itPairs = [...][2]string{
 	{"USB stick for the diagnosis", "Chiavetta USB per la diagnosi"},
 	{"update check failed: %v", "controllo aggiornamenti non riuscito: %v"},
 	{"update source responded with %d", "la fonte di aggiornamento ha risposto %d"},
+	{"GitHub is not accepting any more requests from this internet connection right now – please try again in an hour", "GitHub al momento non accetta altre richieste da questa connessione Internet – riprova tra un’ora"},
 	{"update source returned no version", "la fonte di aggiornamento non ha restituito alcuna versione"},
 	{"Show the version and (if an update URL is set) check for a newer release", "Mostra la versione e (se è impostato un URL di aggiornamento) cerca una versione più recente"},
 	{"that returns {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} (e.g. a GitHub releases file).", "che restituisce {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} (ad es. un file di release di GitHub)."},

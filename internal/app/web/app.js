@@ -1687,11 +1687,13 @@ $('#nav').addEventListener('click', e => { if (e.target.closest('a')) drawer(fal
 window.addEventListener('hashchange', () => drawer(false));
 (async () => {
   applyTheme();
+  let c = null, g;
   try {
-    [S.info, S.methods] = await Promise.all([api('/api/info'), api('/api/methods')]); S.methods = S.methods || [];
+    [S.info, S.methods, c] = await Promise.all([api('/api/info'), api('/api/methods'), api('/api/case').catch(() => null)]); S.methods = S.methods || [];
+    g = routeGen;
   } catch (e) { $('#view').innerHTML = `<div class="badbox">Verbindung zu fpt fehlgeschlagen: ${esc(e.message)}</div>`; return; }
   if (S.info.live && S.info.rights !== 'lesen' && S.info.rights !== 'retten') { $('#rebootBtn').hidden = false; $('#poweroffBtn').hidden = false; }
-  try { const c = await api('/api/case'); S.fall = c.dir || ''; if (S.fall) localStorage.setItem('fptFall', S.fall); else localStorage.removeItem('fptFall'); } catch (e) { } // aktive Fallakte aus fpt (gilt über Neustarts)
+  if (c) { S.fall = c.dir || ''; if (S.fall) localStorage.setItem('fptFall', S.fall); else localStorage.removeItem('fptFall'); } // aktive Fallakte aus fpt (gilt über Neustarts)
   post('/api/heartbeat', {}).catch(() => { }); // sofort melden: Fenster ist geladen
   setInterval(() => post('/api/heartbeat', {}).catch(() => { }), 20000);
   // Fenster wird geschlossen (oder neu geladen): fpt Bescheid geben. Unter Windows übergibt Edge das
@@ -1701,7 +1703,10 @@ window.addEventListener('hashchange', () => drawer(false));
   await refreshJobs();
   S.mark = (await api('/api/disk-mark').catch(() => ({}))).mark; // vor der Liste: was danach angesteckt wird, fällt auf
   await loadDisks(false).catch(() => { });
-  route();
+  // Inzwischen schon einen Assistenten geöffnet? Nur die Laufwerke nachtragen, sonst wären Eingaben weg und ein
+  // gerade geklickter Start bräche ab.
+  if (routeGen !== g && location.hash.startsWith('#/task/') && $('#form')) showDisks([]);
+  else route();
   setInterval(refreshJobs, 2000);
   setInterval(watchDisks, 2000);
   document.addEventListener('visibilitychange', watchDisks);

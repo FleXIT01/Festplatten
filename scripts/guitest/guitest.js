@@ -906,6 +906,31 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (fails === failsBefore) ok(`Nächste Schritte nach ${cases.length} Auftragsarten: richtige Ziele, Angaben übernommen, Zertifikat des Auftrags, 7 Sprachen`);
   }
 
+  // Assistent geöffnet, während beim Start noch die Laufwerke gelesen werden: Eingaben bleiben, die Liste kommt nach.
+  {
+    const failsBefore = fails;
+    let free; const held = new Promise(r => { free = r; });
+    const match = u => u.pathname === '/api/disks';
+    await page.route(match, async r => { await held; return r.fulfill({ json: [{ path: '/dev/spaet', name: 'spaet', model: 'Spät', serial: 'Z1', size: 1e12, media: 'HDD', transport: 'sata', partitions: [] }] }); });
+    await page.goto('about:blank');
+    await page.goto(url + '#/');
+    await ready();
+    await page.evaluate(() => { location.hash = '#/task/carve'; });
+    await page.waitForSelector('#f-out');
+    await page.fill('#f-out', '/tmp/mein-ordner');
+    const before = await page.evaluate(() => { window.__w = W; return !!$('#f-dev option[value="/dev/spaet"]'); });
+    free();
+    await page.waitForFunction(() => S.disks.length && $('#f-dev option[value="/dev/spaet"]'), null, { timeout: 8000 }).catch(() => fail('Früher Start: Laufwerk kommt nicht in die Auswahl'));
+    const got = await page.evaluate(() => ({ same: window.__w === W, out: $('#f-out').value }));
+    if (before) fail('Früher Start: Laufwerke waren schon da, nichts geprüft');
+    if (!got.same || got.out !== '/tmp/mein-ordner') fail('Früher Start: Formular neu gezeichnet, Eingabe verloren: ' + JSON.stringify(got));
+    await page.unroute(match);
+    await page.goto('about:blank');
+    await page.goto(url);
+    await ready();
+    if (fails === failsBefore) ok('Früher Start: Eingaben bleiben, Laufwerke werden nachgetragen');
+  }
+
   // Automatische Erkennung: Laufwerk an- und abstecken ohne „Aktualisieren“. Wichtig für die Sicherheit: Wird
   // umgesteckt, darf eine Auswahl nie still auf das neue Laufwerk mit demselben Namen zeigen.
   {
@@ -1051,7 +1076,8 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       // Gefundene Dateien: Häkchen mit der Leertaste, die Liste bleibt stehen; Sortieren mit Eingabe
       await kb.evaluate(() => { $('#view').innerHTML = '<h1>T</h1><div id="jresult"></div>'; renderUndelete($('#jresult'), { id: 'x', meta: { all: '1' }, result: [...Array(80)].map((_, n) => ({ key: 'k' + n, path: '/b/foto' + String(n).padStart(2, '0') + '.jpg', size: n + 1, deleted: true, chance: 'gut', modified: '2026-01-01T00:00:00Z' })) }); });
       await kb.locator('[data-key=k60]').focus();
-      const before = await kb.evaluate(() => $('#uscroll').scrollTop);
+      // Safari scrollt nach dem Fokussieren verzögert: erst messen, wenn die Liste steht
+      const before = await kb.evaluate(async () => { let a = -1, b; while ((b = $('#uscroll').scrollTop) !== a) { a = b; await new Promise(r => setTimeout(r, 150)); } return b; });
       await kb.keyboard.press('Space');
       assert.deepEqual(await kb.evaluate(() => [document.activeElement.dataset.key, document.activeElement.checked, $('#uscroll').scrollTop]), ['k60', true, before]);
       assert.ok(before > 0);
@@ -1065,7 +1091,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       await kb.keyboard.press('Escape');
       assert.equal(await kb.evaluate(async () => [await window.antwort, document.activeElement.id].join()), 'false,startBtn');
       ok('Tastatur: Assistent, Dateidialog, Dateiliste und Löschdialog ganz ohne Maus');
-    } catch (e) { fail('Tastatur: ' + e.message.split('\n').slice(0, 6).join(' | ') + ' @ ' + (String(e.stack).match(/js:(\d+)/) || [])[1]); }
+    } catch (e) { fail('Tastatur: ' + e.message.split('\n').slice(0, 14).join(' | ') + ' @ ' + (String(e.stack).match(/js:(\d+)/) || [])[1]); }
     await kb.close();
   }
 

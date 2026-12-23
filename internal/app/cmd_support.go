@@ -2,9 +2,11 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -101,6 +103,10 @@ func checkUpdate(url string) (*updateInfo, error) {
 	if resp.StatusCode == 404 && strings.Contains(url, "api.github.com") {
 		return &updateInfo{Current: fpt.Version, Latest: "", Newer: false}, nil
 	}
+	// GitHub begrenzt die Abfragen je Internetanschluss und Stunde (Firmennetz, Mobilfunk: viele teilen sich einen).
+	if (resp.StatusCode == 403 || resp.StatusCode == 429) && strings.Contains(url, "api.github.com") {
+		return nil, errors.New("GitHub nimmt von diesem Internetanschluss gerade keine weiteren Abfragen an – bitte in einer Stunde noch einmal versuchen")
+	}
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("Update-Quelle antwortete mit %d", resp.StatusCode)
 	}
@@ -163,6 +169,13 @@ func cmdUpdate(args []string) error {
 	ui.Printf("%s %s (%s/%s)\n", fpt.AppName, fpt.Version, runtime.GOOS, runtime.GOARCH)
 	if !*check && !*install {
 		return nil
+	}
+	if *install { // über einen Paketmanager installiert: gleich dorthin verweisen, das geht auch ohne Internet
+		if exe, err := selfExe(); err == nil {
+			if pm, cmd := installedBy(exe, os.Getenv, os.ReadFile); pm != "" {
+				return managedErr(pm, cmd)
+			}
+		}
 	}
 	if config.Load().UpdateURL == "" {
 		ui.Info("Prüfe die Standardquelle (GitHub-Veröffentlichungen). Eine eigene Quelle: „fpt config set update-url <URL>“.")

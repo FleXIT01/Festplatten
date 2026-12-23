@@ -898,6 +898,7 @@ var esPairs = [...][2]string{
 	{"USB stick for the diagnosis", "Memoria USB para el diagnóstico"},
 	{"update check failed: %v", "falló la búsqueda de actualizaciones: %v"},
 	{"update source responded with %d", "la fuente de actualización respondió %d"},
+	{"GitHub is not accepting any more requests from this internet connection right now – please try again in an hour", "GitHub no acepta más consultas desde esta conexión a Internet por ahora – inténtalo de nuevo dentro de una hora"},
 	{"update source returned no version", "la fuente de actualización no devolvió ninguna versión"},
 	{"Show the version and (if an update URL is set) check for a newer release", "Mostrar la versión y (si hay una URL de actualización) buscar una versión más reciente"},
 	{"that returns {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} (e.g. a GitHub releases file).", "que devuelva {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} (p. ej. un archivo de releases de GitHub)."},

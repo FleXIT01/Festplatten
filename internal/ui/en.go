@@ -811,6 +811,7 @@ var enPairs = [...][2]string{
 	{"USB-Stick für die Diagnose", "USB stick for the diagnosis"},
 	{"Update-Prüfung fehlgeschlagen: %v", "update check failed: %v"},
 	{"Update-Quelle antwortete mit %d", "update source responded with %d"},
+	{"GitHub nimmt von diesem Internetanschluss gerade keine weiteren Abfragen an – bitte in einer Stunde noch einmal versuchen", "GitHub is not accepting any more requests from this internet connection right now – please try again in an hour"},
 	{"Update-Quelle lieferte keine Version", "update source returned no version"},
 	{"Version anzeigen und (wenn eine Update-URL eingestellt ist) auf neuere Fassung prüfen", "Show the version and (if an update URL is set) check for a newer release"},
 	{"die {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} liefert (z. B. eine GitHub-Releases-Datei).", "that returns {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} (e.g. a GitHub releases file)."},

@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Geändert
 - **Chocolatey:** Das Paket heißt dort `festplatten-toolkit`, weil der Name `fpt` schon einem anderen Programm gehört.
+- **Aktualisieren:** Lehnt GitHub die Abfrage ab, weil zu viele vom selben Internetanschluss kommen, sagt fpt das
+  jetzt verständlich. Bei Installation über einen Paketmanager nennt `fpt update --install` den passenden Befehl
+  sofort, auch ohne Internet.
+
+### Behoben
+- **Oberfläche:** Wer gleich nach dem Start eine Funktion öffnet, während fpt noch die Laufwerke einliest, verliert
+  seine Eingaben nicht mehr.
 
 ## [2.11.1] – 2026-12-23
 

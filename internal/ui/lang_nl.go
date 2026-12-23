@@ -898,6 +898,7 @@ var nlPairs = [...][2]string{
 	{"USB stick for the diagnosis", "USB-stick voor de diagnose"},
 	{"update check failed: %v", "updatecontrole mislukt: %v"},
 	{"update source responded with %d", "updatebron antwoordde met %d"},
+	{"GitHub is not accepting any more requests from this internet connection right now – please try again in an hour", "GitHub accepteert op dit moment geen verdere aanvragen van deze internetverbinding – probeer het over een uur opnieuw"},
 	{"update source returned no version", "updatebron gaf geen versie terug"},
 	{"Show the version and (if an update URL is set) check for a newer release", "De versie tonen en (als een update-URL is ingesteld) op een nieuwere release controleren"},
 	{"that returns {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} (e.g. a GitHub releases file).", "die {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} teruggeeft (bijv. een GitHub-releasebestand)."},

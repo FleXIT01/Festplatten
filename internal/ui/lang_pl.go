@@ -898,6 +898,7 @@ var plPairs = [...][2]string{
 	{"USB stick for the diagnosis", "Pendrive USB na diagnostykę"},
 	{"update check failed: %v", "sprawdzenie aktualizacji nieudane: %v"},
 	{"update source responded with %d", "źródło aktualizacji odpowiedziało %d"},
+	{"GitHub is not accepting any more requests from this internet connection right now – please try again in an hour", "GitHub nie przyjmuje teraz kolejnych zapytań z tego łącza internetowego – spróbuj ponownie za godzinę"},
 	{"update source returned no version", "źródło aktualizacji nie zwróciło wersji"},
 	{"Show the version and (if an update URL is set) check for a newer release", "Pokaż wersję i (jeśli ustawiono adres aktualizacji) sprawdź nowsze wydanie"},
 	{"that returns {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} (e.g. a GitHub releases file).", "która zwraca {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} (np. plik wydań GitHub)."},

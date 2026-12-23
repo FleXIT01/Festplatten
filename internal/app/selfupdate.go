@@ -83,6 +83,10 @@ type installPlan struct {
 	Problem                       string // leer: Aktualisieren möglich
 }
 
+func managedErr(pm, cmd string) error {
+	return fmt.Errorf("fpt wurde über %s installiert – bitte dort aktualisieren: %s", pm, cmd)
+}
+
 func planInstall(info *updateInfo) installPlan {
 	var p installPlan
 	exe, err := selfExe()
@@ -92,7 +96,7 @@ func planInstall(info *updateInfo) installPlan {
 	}
 	p.Exe = exe
 	if pm, cmd := installedBy(exe, os.Getenv, os.ReadFile); pm != "" {
-		p.Problem = fmt.Sprintf("fpt wurde über %s installiert – bitte dort aktualisieren: %s", pm, cmd)
+		p.Problem = managedErr(pm, cmd).Error()
 		return p
 	}
 	p.Asset = updateAssetName(runtime.GOOS, runtime.GOARCH, exe, runtime.Version(), runtime.GOOS == "windows" && exeIsWindowsGUI(exe))

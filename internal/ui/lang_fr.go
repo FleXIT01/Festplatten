@@ -898,6 +898,7 @@ var frPairs = [...][2]string{
 	{"USB stick for the diagnosis", "Clé USB pour le diagnostic"},
 	{"update check failed: %v", "échec de la vérification des mises à jour : %v"},
 	{"update source responded with %d", "la source de mise à jour a répondu %d"},
+	{"GitHub is not accepting any more requests from this internet connection right now – please try again in an hour", "GitHub n’accepte plus de requêtes depuis cette connexion Internet pour le moment – réessayez dans une heure"},
 	{"update source returned no version", "la source de mise à jour n’a renvoyé aucune version"},
 	{"Show the version and (if an update URL is set) check for a newer release", "Afficher la version et (si une URL de mise à jour est définie) chercher une version plus récente"},
 	{"that returns {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} (e.g. a GitHub releases file).", "qui renvoie {\"version\":\"x.y.z\",\"url\":\"…\",\"notes\":\"…\"} (p. ex. un fichier de releases GitHub)."},

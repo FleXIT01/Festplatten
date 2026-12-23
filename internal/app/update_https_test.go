@@ -1,12 +1,12 @@
 package app
 
 import (
+	"fmt"
+	"github.com/flexit01/festplatten/internal/config"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/flexit01/festplatten/internal/config"
 )
 
 // Updates und Downloads nur über https (http nur für den eigenen Rechner), auch bei Weiterleitungen.
@@ -47,5 +47,21 @@ func TestUpdateOnlyHTTPS(t *testing.T) {
 	var c config.Config
 	if err := c.Set("update-url", "http://example.com/u"); err == nil {
 		t.Error("Update-URL mit http gespeichert")
+	}
+}
+
+// Zu viele Abfragen vom selben Anschluss: verständliche Meldung statt „antwortete mit 403“.
+func TestUpdateRateLimit(t *testing.T) {
+	for _, code := range []int{403, 429} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(code) }))
+		_, err := checkUpdate(srv.URL + "/api.github.com/latest")
+		if err == nil || !strings.Contains(err.Error(), "in einer Stunde") {
+			t.Errorf("%d von GitHub: %v", code, err)
+		}
+		_, err = checkUpdate(srv.URL + "/eigene-quelle")
+		if err == nil || !strings.Contains(err.Error(), fmt.Sprint(code)) {
+			t.Errorf("%d von eigener Quelle: %v", code, err)
+		}
+		srv.Close()
 	}
 }
