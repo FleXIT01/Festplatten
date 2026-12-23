@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.11.1] – 2026-12-23
 
 ### Neu
 - **Alles auf GitHub melden:** Unter jedem fertigen Auftrag und unter *Info & Hilfe → Problem melden* gibt es jetzt

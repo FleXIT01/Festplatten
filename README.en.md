@@ -306,7 +306,7 @@ Ed25519-signed checksums of every release, see [SECURITY.md](SECURITY.md).
 
 **Privacy:** This program will not transfer any information to other networked systems unless
 specifically requested by the user or the person installing or operating it – e.g. "Check for updates",
-downloading a live system or a Linux ISO, "Submit report" after a hardware test, "Report a problem", or
+downloading a live system or a Linux ISO, "Submit report" after a hardware test, "Report on GitHub" after a job (you see the text first), or
 sending certificates to an fpt central server you set up yourself. There is no telemetry.
 
 ## License

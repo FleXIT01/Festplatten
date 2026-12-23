@@ -521,7 +521,7 @@ echt ist, zeigen die mit Ed25519 signierten Prüfsummen jeder Veröffentlichung,
 
 **Datenschutz:** fpt überträgt keine Daten an andere Rechner im Netz, außer der Benutzer verlangt es
 ausdrücklich – z. B. „Nach Aktualisierung suchen“, Download eines Live-Systems oder einer Linux-ISO,
-„Bericht einreichen“ beim Hardware-Test, „Problem melden“ oder die Übertragung an eine selbst
+„Bericht einreichen“ beim Hardware-Test, „Auf GitHub melden“ nach einem Auftrag (den Text siehst du vorher) oder die Übertragung an eine selbst
 eingerichtete fpt-Zentrale. Es gibt keine Telemetrie.
 
 ## Lizenz
