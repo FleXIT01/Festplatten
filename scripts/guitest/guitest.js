@@ -64,7 +64,8 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
   const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
   const errors = [];
   page.on('pageerror', e => errors.push('JS-Fehler: ' + e.message + ' @ ' + String(e.stack || '').split('\n').slice(1, 3).join(' ').trim()));
-  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('Konsole: ' + m.text()); });
+  // Verbindungsabbrüche (Test beendet fpt oder startet es neu, Seite wird verlassen) meldet jeder Browser anders.
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|can’t establish a connection to the server|was interrupted while the page was loading/.test(m.text())) errors.push('Konsole: ' + m.text()); });
   const ready = () => page.waitForFunction(() => typeof S !== 'undefined' && S.info && S.info.outDir && S.methods && S.methods.length);
 
   // Testwerte je Feldtyp setzen und den Assistenten neu zeichnen
@@ -1100,13 +1101,16 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     }
     await page.evaluate(() => { document.getElementById('rebootBtn').hidden = true; document.getElementById('poweroffBtn').hidden = true; });
     if (fails === footFails) ok('Fußleiste: am PC ohne Neustart/Ausschalten, im Live-System alle fünf Knöpfe ohne Überlappung (de/en)');
+    // Lange Namen ohne Umbruchstelle (Safari bricht Pfade nicht an „/“ um) dürfen nichts hinausschieben
+    const lang = await api('/api/run', { args: ['list'], title: 'Sichern – /media/' + 'sehr_langer_ordnername_'.repeat(8) + '.img' });
+    while (!(await api('/api/job?id=' + lang.id)).done) await page.waitForTimeout(100);
     for (const dev of ['Pixel 7', 'iPhone 13']) {
       const ctx = await browser.newContext({ ...devices[dev] });
       const mp = await ctx.newPage();
       const merr = [];
       mp.on('pageerror', e => merr.push(e.message));
       let bad = 0;
-      for (const h of ['#/', '#/cat/wipe', '#/task/wipe', '#/cat/rescue', '#/task/undelete', '#/jobs', '#/certs', '#/about']) {
+      for (const h of ['#/', '#/cat/wipe', '#/task/wipe', '#/cat/rescue', '#/task/undelete', '#/jobs', '#/job/' + lang.id, '#/certs', '#/about']) {
         await mp.goto(url + h);
         await mp.waitForFunction(() => typeof S !== 'undefined' && S.info && S.info.outDir);
         await mp.waitForTimeout(400);

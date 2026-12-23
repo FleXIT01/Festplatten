@@ -28,7 +28,9 @@ nav a svg{width:18px;height:18px;flex:none}
 .side-foot button{flex:1 1 auto;padding:6px 4px;font-size:12.5px;justify-content:center;white-space:nowrap}
 #langSel{flex:1 1 100%;padding:5px 4px;font-size:12.5px;background:transparent;color:inherit;border:1px solid var(--line);border-radius:6px}
 main{overflow:auto;min-width:0}
-#view{padding:22px 28px 60px;max-width:1280px}
+#view{padding:22px 28px 60px;max-width:1280px;overflow-wrap:break-word}
+/* Lange Pfade und Namen umbrechen: Safari trennt nicht an „/“, sonst ragt die Seite am Handy hinaus */
+h1,h2,.row>b{overflow-wrap:anywhere;min-width:0}
 h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:22px 0 10px}h3,h2.h3{font-size:15px;margin:0 0 8px}
 .sub{color:var(--mut);margin:0 0 18px}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:16px}

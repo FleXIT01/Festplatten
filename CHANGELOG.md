@@ -18,6 +18,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Alle Browser:** Klappt der eingestellte Standardbrowser unter Linux nicht, nimmt fpt den nächsten vorhandenen
   (Firefox, Chrome, Chromium, Brave, Edge, Vivaldi, Opera …). Die Oberfläche wird jetzt auch mit Firefox und der
   Safari-Technik (WebKit) automatisch getestet.
+- **iPhone:** Lange Pfade in Auftragsnamen haben die Seite „Aufträge“ seitlich hinausgeschoben. Sie werden jetzt umbrochen.
 
 ## [2.11.0] – 2026-12-22
 
