@@ -20,7 +20,7 @@ func TestGenerate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(names) != 11 {
+	if len(names) != 14 {
 		t.Fatalf("%d Dateien: %v", len(names), names)
 	}
 	all := ""
@@ -54,6 +54,16 @@ func TestGenerate(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(out, "winget/manifests/f/FleXIT01/Festplatten-Toolkit/9.8.7/FleXIT01.Festplatten-Toolkit.installer.yaml")); err != nil {
 		t.Fatal(err)
+	}
+	// Chocolatey: Das Paket lädt beim Installieren nichts nach (deren automatische Prüfung lehnt das sonst ab)
+	b, _ = os.ReadFile(filepath.Join(out, "chocolatey/tools/chocolateyinstall.ps1"))
+	if s := string(b); strings.Contains(s, "http") || strings.Contains(s, "WebFile") || !strings.Contains(s, "arm64") {
+		t.Errorf("chocolateyinstall.ps1:\n%s", s)
+	}
+	for _, f := range []string{"LICENSE.txt", "VERIFICATION.txt", "chocolateyuninstall.ps1"} {
+		if _, err := os.Stat(filepath.Join(out, "chocolatey/tools", f)); err != nil {
+			t.Error(err)
+		}
 	}
 	// fehlende Datei in der Veröffentlichung → Fehler statt halber Beschreibung
 	delete(sums, "fpt-linux-armv7")

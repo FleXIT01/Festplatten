@@ -25,6 +25,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   fpt dort nicht öffnen („The parameter is incorrect“). Containerdateien waren nicht betroffen.
 - **Windows, Start aus PowerShell 7:** Funktionen, die Windows PowerShell brauchen, scheitern nicht mehr an falschen
   Modulen.
+- **Chocolatey:** Das Paket enthält die Programme jetzt selbst, statt sie beim Installieren nachzuladen, und entfernt beim
+  Deinstallieren auch den Eintrag im Startmenü.
 - **Datei-Tresor mit verborgenem Ordner** ließ sich aus der Oberfläche nicht anlegen.
 - **`fpt encrypt` ersetzt keine vorhandene Datei mehr**, auch keinen älteren Container.
 - **Fehler auf GitHub melden:** Schlägt das Verschlüsseln oder Entschlüsseln fehl, steht jetzt die Fehlermeldung im

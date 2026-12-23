@@ -28,6 +28,7 @@ const (
 )
 
 type data struct {
+	License                                           string // Lizenztext, liegt dem Chocolatey-Paket bei
 	Version, Repo, Homepage, DescDE, DescEN, WingetID string
 	Sum                                               map[string]string // Dateiname → SHA-256
 	Desktop, Icon                                     string            // SHA-256 der Begleitdateien aus dem Quellcode
@@ -116,6 +117,9 @@ func generate(d data, out string) ([]string, error) {
 		filepath.Join(wdir, wingetID+".locale.de-DE.yaml"): wingetLocaleDE,
 		"chocolatey/festplatten-toolkit.nuspec":            chocoNuspec,
 		"chocolatey/tools/chocolateyinstall.ps1":           chocoInstall,
+		"chocolatey/tools/chocolateyuninstall.ps1":         chocoUninstall,
+		"chocolatey/tools/VERIFICATION.txt":                chocoVerification,
+		"chocolatey/packen.ps1":                            chocoPack,
 		"aur/PKGBUILD":                                     pkgbuild,
 		"aur/.SRCINFO":                                     srcinfo,
 		"snap/snapcraft.yaml":                              snapcraft,
@@ -146,6 +150,9 @@ func generate(d data, out string) ([]string, error) {
 	if err := os.WriteFile(filepath.Join(out, "chocolatey/tools/Festplatten-Toolkit.exe.gui"), nil, 0o644); err != nil {
 		return nil, err
 	}
+	if err := os.WriteFile(filepath.Join(out, "chocolatey/tools/LICENSE.txt"), []byte(d.License), 0o644); err != nil {
+		return nil, err
+	}
 	return names, nil
 }
 
@@ -172,7 +179,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, "Begleitdateien fehlen:", err1, err2)
 		os.Exit(1)
 	}
-	d := data{Version: strings.TrimPrefix(*version, "v"), Repo: repo, Homepage: homepage, DescDE: descDE, DescEN: descEN,
+	lic, err := os.ReadFile(filepath.Join(*src, "LICENSE"))
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	d := data{License: string(lic), Version: strings.TrimPrefix(*version, "v"), Repo: repo, Homepage: homepage, DescDE: descDE, DescEN: descEN,
 		WingetID: wingetID, Sum: m, Desktop: desk, Icon: icon, Base: strings.TrimSuffix(*base, "/"), Raw: strings.TrimSuffix(*raw, "/")}
 	names, err := generate(d, *out)
 	if err != nil {
@@ -363,7 +375,8 @@ const chocoNuspec = `<?xml version="1.0" encoding="utf-8"?>
     <authors>FleXIT01</authors>
     <owners>FleXIT01</owners>
     <projectUrl>{{.Homepage}}</projectUrl>
-    <projectSourceUrl>{{.Homepage}}</projectSourceUrl>
+    <projectSourceUrl>{{.Homepage}}/tree/main</projectSourceUrl>
+    <packageSourceUrl>{{.Homepage}}/tree/main/scripts/verteilen</packageSourceUrl>
     <bugTrackerUrl>{{.Homepage}}/issues</bugTrackerUrl>
     <docsUrl>{{.Homepage}}/blob/main/docs/ANLEITUNG.md</docsUrl>
     <licenseUrl>{{.Homepage}}/blob/main/LICENSE</licenseUrl>
@@ -380,20 +393,67 @@ const chocoNuspec = `<?xml version="1.0" encoding="utf-8"?>
 </package>
 `
 
+// Die Programme stecken im Paket (packen.ps1 holt sie und prüft sie): Beim Installieren wird nichts nachgeladen,
+// und die automatische Prüfung von Chocolatey hat keinen Download zu beanstanden.
 const chocoInstall = `$ErrorActionPreference = 'Stop'
-# Lädt die Programme aus der GitHub-Veröffentlichung und prüft die SHA-256-Prüfsummen.
 $tools = Split-Path -Parent $MyInvocation.MyCommand.Definition
-$arm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'
-if ($arm) {
-  $cli = @{ Url = '{{.URL "fpt-windows-arm64.exe"}}'; Sum = '{{.S "fpt-windows-arm64.exe"}}' }
-  $gui = @{ Url = '{{.URL "fpt-gui-windows-arm64.exe"}}'; Sum = '{{.S "fpt-gui-windows-arm64.exe"}}' }
-} else {
-  $cli = @{ Url = '{{.URL "fpt-windows-amd64.exe"}}'; Sum = '{{.S "fpt-windows-amd64.exe"}}' }
-  $gui = @{ Url = '{{.URL "fpt-gui-windows-amd64.exe"}}'; Sum = '{{.S "fpt-gui-windows-amd64.exe"}}' }
-}
-Get-ChocolateyWebFile -PackageName 'festplatten-toolkit' -FileFullPath (Join-Path $tools 'fpt.exe') -Url64bit $cli.Url -Checksum64 $cli.Sum -ChecksumType64 'sha256' -Url $cli.Url -Checksum $cli.Sum -ChecksumType 'sha256'
-Get-ChocolateyWebFile -PackageName 'festplatten-toolkit' -FileFullPath (Join-Path $tools 'Festplatten-Toolkit.exe') -Url64bit $gui.Url -Checksum64 $gui.Sum -ChecksumType64 'sha256' -Url $gui.Url -Checksum $gui.Sum -ChecksumType 'sha256'
+$arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+# Keep only the programs for this computer; Chocolatey creates a shim for every .exe that remains.
+Move-Item -Path (Join-Path $tools "$arch\*.exe") -Destination $tools -Force
+Remove-Item -Path (Join-Path $tools 'amd64'), (Join-Path $tools 'arm64') -Recurse -Force
 Install-ChocolateyShortcut -ShortcutFilePath (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Festplatten-Toolkit.lnk') -TargetPath (Join-Path $tools 'Festplatten-Toolkit.exe')
+`
+
+const chocoUninstall = `$ErrorActionPreference = 'Stop'
+$link = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Festplatten-Toolkit.lnk'
+if (Test-Path $link) { Remove-Item $link -Force }
+`
+
+const chocoVerification = `VERIFICATION
+
+The programs in this package are the unmodified files of the official release, published by the author of the software
+(who also maintains this package):
+
+  {{.Homepage}}/releases/tag/v{{.Version}}
+
+To verify them, download the files below and compare the SHA-256 checksums, for example with
+  Get-FileHash FILE -Algorithm SHA256
+
+  tools\amd64\fpt.exe
+    {{.URL "fpt-windows-amd64.exe"}}
+    {{.S "fpt-windows-amd64.exe"}}
+  tools\amd64\Festplatten-Toolkit.exe
+    {{.URL "fpt-gui-windows-amd64.exe"}}
+    {{.S "fpt-gui-windows-amd64.exe"}}
+  tools\arm64\fpt.exe
+    {{.URL "fpt-windows-arm64.exe"}}
+    {{.S "fpt-windows-arm64.exe"}}
+  tools\arm64\Festplatten-Toolkit.exe
+    {{.URL "fpt-gui-windows-arm64.exe"}}
+    {{.S "fpt-gui-windows-arm64.exe"}}
+
+The installation keeps only the two programs for your computer (moved to tools\).
+LICENSE.txt is taken from {{.Homepage}}/blob/v{{.Version}}/LICENSE
+`
+
+const chocoPack = `# Holt die Programme der Veröffentlichung, prüft die Prüfsummen und baut das Paket. Nicht Teil des Pakets.
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+Set-Location $PSScriptRoot
+$dateien = @(
+  @('amd64\fpt.exe', '{{.URL "fpt-windows-amd64.exe"}}', '{{.S "fpt-windows-amd64.exe"}}'),
+  @('amd64\Festplatten-Toolkit.exe', '{{.URL "fpt-gui-windows-amd64.exe"}}', '{{.S "fpt-gui-windows-amd64.exe"}}'),
+  @('arm64\fpt.exe', '{{.URL "fpt-windows-arm64.exe"}}', '{{.S "fpt-windows-arm64.exe"}}'),
+  @('arm64\Festplatten-Toolkit.exe', '{{.URL "fpt-gui-windows-arm64.exe"}}', '{{.S "fpt-gui-windows-arm64.exe"}}')
+)
+foreach ($d in $dateien) {
+  $ziel = Join-Path "$PSScriptRoot\tools" $d[0]
+  New-Item -ItemType Directory -Force (Split-Path $ziel) | Out-Null
+  Invoke-WebRequest $d[1] -OutFile $ziel -UseBasicParsing
+  if ((Get-FileHash $ziel -Algorithm SHA256).Hash -ne $d[2]) { throw "Prüfsumme falsch: $($d[1])" }
+}
+choco pack festplatten-toolkit.nuspec
+if ($LASTEXITCODE) { throw "choco pack: $LASTEXITCODE" }
 `
 
 const pkgbuild = `# Maintainer: FleXIT01 <284653808+FleXIT01@users.noreply.github.com>

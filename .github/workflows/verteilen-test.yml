@@ -140,8 +140,12 @@ jobs:
         shell: pwsh
         run: |
           cd verteilen\chocolatey
-          choco pack festplatten-toolkit.nuspec
+          .\packen.ps1
           choco install festplatten-toolkit -s . -y --no-progress
+          if ($LASTEXITCODE) { throw "choco install: $LASTEXITCODE" }
+          $lnk = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Festplatten-Toolkit.lnk'
+          if (-not (Test-Path $lnk)) { throw 'Startmenü-Eintrag fehlt' }
+          if (Get-ChildItem -Recurse "$env:ChocolateyInstall\lib\festplatten-toolkit" -Filter *.exe | Where-Object { $_.DirectoryName -match 'a..64$' }) { throw 'Programme für andere Rechner übrig' }
           $env:PATH = "$env:ChocolateyInstall\bin;$env:PATH"
           fpt --version
           if (-not (Test-Path "$env:ChocolateyInstall\bin\Festplatten-Toolkit.exe")) { throw "Shim für das Fensterprogramm fehlt" }
@@ -157,6 +161,8 @@ jobs:
           $r.CompletionMatches.CompletionText
           if ($r.CompletionMatches.CompletionText -notcontains 'backup') { throw "Vervollständigung liefert kein backup" }
           choco uninstall festplatten-toolkit -y
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'Festplatten-Toolkit.lnk')) { throw 'Startmenü-Eintrag bleibt übrig' }
+          if (Test-Path "$env:ChocolateyInstall\lib\festplatten-toolkit") { throw 'Paketordner bleibt übrig' }
       - name: winget
         shell: pwsh
         run: |
