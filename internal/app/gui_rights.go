@@ -95,8 +95,13 @@ func commandLevel(args []string) int {
 			return 2
 		}
 		return 3
+	case "unlock":
+		if has("--remove") || has("-remove") || writesToDevice(c.name, args) {
+			return 3 // entschlüsselt das Laufwerk selbst
+		}
+		return 2
 	case "undelete", "carve", "rescue", "rescue-report", "repair", "photos", "thumbs", "dbrecover", "vss", "raid", "lvm", "spaces", "search",
-		"unlock", "crack", "findkey", "keyshare", "serve":
+		"crack", "findkey", "keyshare", "serve":
 		if writesToDevice(c.name, args) {
 			return 3 // Ziel ist ein Laufwerk: überschreibt dessen Inhalt – das ist kein „Retten“ mehr
 		}
@@ -134,7 +139,7 @@ var readOnlyDevFlags = map[string]bool{"member": true, "device": true, "ref": tr
 
 // outputFlags: Optionen, die eine Ausgabedatei/-ziel nehmen.
 var outputFlags = map[string]bool{"out": true, "o": true, "output": true, "map": true, "mapfile": true, "dest": true, "ziel": true,
-	"bodyfile": true, "timeline": true, "timeline-html": true, "csv": true, "html": true, "report": true, "png": true, "log": true, "wipe-cert": true}
+	"bodyfile": true, "timeline": true, "timeline-html": true, "csv": true, "html": true, "report": true, "png": true, "log": true, "wipe-cert": true, "files": true}
 
 func writesToDevice(cmd string, args []string) bool {
 	var pos []string

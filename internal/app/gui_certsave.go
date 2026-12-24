@@ -104,7 +104,7 @@ func (s *guiServer) openPath(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := filepath.Clean(r.URL.Query().Get("path"))
-	if p != filepath.Clean(downloadsDir()) && !isCertFile(p, ".pdf", ".html") {
+	if p != filepath.Clean(downloadsDir()) && !isCertFile(p, ".pdf", ".html") && !openedDrive(p) {
 		http.Error(w, "nicht erlaubt", 403)
 		return
 	}

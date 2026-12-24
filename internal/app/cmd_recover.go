@@ -420,6 +420,7 @@ func cmdUndelete(args []string) error {
 	out := fs.String("out", "", "Zielordner für wiederhergestellte Dateien (ohne: nur auflisten)")
 	filter := fs.String("filter", "", "Dateinamenmuster, z. B. *.docx oder *urlaub*")
 	all := fs.Bool("all", false, "auch nicht gelöschte Dateien (Kopie ganzer Laufwerke)")
+	existing := fs.Bool("existing", false, "nur vorhandene Dateien, keine gelöschten")
 	members := fs.String("member", "", "weitere Mitglieder mehrteiliger Dateisysteme (btrfs-RAID, ZFS-Spiegel/-Stripe), Komma-getrennt")
 	good := fs.Bool("only-good", false, "nur Dateien mit guter Wiederherstellungschance")
 	asJSON := fs.Bool("json", false, "Ergebnisliste als JSON (für Skripte und die GUI)")
@@ -436,6 +437,9 @@ func cmdUndelete(args []string) error {
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	if *existing {
+		*all = true
 	}
 	var known *hashset.Set
 	if *knownS != "" {
@@ -597,7 +601,7 @@ func cmdUndelete(args []string) error {
 		}
 		var rows [][]string
 		for _, f := range files {
-			if f.Dir {
+			if f.Dir || *existing && f.Deleted {
 				continue
 			}
 			if *filter != "" {

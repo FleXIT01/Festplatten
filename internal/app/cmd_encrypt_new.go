@@ -108,7 +108,7 @@ func mapperReady(fsName string) error {
 }
 
 // mapperOpen öffnet ein verschlüsseltes Laufwerk im System (cryptsetup) und liefert den Pfad des offenen Geräts.
-func mapperOpen(target, kind, pw, name string, readOnly bool) (string, error) {
+func mapperOpen(target, kind, pw, name string, readOnly bool, extra ...string) (string, error) {
 	args := []string{"open", "--key-file", "-"}
 	switch kind {
 	case "veracrypt":
@@ -122,7 +122,7 @@ func mapperOpen(target, kind, pw, name string, readOnly bool) (string, error) {
 	if readOnly {
 		args = append(args, "--readonly")
 	}
-	c := exec.Command("cryptsetup", append(args, target, name)...)
+	c := exec.Command("cryptsetup", append(append(args, extra...), target, name)...)
 	c.Stdin = strings.NewReader(pw)
 	if out, err := c.CombinedOutput(); err != nil {
 		return "", fmt.Errorf("cryptsetup: %s", strings.TrimSpace(string(out)))

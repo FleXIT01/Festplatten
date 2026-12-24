@@ -3,6 +3,8 @@ package app
 import (
 	"fmt"
 	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
@@ -15,12 +17,19 @@ import (
 
 func init() {
 	register(&command{name: "unlock", aliases: []string{"entsperren"}, group: "Datenrettung",
-		short: "BitLocker (Vista–Win11), LUKS1/2, VeraCrypt/TrueCrypt und APFS-FileVault entschlüsseln – Analyse oder entschlüsseltes Image",
-		usage: `unlock QUELLE [--part N | --offset BYTES] [--out ENTSCHLÜSSELT.img] [--info]
+		short: "Verschlüsseltes Laufwerk öffnen: BitLocker, LUKS, VeraCrypt/TrueCrypt und FileVault – Dateien herausholen, im Dateimanager öffnen oder als Image sichern",
+		usage: `unlock QUELLE                  (Art erkennen, Kennwort prüfen, Inhalt nennen)
+       unlock QUELLE --files ORDNER   (alle Dateien entschlüsselt in einen Ordner kopieren; das Laufwerk wird nur gelesen)
+       unlock QUELLE --mount [--read-only]   (im System öffnen, danach wie ein normales Laufwerk zu benutzen)
+       unlock QUELLE --lock           (wieder schließen)
+       unlock QUELLE --remove         (Verschlüsselung entfernen, Daten bleiben – BitLocker unter Windows, FileVault unter macOS)
+       unlock QUELLE --out OFFEN.img  (ganzes Laufwerk entschlüsselt als Image)
+       unlock QUELLE --info           (Verfahren und Schutzarten, ohne Kennwort)
+       Die verschlüsselte Partition findet fpt selbst, sonst --part N oder --offset BYTES.
        Schlüssel: Eingabe (verdeckt), oder Umgebungsvariable FPT_KEY / FPT_KEYFILE (.BEK)
        BitLocker: Kennwort, 48-stelliger Wiederherstellungsschlüssel oder .BEK-Datei
-       VeraCrypt/TrueCrypt: Passwort (AES-256-XTS; ein verstecktes Volume wird automatisch mitversucht)
-       Direkt in anderen Befehlen nutzbar: fpt undelete "crypt:/dev/sdb#2" --out gerettet`, run: cmdUnlock})
+       VeraCrypt/TrueCrypt: Kennwort, PIM über FPT_PIM; ein verstecktes Volume wird automatisch mitversucht
+       Direkt in anderen Befehlen nutzbar: fpt undelete "crypt:/dev/sdb" --out gerettet`, run: cmdUnlock})
 }
 
 func cmdUnlock(args []string) error {
@@ -28,7 +37,12 @@ func cmdUnlock(args []string) error {
 	fs := flags(c)
 	partN := fs.Int("part", 0, "Partitionsnummer")
 	offS := fs.String("offset", "", "Offset des verschlüsselten Volumes")
-	out := fs.String("out", "", "entschlüsseltes Image schreiben (.img/.img.gz/.vhd)")
+	out := fs.String("out", "", "entschlüsseltes Image schreiben (.img/.img.gz)")
+	files := fs.String("files", "", "alle Dateien entschlüsselt in diesen Ordner kopieren")
+	mount := fs.Bool("mount", false, "im System öffnen (Linux: alle Arten, Windows: BitLocker, macOS: FileVault)")
+	ro := fs.Bool("read-only", false, "mit --mount: nur lesend öffnen")
+	lock := fs.Bool("lock", false, "ein mit --mount geöffnetes Laufwerk wieder schließen")
+	remove := fs.Bool("remove", false, "Verschlüsselung entfernen, die Daten bleiben (BitLocker unter Windows, FileVault unter macOS)")
 	info := fs.Bool("info", false, "nur Verschlüsselungsinfos anzeigen")
 	pos, err := parse(fs, args)
 	if err != nil {
@@ -37,70 +51,101 @@ func cmdUnlock(args []string) error {
 	if err := need(pos, 1, c); err != nil {
 		return err
 	}
+	switch {
+	case *lock:
+		return lockSystem(pos[0])
+	case *remove:
+		return removeEncryption(pos[0])
+	case *mount && runtime.GOOS == "windows":
+		return mountWindows(pos[0])
+	}
 	d, err := disk.Open(pos[0], disk.OpenOptions{})
 	if err != nil {
 		return err
 	}
-	defer d.Close()
-	var off int64
+	closed := false
+	closeD := func() {
+		if !closed {
+			closed = true
+			d.Close()
+		}
+	}
+	defer closeD()
+	fixed := *offS != "" || *partN > 0
+	var at fde.Found
 	switch {
 	case *offS != "":
-		if off, err = ui.ParseSize(*offS); err != nil {
+		if at.Offset, err = ui.ParseSize(*offS); err != nil {
 			return err
 		}
 	case *partN > 0:
-		if off, err = fde.ResolveOffset(d, fmt.Sprintf("#%d", *partN)); err != nil {
+		at.Part = *partN
+		if at.Offset, err = fde.ResolveOffset(d, fmt.Sprintf("#%d", *partN)); err != nil {
 			return err
 		}
-	default:
-		// erste verschlüsselte Partition suchen
-		if !fde.IsLUKS(d, 0) && !fde.IsBitLocker(d, 0) {
-			if t, err := part.Read(d); err == nil {
-				for _, p := range t.Partitions {
-					o := int64(p.StartLBA) * int64(t.SectorSize)
-					if fde.IsLUKS(d, o) || fde.IsBitLocker(d, o) {
-						off = o
-						ui.Info("Verschlüsselte Partition %d gefunden", p.Index)
-						break
-					}
-				}
-			}
+	}
+	found, _ := fde.Locate(d)
+	if !fixed && len(found) > 0 {
+		at = found[0]
+		if at.Part > 0 {
+			ui.Info("Verschlüsselte Partition %d gefunden", at.Part)
 		}
 	}
-	if !fde.IsLUKS(d, off) && !fde.IsBitLocker(d, off) {
-		if ap, aoff := findFileVault(d, off); ap != nil {
-			if *out != "" && !*info {
-				ui.Warn("FileVault verschlüsselt je Datei-Extent – ein entschlüsseltes Gesamt-Image ist nicht möglich; Dateien werden mit 'undelete' entschlüsselt gerettet.")
+	if !fde.IsLUKS(d, at.Offset) && !fde.IsBitLocker(d, at.Offset) {
+		if ap, aoff := findFileVault(d, at.Offset); ap != nil {
+			switch {
+			case *files != "" && !*info:
+				if err := unlockAPFS(ap, aoff, false); err != nil {
+					return err
+				}
+				closeD()
+				return copyOut("crypt:"+pos[0], *files)
+			case *mount:
+				closeD()
+				return mountMac(pos[0])
+			case *out != "" && !*info:
+				return fmt.Errorf("FileVault verschlüsselt jede Datei einzeln, ein entschlüsseltes Image gibt es deshalb nicht – die Dateien mit --files herausholen")
 			}
-			return unlockAPFS(ap, aoff, pos[0], *info)
+			return unlockAPFS(ap, aoff, *info)
 		}
 	}
 	if *info {
-		switch {
-		case fde.IsBitLocker(d, off):
-			inf, err := fde.InspectBitLocker(d, off)
-			if err != nil {
-				return err
+		if len(found) > 1 && !fixed {
+			for _, f := range found {
+				if err := cryptInfo(d, f); err != nil {
+					return err
+				}
 			}
-			ui.Printf("  BitLocker v%d\n  Verfahren: %s\n  Beschreibung: %s\n  Schutzarten: %s\n", inf.Version, fde.MethodName(inf.Method), inf.Description, strings.Join(inf.Protectors, ", "))
-		case fde.IsLUKS(d, off):
-			ui.Println("  LUKS-Container (Details nach Entsperren)")
-		default:
-			return fmt.Errorf("keine Verschlüsselung bei Offset %d gefunden", off)
+			return nil
 		}
-		return nil
+		return cryptInfo(d, at)
 	}
-	v, err := fde.Unlock(d, off)
+	var v *fde.Volume
+	if fixed {
+		v, err = fde.Unlock(d, at.Offset)
+	} else {
+		v, at, err = fde.UnlockAuto(d)
+	}
 	if err != nil {
-		return err
+		return fde.HintKey(err)
 	}
 	ui.OK("%s – entschlüsselte Größe %s", v.Info, ui.SI(v.Size()))
-	if *out == "" {
-		t, err := part.Read(v)
-		if err == nil {
-			printTable(t)
-		}
-		ui.Info("Inhalt nutzen: fpt undelete \"crypt:%s#…\" bzw. --out DATEI.img für ein entschlüsseltes Image", pos[0])
+	fsName := describeInside(v)
+	src := "crypt:" + pos[0]
+	if at.Part > 0 {
+		src += fmt.Sprintf("#%d", at.Part)
+	} else if at.Offset > 0 {
+		src += fmt.Sprintf("@%d", at.Offset)
+	}
+	switch {
+	case *files != "":
+		closeD()
+		return copyOut(src, *files)
+	case *mount:
+		closeD()
+		return mountLinux(pos[0], at, v, fsName, *ro)
+	case *out == "":
+		ui.Info("Dateien herausholen: fpt unlock %s --files ZIELORDNER – im Dateimanager öffnen: --mount – als Image: --out DATEI.img", pos[0])
 		return nil
 	}
 	if strings.HasSuffix(strings.ToLower(*out), ".vhd") {
@@ -113,6 +158,65 @@ func cmdUnlock(args []string) error {
 	}
 	ui.OK("Entschlüsseltes Image: %s (%s, SHA-256 %s)", *out, ui.SI(res.Bytes), res.SHA256)
 	return nil
+}
+
+// cryptInfo zeigt, was ohne Kennwort zu sehen ist.
+func cryptInfo(d disk.Device, f fde.Found) error {
+	if f.Part > 0 {
+		ui.Printf("  Partition %d\n", f.Part)
+	}
+	switch {
+	case fde.IsBitLocker(d, f.Offset):
+		inf, err := fde.InspectBitLocker(d, f.Offset)
+		if err != nil {
+			return err
+		}
+		ui.Printf("  BitLocker v%d\n  Verfahren: %s\n  Beschreibung: %s\n  Schutzarten: %s\n", inf.Version, fde.MethodName(inf.Method), inf.Description, strings.Join(inf.Protectors, ", "))
+	case fde.IsLUKS(d, f.Offset):
+		inf, err := fde.InspectLUKS(d, f.Offset)
+		if err != nil {
+			return err
+		}
+		ui.Printf("  LUKS%d\n  Verfahren: %s, %d Bit, Sektoren zu %d Bytes\n  Name: %s\n  Belegte Schlüsselplätze: %d (%s)\n", inf.Version, inf.Cipher, inf.Bits, inf.Sector, inf.Label, len(inf.Keyslots), strings.Join(inf.Keyslots, ", "))
+	default:
+		return fmt.Errorf("keine Verschlüsselung zu erkennen. VeraCrypt sieht von außen wie Zufallsdaten aus – dafür gleich mit dem Kennwort öffnen")
+	}
+	return nil
+}
+
+// describeInside nennt das Dateisystem im geöffneten Bereich.
+func describeInside(v *fde.Volume) string {
+	if i := fsx.Detect(v, 0); i != nil {
+		name := i.Type
+		if i.Label != "" {
+			name += " „" + i.Label + "“"
+		}
+		ui.Info("Inhalt: %s", name)
+		return i.Type
+	}
+	if t, err := part.Read(v); err == nil && len(t.Partitions) > 0 {
+		printTable(t)
+		return ""
+	}
+	ui.Warn("Das Kennwort stimmt, im Inneren ist aber kein bekanntes Dateisystem (leer oder beschädigt).")
+	return ""
+}
+
+// copyOut kopiert alle vorhandenen Dateien entschlüsselt in einen Ordner.
+func copyOut(src, dir string) error {
+	l, _ := os.ReadDir(dir)
+	err := cmdUndelete([]string{src, "--existing", "--out", dir})
+	if err == nil && len(l) == 0 { // neuer Ordner: gehört dem angemeldeten Benutzer, auch wenn fpt mit Administratorrechten läuft
+		if uid, gid, ok := deskOwner(); ok {
+			_ = filepath.Walk(dir, func(p string, _ os.FileInfo, err error) error {
+				if err == nil {
+					_ = os.Lchown(p, uid, gid)
+				}
+				return nil
+			})
+		}
+	}
+	return err
 }
 
 // findFileVault sucht ein FileVault-verschlüsseltes APFS-Volume (direkt oder in Partitionen).
@@ -136,7 +240,7 @@ func findFileVault(d disk.Device, off int64) (*fsx.APFS, int64) {
 	return nil, 0
 }
 
-func unlockAPFS(a *fsx.APFS, off int64, src string, infoOnly bool) error {
+func unlockAPFS(a *fsx.APFS, off int64, infoOnly bool) error {
 	ui.Printf("  APFS-Volume %q mit FileVault (Software-Verschlüsselung) bei Offset %d\n", a.VolumeName(), off)
 	if infoOnly {
 		return nil
@@ -144,6 +248,7 @@ func unlockAPFS(a *fsx.APFS, off int64, src string, infoOnly bool) error {
 	pw := os.Getenv("FPT_KEY")
 	if pw == "" {
 		pw = ui.ReadPassword("Kennwort eines Benutzers oder Wiederherstellungsschlüssel: ")
+		os.Setenv("FPT_KEY", pw) // für den Zugriff auf die Dateien gleich danach
 	}
 	if err := a.Unlock(pw); err != nil {
 		if a.Hint() != "" {
@@ -152,6 +257,5 @@ func unlockAPFS(a *fsx.APFS, off int64, src string, infoOnly bool) error {
 		return err
 	}
 	ui.OK("Kennwort korrekt – Volume-Schlüssel entschlüsselt.")
-	ui.Info("Dateien retten (auch gelöschte): FPT_KEY=… fpt undelete %s --all --out ZIELORDNER", src)
 	return nil
 }

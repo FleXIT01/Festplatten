@@ -45,6 +45,17 @@ function nextSteps(j) {
     const dev = ['live', 'multiboot'].includes(sub) ? a[2] : a[3];
     add('boot', 'q-green', 'Vom Stick starten', 'Stick auswerfen, am Ziel-PC anstecken und beim Einschalten F12, F8, F11 oder Esc drücken.');
     if (isDev(dev)) add('refresh', 'q-blue', 'Später wieder als normaler Stick', 'Windows zeigt ihn danach oft viel zu klein an – das behebt fpt.', link('usbreset', { dev }));
+  } else if (cmd === 'unlock' && a.includes('--mount')) {
+    const m = (j.lines || []).map(l => /^✔ .*: (\/media\/fpt-\S+|\/Volumes\/.+|[A-Z]:\\?)$/.exec(l.trim())).find(Boolean);
+    if (m) out.push({ icon: 'folder', col: 'q-blue', title: 'Im Dateimanager öffnen', text: m[1], path: m[1] });
+    add('lock', 'q-amber', 'Wieder schließen', 'Vor dem Abstecken, damit nichts verloren geht.', link('lockdev', { dev: sub }));
+  } else if (cmd === 'unlock' && (a.length === 2 || (a.length === 4 && a[2] === '--part'))) {
+    const q = { dev: sub, ...(a[3] ? { part: a[3] } : {}) };
+    add('search', 'q-blue', 'Dateien ansehen und herausholen', 'Das Laufwerk wird dabei nur gelesen.', link('unlock', { ...q, how: 'list' }));
+    add('folder', 'q-green', 'Im Dateimanager öffnen', 'Danach wie jedes andere Laufwerk benutzen.', link('unlock', { ...q, how: 'mount' }));
+  } else if (cmd === 'encrypt' && !a.includes('--zip')) {
+    const kind = a[a.indexOf('--type') + 1];
+    if (kind !== 'apfs' && kind !== 'bitlocker') add('key', 'q-green', 'Gleich öffnen', 'Kennwort eingeben und das Laufwerk benutzen.', link('unlock', { dev: ((j.lines || []).join('\n').match(new RegExp(sub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.(luks|hc|vhd)')) || [sub])[0], how: S.info.os === 'linux' ? 'mount' : 'list' }));
   } else if (cmd === 'part' && sub === 'create-table') {
     add('pie', 'q-violet', 'Partition anlegen', 'Erst mit einer Partition lässt sich das Laufwerk benutzen.', link('padd', { dev: a[2] }));
   } else if (cmd === 'part' && ['shrink', 'platz'].includes(sub)) {
@@ -68,6 +79,6 @@ async function renderNext(box, j) {
   if (!steps.length) return;
   box.innerHTML = `<section class="card next" aria-labelledby="hNext"><h2 id="hNext">Wie geht’s weiter?</h2><div class="nexts">${steps.map(s => {
     const inner = `<i class="qi ${s.col}">${ic(s.icon, 18)}</i><span class="qt"><b>${s.title}</b><small>${s.text}</small></span>`;
-    return s.href ? `<a class="dtip" href="${esc(s.href)}">${inner}</a>` : s.open ? `<button type="button" class="dtip" data-click="openCert" data-file="${esc(s.open)}">${inner}</button>` : `<div class="dtip">${inner}</div>`;
+    return s.href ? `<a class="dtip" href="${esc(s.href)}">${inner}</a>` : s.open ? `<button type="button" class="dtip" data-click="openCert" data-file="${esc(s.open)}">${inner}</button>` : s.path ? `<button type="button" class="dtip" data-click="openPath" data-file="${esc(s.path)}">${inner}</button>` : `<div class="dtip">${inner}</div>`;
   }).join('')}</div></section>`;
 }

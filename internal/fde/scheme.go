@@ -29,7 +29,11 @@ func credential(what string) string {
 			return string(b)
 		}
 	}
-	return AskCredential(what)
+	pw := AskCredential(what)
+	if pw != "" {
+		os.Setenv("FPT_KEY", pw) // gilt für diesen Aufruf: nicht je Partition oder Schritt neu fragen
+	}
+	return pw
 }
 
 // ResolveOffset deutet „#N“ (Partition N) bzw. „@BYTES“.
@@ -149,6 +153,37 @@ func Unlock(d disk.Device, off int64) (*Volume, error) {
 	return nil, fmt.Errorf("weder LUKS, BitLocker noch VeraCrypt bei Offset %d (oder falsches Passwort)", off)
 }
 
+// HintKey ergänzt, was man bei einem abgelehnten Kennwort noch versuchen kann.
+func HintKey(err error) error {
+	pw := os.Getenv("FPT_KEY")
+	switch {
+	case pw == "":
+	case pw != strings.TrimSpace(pw):
+		return fmt.Errorf("%w. Das Kennwort beginnt oder endet mit einem Leerzeichen – beim Einfügen mitkopiert?", err)
+	case strings.ToUpper(pw) == pw && strings.ToLower(pw) != pw:
+		return fmt.Errorf("%w. Das Kennwort besteht nur aus Großbuchstaben – ist die Feststelltaste an?", err)
+	case strings.ContainsAny(pw, "yzYZäöüÄÖÜß"):
+		return fmt.Errorf("%w. Wurde das Kennwort mit einer anderen Tastatur festgelegt? Bei englischer Belegung sind Y und Z vertauscht, Umlaute liegen anders", err)
+	}
+	return err
+}
+
+// hasAPFS: Liegt am Anfang oder in einer Partition ein APFS-Container?
+func hasAPFS(d disk.Device) bool {
+	offs := []int64{0}
+	if t, err := part.Read(d); err == nil {
+		for _, p := range t.Partitions {
+			offs = append(offs, int64(p.StartLBA)*int64(t.SectorSize))
+		}
+	}
+	for _, o := range offs {
+		if b, err := disk.ReadSectors(d, o, 4096); err == nil && string(b[32:36]) == "NXSB" {
+			return true
+		}
+	}
+	return false
+}
+
 func init() {
 	// crypt:/dev/sdb#2  bzw.  crypt:image.img@1M
 	disk.RegisterScheme("crypt:", func(spec string, o disk.OpenOptions) (disk.Device, error) {
@@ -162,10 +197,14 @@ func init() {
 			return nil, err
 		}
 		if sel == "" {
+			// FileVault verschlüsselt je Datei: Hier bleibt es beim Laufwerk, der APFS-Leser nimmt das Kennwort selbst.
+			if found, _ := Locate(d); len(found) == 0 && hasAPFS(d) {
+				return d, nil
+			}
 			v, _, err := UnlockAuto(d)
 			if err != nil {
 				d.Close()
-				return nil, err
+				return nil, HintKey(err)
 			}
 			ui.OK("%s", v.Info)
 			return v, nil
@@ -178,7 +217,7 @@ func init() {
 		v, err := Unlock(d, off)
 		if err != nil {
 			d.Close()
-			return nil, err
+			return nil, HintKey(err)
 		}
 		ui.OK("%s", v.Info)
 		return v, nil

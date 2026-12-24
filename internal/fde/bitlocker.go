@@ -554,13 +554,6 @@ func bdeVolume(d disk.Device, off int64, m *bdeMeta, method uint16, fvek []byte,
 	if m.version >= 2 && m.volHdrOffset > 0 && m.hdrSectors > 0 {
 		reserved = append(reserved, [2]int64{m.volHdrOffset, m.volHdrOffset + m.hdrSectors*ss})
 	}
-	for _, x := range m.datums { // Windows 8 und neuer: weiterer Bereich, den BitLocker für sich behält
-		if x.etype == 0x000F && x.vtype == 0x000F && len(x.data) >= 92 {
-			if o, n := int64(binary.LittleEndian.Uint64(x.data[76:])), int64(binary.LittleEndian.Uint64(x.data[84:])); o > 0 && n > 0 && n <= 1<<20 && o < size {
-				reserved = append(reserved, [2]int64{o, o + n})
-			}
-		}
-	}
 	v.mapWrite = func(sec int64) (int64, bool) {
 		if sec < m.hdrSectors {
 			return m.volHdrOffset/ss + sec, true

@@ -322,7 +322,7 @@ async function viewDisk(v, path) {
         ${group('life', 'q-green', 'Daten retten', act('undelete', 'Gelöschte Dateien', 'search') + act('carve', 'Carving', 'file') + act('rescue', 'Defekte Platte sichern', 'life') + act('pscan', 'Partitionen suchen', 'pie'))}
         ${group('archive', 'q-violet', 'Sichern', act('bkrun', 'Jetzt sichern', 'archive') + act('clone', 'Klonen', 'copy') + act('imgc', 'Image erstellen', 'file') + act('pbak', 'Tabelle sichern', 'file'))}
         ${group('pulse', 'q-cyan', 'Diagnose', act('smart', 'SMART / Selbsttest', 'pulse') + act('surface', 'Oberflächentest', 'search') + act('bench', 'Benchmark', 'pulse') + act('os', 'Betriebssystem', 'info') + (inf.removable ? act('fake', 'Fälschungstest', 'usb') : '') + act('vendor', 'Firmware', 'chip'))}
-        ${group('lock', 'q-blue', 'Verschlüsselung', act('cinfo', 'Erkennen', 'search') + act('unlock', 'Entschlüsseln', 'key') + act('opal', 'Opal-Status', 'shield'))}
+        ${group('lock', 'q-blue', 'Verschlüsselung', act('cinfo', 'Erkennen', 'search') + act('unlock', 'Öffnen', 'key') + act('encdev', 'Verschlüsseln', 'lock') + act('opal', 'Opal-Status', 'shield'))}
         ${danger.join('')}</div></section>
     </div>
   </div>`;

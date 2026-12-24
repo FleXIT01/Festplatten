@@ -83,8 +83,20 @@ jobs:
           pruefe c-luks.luks luks exfat; pruefe c-veracrypt.hc veracrypt exfat
           for typ in luks veracrypt; do $S ./fpt encrypt "e-$typ" --type $typ --fs ext4 --size 60M; done
           pruefe e-luks.luks luks ext4; pruefe e-veracrypt.hc veracrypt ext4
+          # fpt öffnet im System: beschreiben als normaler Benutzer, schließen, Dateien herausholen
+          oeffne() {
+            local o d; o=$($S ./fpt unlock "$1" --mount); echo "$o"; d=$(grep -o '/media/fpt-[^ ]*' <<< "$o" | head -1)
+            if [ "$2" = ext4 ]; then $S chmod 777 "$d"; fi
+            head -c 2000000 /dev/urandom | tee soll.bin > "$d/daten.bin"; $S ./fpt unlock "$1" --lock
+            if [ -e "$d" ] || ls /dev/mapper | grep -q fpt-; then echo "nicht geschlossen"; exit 1; fi
+            rm -rf raus; $S ./fpt unlock "$1" --files raus > /dev/null; find raus -name daten.bin -exec cmp {} soll.bin \; -print | grep daten.bin
+            echo "✔ öffnen $1"
+          }
+          ./fpt encrypt c-bitlocker --type bitlocker --size 80M --key-dir key > /dev/null
+          for f in c-luks.luks c-veracrypt.hc c-bitlocker.vhd; do oeffne $f exfat; done; oeffne e-luks.luks ext4
+          if FPT_KEY=falsch-falsch sudo -E ./fpt unlock c-luks.luks --mount; then echo "falsches Kennwort angenommen"; exit 1; fi
           # ganzes Laufwerk mit BitLocker (fpt legt die Partition an), Laufwerk mit 4096-Byte-Sektoren
-          $S ./fpt encrypt "$L" --type bitlocker --key-dir key --yes; $S partprobe "$L"; sleep 1; pruefe "${L}p1" bitlocker exfat
+          $S ./fpt encrypt "$L" --type bitlocker --key-dir key --yes; $S partprobe "$L"; sleep 1; pruefe "${L}p1" bitlocker exfat; oeffne "$L" exfat
           $S losetup -d "$L"; truncate -s 600M 4k.img; K=$($S losetup -fP -b 4096 --show 4k.img)
           for typ in luks veracrypt; do $S ./fpt encrypt "$K" --type $typ --yes > /dev/null; pruefe "$K" $typ exfat; done
           $S ./fpt encrypt "$K" --type bitlocker --key-dir key --yes; $S partprobe "$K"; sleep 1; pruefe "${K}p1" bitlocker exfat
@@ -180,6 +192,7 @@ jobs:
             Ruf ProtectKeyWithNumericalPassword @{ FriendlyName = 'Schluessel'; NumericalPassword = $rec } | Out-Null
             Ruf Encrypt @{ EncryptionMethod = [uint32]$m; EncryptionFlags = [uint32]1 } | Out-Null
             for ($i = 0; $i -lt 120 -and (Get-BitLockerVolume -MountPoint Q:).VolumeStatus -ne 'FullyEncrypted'; $i++) { Start-Sleep 1 }
+            if ($fs -eq 'exfat') { 'Vergleich: chkdsk auf einem exFAT, das Windows selbst angelegt hat'; cmd /c "chkdsk Q: 2>&1" | Out-String }
             DP "select vdisk file=`"$vhd`"`ndetach vdisk"
             foreach ($key in $env:FPT_KEY, $rec) {
               $alt = $env:FPT_KEY; $env:FPT_KEY = $key; if (Test-Path "aus-$n") { Remove-Item -Recurse "aus-$n" }
@@ -217,7 +230,7 @@ jobs:
               Unlock-BitLocker -MountPoint $l -RecoveryPassword $rec -ErrorAction Stop | Out-Null; Start-Sleep 2
               $soll = (Get-FileHash -InputStream ([IO.MemoryStream]::new($b))).Hash
               if ((Get-FileHash "$l\a.bin").Hash -ne $soll) { throw 'Datei nach dem Sperren anders' }
-              $o = cmd /c "chkdsk $l 2>&1" | Out-String; $o; if ($LASTEXITCODE) { throw "chkdsk $LASTEXITCODE" }
+              $o = cmd /c "chkdsk $l 2>&1" | Out-String; $o; $ck = $LASTEXITCODE
               # Kennwort in Windows ändern: Windows schreibt die Schlüsseldaten neu
               $kp = (Get-BitLockerVolume $l).KeyProtector | Where-Object KeyProtectorType -eq 'Password'
               Remove-BitLockerKeyProtector -MountPoint $l -KeyProtectorId $kp.KeyProtectorId -ErrorAction Stop | Out-Null
@@ -232,11 +245,27 @@ jobs:
               for ($i = 0; $i -lt 90 -and (Get-BitLockerVolume $l).VolumeStatus -ne 'FullyDecrypted'; $i++) { Start-Sleep 1 }
               "Entschlüsselt: $((Get-BitLockerVolume $l).VolumeStatus)"
               if ((Get-FileHash "$l\a.bin").Hash -ne $soll) { throw 'Datei nach dem Entschlüsseln anders' }
+              if ($ck) { cmd /c "chkdsk $l 2>&1" | Out-String; "nach dem Entschlüsseln: chkdsk $LASTEXITCODE"; throw "chkdsk $ck" }
               "✔ $m $fs"
             } catch { "✖ $m $fs : $_"; $bad++; Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' -MaxEvents 4 -ErrorAction SilentlyContinue | Format-Table -Wrap Message | Out-String }
             DP "select vdisk file=`"$vhd`"`ndetach vdisk" | Out-Null
           }
           exit $bad
+
+      - name: fpt öffnet, sperrt und entschlüsselt über Windows
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          ./fpt.exe encrypt w.vhd --type bitlocker-neu --fs fat32 --size 100M --key-dir key2; if ($LASTEXITCODE) { throw 'anlegen' }
+          $gut = $env:FPT_KEY; $env:FPT_KEY = 'falsch-falsch'; ./fpt.exe unlock w.vhd --mount; if (-not $LASTEXITCODE) { throw 'falsches Kennwort angenommen' }
+          foreach ($k in $gut, (Get-Content key2\*.txt | Select-String '^\d{6}(-\d{6}){7}$').ToString()) {
+            $env:FPT_KEY = $k; $o = ./fpt.exe unlock w.vhd --mount | Out-String; $o; if ($LASTEXITCODE) { throw 'öffnen' }
+            $l = [regex]::Match($o, '([A-Z]:)\\\s').Groups[1].Value; 'Hallo' | Set-Content "$l\a.txt"
+            ./fpt.exe unlock w.vhd --lock; if ($LASTEXITCODE -or (Test-Path "$l\a.txt")) { throw 'nicht gesperrt' }
+          }
+          $env:FPT_KEY = $gut; ./fpt.exe unlock w.vhd --remove; if ($LASTEXITCODE) { throw 'entschlüsseln' }
+          if ((Get-BitLockerVolume $l).VolumeStatus -ne 'FullyDecrypted' -or (Get-Content "$l\a.txt") -ne 'Hallo') { throw 'nicht entschlüsselt' }
 
   windows-veracrypt:
     runs-on: windows-latest
@@ -314,3 +343,11 @@ jobs:
           diskutil apfs unlockVolume "$V" -passphrase "$FPT_KEY"
           grep Hallo /Volumes/GEHEIM/a.txt
           diskutil info "$V" | grep -i -E "filevault|encrypt"
+          # dasselbe über fpt: sperren, öffnen, Dateien herausholen, Verschlüsselung entfernen
+          sudo -E ./fpt unlock "$DEV" --lock
+          if FPT_KEY=falsch-falsch sudo -E ./fpt unlock "$DEV" --mount; then echo "falsches Kennwort angenommen"; exit 1; fi
+          sudo -E ./fpt unlock "$DEV" --files raus; find raus -name a.txt -exec grep Hallo {} \; | grep Hallo
+          sudo -E ./fpt unlock "$DEV" --mount; grep Hallo /Volumes/GEHEIM/a.txt
+          sudo -E ./fpt unlock "$DEV" --remove
+          for i in $(seq 60); do diskutil info "$V" | grep -q "FileVault: *No" && break; sleep 2; done
+          diskutil info "$V" | grep "FileVault: *No"; grep Hallo /Volumes/GEHEIM/a.txt
