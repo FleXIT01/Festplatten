@@ -83,13 +83,12 @@ jobs:
           pruefe c-luks.luks luks exfat; pruefe c-veracrypt.hc veracrypt exfat
           for typ in luks veracrypt; do $S ./fpt encrypt "e-$typ" --type $typ --fs ext4 --size 60M; done
           pruefe e-luks.luks luks ext4; pruefe e-veracrypt.hc veracrypt ext4
-          # fpt öffnet im System: beschreiben als normaler Benutzer, schließen, Dateien herausholen
+          # fpt öffnet im System: beschreiben als normaler Benutzer (ohne chmod, auch bei ext4), schließen, Dateien herausholen
           oeffne() {
             local o d; o=$($S ./fpt unlock "$1" --mount); echo "$o"; d=$(grep -o '/media/fpt-[^ ]*' <<< "$o" | head -1)
-            if [ "$2" = ext4 ]; then $S chmod 777 "$d"; fi
-            head -c 2000000 /dev/urandom | tee soll.bin > "$d/daten.bin"; $S ./fpt unlock "$1" --lock
+            head -c 2000000 /dev/urandom | tee soll.bin > "$d/neu.bin"; $S ./fpt unlock "$1" --lock
             if [ -e "$d" ] || ls /dev/mapper | grep -q fpt-; then echo "nicht geschlossen"; exit 1; fi
-            rm -rf raus; $S ./fpt unlock "$1" --files raus > /dev/null; find raus -name daten.bin -exec cmp {} soll.bin \; -print | grep daten.bin
+            rm -rf raus; $S ./fpt unlock "$1" --files raus > /dev/null; find raus -name neu.bin -exec cmp {} soll.bin \; -print | grep neu.bin
             echo "✔ öffnen $1"
           }
           ./fpt encrypt c-bitlocker --type bitlocker --size 80M --key-dir key-datei > /dev/null
