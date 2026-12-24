@@ -21,8 +21,11 @@ func init() {
 		short: "Laufwerk, Stick, Partition, Containerdatei oder Dateien und Ordner verschlüsseln (LUKS2, VeraCrypt, BitLocker, APFS, ZIP)",
 		usage: `encrypt GERÄT|PARTITION [--type luks|veracrypt|bitlocker|apfs] [--cipher VERFAHREN] [--fs exfat|fat32|ntfs|ext4|keins] [--label NAME] [--full]
            (verschlüsseln und gleich formatieren – ALLE Daten gehen verloren!)
+       encrypt GERÄT|PARTITION --keep [--type luks|veracrypt|bitlocker] [--part NR] [--journal ORDNER|/dev/sdX]
+           (die Dateien bleiben erhalten; ein Abbruch oder Stromausfall lässt sich mit --resume fortsetzen)
+       encrypt GERÄT --resume [--journal ORDNER|/dev/sdX]   (unterbrochene Verschlüsselung fortsetzen)
        encrypt E: --type bitlocker         (unter Windows Pro/Enterprise/Education: die Daten bleiben erhalten)
-       encrypt E: --type bitlocker-neu     (unter Windows Home: neu anlegen, ALLE Daten gehen verloren)
+       encrypt E: --type bitlocker-neu     (unter Windows Home: neu anlegen, ALLE Daten gehen verloren – außer mit --keep)
        encrypt NEUE-DATEI.luks --size 2G   (neue Containerdatei, LUKS2)
        encrypt NEUE-DATEI.hc --type veracrypt --size 2G   (neue Containerdatei, VeraCrypt)
        encrypt NEUE-DATEI.vhd --type bitlocker-neu --size 2G   (neue Containerdatei, BitLocker)
@@ -53,12 +56,27 @@ func cmdEncrypt(args []string) error {
 	full := fs.Bool("full", false, "alles überschreiben (auch alte Daten verschwinden; dauert so lange wie das Laufwerk groß ist)")
 	zipOut := fs.String("zip", "", "Dateien/Ordner in diese verschlüsselte ZIP-Datei packen")
 	keyDir := fs.String("key-dir", "", "BitLocker: Ordner für den Wiederherstellungsschlüssel (Standard: aktueller Ordner)")
+	keep := fs.Bool("keep", false, "Dateien behalten: das vorhandene Dateisystem an Ort und Stelle verschlüsseln")
+	resume := fs.Bool("resume", false, "eine unterbrochene Verschlüsselung mit --keep fortsetzen")
+	partNr := fs.Int("part", 0, "mit --keep: Nummer der Partition, wenn das Laufwerk mehrere hat")
+	journal := fs.String("journal", "", "mit --keep: Ordner auf einem anderen Laufwerk (oder /dev/sdX eines zweiten USB-Sticks) für das Journal")
+	skipBad := fs.Bool("skip-bad", false, "mit --keep: unlesbare Sektoren durch Nullen ersetzen statt abzubrechen")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if err := need(pos, 1, c); err != nil {
 		return err
+	}
+	if *keep || *resume {
+		k := &keepJob{kind: strings.ToLower(*typ), cipher: *cipherName, part: *partNr, journal: *journal, keyDir: *keyDir, skipBad: *skipBad, full: *full}
+		if k.kind == "" {
+			k.kind = "luks"
+			if *veracrypt {
+				k.kind = "veracrypt"
+			}
+		}
+		return k.run(pos[0], *resume)
 	}
 	if *zipOut != "" {
 		return encryptZip(pos, *zipOut)

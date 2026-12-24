@@ -33,6 +33,24 @@ const (
 	bdeMinSize  = 64 << 20
 )
 
+// BDELayout: wo BitLocker seine eigenen Daten ablegt (Byte ab Beginn des Volumes).
+type BDELayout struct {
+	Meta  [3]int64 // drei Kopien der Schlüsseldaten, je 64 KiB
+	Hdr   int64    // verschlüsselte Kopie der ersten 8 KiB
+	Spare int64    // 64 KiB, bleiben für BitLocker frei
+}
+
+var bdeStdLayout = BDELayout{Meta: [3]int64{bdeMeta1, bdeMeta2, bdeMeta3}, Hdr: bdeHdrCopy, Spare: bdeSpare}
+
+// BDEHoles: So große Stücke muss ein vorhandenes Dateisystem freigeben, damit BitLocker mit den Dateien darauf
+// eingerichtet werden kann. Das erste nimmt auch die 8-KiB-Kopie und den freien Bereich auf.
+func BDEHoles() []int64 { return []int64{2*bdeBlock + bdeHdrLen + bdeSpareLen, bdeBlock, bdeBlock} }
+
+// BDELayoutAt macht aus den Lagen der freigegebenen Stücke (siehe BDEHoles) den Aufbau.
+func BDELayoutAt(holes []int64) BDELayout {
+	return BDELayout{Meta: [3]int64{holes[0], holes[1], holes[2]}, Hdr: holes[0] + bdeBlock, Spare: holes[0] + 2*bdeBlock}
+}
+
 // BitLockerCiphers sind die Verfahren, mit denen fpt BitLocker anlegt.
 var BitLockerCiphers = []string{"xts-aes256", "xts-aes128", "aes256", "aes128"}
 
@@ -85,30 +103,27 @@ func (s *bdeSealer) seal(etype uint16, key, plain []byte) []byte {
 
 func bdeKey(method uint32, k []byte) []byte { return bdeDatum(0, 0x0001, 0, le32(method), k) }
 
-// FormatBitLocker legt ab off (size Bytes) ein BitLocker-Volume mit Kennwort und Wiederherstellungsschlüssel an.
-func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName string) (*Volume, error) {
+// bdeArtifacts erzeugt Schlüsseldaten (für alle drei Kopien gleich) und Startsektor eines neuen BitLocker-Volumes mit
+// size Bytes. hidden: Sektoren vor der Partition.
+func bdeArtifacts(size, ss int64, hidden uint32, pw, recovery, cipherName string, lay BDELayout) (mb, boot []byte, method uint32, err error) {
+	fail := func(err error) ([]byte, []byte, uint32, error) { return nil, nil, 0, err }
 	name := strings.ToLower(strings.TrimSpace(cipherName))
 	if name == "" || name == "aes" {
 		name = BitLockerCiphers[0]
 	}
 	me, ok := bdeMethods[name]
 	if !ok {
-		return nil, fmt.Errorf("BitLocker: Verfahren %q nicht möglich (möglich: %v)", cipherName, BitLockerCiphers)
+		return fail(fmt.Errorf("BitLocker: Verfahren %q nicht möglich (möglich: %v)", cipherName, BitLockerCiphers))
 	}
 	if n := len(utf16.Encode([]rune(pw))); n < 8 || n > 256 {
-		return nil, fmt.Errorf("BitLocker verlangt ein Kennwort mit 8 bis 256 Zeichen")
+		return fail(fmt.Errorf("BitLocker verlangt ein Kennwort mit 8 bis 256 Zeichen"))
 	}
-	ss := int64(d.SectorSize())
-	if ss < 512 {
-		ss = 512
-	}
-	size = size / ss * ss
 	if size < bdeMinSize {
-		return nil, fmt.Errorf("zu klein für BitLocker (mindestens 64 MB)")
+		return fail(fmt.Errorf("zu klein für BitLocker (mindestens 64 MB)"))
 	}
 	recHash, err := recoveryKeyHash(recovery)
 	if err != nil {
-		return nil, err
+		return fail(err)
 	}
 	now := le64(uint64(time.Now().UTC().UnixNano()/100) + 116444736000000000) // FILETIME
 	s := &bdeSealer{time: now}
@@ -140,7 +155,7 @@ func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName st
 	}
 	// Beschreibung der verschobenen ersten 8 KiB, Felder wie bei Windows 10
 	hd := make([]byte, 92)
-	copy(hd, le64(bdeHdrCopy))
+	copy(hd, le64(uint64(lay.Hdr)))
 	copy(hd[8:], le64(bdeHdrLen))
 	copy(hd[16:], []byte{5, 0, 0x4C, 0})
 	hd[24] = 0x0A
@@ -153,7 +168,7 @@ func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName st
 	copy(hd[60:], le32(19041)) // Windows-Build, für den der Aufbau gilt
 	hd[64] = 2
 	copy(hd[72:], []byte{0x10, 1, 1, 2})
-	copy(hd[76:], le64(bdeSpare))
+	copy(hd[76:], le64(uint64(lay.Spare)))
 	copy(hd[84:], le64(bdeSpareLen))
 
 	var ds []byte
@@ -163,8 +178,7 @@ func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName st
 	ds = append(ds, s.seal(0x0003, vmk, bdeKey(me.id, fvek))...)
 	ds = append(ds, bdeDatum(0x000F, 0x000F, 1, hd)...)
 
-	offs := []int64{bdeMeta1, bdeMeta2, bdeMeta3}
-	mb := disk.AlignedBuf(bdeBlock)
+	mb = disk.AlignedBuf(bdeBlock)
 	ms := 48 + len(ds)
 	end := (64 + ms + 15) &^ 15
 	copy(mb, "-FVE-FS-")
@@ -175,10 +189,10 @@ func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName st
 	le.PutUint16(mb[14:], 4)
 	le.PutUint64(mb[16:], uint64(size))
 	le.PutUint32(mb[28:], uint32(bdeHdrLen/ss))
-	for i, o := range offs {
+	for i, o := range lay.Meta {
 		le.PutUint64(mb[32+8*i:], uint64(o))
 	}
-	le.PutUint64(mb[56:], bdeHdrCopy)
+	le.PutUint64(mb[56:], uint64(lay.Hdr))
 	h := mb[64:]
 	le.PutUint32(h, uint32(ms))
 	le.PutUint32(h[4:], 1)
@@ -192,21 +206,21 @@ func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName st
 	sum := sha256.Sum256(mb[:end])
 	seal := s.seal(0, vmk, bdeKey(0x2005, sum[:]))
 	if s.err != nil {
-		return nil, s.err
+		return fail(s.err)
 	}
 	le.PutUint16(mb[end:], uint16(bdeBlock-end))
 	le.PutUint16(mb[end+2:], 2)
 	le.PutUint32(mb[end+4:], crc32.ChecksumIEEE(mb[:end]))
 	copy(mb[end+8:], seal)
 
-	boot := disk.AlignedBuf(int(ss))
+	boot = disk.AlignedBuf(int(ss))
 	copy(boot, "\xEB\x58\x90-FVE-FS-")
 	le.PutUint16(boot[11:], uint16(ss))
 	boot[13] = byte(4096 / ss)
 	boot[21] = 0xF8
 	le.PutUint16(boot[24:], 63)
 	le.PutUint16(boot[26:], 255)
-	le.PutUint32(boot[28:], uint32(off/ss))
+	le.PutUint32(boot[28:], hidden)
 	le.PutUint32(boot[36:], 0x1FE0)
 	le.PutUint16(boot[48:], 1)
 	le.PutUint16(boot[50:], 6)
@@ -214,17 +228,31 @@ func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName st
 	copy(boot[71:], "NO NAME    FAT32   ")
 	copy(boot[90:], "\xFA\xF4\xEB\xFD") // kein Startlaufwerk: anhalten
 	copy(boot[160:], "\x3B\xD6\x67\x49\x29\x2E\xD8\x4A\x83\x99\xF6\xA3\x39\xE3\xD0\x01")
-	for i, o := range offs {
+	for i, o := range lay.Meta {
 		le.PutUint64(boot[176+8*i:], uint64(o))
 	}
 	boot[510], boot[511] = 0x55, 0xAA
 
+	return mb, boot, me.id, nil
+}
+
+// FormatBitLocker legt ab off (size Bytes) ein BitLocker-Volume mit Kennwort und Wiederherstellungsschlüssel an.
+func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName string) (*Volume, error) {
+	ss := int64(d.SectorSize())
+	if ss < 512 {
+		ss = 512
+	}
+	size = size / ss * ss
+	mb, boot, method, err := bdeArtifacts(size, ss, uint32(off/ss), pw, recovery, cipherName, bdeStdLayout)
+	if err != nil {
+		return nil, err
+	}
 	// Startsektor zuletzt: Erst wenn alles andere sicher steht, gilt das Laufwerk als BitLocker.
 	zero := disk.AlignedBuf(bdeReserve)
 	if _, err := d.WriteAt(zero, off); err != nil {
 		return nil, err
 	}
-	for _, o := range offs {
+	for _, o := range bdeStdLayout.Meta {
 		if _, err := d.WriteAt(mb, off+o); err != nil {
 			return nil, err
 		}
@@ -246,6 +274,6 @@ func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName st
 		v.size = size
 	}
 	v.rw, v.reserve = true, bdeReserve
-	v.Info = "BitLocker, " + MethodName(uint16(me.id))
+	v.Info = "BitLocker, " + MethodName(uint16(method))
 	return v, nil
 }

@@ -537,7 +537,7 @@ func (v *fatVol) walk() (*ftree, error) {
 		}
 		for c := uint32(2); c <= v.count+1; c++ {
 			set := bm[(c-2)/8]&(1<<((c-2)%8)) != 0
-			if set && t.owner[c] < 0 {
+			if set && t.owner[c] < 0 && v.fat[c] != v.bad() { // als defekt gesperrte Cluster gehören niemandem
 				t.lost++
 			}
 		}
@@ -956,6 +956,11 @@ func FATResize(d rw, base, newBytes int64, log func(string)) error {
 				bm[(n-2)/8] |= 1 << ((n - 2) % 8)
 			}
 		}
+		for c := uint32(2); c <= v.count+1; c++ { // gesperrte (defekte) Cluster bleiben belegt
+			if n := int64(c) - int64(k); t.owner[c] < 0 && v.fat[c] == v.bad() && n >= 2 && n <= int64(newMax) {
+				bm[(n-2)/8] |= 1 << ((n - 2) % 8)
+			}
+		}
 		for i, n := range t.objs[t.bitmap].nchain {
 			if err := v.io.write(newOff(n), bm[int64(i)*v.csz:int64(i+1)*v.csz]); err != nil {
 				return err
@@ -1069,6 +1074,111 @@ func (v *fatVol) writeBoot(L fatLayout, t *ftree, free int64) error {
 		}
 	}
 	return v.io.write(v.base, b)
+}
+
+// FATHoles sperrt im freien Platz je Eintrag in sizes ein zusammenhängendes Stück: Die Cluster werden als defekt
+// markiert, kein System legt dort mehr etwas ab. Geliefert werden die Lagen (Byte ab Beginn des Dateisystems, auf 64 KiB
+// ausgerichtet), über das Laufwerk verteilt. Dateien werden nicht angefasst.
+func FATHoles(d rw, base int64, sizes []int64) ([]int64, error) {
+	if err := FATCheck(d, base); err != nil {
+		return nil, err
+	}
+	v, err := openFATVol(d, base)
+	if err != nil {
+		return nil, err
+	}
+	t, err := v.walk()
+	if err != nil {
+		return nil, err
+	}
+	const align = 64 << 10
+	free := func(c uint32) bool { return t.owner[c] < 0 && v.fat[c] != v.bad() }
+	heap, end := v.heap*v.bps, v.heap*v.bps+int64(v.count)*v.csz
+	clus := func(off int64) uint32 { return uint32((off-heap)/v.csz) + 2 }
+	// find: erste passende Lage ab from
+	find := func(from, size int64) int64 {
+		if from < heap {
+			from = heap
+		}
+		for o := (from + align - 1) &^ (align - 1); o+size <= end; {
+			next := int64(-1)
+			for c := clus(o); c <= clus(o+size-1); c++ {
+				if !free(c) {
+					next = heap + int64(c-1)*v.csz // Ende dieses Clusters
+				}
+			}
+			if next < 0 {
+				return o
+			}
+			o = (next + align - 1) &^ (align - 1)
+		}
+		return -1
+	}
+	var out []int64
+	for i, size := range sizes {
+		at := find(heap+(end-heap)/int64(len(sizes)+1)*int64(i), size)
+		if at < 0 {
+			at = find(heap, size)
+		}
+		if at < 0 {
+			return nil, fmt.Errorf("im Dateisystem ist nicht genug zusammenhängender Platz frei – ein paar Dateien löschen oder auslagern und noch einmal versuchen")
+		}
+		for c := clus(at); c <= clus(at+size-1); c++ {
+			v.fat[c] = v.bad()
+		}
+		out = append(out, at)
+	}
+	var bm []byte
+	if v.exfat() {
+		if bm, err = t.readBitmap(v); err != nil {
+			return nil, err
+		}
+	}
+	marked := int64(0)
+	for i, size := range sizes {
+		for c := clus(out[i]); c <= clus(out[i]+size-1); c++ {
+			marked++
+			for f := int64(0); f < v.nfats; f++ {
+				e := make([]byte, v.entSize())
+				if v.kind == "FAT16" {
+					binary.LittleEndian.PutUint16(e, uint16(v.bad()))
+				} else {
+					binary.LittleEndian.PutUint32(e, v.bad())
+				}
+				if err := v.io.patch(base+(v.fatStart+f*v.fatLen)*v.bps+int64(c)*v.entSize(), e); err != nil {
+					return nil, err
+				}
+			}
+			if bm != nil {
+				i := int64(c-2) / 8
+				bm[i] |= 1 << ((c - 2) % 8)
+				if err := v.io.patch(v.clusOff(t.objs[t.bitmap].chain[i/v.csz])+i%v.csz, bm[i:i+1]); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	if err := v.io.flush(); err != nil {
+		return nil, err
+	}
+	if v.kind == "FAT32" { // freie Cluster im FSInfo-Sektor
+		if o := int64(binary.LittleEndian.Uint16(v.boot[48:])); o > 0 && o < 32 {
+			b, err := v.io.read(base+o*v.bps, 512)
+			if err != nil {
+				return nil, err
+			}
+			if n := int64(le32b(b, 488)); le32b(b, 484) == 0x61417272 && n != 0xFFFFFFFF && n >= marked {
+				binary.LittleEndian.PutUint32(b[488:], uint32(n-marked))
+				if err := v.io.write(base+o*v.bps, b); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	if err := syncRW(d); err != nil {
+		return nil, err
+	}
+	return out, FATCheck(d, base)
 }
 
 // FATCheck prüft Ketten, Querverweise und (exFAT) die Bitmap, nur lesend.

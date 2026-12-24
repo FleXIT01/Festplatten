@@ -454,8 +454,13 @@ oder im Dateimanager öffnen (Linux: alle Arten, Windows: BitLocker, Mac: FileVa
 
 **Selbst verschlüsseln:** **Verschlüsselung** → **Laufwerk oder USB-Stick verschlüsseln**. Für Windows nehmen Sie BitLocker
 (geht auch unter Linux und auf dem Mac), für alle Systeme VeraCrypt, nur für Linux LUKS2. Bei „Verschlüsselung“ passt die
-Voreinstellung AES fast immer. **Achtung:** Dabei wird das Laufwerk geleert, außer Sie verschlüsseln es unter Windows Pro
-mit BitLocker „Daten bleiben erhalten“.
+Voreinstellung AES fast immer.
+
+**Die Dateien bleiben dabei erhalten**, das ist die Voreinstellung. Es geht mit FAT32 und exFAT (fast alle USB-Sticks und
+Speicherkarten), unter Linux und im fpt-Live-System auch mit NTFS und ext4. Bis fpt fertig ist, lässt sich das Laufwerk
+nicht benutzen. Wird es vorher abgesteckt oder fällt der Strom aus: am selben Rechner **Unterbrochene Verschlüsselung
+fortsetzen** wählen und **auf keinen Fall formatieren**, auch wenn Windows das vorschlägt. Eine Sicherung wichtiger
+Dateien ist trotzdem ratsam. Mit „löschen und Laufwerk neu anlegen“ wird das Laufwerk geleert.
 
 ### Kommandozeile
 

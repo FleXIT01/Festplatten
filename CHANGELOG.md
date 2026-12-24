@@ -5,9 +5,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Neu
+- **Verschlüsseln, ohne dass die Dateien verloren gehen** (Oberfläche: voreingestellt, Kommandozeile: `--keep`): fpt
+  verschlüsselt ein vorhandenes Laufwerk an Ort und Stelle mit LUKS2, VeraCrypt oder BitLocker und vergleicht danach alles
+  mit dem Original. Es geht mit FAT32 und exFAT, unter Linux auch mit NTFS und ext2/3/4 (nicht mit BitLocker). Nach Abbruch
+  oder Stromausfall geht es mit „Unterbrochene Verschlüsselung fortsetzen“ bzw. `--resume` weiter.
 - **BitLocker auf jedem System anlegen:** fpt richtet BitLocker-Laufwerke, -Sticks und -Container (`.vhd`) jetzt selbst ein,
-  auch unter Linux, macOS und Windows Home. Dabei wird das Laufwerk geleert. Unter Windows Pro, Enterprise und Education
-  gibt es weiterhin den Weg über Windows, bei dem die Daten bleiben.
+  auch unter Linux, macOS und Windows Home. Unter Windows Pro, Enterprise und Education gibt es weiterhin den Weg über
+  Windows.
 - **Verschlüsselung wählbar** (Oberfläche und `--cipher`): bei LUKS2 AES, Serpent, Twofish und Camellia, bei VeraCrypt dazu
   Kaskaden aus zwei oder drei Verfahren, bei BitLocker AES-128 und AES-256 in XTS oder CBC. Unter Linux gehen außer bei
   BitLocker auch die Dateisysteme NTFS und ext4.

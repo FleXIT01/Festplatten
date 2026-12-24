@@ -554,6 +554,7 @@ func bdeVolume(d disk.Device, off int64, m *bdeMeta, method uint16, fvek []byte,
 	if m.version >= 2 && m.volHdrOffset > 0 && m.hdrSectors > 0 {
 		reserved = append(reserved, [2]int64{m.volHdrOffset, m.volHdrOffset + m.hdrSectors*ss})
 	}
+	v.holes = reserved
 	v.mapWrite = func(sec int64) (int64, bool) {
 		if sec < m.hdrSectors {
 			return m.volHdrOffset/ss + sec, true

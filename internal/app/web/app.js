@@ -117,7 +117,7 @@ const CASE_FIELD = { k: 'fall', type: 'dir', label: 'Ordner der Fallakte', def: 
 const encDefault = () => S.info.os === 'linux' ? 'luks' : 'veracrypt';
 const encKinds = dev => { // was am besten zu diesem System passt, steht oben
   const os = S.info.os, vc = ['veracrypt', 'VeraCrypt – für Windows, macOS und Linux'], lx = ['luks', 'LUKS2 – für Linux'];
-  const bl = dev && os === 'windows' ? [['bitlocker', 'BitLocker – für Windows, Daten bleiben erhalten'], ['bitlocker-neu', 'BitLocker neu anlegen – auch mit Windows Home']] : [['bitlocker-neu', 'BitLocker – für Windows']];
+  const bl = dev && os === 'windows' ? [['bitlocker', 'BitLocker – für Windows, Daten bleiben erhalten'], ['bitlocker-neu', 'BitLocker – auch mit Windows Home']] : [['bitlocker-neu', 'BitLocker – für Windows']];
   return [...(os === 'linux' ? [lx, vc] : [vc]), ...bl, ...(dev && os === 'darwin' ? [['apfs', 'APFS – nur für den Mac']] : []), ...(os === 'linux' ? [] : [lx])];
 };
 const ENC_HELP = {
@@ -136,6 +136,14 @@ const encBL = v => /^bitlocker/.test(v.kind);
 const encFS = () => { const v = W.val; return [['exfat', 'exFAT (empfohlen)'], ['fat32', 'FAT32 (Dateien bis 4 GB, für alte Geräte)'],
   ...(encBL(v) ? [] : [...(S.info.os === 'linux' ? [['ext4', 'ext4 (nur für Linux)'], ['ntfs', 'NTFS']] : []), ['keins', 'keines – später selbst formatieren']])]; };
 const encOwn = v => v.kind !== 'bitlocker' && v.kind !== 'apfs';
+const encKeep = v => encOwn(v) && v.mode !== 'leeren';
+const encMode = { k: 'mode', type: 'select', label: 'Dateien auf dem Laufwerk', def: 'behalten', options: () => [['behalten', 'behalten (empfohlen)'], ['leeren', 'löschen und Laufwerk neu anlegen']], show: encOwn,
+  help: v => !encKeep(v) ? 'Alles auf dem Laufwerk geht verloren. Danach ist es leer und fertig formatiert.' : S.info.os === 'linux'
+    ? 'Geht mit FAT32, exFAT, NTFS und ext4 (BitLocker: FAT32 und exFAT). Eine Unterbrechung oder ein Stromausfall lässt sich fortsetzen. Eine Sicherung wichtiger Dateien ist trotzdem ratsam.'
+    : 'Geht mit FAT32 und exFAT, also fast allen USB-Sticks und Speicherkarten. Eine Unterbrechung oder ein Stromausfall lässt sich fortsetzen. Eine Sicherung wichtiger Dateien ist trotzdem ratsam.' };
+const encJournal = { k: 'journal', type: 'disk', label: 'Zweiter USB-Stick für das Journal', removable: 1, show: v => !!S.info.live && (v.mode === undefined || encKeep(v)),
+  help: 'Im Live-System verschwindet alles im Arbeitsspeicher bei einem Stromausfall. Auf diesem Stick merkt sich fpt den Stand, damit sich eine unterbrochene Verschlüsselung fortsetzen lässt. Der Stick wird nicht gelöscht.' };
+const encJArgs = v => S.info.live && v.journal ? ['--journal', v.journal] : [];
 // Verschlüsselungsverfahren je Art; das erste ist der Standard
 const ENC_CIPHERS = {
   luks: [['aes', 'AES-256 (empfohlen, am schnellsten)'], ['serpent', 'Serpent-256'], ['twofish', 'Twofish-256'], ['camellia', 'Camellia-256']],
@@ -318,11 +326,14 @@ const TASKS = [
     fields: [{ k: 'dev', type: 'disk', label: 'Verschlüsseltes Laufwerk', allowFile: 1 }, { k: 'how', type: 'select', label: 'Was soll passieren?', def: () => S.info.os === 'linux' ? 'copy' : 'keep', options: () => [...(S.info.os === 'windows' ? [['keep', 'Verschlüsselung entfernen, Daten bleiben (BitLocker)']] : S.info.os === 'darwin' ? [['keep', 'Verschlüsselung entfernen, Daten bleiben (FileVault)']] : []), ['copy', 'Entschlüsselt kopieren (Image oder anderes Laufwerk)']] },
       { k: 'out', show: v => v.how !== 'keep', type: 'save', label: 'Ziel (offenes Image oder Laufwerk)', def: () => S.info.outDir + S.info.sep + 'entschluesselt.img' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort' }],
     args: v => v.how === 'keep' ? ['unlock', v.dev, '--remove'] : ['decrypt', v.dev, v.out] },
-  { id: 'encdev', cat: 'crypt', icon: 'lock', danger: v => v.kind !== 'bitlocker', title: 'Laufwerk oder USB-Stick verschlüsseln', desc: 'Danach fertig formatiert und sofort zu benutzen. Der bisherige Inhalt geht verloren (außer bei BitLocker).',
+  { id: 'encdev', cat: 'crypt', icon: 'lock', danger: v => v.kind !== 'bitlocker' && !encKeep(v), ask: v => encKeep(v) && 'Die Dateien bleiben erhalten. Bis alles fertig ist, lässt sich das Laufwerk nicht benutzen. Bitte nicht abstecken und den Rechner eingeschaltet lassen.', title: 'Laufwerk oder USB-Stick verschlüsseln', desc: 'Mit Kennwort schützen. Die Dateien bleiben auf Wunsch erhalten.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk/Partition', write: 1, parts: 1 }, { k: 'kind', type: 'select', label: 'Verfahren', def: () => encDefault(), options: () => encKinds(1), help: v => ENC_HELP[v.kind] },
-      encCipher, { k: 'fs', type: 'select', label: 'Dateisystem', def: 'exfat', options: encFS, show: v => encOwn(v) }, { k: 'name', type: 'text', label: 'Name des Laufwerks', opt: 1, show: v => v.kind !== 'bitlocker' },
-      { k: 'full', type: 'check', label: 'Alles überschreiben', help: 'Damit auch frühere Daten sicher weg sind. Dauert so lange, wie das Laufwerk zum Vollschreiben braucht.', show: v => v.kind !== 'apfs' }, encKeyDir, newKey()],
-    args: v => { const a = ['encrypt', v.dev, '--type', v.kind, ...encArgs(v)]; if (v.kind !== 'bitlocker' && v.name) a.push('--label', v.name); if (v.full && v.kind !== 'apfs') a.push('--full'); return a; } },
+      encMode, encCipher, { k: 'fs', type: 'select', label: 'Dateisystem', def: 'exfat', options: encFS, show: v => encOwn(v) && !encKeep(v) }, { k: 'name', type: 'text', label: 'Name des Laufwerks', opt: 1, show: v => v.kind !== 'bitlocker' && !encKeep(v) },
+      { k: 'full', type: 'check', label: 'Alles überschreiben', help: 'Damit auch frühere Daten sicher weg sind. Dauert so lange, wie das Laufwerk zum Vollschreiben braucht.', show: v => v.kind !== 'apfs' && !encKeep(v) }, encJournal, encKeyDir, newKey()],
+    args: v => { if (encKeep(v)) return ['encrypt', v.dev, '--keep', '--type', v.kind, '--cipher', v.cipher, ...(encBL(v) ? ['--key-dir', v.keydir] : []), ...encJArgs(v)]; const a = ['encrypt', v.dev, '--type', v.kind, ...encArgs(v)]; if (v.kind !== 'bitlocker' && v.name) a.push('--label', v.name); if (v.full && v.kind !== 'apfs') a.push('--full'); return a; } },
+  { id: 'encresume', cat: 'crypt', icon: 'refresh', title: 'Unterbrochene Verschlüsselung fortsetzen', desc: 'Nach Abbruch, Stromausfall oder abgestecktem Laufwerk: am selben Rechner dort weitermachen, wo fpt aufgehört hat.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk/Partition', write: 1, parts: 1 }, encJournal, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort', help: 'Das Kennwort, das beim Verschlüsseln vergeben wurde.' }],
+    args: v => ['encrypt', v.dev, '--resume', ...encJArgs(v)] },
   { id: 'enczip', cat: 'crypt', icon: 'file', title: 'Dateien oder Ordner verschlüsseln (ZIP)', desc: 'AES-256-ZIP zum Verschicken oder Ablegen. Öffnen mit 7-Zip, WinRAR, Keka oder fpt.',
     fields: [{ k: 'src', type: 'file', label: 'Datei oder Ordner', allowDir: 1 }, { k: 'out', type: 'save', label: 'Ziel (ZIP-Datei)', def: () => S.info.outDir + S.info.sep + 'verschluesselt.zip', help: 'Dateinamen und Größen bleiben ohne Kennwort sichtbar. Sollen auch sie geheim sein: Datei-Tresor nehmen.' }, newKey('Kennwort (mind. 8 Zeichen, ohne Umlaute)')],
     target: 'none', args: v => ['encrypt', v.src, '--zip', v.out] },
@@ -995,8 +1006,13 @@ async function startTask() {
     const ok = await confirmDanger(t.title, target, d, args[0] === 'wipe' ? args : null, args[0] === 'part' && t.umbau);
     if (!ok || stale()) return;
   }
+  const ask = t.ask && t.ask(v);
+  if (ask) {
+    if (picked && picked.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
+    if (!await confirmAsk(t.title, v.dev, ask) || stale()) return;
+  }
   const env = {};
-  if (danger && picked) env.FPT_EXPECT = `${picked.path}=${picked.serial || ''}:${picked.size}`; // fpt prüft vor dem ersten Schreiben, ob es noch dasselbe ist
+  if ((danger || ask) && picked) env.FPT_EXPECT = `${picked.path}=${picked.serial || ''}:${picked.size}`; // fpt prüft vor dem ersten Schreiben, ob es noch dasselbe ist
   for (const f of t.fields) if (f.env && v[f.k]) env[f.env] = v[f.k];
   if (S.fall && args[0] !== 'fall') env.FPT_FALL = S.fall; // Fallakten-Befehle verwalten die Akte selbst
   try {
@@ -1045,6 +1061,15 @@ function confirmRescue(plan, resumeOnly) {
       </div><footer><button data-click="closeModal">Abbrechen</button><button id="rescueConfirm" class="${overwrite ? 'danger' : 'primary'}">${resumeOnly ? 'Rettung fortsetzen' : 'Rettung starten'}</button></footer>`);
     $('#modal').onclose = () => resolve(false);
     $('#rescueConfirm').onclick = () => { $('#modal').onclose = null; closeModal(); resolve(true); };
+  });
+}
+// Einfache Rückfrage, wenn nichts gelöscht wird
+function confirmAsk(title, target, text) {
+  return new Promise(res => {
+    openModal(`<header>${ic('lock')}<b>${esc(title)}</b></header><div class="mb"><div class="kv"><span>Ziel</span><span class="mono">${esc(target)}</span></div><p>${esc(text)}</p></div>
+      <footer><button data-click="closeModal">Abbrechen</button><button class="primary" id="askOk">Starten</button></footer>`);
+    $('#askOk').onclick = () => { $('#modal').onclose = null; closeModal(); res(true); };
+    $('#modal').onclose = () => res(false);
   });
 }
 function confirmDanger(title, target, d, planArgs, umbau) {

@@ -182,7 +182,13 @@ func Detect(r ReaderAt, off int64) *Info {
 	return inf
 }
 
+// InPlaceMagic steht am Anfang eines Laufwerks, solange „Dateien behalten“ (fpt encrypt --keep) noch läuft.
+const InPlaceMagic = "FPT-INPLACE-1 "
+
 func detectBuf(b []byte) *Info {
+	if bytes.HasPrefix(b, []byte(InPlaceMagic)) {
+		return &Info{Type: "Verschlüsselung unterbrochen", Encrypted: true, Note: "fortsetzen mit fpt encrypt --resume, nicht formatieren"}
+	}
 	if bytes.HasPrefix(b, []byte("LUKS\xba\xbe")) {
 		v := binary.BigEndian.Uint16(b[6:])
 		return &Info{Type: fmt.Sprintf("LUKS%d", v), UUID: cstr(b[168:208]), Encrypted: true, Note: "LUKS-verschlüsselt", Label: lukslabel(b, v)}

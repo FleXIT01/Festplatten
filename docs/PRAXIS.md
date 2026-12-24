@@ -421,7 +421,7 @@ eine USB-Platte einhängen (siehe 11.1) oder über das Netzwerk retten (`fpt ser
 | Mit PIM | zusätzlich `FPT_PIM=123` setzen |
 | Verstecktes Volume | wird automatisch versucht. Welches sich öffnet, entscheidet nur das Passwort. |
 | Neuen Container anlegen | `fpt encrypt geheim.hc --type veracrypt --size 2G`, fertig formatiert, öffnet auch im echten VeraCrypt |
-| USB-Stick verschlüsseln (für alle Systeme) | `sudo fpt encrypt /dev/sdb --type veracrypt` – leert den Stick! |
+| USB-Stick verschlüsseln (für alle Systeme) | `sudo fpt encrypt /dev/sdb --keep --type veracrypt` – Dateien bleiben; ohne `--keep` wird der Stick geleert |
 | Eigenes vergessenes Passwort suchen | `fpt crack container.hc --veracrypt --wordlist woerter.txt --rules` (`--hidden`, `--pim N`) |
 | Hash für hashcat | `fpt crack container.hc --veracrypt --hash`, Modus 13721 bzw. 13751 |
 | In Sekunden unbrauchbar machen | `fpt crypto-erase GERÄT#N --veracrypt` (Haupt-, versteckter und Sicherungskopf) |

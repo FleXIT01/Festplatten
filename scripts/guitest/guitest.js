@@ -199,10 +199,20 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
         for (const [a, b] of [['kurz', 'kurz'], [' Leerzeichen', ' Leerzeichen'], ['geheim-Wort-1', 'geheim-Wort-2']]) {
           await page.fill('#f-key', a); await page.fill('#f-key_2', b); await page.click('#startBtn');
           await page.waitForTimeout(150);
-          if (await page.locator('#confIn').isVisible() || !await page.locator('.toast').count()) fail(`[${lang}] Kennwort „${a}“/„${b}“ angenommen`);
+          if (await page.locator('#confIn').isVisible() || await page.locator('#askOk').count() || !await page.locator('.toast').count()) fail(`[${lang}] Kennwort „${a}“/„${b}“ angenommen`);
         }
         await page.fill('#f-key', 'geheim-Wort-1'); await page.fill('#f-key_2', 'geheim-Wort-1');
         await page.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
+        // „Dateien behalten“ ist voreingestellt: nur eine Rückfrage, kein „LÖSCHEN“; abbrechen startet nichts
+        const cmd = await page.evaluate(() => taskArgs().join(' '));
+        if (!/--keep/.test(cmd) || await page.locator('#f-fs').count()) fail(`[${lang}] Dateien behalten nicht voreingestellt: ${cmd}`);
+        await page.click('#startBtn');
+        const asked = await page.locator('#askOk').waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
+        if (!asked || await page.locator('#confIn').count()) fail(`[${lang}] Dateien behalten: falsche Rückfrage`);
+        else ok(`[${lang}] Dateien behalten fragt nur nach`);
+        await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+        if (/^#\/job\//.test(await page.evaluate(() => location.hash))) fail(`[${lang}] trotz Abbrechen gestartet`);
+        await page.evaluate(() => { W.val.mode = 'leeren'; renderTask($('#view')); });
       }
       if (id === 'encfile') await page.evaluate(() => { W.val.size = '20M'; renderTask($('#view')); });
       if (id === 'enczip') await page.evaluate(out => { W.val.out = out; renderTask($('#view')); }, `${tmp}/sicher-${lang}.zip`);

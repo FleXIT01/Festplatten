@@ -12,6 +12,7 @@ on:
       - "internal/fde/*.go"
       - "internal/fsx/exfatformat.go"
       - "internal/fsx/format.go"
+      - "internal/resize/fatresize.go"
       - "internal/app/cmd_encrypt*.go"
       - "internal/app/cmd_crypt*.go"
       - "internal/crypt/*.go"
@@ -99,6 +100,30 @@ jobs:
           $S losetup -d "$L"; truncate -s 600M 4k.img; K=$($S losetup -fP -b 4096 --show 4k.img)
           for typ in luks veracrypt; do $S ./fpt encrypt "$K" --type $typ --yes > /dev/null; pruefe "$K" $typ exfat; done
           $S ./fpt encrypt "$K" --type bitlocker --key-dir key --yes; $S partprobe "$K"; sleep 1; pruefe "${K}p1" bitlocker exfat
+      - name: Dateien behalten, auch nach hartem Abbruch
+        run: |
+          set -euo pipefail
+          S="sudo env FPT_KEY=$FPT_KEY FPT_LANG=de"
+          truncate -s 600M b.img; printf 'label: gpt\nsize=500M\n' | sfdisk -q b.img; L=$($S losetup -fP --show b.img); sleep 1; P=${L}p1; mkdir -p b
+          mkdir -p soll/Ordner; for i in $(seq 40); do head -c $((RANDOM * 90)) /dev/urandom > "soll/Ordner/Datei ä $i.bin"; done; head -c 90000000 /dev/urandom > soll/film.bin
+          behalte() { # Dateisystem, Verfahren
+            local extra=() n=0 a; [ "$2" = veracrypt ] && extra=(--type tcrypt --veracrypt); [ "$2" = bitlocker ] && extra=(--type bitlk)
+            $S wipefs -aq "$P"; $S dd if=/dev/zero of="$P" bs=1M count=40 status=none
+            case $1 in exfat) $S mkfs.exfat -q "$P" || $S mkfs.exfat "$P";; fat32) $S mkfs.vfat -F32 "$P";; ntfs) $S mkfs.ntfs -Qq "$P";; ext4) $S mkfs.ext4 -qF "$P";; esac > /dev/null
+            $S mount "$P" b; $S cp -r soll/. b/; $S umount b
+            a=(--keep --type "$2" --key-dir key --yes)
+            for t in 2.5 2.2 1.9; do # hart abschießen, dann fortsetzen
+              $S timeout -s KILL $t ./fpt encrypt "$P" "${a[@]}" > /dev/null 2>&1 && break || n=$((n + 1))
+              if [ "$($S head -c 11 "$P")" = FPT-INPLACE ]; then a=(--resume); fi
+            done
+            $S ./fpt encrypt "$P" "${a[@]}" > aus.txt 2>&1 || $S ./fpt encrypt "$P" --keep --type "$2" --key-dir key --yes > aus.txt 2>&1 || { tail -5 aus.txt; exit 1; }
+            printf %s "$FPT_KEY" | $S cryptsetup open "${extra[@]}" "$P" geheim -
+            case $1 in exfat) $S fsck.exfat -n /dev/mapper/geheim;; fat32) $S fsck.vfat -n /dev/mapper/geheim;; ntfs) $S ntfsfix -n /dev/mapper/geheim;; ext4) $S e2fsck -fn /dev/mapper/geheim;; esac > pruef.txt || { cat pruef.txt; exit 1; }
+            $S mount /dev/mapper/geheim b; $S diff -r -x lost+found soll b; echo neu | $S tee b/neu.txt > /dev/null; $S umount b; $S cryptsetup close geheim
+            echo "✔ $1 $2, $n Abbrüche"
+          }
+          for v in luks veracrypt; do for f in exfat fat32 ntfs ext4; do behalte $f $v; done; done
+          behalte exfat bitlocker; behalte fat32 bitlocker
 
   linux-veracrypt:
     runs-on: ubuntu-24.04 # für neuere Ausgaben hat die Paketquelle noch kein VeraCrypt
@@ -121,6 +146,11 @@ jobs:
           mkdir -p v; sudo veracrypt --text --non-interactive --password "$FPT_KEY" --pim 0 --keyfiles "" --protect-hidden no v.hc "$PWD/v"
           echo Hallo | sudo tee v/a.txt; ls -la v; sudo veracrypt --text --dismount v.hc || sudo veracrypt --text --unmount v.hc
           ./fpt unlock v.hc --out offen.img --yes > /dev/null; mkdir -p m; sudo mount -o loop,ro offen.img m; grep Hallo m/a.txt; sudo umount m
+          # vorhandenes Dateisystem mit Dateien an Ort und Stelle verschlüsselt
+          truncate -s 80M w.hc; mkfs.exfat w.hc > /dev/null; sudo mount -o loop w.hc m; head -c 20000000 /dev/urandom | tee soll.bin | sudo tee m/alt.bin > /dev/null; sudo umount m
+          ./fpt encrypt w.hc --keep --type veracrypt --yes | tail -3
+          sudo veracrypt --text --non-interactive --password "$FPT_KEY" --pim 0 --keyfiles "" --protect-hidden no w.hc "$PWD/v"
+          sudo cmp v/alt.bin soll.bin; sudo veracrypt --text --dismount w.hc || sudo veracrypt --text --unmount w.hc
 
   windows-bitlocker:
     runs-on: windows-11-arm
@@ -248,6 +278,33 @@ jobs:
               "✔ $m $fs"
             } catch { "✖ $m $fs : $_"; $bad++; Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' -MaxEvents 4 -ErrorAction SilentlyContinue | Format-Table -Wrap Message | Out-String }
             DP "select vdisk file=`"$vhd`"`ndetach vdisk" | Out-Null
+          }
+          exit $bad
+
+      - name: Dateien behalten, Windows öffnet das Ergebnis
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'; $bad = 0
+          function DP($t) { $t | Set-Content dp.txt -Encoding ascii; diskpart /s dp.txt | Out-Null }
+          $pw = ConvertTo-SecureString $env:FPT_KEY -AsPlainText -Force
+          foreach ($fs in 'exfat', 'fat32') {
+            $vhd = "$pwd\behalten-$fs.vhd"
+            DP "create vdisk file=`"$vhd`" maximum=300 type=fixed`nselect vdisk file=`"$vhd`"`nattach vdisk`ncreate partition primary`nformat quick fs=$fs label=DATEN`nassign letter=S"
+            $b = New-Object byte[] 90000000; (New-Object Random 9).NextBytes($b); [IO.File]::WriteAllBytes('S:\alt.bin', $b)
+            $soll = (Get-FileHash S:\alt.bin).Hash; $n = (Get-Disk | Where-Object Location -eq $vhd).Number
+            try {
+              ./fpt.exe encrypt "\\.\PhysicalDrive$n" --keep --type bitlocker-neu --key-dir key3 --yes; if ($LASTEXITCODE) { throw "fpt meldet $LASTEXITCODE" }
+              DP "select vdisk file=`"$vhd`"`ndetach vdisk"; DP "select vdisk file=`"$vhd`"`nattach vdisk"; Start-Sleep 3
+              $n = (Get-Disk | Where-Object Location -eq $vhd).Number
+              if (-not (Get-Partition -DiskNumber $n).DriveLetter) { Set-Partition -DiskNumber $n -PartitionNumber 1 -NewDriveLetter S }
+              $l = "$((Get-Partition -DiskNumber $n -PartitionNumber 1).DriveLetter):"
+              Unlock-BitLocker -MountPoint $l -Password $pw -ErrorAction Stop | Format-List LockStatus, VolumeStatus, EncryptionMethod | Out-String
+              Start-Sleep 2; if ((Get-FileHash "$l\alt.bin").Hash -ne $soll) { throw 'Datei anders' }
+              'neu' | Set-Content "$l\neu.txt"; cmd /c "chkdsk $l 2>&1" | Out-String; if ($LASTEXITCODE) { throw "chkdsk $LASTEXITCODE" }
+              "✔ $fs"
+            } catch { "✖ $fs : $_"; $bad++ }
+            DP "select vdisk file=`"$vhd`"`ndetach vdisk"
           }
           exit $bad
 

@@ -402,7 +402,11 @@ func runMenu() error {
 				}
 				k := ui.Ask(q, def)
 				if i := strings.Index("1234", k); len(k) == 1 && i >= 0 {
-					runSub("encrypt", pickDevice("Laufwerk"), "--type", kinds[i])
+					args := []string{"encrypt", pickDevice("Laufwerk"), "--type", kinds[i]}
+					if kinds[i] != "apfs" && yesNo("Dateien auf dem Laufwerk behalten? (nein = alles löschen und neu anlegen)", true) {
+						args = append(args, "--keep")
+					}
+					runSub(args...)
 				}
 			case "7":
 				runSub("unlock", pickDevice("Laufwerk oder Image"), "--files", ui.Ask("Zielordner", "entschluesselt"))

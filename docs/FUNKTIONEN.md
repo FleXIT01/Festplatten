@@ -187,7 +187,8 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Vergessenes Kennwort suchen | Eigenes LUKS-/BitLocker-Laufwerk mit Wortliste und Regeln durchprobieren. Nur für eigene Laufwerke! Starke Zufallskennwörter bleiben unknackbar. | `fpt crack` |
 | Schlüssel im Speicherabbild suchen | AES-Schlüssel (z. B. BitLocker/LUKS eines laufenden Systems) in einem RAM-Abbild oder hiberfil.sys finden. Nur eigene Systeme. | `fpt findkey` |
 | Dauerhaft entschlüsseln | Die Verschlüsselung entfernen oder das Laufwerk entschlüsselt an einen anderen Ort kopieren. | `fpt unlock` |
-| Laufwerk oder USB-Stick verschlüsseln | Danach fertig formatiert und sofort zu benutzen. Der bisherige Inhalt geht verloren (außer bei BitLocker). | `fpt encrypt` |
+| Laufwerk oder USB-Stick verschlüsseln | Mit Kennwort schützen. Die Dateien bleiben auf Wunsch erhalten. | `fpt encrypt` |
+| Unterbrochene Verschlüsselung fortsetzen | Nach Abbruch, Stromausfall oder abgestecktem Laufwerk: am selben Rechner dort weitermachen, wo fpt aufgehört hat. | `fpt encrypt` |
 | Dateien oder Ordner verschlüsseln (ZIP) | AES-256-ZIP zum Verschicken oder Ablegen. Öffnen mit 7-Zip, WinRAR, Keka oder fpt. | `fpt encrypt` |
 | Verschlüsselte ZIP-Datei öffnen | Entpackt AES-verschlüsselte ZIP-Dateien, auch von 7-Zip oder WinRAR. Vorhandene Dateien werden nicht überschrieben. | `fpt decrypt` |
 | Verschlüsselten Container anlegen | Eine Datei, die sich wie ein verschlüsseltes Laufwerk öffnen lässt – fertig formatiert. | `fpt encrypt` |
@@ -309,7 +310,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 120 Assistenten.
+Insgesamt 121 Assistenten.
 
 ---
 

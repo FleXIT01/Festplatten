@@ -5,6 +5,7 @@ package disk
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"runtime"
 	"strings"
@@ -295,6 +296,46 @@ func Grow(d Device, size int64) error {
 	dd.size = size
 	return nil
 }
+
+// Window zeigt nur den Bereich ab off mit size Bytes eines Laufwerks (z. B. eine Partition). Close lässt das Laufwerk offen.
+func Window(d Device, off, size int64) Device { return &window{d, off, size} }
+
+// Unwindow liefert das Laufwerk hinter einem Window (sonst d selbst).
+func Unwindow(d Device) Device {
+	if w, ok := d.(*window); ok {
+		return w.Device
+	}
+	return d
+}
+
+type window struct {
+	Device
+	off, size int64
+}
+
+func (w *window) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 || off >= w.size {
+		return 0, io.EOF
+	}
+	if int64(len(p)) > w.size-off {
+		n, err := w.Device.ReadAt(p[:w.size-off], w.off+off)
+		if err == nil {
+			err = io.EOF
+		}
+		return n, err
+	}
+	return w.Device.ReadAt(p, w.off+off)
+}
+
+func (w *window) WriteAt(p []byte, off int64) (int, error) {
+	if off < 0 || int64(len(p)) > w.size-off {
+		return 0, fmt.Errorf("Schreiben außerhalb der Partition (%d+%d)", off, len(p))
+	}
+	return w.Device.WriteAt(p, w.off+off)
+}
+
+func (w *window) Size() int64  { return w.size }
+func (w *window) Close() error { return nil }
 
 // AlignedBuf liefert einen an 4096 Byte ausgerichteten Puffer (für Direct-I/O).
 func AlignedBuf(n int) []byte {

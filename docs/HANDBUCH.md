@@ -1254,7 +1254,9 @@ Welches Verfahren? Danach, **wo** es später aufgehen soll:
 | `--zip` (einzelne Dateien, Ordner) | überall | 7-Zip, WinRAR, Keka oder fpt | Originale bleiben liegen |
 
 ```bash
-sudo fpt encrypt /dev/sdb --type veracrypt        # USB-Stick für alle Systeme (leert ihn!)
+sudo fpt encrypt /dev/sdb --keep --type veracrypt # USB-Stick für alle Systeme, die Dateien bleiben erhalten
+sudo fpt encrypt /dev/sdb --resume                # nach einer Unterbrechung weitermachen
+sudo fpt encrypt /dev/sdb --type veracrypt        # dasselbe ohne --keep: leert den Stick!
 sudo fpt encrypt /dev/sdb --label GEHEIM          # LUKS2 für Linux, Name des Laufwerks
 sudo fpt encrypt /dev/sdb2 --full                 # nur eine Partition, alles Alte überschreiben
 fpt encrypt E: --type bitlocker                   # Windows: Daten bleiben erhalten
@@ -1284,9 +1286,33 @@ Gegenprobe noch einmal mit dem Kennwort. Das Kennwort braucht mindestens 8 Zeich
 Oberfläche: **Verschlüsselung → Laufwerk oder USB-Stick verschlüsseln**, **Dateien oder Ordner verschlüsseln (ZIP)**,
 **Verschlüsselten Container anlegen**.
 
+**Dateien behalten** (`--keep`, in der Oberfläche voreingestellt): fpt verschlüsselt das vorhandene Dateisystem an Ort und
+Stelle, liest danach alles zurück und vergleicht es mit dem Original.
+
+| Dateisystem | LUKS2, VeraCrypt | BitLocker |
+|---|---|---|
+| FAT32, exFAT | auf jedem System | auf jedem System |
+| NTFS | unter Linux und im Live-System | nur über Windows Pro, Enterprise, Education |
+| ext2/3/4 | unter Linux und im Live-System | nein |
+| APFS, HFS+, btrfs, XFS … | nein, Dateien vorher kopieren | nein |
+
+* **Platz:** Für den Schlüsselbereich braucht das Dateisystem etwas freien Platz (LUKS2 rund 17 MB, sonst unter 1 MB).
+* **Dauer:** Jeder Block wird gelesen, geschrieben und noch einmal gelesen. Bis zum Ende lässt sich das Laufwerk nicht
+  benutzen.
+* **Unterbrechung und Stromausfall:** `fpt encrypt GERÄT --resume` macht am selben Rechner weiter (Oberfläche:
+  **Unterbrochene Verschlüsselung fortsetzen**). Den Stand merkt sich fpt im Einstellungsordner des Benutzers, nie auf dem
+  Laufwerk selbst; mit `--journal ORDNER` woanders. Ohne dieses Journal sind die Dateien verloren, also bis zum Ende nicht
+  löschen und das Laufwerk **nicht formatieren**. Im Live-System gehört es auf einen zweiten USB-Stick
+  (`--journal /dev/sdX`).
+* **Nicht abgesichert** ist bei NTFS und ext2/3/4 der kurze Schritt davor, in dem das Dateisystem mit `ntfsresize` bzw.
+  `resize2fs` etwas kleiner wird. Eine Sicherung wichtiger Dateien ist deshalb immer ratsam.
+* **Mehrere Partitionen:** eine mit `--part NR` auswählen oder gleich `/dev/sdb2` angeben. Das Laufwerk mit dem laufenden
+  System verschlüsselt fpt nicht.
+* **Defekte Sektoren:** fpt hält an. `--skip-bad` ersetzt sie durch Nullen.
+
 Gut zu wissen:
 
-* **Alte Daten:** Ohne `--full` („Alles überschreiben“) bleibt Früheres mit Rettungsprogrammen lesbar, bis es
+* **Alte Daten:** Mit `--keep` wird das ganze Laufwerk überschrieben, auch der freie Platz. Sonst gilt: Ohne `--full` („Alles überschreiben“) bleibt Früheres mit Rettungsprogrammen lesbar, bis es
   überschrieben ist.
 * **VeraCrypt-Container aus fpt 2.11.2 oder älter:** Das Programm VeraCrypt nimmt das Kennwort an, zeigt aber kein
   lesbares Laufwerk. Nicht formatieren: fpt liest den Container weiterhin (`crypt:DATEI`). Die Dateien herausholen und in

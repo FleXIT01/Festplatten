@@ -24,7 +24,8 @@ type Volume struct {
 	mapSector func(sec int64, buf []byte) (handled bool, err error)
 	// Selbst angelegtes BitLocker: wohin ein Sektor geschrieben wird; false = gehört BitLocker, nicht beschreiben
 	mapWrite func(sec int64) (dst int64, ok bool)
-	reserve  int64 // so viele Bytes am Anfang muss das Dateisystem freilassen
+	reserve  int64      // so viele Bytes am Anfang muss das Dateisystem freilassen
+	holes    [][2]int64 // BitLocker: Bereiche, die ihm gehören (lesen sich als Nullen)
 	kind     string
 	key      []byte
 	Info     string

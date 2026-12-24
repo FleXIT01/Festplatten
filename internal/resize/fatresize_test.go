@@ -229,3 +229,74 @@ func TestFATBrokenRefused(t *testing.T) {
 		t.Fatal("bei Fehler wurde geschrieben")
 	}
 }
+
+// TestFATHoles: Der freigegebene Platz ist gesperrt, die Dateien sind unverändert, und ein Umbau danach behält die Sperre.
+func TestFATHoles(t *testing.T) {
+	for _, ex := range []bool{false, true} {
+		f, err := os.Create(filepath.Join(t.TempDir(), "fat.img"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		const off, size = 1 << 20, 80 << 20
+		f.Truncate(off + size)
+		before := map[string][32]byte{}
+		if ex {
+			err = fsx.FormatExFAT(f, off, size, 512, "TEST", off/512)
+		} else if err = fsx.FormatFAT32(f, off, size, 512, "TEST", off/512); err == nil {
+			var w *fsx.FATWriter
+			if w, err = fsx.NewFATWriter(f, off); err == nil {
+				r := rand.New(rand.NewSource(3))
+				for i := 0; i < 30 && err == nil; i++ {
+					b := make([]byte, r.Intn(900<<10))
+					r.Read(b)
+					err = w.WriteFile(fmt.Sprintf("/Datei %02d.bin", i), bytes.NewReader(b), int64(len(b)))
+				}
+				if e := w.Close(); err == nil {
+					err = e
+				}
+			}
+			before = fatFiles(t, f, off)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		sizes := []int64{200 << 10, 64 << 10, 64 << 10}
+		holes, err := FATHoles(f, off, sizes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, h := range holes {
+			if h%(64<<10) != 0 || h < 0 || h+sizes[i] > size {
+				t.Errorf("Lage %d", h)
+			}
+			f.WriteAt(bytes.Repeat([]byte{0xAA}, int(sizes[i])), off+h) // gehört jetzt nicht mehr dem Dateisystem
+		}
+		check := func(what string) {
+			if err := FATCheck(f, off); err != nil {
+				t.Fatalf("%s: %v", what, err)
+			}
+			if !ex {
+				sameFiles(t, before, fatFiles(t, f, off))
+			}
+			v, err := openFATVol(f, off)
+			if err != nil {
+				t.Fatal(err)
+			}
+			n := int64(0)
+			for _, x := range v.fat[2:] {
+				if x == v.bad() {
+					n++
+				}
+			}
+			if n*v.csz < 328<<10 {
+				t.Fatalf("%s: nur %d Bytes gesperrt", what, n*v.csz)
+			}
+		}
+		check("gesperrt")
+		if err := FATResize(f, off, 72<<20, nil); err != nil {
+			t.Fatal(err)
+		}
+		check("verkleinert")
+	}
+}

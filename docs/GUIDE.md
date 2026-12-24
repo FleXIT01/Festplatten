@@ -277,8 +277,11 @@ has that the current state no longer has.
   View and pick files, copy everything to a folder, or open the drive in the file manager (Linux: all kinds, Windows:
   BitLocker, Mac: FileVault). fpt finds the encrypted partition itself.
 * **Encrypt a drive or stick:** BitLocker for Windows (also created on Linux, macOS and Windows Home), VeraCrypt for all
-  systems, LUKS2 for Linux. The cipher can be chosen; the default AES is right almost always. **This empties the drive**,
-  except with BitLocker through Windows Pro/Enterprise/Education.
+  systems, LUKS2 for Linux. The cipher can be chosen; the default AES is right almost always. **The files are kept** by
+  default: with FAT32 and exFAT (almost all sticks and memory cards), on Linux and in the live system also with NTFS and
+  ext4. The drive cannot be used until fpt has finished. If it is unplugged or the power fails, choose **Resume an
+  interrupted encryption** on the same computer and **never format it**, even if Windows suggests it. A backup of
+  important files is still advisable. “Erase and set up the drive anew” empties the drive.
 * **Clean an infected disk:** **Secure wipe** → **Clean infected disk**, or `fpt clean DEVICE --proof`.
   fpt mounts and runs nothing; it overwrites the whole drive (boot sectors, EFI partition, HPA included),
   checks that nothing is recoverable and creates a fresh partition. Never plug an infected disk into a

@@ -130,6 +130,7 @@ async function loadChanges() { S.changes = await api('/api/smart-changes').catch
 function diskAdvice(d) {
   const out = [], q = encodeURIComponent(d.path), u = S.usage[d.path];
   const add = (kind, icon, title, text, href) => out.push({ kind, icon, title, dev: d.model || d.path, text, href });
+  if (((d.table && d.table.parts) || []).some(p => p.fs === 'Verschlüsselung unterbrochen')) add('bad', 'lock', 'Verschlüsselung unterbrochen', 'Nicht formatieren! Hier klicken und fortsetzen.', '#/task/encresume?dev=' + q);
   const ch = diskChanges(d), worse = ch.filter(c => c.kind !== 'crc').map(changeHTML).join(''), cable = ch.filter(c => c.kind === 'crc').map(changeHTML).join('');
   if (d.health === 'SCHLECHT') add('bad', 'life', 'Laufwerk fällt aus', '<span>Jetzt Daten retten, bevor es ganz ausfällt.</span>' + worse, '#/task/rescue?dev=' + q);
   else if (d.health === 'VORSICHT') add('warn', 'archive', 'SMART-Warnung', '<span>Jetzt sichern und das Laufwerk beobachten.</span>' + worse, '#/task/bkrun?src=' + q);
