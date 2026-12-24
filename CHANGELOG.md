@@ -28,6 +28,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Verschlüsselte Laufwerke zeigten in der Oberfläche 0 Dateien**, obwohl das Kennwort stimmte. Auf der Kommandozeile war
   die Liste richtig.
 - **VeraCrypt mit unlesbarem Hauptkopf** (defekter Sektor): fpt nimmt jetzt den Sicherungskopf, statt aufzugeben.
+- **32-Bit-Systeme:** Beim Durchprobieren vieler VeraCrypt-Kennwörter konnte fpt der Speicher ausgehen. Es braucht dabei
+  jetzt weniger als halb so viel.
 
 ## [2.12.0] – 2026-12-23
 
