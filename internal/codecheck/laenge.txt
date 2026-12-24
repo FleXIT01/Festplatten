@@ -1,7 +1,5 @@
 # Funktionen über 100 Zeilen aus der Zeit vor 2.14. Die Liste darf nur kürzer werden.
 # Nach dem Aufteilen: go test ./internal/codecheck -update
-339 internal/app/menu.go runMenu
-331 internal/app/cmd_recover.go cmdUndelete
 285 internal/app/cmd_hwtest.go cmdHWTest
 249 internal/carve/jpegfrag.go reassembleJPEG
 230 internal/vdisk/e01write.go CreateE01
