@@ -202,6 +202,7 @@ func TestRemoveHPA(t *testing.T) {
 	if err := RemoveHPA(s, id, h, false); err != nil {
 		t.Fatal(err)
 	}
+	s.Replug() // das System sieht die neue Größe erst nach dem Neuanstecken
 	if s.Size() != before+32*512 {
 		t.Fatalf("Größe nach HPA-Entfernung %d, erwartet %d", s.Size(), before+32*512)
 	}

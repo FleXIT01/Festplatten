@@ -29,6 +29,21 @@ func init() {
 		run: cmdClean})
 }
 
+// cleanRun ist eine laufende Reinigung. Die Texte beschreiben je einen Schritt fürs Zertifikat.
+type cleanRun struct {
+	d             disk.Device
+	inf           *disk.Info
+	fs, label     string
+	keepTable     bool
+	result        *wipe.Result
+	hpa           string
+	hpaLeft       bool // versteckter Bereich bleibt ungelöscht
+	proof         string
+	proofFailed   bool
+	table, fsDone string
+	fsFailed      bool
+}
+
 func cmdClean(args []string) error {
 	c := find("clean")
 	fs := flags(c)
@@ -62,147 +77,162 @@ func cmdClean(args []string) error {
 	if !ui.ConfirmDestructive("ALLE Daten auf "+inf.Path+" werden unwiederbringlich überschrieben", "REINIGEN") {
 		return fmt.Errorf("abgebrochen")
 	}
-
-	// Versteckte Bereiche (HPA) einbeziehen, damit dort nichts überlebt.
-	hpaNote := ui.N("nicht zutreffend")
-	hpaLeft := false // versteckter Bereich bleibt ungelöscht
-	if !d.IsFile() {
-		if id, e := ata.IdentifyATA(d); e == nil {
-			h := sanitize.CheckHPA(d, id)
-			if h.Error != "" {
-				hpaNote = ui.N("nicht feststellbar")
-			} else if h.HPAActive {
-				if e := freeHPA(d, id, h); errors.Is(e, errReplug) {
-					return e
-				} else if e == nil {
-					ui.OK("Versteckter Bereich (HPA) entfernt – die volle native Kapazität wird überschrieben.")
-					hpaNote = ui.N("entfernt, volle Kapazität überschrieben")
-				} else {
-					ui.Warn("HPA konnte nicht entfernt werden: %v", e)
-					hpaNote = ui.N("aktiv – konnte nicht entfernt werden")
-					hpaLeft = true
-				}
-			} else {
-				hpaNote = ui.N("keiner vorhanden")
-			}
-		}
+	r := &cleanRun{d: d, inf: inf, fs: *fsName, label: *label, keepTable: *keepTable,
+		hpa: ui.N("nicht zutreffend"), proof: ui.N("nicht durchgeführt"), table: "—", fsDone: "—"}
+	if err := r.freeHidden(); err != nil {
+		return err
 	}
-
 	method := wipe.Methods["zero"]
 	if *random {
 		method = wipe.Methods["random"]
 	}
 	prog := ui.NewProgress("Überschreiben", d.Size())
-	r := wipe.Run(d, wipe.Options{Method: method, Verify: wipe.VerifyLast, Progress: prog, Stop: &Stop})
-	if !r.Success {
-		return fmt.Errorf("Überschreiben fehlgeschlagen: %s", r.Error)
+	r.result = wipe.Run(d, wipe.Options{Method: method, Verify: wipe.VerifyLast, Progress: prog, Stop: &Stop})
+	if !r.result.Success {
+		return fmt.Errorf("Überschreiben fehlgeschlagen: %s", r.result.Error)
 	}
-	ui.OK("Ganzes Laufwerk überschrieben (%s, %d nicht beschreibbare Sektoren).", method.Name, len(r.BadSectors))
-
-	proofNote := ui.N("nicht durchgeführt")
-	proofFailed := false
+	ui.OK("Ganzes Laufwerk überschrieben (%s, %d nicht beschreibbare Sektoren).", method.Name, len(r.result.BadSectors))
 	if *proof {
-		found, note := recoveryProof(d, 0, d.Size())
-		proofNote = note
-		if found == 0 {
-			ui.OK("Gegenprobe bestanden: keine Dateireste mehr auffindbar.")
-		} else {
-			proofFailed = true
-			ui.Err("Gegenprobe: %s", note)
-		}
+		r.prove()
 	}
-
-	fsDone := "—"
-	tblDone := "—"
-	fsFailed := false
 	if !*keepTable {
-		kind := strings.ToLower(*tableKind)
-		if kind != "gpt" && kind != "mbr" {
-			kind = "gpt"
-		}
-		t := part.NewTable(d, kind)
-		ty := ""
-		if g, m := part.TypeForFS(fsDisplay(*fsName)); kind == "gpt" {
-			ty = g
-		} else {
-			ty = fmt.Sprintf("0x%02x", m)
-		}
-		p, err := t.Add(0, 0, ty, *label) // ganze Platte
-		if err == nil {
-			err = part.Write(d, t)
-		}
-		if err != nil {
-			// Die Löschung ist geschehen – das Zertifikat muss trotzdem entstehen, mit fehlgeschlagener Neuanlage.
-			ui.Err("Partitionstabelle: %v", err)
-			tblDone = fmt.Sprintf(ui.N("nicht angelegt (%s)"), err)
-			fsDone = ui.N("nicht angelegt")
-			fsFailed = true
-		} else {
-			_ = disk.RereadPartitions(d)
-			tblDone = fmt.Sprintf(ui.N("%s mit einer Partition"), strings.ToUpper(kind))
-			ui.OK("Neue %s geschrieben.", tblDone)
-			if err := formatPartition(d, inf, t, p, *fsName, *label); err != nil {
-				ui.Err("Formatieren: %v", err)
-				fsDone = fmt.Sprintf(ui.N("nicht formatiert (%s)"), err)
-				fsFailed = true
-			} else {
-				fsDone = strings.ToLower(*fsName)
-			}
-		}
+		r.recreate(strings.ToLower(*tableKind))
 	}
+	writeCert(getCert(), r.certificate(method.Name))
+	return r.outcome()
+}
 
-	// Zertifikat
-	cm := getCert()
+// freeHidden legt den versteckten Bereich (HPA) frei, damit dort nichts überlebt.
+func (r *cleanRun) freeHidden() error {
+	if r.d.IsFile() {
+		return nil
+	}
+	id, err := ata.IdentifyATA(r.d)
+	if err != nil {
+		return nil // kein ATA-Laufwerk
+	}
+	h := sanitize.CheckHPA(r.d, id)
+	if h.Error != "" {
+		r.hpa = ui.N("nicht feststellbar")
+		return nil
+	}
+	if !h.HPAActive {
+		r.hpa = ui.N("keiner vorhanden")
+		return nil
+	}
+	switch err := freeHPA(r.d, id, h); {
+	case errors.Is(err, errReplug):
+		return err
+	case err != nil:
+		ui.Warn("HPA konnte nicht entfernt werden: %v", err)
+		r.hpa, r.hpaLeft = ui.N("aktiv – konnte nicht entfernt werden"), true
+	default:
+		ui.OK("Versteckter Bereich (HPA) entfernt – die volle native Kapazität wird überschrieben.")
+		r.hpa = ui.N("entfernt, volle Kapazität überschrieben")
+	}
+	return nil
+}
+
+// prove sucht nach dem Überschreiben nach Dateiresten.
+func (r *cleanRun) prove() {
+	found, note := recoveryProof(r.d, 0, r.d.Size())
+	r.proof = note
+	if found == 0 {
+		ui.OK("Gegenprobe bestanden: keine Dateireste mehr auffindbar.")
+		return
+	}
+	r.proofFailed = true
+	ui.Err("Gegenprobe: %s", note)
+}
+
+// recreate legt Partitionstabelle, eine Partition und das Dateisystem an. Ein Fehler hier ändert nichts daran, dass
+// gelöscht ist: Das Zertifikat muss trotzdem entstehen, mit fehlgeschlagener Neuanlage.
+func (r *cleanRun) recreate(kind string) {
+	if kind != "gpt" && kind != "mbr" {
+		kind = "gpt"
+	}
+	t := part.NewTable(r.d, kind)
+	ty := ""
+	if g, m := part.TypeForFS(fsDisplay(r.fs)); kind == "gpt" {
+		ty = g
+	} else {
+		ty = fmt.Sprintf("0x%02x", m)
+	}
+	p, err := t.Add(0, 0, ty, r.label) // ganze Platte
+	if err == nil {
+		err = part.Write(r.d, t)
+	}
+	if err != nil {
+		ui.Err("Partitionstabelle: %v", err)
+		r.table = fmt.Sprintf(ui.N("nicht angelegt (%s)"), err)
+		r.fsDone, r.fsFailed = ui.N("nicht angelegt"), true
+		return
+	}
+	_ = disk.RereadPartitions(r.d)
+	r.table = fmt.Sprintf(ui.N("%s mit einer Partition"), strings.ToUpper(kind))
+	ui.OK("Neue %s geschrieben.", r.table)
+	if err := formatPartition(r.d, r.inf, t, p, r.fs, r.label); err != nil {
+		ui.Err("Formatieren: %v", err)
+		r.fsDone, r.fsFailed = fmt.Sprintf(ui.N("nicht formatiert (%s)"), err), true
+		return
+	}
+	r.fsDone = strings.ToLower(r.fs)
+}
+
+// certificate weist Löschung und Neuanlage getrennt aus; das Gesamtergebnis sagt nicht mehr, als belegt ist.
+func (r *cleanRun) certificate(method string) *cert.Payload {
 	p := cert.NewPayload("disk-clean", "Festplatten-Toolkit", fpt.Version)
-	p.Device = deviceSection(d, inf)
+	p.Device = deviceSection(r.d, r.inf)
 	p.Standard = ui.N("Reinigung: vollständiges Überschreiben + Neuanlage (kein Einhängen, keine Ausführung)")
 	p.Compliance = sanitizeCompliance("", "Clear")
-	// Löschung und Neuanlage getrennt ausweisen; das Gesamtergebnis sagt nicht mehr, als belegt ist.
 	erase := ui.N("ERFOLGREICH – ganzes Laufwerk überschrieben und geprüft")
-	if hpaLeft {
+	switch {
+	case r.proofFailed:
+		erase = ui.N("FEHLGESCHLAGEN – die Gegenprobe fand noch Dateireste")
+	case r.hpaLeft:
 		erase = ui.N("TEILWEISE – sichtbarer Teil überschrieben, versteckter Bereich (HPA) nicht gelöscht")
 	}
-	if proofFailed {
-		erase = ui.N("FEHLGESCHLAGEN – die Gegenprobe fand noch Dateireste")
-	}
-	recreate := fmt.Sprintf(ui.N("ERFOLGREICH – %s, %s"), tblDone, fsDone)
+	recreate := fmt.Sprintf(ui.N("ERFOLGREICH – %s, %s"), r.table, r.fsDone)
 	switch {
-	case *keepTable:
+	case r.keepTable:
 		recreate = ui.N("nicht verlangt (--keep-table)")
-	case fsFailed:
-		recreate = fmt.Sprintf(ui.N("FEHLGESCHLAGEN – Tabelle: %s, Dateisystem: %s"), tblDone, fsDone)
+	case r.fsFailed:
+		recreate = fmt.Sprintf(ui.N("FEHLGESCHLAGEN – Tabelle: %s, Dateisystem: %s"), r.table, r.fsDone)
 	}
 	p.Result = "ERFOLGREICH"
 	switch {
-	case proofFailed:
+	case r.proofFailed:
 		p.Result = "FEHLGESCHLAGEN"
-	case fsFailed || hpaLeft:
+	case r.fsFailed || r.hpaLeft:
 		p.Result = "TEILWEISE"
 	}
 	p.Summary = []cert.KV{
 		{K: ui.N("Löschung"), V: erase},
 		{K: ui.N("Neuanlage"), V: recreate},
-		{K: ui.N("Überschrieben"), V: fmt.Sprintf(ui.N("%s über das ganze Laufwerk"), method.Name)},
-		{K: ui.N("Versteckte Bereiche (HPA)"), V: hpaNote},
-		{K: ui.N("Nicht beschreibbare Sektoren"), V: fmt.Sprint(len(r.BadSectors))},
-		{K: ui.N("Gegenprobe (Carving)"), V: proofNote},
-		{K: ui.N("Neue Partitionstabelle"), V: tblDone},
-		{K: ui.N("Neues Dateisystem"), V: fsDone},
+		{K: ui.N("Überschrieben"), V: fmt.Sprintf(ui.N("%s über das ganze Laufwerk"), method)},
+		{K: ui.N("Versteckte Bereiche (HPA)"), V: r.hpa},
+		{K: ui.N("Nicht beschreibbare Sektoren"), V: fmt.Sprint(len(r.result.BadSectors))},
+		{K: ui.N("Gegenprobe (Carving)"), V: r.proof},
+		{K: ui.N("Neue Partitionstabelle"), V: r.table},
+		{K: ui.N("Neues Dateisystem"), V: r.fsDone},
 	}
-	for _, w := range r.Warnings {
+	for _, w := range r.result.Warnings {
 		p.Summary = append(p.Summary, cert.KV{K: ui.N("Einschränkung"), V: w})
 	}
-	writeCert(cm, p)
+	return p
+}
 
+// outcome ist die Schlussmeldung; alles, was offen blieb, ist ein Fehler.
+func (r *cleanRun) outcome() error {
 	switch {
-	case proofFailed:
-		return fmt.Errorf("Reinigung nicht bestätigt: Die Gegenprobe fand noch Dateireste (%s) – Laufwerk prüfen (fpt hwtest) oder physisch vernichten", proofNote)
-	case hpaLeft:
+	case r.proofFailed:
+		return fmt.Errorf("Reinigung nicht bestätigt: Die Gegenprobe fand noch Dateireste (%s) – Laufwerk prüfen (fpt hwtest) oder physisch vernichten", r.proof)
+	case r.hpaLeft:
 		return fmt.Errorf("Der sichtbare Teil ist überschrieben, aber ein versteckter Bereich (HPA) ließ sich nicht löschen (Zertifikat: TEILWEISE). Laufwerk direkt per SATA anschließen (nicht über USB) und noch einmal starten")
-	case fsFailed:
+	case r.fsFailed:
 		ui.Warn("Der Datenträger ist vollständig überschrieben und sauber, aber das neue Dateisystem fehlt – bitte mit „fpt part format“ oder beim Neuinstallieren anlegen.")
 		return fmt.Errorf("Löschung erfolgreich, Neuanlage fehlgeschlagen (Zertifikat: TEILWEISE)")
-	case *keepTable:
+	case r.keepTable:
 		ui.OK("Fertig. Der Datenträger ist vollständig überschrieben und sauber (ohne neue Partition – z. B. für eine Neuinstallation).")
 	default:
 		ui.OK("Fertig. Der Datenträger ist überschrieben und neu angelegt – sauber und sofort nutzbar.")

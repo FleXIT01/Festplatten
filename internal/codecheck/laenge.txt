@@ -12,7 +12,6 @@
 183 internal/carve/zipfrag.go zipPass
 182 internal/app/cmd_crack.go cmdCrack
 181 internal/fsx/ntfs.go NTFS.list
-169 internal/app/cmd_clean.go cmdClean
 169 internal/app/cmd_cryptoerase.go cmdCryptoErase
 168 internal/wipe/engine.go Run
 167 internal/fsx/exfatformat.go FormatExFATReserve
