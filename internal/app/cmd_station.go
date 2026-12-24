@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,6 +44,22 @@ type stationSlot struct {
 
 func stationKey(d disk.Info) string { return d.Path + "|" + d.Serial }
 
+// station ist eine laufende Löschstation. mu schützt slots und alles darin.
+type station struct {
+	exe      string // Programm für die Löschaufträge
+	method   string
+	certDir  string
+	settle   int             // Sekunden zwischen Anschließen und Löschen
+	wipeArgs []string        // Optionen für jeden Löschauftrag, ohne das Gerät
+	initial  map[string]bool // beim Start vorhandene und ausgenommene Geräte: nie anfassen
+	tty      bool
+
+	mu       sync.Mutex
+	slots    map[string]*stationSlot
+	finished int32 // nur über atomic
+	wg       sync.WaitGroup
+}
+
 func cmdStation(args []string) error {
 	c := find("station")
 	fs := flags(c)
@@ -72,193 +89,206 @@ func cmdStation(args []string) error {
 	if err := os.MkdirAll(*certDir, 0o755); err != nil {
 		return err
 	}
-	initial := map[string]bool{}
 	list, err := stationDisks()
 	if err != nil {
 		return err
 	}
+	st := &station{exe: exe, method: *method, certDir: *certDir, settle: *settle,
+		initial: map[string]bool{}, slots: map[string]*stationSlot{}, tty: ui.IsTerminal(os.Stdout) && !ui.JSONProgress}
 	for _, d := range list {
-		initial[d.Path] = true
+		st.initial[d.Path] = true
 	}
 	for _, x := range excl {
-		initial[disk.ResolvePath(x)] = true
+		st.initial[disk.ResolvePath(x)] = true
 	}
-	tty := ui.IsTerminal(os.Stdout) && !ui.JSONProgress
+	st.wipeArgs = []string{"--method", *method, "--verify", *verify, "--cert-dir", *certDir}
+	if *method != "auto" {
+		st.wipeArgs = append(st.wipeArgs, "--flash-passes") // für die Station ausdrücklich gewähltes Verfahren gilt als bestätigt
+	}
+	if *label {
+		st.wipeArgs = append(st.wipeArgs, "--label")
+	}
+	for _, o := range [][2]string{{"--report", *report}, {"--operator", *operator}, {"--customer", *customer}} {
+		if o[1] != "" {
+			st.wipeArgs = append(st.wipeArgs, o[0], o[1])
+		}
+	}
 	ui.Header("Löschstation")
 	ui.Warn("Jedes NEU angeschlossene Laufwerk wird nach %d s gelöscht (%s). Vorhandene %d Laufwerke bleiben unberührt.", *settle, *method, len(list))
 	ui.Info("Zertifikate: %s · Beenden mit Strg+C", *certDir)
-	var mu sync.Mutex
-	slots := map[string]*stationSlot{}
-	var finished int32
-	var wg sync.WaitGroup
-	event := func(f string, a ...interface{}) {
-		if !tty {
-			ui.Info(f, a...)
-		}
-	}
-	start := func(s *stationSlot) {
-		defer wg.Done()
-		wargs := []string{"--yes", "--no-color", "wipe", s.info.Path, "--method", *method, "--verify", *verify, "--cert-dir", *certDir}
-		if *method != "auto" {
-			wargs = append(wargs, "--flash-passes") // für die Station ausdrücklich gewähltes Verfahren gilt als bestätigt
-		}
-		if *label {
-			wargs = append(wargs, "--label")
-		}
-		if *report != "" {
-			wargs = append(wargs, "--report", *report)
-		}
-		if *operator != "" {
-			wargs = append(wargs, "--operator", *operator)
-		}
-		if *customer != "" {
-			wargs = append(wargs, "--customer", *customer)
-		}
-		cmd := exec.Command(exe, wargs...)
-		cmd.Env = append(os.Environ(), "FPT_PROGRESS=json", "FPT_NO_ELEVATE=1")
-		hideWindow(cmd)
-		out, _ := cmd.StdoutPipe()
-		cmd.Stderr = cmd.Stdout
-		if err := cmd.Start(); err != nil {
-			mu.Lock()
-			s.state, s.detail = "fehler", err.Error()
-			mu.Unlock()
-			return
-		}
-		sc := bufio.NewScanner(out)
-		sc.Buffer(make([]byte, 64<<10), 1<<20)
-		var last string
-		for sc.Scan() {
-			l := sc.Text()
-			if strings.HasPrefix(l, ui.ProgressPrefix) {
-				var items []struct{ Done, Total int64 }
-				if json.Unmarshal([]byte(strings.TrimPrefix(l, ui.ProgressPrefix)), &items) == nil && len(items) > 0 && items[0].Total > 0 {
-					mu.Lock()
-					s.pct = float64(items[0].Done) * 100 / float64(items[0].Total)
-					mu.Unlock()
-				}
-				continue
-			}
-			if t := strings.TrimSpace(l); t != "" {
-				last = t
-			}
-		}
-		err := cmd.Wait()
-		mu.Lock()
-		if err == nil {
-			s.state, s.pct = "fertig", 100
-			s.detail = "fertig – entnehmen"
-			atomic.AddInt32(&finished, 1)
-		} else {
-			s.state, s.detail = "fehler", last
-		}
-		st, det := s.state, s.detail
-		mu.Unlock()
-		event("%s: %s (%s)", s.info.Path, det, st)
-	}
-	draw := func() {
-		mu.Lock()
-		defer mu.Unlock()
-		var keys []string
-		for k := range slots {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		var rows [][]string
-		for _, k := range keys {
-			s := slots[k]
-			st := s.detail
-			switch s.state {
-			case "löscht":
-				st = ui.Tf("löscht %5.1f %%", s.pct)
-			case "fertig":
-				st = ui.Green(ui.T("✔ fertig – entnehmen"))
-			case "fehler":
-				st = ui.Red("✖ " + ui.TE(s.detail))
-			}
-			rows = append(rows, []string{s.info.Path, trunc(s.info.Model, 26), s.info.Serial, ui.SI(s.info.Size), st})
-		}
-		fmt.Print("\x1b[H\x1b[2J")
-		ui.Header("Löschstation")
-		ui.Printf("  %s · %s · %d fertig · Strg+C beendet\n\n", *method, time.Now().Format("15:04:05"), atomic.LoadInt32(&finished))
-		if len(rows) == 0 {
-			ui.Printf("  %s\n", ui.T("Warte auf Laufwerke …"))
-			return
-		}
-		ui.Table(os.Stdout, []string{"Gerät", "Modell", "Seriennr.", "Größe", "Status"}, rows)
-	}
 	for atomic.LoadInt32(&Stop) == 0 {
-		if *count > 0 && int(atomic.LoadInt32(&finished)) >= *count {
+		if *count > 0 && int(atomic.LoadInt32(&st.finished)) >= *count {
 			break
 		}
-		list, err := stationDisks()
-		if err == nil {
-			now := time.Now()
-			present := map[string]disk.Info{}
-			for _, d := range list {
-				if initial[d.Path] || d.System || d.Size <= 0 {
-					continue
-				}
-				present[stationKey(d)] = d
-			}
-			mu.Lock()
-			for k, d := range present {
-				s := slots[k]
-				if s == nil {
-					s = &stationSlot{info: d, firstSeen: now, state: "wartet"}
-					slots[k] = s
-					event("%s erkannt: %s, SN %s, %s – Löschen in %d s (jetzt entfernen bricht ab)", d.Path, d.Model, d.Serial, ui.SI(d.Size), *settle)
-				}
-				if s.state == "wartet" {
-					left := time.Duration(*settle)*time.Second - now.Sub(s.firstSeen)
-					s.detail = fmt.Sprintf(ui.T("Löschen in %d s – jetzt entfernen bricht ab"), int(left.Seconds()+0.99))
-					if left <= 0 {
-						s.state, s.started, s.detail = "löscht", now, ""
-						wg.Add(1)
-						event("%s: Löschen beginnt", d.Path)
-						go start(s)
-					}
-				}
-			}
-			for k, s := range slots { // entfernte Laufwerke
-				if _, ok := present[k]; ok {
-					continue
-				}
-				switch s.state {
-				case "wartet":
-					event("%s entfernt – nicht gelöscht", s.info.Path)
-					delete(slots, k)
-				case "fertig", "fehler":
-					delete(slots, k)
-				case "löscht":
-					s.detail = "Laufwerk während des Löschens entfernt!"
-				}
-			}
-			mu.Unlock()
+		if list, err := stationDisks(); err == nil {
+			st.scan(list)
 		}
-		if tty {
-			draw()
+		if st.tty {
+			st.draw()
 		}
 		time.Sleep(*interval)
 	}
-	wg.Wait()
-	mu.Lock()
+	st.wg.Wait()
+	return st.summary()
+}
+
+// event meldet ein Ereignis als Zeile. Im Terminal zeigt stattdessen draw den Stand.
+func (st *station) event(f string, a ...interface{}) {
+	if !st.tty {
+		ui.Info(f, a...)
+	}
+}
+
+// scan gleicht die Plätze mit den angeschlossenen Laufwerken ab und startet fällige Löschungen.
+func (st *station) scan(list []disk.Info) {
+	now := time.Now()
+	present := map[string]disk.Info{}
+	for _, d := range list {
+		if st.initial[d.Path] || d.System || d.Size <= 0 {
+			continue
+		}
+		present[stationKey(d)] = d
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	for k, d := range present {
+		s := st.slots[k]
+		if s == nil {
+			s = &stationSlot{info: d, firstSeen: now, state: "wartet"}
+			st.slots[k] = s
+			st.event("%s erkannt: %s, SN %s, %s – Löschen in %d s (jetzt entfernen bricht ab)", d.Path, d.Model, d.Serial, ui.SI(d.Size), st.settle)
+		}
+		if s.state == "wartet" {
+			left := time.Duration(st.settle)*time.Second - now.Sub(s.firstSeen)
+			s.detail = fmt.Sprintf(ui.T("Löschen in %d s – jetzt entfernen bricht ab"), int(left.Seconds()+0.99))
+			if left <= 0 {
+				s.state, s.started, s.detail = "löscht", now, ""
+				st.wg.Add(1)
+				st.event("%s: Löschen beginnt", d.Path)
+				go st.wipe(s)
+			}
+		}
+	}
+	for k, s := range st.slots { // entfernte Laufwerke
+		if _, ok := present[k]; ok {
+			continue
+		}
+		switch s.state {
+		case "wartet":
+			st.event("%s entfernt – nicht gelöscht", s.info.Path)
+			delete(st.slots, k)
+		case "fertig", "fehler":
+			delete(st.slots, k)
+		case "löscht":
+			s.detail = "Laufwerk während des Löschens entfernt!"
+		}
+	}
+}
+
+// wipe löscht ein Laufwerk in einem eigenen Prozess und hält den Fortschritt im Platz fest.
+func (st *station) wipe(s *stationSlot) {
+	defer st.wg.Done()
+	cmd := exec.Command(st.exe, append([]string{"--yes", "--no-color", "wipe", s.info.Path}, st.wipeArgs...)...)
+	cmd.Env = append(os.Environ(), "FPT_PROGRESS=json", "FPT_NO_ELEVATE=1")
+	hideWindow(cmd)
+	out, _ := cmd.StdoutPipe()
+	cmd.Stderr = cmd.Stdout
+	if err := cmd.Start(); err != nil {
+		st.mu.Lock()
+		s.state, s.detail = "fehler", err.Error()
+		st.mu.Unlock()
+		return
+	}
+	last := st.follow(s, out)
+	err := cmd.Wait()
+	st.mu.Lock()
+	if err == nil {
+		s.state, s.pct = "fertig", 100
+		s.detail = "fertig – entnehmen"
+		atomic.AddInt32(&st.finished, 1)
+	} else {
+		s.state, s.detail = "fehler", last
+	}
+	state, det := s.state, s.detail
+	st.mu.Unlock()
+	st.event("%s: %s (%s)", s.info.Path, det, state)
+}
+
+// follow liest die Ausgabe eines Löschauftrags bis zum Ende und liefert die letzte Textzeile.
+func (st *station) follow(s *stationSlot, out io.Reader) string {
+	sc := bufio.NewScanner(out)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	var last string
+	for sc.Scan() {
+		l := sc.Text()
+		if strings.HasPrefix(l, ui.ProgressPrefix) {
+			var items []struct{ Done, Total int64 }
+			if json.Unmarshal([]byte(strings.TrimPrefix(l, ui.ProgressPrefix)), &items) == nil && len(items) > 0 && items[0].Total > 0 {
+				st.mu.Lock()
+				s.pct = float64(items[0].Done) * 100 / float64(items[0].Total)
+				st.mu.Unlock()
+			}
+			continue
+		}
+		if t := strings.TrimSpace(l); t != "" {
+			last = t
+		}
+	}
+	return last
+}
+
+// draw zeichnet die Übersicht im Terminal neu.
+func (st *station) draw() {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	var keys []string
+	for k := range st.slots {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var rows [][]string
+	for _, k := range keys {
+		s := st.slots[k]
+		text := s.detail
+		switch s.state {
+		case "löscht":
+			text = ui.Tf("löscht %5.1f %%", s.pct)
+		case "fertig":
+			text = ui.Green(ui.T("✔ fertig – entnehmen"))
+		case "fehler":
+			text = ui.Red("✖ " + ui.TE(s.detail))
+		}
+		rows = append(rows, []string{s.info.Path, trunc(s.info.Model, 26), s.info.Serial, ui.SI(s.info.Size), text})
+	}
+	fmt.Print("\x1b[H\x1b[2J")
+	ui.Header("Löschstation")
+	ui.Printf("  %s · %s · %d fertig · Strg+C beendet\n\n", st.method, time.Now().Format("15:04:05"), atomic.LoadInt32(&st.finished))
+	if len(rows) == 0 {
+		ui.Printf("  %s\n", ui.T("Warte auf Laufwerke …"))
+		return
+	}
+	ui.Table(os.Stdout, []string{"Gerät", "Modell", "Seriennr.", "Größe", "Status"}, rows)
+}
+
+// summary meldet das Ergebnis, wenn alle Löschungen beendet sind.
+func (st *station) summary() error {
+	st.mu.Lock()
 	ok, bad := 0, 0
-	for _, s := range slots {
+	for _, s := range st.slots {
 		if s.state == "fertig" {
 			ok++
 		} else if s.state == "fehler" {
 			bad++
 		}
 	}
-	mu.Unlock()
-	n := atomic.LoadInt32(&finished)
+	st.mu.Unlock()
+	n := atomic.LoadInt32(&st.finished)
 	ui.OK("Löschstation beendet: %d Laufwerk(e) gelöscht", n)
 	if bad > 0 {
 		return fmt.Errorf("%d Laufwerk(e) nicht erfolgreich gelöscht – Zertifikate und Ausgabe prüfen", bad)
 	}
-	if labels, _ := filepath.Glob(filepath.Join(*certDir, "fpt-etikett-*.html")); len(labels) > 0 && ok > 0 {
-		ui.Info("Etiketten: %s (alle zusammen: fpt cert label %s)", filepath.Join(*certDir, "fpt-etikett-….html"), filepath.Join(*certDir, "*.json"))
+	if labels, _ := filepath.Glob(filepath.Join(st.certDir, "fpt-etikett-*.html")); len(labels) > 0 && ok > 0 {
+		ui.Info("Etiketten: %s (alle zusammen: fpt cert label %s)", filepath.Join(st.certDir, "fpt-etikett-….html"), filepath.Join(st.certDir, "*.json"))
 	}
 	return nil
 }

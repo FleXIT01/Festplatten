@@ -57,3 +57,49 @@ func TestStation(t *testing.T) {
 		t.Fatal("Zertifikat nicht erfolgreich")
 	}
 }
+
+// Ausgenommene Geräte (--exclude) und Systemlaufwerke rührt die Löschstation nie an, auch wenn sie erst nach dem
+// Start auftauchen. Schlägt eine Löschung fehl, endet die Station mit Fehler.
+func TestStationVerschont(t *testing.T) {
+	st := &station{settle: 0, exe: "gibt-es-nicht", initial: map[string]bool{"sim:ata:ausgenommen": true}, slots: map[string]*stationSlot{}}
+	st.scan([]disk.Info{
+		{Path: "sim:ata:ausgenommen", Serial: "A", Size: 1 << 20},
+		{Path: "sim:ata:system", Serial: "B", Size: 1 << 20, System: true},
+		{Path: "sim:ata:leer", Serial: "C"}, // Kartenleser ohne Karte
+	})
+	if len(st.slots) != 0 {
+		t.Fatalf("%d Laufwerke angefasst, erwartet keines", len(st.slots))
+	}
+	if err := st.summary(); err != nil {
+		t.Fatal(err)
+	}
+	st.scan([]disk.Info{{Path: "sim:ata:neu", Serial: "D", Size: 1 << 20}})
+	st.wg.Wait()
+	if s := st.slots["sim:ata:neu|D"]; s == nil || s.state != "fehler" {
+		t.Fatalf("nicht startbarer Löschauftrag nicht als Fehler vermerkt: %+v", s)
+	}
+	if err := st.summary(); err == nil {
+		t.Fatal("fehlgeschlagene Löschung nicht gemeldet")
+	}
+}
+
+// Über den Befehl: --exclude gilt für ein Gerät, das erst nach dem Start angesteckt wird.
+func TestStationExclude(t *testing.T) {
+	old := stationDisks
+	defer func() { stationDisks = old }()
+	var calls int32
+	stationDisks = func() ([]disk.Info, error) {
+		switch n := atomic.AddInt32(&calls, 1); {
+		case n == 1:
+			return nil, nil
+		case n > 4:
+			atomic.StoreInt32(&Stop, 1)
+		}
+		return []disk.Info{{Path: "sim:ata:tabu", Serial: "T", Size: 64 << 20}}, nil
+	}
+	defer atomic.StoreInt32(&Stop, 0)
+	out := mustOK(t, "station", "--confirm-station", "--cert-dir", t.TempDir(), "--settle", "0", "--interval", "20ms", "--exclude", "sim:ata:tabu")
+	if strings.Contains(out, "erkannt") || !strings.Contains(out, "0 Laufwerk(e) gelöscht") {
+		t.Fatalf("ausgenommenes Laufwerk angefasst:\n%s", out)
+	}
+}

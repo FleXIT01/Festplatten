@@ -92,8 +92,41 @@ func cmdHWTest(args []string) error {
 	if d.IsFile() {
 		return fmt.Errorf("hwtest prüft echte Laufwerke – keine Image-Dateien")
 	}
+	t := &hwTest{d: d, inf: inf, rep: newHWReport(d, inf, pos[0], *destructive)}
+	ui.Header("Hardware-Prüfung: " + pos[0])
+	t.readTests()
+	if *destructive {
+		ui.Println("\n  Ziel: " + describe(inf))
+		if !ui.ConfirmDestructive("Hardware-Prüfung mit Löschen von "+pos[0], "LÖSCHEN") {
+			return fmt.Errorf("abgebrochen")
+		}
+		t.writeTests(*method, *allMethods)
+	}
+	jp, failed, err := t.rep.save(*outDir)
+	if err != nil {
+		return err
+	}
+	ui.Info("Bitte gern einreichen – so wird fpt auf weiterer Hardware bestätigt (später erneut: fpt hwtest submit).")
+	showHWSubmission(t.rep, jp, *noOpen)
+	if failed > 0 {
+		return fmt.Errorf("%d Prüfschritt(e) fehlgeschlagen", failed)
+	}
+	return nil
+}
+
+// hwTest ist ein laufender Hardware-Test. Jeder Prüfschritt ist eine Methode, die Status, Einzelheiten und
+// Rohdaten fürs Protokoll liefert.
+type hwTest struct {
+	d    disk.Device
+	inf  *disk.Info
+	rep  *hwReport
+	id   *ata.Identify // nur bei ATA
+	caps *sanitize.Caps
+}
+
+func newHWReport(d disk.Device, inf *disk.Info, dev string, destructive bool) *hwReport {
 	rep := &hwReport{Tool: fpt.AppName, Version: fpt.Version, Source: sourceRevision(), System: runtime.GOOS + "/" + runtime.GOARCH,
-		Date: time.Now(), Device: pos[0], Size: d.Size(), Destructive: *destructive}
+		Date: time.Now(), Device: dev, Size: d.Size(), Destructive: destructive}
 	if inf != nil {
 		rep.Model, rep.Serial = inf.Model, inf.Serial
 		if strings.EqualFold(inf.Transport, "usb") {
@@ -105,218 +138,70 @@ func cmdHWTest(args []string) error {
 			rep.Bridge = inf.Transport
 		}
 	}
-	step := func(name string, f func() (string, string, interface{})) {
-		t0 := time.Now()
-		st, det, data := f()
-		s := hwStep{Name: name, Status: st, Detail: det, Data: data, Millis: time.Since(t0).Milliseconds()}
-		rep.Steps = append(rep.Steps, s)
-		mark := map[string]string{"OK": ui.Green("✔"), "WARNUNG": ui.Yellow("⚠"), "FEHLER": ui.Red("✖")}[st]
-		if mark == "" {
-			mark = ui.Dim("–")
-		}
-		ui.Printf("%s %-48s %s %s\n", mark, name, ui.Bold(st), det)
-	}
-	ui.Header("Hardware-Prüfung: " + pos[0])
+	return rep
+}
 
-	// ---------- lesende Prüfungen ----------
-	var id *ata.Identify
-	var caps *sanitize.Caps
-	step("Identifikation", func() (string, string, interface{}) {
-		if c, err := ata.NVMeIdentifyController(d); err == nil {
-			rep.Protocol, rep.Model, rep.Serial, rep.Firmware = "NVMe", c.Model, c.Serial, c.Firmware
-			return "OK", fmt.Sprintf("NVMe: %s, FW %s", c.Model, c.Firmware), map[string]interface{}{"controller": c, "raw": c.Raw}
-		}
-		if i, err := ata.IdentifyATA(d); err == nil {
-			id = i
-			rep.Protocol, rep.Model, rep.Serial, rep.Firmware = "ATA", i.Model, i.Serial, i.Firmware
-			return "OK", fmt.Sprintf("ATA: %s, FW %s, %d Sektoren à %d Byte", i.Model, i.Firmware, i.Sectors, i.LogicalSector), map[string]interface{}{"identify": i, "raw": i.Raw}
-		} else {
-			rep.Protocol = "SCSI/USB"
-			return "WARNUNG", "weder NVMe noch ATA erreichbar (USB-Adapter ohne Durchreichung?): " + err.Error(), nil
-		}
-	})
-	if inf != nil {
-		if h := raidControllerHint(inf.Model, inf.Vendor); h != "" {
-			step("RAID-Controller", func() (string, string, interface{}) { return "WARNUNG", h, nil })
+// step führt einen Prüfschritt aus, zeigt ihn an und nimmt ihn ins Protokoll auf.
+func (t *hwTest) step(name string, f func() (string, string, interface{})) {
+	t0 := time.Now()
+	st, det, data := f()
+	s := hwStep{Name: name, Status: st, Detail: det, Data: data, Millis: time.Since(t0).Milliseconds()}
+	t.rep.Steps = append(t.rep.Steps, s)
+	mark := map[string]string{"OK": ui.Green("✔"), "WARNUNG": ui.Yellow("⚠"), "FEHLER": ui.Red("✖")}[st]
+	if mark == "" {
+		mark = ui.Dim("–")
+	}
+	ui.Printf("%s %-48s %s %s\n", mark, name, ui.Bold(st), det)
+}
+
+// readTests ändert am Laufwerk nichts.
+func (t *hwTest) readTests() {
+	t.step("Identifikation", t.identify)
+	if t.inf != nil {
+		if h := raidControllerHint(t.inf.Model, t.inf.Vendor); h != "" {
+			t.step("RAID-Controller", func() (string, string, interface{}) { return "WARNUNG", h, nil })
 		}
 	}
-	step("SMART / Health", func() (string, string, interface{}) {
-		r, err := smart.Read(d)
-		if err != nil {
-			return "NICHT UNTERSTÜTZT", err.Error(), nil
-		}
-		return "OK", fmt.Sprintf("%s, %d °C, %d Betriebsstunden", r.Health, r.TemperatureC, r.PowerOnHours), r
-	})
-	step("Hardware-Löschverfahren", func() (string, string, interface{}) {
-		c, err := sanitize.Detect(d)
-		if err != nil {
-			return "FEHLER", err.Error(), nil
-		}
-		caps = c
-		var av, blocked, unverified []string
-		reason := ""
-		for _, o := range c.Options {
-			if !o.Available || o.ID == "trim" {
-				continue
-			}
-			if o.Blocked != "" {
-				blocked = append(blocked, o.ID)
-				reason = o.Blocked
-				continue
-			}
-			if o.Unverified {
-				unverified = append(unverified, o.ID)
-				continue
-			}
-			av = append(av, o.ID)
-		}
-		switch {
-		case len(av) == 0 && len(blocked) == 0 && len(unverified) > 0:
-			return "WARNUNG", "nicht bestätigt: " + strings.Join(unverified, ", ") + " – das Gerät beantwortet die Abfrage nicht (typisch für USB-Sticks); kein Hardware-Löschen nachweisbar, überschreiben verwenden", c.Options
-		case len(av) == 0 && len(blocked) > 0:
-			// Vorhanden, aber gesperrt (meist „frozen“ durch das BIOS) – das ist kein fehlendes Verfahren.
-			return "WARNUNG", fmt.Sprintf("vorhanden, aber gesperrt: %s – %s", strings.Join(blocked, ", "), reason), c.Options
-		case len(av) == 0:
-			return "WARNUNG", "kein Verfahren nutzbar (Laufwerk meldet keine Löschbefehle)", c.Options
-		case len(blocked) > 0:
-			return "OK", fmt.Sprintf("%s; gesperrt: %s – %s", strings.Join(av, ", "), strings.Join(blocked, ", "), reason), c.Options
-		}
-		return "OK", strings.Join(av, ", "), c.Options
-	})
-	step("HPA / DCO", func() (string, string, interface{}) {
-		if caps == nil || caps.HPA == nil {
-			return "NICHT UNTERSTÜTZT", "nur bei ATA", nil
-		}
-		h, dco := caps.HPA.Describe()
-		if caps.HPA.Error != "" {
-			return "WARNUNG", h, caps.HPA
-		}
-		return "OK", "HPA " + h + "; DCO " + dco, caps.HPA
-	})
-	step("TCG Opal", func() (string, string, interface{}) {
-		o, err := ata.OpalDiscovery(d)
-		if err != nil {
-			return "NICHT UNTERSTÜTZT", err.Error(), nil
-		}
-		return "OK", fmt.Sprintf("%v, Sperre %v", o.SSC, o.LockingEnabled), o
-	})
-	step("Direktes Lesen (ohne Betriebssystem-Treiberpfad)", func() (string, string, interface{}) {
-		x, err := ata.NewDirect(d, 5*time.Second)
-		if err != nil {
-			return "NICHT UNTERSTÜTZT", err.Error(), nil
-		}
-		ss := int64(d.SectorSize())
-		last := (d.Size()/ss - 1) * ss
-		for _, off := range []int64{0, last} {
-			a, b := make([]byte, ss), make([]byte, ss)
-			if _, err := x.ReadAt(a, off); err != nil {
-				return "FEHLER", fmt.Sprintf("Direktlesen bei %d: %v", off, err), nil
-			}
-			if _, err := d.ReadAt(b, off); err != nil {
-				return "FEHLER", fmt.Sprintf("Normallesen bei %d: %v", off, err), nil
-			}
-			if !bytes.Equal(a, b) {
-				return "FEHLER", fmt.Sprintf("Direkt- und Normallesen liefern bei %d Verschiedenes", off), nil
-			}
-		}
-		return "OK", "erster und letzter Sektor identisch", nil
-	})
+	t.step("SMART / Health", t.smart)
+	t.step("Hardware-Löschverfahren", t.eraseMethods)
+	t.step("HPA / DCO", t.hiddenAreas)
+	t.step("TCG Opal", t.opal)
+	t.step("Direktes Lesen (ohne Betriebssystem-Treiberpfad)", t.directRead)
+}
 
-	// ---------- schreibende Prüfungen ----------
-	if *destructive {
-		ui.Println("\n  Ziel: " + describe(inf))
-		if !ui.ConfirmDestructive("Hardware-Prüfung mit Löschen von "+pos[0], "LÖSCHEN") {
-			return fmt.Errorf("abgebrochen")
-		}
-		step("Schreiben und Zurücklesen", func() (string, string, interface{}) {
-			n, err := fillRandom(d, 32)
-			if err != nil {
-				return "FEHLER", err.Error(), nil
+// writeTests löscht das Laufwerk. Die Bestätigung holt cmdHWTest vorher ein.
+func (t *hwTest) writeTests(method string, allMethods bool) {
+	t.step("Schreiben und Zurücklesen", t.writeRead)
+	t.step("HPA setzen und wieder entfernen", t.setHPA)
+	var methods []string
+	if t.caps != nil {
+		for _, o := range t.caps.Options {
+			if o.Available && o.Blocked == "" && o.ID != "trim" && (allMethods || o.ID == method || (method == "auto" && o.ID == t.caps.Recommend)) {
+				methods = append(methods, o.ID)
 			}
-			return "OK", fmt.Sprintf("%d zufällige Blöcke geschrieben und identisch gelesen", n), nil
+		}
+	}
+	if len(methods) == 0 {
+		t.step("Hardware-Löschung", func() (string, string, interface{}) {
+			return "NICHT UNTERSTÜTZT", "kein nutzbares Verfahren", nil
 		})
-		step("HPA setzen und wieder entfernen", func() (string, string, interface{}) {
-			if id == nil || !id.HPASupported {
-				return "NICHT UNTERSTÜTZT", "Laufwerk ohne HPA-Funktion", nil
-			}
-			if caps != nil && caps.HPA != nil && caps.HPA.HPAActive {
-				return "ÜBERSPRUNGEN", "HPA ist bereits aktiv – nichts verändert", nil
-			}
-			native := id.Sectors
-			if err := ata.SetMaxSectors(d, id, native-2048, false); err != nil {
-				return "FEHLER", "HPA setzen: " + err.Error(), nil
-			}
-			id2, err := ata.IdentifyATA(d)
-			if err != nil || id2.Sectors != native-2048 {
-				return "FEHLER", "Kapazität nach HPA-Setzen nicht verringert", nil
-			}
-			h := sanitize.CheckHPA(d, id2)
-			if !h.HPAActive {
-				return "FEHLER", "gesetzte HPA wird nicht erkannt", h
-			}
-			if err := sanitize.RemoveHPA(d, id2, h, false); err != nil {
-				return "FEHLER", "HPA entfernen: " + err.Error(), nil
-			}
-			id3, err := ata.IdentifyATA(d)
-			if err != nil || id3.Sectors != native {
-				return "FEHLER", "Kapazität nach dem Entfernen nicht wiederhergestellt", nil
-			}
-			return "OK", "2048 Sektoren versteckt, erkannt und wieder freigegeben (flüchtig)", nil
-		})
-		var methods []string
-		if caps != nil {
-			for _, o := range caps.Options {
-				if o.Available && o.Blocked == "" && o.ID != "trim" && (*allMethods || o.ID == *method || (*method == "auto" && o.ID == caps.Recommend)) {
-					methods = append(methods, o.ID)
-				}
-			}
-		}
-		if len(methods) == 0 {
-			step("Hardware-Löschung", func() (string, string, interface{}) {
-				return "NICHT UNTERSTÜTZT", "kein nutzbares Verfahren", nil
-			})
-		}
-		for _, m := range methods {
-			m := m
-			step("Hardware-Löschung "+m, func() (string, string, interface{}) {
-				if _, err := fillRandom(d, 64); err != nil { // Altdaten für die Fingerabdruck-Kontrolle
-					return "FEHLER", "Testdaten schreiben: " + err.Error(), nil
-				}
-				planted, err := plantTestFiles(d, 16) // echte Fotos für die Gegenprobe
-				if err != nil {
-					return "FEHLER", "Testdateien schreiben: " + err.Error(), nil
-				}
-				if n, err := findPlanted(d, planted); err != nil || n < len(planted) {
-					return "FEHLER", fmt.Sprintf("Gegenprobe nicht möglich: vor der Löschung nur %d von %d Testdateien auffindbar", n, len(planted)), nil
-				}
-				r := sanitize.RunVerified(d, caps, m, "", 1)
-				if !r.Success {
-					return "FEHLER", r.Error, r
-				}
-				if r.Checked == 0 {
-					return "WARNUNG", "Löschung gemeldet, aber nichts zu vergleichen", r
-				}
-				left, err := findPlanted(d, planted)
-				if err != nil {
-					return "WARNUNG", fmt.Sprintf("in %s; %d Stichproben alle verändert; Gegenprobe nicht durchführbar: %v", ui.Duration(r.Finished.Sub(r.Started)), r.Checked, err), r
-				}
-				if left > 0 {
-					return "FEHLER", fmt.Sprintf("Gegenprobe: %d von %d Testdateien nach der Löschung noch auffindbar – Löschung unwirksam", left, len(planted)), r
-				}
-				return "OK", fmt.Sprintf("in %s; %d Stichproben alle verändert; Gegenprobe: 0 von %d Testdateien auffindbar", ui.Duration(r.Finished.Sub(r.Started)), r.Checked, len(planted)), r
-			})
-		}
 	}
+	for _, m := range methods {
+		m := m
+		t.step("Hardware-Löschung "+m, func() (string, string, interface{}) { return t.erase(m) })
+	}
+}
 
-	// ---------- Protokoll ----------
-	if err := os.MkdirAll(*outDir, 0o755); err != nil {
-		return err
+// save schreibt das Protokoll als JSON und Text nach outDir und liefert die JSON-Datei und die Zahl der Fehler.
+func (rep *hwReport) save(outDir string) (string, int, error) {
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return "", 0, err
 	}
 	name := fmt.Sprintf("fpt-hwtest-%s-%s", time.Now().Format("20060102-150405"), safeName(rep.Model+"-"+rep.Serial))
 	jb, _ := json.MarshalIndent(rep, "", "  ")
-	jp := filepath.Join(*outDir, name+".json")
+	jp := filepath.Join(outDir, name+".json")
 	if err := writeOutput(jp, jb, 0o644); err != nil {
-		return err
+		return "", 0, err
 	}
 	var tb strings.Builder
 	fmt.Fprintf(&tb, "Hardware-Prüfprotokoll – %s %s\r\n", rep.Tool, rep.Version)
@@ -332,17 +217,187 @@ func cmdHWTest(args []string) error {
 			failed++
 		}
 	}
-	tp := filepath.Join(*outDir, name+".txt")
+	tp := filepath.Join(outDir, name+".txt")
 	_ = writeOutput(tp, []byte(tb.String()), 0o644)
 	ui.Println()
 	ui.OK("Prüfprotokoll: %s, %s", jp, tp)
 	caseFile("Hardware-Prüfprotokoll", jp, map[string]string{"fehler": fmt.Sprint(failed)})
-	ui.Info("Bitte gern einreichen – so wird fpt auf weiterer Hardware bestätigt (später erneut: fpt hwtest submit).")
-	showHWSubmission(rep, jp, *noOpen)
-	if failed > 0 {
-		return fmt.Errorf("%d Prüfschritt(e) fehlgeschlagen", failed)
+	return jp, failed, nil
+}
+
+// identify erkennt Protokoll, Modell und Firmware.
+func (t *hwTest) identify() (string, string, interface{}) {
+	if c, err := ata.NVMeIdentifyController(t.d); err == nil {
+		t.rep.Protocol, t.rep.Model, t.rep.Serial, t.rep.Firmware = "NVMe", c.Model, c.Serial, c.Firmware
+		return "OK", fmt.Sprintf("NVMe: %s, FW %s", c.Model, c.Firmware), map[string]interface{}{"controller": c, "raw": c.Raw}
 	}
-	return nil
+	if i, err := ata.IdentifyATA(t.d); err == nil {
+		t.id = i
+		t.rep.Protocol, t.rep.Model, t.rep.Serial, t.rep.Firmware = "ATA", i.Model, i.Serial, i.Firmware
+		return "OK", fmt.Sprintf("ATA: %s, FW %s, %d Sektoren à %d Byte", i.Model, i.Firmware, i.Sectors, i.LogicalSector), map[string]interface{}{"identify": i, "raw": i.Raw}
+	} else {
+		t.rep.Protocol = "SCSI/USB"
+		return "WARNUNG", "weder NVMe noch ATA erreichbar (USB-Adapter ohne Durchreichung?): " + err.Error(), nil
+	}
+}
+
+// smart liest den Zustand.
+func (t *hwTest) smart() (string, string, interface{}) {
+	r, err := smart.Read(t.d)
+	if err != nil {
+		return "NICHT UNTERSTÜTZT", err.Error(), nil
+	}
+	return "OK", fmt.Sprintf("%s, %d °C, %d Betriebsstunden", r.Health, r.TemperatureC, r.PowerOnHours), r
+}
+
+// eraseMethods fragt ab, welche Löschbefehle das Laufwerk anbietet.
+func (t *hwTest) eraseMethods() (string, string, interface{}) {
+	c, err := sanitize.Detect(t.d)
+	if err != nil {
+		return "FEHLER", err.Error(), nil
+	}
+	t.caps = c
+	var av, blocked, unverified []string
+	reason := ""
+	for _, o := range c.Options {
+		if !o.Available || o.ID == "trim" {
+			continue
+		}
+		if o.Blocked != "" {
+			blocked = append(blocked, o.ID)
+			reason = o.Blocked
+			continue
+		}
+		if o.Unverified {
+			unverified = append(unverified, o.ID)
+			continue
+		}
+		av = append(av, o.ID)
+	}
+	switch {
+	case len(av) == 0 && len(blocked) == 0 && len(unverified) > 0:
+		return "WARNUNG", "nicht bestätigt: " + strings.Join(unverified, ", ") + " – das Gerät beantwortet die Abfrage nicht (typisch für USB-Sticks); kein Hardware-Löschen nachweisbar, überschreiben verwenden", c.Options
+	case len(av) == 0 && len(blocked) > 0:
+		// Vorhanden, aber gesperrt (meist „frozen“ durch das BIOS) – das ist kein fehlendes Verfahren.
+		return "WARNUNG", fmt.Sprintf("vorhanden, aber gesperrt: %s – %s", strings.Join(blocked, ", "), reason), c.Options
+	case len(av) == 0:
+		return "WARNUNG", "kein Verfahren nutzbar (Laufwerk meldet keine Löschbefehle)", c.Options
+	case len(blocked) > 0:
+		return "OK", fmt.Sprintf("%s; gesperrt: %s – %s", strings.Join(av, ", "), strings.Join(blocked, ", "), reason), c.Options
+	}
+	return "OK", strings.Join(av, ", "), c.Options
+}
+
+// hiddenAreas meldet versteckte Bereiche.
+func (t *hwTest) hiddenAreas() (string, string, interface{}) {
+	if t.caps == nil || t.caps.HPA == nil {
+		return "NICHT UNTERSTÜTZT", "nur bei ATA", nil
+	}
+	h, dco := t.caps.HPA.Describe()
+	if t.caps.HPA.Error != "" {
+		return "WARNUNG", h, t.caps.HPA
+	}
+	return "OK", "HPA " + h + "; DCO " + dco, t.caps.HPA
+}
+
+// opal fragt die Selbstverschlüsselung ab.
+func (t *hwTest) opal() (string, string, interface{}) {
+	o, err := ata.OpalDiscovery(t.d)
+	if err != nil {
+		return "NICHT UNTERSTÜTZT", err.Error(), nil
+	}
+	return "OK", fmt.Sprintf("%v, Sperre %v", o.SSC, o.LockingEnabled), o
+}
+
+// directRead vergleicht Direktlesen und normales Lesen.
+func (t *hwTest) directRead() (string, string, interface{}) {
+	x, err := ata.NewDirect(t.d, 5*time.Second)
+	if err != nil {
+		return "NICHT UNTERSTÜTZT", err.Error(), nil
+	}
+	ss := int64(t.d.SectorSize())
+	last := (t.d.Size()/ss - 1) * ss
+	for _, off := range []int64{0, last} {
+		a, b := make([]byte, ss), make([]byte, ss)
+		if _, err := x.ReadAt(a, off); err != nil {
+			return "FEHLER", fmt.Sprintf("Direktlesen bei %d: %v", off, err), nil
+		}
+		if _, err := t.d.ReadAt(b, off); err != nil {
+			return "FEHLER", fmt.Sprintf("Normallesen bei %d: %v", off, err), nil
+		}
+		if !bytes.Equal(a, b) {
+			return "FEHLER", fmt.Sprintf("Direkt- und Normallesen liefern bei %d Verschiedenes", off), nil
+		}
+	}
+	return "OK", "erster und letzter Sektor identisch", nil
+}
+
+// writeRead schreibt zufällige Blöcke und liest sie zurück.
+func (t *hwTest) writeRead() (string, string, interface{}) {
+	n, err := fillRandom(t.d, 32)
+	if err != nil {
+		return "FEHLER", err.Error(), nil
+	}
+	return "OK", fmt.Sprintf("%d zufällige Blöcke geschrieben und identisch gelesen", n), nil
+}
+
+// setHPA versteckt kurz 2048 Sektoren und gibt sie wieder frei.
+func (t *hwTest) setHPA() (string, string, interface{}) {
+	if t.id == nil || !t.id.HPASupported {
+		return "NICHT UNTERSTÜTZT", "Laufwerk ohne HPA-Funktion", nil
+	}
+	if t.caps != nil && t.caps.HPA != nil && t.caps.HPA.HPAActive {
+		return "ÜBERSPRUNGEN", "HPA ist bereits aktiv – nichts verändert", nil
+	}
+	native := t.id.Sectors
+	if err := ata.SetMaxSectors(t.d, t.id, native-2048, false); err != nil {
+		return "FEHLER", "HPA setzen: " + err.Error(), nil
+	}
+	id2, err := ata.IdentifyATA(t.d)
+	if err != nil || id2.Sectors != native-2048 {
+		return "FEHLER", "Kapazität nach HPA-Setzen nicht verringert", nil
+	}
+	h := sanitize.CheckHPA(t.d, id2)
+	if !h.HPAActive {
+		return "FEHLER", "gesetzte HPA wird nicht erkannt", h
+	}
+	if err := sanitize.RemoveHPA(t.d, id2, h, false); err != nil {
+		return "FEHLER", "HPA entfernen: " + err.Error(), nil
+	}
+	id3, err := ata.IdentifyATA(t.d)
+	if err != nil || id3.Sectors != native {
+		return "FEHLER", "Kapazität nach dem Entfernen nicht wiederhergestellt", nil
+	}
+	return "OK", "2048 Sektoren versteckt, erkannt und wieder freigegeben (flüchtig)", nil
+}
+
+// erase löscht mit Verfahren m und sucht danach nach vorher geschriebenen Testfotos.
+func (t *hwTest) erase(m string) (string, string, interface{}) {
+	if _, err := fillRandom(t.d, 64); err != nil { // Altdaten für die Fingerabdruck-Kontrolle
+		return "FEHLER", "Testdaten schreiben: " + err.Error(), nil
+	}
+	planted, err := plantTestFiles(t.d, 16) // echte Fotos für die Gegenprobe
+	if err != nil {
+		return "FEHLER", "Testdateien schreiben: " + err.Error(), nil
+	}
+	if n, err := findPlanted(t.d, planted); err != nil || n < len(planted) {
+		return "FEHLER", fmt.Sprintf("Gegenprobe nicht möglich: vor der Löschung nur %d von %d Testdateien auffindbar", n, len(planted)), nil
+	}
+	r := sanitize.RunVerified(t.d, t.caps, m, "", 1)
+	if !r.Success {
+		return "FEHLER", r.Error, r
+	}
+	if r.Checked == 0 {
+		return "WARNUNG", "Löschung gemeldet, aber nichts zu vergleichen", r
+	}
+	left, err := findPlanted(t.d, planted)
+	if err != nil {
+		return "WARNUNG", fmt.Sprintf("in %s; %d Stichproben alle verändert; Gegenprobe nicht durchführbar: %v", ui.Duration(r.Finished.Sub(r.Started)), r.Checked, err), r
+	}
+	if left > 0 {
+		return "FEHLER", fmt.Sprintf("Gegenprobe: %d von %d Testdateien nach der Löschung noch auffindbar – Löschung unwirksam", left, len(planted)), r
+	}
+	return "OK", fmt.Sprintf("in %s; %d Stichproben alle verändert; Gegenprobe: 0 von %d Testdateien auffindbar", ui.Duration(r.Finished.Sub(r.Started)), r.Checked, len(planted)), r
 }
 
 // fillRandom schreibt n zufällige 64-KiB-Blöcke an zufällige Stellen und liest sie zurück.
