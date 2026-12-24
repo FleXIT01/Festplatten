@@ -12,6 +12,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Unverschlüsselt gesicherte Images eines LUKS-Laufwerks** nannte `fpt image verify` beschädigt, und beim Zurückspielen
   kam der entschlüsselte Inhalt aufs Ziel. Jetzt wird das Laufwerk genau so wiederhergestellt, wie es gesichert wurde.
 - `fpt image verify` prüft bei VHD-Images den Inhalt; die Prüfsumme passt damit zu der, die beim Erstellen angezeigt wird.
+- **macOS, Partitionen umbauen:** Direkt nach dem Vergrößern konnte die Schlusskontrolle mit „Could not find disk“
+  abbrechen, weil macOS das Laufwerk gerade neu einlas. Die Daten waren schon verschoben und geprüft. fpt wartet jetzt
+  bis zu 20 Sekunden.
 - **Versteckter Bereich (HPA) blieb womöglich ungelöscht:** Nach dem Freilegen kennt das Betriebssystem die neue Größe
   erst, wenn das Laufwerk neu angesteckt wird. `fpt wipe` und `fpt clean` löschten bis dahin nur den alten, sichtbaren
   Teil, im Zertifikat stand aber „entfernt“ und „ERFOLGREICH“. Jetzt bricht fpt ab, bevor etwas gelöscht wird, und sagt,

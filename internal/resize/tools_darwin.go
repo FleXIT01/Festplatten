@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/part"
@@ -88,6 +89,22 @@ func diskutil(args ...string) (string, error) {
 	return s, nil
 }
 
+// diskutilRead ruft eine nur lesende diskutil-Abfrage auf. Nach einer Änderung liest macOS die Partitionen neu ein;
+// bis dahin fehlt die Kennung kurz („Could not find disk“), deshalb wird darauf gewartet.
+func diskutilRead(args ...string) (string, error) {
+	return untilFound(40, 500*time.Millisecond, func() (string, error) { return diskutil(args...) })
+}
+
+func untilFound(tries int, pause time.Duration, run func() (string, error)) (string, error) {
+	for i := 1; ; i++ {
+		out, err := run()
+		if err == nil || i >= tries || !strings.Contains(strings.ToLower(out), "could not find disk") {
+			return out, err
+		}
+		time.Sleep(pause)
+	}
+}
+
 var reBytes = regexp.MustCompile(`\((\d+) Bytes\)`)
 
 // infoBytes liest aus „diskutil info“ eine Zeile wie „Partition Offset: … (N Bytes)“.
@@ -106,7 +123,7 @@ func infoBytes(info, key string) (int64, bool) {
 
 // sees prüft, dass macOS die Partition an der erwarteten Stelle sieht (nach einem Verschieben durch fpt).
 func sees(id string, off int64) error {
-	info, err := diskutil("info", id)
+	info, err := diskutilRead("info", id)
 	if err != nil {
 		return err
 	}
@@ -161,7 +178,7 @@ func (t SystemTools) resizeTo(fs string, r Region, size int64) error {
 		}
 		// diskutil verändert nur eingehängte Volumes im laufenden Betrieb
 		diskutil("mountDisk", whole)
-		info, err := diskutil("info", id)
+		info, err := diskutilRead("info", id)
 		if err != nil {
 			return err
 		}
@@ -179,7 +196,7 @@ func (t SystemTools) resizeTo(fs string, r Region, size int64) error {
 			return err
 		}
 		t.log(lastLine(out))
-		info, err = diskutil("info", id)
+		info, err = diskutilRead("info", id)
 		if err != nil {
 			return err
 		}
@@ -220,7 +237,7 @@ func (t SystemTools) Check(fs string, r Region) error {
 	resume := disk.SuspendWrite(r.Path)
 	err = sees(id, r.Off)
 	if err == nil {
-		_, err = diskutil("verifyVolume", id)
+		_, err = diskutilRead("verifyVolume", id)
 	}
 	if rerr := resume(); err == nil && rerr != nil {
 		err = fmt.Errorf("Laufwerk nach der Prüfung wieder öffnen: %v", rerr)
