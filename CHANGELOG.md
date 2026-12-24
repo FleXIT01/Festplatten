@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.13.0] – 2026-12-24
 
 ### Neu
 - **Verschlüsseln, ohne dass die Dateien verloren gehen** (Oberfläche: voreingestellt, Kommandozeile: `--keep`): fpt
