@@ -12,7 +12,7 @@ on:
       - "internal/fde/*.go"
       - "internal/fsx/exfatformat.go"
       - "internal/fsx/format.go"
-      - "internal/resize/fatresize.go"
+      - "internal/resize/fat*.go"
       - "internal/app/cmd_encrypt*.go"
       - "internal/app/cmd_crypt*.go"
       - "internal/crypt/*.go"

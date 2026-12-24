@@ -2,10 +2,8 @@
 # Nach dem Aufteilen: go test ./internal/codecheck -update
 339 internal/app/menu.go runMenu
 331 internal/app/cmd_recover.go cmdUndelete
-325 internal/resize/fatresize.go FATResize
 285 internal/app/cmd_hwtest.go cmdHWTest
 249 internal/carve/jpegfrag.go reassembleJPEG
-247 internal/resize/fatresize.go fatVol.walk
 230 internal/vdisk/e01write.go CreateE01
 219 internal/app/cmd_station.go cmdStation
 205 internal/app/cmd_recover.go cmdImage
@@ -109,4 +107,3 @@
 101 internal/lzfse/lzfse.go header.decode
 101 internal/part/convert.go Convert
 101 internal/part/write.go writeMBR
-101 internal/resize/fatresize.go FATHoles
