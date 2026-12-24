@@ -11,6 +11,7 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/loopdev"
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/resize"
 	"github.com/flexit01/festplatten/internal/ui"
@@ -202,7 +203,9 @@ func (k *keepJob) start(t *keepTarget, dir, target string) error {
 	tools := resize.SystemTools{Log: func(s string) { ui.Info("%s", s) }}
 	reg := resize.Region{Path: t.d.Path(), Off: t.off, Size: t.d.Size()}
 	ui.Info("%s auf %s: Dateisystem prüfen …", t.fs, t.path)
-	if err := resize.CheckFS(windowParent(t), tools, t.fs, reg); err != nil {
+	if err := resize.CheckFS(windowParent(t), tools, t.fs, reg); errors.Is(err, loopdev.ErrUnavailable) {
+		return fmt.Errorf("%s verschlüsseln und die Dateien behalten braucht Root-Rechte (mit sudo starten): %v", t.fs, err)
+	} else if err != nil {
 		return fmt.Errorf("das Dateisystem ist nicht in Ordnung – zuerst reparieren (Windows: chkdsk /f, Linux: fsck), es wurde nichts verändert:\n%v", err)
 	}
 	if k.kind != "bitlocker" {

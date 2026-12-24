@@ -4,6 +4,7 @@ package disk
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -150,7 +151,22 @@ var (
 	locks  = map[string]*winLock{}
 )
 
-func init() { suspendWrite = winSuspend }
+func init() { suspendWrite, retryWrite = winSuspend, winRetryWrite }
+
+// winRetryWrite: Windows bindet neue Volumes nebenläufig ein, manchmal erst nach dem Sperren. In deren Bereich verweigert es
+// dann das Schreiben. Hält fpt die Sperren des Laufwerks, sperrt es das neue Volume mit und schreibt noch einmal.
+func winRetryWrite(d *dev, p []byte, off int64, n int, err error) (int, error) {
+	for i := 0; i < 5 && errors.Is(err, syscall.ERROR_ACCESS_DENIED); i++ {
+		lockMu.Lock()
+		held := locks[strings.ToLower(d.path)] != nil
+		lockMu.Unlock()
+		if !held || relock(d.path) != nil {
+			break
+		}
+		n, err = d.f.WriteAt(p, off)
+	}
+	return n, err
+}
 
 // rereadPath: IOCTL_DISK_UPDATE_PROPERTIES über einen eigenen Griff.
 func rereadPath(path string) {
@@ -207,7 +223,7 @@ func relock(path string) error {
 	}
 	lk.rel()
 	lk.rel = func() {}
-	rel, err := prepareWrite(path)
+	rel, err := lockVolumes(path, 5)
 	if err != nil {
 		return err
 	}
@@ -317,7 +333,11 @@ func diskNumberFromPath(path string) int {
 	return n
 }
 
-func prepareWrite(path string) (func(), error) {
+func prepareWrite(path string) (func(), error) { return lockVolumes(path, 0) }
+
+// lockVolumes sperrt alle Volumes des Laufwerks. Mit settle > 0 schaut es danach alle 300 ms nach, ob Windows noch weitere
+// einbindet, bis settle Mal hintereinander keines dazugekommen ist.
+func lockVolumes(path string, settle int) (func(), error) {
 	num := diskNumberFromPath(path)
 	if num < 0 {
 		return func() {}, nil
@@ -329,27 +349,41 @@ func prepareWrite(path string) (func(), error) {
 			syscall.CloseHandle(h)
 		}
 	}
-	for _, v := range listVolumes() {
-		on := false
-		for _, dn := range v.disks {
-			if dn == num {
-				on = true
+	have := map[string]bool{}
+	lockNew := func() (bool, error) {
+		found := false
+		for _, v := range listVolumes() {
+			on := false
+			for _, dn := range v.disks {
+				on = on || dn == num
 			}
+			if !on || have[v.path] {
+				continue
+			}
+			h, err := openHandle(v.path, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0)
+			if err != nil {
+				return found, fmt.Errorf("Volume %s %s nicht öffnbar: %v", v.letter, v.path, err)
+			}
+			if h, err = lockVolume(h, v.path); err != nil {
+				return found, fmt.Errorf("Volume %s ist in Benutzung und kann nicht gesperrt werden (Programme schließen): %v", v.letter+" "+v.path, err)
+			}
+			_, _ = ioctl(h, fsctlDismountVolume, nil, nil)
+			locked, have[v.path], found = append(locked, h), true, true
 		}
-		if !on {
-			continue
-		}
-		h, err := openHandle(v.path, syscall.GENERIC_READ|syscall.GENERIC_WRITE, 0)
-		if err != nil {
+		return found, nil
+	}
+	if _, err := lockNew(); err != nil {
+		release()
+		return nil, err
+	}
+	for quiet := 0; quiet < settle; quiet++ {
+		time.Sleep(300 * time.Millisecond)
+		if found, err := lockNew(); err != nil {
 			release()
-			return nil, fmt.Errorf("Volume %s %s nicht öffnbar: %v", v.letter, v.path, err)
+			return nil, err
+		} else if found {
+			quiet = -1
 		}
-		if h, err = lockVolume(h, v.path); err != nil {
-			release()
-			return nil, fmt.Errorf("Volume %s ist in Benutzung und kann nicht gesperrt werden (Programme schließen): %v", v.letter+" "+v.path, err)
-		}
-		_, _ = ioctl(h, fsctlDismountVolume, nil, nil)
-		locked = append(locked, h)
 	}
 	return release, nil
 }

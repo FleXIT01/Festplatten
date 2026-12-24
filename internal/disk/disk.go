@@ -141,14 +141,20 @@ type dev struct {
 	releases []func()
 }
 
-func (d *dev) ReadAt(p []byte, off int64) (int, error)  { return d.f.ReadAt(p, off) }
-func (d *dev) WriteAt(p []byte, off int64) (int, error) { return d.f.WriteAt(p, off) }
-func (d *dev) Size() int64                              { return d.size }
-func (d *dev) SectorSize() int                          { return d.sector }
-func (d *dev) PhysicalSectorSize() int                  { return d.phys }
-func (d *dev) Path() string                             { return d.path }
-func (d *dev) IsFile() bool                             { return d.isFile }
-func (d *dev) Direct() bool                             { return d.direct }
+func (d *dev) ReadAt(p []byte, off int64) (int, error) { return d.f.ReadAt(p, off) }
+func (d *dev) WriteAt(p []byte, off int64) (int, error) {
+	n, err := d.f.WriteAt(p, off)
+	if err != nil && retryWrite != nil {
+		return retryWrite(d, p, off, n, err)
+	}
+	return n, err
+}
+func (d *dev) Size() int64             { return d.size }
+func (d *dev) SectorSize() int         { return d.sector }
+func (d *dev) PhysicalSectorSize() int { return d.phys }
+func (d *dev) Path() string            { return d.path }
+func (d *dev) IsFile() bool            { return d.isFile }
+func (d *dev) Direct() bool            { return d.direct }
 
 // SimulatedFd meldet, ob ein Gerätedeskriptor zu einem simulierten Laufwerk gehört (FPT_SIM, Tests);
 // das ata-Paket trägt seine Simulatoren ein. Solche Deskriptoren dürfen nie an den Kernel gehen.
@@ -181,6 +187,9 @@ func SuspendWrite(path string) (resume func() error) {
 }
 
 var suspendWrite func(path string) func() error
+
+// retryWrite (Windows): Schreiben wiederholen, wenn das System mittendrin ein Volume eingebunden hat.
+var retryWrite func(d *dev, p []byte, off int64, n int, err error) (int, error)
 
 // ErrSystemDisk wird gemeldet, wenn ein Systemlaufwerk beschrieben werden soll.
 var ErrSystemDisk = errors.New("Ziel ist das laufende System- oder Bootlaufwerk")

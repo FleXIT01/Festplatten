@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/loopdev"
 	"github.com/flexit01/festplatten/internal/ui"
 	"os"
 	"path/filepath"
@@ -489,13 +490,13 @@ func CheckFS(d disk.Device, t Tools, fs string, r Region) error {
 	return fsCheck(d, Options{Tools: t}, fs, r)
 }
 
-// fsCheck: bei FAT/exFAT die eigene Prüfung und – wo vorhanden – zusätzlich fsck.fat/fsck.exfat.
+// fsCheck: bei FAT/exFAT die eigene Prüfung und – wo vorhanden und mit Root-Rechten – zusätzlich fsck.fat/fsck.exfat.
 func fsCheck(d disk.Device, opt Options, fs string, r Region) error {
 	if NativeFS(fs) {
 		if err := FATCheck(d, r.Off); err != nil {
 			return err
 		}
-		if err := opt.Tools.Check(fs, r); err != nil && !errors.Is(err, ErrNoTools) {
+		if err := opt.Tools.Check(fs, r); err != nil && !errors.Is(err, ErrNoTools) && !errors.Is(err, loopdev.ErrUnavailable) {
 			return err
 		}
 		return nil

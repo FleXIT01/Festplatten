@@ -15,6 +15,7 @@ const (
 	loopSetFD       = 0x4C00
 	loopClrFD       = 0x4C01
 	loopSetStatus64 = 0x4C04
+	loopConfigure   = 0x4C0A // ab Linux 5.8
 	loopCtlGetFree  = 0x4C82
 	loFlagsReadOnly = 1
 	blkFlsBuf       = 0x1261
@@ -35,6 +36,13 @@ type loopInfo64 struct {
 	CryptName      [64]byte
 	EncryptKey     [32]byte
 	Init           [2]uint64
+}
+
+// loopConfig entspricht struct loop_config: Datei, Bereich und Schreibschutz in einem Schritt.
+type loopConfig struct {
+	Fd, BlockSize uint32
+	Info          loopInfo64
+	_             [8]uint64
 }
 
 func ioctl(fd uintptr, req, arg uintptr) error {
@@ -58,7 +66,7 @@ func Attach(path string, off, size int64, readOnly bool) (string, error) {
 	for try := 0; try < 10; try++ {
 		ctl, err := os.OpenFile("/dev/loop-control", os.O_RDWR, 0)
 		if err != nil {
-			return "", fmt.Errorf("Loop-Geräte nicht verfügbar: %v", err)
+			return "", fmt.Errorf("%w: %v", ErrUnavailable, err)
 		}
 		n, _, e := syscall.Syscall(syscall.SYS_IOCTL, ctl.Fd(), loopCtlGetFree, 0)
 		ctl.Close()
@@ -76,27 +84,42 @@ func Attach(path string, off, size int64, readOnly bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if err := ioctl(lf.Fd(), loopSetFD, backing.Fd()); err != nil {
+		info := loopInfo64{Offset: uint64(off), SizeLimit: uint64(size)}
+		if readOnly {
+			info.Flags = loFlagsReadOnly
+		}
+		copy(info.FileName[:], path)
+		if err := setup(lf.Fd(), backing.Fd(), info); err != nil {
 			lf.Close()
 			if err == syscall.EBUSY { // gleichzeitig von jemand anderem belegt
 				continue
 			}
 			return "", fmt.Errorf("%s: %v", dev, err)
 		}
-		info := loopInfo64{Offset: uint64(off), SizeLimit: uint64(size)}
-		if readOnly {
-			info.Flags = loFlagsReadOnly
-		}
-		copy(info.FileName[:], path)
-		if err := ioctl(lf.Fd(), loopSetStatus64, uintptr(unsafe.Pointer(&info))); err != nil {
-			_ = ioctl(lf.Fd(), loopClrFD, 0)
-			lf.Close()
-			return "", fmt.Errorf("%s: Bereich setzen: %v", dev, err)
-		}
 		lf.Close()
 		return dev, nil
 	}
 	return "", fmt.Errorf("kein freies Loop-Gerät (alle belegt)")
+}
+
+// setup bindet Datei und Bereich in einem Schritt ein. In zwei Schritten (nur für Kernel vor 5.8) ist kurz die ganze
+// Datei sichtbar: Liest udev in diesem Moment mit, bleibt deren Anfang im Zwischenspeicher, und fsck sieht statt der
+// Partition den Anfang des Laufwerks.
+func setup(loop, backing uintptr, info loopInfo64) error {
+	cfg := loopConfig{Fd: uint32(backing), Info: info}
+	err := ioctl(loop, loopConfigure, uintptr(unsafe.Pointer(&cfg)))
+	if err != syscall.EINVAL && err != syscall.ENOTTY && err != syscall.ENOSYS {
+		return err
+	}
+	if err := ioctl(loop, loopSetFD, backing); err != nil {
+		return err
+	}
+	if err := ioctl(loop, loopSetStatus64, uintptr(unsafe.Pointer(&info))); err != nil {
+		_ = ioctl(loop, loopClrFD, 0)
+		return fmt.Errorf("Bereich setzen: %v", err)
+	}
+	_ = ioctl(loop, blkFlsBuf, 0)
+	return nil
 }
 
 // Detach löst ein Loop-Gerät wieder.

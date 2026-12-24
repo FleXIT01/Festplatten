@@ -35,6 +35,7 @@ go test ./...
 scripts/check.sh          # alles, was auch GitHub prüft (rund 25 Minuten)
 ```
 
+* **Wo liegt was?** Das steht in [docs/AUFBAU.md](docs/AUFBAU.md).
 * **Keine fremden Go-Pakete:** fpt besteht nur aus der Standardbibliothek und eigenem Code.
 * **Go 1.20 muss genügen** – damit entstehen die Fassungen für Windows 7/8 und alte Macs.
 * **Zu jeder Änderung ein Test.** Laufwerke werden dafür simuliert (`FPT_SIM=1`), nie echte beschrieben.

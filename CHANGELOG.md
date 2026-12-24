@@ -29,6 +29,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   worauf man wartet.
 
 ### Behoben
+- **Partitionen umbauen unter Linux:** Selten meldete fpt ein gesundes Dateisystem als beschädigt und brach ab, wenn das
+  System im selben Moment mitlas.
+- **Partitionen umbauen unter Windows:** Manchmal brach der Umbau mit „Access is denied“ ab, weil Windows eine verschobene
+  Partition erst verspätet einband. fpt wartet jetzt darauf und schreibt nötigenfalls noch einmal.
 - **Verschlüsselte Laufwerke zeigten in der Oberfläche 0 Dateien**, obwohl das Kennwort stimmte. Auf der Kommandozeile war
   die Liste richtig.
 - **VeraCrypt mit unlesbarem Hauptkopf** (defekter Sektor): fpt nimmt jetzt den Sicherungskopf, statt aufzugeben.
