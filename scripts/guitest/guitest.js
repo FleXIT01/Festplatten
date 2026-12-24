@@ -327,6 +327,61 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       }
     }
   }
+  // Verschlüsseln und öffnen: jedes Verfahren per Auswahl, danach Dateien ansehen, kopieren, falsches Kennwort
+  const runForm = async (what, wantCode) => {
+    await page.click('#startBtn');
+    await page.waitForFunction(() => /^#\/job\//.test(location.hash), null, { timeout: 10000 }).catch(() => {});
+    const jid = await page.evaluate(() => (location.hash.match(/#\/job\/(.+)/) || [])[1]);
+    if (!jid) { fail(`${what}: kein Auftrag (${await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | '))})`); return null; }
+    let j;
+    for (let i = 0; i < 240; i++) { j = await api('/api/job?id=' + jid); if (j.done) break; await new Promise(r => setTimeout(r, 250)); }
+    if (!j.done || (j.code === 0) !== (wantCode === 0)) { fail(`${what}: Auftrag endete mit ${j.code}\n` + (j.lines || []).slice(-8).join('\n')); return null; }
+    ok(what);
+    return j;
+  };
+  for (const lang of ['de', 'en']) {
+    await page.evaluate(l => localStorage.setItem('fptLang', l), lang);
+    await page.goto(url); await ready();
+    const T2 = (de, en) => new RegExp(lang === 'de' ? de : en);
+    for (const [kind, ext, cipher] of [['veracrypt', 'hc', 'Serpent'], ['luks', 'luks', 'twofish'], ['bitlocker-neu', 'vhd', 'aes128']]) {
+      if (lang === 'en' && kind !== 'bitlocker-neu') continue;
+      await fill('encfile', '');
+      const out = `${tmp}/tresor-${lang}-${kind}`;
+      await page.fill('#f-out', out); await page.fill('#f-size', '70M');
+      for (const k of ['luks', 'veracrypt', kind]) { // hin- und herschalten: Verfahren und Dateisystem bleiben gültig
+        await page.selectOption('#f-kind', k);
+        const bad = await page.evaluate(() => ['cipher', 'fs'].filter(k => W.val[k] !== document.querySelector('#f-' + k).value));
+        if (bad.length) fail(`encfile ${k}: ${bad} passt nicht zur Auswahl`);
+      }
+      await page.selectOption('#f-cipher', cipher);
+      if (kind === 'bitlocker-neu') await page.fill('#f-keydir', tmp + '/bl-' + lang);
+      const j = await runForm(`[${lang}] encfile ${kind} ${cipher}`, 0);
+      if (!j) continue;
+      if (!j.args.includes(cipher)) fail(`encfile ${kind}: ${cipher} fehlt im Aufruf ${j.args.join(' ')}`);
+      const file = `${out}.${ext}`;
+      await fill('unlock', '');
+      await page.evaluate(f => { W.val.dev = f; W.val.keyfile = W.val.part = ''; W.val.how = 'list'; renderTask($('#view')); }, file);
+      if (await runForm(`[${lang}] unlock ${kind}`, 0)) await page.getByText(T2('Das Kennwort stimmt\\. Auf dem Laufwerk liegen noch keine', 'The password is correct\\. There are no files')).waitFor({ timeout: 10000 }).catch(() => fail(`[${lang}] unlock ${kind}: Hinweis fehlt`));
+    }
+    // echter VeraCrypt-Container mit Dateien
+    const vc = path.join(tmp, 'vc-normal.hc');
+    fs.copyFileSync('internal/fde/testdata/veracrypt/vc-normal.hc', vc);
+    const open = async (how, key) => { await fill('unlock', ''); await page.evaluate(v => { Object.assign(W.val, { part: '', keyfile: '' }, v); renderTask($('#view')); }, { dev: vc, how, key }); };
+    await open('list', 'fpt-test-normal');
+    if (await runForm(`[${lang}] unlock: Dateien ansehen`, 0)) await page.waitForSelector('button[data-pv]', { timeout: 10000 }).catch(() => fail(`[${lang}] unlock: keine Dateien in der Liste`));
+    await open('files', 'fpt-test-normal');
+    const dst = `${tmp}/raus-${lang}`;
+    await page.evaluate(d => { for (const f of W.t.fields) if (f.type === 'dir') W.val[f.k] = d; renderTask($('#view')); }, dst);
+    if (await runForm(`[${lang}] unlock: Dateien kopieren`, 0) && !(fs.existsSync(dst) && fs.readdirSync(dst).length)) fail(`[${lang}] unlock: nichts kopiert`);
+    for (const how of ['list', 'check']) {
+      await open(how, 'ganz-falsch');
+      if (await runForm(`[${lang}] unlock ${how}: falsches Kennwort abgelehnt`, 1)) {
+        await page.locator('#jresult .badbox').getByText(T2('ließ sich nicht öffnen', 'could not be opened')).waitFor({ timeout: 10000 }).catch(() => fail(`[${lang}] unlock ${how}: Fehlerkasten fehlt`));
+        await page.locator('#jresult .badbox a.btn').click();
+        await page.waitForFunction(f => location.hash.startsWith('#/task/unlock') && W && W.val.dev === f, vc, { timeout: 5000 }).catch(() => fail(`[${lang}] unlock ${how}: „Noch einmal versuchen“ öffnet das Laufwerk nicht wieder`));
+      }
+    }
+  }
   if (fullRescue) {
     const { source, target, map_file } = fullRescue.rescue;
     const map = path.join(tmp, 'Fortsetzung & Stand #1.map');

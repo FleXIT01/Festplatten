@@ -61,7 +61,7 @@ La primera vez se detecta automáticamente el idioma del sistema.
 | ¿Está la unidad en buen estado? | **Diagnóstico → Salud / SMART** |
 | ¿Qué sistema hay en la unidad? | **Diagnóstico → ¿Qué sistema operativo está instalado?** |
 | Copias de seguridad periódicas | **Copia de seguridad** |
-| Abrir una unidad cifrada (BitLocker, LUKS, VeraCrypt, FileVault) | **Cifrado → Descifrar** |
+| Abrir una unidad cifrada (BitLocker, LUKS, VeraCrypt, FileVault) | **Cifrado → Abrir unidad cifrada** |
 | Memoria USB de arranque con fpt | **USB y arranque → Crear memoria fpt Live** |
 
 ## 6. Ayuda

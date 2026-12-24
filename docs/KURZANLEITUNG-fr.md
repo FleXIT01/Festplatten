@@ -61,7 +61,7 @@ La langue du système est reconnue automatiquement au premier lancement.
 | Le disque est-il encore en bon état ? | **Diagnostic → Santé / SMART** |
 | Quel système est sur le disque ? | **Diagnostic → Quel système d’exploitation est installé ?** |
 | Sauvegardes régulières | **Sauvegarder** |
-| Ouvrir un disque chiffré (BitLocker, LUKS, VeraCrypt, FileVault) | **Chiffrement → Déchiffrer** |
+| Ouvrir un disque chiffré (BitLocker, LUKS, VeraCrypt, FileVault) | **Chiffrement → Ouvrir un lecteur chiffré** |
 | Clé USB de démarrage avec fpt | **USB et démarrage → Créer une clé fpt Live** |
 
 ## 6. Aide

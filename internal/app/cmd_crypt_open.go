@@ -206,7 +206,7 @@ func mountWindows(src string) error {
 	}
 	out, err := blPS(vol, pw, wmiVolume+`if ((Invoke-CimMethod -InputObject $v -MethodName GetLockStatus).LockStatus -eq 0) { 'offen'; return }
 $r = Invoke-CimMethod -InputObject $v -MethodName `+method+` -Arguments @{ `+arg+` = $env:FPT_KEY }
-if ($r.ReturnValue -eq 0x80310027) { throw 'Kennwort' }
+if (('{0:X8}' -f $r.ReturnValue) -eq '80310027') { throw 'Kennwort' }
 if ($r.ReturnValue) { throw ('0x{0:X8}' -f $r.ReturnValue) }`)
 	if err != nil {
 		if strings.HasSuffix(err.Error(), ": Kennwort") {

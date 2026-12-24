@@ -379,7 +379,7 @@ func runMenu() error {
 		case "16":
 			runSub("gui")
 		case "17":
-			s := ui.Ask("1) BitLocker/LUKS/VeraCrypt/FileVault prüfen  2) entschlüsseltes Image erstellen  3) Opal-Status  4) Opal entsperren  5) Opal PSID-Werksreset  6) Laufwerk verschlüsseln", "1")
+			s := ui.Ask("1) BitLocker/LUKS/VeraCrypt/FileVault prüfen  2) entschlüsseltes Image erstellen  3) Opal-Status  4) Opal entsperren  5) Opal PSID-Werksreset  6) Laufwerk verschlüsseln  7) Dateien entschlüsselt kopieren  8) im Dateimanager öffnen  9) wieder schließen", "1")
 			switch s {
 			case "1":
 				runSub("unlock", pickDevice("Laufwerk oder Image"))
@@ -396,10 +396,20 @@ func runMenu() error {
 				if runtime.GOOS == "linux" {
 					def = "2"
 				}
-				k := ui.Ask("1) VeraCrypt (alle Systeme)  2) LUKS2 (Linux)  3) BitLocker (Windows, Daten bleiben)  4) APFS (Mac)", def)
+				q := "1) VeraCrypt (alle Systeme)  2) LUKS2 (Linux)  3) BitLocker (für Windows)  4) APFS (Mac)"
+				if runtime.GOOS == "windows" { // nur hier verschlüsselt das System selbst, ohne zu löschen
+					q = "1) VeraCrypt (alle Systeme)  2) LUKS2 (Linux)  3) BitLocker (Windows, Daten bleiben)  4) APFS (Mac)"
+				}
+				k := ui.Ask(q, def)
 				if i := strings.Index("1234", k); len(k) == 1 && i >= 0 {
 					runSub("encrypt", pickDevice("Laufwerk"), "--type", kinds[i])
 				}
+			case "7":
+				runSub("unlock", pickDevice("Laufwerk oder Image"), "--files", ui.Ask("Zielordner", "entschluesselt"))
+			case "8":
+				runSub("unlock", pickDevice("Laufwerk oder Image"), "--mount")
+			case "9":
+				runSub("unlock", pickDevice("Laufwerk oder Image"), "--lock")
 			}
 		case "18":
 			ui.Println("  Mitglieder mit Leerzeichen trennen, fehlende Platte als 'missing'.")

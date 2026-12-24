@@ -61,7 +61,7 @@ Al primo avvio la lingua del sistema viene riconosciuta automaticamente.
 | L'unità è ancora in buona salute? | **Diagnostica → Salute / SMART** |
 | Quale sistema c'è sull'unità? | **Diagnostica → Quale sistema operativo è installato?** |
 | Backup regolari | **Backup** |
-| Aprire un'unità crittografata (BitLocker, LUKS, VeraCrypt, FileVault) | **Crittografia → Decifra** |
+| Aprire un'unità crittografata (BitLocker, LUKS, VeraCrypt, FileVault) | **Crittografia → Aprire un’unità cifrata** |
 | Chiavetta USB avviabile con fpt | **USB e avvio → Crea chiavetta fpt Live** |
 
 ## 6. Aiuto

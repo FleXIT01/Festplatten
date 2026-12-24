@@ -60,7 +60,7 @@ Bij de eerste start wordt de taal van het systeem automatisch herkend.
 | Is de schijf nog gezond? | **Diagnose → Gezondheid / SMART** |
 | Welk systeem staat er op de schijf? | **Diagnose → Welk besturingssysteem is geïnstalleerd?** |
 | Regelmatige back-ups | **Back-up maken** |
-| Versleutelde schijf openen (BitLocker, LUKS, VeraCrypt, FileVault) | **Versleuteling → Ontsleutelen** |
+| Versleutelde schijf openen (BitLocker, LUKS, VeraCrypt, FileVault) | **Versleuteling → Versleutelde schijf openen** |
 | Opstartbare USB-stick met fpt | **USB en opstarten → fpt-livestick maken** |
 
 ## 6. Hulp

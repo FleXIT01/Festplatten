@@ -26,7 +26,7 @@ command line; in the interface use the path shown in the middle column.
 | Selling or disposing of a PC/drive | Secure erase → **Erase drive** (with certificate) | `fpt wipe --method auto` |
 | Remove individual files for good | Secure erase → **Erase files/folders** | `fpt shred` |
 | Move to a new, larger SSD | Clone & images → **Clone drive** | `fpt clone` |
-| Open an encrypted drive (BitLocker/LUKS/VeraCrypt/FileVault) | Encryption → **Decrypt** | `fpt unlock` |
+| Open an encrypted drive (BitLocker/LUKS/VeraCrypt/FileVault) | Encryption → **Open encrypted drive** | `fpt unlock` |
 | Encrypt a USB stick or drive | Encryption → **Encrypt a drive or USB stick** | `fpt encrypt` |
 | Send files encrypted | Encryption → **Encrypt files or folders (ZIP)** | `fpt encrypt … --zip` |
 | Forgot your own password | Encryption → **Find password** | `fpt crack` |
@@ -272,8 +272,13 @@ has that the current state no longer has.
   **Windows install stick**, **Write ISO/image to stick**, **Multiboot stick**.
 * **Use the stick normally again afterwards:** **Make stick normally usable again** – one FAT32 partition over
   the whole stick (also when Windows only shows a tiny part or asks to format it).
-* **Encrypted drives:** **Encryption** → **Decrypt** opens BitLocker, FileVault, LUKS and VeraCrypt/TrueCrypt
+* **Encrypted drives:** **Encryption** → **Open encrypted drive** opens BitLocker, FileVault, LUKS and VeraCrypt/TrueCrypt
   (including hidden volumes) with password or recovery key (BitLocker keys: `account.microsoft.com/devices/recoverykey`).
+  View and pick files, copy everything to a folder, or open the drive in the file manager (Linux: all kinds, Windows:
+  BitLocker, Mac: FileVault). fpt finds the encrypted partition itself.
+* **Encrypt a drive or stick:** BitLocker for Windows (also created on Linux, macOS and Windows Home), VeraCrypt for all
+  systems, LUKS2 for Linux. The cipher can be chosen; the default AES is right almost always. **This empties the drive**,
+  except with BitLocker through Windows Pro/Enterprise/Education.
 * **Clean an infected disk:** **Secure wipe** → **Clean infected disk**, or `fpt clean DEVICE --proof`.
   fpt mounts and runs nothing; it overwrites the whole drive (boot sectors, EFI partition, HPA included),
   checks that nothing is recoverable and creates a fresh partition. Never plug an infected disk into a

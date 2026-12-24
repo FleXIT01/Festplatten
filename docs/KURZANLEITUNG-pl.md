@@ -60,7 +60,7 @@ Przy pierwszym uruchomieniu język systemu jest rozpoznawany automatycznie.
 | Czy dysk jest jeszcze sprawny? | **Diagnostyka → Kondycja / SMART** |
 | Jaki system jest na dysku? | **Diagnostyka → Jaki system operacyjny jest zainstalowany?** |
 | Regularne kopie zapasowe | **Kopia zapasowa** |
-| Otwarcie zaszyfrowanego dysku (BitLocker, LUKS, VeraCrypt, FileVault) | **Szyfrowanie → Odszyfruj** |
+| Otwarcie zaszyfrowanego dysku (BitLocker, LUKS, VeraCrypt, FileVault) | **Szyfrowanie → Otwórz zaszyfrowany dysk** |
 | Startowy pendrive z fpt | **USB i rozruch → Utwórz pendrive fpt Live** |
 
 ## 6. Pomoc

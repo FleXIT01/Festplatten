@@ -913,6 +913,10 @@ function taskArgs() {
   return args;
 }
 function renderTask(v) {
+  for (const f of W.t.fields) if (f.type === 'select') { // Auswahl hängt von anderen Feldern ab: was es nicht mehr gibt, wird zur ersten Möglichkeit
+    const o = typeof f.options === 'function' ? f.options() : f.options;
+    if (o.length && !o.some(x => x[0] === W.val[f.k])) W.val[f.k] = o[0][0];
+  }
   const { t, val } = W;
   const danger = typeof t.danger === 'function' ? t.danger(val) : !!t.danger;
   let h = `<div class="row"><a href="#/cat/${t.cat}" class="btn ghost">← ${esc((CATS.find(c => c[0] === t.cat) || [])[1] || '')}</a></div>

@@ -41,7 +41,7 @@ die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte
 | C: ist zu klein, dahinter ist Platz | Partitionen → **C: vergrößern** | `fpt part ausdehnen` |
 | Platz für ein zweites System (z. B. Linux) | Partitionen → **Platz für Linux schaffen** | `fpt part platz` |
 | Partitionen verschieben oder in der Größe ändern | Partitionen → **Partitionen bearbeiten** | `fpt part umbau` |
-| Verschlüsseltes Laufwerk öffnen (BitLocker/LUKS/VeraCrypt/FileVault) | Verschlüsselung → **Entschlüsseln** | `fpt unlock` |
+| Verschlüsseltes Laufwerk öffnen (BitLocker/LUKS/VeraCrypt/FileVault) | Verschlüsselung → **Verschlüsseltes Laufwerk öffnen** | `fpt unlock` |
 | USB-Stick oder Laufwerk verschlüsseln | Verschlüsselung → **Laufwerk oder USB-Stick verschlüsseln** | `fpt encrypt` |
 | Dateien verschlüsselt verschicken | Verschlüsselung → **Dateien oder Ordner verschlüsseln (ZIP)** | `fpt encrypt … --zip` |
 | Eigenes Kennwort vergessen | Verschlüsselung → **Kennwort suchen** | `fpt crack` |
@@ -444,10 +444,18 @@ Zum Sichern ohne zweites Laufwerk: **Image erstellen** speichert das ganze Laufw
 
 ### Verschlüsselte Laufwerke
 
-**Verschlüsselung** → **Entschlüsseln** öffnet BitLocker (Windows), FileVault (Mac), LUKS (Linux) und
+**Verschlüsselung** → **Verschlüsseltes Laufwerk öffnen** öffnet BitLocker (Windows), FileVault (Mac), LUKS (Linux) und
 VeraCrypt/TrueCrypt (auch versteckte Volumes) mit Kennwort oder Wiederherstellungsschlüssel – z. B. um Daten von der Platte eines defekten Laptops
 zu retten. Den BitLocker-Wiederherstellungsschlüssel finden Sie meist unter
 `account.microsoft.com/devices/recoverykey`.
+
+Laufwerk wählen, Kennwort eingeben, dann aussuchen: Dateien ansehen und einzeln holen, alles in einen Ordner kopieren
+oder im Dateimanager öffnen (Linux: alle Arten, Windows: BitLocker, Mac: FileVault). Die richtige Partition findet fpt selbst.
+
+**Selbst verschlüsseln:** **Verschlüsselung** → **Laufwerk oder USB-Stick verschlüsseln**. Für Windows nehmen Sie BitLocker
+(geht auch unter Linux und auf dem Mac), für alle Systeme VeraCrypt, nur für Linux LUKS2. Bei „Verschlüsselung“ passt die
+Voreinstellung AES fast immer. **Achtung:** Dabei wird das Laufwerk geleert, außer Sie verschlüsseln es unter Windows Pro
+mit BitLocker „Daten bleiben erhalten“.
 
 ### Kommandozeile
 

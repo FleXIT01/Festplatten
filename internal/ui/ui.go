@@ -65,9 +65,23 @@ func printRaw(format string, a ...interface{}) {
 // Println gibt Texte (übersetzt) mit Zeilenumbruch aus.
 func Println(a ...interface{}) { printRaw("%s", fmt.Sprintln(targs(a)...)) }
 
-func Info(format string, a ...interface{}) { printRaw(Cyan("» ")+T(format)+"\n", targs(a)...) }
-func OK(format string, a ...interface{})   { printRaw(Green("✔ ")+T(format)+"\n", targs(a)...) }
-func Warn(format string, a ...interface{}) { printRaw(Yellow("⚠ ")+T(format)+"\n", targs(a)...) }
+// MessagesToStderr: Bei --json gehört stdout allein dem Ergebnis. Hinweise dazwischen machen es
+// unlesbar (die Oberfläche zeigte bei verschlüsselten Laufwerken deshalb 0 Dateien).
+var MessagesToStderr bool
+
+func message(mark, format string, a []interface{}) {
+	outMu.Lock()
+	defer outMu.Unlock()
+	w := os.Stdout
+	if MessagesToStderr {
+		w = os.Stderr
+	}
+	fmt.Fprintf(w, mark+T(format)+"\n", targs(a)...)
+}
+
+func Info(format string, a ...interface{}) { message(Cyan("» "), format, a) }
+func OK(format string, a ...interface{})   { message(Green("✔ "), format, a) }
+func Warn(format string, a ...interface{}) { message(Yellow("⚠ "), format, a) }
 func Err(format string, a ...interface{}) {
 	outMu.Lock()
 	defer outMu.Unlock()

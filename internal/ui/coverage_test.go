@@ -28,7 +28,7 @@ func sourceTexts(t *testing.T) map[string]string {
 	texts := map[string]string{}
 	root := ".."
 	_ = filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
-		if err != nil || fi.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || strings.HasSuffix(p, "en.go") {
+		if err != nil || fi.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || filepath.Base(p) == "en.go" {
 			return nil
 		}
 		f, err := parser.ParseFile(token.NewFileSet(), p, nil, 0)

@@ -19,11 +19,13 @@ import (
 func init() {
 	register(&command{name: "encrypt", aliases: []string{"verschluesseln", "verschlüsseln"}, group: "Datenrettung",
 		short: "Laufwerk, Stick, Partition, Containerdatei oder Dateien und Ordner verschlüsseln (LUKS2, VeraCrypt, BitLocker, APFS, ZIP)",
-		usage: `encrypt GERÄT|PARTITION [--type luks|veracrypt|apfs] [--fs exfat|fat32|keins] [--label NAME] [--full]
+		usage: `encrypt GERÄT|PARTITION [--type luks|veracrypt|bitlocker|apfs] [--cipher VERFAHREN] [--fs exfat|fat32|ntfs|ext4|keins] [--label NAME] [--full]
            (verschlüsseln und gleich formatieren – ALLE Daten gehen verloren!)
-       encrypt E: --type bitlocker         (nur Windows Pro/Enterprise/Education – die Daten bleiben erhalten)
+       encrypt E: --type bitlocker         (unter Windows Pro/Enterprise/Education: die Daten bleiben erhalten)
+       encrypt E: --type bitlocker-neu     (unter Windows Home: neu anlegen, ALLE Daten gehen verloren)
        encrypt NEUE-DATEI.luks --size 2G   (neue Containerdatei, LUKS2)
        encrypt NEUE-DATEI.hc --type veracrypt --size 2G   (neue Containerdatei, VeraCrypt)
+       encrypt NEUE-DATEI.vhd --type bitlocker-neu --size 2G   (neue Containerdatei, BitLocker)
        encrypt DATEI|ORDNER … --zip ZIEL.zip   (AES-256-ZIP, zu öffnen mit 7-Zip, WinRAR, Keka …)
        veracrypt öffnet Windows, macOS und Linux (Programm VeraCrypt nötig), luks jedes Linux ohne Zusatzprogramm,
        bitlocker Windows, apfs nur macOS. Kennwort per Eingabe oder FPT_KEY. In fpt überall als „crypt:…“ zu öffnen.

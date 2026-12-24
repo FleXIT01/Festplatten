@@ -186,7 +186,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 |---|---|---|
 | Vergessenes Kennwort suchen | Eigenes LUKS-/BitLocker-Laufwerk mit Wortliste und Regeln durchprobieren. Nur für eigene Laufwerke! Starke Zufallskennwörter bleiben unknackbar. | `fpt crack` |
 | Schlüssel im Speicherabbild suchen | AES-Schlüssel (z. B. BitLocker/LUKS eines laufenden Systems) in einem RAM-Abbild oder hiberfil.sys finden. Nur eigene Systeme. | `fpt findkey` |
-| Dauerhaft entschlüsseln | Verschlüsseltes Laufwerk mit Kennwort in ein offenes Image (oder Laufwerk) umwandeln. | `fpt decrypt` |
+| Dauerhaft entschlüsseln | Die Verschlüsselung entfernen oder das Laufwerk entschlüsselt an einen anderen Ort kopieren. | `fpt unlock` |
 | Laufwerk oder USB-Stick verschlüsseln | Danach fertig formatiert und sofort zu benutzen. Der bisherige Inhalt geht verloren (außer bei BitLocker). | `fpt encrypt` |
 | Dateien oder Ordner verschlüsseln (ZIP) | AES-256-ZIP zum Verschicken oder Ablegen. Öffnen mit 7-Zip, WinRAR, Keka oder fpt. | `fpt encrypt` |
 | Verschlüsselte ZIP-Datei öffnen | Entpackt AES-verschlüsselte ZIP-Dateien, auch von 7-Zip oder WinRAR. Vorhandene Dateien werden nicht überschrieben. | `fpt decrypt` |
@@ -195,7 +195,8 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Datei-Tresor öffnen | Tresordatei entpacken. Das Kennwort entscheidet, welcher Inhalt (sichtbar oder verborgen) erscheint. | `fpt vault open` |
 | Schlüssel aufteilen (Shamir) | Ein Kennwort in mehrere Teile aufteilen; eine Mindestzahl genügt zur Wiederherstellung. Teile getrennt aufbewahren. | `fpt keyshare split` |
 | Verschlüsselung erkennen | BitLocker, LUKS, FileVault: Art und Schutzarten. VeraCrypt ist ohne Passwort nicht erkennbar – dafür direkt „Entschlüsseln“ verwenden. | `fpt unlock` |
-| Entschlüsseln (BitLocker/LUKS/VeraCrypt/FileVault) | Kennwort oder Wiederherstellungsschlüssel prüfen, optional entschlüsseltes Image. Bei VeraCrypt wird auch ein verstecktes Volume versucht. | `fpt unlock` |
+| Verschlüsseltes Laufwerk öffnen | BitLocker, LUKS, VeraCrypt und FileVault. Die Art und die richtige Partition findet fpt selbst. | `fpt undelete` |
+| Geöffnetes Laufwerk schließen | Ein mit fpt geöffnetes verschlüsseltes Laufwerk wieder sperren, bevor es abgesteckt wird. | `fpt unlock` |
 | Selbstverschlüsselnde SSD (Opal) | Status: gesperrt? Shadow-MBR? Profil. | `fpt opal` |
 | Opal-SSD entsperren | Mit Kennwort bis zum nächsten Ausschalten entsperren. | `fpt opal` |
 | Opal-Werksreset (PSID) | Gesperrtes Laufwerk ohne Kennwort: alle Daten werden kryptografisch gelöscht. | `fpt opal` |
@@ -308,7 +309,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 119 Assistenten.
+Insgesamt 120 Assistenten.
 
 ---
 
@@ -349,7 +350,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 |---|---|---|
 | `fpt advise` | berater, rescue-advice | Rettungsberater: aus SMART, Laufwerksart, Rettungskarte und Geräuschen die richtige Vorgehensweise ableiten |
 | `fpt crack` | kennwort-suchen, recover-password | Vergessenes Kennwort EIGENER verschlüsselter Laufwerke suchen (LUKS, BitLocker, VeraCrypt) – Wörterbuch + Regeln |
-| `fpt unlock` | entsperren | BitLocker (Vista–Win11), LUKS1/2, VeraCrypt/TrueCrypt und APFS-FileVault entschlüsseln – Analyse oder entschlüsseltes Image |
+| `fpt unlock` | entsperren | Verschlüsseltes Laufwerk öffnen: BitLocker, LUKS, VeraCrypt/TrueCrypt und FileVault – Dateien herausholen, im Dateimanager öffnen oder als Image sichern |
 | `fpt datamap` | datenkarte, entropy | Datenkarte: wo auf dem Datenträger Text, Fotos/Videos, Verschlüsseltes, Leeres liegt |
 | `fpt dbrecover` | db-retten | Beschädigte Datenbanken auslesen (SQLite) – rettet Datensätze, die ein Treiber ablehnt |
 | `fpt encrypt` | verschluesseln, verschlüsseln | Laufwerk, Stick, Partition, Containerdatei oder Dateien und Ordner verschlüsseln (LUKS2, VeraCrypt, BitLocker, APFS, ZIP) |

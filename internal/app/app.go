@@ -157,6 +157,9 @@ func Run(args []string) int {
 			if strings.HasPrefix(a, "-psn_") { // ältere macOS-Fassungen beim Start aus dem Finder
 				continue
 			}
+			if a == "--json" || a == "-json" {
+				ui.MessagesToStderr = true
+			}
 			rest = append(rest, a)
 		}
 	}

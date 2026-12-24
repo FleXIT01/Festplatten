@@ -2,6 +2,29 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+- **BitLocker auf jedem System anlegen:** fpt richtet BitLocker-Laufwerke, -Sticks und -Container (`.vhd`) jetzt selbst ein,
+  auch unter Linux, macOS und Windows Home. Dabei wird das Laufwerk geleert. Unter Windows Pro, Enterprise und Education
+  gibt es weiterhin den Weg über Windows, bei dem die Daten bleiben.
+- **Verschlüsselung wählbar** (Oberfläche und `--cipher`): bei LUKS2 AES, Serpent, Twofish und Camellia, bei VeraCrypt dazu
+  Kaskaden aus zwei oder drei Verfahren, bei BitLocker AES-128 und AES-256 in XTS oder CBC. Unter Linux gehen außer bei
+  BitLocker auch die Dateisysteme NTFS und ext4.
+- **Verschlüsseltes Laufwerk öffnen, ein Assistent für alles:** Dateien ansehen und auswählen, alles in einen Ordner
+  kopieren, im Dateimanager öffnen (Linux: alle Arten, Windows: BitLocker, macOS: FileVault) oder nur das Kennwort prüfen.
+  Die Art und die verschlüsselte Partition findet fpt selbst. Neu dazu: `fpt unlock --files`, `--mount`, `--lock` und
+  `--remove`.
+- **BitLocker To Go und Laufwerke mit 4096-Byte-Sektoren** lassen sich lesen.
+
+### Verbessert
+- **Falsches Kennwort:** Die Meldung sagt jetzt klar, woran es liegen kann (Leerzeichen am Rand, Feststelltaste, andere
+  Tastatur), und „Noch einmal versuchen“ öffnet dasselbe Laufwerk wieder.
+
+### Behoben
+- **Verschlüsselte Laufwerke zeigten in der Oberfläche 0 Dateien**, obwohl das Kennwort stimmte. Auf der Kommandozeile war
+  die Liste richtig.
+
 ## [2.12.0] – 2026-12-23
 
 ### Neu

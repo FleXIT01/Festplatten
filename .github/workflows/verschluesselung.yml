@@ -92,7 +92,7 @@ jobs:
             rm -rf raus; $S ./fpt unlock "$1" --files raus > /dev/null; find raus -name daten.bin -exec cmp {} soll.bin \; -print | grep daten.bin
             echo "✔ öffnen $1"
           }
-          ./fpt encrypt c-bitlocker --type bitlocker --size 80M --key-dir key > /dev/null
+          ./fpt encrypt c-bitlocker --type bitlocker --size 80M --key-dir key-datei > /dev/null
           for f in c-luks.luks c-veracrypt.hc c-bitlocker.vhd; do oeffne $f exfat; done; oeffne e-luks.luks ext4
           if FPT_KEY=falsch-falsch sudo -E ./fpt unlock c-luks.luks --mount; then echo "falsches Kennwort angenommen"; exit 1; fi
           # ganzes Laufwerk mit BitLocker (fpt legt die Partition an), Laufwerk mit 4096-Byte-Sektoren
@@ -252,13 +252,17 @@ jobs:
           }
           exit $bad
 
+      - name: chkdsk nimmt exFAT von fpt an
+        if: always()
+        shell: pwsh
+        run: $env:FPT_CHKDSK = '1'; go test ./internal/fsx -run ExFATChkdsk -v -count=1
       - name: fpt öffnet, sperrt und entschlüsselt über Windows
         if: always()
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           ./fpt.exe encrypt w.vhd --type bitlocker-neu --fs fat32 --size 100M --key-dir key2; if ($LASTEXITCODE) { throw 'anlegen' }
-          $gut = $env:FPT_KEY; $env:FPT_KEY = 'falsch-falsch'; ./fpt.exe unlock w.vhd --mount; if (-not $LASTEXITCODE) { throw 'falsches Kennwort angenommen' }
+          $gut = $env:FPT_KEY; $env:FPT_KEY = 'falsch-falsch'; $o = ./fpt.exe unlock w.vhd --mount 2>&1 | Out-String; $o; if (-not $LASTEXITCODE -or $o -notmatch 'falsches Passwort') { throw 'falsches Kennwort nicht erkannt' }
           foreach ($k in $gut, (Get-Content key2\*.txt | Select-String '^\d{6}(-\d{6}){7}$').ToString()) {
             $env:FPT_KEY = $k; $o = ./fpt.exe unlock w.vhd --mount | Out-String; $o; if ($LASTEXITCODE) { throw 'öffnen' }
             $l = [regex]::Match($o, '([A-Z]:)\\\s').Groups[1].Value; 'Hallo' | Set-Content "$l\a.txt"

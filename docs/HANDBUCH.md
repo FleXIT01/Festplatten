@@ -140,7 +140,7 @@ Was passiert: `unlock --info` zeigt das Verfahren (BitLocker, LUKS1/2, VeraCrypt
 Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere Befehl (`undelete`,
 `carve`, `image`) direkt durch die Verschlüsselung hindurch; den Schlüssel gibt man verdeckt ein oder
 über `FPT_KEY`. Bei BitLocker sind auch der 48-stellige Wiederherstellungsschlüssel oder eine
-`.BEK`-Datei (`FPT_KEYFILE`) möglich. Oberfläche: **Verschlüsselung → Entschlüsseln**.
+`.BEK`-Datei (`FPT_KEYFILE`) möglich. Oberfläche: **Verschlüsselung → Verschlüsseltes Laufwerk öffnen**.
 
 > **Vorsicht mit `FPT_KEY`:** Eine Umgebungsvariable ist kein geheimer Ort. Mit `FPT_KEY='…' fpt …`
 > landet das Kennwort in der Shell-Historie (`~/.bash_history`), und solange fpt läuft, können
@@ -1165,11 +1165,20 @@ Mit `--json` kommt der Inhalt maschinenlesbar. In der Oberfläche: **Datenrettun
 
 ```bash
 sudo fpt unlock /dev/sdb --info             # Verschlüsselung erkennen, Schutzarten anzeigen
-sudo fpt unlock /dev/sdb --part 3           # Kennwort/Wiederherstellungsschlüssel prüfen
+sudo fpt unlock /dev/sdb                    # Kennwort/Wiederherstellungsschlüssel prüfen, Inhalt nennen
+sudo fpt unlock /dev/sdb --files ~/gerettet # alle Dateien entschlüsselt herauskopieren (Laufwerk wird nur gelesen)
+sudo fpt unlock /dev/sdb --mount            # im Dateimanager öffnen (mit --read-only nur lesend)
+sudo fpt unlock /dev/sdb --lock             # wieder schließen
 sudo fpt unlock /dev/sdb --part 3 --out entschluesselt.img   # entschlüsseltes Image
 fpt undelete "crypt:/dev/sdb#3" --all --out gerettet         # direkt Dateien retten
 ```
 
+Die verschlüsselte Partition findet fpt selbst; gibt es mehrere, hilft `--part N`. In der Oberfläche:
+**Verschlüsselung → Verschlüsseltes Laufwerk öffnen**.
+
+* **Im Dateimanager öffnen** (`--mount`) geht unter Linux mit allen Arten (braucht `cryptsetup`), unter Windows mit
+  BitLocker und unter macOS mit FileVault. Alles andere öffnet fpt auf jedem System zum Ansehen und Kopieren.
+* **Verschlüsselung entfernen, Daten behalten:** `--remove` (BitLocker unter Windows, FileVault unter macOS).
 * BitLocker: Kennwort, 48-stelliger Wiederherstellungsschlüssel oder `.BEK`-Datei
   (`FPT_KEYFILE=…/datei.BEK`). Unterstützt Vista bis Windows 11, auch „angehaltene“ Verschlüsselung.
 * LUKS1/LUKS2: Passphrase (PBKDF2, Argon2i/id).
@@ -1239,7 +1248,8 @@ Welches Verfahren? Danach, **wo** es später aufgehen soll:
 |---|---|---|---|
 | `veracrypt` | Windows, macOS, Linux | VeraCrypt (kostenlos) | gehen verloren |
 | `luks` (Standard) | Linux | keines | gehen verloren |
-| `bitlocker` | jedes Windows; einrichten nur mit Pro, Enterprise oder Education | keines | **bleiben erhalten** |
+| `bitlocker` unter Windows Pro, Enterprise, Education | jedes Windows | keines | **bleiben erhalten** |
+| `bitlocker` unter Linux und macOS, `bitlocker-neu` unter Windows Home | jedes Windows; Linux mit `cryptsetup` | keines | gehen verloren |
 | `apfs` | macOS | keines | gehen verloren |
 | `--zip` (einzelne Dateien, Ordner) | überall | 7-Zip, WinRAR, Keka oder fpt | Originale bleiben liegen |
 
@@ -1248,6 +1258,9 @@ sudo fpt encrypt /dev/sdb --type veracrypt        # USB-Stick für alle Systeme 
 sudo fpt encrypt /dev/sdb --label GEHEIM          # LUKS2 für Linux, Name des Laufwerks
 sudo fpt encrypt /dev/sdb2 --full                 # nur eine Partition, alles Alte überschreiben
 fpt encrypt E: --type bitlocker                   # Windows: Daten bleiben erhalten
+sudo fpt encrypt /dev/sdb --type bitlocker        # BitLocker-Stick unter Linux/macOS anlegen (leert ihn!)
+sudo fpt encrypt /dev/sdb --cipher serpent --fs ext4   # LUKS2 mit Serpent, Dateisystem ext4
+fpt encrypt geheim.vhd --type bitlocker-neu --size 2G  # BitLocker-Container, in Windows per Doppelklick
 fpt encrypt geheim.hc --type veracrypt --size 2G  # Containerdatei
 fpt encrypt ~/Belege --zip belege.zip             # Ordner zum Verschicken
 fpt decrypt belege.zip ~/wieder-da                # ZIP entpacken (auch von 7-Zip/WinRAR)
@@ -1255,7 +1268,18 @@ fpt vault create tresor.luks ~/Belege             # Ordner einpacken, auch die N
 fpt vault open tresor.luks ~/wieder-da            # entpacken
 ```
 
-Laufwerke und Container sind danach fertig formatiert (`--fs exfat`, `fat32` oder `keins`), und fpt öffnet sie zur
+**Verschlüsselung wählen** (`--cipher`, in der Oberfläche „Verschlüsselung“):
+
+| Verfahren | Möglich |
+|---|---|
+| `luks` | `aes` (Standard), `serpent`, `twofish`, `camellia` |
+| `veracrypt` | dieselben vier und Kaskaden wie `AES-Twofish` oder `Serpent-Twofish-AES` |
+| `bitlocker`, von fpt angelegt | `xts-aes256` (Standard), `xts-aes128` (ab Windows 10), `aes256`, `aes128` (auch ältere Windows) |
+
+Alle gelten als sicher. AES ist am schnellsten, weil der Prozessor es beschleunigt; Kaskaden sind deutlich langsamer.
+
+Laufwerke und Container sind danach fertig formatiert (`--fs exfat`, `fat32` oder `keins`, unter Linux außer bei BitLocker
+auch `ntfs` und `ext4`), und fpt öffnet sie zur
 Gegenprobe noch einmal mit dem Kennwort. Das Kennwort braucht mindestens 8 Zeichen; `FPT_KEY` ersetzt die Eingabe.
 Oberfläche: **Verschlüsselung → Laufwerk oder USB-Stick verschlüsseln**, **Dateien oder Ordner verschlüsseln (ZIP)**,
 **Verschlüsselten Container anlegen**.
@@ -1273,7 +1297,7 @@ Gut zu wissen:
 * **ZIP:** Dateinamen und Größen sind ohne Kennwort sichtbar. Sollen sie geheim sein: Tresor oder Container nehmen.
   Der Windows-Explorer öffnet AES-ZIP nicht.
 
-LUKS2 nutzt AES-256-XTS mit Argon2id, VeraCrypt AES-256-XTS mit SHA-512. In fpt öffnet man alles mit `crypt:…`.
+Ohne `--cipher` nutzt LUKS2 AES-256-XTS mit Argon2id, VeraCrypt AES-256-XTS mit SHA-512, BitLocker AES-256-XTS. In fpt öffnet man alles mit `crypt:…`.
 Ein **verborgener Tresor** (zweites Kennwort, eigener Ordner) entsteht mit
 `fpt vault create … --hidden ~/Streng-geheim`; beim Öffnen entscheidet das Kennwort, welcher Inhalt
 erscheint. Das ist eine einfache Abstreitbarkeit – für Fachleute sind zwei LUKS-Köpfe erkennbar, also kein
