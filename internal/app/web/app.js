@@ -127,6 +127,11 @@ const ENC_HELP = {
   'bitlocker-neu': 'Jedes Windows ab 10 fragt beim Anstecken nach dem Kennwort, auch Windows Home. Auch neuere Linux-Systeme öffnen es, macOS nicht.',
   apfs: 'Der Mac fragt beim Anstecken nach dem Kennwort. Windows und Linux können es nicht öffnen.',
 };
+const ENC_FILE_HELP = { // Containerdatei: nichts zum Anstecken
+  veracrypt: 'Zum Öffnen braucht jeder Rechner das kostenlose Programm VeraCrypt oder fpt.',
+  luks: 'Unter Linux öffnen es cryptsetup und fpt, unter Windows und macOS nur fpt.',
+  'bitlocker-neu': 'In Windows ab 10 die Datei doppelklicken, dann fragt es nach dem Kennwort. Unter Linux und macOS öffnet sie fpt.',
+};
 const encBL = v => /^bitlocker/.test(v.kind);
 const encFS = () => { const v = W.val; return [['exfat', 'exFAT (empfohlen)'], ['fat32', 'FAT32 (Dateien bis 4 GB, für alte Geräte)'],
   ...(encBL(v) ? [] : [...(S.info.os === 'linux' ? [['ext4', 'ext4 (nur für Linux)'], ['ntfs', 'NTFS']] : []), ['keins', 'keines – später selbst formatieren']])]; };
@@ -325,7 +330,7 @@ const TASKS = [
     fields: [{ k: 'file', type: 'file', label: 'ZIP-Datei', ext: ['.zip'] }, { k: 'out', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'zip-inhalt' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort' }],
     target: 'none', args: v => ['decrypt', v.file, v.out] },
   { id: 'encfile', cat: 'crypt', icon: 'lock', title: 'Verschlüsselten Container anlegen', desc: 'Eine Datei, die sich wie ein verschlüsseltes Laufwerk öffnen lässt – fertig formatiert.',
-    fields: [{ k: 'out', type: 'save', label: 'Ziel-Datei', def: () => S.info.outDir + S.info.sep + 'container', help: 'Die Endung (.luks, .hc oder .vhd) ergänzt fpt.' }, { k: 'size', type: 'text', label: 'Größe', ph: 'z. B. 2G' }, { k: 'kind', type: 'select', label: 'Verfahren', def: () => encDefault(), options: () => encKinds(0), help: v => ENC_HELP[v.kind] },
+    fields: [{ k: 'out', type: 'save', label: 'Ziel-Datei', def: () => S.info.outDir + S.info.sep + 'container', help: 'Die Endung (.luks, .hc oder .vhd) ergänzt fpt.' }, { k: 'size', type: 'text', label: 'Größe', ph: 'z. B. 2G' }, { k: 'kind', type: 'select', label: 'Verfahren', def: () => encDefault(), options: () => encKinds(0), help: v => ENC_FILE_HELP[v.kind] },
       encCipher, { k: 'fs', type: 'select', label: 'Dateisystem', def: 'exfat', options: encFS }, encKeyDir, newKey()],
     target: 'none', args: v => ['encrypt', v.out, '--type', v.kind, ...encArgs(v), '--size', v.size] },
   { id: 'vaultc', cat: 'crypt', icon: 'lock', title: 'Datei-Tresor anlegen', desc: 'Einen Ordner verschlüsselt in eine Tresordatei packen. Optional ein zweiter, verborgener Ordner mit eigenem Kennwort.',
@@ -1535,9 +1540,9 @@ function renderUndelete(box, j) {
       <button class="sm" id="uall">Alle sichtbaren wählen</button><button class="sm ghost" id="unone">Auswahl leeren</button><button class="sm" id="ugood"${j.meta?.open ? ' hidden' : ''} title="Alle gelöschten mit guter Chance">Gute Chance wählen</button>
       <button class="sm ghost" id="ugal">${st.gallery ? 'Liste' : 'Miniaturen'}</button><span class="spacer"></span>
       <span class="mut">${st.sel.size} ausgewählt · ${sz(selSize)}</span><button class="primary" id="urec" ${st.sel.size ? '' : 'disabled'}>${j.meta?.open ? ic('copy') + ' In Ordner kopieren …' : ic('life') + ' Wiederherstellen …'}</button></div>
-      <div id="uscroll" tabindex="0" role="region" aria-label="Gefundene Dateien" style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table><thead><tr><td></td>${th('path', 'Pfad')}${th('size', 'Größe')}${th('modified', 'Geändert')}${th('chance', 'Chance')}<td></td></tr></thead><tbody id="utbody">
+      <div id="uscroll" tabindex="0" role="region" aria-label="Gefundene Dateien" style="max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:8px"><table><thead><tr><td></td>${th('path', 'Pfad')}${th('size', 'Größe')}${th('modified', 'Geändert')}${j.meta?.open ? '' : th('chance', 'Chance')}<td></td></tr></thead><tbody id="utbody">
       ${shown.map(e => `<tr><td><input type="checkbox" aria-label="${esc(e.path)}" data-key="${esc(e.key)}" ${st.sel.has(e.key) ? 'checked' : ''}></td><td class="mono small" style="word-break:break-all">${esc(e.path)}${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}</td><td>${sz(e.size)}</td><td class="small">${fmtDate(e.modified)}</td>
-        <td><span class="chip ${/^gut|^vorhanden/.test(e.chance) ? 'ok' : /^teil/.test(e.chance) ? 'warn' : /überschr|verloren/.test(e.chance) ? 'bad' : ''}">${esc(e.chance)}</span></td>
+        ${j.meta?.open ? '' : `<td><span class="chip ${/^gut|^vorhanden/.test(e.chance) ? 'ok' : /^teil/.test(e.chance) ? 'warn' : /überschr|verloren/.test(e.chance) ? 'bad' : ''}">${esc(e.chance)}</span></td>`}
         <td>${e.size > 0 ? `<button class="sm ghost" data-pv="${esc(e.key)}" title="Vorschau" aria-label="${esc(tr('Vorschau'))}: ${esc(base(e.path))}">${ic('eye')}</button>` : ''}</td></tr>`).join('') || `<tr><td colspan="6" class="empty">${j.meta?.open && !list.length ? 'Das Kennwort stimmt. Auf dem Laufwerk liegen noch keine Dateien.' : 'Keine Treffer'}</td></tr>`}
       </tbody></table>${rows.length > shown.length ? `<div class="empty"><button id="umore">${rows.length - shown.length} weitere anzeigen</button></div>` : ''}</div></div>`;
     if (st.gallery) {

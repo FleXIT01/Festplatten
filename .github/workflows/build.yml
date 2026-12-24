@@ -92,10 +92,12 @@ jobs:
         with:
           go-version: stable
       - name: Playwright
-        # Der Download des Browsers bleibt gelegentlich hängen – dann abbrechen und noch einmal
+        # Der Download des Browsers bleibt gelegentlich hängen – dann abbrechen und noch einmal. Die Systempakete
+        # getrennt und ohne Abbruch: Ein abgebrochenes apt läuft weiter und hält die Paketsperre fest.
         run: |
           npm install --no-save --no-package-lock playwright@1
-          for i in 1 2 3; do timeout 300 npx playwright install --with-deps ${{ matrix.browser }} && exit 0; done
+          npx playwright install-deps ${{ matrix.browser }}
+          for i in 1 2 3; do timeout 300 npx playwright install ${{ matrix.browser }} && exit 0; done
           exit 1
       - name: Testbau mit Testschlüssel
         run: go build -ldflags "-X github.com/flexit01/festplatten/internal/updsign.testKey=$(sed -n 's/.*"public":"\([^"]*\)".*/\1/p' scripts/guitest/testkey.json)" -o fpt-test ./cmd/fpt
