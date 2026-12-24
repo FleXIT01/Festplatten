@@ -687,6 +687,7 @@ var esPairs = [...][2]string{
 	{"neither LUKS nor BitLocker at offset %d", "ni LUKS ni BitLocker en el offset %d"},
 	{"no VeraCrypt volume detected (wrong password or unsupported scheme)", "no se detectó ningún volumen VeraCrypt (contraseña incorrecta o esquema no compatible)"},
 	{"neither LUKS nor BitLocker at offset %d (for VeraCrypt, provide a password via FPT_KEY)", "ni LUKS ni BitLocker en el offset %d (para VeraCrypt, indica una contraseña mediante FPT_KEY)"},
+	{"Checking the password … With VeraCrypt, fpt tries every method, which can take up to a minute", "Comprobando la contraseña … Con VeraCrypt, fpt prueba todos los métodos; puede tardar hasta un minuto"},
 	{"neither LUKS, BitLocker nor VeraCrypt at offset %d (or wrong password)", "ni LUKS, ni BitLocker ni VeraCrypt en el offset %d (o contraseña incorrecta)"},
 	{"Proof chain complete and unchanged – %d links", "Cadena de pruebas completa y sin cambios – %d eslabones"},
 	{"Proof chain broken or altered – see messages above", "Cadena de pruebas rota o modificada – ver mensajes anteriores"},

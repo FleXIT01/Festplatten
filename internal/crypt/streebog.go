@@ -86,70 +86,72 @@ func streebogTables() {
 // streebogLPS berechnet r = L(P(S(x))): Ausgabewort i sammelt Byte i aller Eingabewörter
 // (voll ausgeschrieben, da es die innerste Schleife ist).
 func streebogLPS(x, r *[8]uint64) {
-	r[0] = streebogAx[0][byte(x[0]>>0)] ^
-		streebogAx[1][byte(x[1]>>0)] ^
-		streebogAx[2][byte(x[2]>>0)] ^
-		streebogAx[3][byte(x[3]>>0)] ^
-		streebogAx[4][byte(x[4]>>0)] ^
-		streebogAx[5][byte(x[5]>>0)] ^
-		streebogAx[6][byte(x[6]>>0)] ^
-		streebogAx[7][byte(x[7]>>0)]
-	r[1] = streebogAx[0][byte(x[0]>>8)] ^
-		streebogAx[1][byte(x[1]>>8)] ^
-		streebogAx[2][byte(x[2]>>8)] ^
-		streebogAx[3][byte(x[3]>>8)] ^
-		streebogAx[4][byte(x[4]>>8)] ^
-		streebogAx[5][byte(x[5]>>8)] ^
-		streebogAx[6][byte(x[6]>>8)] ^
-		streebogAx[7][byte(x[7]>>8)]
-	r[2] = streebogAx[0][byte(x[0]>>16)] ^
-		streebogAx[1][byte(x[1]>>16)] ^
-		streebogAx[2][byte(x[2]>>16)] ^
-		streebogAx[3][byte(x[3]>>16)] ^
-		streebogAx[4][byte(x[4]>>16)] ^
-		streebogAx[5][byte(x[5]>>16)] ^
-		streebogAx[6][byte(x[6]>>16)] ^
-		streebogAx[7][byte(x[7]>>16)]
-	r[3] = streebogAx[0][byte(x[0]>>24)] ^
-		streebogAx[1][byte(x[1]>>24)] ^
-		streebogAx[2][byte(x[2]>>24)] ^
-		streebogAx[3][byte(x[3]>>24)] ^
-		streebogAx[4][byte(x[4]>>24)] ^
-		streebogAx[5][byte(x[5]>>24)] ^
-		streebogAx[6][byte(x[6]>>24)] ^
-		streebogAx[7][byte(x[7]>>24)]
-	r[4] = streebogAx[0][byte(x[0]>>32)] ^
-		streebogAx[1][byte(x[1]>>32)] ^
-		streebogAx[2][byte(x[2]>>32)] ^
-		streebogAx[3][byte(x[3]>>32)] ^
-		streebogAx[4][byte(x[4]>>32)] ^
-		streebogAx[5][byte(x[5]>>32)] ^
-		streebogAx[6][byte(x[6]>>32)] ^
-		streebogAx[7][byte(x[7]>>32)]
-	r[5] = streebogAx[0][byte(x[0]>>40)] ^
-		streebogAx[1][byte(x[1]>>40)] ^
-		streebogAx[2][byte(x[2]>>40)] ^
-		streebogAx[3][byte(x[3]>>40)] ^
-		streebogAx[4][byte(x[4]>>40)] ^
-		streebogAx[5][byte(x[5]>>40)] ^
-		streebogAx[6][byte(x[6]>>40)] ^
-		streebogAx[7][byte(x[7]>>40)]
-	r[6] = streebogAx[0][byte(x[0]>>48)] ^
-		streebogAx[1][byte(x[1]>>48)] ^
-		streebogAx[2][byte(x[2]>>48)] ^
-		streebogAx[3][byte(x[3]>>48)] ^
-		streebogAx[4][byte(x[4]>>48)] ^
-		streebogAx[5][byte(x[5]>>48)] ^
-		streebogAx[6][byte(x[6]>>48)] ^
-		streebogAx[7][byte(x[7]>>48)]
-	r[7] = streebogAx[0][byte(x[0]>>56)] ^
-		streebogAx[1][byte(x[1]>>56)] ^
-		streebogAx[2][byte(x[2]>>56)] ^
-		streebogAx[3][byte(x[3]>>56)] ^
-		streebogAx[4][byte(x[4]>>56)] ^
-		streebogAx[5][byte(x[5]>>56)] ^
-		streebogAx[6][byte(x[6]>>56)] ^
-		streebogAx[7][byte(x[7]>>56)]
+	t := &streebogAx
+	x0, x1, x2, x3, x4, x5, x6, x7 := x[0], x[1], x[2], x[3], x[4], x[5], x[6], x[7] // einmal laden, das spart in der innersten Schleife viel
+	r[0] = t[0][byte(x0>>0)] ^
+		t[1][byte(x1>>0)] ^
+		t[2][byte(x2>>0)] ^
+		t[3][byte(x3>>0)] ^
+		t[4][byte(x4>>0)] ^
+		t[5][byte(x5>>0)] ^
+		t[6][byte(x6>>0)] ^
+		t[7][byte(x7>>0)]
+	r[1] = t[0][byte(x0>>8)] ^
+		t[1][byte(x1>>8)] ^
+		t[2][byte(x2>>8)] ^
+		t[3][byte(x3>>8)] ^
+		t[4][byte(x4>>8)] ^
+		t[5][byte(x5>>8)] ^
+		t[6][byte(x6>>8)] ^
+		t[7][byte(x7>>8)]
+	r[2] = t[0][byte(x0>>16)] ^
+		t[1][byte(x1>>16)] ^
+		t[2][byte(x2>>16)] ^
+		t[3][byte(x3>>16)] ^
+		t[4][byte(x4>>16)] ^
+		t[5][byte(x5>>16)] ^
+		t[6][byte(x6>>16)] ^
+		t[7][byte(x7>>16)]
+	r[3] = t[0][byte(x0>>24)] ^
+		t[1][byte(x1>>24)] ^
+		t[2][byte(x2>>24)] ^
+		t[3][byte(x3>>24)] ^
+		t[4][byte(x4>>24)] ^
+		t[5][byte(x5>>24)] ^
+		t[6][byte(x6>>24)] ^
+		t[7][byte(x7>>24)]
+	r[4] = t[0][byte(x0>>32)] ^
+		t[1][byte(x1>>32)] ^
+		t[2][byte(x2>>32)] ^
+		t[3][byte(x3>>32)] ^
+		t[4][byte(x4>>32)] ^
+		t[5][byte(x5>>32)] ^
+		t[6][byte(x6>>32)] ^
+		t[7][byte(x7>>32)]
+	r[5] = t[0][byte(x0>>40)] ^
+		t[1][byte(x1>>40)] ^
+		t[2][byte(x2>>40)] ^
+		t[3][byte(x3>>40)] ^
+		t[4][byte(x4>>40)] ^
+		t[5][byte(x5>>40)] ^
+		t[6][byte(x6>>40)] ^
+		t[7][byte(x7>>40)]
+	r[6] = t[0][byte(x0>>48)] ^
+		t[1][byte(x1>>48)] ^
+		t[2][byte(x2>>48)] ^
+		t[3][byte(x3>>48)] ^
+		t[4][byte(x4>>48)] ^
+		t[5][byte(x5>>48)] ^
+		t[6][byte(x6>>48)] ^
+		t[7][byte(x7>>48)]
+	r[7] = t[0][byte(x0>>56)] ^
+		t[1][byte(x1>>56)] ^
+		t[2][byte(x2>>56)] ^
+		t[3][byte(x3>>56)] ^
+		t[4][byte(x4>>56)] ^
+		t[5][byte(x5>>56)] ^
+		t[6][byte(x6>>56)] ^
+		t[7][byte(x7>>56)]
 }
 
 // streebogG ist die Kompressionsfunktion g_N(h, m).

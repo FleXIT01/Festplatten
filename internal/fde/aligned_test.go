@@ -105,11 +105,11 @@ func TestVeraCryptRequiredVersion(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, off := range []int64{0, d.Size() - 2*vcHiddenHeaderOffset} { // Haupt- und Sicherungskopf
-		h, _, _, err := vcParseHeader(d, off, pw, VeraCryptOptions{Hash: "sha512", Cipher: "AES"})
+		r, err := vcFindHeader(d, []vcCand{{off: off}}, pw, VeraCryptOptions{Hash: "sha512", Cipher: "AES"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if v := binary.BigEndian.Uint16(h[6:8]); v != 0x010b {
+		if v := binary.BigEndian.Uint16(r.buf[6:8]); v != 0x010b {
 			t.Errorf("Kopf bei %d: Mindestversion %#x", off, v)
 		}
 	}

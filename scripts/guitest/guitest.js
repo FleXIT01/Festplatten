@@ -334,8 +334,9 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     const jid = await page.evaluate(() => (location.hash.match(/#\/job\/(.+)/) || [])[1]);
     if (!jid) { fail(`${what}: kein Auftrag (${await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(' | '))})`); return null; }
     let j;
-    for (let i = 0; i < 240; i++) { j = await api('/api/job?id=' + jid); if (j.done) break; await new Promise(r => setTimeout(r, 250)); }
-    if (!j.done || (j.code === 0) !== (wantCode === 0)) { fail(`${what}: Auftrag endete mit ${j.code}\n` + (j.lines || []).slice(-8).join('\n')); return null; }
+    for (let i = 0; i < 480; i++) { j = await api('/api/job?id=' + jid); if (j.done) break; await new Promise(r => setTimeout(r, 250)); } // VeraCrypt mit falschem Kennwort rechnet lange
+    if (!j.done) { fail(`${what}: Auftrag nach 2 Minuten nicht fertig\n` + (j.lines || []).slice(-8).join('\n')); return null; }
+    if ((j.code === 0) !== (wantCode === 0)) { fail(`${what}: Auftrag endete mit ${j.code}\n` + (j.lines || []).slice(-8).join('\n')); return null; }
     ok(what);
     return j;
   };

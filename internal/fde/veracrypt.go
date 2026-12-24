@@ -223,67 +223,159 @@ func vcTryPRF(enc, salt, pw []byte, p vcPRF, pim int, boot bool, eas []vcEA, sto
 	return nil, vcEA{}, false
 }
 
-// vcParseHeader entschlüsselt den Kopf bei hdrOff und prüft Magie und CRC-32. Die
-// PBKDF2-Varianten laufen parallel; Argon2id (viel Speicher) erst danach.
-func vcParseHeader(d disk.Device, hdrOff int64, pw []byte, o VeraCryptOptions) ([]byte, vcPRF, vcEA, error) {
-	prfs, err := o.prfs()
-	if err != nil {
-		return nil, vcPRF{}, vcEA{}, err
-	}
+// vcCand ist eine Stelle, an der ein VeraCrypt-Kopf liegen kann.
+type vcCand struct {
+	off    int64
+	hidden bool
+	system bool // Systemverschlüsselung: andere Rundenzahlen, kein Argon2id
+}
+
+// vcHeader ist ein gefundener, entschlüsselter Kopf.
+type vcHeader struct {
+	cand vcCand
+	buf  []byte
+	prf  vcPRF
+	ea   vcEA
+}
+
+// vcFindHeader probiert das Kennwort an allen Stellen mit allen Verfahren. Zuerst die wahrscheinlichste Stelle
+// (die PBKDF2-Varianten nebeneinander), dann alles Übrige gleichzeitig: Argon2id braucht viel Speicher und läuft
+// deshalb immer nur einmal, neben den PBKDF2-Varianten der anderen Stellen. Eine unlesbare Stelle (defekter
+// Sektor) hält die anderen nicht auf.
+func vcFindHeader(d disk.Device, cands []vcCand, pw []byte, o VeraCryptOptions) (*vcHeader, error) {
 	eas, err := o.eas()
 	if err != nil {
-		return nil, vcPRF{}, vcEA{}, err
+		return nil, err
 	}
-	h, err := disk.ReadSectors(d, hdrOff, vcSaltSize+vcEncHeaderSize) // Windows und macOS lesen Laufwerke nur in ganzen Sektoren
-	if err != nil {
-		return nil, vcPRF{}, vcEA{}, err
+	type job struct {
+		cand      vcCand
+		salt, enc []byte
+		pb, ar    []vcPRF
 	}
-	if len(h) < vcSaltSize+vcEncHeaderSize {
-		return nil, vcPRF{}, vcEA{}, io.ErrUnexpectedEOF
-	}
-	salt, enc := h[:vcSaltSize:vcSaltSize], h[vcSaltSize:]
-	type result struct {
-		buf []byte
-		p   vcPRF
-		ea  vcEA
+	var jobs []job
+	var readErr error
+	for _, c := range cands {
+		oc := o
+		oc.System = c.system
+		prfs, err := oc.prfs()
+		if err != nil {
+			return nil, err
+		}
+		h, err := disk.ReadSectors(d, c.off, vcSaltSize+vcEncHeaderSize) // Windows und macOS lesen Laufwerke nur in ganzen Sektoren
+		if err == nil && len(h) < vcSaltSize+vcEncHeaderSize {
+			err = io.ErrUnexpectedEOF
+		}
+		if err != nil {
+			if readErr == nil {
+				readErr = err
+			}
+			continue
+		}
+		j := job{cand: c, salt: h[:vcSaltSize:vcSaltSize], enc: h[vcSaltSize:]}
+		for _, p := range prfs {
+			if p.argon {
+				j.ar = append(j.ar, p)
+			} else {
+				j.pb = append(j.pb, p)
+			}
+		}
+		jobs = append(jobs, j)
 	}
 	var found atomic.Bool
 	var mu sync.Mutex
-	var res *result
-	run := func(list []vcPRF) {
+	var res *vcHeader
+	try := func(j job, p vcPRF) {
+		if found.Load() {
+			return
+		}
+		if buf, ea, ok := vcTryPRF(j.enc, j.salt, pw, p, o.PIM, j.cand.system, eas, found.Load); ok {
+			mu.Lock()
+			if res == nil {
+				res = &vcHeader{j.cand, buf, p, ea}
+				found.Store(true)
+			}
+			mu.Unlock()
+		}
+	}
+	pbkdf2 := func(j job) {
 		var wg sync.WaitGroup
-		for _, p := range list {
+		for _, p := range j.pb {
 			wg.Add(1)
 			go func(p vcPRF) {
 				defer wg.Done()
-				if buf, ea, ok := vcTryPRF(enc, salt, pw, p, o.PIM, o.System, eas, found.Load); ok {
-					mu.Lock()
-					if res == nil {
-						res = &result{buf, p, ea}
-						found.Store(true)
-					}
-					mu.Unlock()
-				}
+				try(j, p)
 			}(p)
 		}
 		wg.Wait()
 	}
-	var pb, ar []vcPRF
-	for _, p := range prfs {
-		if p.argon {
-			ar = append(ar, p)
-		} else {
-			pb = append(pb, p)
+	if len(jobs) > 0 {
+		pbkdf2(jobs[0])
+	}
+	if !found.Load() {
+		var wg sync.WaitGroup
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for _, j := range jobs {
+				for _, p := range j.ar {
+					try(j, p)
+				}
+			}
+		}()
+		for i := 1; i < len(jobs); i++ {
+			pbkdf2(jobs[i])
+		}
+		wg.Wait()
+	}
+	if res != nil {
+		return res, nil
+	}
+	if readErr != nil {
+		return nil, readErr
+	}
+	return nil, ErrNoVeraCrypt
+}
+
+// vcCands: Haupt- und (falls das Volume groß genug ist) Sicherungskopf ab off.
+func vcCands(d disk.Device, off int64, hidden bool) []vcCand {
+	vlen := d.Size() - off
+	if hidden {
+		c := []vcCand{{off: off + vcHiddenHeaderOffset, hidden: true}}
+		if vlen >= 2*vcHiddenHeaderOffset {
+			c = append(c, vcCand{off: off + vlen - vcHiddenHeaderOffset, hidden: true})
+		}
+		return c
+	}
+	c := []vcCand{{off: off}}
+	if vlen >= 2*2*vcHiddenHeaderOffset {
+		c = append(c, vcCand{off: off + vlen - 2*vcHiddenHeaderOffset})
+	}
+	return c
+}
+
+// OpenVeraCryptAuto sucht selbst, was das Kennwort öffnet: Systemverschlüsselung (nur am Laufwerksanfang mit
+// Startsektor), normales oder verstecktes Volume, jeweils auch über den Sicherungskopf.
+func OpenVeraCryptAuto(d disk.Device, off int64, pw []byte, o VeraCryptOptions) (*Volume, error) {
+	n, h := vcCands(d, off, false), vcCands(d, off, true)
+	cands := []vcCand{n[0], h[0]}
+	cands = append(append(cands, n[1:]...), h[1:]...)
+	if off == 0 && HasBootSignature(d) && d.Size() >= vcSysHeaderOffset+512 {
+		r, err := vcFindHeader(d, append([]vcCand{{off: vcSysHeaderOffset, system: true}}, cands...), pw, o)
+		if err != nil {
+			return nil, err
+		}
+		if !r.cand.system {
+			return vcVolume(d, off, r)
+		}
+		if v, err := vcSystemVolume(d, r); err == nil {
+			return v, nil
 		}
 	}
-	run(pb)
-	if res == nil && len(ar) > 0 {
-		run(ar)
+	r, err := vcFindHeader(d, cands, pw, o)
+	if err != nil {
+		return nil, err
 	}
-	if res == nil {
-		return nil, vcPRF{}, vcEA{}, ErrNoVeraCrypt
-	}
-	return res.buf, res.p, res.ea, nil
+	return vcVolume(d, off, r)
 }
 
 // OpenVeraCrypt öffnet ab off ein VeraCrypt-Volume ohne PIM. hidden wählt das
@@ -302,33 +394,16 @@ func OpenVeraCryptPIM(d disk.Device, off int64, pw []byte, hidden bool, pim int)
 
 // OpenVeraCryptOpts öffnet ein VeraCrypt-Volume; o schränkt Hash und Verfahren ein.
 func OpenVeraCryptOpts(d disk.Device, off int64, pw []byte, hidden bool, o VeraCryptOptions) (*Volume, error) {
-	vlen := d.Size() - off
-	// Kandidaten: Haupt- und (falls das Volume groß genug ist) Sicherungskopf.
-	var cands []int64
-	if hidden {
-		cands = append(cands, off+vcHiddenHeaderOffset)
-		if vlen >= 2*vcHiddenHeaderOffset {
-			cands = append(cands, off+vlen-vcHiddenHeaderOffset) // versteckter Sicherungskopf
-		}
-	} else {
-		cands = append(cands, off)
-		if vlen >= 2*2*vcHiddenHeaderOffset {
-			cands = append(cands, off+vlen-2*vcHiddenHeaderOffset) // primärer Sicherungskopf
-		}
-	}
-	var buf []byte
-	var prf vcPRF
-	var ea vcEA
-	var err error = ErrNoVeraCrypt
-	for _, hdrOff := range cands {
-		buf, prf, ea, err = vcParseHeader(d, hdrOff, pw, o)
-		if err == nil || err != ErrNoVeraCrypt {
-			break
-		}
-	}
+	r, err := vcFindHeader(d, vcCands(d, off, hidden), pw, o)
 	if err != nil {
 		return nil, err
 	}
+	return vcVolume(d, off, r)
+}
+
+// vcVolume baut aus einem gefundenen Kopf das geöffnete Volume, das bei off beginnt.
+func vcVolume(d disk.Device, off int64, r *vcHeader) (*Volume, error) {
+	buf, prf, ea, hidden := r.buf, r.prf, r.ea, r.cand.hidden
 	magic := string(buf[0:4])
 	hiddenSize := binary.BigEndian.Uint64(buf[28:36])
 	volSize := binary.BigEndian.Uint64(buf[36:44])

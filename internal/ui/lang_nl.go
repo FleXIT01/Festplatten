@@ -687,6 +687,7 @@ var nlPairs = [...][2]string{
 	{"neither LUKS nor BitLocker at offset %d", "geen LUKS of BitLocker op offset %d"},
 	{"no VeraCrypt volume detected (wrong password or unsupported scheme)", "geen VeraCrypt-volume gevonden (verkeerd wachtwoord of niet-ondersteund schema)"},
 	{"neither LUKS nor BitLocker at offset %d (for VeraCrypt, provide a password via FPT_KEY)", "geen LUKS of BitLocker op offset %d (geef voor VeraCrypt een wachtwoord op via FPT_KEY)"},
+	{"Checking the password … With VeraCrypt, fpt tries every method, which can take up to a minute", "Wachtwoord wordt gecontroleerd … Bij VeraCrypt probeert fpt alle methoden, dat kan tot een minuut duren"},
 	{"neither LUKS, BitLocker nor VeraCrypt at offset %d (or wrong password)", "geen LUKS, BitLocker of VeraCrypt op offset %d (of verkeerd wachtwoord)"},
 	{"Proof chain complete and unchanged – %d links", "Bewijsketen volledig en ongewijzigd – %d schakels"},
 	{"Proof chain broken or altered – see messages above", "Bewijsketen verbroken of gewijzigd – zie meldingen hierboven"},

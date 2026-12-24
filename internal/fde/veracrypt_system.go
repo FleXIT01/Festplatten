@@ -42,14 +42,19 @@ func HasBootSignature(d disk.Device) bool {
 // OpenVeraCryptSystem öffnet ein mit VeraCrypt systemverschlüsseltes Laufwerk (d = ganzes Laufwerk
 // bzw. dessen Abbild). Ergebnis ist das ganze Laufwerk mit entschlüsseltem Systembereich.
 func OpenVeraCryptSystem(d disk.Device, pw []byte, o VeraCryptOptions) (*Volume, error) {
-	o.System = true
 	if d.Size() < vcSysHeaderOffset+512 {
 		return nil, fmt.Errorf("zu klein für ein Bootlaufwerk")
 	}
-	buf, prf, ea, err := vcParseHeader(d, vcSysHeaderOffset, pw, o)
+	r, err := vcFindHeader(d, []vcCand{{off: vcSysHeaderOffset, system: true}}, pw, o)
 	if err != nil {
 		return nil, err
 	}
+	return vcSystemVolume(d, r)
+}
+
+// vcSystemVolume baut aus dem Kopf in Sektor 62 das Laufwerk mit entschlüsseltem Systembereich.
+func vcSystemVolume(d disk.Device, r *vcHeader) (*Volume, error) {
+	buf, prf, ea := r.buf, r.prf, r.ea
 	be64 := func(i int) int64 { return int64(binary.BigEndian.Uint64(buf[i:])) }
 	volSize, encStart, encLen := be64(36), be64(44), be64(52)
 	flags := binary.BigEndian.Uint32(buf[60:64])

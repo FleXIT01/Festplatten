@@ -5,6 +5,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/part"
@@ -132,18 +133,13 @@ func Unlock(d disk.Device, off int64) (*Volume, error) {
 	if s := os.Getenv("FPT_PIM"); s != "" {
 		pim, _ = strconv.Atoi(s)
 	}
-	// Ganzes Laufwerk mit MBR/Schutz-MBR: zuerst als VeraCrypt-Systemverschlüsselung (Kopf in Sektor 62).
-	if off == 0 && HasBootSignature(d) {
-		if v, err := OpenVeraCryptSystem(d, pw, VeraCryptOptions{PIM: pim}); err == nil {
-			ui.Info("%s", v.Info)
-			return v, nil
-		}
-	}
-	if v, err := OpenVeraCryptPIM(d, off, pw, false, pim); err == nil {
-		ui.Info("%s", v.Info)
-		return v, nil
-	}
-	if v, err := OpenVeraCryptPIM(d, off, pw, true, pim); err == nil {
+	// Welches Verfahren es ist, steht nirgends: Ein falsches Kennwort fällt erst auf, wenn alle durchprobiert sind.
+	wait := time.AfterFunc(2*time.Second, func() {
+		ui.Info("Kennwort wird geprüft … Bei VeraCrypt probiert fpt alle Verfahren durch, das kann bis zu einer Minute dauern")
+	})
+	v, err := OpenVeraCryptAuto(d, off, pw, VeraCryptOptions{PIM: pim})
+	wait.Stop()
+	if err == nil {
 		ui.Info("%s", v.Info)
 		return v, nil
 	}

@@ -20,10 +20,14 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Verbessert
 - **Falsches Kennwort:** Die Meldung sagt jetzt klar, woran es liegen kann (Leerzeichen am Rand, Feststelltaste, andere
   Tastatur), und „Noch einmal versuchen“ öffnet dasselbe Laufwerk wieder.
+- **VeraCrypt prüfen:** Versteckte Bereiche öffnen rund doppelt so schnell, weil fpt an allen möglichen Stellen
+  gleichzeitig rechnet. Ein falsches Kennwort braucht weiterhin bis zu einer Minute, aber nach 2 Sekunden sagt fpt jetzt,
+  worauf man wartet.
 
 ### Behoben
 - **Verschlüsselte Laufwerke zeigten in der Oberfläche 0 Dateien**, obwohl das Kennwort stimmte. Auf der Kommandozeile war
   die Liste richtig.
+- **VeraCrypt mit unlesbarem Hauptkopf** (defekter Sektor): fpt nimmt jetzt den Sicherungskopf, statt aufzugeben.
 
 ## [2.12.0] – 2026-12-23
 

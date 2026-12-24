@@ -687,6 +687,7 @@ var itPairs = [...][2]string{
 	{"neither LUKS nor BitLocker at offset %d", "né LUKS né BitLocker all’offset %d"},
 	{"no VeraCrypt volume detected (wrong password or unsupported scheme)", "nessun volume VeraCrypt rilevato (password errata o schema non supportato)"},
 	{"neither LUKS nor BitLocker at offset %d (for VeraCrypt, provide a password via FPT_KEY)", "né LUKS né BitLocker all’offset %d (per VeraCrypt fornisci una password tramite FPT_KEY)"},
+	{"Checking the password … With VeraCrypt, fpt tries every method, which can take up to a minute", "Verifica della password … Con VeraCrypt fpt prova tutti i metodi, può richiedere fino a un minuto"},
 	{"neither LUKS, BitLocker nor VeraCrypt at offset %d (or wrong password)", "né LUKS, né BitLocker, né VeraCrypt all’offset %d (o password errata)"},
 	{"Proof chain complete and unchanged – %d links", "Catena di prove completa e invariata – %d anelli"},
 	{"Proof chain broken or altered – see messages above", "Catena di prove interrotta o modificata – vedi i messaggi sopra"},

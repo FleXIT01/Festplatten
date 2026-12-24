@@ -48,70 +48,72 @@ func init() {
 // whirlRound berechnet θ(π(γ(a))) nach b: Zeile i des Ergebnisses sammelt aus Zeile (i−k) mod 8
 // das Byte der Spalte k (voll ausgeschrieben, da es die innerste Schleife ist).
 func whirlRound(a, b *[8]uint64) {
-	b[0] = whirlT[0][byte(a[0]>>56)] ^
-		whirlT[1][byte(a[7]>>48)] ^
-		whirlT[2][byte(a[6]>>40)] ^
-		whirlT[3][byte(a[5]>>32)] ^
-		whirlT[4][byte(a[4]>>24)] ^
-		whirlT[5][byte(a[3]>>16)] ^
-		whirlT[6][byte(a[2]>>8)] ^
-		whirlT[7][byte(a[1]>>0)]
-	b[1] = whirlT[0][byte(a[1]>>56)] ^
-		whirlT[1][byte(a[0]>>48)] ^
-		whirlT[2][byte(a[7]>>40)] ^
-		whirlT[3][byte(a[6]>>32)] ^
-		whirlT[4][byte(a[5]>>24)] ^
-		whirlT[5][byte(a[4]>>16)] ^
-		whirlT[6][byte(a[3]>>8)] ^
-		whirlT[7][byte(a[2]>>0)]
-	b[2] = whirlT[0][byte(a[2]>>56)] ^
-		whirlT[1][byte(a[1]>>48)] ^
-		whirlT[2][byte(a[0]>>40)] ^
-		whirlT[3][byte(a[7]>>32)] ^
-		whirlT[4][byte(a[6]>>24)] ^
-		whirlT[5][byte(a[5]>>16)] ^
-		whirlT[6][byte(a[4]>>8)] ^
-		whirlT[7][byte(a[3]>>0)]
-	b[3] = whirlT[0][byte(a[3]>>56)] ^
-		whirlT[1][byte(a[2]>>48)] ^
-		whirlT[2][byte(a[1]>>40)] ^
-		whirlT[3][byte(a[0]>>32)] ^
-		whirlT[4][byte(a[7]>>24)] ^
-		whirlT[5][byte(a[6]>>16)] ^
-		whirlT[6][byte(a[5]>>8)] ^
-		whirlT[7][byte(a[4]>>0)]
-	b[4] = whirlT[0][byte(a[4]>>56)] ^
-		whirlT[1][byte(a[3]>>48)] ^
-		whirlT[2][byte(a[2]>>40)] ^
-		whirlT[3][byte(a[1]>>32)] ^
-		whirlT[4][byte(a[0]>>24)] ^
-		whirlT[5][byte(a[7]>>16)] ^
-		whirlT[6][byte(a[6]>>8)] ^
-		whirlT[7][byte(a[5]>>0)]
-	b[5] = whirlT[0][byte(a[5]>>56)] ^
-		whirlT[1][byte(a[4]>>48)] ^
-		whirlT[2][byte(a[3]>>40)] ^
-		whirlT[3][byte(a[2]>>32)] ^
-		whirlT[4][byte(a[1]>>24)] ^
-		whirlT[5][byte(a[0]>>16)] ^
-		whirlT[6][byte(a[7]>>8)] ^
-		whirlT[7][byte(a[6]>>0)]
-	b[6] = whirlT[0][byte(a[6]>>56)] ^
-		whirlT[1][byte(a[5]>>48)] ^
-		whirlT[2][byte(a[4]>>40)] ^
-		whirlT[3][byte(a[3]>>32)] ^
-		whirlT[4][byte(a[2]>>24)] ^
-		whirlT[5][byte(a[1]>>16)] ^
-		whirlT[6][byte(a[0]>>8)] ^
-		whirlT[7][byte(a[7]>>0)]
-	b[7] = whirlT[0][byte(a[7]>>56)] ^
-		whirlT[1][byte(a[6]>>48)] ^
-		whirlT[2][byte(a[5]>>40)] ^
-		whirlT[3][byte(a[4]>>32)] ^
-		whirlT[4][byte(a[3]>>24)] ^
-		whirlT[5][byte(a[2]>>16)] ^
-		whirlT[6][byte(a[1]>>8)] ^
-		whirlT[7][byte(a[0]>>0)]
+	t := &whirlT
+	a0, a1, a2, a3, a4, a5, a6, a7 := a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7] // einmal laden, das spart in der innersten Schleife viel
+	b[0] = t[0][byte(a0>>56)] ^
+		t[1][byte(a7>>48)] ^
+		t[2][byte(a6>>40)] ^
+		t[3][byte(a5>>32)] ^
+		t[4][byte(a4>>24)] ^
+		t[5][byte(a3>>16)] ^
+		t[6][byte(a2>>8)] ^
+		t[7][byte(a1>>0)]
+	b[1] = t[0][byte(a1>>56)] ^
+		t[1][byte(a0>>48)] ^
+		t[2][byte(a7>>40)] ^
+		t[3][byte(a6>>32)] ^
+		t[4][byte(a5>>24)] ^
+		t[5][byte(a4>>16)] ^
+		t[6][byte(a3>>8)] ^
+		t[7][byte(a2>>0)]
+	b[2] = t[0][byte(a2>>56)] ^
+		t[1][byte(a1>>48)] ^
+		t[2][byte(a0>>40)] ^
+		t[3][byte(a7>>32)] ^
+		t[4][byte(a6>>24)] ^
+		t[5][byte(a5>>16)] ^
+		t[6][byte(a4>>8)] ^
+		t[7][byte(a3>>0)]
+	b[3] = t[0][byte(a3>>56)] ^
+		t[1][byte(a2>>48)] ^
+		t[2][byte(a1>>40)] ^
+		t[3][byte(a0>>32)] ^
+		t[4][byte(a7>>24)] ^
+		t[5][byte(a6>>16)] ^
+		t[6][byte(a5>>8)] ^
+		t[7][byte(a4>>0)]
+	b[4] = t[0][byte(a4>>56)] ^
+		t[1][byte(a3>>48)] ^
+		t[2][byte(a2>>40)] ^
+		t[3][byte(a1>>32)] ^
+		t[4][byte(a0>>24)] ^
+		t[5][byte(a7>>16)] ^
+		t[6][byte(a6>>8)] ^
+		t[7][byte(a5>>0)]
+	b[5] = t[0][byte(a5>>56)] ^
+		t[1][byte(a4>>48)] ^
+		t[2][byte(a3>>40)] ^
+		t[3][byte(a2>>32)] ^
+		t[4][byte(a1>>24)] ^
+		t[5][byte(a0>>16)] ^
+		t[6][byte(a7>>8)] ^
+		t[7][byte(a6>>0)]
+	b[6] = t[0][byte(a6>>56)] ^
+		t[1][byte(a5>>48)] ^
+		t[2][byte(a4>>40)] ^
+		t[3][byte(a3>>32)] ^
+		t[4][byte(a2>>24)] ^
+		t[5][byte(a1>>16)] ^
+		t[6][byte(a0>>8)] ^
+		t[7][byte(a7>>0)]
+	b[7] = t[0][byte(a7>>56)] ^
+		t[1][byte(a6>>48)] ^
+		t[2][byte(a5>>40)] ^
+		t[3][byte(a4>>32)] ^
+		t[4][byte(a3>>24)] ^
+		t[5][byte(a2>>16)] ^
+		t[6][byte(a1>>8)] ^
+		t[7][byte(a0>>0)]
 }
 
 func whirlBlock(h *[8]uint64, blk []byte) {

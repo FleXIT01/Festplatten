@@ -687,6 +687,7 @@ var plPairs = [...][2]string{
 	{"neither LUKS nor BitLocker at offset %d", "ani LUKS, ani BitLocker na przesunięciu %d"},
 	{"no VeraCrypt volume detected (wrong password or unsupported scheme)", "nie wykryto woluminu VeraCrypt (złe hasło lub nieobsługiwany schemat)"},
 	{"neither LUKS nor BitLocker at offset %d (for VeraCrypt, provide a password via FPT_KEY)", "ani LUKS, ani BitLocker na przesunięciu %d (dla VeraCrypt podaj hasło przez FPT_KEY)"},
+	{"Checking the password … With VeraCrypt, fpt tries every method, which can take up to a minute", "Sprawdzanie hasła … W przypadku VeraCrypt fpt próbuje wszystkich metod, może to potrwać do minuty"},
 	{"neither LUKS, BitLocker nor VeraCrypt at offset %d (or wrong password)", "ani LUKS, ani BitLocker, ani VeraCrypt na przesunięciu %d (lub złe hasło)"},
 	{"Proof chain complete and unchanged – %d links", "Łańcuch dowodowy kompletny i niezmieniony – ogniw: %d"},
 	{"Proof chain broken or altered – see messages above", "Łańcuch dowodowy przerwany lub zmieniony – zobacz komunikaty powyżej"},
