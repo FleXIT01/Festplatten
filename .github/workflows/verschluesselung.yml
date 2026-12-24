@@ -252,10 +252,6 @@ jobs:
           }
           exit $bad
 
-      - name: chkdsk nimmt exFAT von fpt an
-        if: always()
-        shell: pwsh
-        run: $env:FPT_CHKDSK = '1'; go test ./internal/fsx -run ExFATChkdsk -v -count=1
       - name: fpt öffnet, sperrt und entschlüsselt über Windows
         if: always()
         shell: pwsh
@@ -270,6 +266,19 @@ jobs:
           }
           $env:FPT_KEY = $gut; ./fpt.exe unlock w.vhd --remove; if ($LASTEXITCODE) { throw 'entschlüsseln' }
           if ((Get-BitLockerVolume $l).VolumeStatus -ne 'FullyDecrypted' -or (Get-Content "$l\a.txt") -ne 'Hallo') { throw 'nicht entschlüsselt' }
+
+  windows-exfat:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: chkdsk nimmt exFAT von fpt an
+        env:
+          FPT_CHKDSK: '1'
+        run: go test ./internal/fsx -run ExFATChkdsk -v -count=1
 
   windows-veracrypt:
     runs-on: windows-latest

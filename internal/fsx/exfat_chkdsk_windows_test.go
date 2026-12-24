@@ -83,10 +83,25 @@ func TestExFATChkdsk(t *testing.T) {
 		t.Skip("nur mit FPT_CHKDSK=1")
 	}
 	dir := t.TempDir()
+	// Jedes Laufwerk bekommt seinen eigenen Buchstaben, und die Seriennummer muss die des Abbilds sein: Bleibt
+	// eines hängen, prüft chkdsk sonst unbemerkt immer dasselbe.
 	check := func(t *testing.T, path string) {
-		diskpart(t, `select vdisk file="`+path+`"`, "attach vdisk", "select partition 1", "assign letter=R")
-		defer diskpart(t, `select vdisk file="`+path+`"`, "detach vdisk")
-		out, err := exec.Command("cmd", "/c", "chkdsk R:").CombinedOutput()
+		var sn [4]byte
+		(&vhdFile{t, path}).read(chkOff+100, sn[:])
+		want := fmt.Sprintf("%02X%02X-%02X%02X", sn[3], sn[2], sn[1], sn[0])
+		cmd := exec.Command("pwsh", "-NoProfile", "-NonInteractive", "-Command", `$ErrorActionPreference = 'Stop'
+$d = Mount-DiskImage -ImagePath $env:FPT_VHD -PassThru | Get-Disk
+try {
+  for ($i = 0; $i -lt 20 -and -not ($q = Get-Partition -DiskNumber $d.Number -PartitionNumber 1 -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 250 }
+  if (-not [int]$q.DriveLetter) { $q | Add-PartitionAccessPath -AssignDriveLetter; $q = Get-Partition -DiskNumber $d.Number -PartitionNumber 1 }
+  $l = "$($q.DriveLetter):"; cmd /c "vol $l"; cmd /c "chkdsk $l"; $e = $LASTEXITCODE
+} finally { Dismount-DiskImage -ImagePath $env:FPT_VHD | Out-Null }
+exit $e`)
+		cmd.Env = append(os.Environ(), "FPT_VHD="+path)
+		out, err := cmd.CombinedOutput()
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("falsches Laufwerk geprüft (erwartet %s): %v\n%s", want, err, out)
+		}
 		if err != nil {
 			t.Errorf("chkdsk: %v\n%s", err, out)
 		}
@@ -108,6 +123,34 @@ func TestExFATChkdsk(t *testing.T) {
 		dump(t, p)
 		check(t, p)
 	})
+	f4 := func(b []byte) {
+		for i := 120; i < 510; i++ {
+			b[i] = 0xF4
+		}
+	}
+	for i, c := range []struct {
+		name   string
+		change func(b []byte)
+	}{
+		{"Windows mit Startcode von fpt", f4},
+		{"Windows ohne Partitionsanfang", func(b []byte) { binary.LittleEndian.PutUint64(b[64:], 0) }},
+		{"Windows mit neuer Prüfsumme", func(b []byte) {}},
+	} {
+		i, c := i, c
+		t.Run(c.name, func(t *testing.T) {
+			b, err := os.ReadFile(filepath.Join(dir, "win.vhd"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			b[440] ^= byte(i + 1)
+			p := filepath.Join(dir, fmt.Sprintf("w%d.vhd", i))
+			if err := os.WriteFile(p, b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			exfatSum(&vhdFile{t, p}, c.change)
+			check(t, p)
+		})
+	}
 	for i, c := range []struct {
 		name          string
 		label         string
@@ -118,6 +161,7 @@ func TestExFATChkdsk(t *testing.T) {
 		{name: "mit Namen", label: "TEST"},
 		{name: "vorne frei", label: "TEST", reserve: 3 << 20},
 		{name: "hinten frei", label: "TEST", tail: 2 << 20},
+		{name: "wie bei BitLocker", label: "TEST", reserve: 3 << 20, tail: 2 << 20},
 		{name: "ohne Startcode", change: func(b []byte) {
 			for i := 120; i < 510; i++ {
 				b[i] = 0
@@ -126,7 +170,7 @@ func TestExFATChkdsk(t *testing.T) {
 		{name: "Startcode wie Windows", change: func(b []byte) { copy(b[120:], "\x33\xC9\x8E\xD1\xBC\xF0\x7B\x8E\xD9") }},
 		{name: "Partitionsanfang", label: "TEST", change: func(b []byte) { binary.LittleEndian.PutUint64(b[64:], chkOff/512) }},
 	} {
-		c := c
+		i, c := i, c
 		t.Run(c.name, func(t *testing.T) {
 			p := filepath.Join(dir, fmt.Sprintf("v%d.vhd", i))
 			d, err := vdisk.CreateFixedVHD(p, 100<<20)
