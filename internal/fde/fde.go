@@ -25,7 +25,6 @@ type Volume struct {
 	// Selbst angelegtes BitLocker: wohin ein Sektor geschrieben wird; false = gehört BitLocker, nicht beschreiben
 	mapWrite func(sec int64) (dst int64, ok bool)
 	reserve  int64 // so viele Bytes am Anfang muss das Dateisystem freilassen
-	tail     int64 // und so viele am Ende
 	kind     string
 	key      []byte
 	Info     string
@@ -230,7 +229,7 @@ func (v *Volume) Grow(size int64) error {
 }
 
 // FSArea: So viel muss ein Dateisystem am Anfang freilassen, und so groß darf es sein.
-func (v *Volume) FSArea() (reserve, size int64) { return v.reserve, v.size - v.tail }
+func (v *Volume) FSArea() (reserve, size int64) { return v.reserve, v.size }
 
 func (v *Volume) Size() int64             { return v.size }
 func (v *Volume) SectorSize() int         { return int(v.sectorSize) }

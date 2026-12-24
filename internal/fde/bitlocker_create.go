@@ -18,7 +18,8 @@ import (
 // echten BitLocker-Laufwerken.
 //
 // Drei Kopien der Schlüsseldaten. Windows schützt sie auf NTFS mit versteckten Dateien; hier liegen sie dort, wo das
-// Dateisystem nie hinschreibt: zwei im freigehaltenen Bereich vor der FAT, eine hinter dem Ende des Dateisystems.
+// Dateisystem nie hinschreibt: im freigehaltenen Bereich vor der FAT. Hinter dem Dateisystem wäre auch Platz, aber
+// ein exFAT, das kürzer ist als seine Partition, hält chkdsk für „RAW“.
 const (
 	bdeBlock    = 64 << 10
 	bdeMeta1    = 1 << 20
@@ -27,8 +28,8 @@ const (
 	bdeSpare    = bdeHdrCopy + bdeHdrLen // bleibt für BitLocker frei
 	bdeSpareLen = 64 << 10
 	bdeMeta2    = 2 << 20
-	bdeReserve  = 3 << 20
-	bdeTail     = 1 << 20
+	bdeMeta3    = 3 << 20
+	bdeReserve  = 4 << 20
 	bdeMinSize  = 64 << 20
 )
 
@@ -162,8 +163,7 @@ func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName st
 	ds = append(ds, s.seal(0x0003, vmk, bdeKey(me.id, fvek))...)
 	ds = append(ds, bdeDatum(0x000F, 0x000F, 1, hd)...)
 
-	meta3 := (size - bdeTail) &^ (bdeBlock - 1)
-	offs := []int64{bdeMeta1, bdeMeta2, meta3}
+	offs := []int64{bdeMeta1, bdeMeta2, bdeMeta3}
 	mb := disk.AlignedBuf(bdeBlock)
 	ms := 48 + len(ds)
 	end := (64 + ms + 15) &^ 15
@@ -245,7 +245,7 @@ func FormatBitLocker(d disk.Device, off, size int64, pw, recovery, cipherName st
 	if v.size > size {
 		v.size = size
 	}
-	v.rw, v.reserve, v.tail = true, bdeReserve, size-meta3
+	v.rw, v.reserve = true, bdeReserve
 	v.Info = "BitLocker, " + MethodName(uint16(me.id))
 	return v, nil
 }

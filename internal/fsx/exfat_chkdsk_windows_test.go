@@ -78,6 +78,7 @@ func diskpart(t *testing.T, lines ...string) string {
 
 // Windows selbst (chkdsk) nimmt an, was FormatExFAT anlegt. Legt virtuelle Laufwerke an und braucht
 // Administratorrechte, deshalb nur mit FPT_CHKDSK=1 (Ablauf „Verschlüsselung prüfen“).
+// Ein exFAT, das kürzer ist als seine Partition, hält chkdsk für „RAW“ (geprüft unter Windows Server 2025).
 func TestExFATChkdsk(t *testing.T) {
 	if os.Getenv("FPT_CHKDSK") == "" {
 		t.Skip("nur mit FPT_CHKDSK=1")
@@ -152,16 +153,14 @@ exit $e`)
 		})
 	}
 	for i, c := range []struct {
-		name          string
-		label         string
-		reserve, tail int64
-		change        func(b []byte)
+		name    string
+		label   string
+		reserve int64
+		change  func(b []byte)
 	}{
 		{name: "ohne Namen"},
 		{name: "mit Namen", label: "TEST"},
-		{name: "vorne frei", label: "TEST", reserve: 3 << 20},
-		{name: "hinten frei", label: "TEST", tail: 2 << 20},
-		{name: "wie bei BitLocker", label: "TEST", reserve: 3 << 20, tail: 2 << 20},
+		{name: "wie bei BitLocker", label: "TEST", reserve: 4 << 20},
 		{name: "ohne Startcode", change: func(b []byte) {
 			for i := 120; i < 510; i++ {
 				b[i] = 0
@@ -186,7 +185,7 @@ exit $e`)
 			if _, err := d.WriteAt(mbr, 0); err != nil {
 				t.Fatal(err)
 			}
-			if err := fsx.FormatExFATReserve(d, chkOff, chkSize-c.tail, 512, c.label, 0, c.reserve); err != nil {
+			if err := fsx.FormatExFATReserve(d, chkOff, chkSize, 512, c.label, 0, c.reserve); err != nil {
 				t.Fatal(err)
 			}
 			d.Close()
