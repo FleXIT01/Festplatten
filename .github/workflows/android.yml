@@ -41,3 +41,4 @@ jobs:
         with:
           name: android-emulator
           path: dist/emulator/
+          retention-days: 3

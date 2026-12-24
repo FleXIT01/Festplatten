@@ -78,365 +78,454 @@ func cmdPart(args []string) error {
 		return err
 	}
 	sub, dev := pos[0], pos[1]
-	rd := func() (disk.Device, *part.Table, error) {
-		d, err := openRead(dev, false)
-		if err != nil {
-			return nil, nil, err
-		}
-		t, err := part.Read(d)
-		return d, t, err
-	}
-	wr := func() (disk.Device, *disk.Info, error) { return openForWrite(dev, *forceSys, false) }
+	o := &partOpts{c: c, pos: pos, dev: dev, size: *sizeS, start: *startS, typ: *typ, name: *name, mkfs: *format, fsType: *fsType,
+		label: *label, deep: *deep, writeKind: *writeKind, force: *force, asJSON: *asJSON, forceSys: *forceSys, dryRun: *dryRun}
 	switch sub {
 	case "show", "anzeigen":
-		d, t, err := rd()
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		if *asJSON {
-			printJSON(t)
-			return nil
-		}
-		ui.Println("  " + describe(disk.InfoFor(dev)))
-		printTable(t)
+		return o.show()
 	case "create-table", "mklabel":
-		if err := need(pos, 3, c); err != nil {
-			return err
-		}
-		kind := strings.ToLower(pos[2])
-		if kind != "gpt" && kind != "mbr" {
-			return fmt.Errorf("Tabellentyp gpt oder mbr")
-		}
-		d, inf, err := wr()
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		if !ui.ConfirmDestructive("Neue leere "+strings.ToUpper(kind)+"-Tabelle auf "+describe(inf), "JA") {
-			return fmt.Errorf("abgebrochen")
-		}
-		t := part.NewTable(d, kind)
-		if kind == "mbr" && d.Size()/int64(d.SectorSize()) > 0xFFFFFFFF {
-			ui.Warn("Laufwerk > 2 TiB: MBR kann nicht alles adressieren – GPT empfohlen")
-		}
-		if err := part.Write(d, t); err != nil {
-			return err
-		}
-		ui.OK("%s-Partitionstabelle geschrieben", strings.ToUpper(kind))
+		return o.createTable()
 	case "add", "neu":
-		d, inf, err := wr()
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		t, err := part.Read(d)
-		if err != nil {
-			return err
-		}
-		if t.Kind == "none" || t.Kind == "superfloppy" {
-			t = part.NewTable(d, "gpt")
-			ui.Info("Keine Partitionstabelle – lege GPT an")
-		}
-		var size, start int64
-		if *sizeS != "" {
-			if size, err = ui.ParseSize(*sizeS); err != nil {
-				return err
-			}
-		}
-		if *startS != "" {
-			if start, err = ui.ParseSize(*startS); err != nil {
-				return err
-			}
-		}
-		ty := *typ
-		if ty == "" && *format != "" {
-			g, m := part.TypeForFS(fsDisplay(*format))
-			if t.Kind == "gpt" {
-				ty = g
-			} else {
-				ty = fmt.Sprintf("0x%02x", m)
-			}
-		}
-		p, err := t.Add(start, size, ty, *name)
-		if err != nil {
-			return err
-		}
-		ss := int64(t.SectorSize)
-		ui.Printf("  Neue Partition %d: LBA %d–%d (%s), %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*ss), p.TypeName)
-		if !ui.Confirm("Partitionstabelle von " + inf.Path + " schreiben?") {
-			return fmt.Errorf("abgebrochen")
-		}
-		pc := *p
-		if err := part.Write(d, t); err != nil {
-			return err
-		}
-		ui.OK("Partition %d angelegt", pc.Index)
-		if *format != "" {
-			return formatPartition(d, inf, t, &pc, *format, *label)
-		}
+		return o.add()
 	case "delete", "del", "loeschen":
-		if err := need(pos, 3, c); err != nil {
-			return err
-		}
-		n, _ := strconv.Atoi(pos[2])
-		d, inf, err := wr()
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		t, err := part.Read(d)
-		if err != nil {
-			return err
-		}
-		if err := t.Delete(n); err != nil {
-			return err
-		}
-		if !ui.ConfirmDestructive(fmt.Sprintf("Partition %d auf %s entfernen (Daten bleiben bis zum Überschreiben erhalten)", n, inf.Path), "JA") {
-			return fmt.Errorf("abgebrochen")
-		}
-		if err := part.Write(d, t); err != nil {
-			return err
-		}
-		ui.OK("Partition %d entfernt. Rückgängig: 'fpt part scan %s --write %s'", n, inf.Path, t.Kind)
+		return o.delete()
 	case "shrink", "verkleinern", "grow", "vergroessern", "resize", "groesse", "move", "verschieben", "umbau", "layout",
 		"ausdehnen", "extend", "c-vergroessern", "platz", "make-space":
 		return cmdPartUmbau(c, sub, pos, umbauOpts{journal: *journal, probe: *probe, probeDir: *probeDir, resume: *resume,
-			noVerify: *noVerify, dryRun: *dryRun, noJournal: *noJournal, asJSON: *asJSON, forceSys: *forceSys})
+			noVerify: *noVerify, dryRun: o.dryRun, noJournal: *noJournal, asJSON: o.asJSON, forceSys: o.forceSys})
 	case "format":
-		if err := need(pos, 3, c); err != nil {
-			return err
-		}
-		n, _ := strconv.Atoi(pos[2])
-		if *fsType == "" {
-			return fmt.Errorf("--fs fehlt")
-		}
-		d, inf, err := wr()
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		t, err := part.Read(d)
-		if err != nil {
-			return err
-		}
-		for i := range t.Partitions {
-			if t.Partitions[i].Index == n {
-				if !ui.ConfirmDestructive(fmt.Sprintf("Partition %d auf %s mit %s formatieren", n, inf.Path, *fsType), "JA") {
-					return fmt.Errorf("abgebrochen")
-				}
-				return formatPartition(d, inf, t, &t.Partitions[i], *fsType, *label)
-			}
-		}
-		return fmt.Errorf("Partition %d nicht gefunden", n)
+		return o.format()
 	case "scan", "suchen":
-		d, err := openRead(dev, false)
-		if err != nil {
-			return err
-		}
-		if old, err := part.Read(d); err == nil && len(old.Partitions) > 0 {
-			ui.Info("Aktuelle Tabelle (%s) mit %d Partitionen – Suche läuft trotzdem über das ganze Laufwerk", old.Kind, len(old.Partitions))
-		}
-		p := ui.NewProgress("Suche", d.Size())
-		cands, err := part.Scan(d, part.ScanOptions{Deep: *deep, Progress: p, Stop: &Stop})
-		d.Close()
-		if err != nil {
-			return err
-		}
-		if *asJSON {
-			printJSON(cands)
-			return nil
-		}
-		ui.Header("Gefundene Dateisysteme")
-		var rows [][]string
-		for _, c := range cands {
-			src := c.Source
-			rows = append(rows, []string{fmt.Sprint(c.Start / 512), ui.SI(c.Size), c.FS.String(), src, fmt.Sprint(c.Score)})
-		}
-		ui.Table(os.Stdout, []string{"Start (LBA512)", "Größe", "Dateisystem", "gefunden über", "Punkte"}, rows)
-		chosen := part.SelectNonOverlapping(cands)
-		ui.Header("Vorschlag für neue Partitionstabelle")
-		for i, c := range chosen {
-			ui.Printf("  %d: Start %s, %s, %s\n", i+1, ui.SI(c.Start), ui.SI(c.Size), c.FS.String())
-		}
-		if *writeKind == "" {
-			ui.Info("Zum Schreiben: fpt part scan %s --write gpt|mbr (vorher 'fpt part backup' empfohlen)", dev)
-			return nil
-		}
-		if len(chosen) == 0 {
-			return fmt.Errorf("nichts zum Schreiben gefunden")
-		}
-		wd, inf, err := wr()
-		if err != nil {
-			return err
-		}
-		defer wd.Close()
-		bk := fmt.Sprintf("fpt-tabelle-vorher-%s.json", time.Now().Format("20060102-150405"))
-		if _, err := part.SaveBackup(wd, bk); err == nil {
-			ui.Info("Bisherige Tabellensektoren gesichert: %s", bk)
-		}
-		nt, err := part.BuildFromCandidates(wd, strings.ToLower(*writeKind), chosen)
-		if err != nil {
-			return err
-		}
-		if !ui.ConfirmDestructive("Neue Partitionstabelle auf "+describe(inf)+" schreiben", "JA") {
-			return fmt.Errorf("abgebrochen")
-		}
-		if err := part.Write(wd, nt); err != nil {
-			return err
-		}
-		ui.OK("Partitionstabelle rekonstruiert (%d Partitionen). Rückgängig: fpt part restore %s %s --force", len(chosen), dev, bk)
+		return o.scan()
 	case "convert", "umwandeln":
-		if err := need(pos, 3, c); err != nil {
-			return err
-		}
-		to := strings.ToLower(pos[2])
-		var d disk.Device
-		var inf *disk.Info
-		if *dryRun {
-			if d, err = openRead(dev, false); err != nil {
-				return err
-			}
-		} else if d, inf, err = wr(); err != nil {
-			return err
-		}
-		defer d.Close()
-		nt, notes, err := part.Convert(d, to)
-		if err != nil {
-			return err
-		}
-		ui.Header(fmt.Sprintf("Umwandlung in %s", strings.ToUpper(to)))
-		for _, p := range nt.Partitions {
-			typ := part.MBRTypeName(p.Type)
-			if to == "gpt" {
-				typ = part.GPTTypeName(p.TypeGUID)
-			}
-			ui.Printf("  %d: LBA %d–%d  %10s  %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*int64(nt.SectorSize)), typ)
-		}
-		for _, n := range notes {
-			ui.Warn("%s", n)
-		}
-		if *dryRun {
-			ui.OK("Umwandlung möglich – Daten bleiben unverändert (ohne --dry-run ausführen)")
-			return nil
-		}
-		bk := fmt.Sprintf("fpt-tabelle-vorher-%s.json", time.Now().Format("20060102-150405"))
-		if _, err := part.SaveBackup(d, bk); err != nil {
-			return fmt.Errorf("Sicherung der bisherigen Tabelle: %v", err)
-		}
-		ui.Info("Bisherige Tabellensektoren gesichert: %s", bk)
-		if !ui.ConfirmDestructive(fmt.Sprintf("Partitionstabelle von %s in %s umwandeln (Partitionen und Daten bleiben erhalten)", describe(inf), strings.ToUpper(to)), "JA") {
-			return fmt.Errorf("abgebrochen")
-		}
-		if err := part.Write(d, nt); err != nil {
-			return err
-		}
-		if to == "mbr" {
-			_ = part.ClearBackupGPT(d)
-		}
-		if err := d.Sync(); err != nil {
-			return fmt.Errorf("Umwandlung nicht sicher geschrieben (Sync: %v) – Rückgängig: fpt part restore %s %s --force", err, dev, bk)
-		}
-		ui.OK("In %s umgewandelt (%d Partitionen). Rückgängig: fpt part restore %s %s --force", strings.ToUpper(to), len(nt.Partitions), dev, bk)
+		return o.convert()
 	case "fix", "reparieren":
-		d, inf, err := wr()
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		t, err := part.Read(d)
-		if err != nil {
-			return err
-		}
-		printTable(t)
-		if t.Kind == "gpt" && t.PrimaryOK && t.BackupOK && (t.BackupLBA == 0 || t.BackupLBA == t.DiskSectors-1) {
-			ui.OK("GPT ist intakt – nichts zu tun")
-			return nil
-		}
-		if !ui.Confirm("GPT auf " + inf.Path + " reparieren?") {
-			return fmt.Errorf("abgebrochen")
-		}
-		nt, actions, err := part.Fix(d)
-		for _, a := range actions {
-			ui.Info("%s", a)
-		}
-		if err != nil {
-			return err
-		}
-		printTable(nt)
-		ui.OK("GPT repariert")
+		return o.fix()
 	case "bootfix":
-		if err := need(pos, 3, c); err != nil {
-			return err
-		}
-		n, _ := strconv.Atoi(pos[2])
-		d, _, err := wr()
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		t, err := part.Read(d)
-		if err != nil {
-			return err
-		}
-		for _, p := range t.Partitions {
-			if p.Index == n {
-				ss := int64(t.SectorSize)
-				msg, err := part.RepairBoot(d, int64(p.StartLBA)*ss, int64(p.Sectors())*ss, false)
-				if err != nil {
-					return err
-				}
-				if strings.Contains(msg, "intakt") {
-					ui.OK("%s", msg)
-					return nil
-				}
-				ui.Info("Möglich: %s", msg)
-				if !ui.Confirm("Reparatur durchführen?") {
-					return fmt.Errorf("abgebrochen")
-				}
-				msg, err = part.RepairBoot(d, int64(p.StartLBA)*ss, int64(p.Sectors())*ss, true)
-				if err != nil {
-					return err
-				}
-				ui.OK("%s", msg)
-				return nil
-			}
-		}
-		return fmt.Errorf("Partition %d nicht gefunden", n)
+		return o.bootfix()
 	case "backup", "sichern":
-		if err := need(pos, 3, c); err != nil {
-			return err
-		}
-		d, err := openRead(dev, false)
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		bk, err := part.SaveBackup(d, pos[2])
-		if err != nil {
-			return err
-		}
-		ui.OK("Tabelle (%s, %d Bereiche) gesichert: %s", bk.Kind, len(bk.Chunks), pos[2])
+		return o.backup()
 	case "restore":
-		if err := need(pos, 3, c); err != nil {
-			return err
-		}
-		d, inf, err := wr()
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		if !ui.ConfirmDestructive("Partitionstabelle von "+inf.Path+" aus "+pos[2]+" wiederherstellen", "JA") {
-			return fmt.Errorf("abgebrochen")
-		}
-		bk, err := part.RestoreBackup(d, pos[2], *force)
-		if err != nil {
-			return err
-		}
-		ui.OK("Tabelle vom %s wiederhergestellt", bk.Created.Format("02.01.2006 15:04"))
+		return o.restore()
 	default:
 		return fmt.Errorf("unbekannter Unterbefehl %q", sub)
 	}
+}
+
+// partOpts sind Laufwerk und Optionen eines 'fpt part'-Aufrufs. Je Unterbefehl gibt es eine Methode.
+type partOpts struct {
+	c   *command
+	pos []string // Unterbefehl, Laufwerk, weitere Angaben
+	dev string
+
+	size, start, typ, name string
+	mkfs                   string // --format: nach dem Anlegen formatieren
+	fsType, label          string
+	writeKind              string // --write: gefundene Partitionen als neue Tabelle schreiben
+	deep, force, asJSON    bool
+	forceSys, dryRun       bool
+}
+
+// openTable öffnet das Laufwerk nur zum Lesen und liest seine Tabelle.
+func (o *partOpts) openTable() (disk.Device, *part.Table, error) {
+	d, err := openRead(o.dev, false)
+	if err != nil {
+		return nil, nil, err
+	}
+	t, err := part.Read(d)
+	if err != nil {
+		d.Close()
+		return nil, nil, err
+	}
+	return d, t, nil
+}
+
+func (o *partOpts) openWrite() (disk.Device, *disk.Info, error) {
+	return openForWrite(o.dev, o.forceSys, false)
+}
+
+// show zeigt die Partitionstabelle.
+func (o *partOpts) show() error {
+	d, t, err := o.openTable()
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if o.asJSON {
+		printJSON(t)
+		return nil
+	}
+	ui.Println("  " + describe(disk.InfoFor(o.dev)))
+	printTable(t)
+	return nil
+}
+
+// createTable legt eine neue, leere Tabelle an.
+func (o *partOpts) createTable() error {
+	if err := need(o.pos, 3, o.c); err != nil {
+		return err
+	}
+	kind := strings.ToLower(o.pos[2])
+	if kind != "gpt" && kind != "mbr" {
+		return fmt.Errorf("Tabellentyp gpt oder mbr")
+	}
+	d, inf, err := o.openWrite()
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if !ui.ConfirmDestructive("Neue leere "+strings.ToUpper(kind)+"-Tabelle auf "+describe(inf), "JA") {
+		return fmt.Errorf("abgebrochen")
+	}
+	t := part.NewTable(d, kind)
+	if kind == "mbr" && d.Size()/int64(d.SectorSize()) > 0xFFFFFFFF {
+		ui.Warn("Laufwerk > 2 TiB: MBR kann nicht alles adressieren – GPT empfohlen")
+	}
+	if err := part.Write(d, t); err != nil {
+		return err
+	}
+	ui.OK("%s-Partitionstabelle geschrieben", strings.ToUpper(kind))
+	return nil
+}
+
+// add legt eine Partition an und formatiert sie auf Wunsch.
+func (o *partOpts) add() error {
+	d, inf, err := o.openWrite()
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	t, err := part.Read(d)
+	if err != nil {
+		return err
+	}
+	if t.Kind == "none" || t.Kind == "superfloppy" {
+		t = part.NewTable(d, "gpt")
+		ui.Info("Keine Partitionstabelle – lege GPT an")
+	}
+	var size, start int64
+	if o.size != "" {
+		if size, err = ui.ParseSize(o.size); err != nil {
+			return err
+		}
+	}
+	if o.start != "" {
+		if start, err = ui.ParseSize(o.start); err != nil {
+			return err
+		}
+	}
+	ty := o.typ
+	if ty == "" && o.mkfs != "" {
+		g, m := part.TypeForFS(fsDisplay(o.mkfs))
+		if t.Kind == "gpt" {
+			ty = g
+		} else {
+			ty = fmt.Sprintf("0x%02x", m)
+		}
+	}
+	p, err := t.Add(start, size, ty, o.name)
+	if err != nil {
+		return err
+	}
+	ss := int64(t.SectorSize)
+	ui.Printf("  Neue Partition %d: LBA %d–%d (%s), %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*ss), p.TypeName)
+	if !ui.Confirm("Partitionstabelle von " + inf.Path + " schreiben?") {
+		return fmt.Errorf("abgebrochen")
+	}
+	pc := *p
+	if err := part.Write(d, t); err != nil {
+		return err
+	}
+	ui.OK("Partition %d angelegt", pc.Index)
+	if o.mkfs != "" {
+		return formatPartition(d, inf, t, &pc, o.mkfs, o.label)
+	}
+	return nil
+}
+
+// delete entfernt eine Partition aus der Tabelle.
+func (o *partOpts) delete() error {
+	if err := need(o.pos, 3, o.c); err != nil {
+		return err
+	}
+	n, _ := strconv.Atoi(o.pos[2])
+	d, inf, err := o.openWrite()
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	t, err := part.Read(d)
+	if err != nil {
+		return err
+	}
+	if err := t.Delete(n); err != nil {
+		return err
+	}
+	if !ui.ConfirmDestructive(fmt.Sprintf("Partition %d auf %s entfernen (Daten bleiben bis zum Überschreiben erhalten)", n, inf.Path), "JA") {
+		return fmt.Errorf("abgebrochen")
+	}
+	if err := part.Write(d, t); err != nil {
+		return err
+	}
+	ui.OK("Partition %d entfernt. Rückgängig: 'fpt part scan %s --write %s'", n, inf.Path, t.Kind)
+	return nil
+}
+
+// format formatiert eine Partition.
+func (o *partOpts) format() error {
+	if err := need(o.pos, 3, o.c); err != nil {
+		return err
+	}
+	n, _ := strconv.Atoi(o.pos[2])
+	if o.fsType == "" {
+		return fmt.Errorf("--fs fehlt")
+	}
+	d, inf, err := o.openWrite()
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	t, err := part.Read(d)
+	if err != nil {
+		return err
+	}
+	for i := range t.Partitions {
+		if t.Partitions[i].Index == n {
+			if !ui.ConfirmDestructive(fmt.Sprintf("Partition %d auf %s mit %s formatieren", n, inf.Path, o.fsType), "JA") {
+				return fmt.Errorf("abgebrochen")
+			}
+			return formatPartition(d, inf, t, &t.Partitions[i], o.fsType, o.label)
+		}
+	}
+	return fmt.Errorf("Partition %d nicht gefunden", n)
+}
+
+// scan sucht verlorene Partitionen und schreibt auf Wunsch eine neue Tabelle.
+func (o *partOpts) scan() error {
+	d, err := openRead(o.dev, false)
+	if err != nil {
+		return err
+	}
+	if old, err := part.Read(d); err == nil && len(old.Partitions) > 0 {
+		ui.Info("Aktuelle Tabelle (%s) mit %d Partitionen – Suche läuft trotzdem über das ganze Laufwerk", old.Kind, len(old.Partitions))
+	}
+	p := ui.NewProgress("Suche", d.Size())
+	cands, err := part.Scan(d, part.ScanOptions{Deep: o.deep, Progress: p, Stop: &Stop})
+	d.Close()
+	if err != nil {
+		return err
+	}
+	if o.asJSON {
+		printJSON(cands)
+		return nil
+	}
+	ui.Header("Gefundene Dateisysteme")
+	var rows [][]string
+	for _, c := range cands {
+		src := c.Source
+		rows = append(rows, []string{fmt.Sprint(c.Start / 512), ui.SI(c.Size), c.FS.String(), src, fmt.Sprint(c.Score)})
+	}
+	ui.Table(os.Stdout, []string{"Start (LBA512)", "Größe", "Dateisystem", "gefunden über", "Punkte"}, rows)
+	chosen := part.SelectNonOverlapping(cands)
+	ui.Header("Vorschlag für neue Partitionstabelle")
+	for i, c := range chosen {
+		ui.Printf("  %d: Start %s, %s, %s\n", i+1, ui.SI(c.Start), ui.SI(c.Size), c.FS.String())
+	}
+	if o.writeKind == "" {
+		ui.Info("Zum Schreiben: fpt part scan %s --write gpt|mbr (vorher 'fpt part backup' empfohlen)", o.dev)
+		return nil
+	}
+	if len(chosen) == 0 {
+		return fmt.Errorf("nichts zum Schreiben gefunden")
+	}
+	wd, inf, err := o.openWrite()
+	if err != nil {
+		return err
+	}
+	defer wd.Close()
+	bk := fmt.Sprintf("fpt-tabelle-vorher-%s.json", time.Now().Format("20060102-150405"))
+	if _, err := part.SaveBackup(wd, bk); err == nil {
+		ui.Info("Bisherige Tabellensektoren gesichert: %s", bk)
+	}
+	nt, err := part.BuildFromCandidates(wd, strings.ToLower(o.writeKind), chosen)
+	if err != nil {
+		return err
+	}
+	if !ui.ConfirmDestructive("Neue Partitionstabelle auf "+describe(inf)+" schreiben", "JA") {
+		return fmt.Errorf("abgebrochen")
+	}
+	if err := part.Write(wd, nt); err != nil {
+		return err
+	}
+	ui.OK("Partitionstabelle rekonstruiert (%d Partitionen). Rückgängig: fpt part restore %s %s --force", len(chosen), o.dev, bk)
+	return nil
+}
+
+// convert wandelt MBR und GPT ineinander um, ohne die Daten zu ändern.
+func (o *partOpts) convert() error {
+	if err := need(o.pos, 3, o.c); err != nil {
+		return err
+	}
+	to := strings.ToLower(o.pos[2])
+	var d disk.Device
+	var inf *disk.Info
+	var err error
+	if o.dryRun {
+		if d, err = openRead(o.dev, false); err != nil {
+			return err
+		}
+	} else if d, inf, err = o.openWrite(); err != nil {
+		return err
+	}
+	defer d.Close()
+	nt, notes, err := part.Convert(d, to)
+	if err != nil {
+		return err
+	}
+	ui.Header(fmt.Sprintf("Umwandlung in %s", strings.ToUpper(to)))
+	for _, p := range nt.Partitions {
+		typ := part.MBRTypeName(p.Type)
+		if to == "gpt" {
+			typ = part.GPTTypeName(p.TypeGUID)
+		}
+		ui.Printf("  %d: LBA %d–%d  %10s  %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*int64(nt.SectorSize)), typ)
+	}
+	for _, n := range notes {
+		ui.Warn("%s", n)
+	}
+	if o.dryRun {
+		ui.OK("Umwandlung möglich – Daten bleiben unverändert (ohne --dry-run ausführen)")
+		return nil
+	}
+	bk := fmt.Sprintf("fpt-tabelle-vorher-%s.json", time.Now().Format("20060102-150405"))
+	if _, err := part.SaveBackup(d, bk); err != nil {
+		return fmt.Errorf("Sicherung der bisherigen Tabelle: %v", err)
+	}
+	ui.Info("Bisherige Tabellensektoren gesichert: %s", bk)
+	if !ui.ConfirmDestructive(fmt.Sprintf("Partitionstabelle von %s in %s umwandeln (Partitionen und Daten bleiben erhalten)", describe(inf), strings.ToUpper(to)), "JA") {
+		return fmt.Errorf("abgebrochen")
+	}
+	if err := part.Write(d, nt); err != nil {
+		return err
+	}
+	if to == "mbr" {
+		_ = part.ClearBackupGPT(d)
+	}
+	if err := d.Sync(); err != nil {
+		return fmt.Errorf("Umwandlung nicht sicher geschrieben (Sync: %v) – Rückgängig: fpt part restore %s %s --force", err, o.dev, bk)
+	}
+	ui.OK("In %s umgewandelt (%d Partitionen). Rückgängig: fpt part restore %s %s --force", strings.ToUpper(to), len(nt.Partitions), o.dev, bk)
+	return nil
+}
+
+// fix repariert eine beschädigte GPT.
+func (o *partOpts) fix() error {
+	d, inf, err := o.openWrite()
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	t, err := part.Read(d)
+	if err != nil {
+		return err
+	}
+	printTable(t)
+	if t.Kind == "gpt" && t.PrimaryOK && t.BackupOK && (t.BackupLBA == 0 || t.BackupLBA == t.DiskSectors-1) {
+		ui.OK("GPT ist intakt – nichts zu tun")
+		return nil
+	}
+	if !ui.Confirm("GPT auf " + inf.Path + " reparieren?") {
+		return fmt.Errorf("abgebrochen")
+	}
+	nt, actions, err := part.Fix(d)
+	for _, a := range actions {
+		ui.Info("%s", a)
+	}
+	if err != nil {
+		return err
+	}
+	printTable(nt)
+	ui.OK("GPT repariert")
+	return nil
+}
+
+// bootfix repariert den Bootsektor einer Partition.
+func (o *partOpts) bootfix() error {
+	if err := need(o.pos, 3, o.c); err != nil {
+		return err
+	}
+	n, _ := strconv.Atoi(o.pos[2])
+	d, _, err := o.openWrite()
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	t, err := part.Read(d)
+	if err != nil {
+		return err
+	}
+	for _, p := range t.Partitions {
+		if p.Index == n {
+			ss := int64(t.SectorSize)
+			msg, err := part.RepairBoot(d, int64(p.StartLBA)*ss, int64(p.Sectors())*ss, false)
+			if err != nil {
+				return err
+			}
+			if strings.Contains(msg, "intakt") {
+				ui.OK("%s", msg)
+				return nil
+			}
+			ui.Info("Möglich: %s", msg)
+			if !ui.Confirm("Reparatur durchführen?") {
+				return fmt.Errorf("abgebrochen")
+			}
+			msg, err = part.RepairBoot(d, int64(p.StartLBA)*ss, int64(p.Sectors())*ss, true)
+			if err != nil {
+				return err
+			}
+			ui.OK("%s", msg)
+			return nil
+		}
+	}
+	return fmt.Errorf("Partition %d nicht gefunden", n)
+}
+
+// backup sichert die Tabellensektoren in eine Datei.
+func (o *partOpts) backup() error {
+	if err := need(o.pos, 3, o.c); err != nil {
+		return err
+	}
+	d, err := openRead(o.dev, false)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	bk, err := part.SaveBackup(d, o.pos[2])
+	if err != nil {
+		return err
+	}
+	ui.OK("Tabelle (%s, %d Bereiche) gesichert: %s", bk.Kind, len(bk.Chunks), o.pos[2])
+	return nil
+}
+
+// restore spielt gesicherte Tabellensektoren zurück.
+func (o *partOpts) restore() error {
+	if err := need(o.pos, 3, o.c); err != nil {
+		return err
+	}
+	d, inf, err := o.openWrite()
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if !ui.ConfirmDestructive("Partitionstabelle von "+inf.Path+" aus "+o.pos[2]+" wiederherstellen", "JA") {
+		return fmt.Errorf("abgebrochen")
+	}
+	bk, err := part.RestoreBackup(d, o.pos[2], o.force)
+	if err != nil {
+		return err
+	}
+	ui.OK("Tabelle vom %s wiederhergestellt", bk.Created.Format("02.01.2006 15:04"))
 	return nil
 }
 

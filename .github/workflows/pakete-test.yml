@@ -47,6 +47,7 @@ jobs:
         with:
           name: pakete
           path: dist/pakete/
+          retention-days: 3
 
   installieren:
     needs: [bauen]
@@ -116,6 +117,7 @@ jobs:
           name: site
           path: site/
           include-hidden-files: true
+          retention-days: 3
 
   aus-paketquelle:
     needs: [paketquellen]

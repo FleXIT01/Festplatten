@@ -6,6 +6,8 @@ name: Test und Build
 on:
   push:
     branches: [main]
+    # reine Doku-Änderungen prüft doku.yml; bucket/ und Formula/ schreibt der Release-Ablauf
+    paths-ignore: ['**.md', 'docs/**', 'bucket/**', 'Formula/**']
   pull_request:
   workflow_dispatch:
 
@@ -126,6 +128,7 @@ jobs:
         with:
           name: fpt-alle-plattformen
           path: dist/
+          retention-days: 3
 
   live-iso:
     needs: test
@@ -146,3 +149,4 @@ jobs:
           path: |
             dist/fpt-live.iso
             dist/boot-assets/
+          retention-days: 3

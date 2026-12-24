@@ -57,6 +57,7 @@ jobs:
         with:
           name: binaries
           path: dist/
+          retention-days: 3
 
   # Linux-Pakete (deb, rpm, Arch, Alpine) aus denselben Programmen – siehe scripts/packages.sh
   pakete:
@@ -79,6 +80,7 @@ jobs:
         with:
           name: pakete
           path: dist/pakete/
+          retention-days: 3
 
   live-iso:
     needs: [pruefen]
@@ -101,6 +103,7 @@ jobs:
           path: |
             dist/fpt-live.iso
             dist/boot-assets.tar.gz
+          retention-days: 3
 
   # Android-App: signiert mit dem festen Schlüssel aus den Secrets (scripts/android-key.sh), sonst
   # könnten Nutzer nicht aktualisieren. Ohne Secret erscheint das Release ohne Android-App (Warnung).
@@ -133,6 +136,7 @@ jobs:
           name: android
           path: dist/fpt-fernbedienung.apk
           if-no-files-found: ignore
+          retention-days: 3
 
   # Windows-Programme mit SignPath signieren (kostenlos für Open Source, dann keine SmartScreen-Warnung
   # „Unbekannter Herausgeber“). Läuft nur, wenn das Secret SIGNPATH_API_TOKEN und die Variable
@@ -160,6 +164,7 @@ jobs:
         with:
           name: windows-unsigniert
           path: dist/*.exe
+          retention-days: 3
       - if: steps.an.outputs.an == '1'
         uses: signpath/github-action-submit-signing-request@v1
         with:
@@ -175,6 +180,7 @@ jobs:
         with:
           name: windows-signiert
           path: signiert/
+          retention-days: 3
 
   publish:
     needs: [binaries, pakete, live-iso, android, windows-signieren]

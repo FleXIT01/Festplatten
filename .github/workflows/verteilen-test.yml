@@ -56,6 +56,7 @@ jobs:
             site/
             verteilen/
           include-hidden-files: true
+          retention-days: 3
 
   homebrew:
     needs: [erzeugen]
