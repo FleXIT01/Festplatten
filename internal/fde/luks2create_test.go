@@ -3,6 +3,7 @@ package fde
 import (
 	"bytes"
 	"crypto/rand"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -101,6 +102,52 @@ for sec in (0, 2047, 6143):
 	for i, sec := range []int{0, 2047, 6143} {
 		if !bytes.Equal(pt[i*512:(i+1)*512], want[sec*512:(sec+1)*512]) {
 			t.Fatalf("unabhängige Entschlüsselung von Sektor %d weicht ab", sec)
+		}
+	}
+}
+
+// Kopf lesen ohne Kennwort: Verfahren und Schlüsselplätze wie angelegt; Fremdes und Abgeschnittenes wird abgelehnt.
+func TestInspectLUKS(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.luks")
+	o := fastKDF
+	o.MinSize = 1 << 20
+	v, err := CreateLUKS2(p, []byte("Geheim-12"), o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Close()
+	d, err := disk.Open(p, disk.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inf, err := InspectLUKS(d, 0)
+	if err != nil || inf.Version != 2 || inf.Cipher != "aes-xts-plain64" || inf.Bits != 512 || len(inf.Keyslots) != 1 || inf.UUID == "" {
+		t.Errorf("%+v, %v", inf, err)
+	}
+	if _, err := InspectLUKS(d, 4096); err == nil {
+		t.Error("kein Kopf, trotzdem erkannt")
+	}
+	d.Close()
+	raw, _ := os.ReadFile(p)
+	short := filepath.Join(t.TempDir(), "kurz.luks")
+	os.WriteFile(short, raw[:4096], 0o600)
+	k, err := disk.Open(short, disk.OpenOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer k.Close()
+	if _, err := InspectLUKS(k, 0); err == nil {
+		t.Error("abgeschnittener Kopf angenommen")
+	}
+}
+
+// Der Hinweis zum falschen Kennwort nennt die wahrscheinliche Ursache, nie das Kennwort selbst.
+func TestHintKey(t *testing.T) {
+	for pw, want := range map[string]string{"": "", "hallo123": "", "hallo123 ": "Leerzeichen", "HALLO123": "Feststelltaste", "Grüße": "Tastatur", "12345678": ""} {
+		t.Setenv("FPT_KEY", pw)
+		err := HintKey(ErrWrongKey)
+		if !errors.Is(err, ErrWrongKey) || (want == "") != (err == ErrWrongKey) || !strings.Contains(err.Error(), want) || pw != "" && strings.Contains(err.Error(), strings.TrimSpace(pw)) {
+			t.Errorf("%q: %v", pw, err)
 		}
 	}
 }

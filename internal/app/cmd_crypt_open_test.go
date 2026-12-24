@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 
 	"runtime"
+	"strings"
 	"testing"
 
+	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -84,5 +86,16 @@ func TestCryptListJSON(t *testing.T) {
 	}
 	if b, err := os.ReadFile(filepath.Join(dir, "test.txt")); err != nil || string(b) != "Hallo aus VeraCrypt (normal)\n" {
 		t.Errorf("herausgeholt: %q, %v", b, err)
+	}
+}
+
+// Eingeschränkte Rechtestufe: Verschlüsselung entfernen und beschreibbar öffnen bleiben gesperrt.
+func TestCryptWriteGuard(t *testing.T) {
+	disk.WriteGuard = rightsWriteGuard("retten")
+	defer func() { disk.WriteGuard = nil }()
+	for name, f := range map[string]func(string) error{"remove": removeEncryption, "windows": mountWindows} {
+		if err := f("Q:"); err == nil || !strings.Contains(err.Error(), "Rechtestufe") {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

@@ -192,6 +192,11 @@ Get-Partition -DiskNumber $n | Where-Object { $_.DriveLetter } | Select-Object -
 }
 
 func mountWindows(src string) error {
+	if disk.WriteGuard != nil { // im System geöffnet ist es beschreibbar, nur lesend geht hier nicht
+		if err := disk.WriteGuard(src); err != nil {
+			return err
+		}
+	}
 	vol, err := windowsVolume(src)
 	if err != nil {
 		return fmt.Errorf("%w. Windows öffnet selbst nur BitLocker; aus LUKS und VeraCrypt holt fpt die Dateien mit --files heraus", err)
@@ -280,6 +285,11 @@ func macWithPassword(what string, id string, args ...string) error {
 func mountMac(src string) error {
 	if runtime.GOOS != "darwin" {
 		return fmt.Errorf("FileVault öffnet nur macOS im System – die Dateien mit --files herausholen")
+	}
+	if disk.WriteGuard != nil { // im System geöffnet ist es beschreibbar, nur lesend geht hier nicht
+		if err := disk.WriteGuard(src); err != nil {
+			return err
+		}
 	}
 	id, err := macVolume(src)
 	if err != nil {
