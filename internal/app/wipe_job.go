@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -422,13 +423,30 @@ func (w *wipeRun) checkHPA() error {
 		w.logf("WARNUNG: HPA aktiv – versteckter Bereich wird NICHT gelöscht (--remove-hpa)")
 		return nil
 	}
-	if err := sanitize.RemoveHPA(w.d, id, h, true); err != nil {
+	if err := freeHPA(w.d, id, h); errors.Is(err, errReplug) {
+		return err
+	} else if err != nil {
 		// Nicht still weiterlöschen: sonst bliebe der versteckte Bereich ungelöscht, obwohl
 		// der Plan ihn einschließt. Abbruch vor dem ersten Schreibzugriff.
 		return fmt.Errorf("HPA (versteckter Bereich) ließ sich nicht entfernen: %v – Löschen abgebrochen, bevor etwas geschrieben wurde. Abhilfe: Laufwerk direkt per SATA anschließen (nicht über USB) und neu versuchen, oder bewusst ohne versteckten Bereich löschen mit --method zero (das Zertifikat weist die HPA dann als „AKTIV – versteckt“ aus)", err)
 	}
-	w.logf("HPA entfernt – volle native Kapazität wird gelöscht. Hinweis: Kernel erkennt neue Größe ggf. erst nach Neuanschluss.")
+	w.logf("HPA entfernt – volle native Kapazität wird gelöscht.")
 	w.dev.HPA = "entfernt vor dem Löschen"
+	return nil
+}
+
+// errReplug: Der versteckte Bereich ist frei, für das Betriebssystem endet das Laufwerk aber noch an der alten
+// Stelle. Jetzt zu löschen hieße, den eben freigelegten Teil stillschweigend auszulassen.
+var errReplug = errors.New("Der versteckte Bereich (HPA) ist jetzt freigelegt, aber das Betriebssystem kennt die neue Größe noch nicht. Bitte das Laufwerk neu anstecken (eingebautes Laufwerk: Rechner ganz ausschalten und wieder einschalten) und das Löschen noch einmal starten. Gelöscht wurde noch nichts.")
+
+// freeHPA entfernt den versteckten Bereich dauerhaft und prüft, ob das Betriebssystem ihn auch sieht (sonst errReplug).
+func freeHPA(d disk.Device, id *ata.Identify, h *sanitize.HPAInfo) error {
+	if err := sanitize.RemoveHPA(d, id, h, true); err != nil {
+		return err
+	}
+	if d.Size() < int64(h.NativeSectors)*int64(id.LogicalSector) {
+		return errReplug
+	}
 	return nil
 }
 

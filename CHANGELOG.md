@@ -2,6 +2,17 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben
+- **Versteckter Bereich (HPA) blieb womöglich ungelöscht:** Nach dem Freilegen kennt das Betriebssystem die neue Größe
+  erst, wenn das Laufwerk neu angesteckt wird. `fpt wipe` und `fpt clean` löschten bis dahin nur den alten, sichtbaren
+  Teil, im Zertifikat stand aber „entfernt“ und „ERFOLGREICH“. Jetzt bricht fpt ab, bevor etwas gelöscht wird, und sagt,
+  dass das Laufwerk neu angesteckt werden muss. Betroffen sind nur SATA/ATA-Laufwerke mit HPA, das sind wenige.
+- **`fpt clean` nannte ein Laufwerk sauber, dessen HPA sich nicht entfernen ließ.** Das Ergebnis ist jetzt „TEILWEISE“, und
+  fpt meldet einen Fehler.
+- Im Zertifikat von `fpt clean` standen in anderen Sprachen einige Angaben auf Deutsch.
+
 ## [2.13.0] – 2026-12-24
 
 ### Neu

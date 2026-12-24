@@ -96,8 +96,11 @@ func TestHPACommands(t *testing.T) {
 		t.Error("Größe 0 angenommen")
 	}
 	s := spyOn(t, d)
-	if err := SetMaxSectors(d, id, native, true); err != nil || d.Size() != int64(native)*512 {
-		t.Fatalf("HPA entfernen: %v, %d", err, d.Size())
+	if err := SetMaxSectors(d, id, native, true); err != nil || d.Size() == int64(native)*512 {
+		t.Fatalf("HPA entfernen: %v, %d (das System sieht die neue Größe erst nach dem Neuanstecken)", err, d.Size())
+	}
+	if d.Replug(); d.Size() != int64(native)*512 {
+		t.Fatalf("nach dem Neuanstecken %d", d.Size())
 	}
 	// SET MAX muss unmittelbar auf READ NATIVE MAX folgen, dauerhaft = Zähler 1
 	if len(s.regs) != 2 || s.regs[0].Command != 0x27 || s.regs[1].Command != 0x37 || s.regs[1].Count != 1 || s.regs[1].LBA != native-1 {

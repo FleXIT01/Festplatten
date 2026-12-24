@@ -530,6 +530,9 @@ Prüfen: `fpt cert verify zertifikate/fpt-zertifikat-….json`. Den öffentliche
   entstanden sind.
 * **HPA/DCO lückenlos**: versteckte Bereiche werden immer ausgewiesen – auch „nicht vorhanden“ bzw.
   „entfällt (kein ATA/SATA-Laufwerk)“ – samt nativer Kapazität, wenn sie von der sichtbaren abweicht.
+  Hat fpt eine HPA gerade erst freigelegt, bricht es vor dem Löschen ab: Das Betriebssystem sieht den Bereich
+  erst, wenn das Laufwerk neu angesteckt ist (eingebaut: Rechner aus- und wieder einschalten). Danach löscht
+  derselbe Befehl alles.
 * **Einstufung nach NIST SP 800-88 Rev. 2 und IEEE 2883-2022**: Rev. 2 (September 2025) legt die Stufen
   *Clear*, *Purge* und *Destroy* fest und verweist für die Verfahren je Datenträger auf IEEE 2883. Das
   Zertifikat nennt die erreichte Stufe und das Verfahren in den Begriffen von IEEE 2883 (z. B. „Purge –
@@ -589,7 +592,8 @@ sudo fpt clean /dev/sdb --fs fat32 --fs-label SAUBER --cert-dir zertifikate
 
 * fpt **hängt den Datenträger nie ein und führt nichts von ihm aus** – es schreibt nur Rohblöcke. Schadcode
   kann dabei nicht starten. Das Überschreiben zerstört ihn samt Bootsektoren, Partitionstabellen und – bei
-  ATA – versteckten Bereichen (HPA/DCO).
+  ATA – dem versteckten Bereich HPA. Lässt sich der nicht entfernen, steht im Zertifikat „TEILWEISE“. Einen per
+  DCO verkleinerten Datenträger setzt `fpt hpa GERÄT --dco-restore` vorher zurück.
 * Danach legt fpt eine frische Partitionstabelle und ein leeres Dateisystem an (FAT32 ohne Zusatzwerkzeuge;
   `--fs ntfs|exfat|ext4` nutzt die Werkzeuge des Betriebssystems).
 * `--random` überschreibt mit Zufall statt Nullen (gleich sicher gegen Schadcode), `--proof` sucht danach

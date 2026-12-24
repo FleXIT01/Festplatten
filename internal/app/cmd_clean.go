@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 	"strings"
@@ -21,7 +22,7 @@ func init() {
 		usage: `clean GERÄT [--fs fat32|ntfs|exfat|ext4] [--label NAME] [--random] [--keep-table] [--cert-dir DIR]
        Für Datenträger mit Schadsoftware oder unbekanntem Inhalt. fpt hängt NICHTS ein und führt NICHTS aus –
        es schreibt nur Rohblöcke. Zuerst wird das ganze Laufwerk überschrieben (dabei werden Bootsektoren,
-       Partitionstabellen und – bei ATA – versteckte Bereiche HPA/DCO erfasst), wodurch Schadcode zerstört
+       Partitionstabellen und – bei ATA – der versteckte Bereich HPA erfasst), wodurch Schadcode zerstört
        wird; danach werden eine neue Partitionstabelle und ein leeres Dateisystem angelegt.
        WICHTIG: Eine infizierte Platte zum Reinigen möglichst über einen Schreibschutz-Adapter anschließen
        oder vom fpt-Live-System aus arbeiten – dann kann das Betriebssystem sie gar nicht erst einhängen.`,
@@ -63,20 +64,26 @@ func cmdClean(args []string) error {
 	}
 
 	// Versteckte Bereiche (HPA) einbeziehen, damit dort nichts überlebt.
-	hpaNote := "nicht zutreffend"
+	hpaNote := ui.N("nicht zutreffend")
+	hpaLeft := false // versteckter Bereich bleibt ungelöscht
 	if !d.IsFile() {
 		if id, e := ata.IdentifyATA(d); e == nil {
 			h := sanitize.CheckHPA(d, id)
-			if h.HPAActive {
-				if e := sanitize.RemoveHPA(d, id, h, true); e == nil {
+			if h.Error != "" {
+				hpaNote = ui.N("nicht feststellbar")
+			} else if h.HPAActive {
+				if e := freeHPA(d, id, h); errors.Is(e, errReplug) {
+					return e
+				} else if e == nil {
 					ui.OK("Versteckter Bereich (HPA) entfernt – die volle native Kapazität wird überschrieben.")
-					hpaNote = "entfernt, volle Kapazität überschrieben"
+					hpaNote = ui.N("entfernt, volle Kapazität überschrieben")
 				} else {
 					ui.Warn("HPA konnte nicht entfernt werden: %v", e)
-					hpaNote = "aktiv – konnte nicht entfernt werden"
+					hpaNote = ui.N("aktiv – konnte nicht entfernt werden")
+					hpaLeft = true
 				}
 			} else {
-				hpaNote = "keiner vorhanden"
+				hpaNote = ui.N("keiner vorhanden")
 			}
 		}
 	}
@@ -92,7 +99,7 @@ func cmdClean(args []string) error {
 	}
 	ui.OK("Ganzes Laufwerk überschrieben (%s, %d nicht beschreibbare Sektoren).", method.Name, len(r.BadSectors))
 
-	proofNote := "nicht durchgeführt"
+	proofNote := ui.N("nicht durchgeführt")
 	proofFailed := false
 	if *proof {
 		found, note := recoveryProof(d, 0, d.Size())
@@ -127,16 +134,16 @@ func cmdClean(args []string) error {
 		if err != nil {
 			// Die Löschung ist geschehen – das Zertifikat muss trotzdem entstehen, mit fehlgeschlagener Neuanlage.
 			ui.Err("Partitionstabelle: %v", err)
-			tblDone = "nicht angelegt (" + err.Error() + ")"
-			fsDone = "nicht angelegt"
+			tblDone = fmt.Sprintf(ui.N("nicht angelegt (%s)"), err)
+			fsDone = ui.N("nicht angelegt")
 			fsFailed = true
 		} else {
 			_ = disk.RereadPartitions(d)
-			tblDone = strings.ToUpper(kind) + " mit einer Partition"
+			tblDone = fmt.Sprintf(ui.N("%s mit einer Partition"), strings.ToUpper(kind))
 			ui.OK("Neue %s geschrieben.", tblDone)
 			if err := formatPartition(d, inf, t, p, *fsName, *label); err != nil {
 				ui.Err("Formatieren: %v", err)
-				fsDone = "nicht formatiert (" + err.Error() + ")"
+				fsDone = fmt.Sprintf(ui.N("nicht formatiert (%s)"), err)
 				fsFailed = true
 			} else {
 				fsDone = strings.ToLower(*fsName)
@@ -151,22 +158,25 @@ func cmdClean(args []string) error {
 	p.Standard = ui.N("Reinigung: vollständiges Überschreiben + Neuanlage (kein Einhängen, keine Ausführung)")
 	p.Compliance = sanitizeCompliance("", "Clear")
 	// Löschung und Neuanlage getrennt ausweisen; das Gesamtergebnis sagt nicht mehr, als belegt ist.
-	erase := "ERFOLGREICH – ganzes Laufwerk überschrieben und geprüft"
-	if proofFailed {
-		erase = "FEHLGESCHLAGEN – die Gegenprobe fand noch Dateireste"
+	erase := ui.N("ERFOLGREICH – ganzes Laufwerk überschrieben und geprüft")
+	if hpaLeft {
+		erase = ui.N("TEILWEISE – sichtbarer Teil überschrieben, versteckter Bereich (HPA) nicht gelöscht")
 	}
-	recreate := "ERFOLGREICH – " + tblDone + ", " + fsDone
+	if proofFailed {
+		erase = ui.N("FEHLGESCHLAGEN – die Gegenprobe fand noch Dateireste")
+	}
+	recreate := fmt.Sprintf(ui.N("ERFOLGREICH – %s, %s"), tblDone, fsDone)
 	switch {
 	case *keepTable:
-		recreate = "nicht verlangt (--keep-table)"
+		recreate = ui.N("nicht verlangt (--keep-table)")
 	case fsFailed:
-		recreate = "FEHLGESCHLAGEN – Tabelle: " + tblDone + ", Dateisystem: " + fsDone
+		recreate = fmt.Sprintf(ui.N("FEHLGESCHLAGEN – Tabelle: %s, Dateisystem: %s"), tblDone, fsDone)
 	}
 	p.Result = "ERFOLGREICH"
 	switch {
 	case proofFailed:
 		p.Result = "FEHLGESCHLAGEN"
-	case fsFailed:
+	case fsFailed || hpaLeft:
 		p.Result = "TEILWEISE"
 	}
 	p.Summary = []cert.KV{
@@ -187,6 +197,8 @@ func cmdClean(args []string) error {
 	switch {
 	case proofFailed:
 		return fmt.Errorf("Reinigung nicht bestätigt: Die Gegenprobe fand noch Dateireste (%s) – Laufwerk prüfen (fpt hwtest) oder physisch vernichten", proofNote)
+	case hpaLeft:
+		return fmt.Errorf("Der sichtbare Teil ist überschrieben, aber ein versteckter Bereich (HPA) ließ sich nicht löschen (Zertifikat: TEILWEISE). Laufwerk direkt per SATA anschließen (nicht über USB) und noch einmal starten")
 	case fsFailed:
 		ui.Warn("Der Datenträger ist vollständig überschrieben und sauber, aber das neue Dateisystem fehlt – bitte mit „fpt part format“ oder beim Neuinstallieren anlegen.")
 		return fmt.Errorf("Löschung erfolgreich, Neuanlage fehlgeschlagen (Zertifikat: TEILWEISE)")

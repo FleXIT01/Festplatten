@@ -39,7 +39,8 @@ type SimDrive struct {
 
 	mu       sync.Mutex
 	data     []byte // gesamte native Kapazität (inkl. HPA/DCO-Bereich)
-	user     uint64 // sichtbare Sektoren
+	user     uint64 // Sektoren, die das Laufwerk laut IDENTIFY freigibt
+	seen     uint64 // Größe, die das Betriebssystem kennt: Stand beim Anstecken, SET MAX ändert sie nicht
 	native   uint64 // Sektoren bis zur HPA-Grenze
 	secPW    []byte
 	secOn    bool
@@ -69,6 +70,7 @@ func (s *SimDrive) Start() *SimDrive {
 	total := uint64(len(s.data) / 512)
 	s.native = total - s.DCOSectors
 	s.user = s.native - s.HPASectors
+	s.seen = s.user
 	s.unreg = RegisterSimulator(s.fd, s)
 	return s
 }
@@ -101,7 +103,7 @@ func (s *SimDrive) Raw() []byte {
 func (s *SimDrive) ReadAt(p []byte, off int64) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	lim := int64(s.user) * 512
+	lim := s.limit()
 	if off >= lim {
 		return 0, io.EOF
 	}
@@ -115,7 +117,7 @@ func (s *SimDrive) ReadAt(p []byte, off int64) (int, error) {
 func (s *SimDrive) WriteAt(p []byte, off int64) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	lim := int64(s.user) * 512
+	lim := s.limit()
 	if off+int64(len(p)) > lim {
 		return 0, errors.New("Schreiben hinter das Laufwerksende")
 	}
@@ -125,7 +127,22 @@ func (s *SimDrive) WriteAt(p []byte, off int64) (int, error) {
 func (s *SimDrive) Size() int64 {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return int64(s.user) * 512
+	return int64(s.seen) * 512
+}
+
+// limit ist das Ende des Bereichs, den das Betriebssystem lesen und schreiben kann.
+func (s *SimDrive) limit() int64 {
+	if s.user < s.seen {
+		return int64(s.user) * 512
+	}
+	return int64(s.seen) * 512
+}
+
+// Replug steckt das Laufwerk ab und wieder an: Erst dann kennt das Betriebssystem eine geänderte Kapazität.
+func (s *SimDrive) Replug() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.seen = s.user
 }
 func (s *SimDrive) SectorSize() int         { return 512 }
 func (s *SimDrive) PhysicalSectorSize() int { return 4096 }
