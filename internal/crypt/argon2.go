@@ -5,15 +5,17 @@ import (
 	"fmt"
 	"math/bits"
 	"runtime"
+	"runtime/debug"
 	"sync"
+	"time"
 )
 
 // Auf 32-Bit-Systemen ist der Adressraum eines Prozesses auf rund 4 GB begrenzt. Eine
 // VeraCrypt-Argon2-Matrix belegt schon mit Standardwerten 416 MiB (bis 1 GiB); laufen mehrere
 // davon gleichzeitig (z. B. fpt crack mit einem Versuch je Kern) und lässt Gos Speicherbereinigung
 // den Heap bis zum Doppelten des lebenden Speichers wachsen, ist der Adressraum erschöpft
-// („out of memory“). Große Matrizen laufen dort daher nacheinander, und der Speicher der vorigen
-// wird vor dem Anlegen der nächsten freigegeben. 64-Bit-Systeme bleiben unverändert parallel.
+// („out of memory“). Große Matrizen laufen dort daher nacheinander und teilen sich denselben
+// Speicher (argonMatrix). 64-Bit-Systeme bleiben unverändert parallel.
 const (
 	is32Bit     = ^uintptr(0)>>32 == 0
 	argonBigKiB = 64 << 10 // ab 64 MiB gilt eine Matrix als groß
@@ -125,33 +127,36 @@ func bytesToBlock(b []byte) block {
 }
 
 // Argon2 berechnet einen Argon2-Hash (Version 0x13).
-// memKiB = Speicher in KiB, threads = Parallelität (Lanes).
-func Argon2(typ int, password, salt []byte, time, memKiB, threads uint32, keyLen int) ([]byte, error) {
-	if threads < 1 || time < 1 || memKiB < 8*threads {
+// passes = Durchläufe, memKiB = Speicher in KiB, threads = Parallelität (Lanes).
+func Argon2(typ int, password, salt []byte, passes, memKiB, threads uint32, keyLen int) ([]byte, error) {
+	if threads < 1 || passes < 1 || memKiB < 8*threads {
 		return nil, fmt.Errorf("ungültige Argon2-Parameter")
 	}
 	if memKiB > 4<<20 {
 		return nil, fmt.Errorf("Argon2 verlangt %d MiB Speicher – zu viel", memKiB>>10)
 	}
-	h0 := Blake2bSum(64, le32b(threads), le32b(uint32(keyLen)), le32b(memKiB), le32b(time), le32b(0x13), le32b(uint32(typ)),
+	h0 := Blake2bSum(64, le32b(threads), le32b(uint32(keyLen)), le32b(memKiB), le32b(passes), le32b(0x13), le32b(uint32(typ)),
 		le32b(uint32(len(password))), password, le32b(uint32(len(salt))), salt, le32b(0), le32b(0))
 	p := int(threads)
 	m := int(memKiB) / (4 * p) * (4 * p)
 	q := m / p
 	segLen := q / 4
+	var mem []block // Durchlauf 0 überschreibt jeden Block, bevor er gelesen wird
 	if is32Bit && memKiB >= argonBigKiB {
 		argonBig.Lock()
 		defer argonBig.Unlock()
-		runtime.GC() // Matrix des vorigen Laufs zurückgeben, bevor die nächste entsteht
+		defer argonPark()
+		mem = argonMatrix(m)
+	} else {
+		mem = make([]block, m)
 	}
-	mem := make([]block, m)
 	at := func(lane, col int) *block { return &mem[lane*q+col] }
 	for l := 0; l < p; l++ {
 		*at(l, 0) = bytesToBlock(hPrime(1024, h0, le32b(0), le32b(uint32(l))))
 		*at(l, 1) = bytesToBlock(hPrime(1024, h0, le32b(1), le32b(uint32(l))))
 	}
 	var zero block
-	for pass := 0; pass < int(time); pass++ {
+	for pass := 0; pass < int(passes); pass++ {
 		for slice := 0; slice < 4; slice++ {
 			var wg sync.WaitGroup
 			for lane := 0; lane < p; lane++ {
@@ -161,7 +166,7 @@ func Argon2(typ int, password, salt []byte, time, memKiB, threads uint32, keyLen
 					independent := typ == Argon2i || (typ == Argon2id && pass == 0 && slice < 2)
 					var addr, in block
 					if independent {
-						in[0], in[1], in[2], in[3], in[4], in[5] = uint64(pass), uint64(lane), uint64(slice), uint64(m), uint64(time), uint64(typ)
+						in[0], in[1], in[2], in[3], in[4], in[5] = uint64(pass), uint64(lane), uint64(slice), uint64(m), uint64(passes), uint64(typ)
 					}
 					start := 0
 					if pass == 0 && slice == 0 {
@@ -244,4 +249,36 @@ func Argon2(typ int, password, salt []byte, time, memKiB, threads uint32, keyLen
 		binary.LittleEndian.PutUint64(fb[8*i:], final[i])
 	}
 	return hPrime(keyLen, fb), nil
+}
+
+// argonKeep ist die zuletzt benutzte große Matrix (nur 32 Bit, geschützt durch argonBig). Beim Durchprobieren vieler
+// Kennwörter zerstückelt sonst jede neue Matrix den knappen Adressraum, bis kein zusammenhängendes Stück mehr frei ist.
+var (
+	argonKeep  []block
+	argonTimer *time.Timer
+)
+
+const argonKeepFor = 30 * time.Second
+
+// argonMatrix liefert m Blöcke mit beliebigem Inhalt. Wird die Matrix eine Weile nicht gebraucht, geht der Speicher
+// zurück, damit er einem folgenden Auftrag (z. B. Dateien herausholen) nicht fehlt.
+func argonMatrix(m int) []block {
+	if argonTimer != nil {
+		argonTimer.Stop()
+	}
+	if cap(argonKeep) < m {
+		argonKeep = nil
+		runtime.GC()
+		argonKeep = make([]block, m)
+	}
+	return argonKeep[:m]
+}
+
+func argonPark() {
+	argonTimer = time.AfterFunc(argonKeepFor, func() {
+		argonBig.Lock()
+		argonKeep = nil
+		argonBig.Unlock()
+		debug.FreeOSMemory()
+	})
 }

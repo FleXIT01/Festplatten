@@ -94,3 +94,21 @@ func TestXTSAgainstVector(t *testing.T) {
 		}
 	}
 }
+
+// Sollwerte aus der Referenzbibliothek (argon2-cffi). Große Matrizen werden auf 32 Bit wiederverwendet: Reste des vorigen Laufs dürfen das Ergebnis nicht verändern.
+func TestArgon2BigReuse(t *testing.T) {
+	want := map[string]string{"eins": "f6338ace738903c4f8c696d55811ea412ddd583afa0a8307ce2766ba42d8da3c", "zwei": "83d60dcc3517acb13c06290ca224b0e1fa84e8731f4eeb4d544806262def05c3"}
+	for i, pw := range []string{"eins", "zwei", "eins", "zwei"} {
+		mem := uint32(argonBigKiB)
+		if pw == "zwei" {
+			mem += 8192 // andere Größe: Matrix wächst bzw. wird nur zum Teil benutzt
+		}
+		k, err := Argon2(Argon2id, []byte(pw), []byte("saltsaltsalt"), 2, mem, 2, 32)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := hex.EncodeToString(k); got != want[pw] {
+			t.Errorf("Lauf %d (%s): %s ≠ %s", i, pw, got, want[pw])
+		}
+	}
+}
