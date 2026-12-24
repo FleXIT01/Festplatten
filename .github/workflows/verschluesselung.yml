@@ -107,16 +107,16 @@ jobs:
           truncate -s 600M b.img; printf 'label: gpt\nsize=500M\n' | sfdisk -q b.img; L=$($S losetup -fP --show b.img); sleep 1; P=${L}p1; mkdir -p b
           mkdir -p soll/Ordner; for i in $(seq 40); do head -c $((RANDOM * 90)) /dev/urandom > "soll/Ordner/Datei ä $i.bin"; done; head -c 90000000 /dev/urandom > soll/film.bin
           behalte() { # Dateisystem, Verfahren
-            local extra=() n=0 a; [ "$2" = veracrypt ] && extra=(--type tcrypt --veracrypt); [ "$2" = bitlocker ] && extra=(--type bitlk)
+            local extra=() n=0 fertig= zeiten="2.5 2.2 1.9" a; [ "$2" = bitlocker ] && zeiten="1.5 1 0.8"; [ "$2" = veracrypt ] && extra=(--type tcrypt --veracrypt); [ "$2" = bitlocker ] && extra=(--type bitlk)
             $S wipefs -aq "$P"; $S dd if=/dev/zero of="$P" bs=1M count=40 status=none
             case $1 in exfat) $S mkfs.exfat -q "$P" || $S mkfs.exfat "$P";; fat32) $S mkfs.vfat -F32 "$P";; ntfs) $S mkfs.ntfs -Qq "$P";; ext4) $S mkfs.ext4 -qF "$P";; esac > /dev/null
             $S mount "$P" b; $S cp -r soll/. b/; $S umount b
             a=(--keep --type "$2" --key-dir key --yes)
-            for t in 2.5 2.2 1.9; do # hart abschießen, dann fortsetzen
-              $S timeout -s KILL $t ./fpt encrypt "$P" "${a[@]}" > /dev/null 2>&1 && break || n=$((n + 1))
+            for t in $zeiten; do # hart abschießen, dann fortsetzen
+              $S timeout -s KILL $t ./fpt encrypt "$P" "${a[@]}" > /dev/null 2>&1 && { fertig=1; break; }; n=$((n + 1))
               if [ "$($S head -c 11 "$P")" = FPT-INPLACE ]; then a=(--resume); fi
             done
-            $S ./fpt encrypt "$P" "${a[@]}" > aus.txt 2>&1 || $S ./fpt encrypt "$P" --keep --type "$2" --key-dir key --yes > aus.txt 2>&1 || { tail -5 aus.txt; exit 1; }
+            [ -n "$fertig" ] || $S ./fpt encrypt "$P" "${a[@]}" > aus.txt 2>&1 || $S ./fpt encrypt "$P" --keep --type "$2" --key-dir key --yes > aus.txt 2>&1 || { tail -5 aus.txt; exit 1; }
             printf %s "$FPT_KEY" | $S cryptsetup open "${extra[@]}" "$P" geheim -
             case $1 in exfat) $S fsck.exfat -n /dev/mapper/geheim;; fat32) $S fsck.vfat -n /dev/mapper/geheim;; ntfs) $S ntfsfix -n /dev/mapper/geheim;; ext4) $S e2fsck -fn /dev/mapper/geheim;; esac > pruef.txt || { cat pruef.txt; exit 1; }
             $S mount /dev/mapper/geheim b; $S diff -r -x lost+found soll b; echo neu | $S tee b/neu.txt > /dev/null; $S umount b; $S cryptsetup close geheim
