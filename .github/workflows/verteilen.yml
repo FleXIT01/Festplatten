@@ -58,7 +58,9 @@ jobs:
           include-hidden-files: true
           retention-days: 3
       # Homebrew-Tap und Scoop-Bucket sind dieses Repository: Formel und Manifest übernehmen
+      # (nicht beim erneuten Einreichen einer alten Version bei Chocolatey – das würde beide zurücksetzen)
       - name: Homebrew und Scoop aktualisieren
+        if: inputs.nur != 'chocolatey'
         run: |
           mkdir -p Formula bucket
           cp verteilen/Formula/fpt.rb Formula/fpt.rb

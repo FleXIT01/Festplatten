@@ -202,7 +202,7 @@ Damit fpt mehr Leute erreicht.
 |---|---|---|
 | apt/dnf (GitHub Pages) | ✅ 2.11.1 veröffentlicht (Index geprüft); Signatur und Paket-Download zuletzt mit 2.10.0 geprüft | am echten Ubuntu/Fedora einmal installieren |
 | winget | ⏳ Vorschläge eingereicht: 2.9.0 (microsoft/winget-pkgs#512614), 2.10.0 (#513632) | Microsoft prüft von Hand (evtl. CLA bestätigen) |
-| Chocolatey | ⏳ `festplatten-toolkit` 2.11.2: alle automatischen Prüfungen durch (23. 12.), wartet auf einen Prüfer. 1–5 Virenscanner schlagen an, das verhindert die Freigabe nicht. 2.12.0 wurde deshalb noch nicht angenommen (403) | nach der Freigabe die neueste Version nachreichen: *Actions → Verteilen → Run workflow*, Tag, „chocolatey“ |
+| Chocolatey | ⏳ `festplatten-toolkit` 2.11.2: alle automatischen Prüfungen durch (23. 12.). Der Prüfer hat die Programme bestätigt und nur eine andere Adresse für das Symbol verlangt (24. 12.); ist geändert, 2.11.2 muss noch einmal eingereicht werden. 1–5 Virenscanner schlagen an, das verhindert die Freigabe nicht. 2.12.0 wurde deshalb noch nicht angenommen (403) | nach der Freigabe die neueste Version nachreichen: *Actions → Verteilen → Run workflow*, Tag, „chocolatey“ |
 | Homebrew, Scoop | ✅ brauchen keine Zugangsdaten | – |
 | Snap | ⏳ Konto bei Snapcraft wird von Hand freigeschaltet | danach `snapcraft login`, Name „fpt“ reservieren, „classic“ im Forum beantragen, Secret `SNAPCRAFT_STORE_CREDENTIALS`; dann Workflow „Verteilen“ mit dem Tag erneut starten |
 | AUR (fpt-bin) | ⏸ AUR nimmt gerade keine neuen Konten an | Konto anlegen, Schlüssel `~/.ssh/aur-fpt.pub` hinterlegen, Secret `AUR_SSH_PRIVATE_KEY` |

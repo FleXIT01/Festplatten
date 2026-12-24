@@ -382,7 +382,7 @@ const chocoNuspec = `<?xml version="1.0" encoding="utf-8"?>
     <docsUrl>{{.Homepage}}/blob/main/docs/ANLEITUNG.md</docsUrl>
     <licenseUrl>{{.Homepage}}/blob/main/LICENSE</licenseUrl>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
-    <iconUrl>https://raw.githubusercontent.com/{{.Repo}}/v{{.Version}}/internal/app/web/icon-192.png</iconUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/{{.Repo}}@v{{.Version}}/internal/app/web/icon-192.png</iconUrl>
     <releaseNotes>{{.Homepage}}/releases/tag/v{{.Version}}</releaseNotes>
     <tags>disk wipe secure-erase data-recovery backup clone partition ssd nvme</tags>
     <summary>{{.DescEN}}</summary>

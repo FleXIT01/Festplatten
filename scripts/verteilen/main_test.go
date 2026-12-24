@@ -55,6 +55,11 @@ func TestGenerate(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(out, "winget/manifests/f/FleXIT01/Festplatten-Toolkit/9.8.7/FleXIT01.Festplatten-Toolkit.installer.yaml")); err != nil {
 		t.Fatal(err)
 	}
+	// Chocolatey verlangt für das Symbol ein CDN statt raw.githubusercontent.com
+	b, _ = os.ReadFile(filepath.Join(out, "chocolatey/festplatten-toolkit.nuspec"))
+	if s := string(b); !strings.Contains(s, "<iconUrl>https://cdn.jsdelivr.net/gh/FleXIT01/Festplatten@v") || strings.Contains(s, "raw.githubusercontent.com") {
+		t.Errorf("nuspec:\n%s", s)
+	}
 	// Chocolatey: Das Paket lädt beim Installieren nichts nach (deren automatische Prüfung lehnt das sonst ab)
 	b, _ = os.ReadFile(filepath.Join(out, "chocolatey/tools/chocolateyinstall.ps1"))
 	if s := string(b); strings.Contains(s, "http") || strings.Contains(s, "WebFile") || !strings.Contains(s, "arm64") {
