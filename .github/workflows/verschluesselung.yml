@@ -13,6 +13,8 @@ on:
       - "internal/fsx/exfatformat.go"
       - "internal/fsx/format.go"
       - "internal/app/cmd_encrypt*.go"
+      - "internal/app/cmd_crypt*.go"
+      - "internal/crypt/*.go"
       - ".github/workflows/verschluesselung.yml"
 
 permissions:
@@ -35,15 +37,21 @@ jobs:
         run: |
           go build -o fpt ./cmd/fpt
           sudo apt-get update -qq
-          sudo apt-get install -y -qq cryptsetup exfatprogs dosfstools
+          sudo apt-get install -y -qq cryptsetup exfatprogs dosfstools ntfs-3g
           sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" || true # neuere Kernel bringen alles mit
-          for m in exfat vfat dm_crypt loop serpent_generic twofish_generic; do sudo modprobe $m || echo "ohne $m"; done
+          for m in exfat vfat dm_crypt loop ntfs3 serpent_generic twofish_generic camellia_generic; do sudo modprobe $m || echo "ohne $m"; done
+      - name: Verfahren und Sektorgrößen im Vergleich mit dem Kernel, echte BitLocker-Abbilder
+        run: |
+          set -euo pipefail
+          curl -fsSL https://raw.githubusercontent.com/mbroz/cryptsetup/main/tests/bitlk-images.tar.xz | tar -xJ -C "$RUNNER_TEMP"
+          go test -c -o fde.test ./internal/fde
+          cd internal/fde; sudo env FPT_DM_TEST=1 FPT_BITLK_DATA="$RUNNER_TEMP/bitlk-images" ../../fde.test -test.v -test.run 'GegenKernel|AlteZaehlung|BitLockerAnlegen|FromCryptsetup' | grep -E '^(---|    ---|ok|PASS|FAIL)|_test.go'
       - name: cryptsetup öffnet und beschreibt alles
         run: |
           set -euo pipefail
           S="sudo env FPT_KEY=$FPT_KEY FPT_LANG=de"
           pruefe() { # Gerät/Datei, Verfahren, Dateisystem
-            local extra=(); [ "$2" = veracrypt ] && extra=(--type tcrypt --veracrypt)
+            local extra=(); [ "$2" = veracrypt ] && extra=(--type tcrypt --veracrypt); [ "$2" = bitlocker ] && extra=(--type bitlk)
             printf %s "$FPT_KEY" | $S cryptsetup open "${extra[@]}" "$1" geheim -
             [ "$3" = keins ] && $S mkfs.ext4 -q /dev/mapper/geheim
             $S blkid /dev/mapper/geheim
@@ -64,9 +72,22 @@ jobs:
           $S wipefs -aq "$L"; printf 'label: gpt\nsize=150M\nsize=200M\n' | $S sfdisk -q "$L"; $S partprobe "$L"; sleep 1
           before=$($S sfdisk -d "$L")
           for typ in luks veracrypt; do $S ./fpt encrypt "${L}p2" --type $typ --yes > /dev/null; pruefe "${L}p2" $typ exfat; done
+          $S ./fpt encrypt "${L}p2" --type bitlocker --key-dir key --yes > /dev/null; pruefe "${L}p2" bitlocker exfat
+          for typ in luks veracrypt; do for fs in ntfs ext4; do
+            $S ./fpt encrypt "${L}p2" --type $typ --fs $fs --label GEHEIM --yes > /dev/null; pruefe "${L}p2" $typ $fs
+          done; done
+          for c in serpent twofish camellia; do for typ in luks veracrypt; do $S ./fpt encrypt "${L}p2" --type $typ --cipher $c --yes > /dev/null; pruefe "${L}p2" $typ exfat; done; done
+          $S ./fpt encrypt "${L}p2" --type veracrypt --cipher AES-Twofish-Serpent --yes > /dev/null; pruefe "${L}p2" veracrypt exfat
           [ "$before" = "$($S sfdisk -d "$L")" ] || { echo "Partitionstabelle verändert"; exit 1; }
           for typ in luks veracrypt; do ./fpt encrypt "c-$typ" --type $typ --size 60M; done
           pruefe c-luks.luks luks exfat; pruefe c-veracrypt.hc veracrypt exfat
+          for typ in luks veracrypt; do $S ./fpt encrypt "e-$typ" --type $typ --fs ext4 --size 60M; done
+          pruefe e-luks.luks luks ext4; pruefe e-veracrypt.hc veracrypt ext4
+          # ganzes Laufwerk mit BitLocker (fpt legt die Partition an), Laufwerk mit 4096-Byte-Sektoren
+          $S ./fpt encrypt "$L" --type bitlocker --key-dir key --yes; $S partprobe "$L"; sleep 1; pruefe "${L}p1" bitlocker exfat
+          $S losetup -d "$L"; truncate -s 600M 4k.img; K=$($S losetup -fP -b 4096 --show 4k.img)
+          for typ in luks veracrypt; do $S ./fpt encrypt "$K" --type $typ --yes > /dev/null; pruefe "$K" $typ exfat; done
+          $S ./fpt encrypt "$K" --type bitlocker --key-dir key --yes; $S partprobe "$K"; sleep 1; pruefe "${K}p1" bitlocker exfat
 
   linux-veracrypt:
     runs-on: ubuntu-24.04 # für neuere Ausgaben hat die Paketquelle noch kein VeraCrypt
@@ -140,34 +161,82 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - name: Von Windows verschlüsselte Laufwerke, auch BitLocker To Go
+      - name: fpt liest, was Windows verschlüsselt hat
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           go build -o fpt.exe ./cmd/fpt
-          $rec = '000000-000011-000022-000033-000044-000055-000066-000077'
-          function DP($t) { $t | Set-Content dp.txt -Encoding ascii; diskpart /s dp.txt | Out-String | Write-Host }
-          # Name, Dateisystem, Bereich für ältere Windows (To Go), Verfahren (3/4 AES-CBC, 6/7 AES-XTS)
-          foreach ($c in @(@('exfat-xts256','exfat','',7), @('togo-xts128','fat32','FAT32',6), @('togo-cbc256','exfat','FAT32',4), @('ntfs-cbc128','ntfs','',3))) {
-            $n, $fs, $dv, $m = $c; $vhd = "$pwd\$n.vhd"
+          $rec = '000000-000011-000022-000033-000044-000055-000066-000077'; $bad = 0
+          function DP($t) { $t | Set-Content dp.txt -Encoding ascii; diskpart /s dp.txt | Out-Null }
+          # Name, Dateisystem, Verfahren (3/4 AES-CBC, 6/7 AES-XTS)
+          foreach ($c in @(@('exfat-xts256','exfat',7), @('fat32-cbc256','fat32',4), @('ntfs-cbc128','ntfs',3), @('ntfs-xts128','ntfs',6))) {
+            $n, $fs, $m = $c; $vhd = "$pwd\$n.vhd"
             DP "create vdisk file=`"$vhd`" maximum=100 type=fixed`nselect vdisk file=`"$vhd`"`nattach vdisk`ncreate partition primary`nformat quick fs=$fs label=GEHEIM`nassign letter=Q"
-            "Hallo $n" | Set-Content Q:\a.txt
+            $b = New-Object byte[] 5000000; (New-Object Random 7).NextBytes($b); [IO.File]::WriteAllBytes('Q:\a.bin', $b)
             $v = Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter "DriveLetter='Q:'"
             function Ruf($name, $a) { $r = Invoke-CimMethod -InputObject $v -MethodName $name -Arguments $a; if ($r.ReturnValue) { throw ('{0}: 0x{1:X8}' -f $name, $r.ReturnValue) }; $r }
-            Ruf PrepareVolume @{ DiscoveryVolumeType = $(if ($dv) { $dv } else { '<none>' }); ForceEncryptionType = [uint32]1 } | Out-Null
+            Ruf PrepareVolume @{ DiscoveryVolumeType = '<none>'; ForceEncryptionType = [uint32]1 } | Out-Null
             Ruf ProtectKeyWithPassphrase @{ FriendlyName = 'Kennwort'; PassPhrase = $env:FPT_KEY } | Out-Null
             Ruf ProtectKeyWithNumericalPassword @{ FriendlyName = 'Schluessel'; NumericalPassword = $rec } | Out-Null
             Ruf Encrypt @{ EncryptionMethod = [uint32]$m; EncryptionFlags = [uint32]1 } | Out-Null
             for ($i = 0; $i -lt 120 -and (Get-BitLockerVolume -MountPoint Q:).VolumeStatus -ne 'FullyEncrypted'; $i++) { Start-Sleep 1 }
-            Get-BitLockerVolume -MountPoint Q: | Format-List VolumeStatus, EncryptionMethod, KeyProtector
             DP "select vdisk file=`"$vhd`"`ndetach vdisk"
-            $o = New-Object IO.MemoryStream; $g = New-Object IO.Compression.GZipStream($o, [IO.Compression.CompressionLevel]::SmallestSize)
-            $b = [IO.File]::ReadAllBytes($vhd); $g.Write($b, 0, $b.Length); $g.Close()
-            "VORLAGE $n"; [Convert]::ToBase64String($o.ToArray()) -split '(.{8000})' | Where-Object { $_ }; "ENDE"
-            ./fpt.exe unlock $vhd --part 1
-            "Exit $LASTEXITCODE"
+            foreach ($key in $env:FPT_KEY, $rec) {
+              $alt = $env:FPT_KEY; $env:FPT_KEY = $key; if (Test-Path "aus-$n") { Remove-Item -Recurse "aus-$n" }
+              ./fpt.exe undelete "crypt:$vhd" --all --out "aus-$n" --yes | Select-Object -Last 4; $env:FPT_KEY = $alt
+              $f = Get-ChildItem -Recurse "aus-$n" -Filter a.bin -ErrorAction SilentlyContinue | Select-Object -First 1
+              if ($f -and (Get-FileHash $f).Hash -eq (Get-FileHash -InputStream ([IO.MemoryStream]::new($b))).Hash) { "✔ $n" } else { "✖ $n"; $bad++ }
+            }
           }
-          exit 0
+          exit $bad
+      - name: Windows öffnet und beschreibt, was fpt als BitLocker angelegt hat
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'; $bad = 0
+          function DP($t) { $t | Set-Content dp.txt -Encoding ascii; diskpart /s dp.txt | Out-String }
+          $pw = ConvertTo-SecureString $env:FPT_KEY -AsPlainText -Force
+          foreach ($c in @(@('xts-aes256','exfat'), @('xts-aes128','fat32'), @('aes256','exfat'), @('aes128','fat32'))) {
+            $m, $fs = $c; $vhd = "$pwd\neu-$m.vhd"; Remove-Item -Recurse -ErrorAction SilentlyContinue key
+            ./fpt.exe encrypt $vhd --type bitlocker-neu --cipher $m --fs $fs --size 200M --label GEHEIM --key-dir key
+            if ($LASTEXITCODE) { "✖ $m anlegen"; $bad++; continue }
+            $rec = (Get-Content key\*.txt | Select-String '^\d{6}(-\d{6}){7}$').ToString()
+            try {
+              DP "select vdisk file=`"$vhd`"`nattach vdisk" | Out-Null; Start-Sleep 3
+              $d = Get-Disk | Where-Object Location -eq $vhd
+              Get-Partition -DiskNumber $d.Number | Format-Table | Out-String
+              if (-not (Get-Partition -DiskNumber $d.Number).DriveLetter) { Set-Partition -DiskNumber $d.Number -PartitionNumber 1 -NewDriveLetter R }
+              $l = "$((Get-Partition -DiskNumber $d.Number -PartitionNumber 1).DriveLetter):"
+              Get-BitLockerVolume -MountPoint $l -ErrorAction Stop | Format-List LockStatus, VolumeStatus, EncryptionMethod, KeyProtector | Out-String
+              Unlock-BitLocker -MountPoint $l -Password $pw -ErrorAction Stop | Format-List LockStatus, VolumeStatus, EncryptionMethod, EncryptionPercentage, KeyProtector | Out-String
+              Start-Sleep 2; Get-Volume -DriveLetter $l[0] | Format-List | Out-String
+              $b = New-Object byte[] 150000000; (New-Object Random 7).NextBytes($b)
+              [IO.File]::WriteAllBytes("$l\a.bin", $b); [IO.File]::WriteAllText("$l\b.txt", 'Hallo')
+              Lock-BitLocker -MountPoint $l -ForceDismount -ErrorAction Stop | Out-Null
+              if (Test-Path "$l\a.bin") { throw 'nicht gesperrt' }
+              Unlock-BitLocker -MountPoint $l -RecoveryPassword $rec -ErrorAction Stop | Out-Null; Start-Sleep 2
+              $soll = (Get-FileHash -InputStream ([IO.MemoryStream]::new($b))).Hash
+              if ((Get-FileHash "$l\a.bin").Hash -ne $soll) { throw 'Datei nach dem Sperren anders' }
+              $o = cmd /c "chkdsk $l 2>&1" | Out-String; $o; if ($LASTEXITCODE) { throw "chkdsk $LASTEXITCODE" }
+              # Kennwort in Windows ändern: Windows schreibt die Schlüsseldaten neu
+              $kp = (Get-BitLockerVolume $l).KeyProtector | Where-Object KeyProtectorType -eq 'Password'
+              Remove-BitLockerKeyProtector -MountPoint $l -KeyProtectorId $kp.KeyProtectorId -ErrorAction Stop | Out-Null
+              Add-BitLockerKeyProtector -MountPoint $l -PasswordProtector -Password $pw -ErrorAction Stop | Out-Null
+              DP "select vdisk file=`"$vhd`"`ndetach vdisk" | Out-Null
+              ./fpt.exe undelete "crypt:$vhd" --all --out "zurueck-$m" --yes | Select-Object -Last 3
+              $f = Get-ChildItem -Recurse "zurueck-$m" -Filter a.bin | Select-Object -First 1
+              if ((Get-FileHash $f).Hash -ne $soll) { throw 'fpt liest anders' }
+              # In Windows wieder ganz entschlüsseln
+              DP "select vdisk file=`"$vhd`"`nattach vdisk" | Out-Null; Start-Sleep 3
+              Unlock-BitLocker -MountPoint $l -Password $pw -ErrorAction Stop | Out-Null; Disable-BitLocker -MountPoint $l -ErrorAction Stop | Out-Null
+              for ($i = 0; $i -lt 90 -and (Get-BitLockerVolume $l).VolumeStatus -ne 'FullyDecrypted'; $i++) { Start-Sleep 1 }
+              "Entschlüsselt: $((Get-BitLockerVolume $l).VolumeStatus)"
+              if ((Get-FileHash "$l\a.bin").Hash -ne $soll) { throw 'Datei nach dem Entschlüsseln anders' }
+              "✔ $m $fs"
+            } catch { "✖ $m $fs : $_"; $bad++; Get-WinEvent -LogName 'Microsoft-Windows-BitLocker/BitLocker Management' -MaxEvents 4 -ErrorAction SilentlyContinue | Format-Table -Wrap Message | Out-String }
+            DP "select vdisk file=`"$vhd`"`ndetach vdisk" | Out-Null
+          }
+          exit $bad
 
   windows-veracrypt:
     runs-on: windows-latest

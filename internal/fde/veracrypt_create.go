@@ -179,5 +179,8 @@ func (v *Volume) Reopen(pw []byte) (*Volume, error) {
 		o := VeraCryptOptions{Hash: v.Hash, Cipher: v.cipher}
 		return OpenVeraCryptOpts(v.src, 0, pw, false, o)
 	}
+	if v.kind == "BitLocker" {
+		return OpenBitLocker(v.src, v.off, Credentials{Password: string(pw)})
+	}
 	return OpenLUKS(v.src, 0, pw)
 }

@@ -321,12 +321,44 @@ func openLUKS2(d disk.Device, off int64, h []byte, pw []byte) (*Volume, error) {
 				if err != nil {
 					return nil, err
 				}
-				return &Volume{key: mk, src: d, off: off + soff, size: size / ss * ss, sectorSize: ss, ivOffset: tweak, c: c, kind: "LUKS2",
+				return &Volume{key: mk, src: d, off: off + soff, size: size / ss * ss, sectorSize: ss, ivOffset: tweak, ivStep: luksIVStep(d, off+soff, ss, tweak, c, cstr(h[24:72])), c: c, kind: "LUKS2",
 					Info: fmt.Sprintf("LUKS2, %s, %d-Bit, Sektor %d B, Schlüsselplatz %s (%s)", seg.Encryption, len(mk)*8, ss, id, ks.KDF.Type)}, nil
 			}
 		}
 	}
 	return nil, ErrWrongKey
+}
+
+// luksIVStep: LUKS2 zählt die Sektornummer für den IV immer in 512-Byte-Schritten, auch wenn in größeren Sektoren
+// verschlüsselt wird (dm-crypt ohne iv_large_sectors). fpt bis 2.12.0 hat beim Verschlüsseln von 4K-Laufwerken
+// falsch gezählt; solche Laufwerke (Name „fpt“) bleiben lesbar: Die Sicherungskopie des Startsektors (exFAT: Sektor 12,
+// FAT32: 6) stimmt dann nur mit der alten Zählung mit dem Startsektor überein.
+func luksIVStep(d disk.Device, off, ss int64, tweak uint64, c crypt.SectorCipher, label string) uint64 {
+	step := uint64(ss / 512)
+	if step <= 1 || label != "fpt" {
+		return step
+	}
+	first, err := disk.ReadSectors(d, off, int(ss))
+	if err != nil {
+		return step
+	}
+	first = append([]byte(nil), first...)
+	c.DecryptSector(first, tweak)
+	if len(bytes.Trim(first, "\x00")) == 0 {
+		return step
+	}
+	for _, n := range []int64{6, 12} {
+		b, err := disk.ReadSectors(d, off+n*ss, int(ss))
+		if err != nil {
+			continue
+		}
+		b = append([]byte(nil), b...)
+		c.DecryptSector(b, tweak+uint64(n))
+		if bytes.Equal(b[:11], first[:11]) {
+			return 1
+		}
+	}
+	return step
 }
 
 func contains(l []string, s string) bool {

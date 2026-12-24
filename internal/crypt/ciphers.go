@@ -120,15 +120,17 @@ type SectorCipher interface {
 type xts struct{ k1, k2 cipher.Block }
 
 // NewXTS erzeugt AES-XTS mit doppelt langem Schlüssel.
-func NewXTS(key []byte) (SectorCipher, error) {
+func NewXTS(key []byte) (SectorCipher, error) { return newXTSWith(aes.NewCipher, key) }
+
+func newXTSWith(newBlock func([]byte) (cipher.Block, error), key []byte) (SectorCipher, error) {
 	if len(key)%2 != 0 {
 		return nil, errors.New("XTS-Schlüssel muss gerade Länge haben")
 	}
-	a, err := aes.NewCipher(key[:len(key)/2])
+	a, err := newBlock(key[:len(key)/2])
 	if err != nil {
 		return nil, err
 	}
-	b, err := aes.NewCipher(key[len(key)/2:])
+	b, err := newBlock(key[len(key)/2:])
 	if err != nil {
 		return nil, err
 	}
@@ -235,8 +237,9 @@ func (e *ecb) EncryptSector(d []byte, s uint64) {
 // NewDMCrypt erzeugt eine Verschlüsselung nach dm-crypt-Schreibweise
 // (z. B. "aes", "xts-plain64" bzw. "aes-cbc-essiv:sha256").
 func NewDMCrypt(cipherName, mode string, key []byte) (SectorCipher, error) {
-	if strings.ToLower(cipherName) != "aes" {
-		return nil, fmt.Errorf("Algorithmus %q nicht unterstützt (nur AES)", cipherName)
+	newBlock, err := BlockCipherByName(cipherName)
+	if err != nil {
+		return nil, err
 	}
 	mode = strings.ToLower(mode)
 	parts := strings.SplitN(mode, "-", 2)
@@ -250,15 +253,15 @@ func NewDMCrypt(cipherName, mode string, key []byte) (SectorCipher, error) {
 		if ivmode != "plain64" && ivmode != "plain" && ivmode != "" {
 			return nil, fmt.Errorf("XTS-IV %q nicht unterstützt", ivmode)
 		}
-		return NewXTS(key)
+		return newXTSWith(newBlock, key)
 	case "ecb":
-		b, err := aes.NewCipher(key)
+		b, err := newBlock(key)
 		if err != nil {
 			return nil, err
 		}
 		return &ecb{b}, nil
 	case "cbc":
-		b, err := aes.NewCipher(key)
+		b, err := newBlock(key)
 		if err != nil {
 			return nil, err
 		}
@@ -303,6 +306,40 @@ func NewDMCrypt(cipherName, mode string, key []byte) (SectorCipher, error) {
 }
 
 // ---------- AES-CCM (Entschlüsselung, BitLocker) ----------
+
+// CCMEncrypt ist das Gegenstück zu CCMDecrypt: 16 Byte Prüfsumme (verschlüsselt), dann das Chiffrat.
+func CCMEncrypt(key, nonce, plain []byte) ([]byte, error) {
+	if len(nonce) != 12 || len(plain) > 0xFFFF {
+		return nil, errors.New("CCM: ungültige Längen")
+	}
+	b, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	x := make([]byte, 16)
+	x[0] = 0x3A
+	copy(x[1:13], nonce)
+	x[14], x[15] = byte(len(plain)>>8), byte(len(plain))
+	b.Encrypt(x, x)
+	for i := 0; i < len(plain); i += 16 {
+		blk := make([]byte, 16)
+		copy(blk, plain[i:])
+		subtle.XORBytes(x, x, blk)
+		b.Encrypt(x, x)
+	}
+	out := append(x, plain...)
+	for i := 0; i < len(out); i += 16 {
+		a := make([]byte, 16)
+		a[0] = 2
+		copy(a[1:13], nonce)
+		a[14], a[15] = byte(i/16>>8), byte(i/16)
+		b.Encrypt(a, a)
+		for k := i; k < i+16 && k < len(out); k++ {
+			out[k] ^= a[k-i]
+		}
+	}
+	return out, nil
+}
 
 // CCMDecrypt entschlüsselt Daten im BitLocker-Format: data = MAC(16) || Chiffrat,
 // Nonce 12 Byte. Prüft den MAC.

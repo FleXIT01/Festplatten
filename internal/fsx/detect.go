@@ -103,9 +103,12 @@ func ParseBoot(b []byte) *Info {
 		}
 		ss := int64(1) << shift
 		return &Info{Type: "exFAT", Size: int64(le64(b, 72)) * ss, BlockSize: int(ss) << b[109], UUID: fmt.Sprintf("%04X-%04X", le16(b, 102), le16(b, 100))}
-	case oem == "-FVE-FS-":
+	case IsBitLockerBoot(b):
 		inf := &Info{Type: "BitLocker", Encrypted: true, Note: "BitLocker-verschlüsselt"}
-		if tot := le64(b, 0x28); tot > 0 && validBPS {
+		if oem != "-FVE-FS-" {
+			inf.Note = "mit BitLocker To Go verschlüsselt"
+		}
+		if tot := le64(b, 0x28); tot > 0 && validBPS && oem == "-FVE-FS-" {
 			inf.Size = int64(tot+1) * int64(bps)
 		}
 		return inf
@@ -150,6 +153,20 @@ func fatLabel(b []byte) string {
 		return ""
 	}
 	return s
+}
+
+// BitLocker To Go: Vor dem verschlüsselten Laufwerk liegt ein kleines FAT32 mit einem Leseprogramm für alte
+// Windows-Versionen. Zu erkennen ist es an dieser GUID im Startsektor, dahinter stehen die Metadaten-Offsets.
+const bitLockerToGoGUID = "\x3b\xd6\x67\x49\x29\x2e\xd8\x4a\x83\x99\xf6\xa3\x39\xe3\xd0\x01"
+
+// IsBitLockerBoot prüft einen Startsektor auf BitLocker (Festplatte und To Go).
+func IsBitLockerBoot(b []byte) bool {
+	return len(b) >= 512 && (string(b[3:11]) == "-FVE-FS-" || IsBitLockerToGoBoot(b))
+}
+
+// IsBitLockerToGoBoot erkennt einen mit BitLocker To Go verschlüsselten Datenträger.
+func IsBitLockerToGoBoot(b []byte) bool {
+	return len(b) >= 512 && string(b[3:11]) == "MSWIN4.1" && string(b[424:440]) == bitLockerToGoGUID
 }
 
 // Detect erkennt das Dateisystem ab Offset off.

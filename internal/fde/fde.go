@@ -18,17 +18,30 @@ type Volume struct {
 	size       int64
 	sectorSize int64
 	ivOffset   uint64 // Sektornummer des ersten Sektors für den IV
+	ivStep     uint64 // Schritt der IV-Nummer je Sektor (0 = 1); LUKS2 zählt auch bei 4096er-Sektoren in 512ern
 	c          crypt.SectorCipher
 	// Für BitLocker: Sonderbehandlung je Sektor
 	mapSector func(sec int64, buf []byte) (handled bool, err error)
-	kind      string
-	key       []byte
-	Info      string
-	Hash      string // VeraCrypt: Kurzname der erkannten Schlüsselableitung (sha512, …, argon2); sonst leer
-	cipher    string // VeraCrypt, selbst angelegt: Name des Verfahrens
-	rw        bool   // selbst angelegter Container (CreateLUKS2): beschreibbar
-	mu        sync.Mutex
-	buf       []byte
+	// Selbst angelegtes BitLocker: wohin ein Sektor geschrieben wird; false = gehört BitLocker, nicht beschreiben
+	mapWrite func(sec int64) (dst int64, ok bool)
+	reserve  int64 // so viele Bytes am Anfang muss das Dateisystem freilassen
+	tail     int64 // und so viele am Ende
+	kind     string
+	key      []byte
+	Info     string
+	Hash     string // VeraCrypt: Kurzname der erkannten Schlüsselableitung (sha512, …, argon2); sonst leer
+	cipher   string // VeraCrypt, selbst angelegt: Name des Verfahrens
+	rw       bool   // selbst angelegter Container (CreateLUKS2): beschreibbar
+	mu       sync.Mutex
+	buf      []byte
+}
+
+// iv liefert die Sektornummer, mit der Sektor s verschlüsselt ist.
+func (v *Volume) iv(s int64) uint64 {
+	if v.ivStep > 1 {
+		return v.ivOffset + uint64(s)*v.ivStep
+	}
+	return v.ivOffset + uint64(s)
 }
 
 // readSrc/writeSrc: Zugriff auf das Laufwerk. Verschlüsselt wird bei VeraCrypt immer in 512-Byte-Einheiten,
@@ -93,7 +106,7 @@ func (v *Volume) ReadAt(p []byte, off int64) (int, error) {
 					continue
 				}
 			}
-			v.c.DecryptSector(sec, v.ivOffset+uint64(s+k))
+			v.c.DecryptSector(sec, v.iv(s+k))
 		}
 		// in Ausgabe kopieren
 		bs := s * ss
@@ -147,7 +160,16 @@ func (v *Volume) WriteAt(p []byte, off int64) (int, error) {
 				if err := v.readSrc(sec, v.off+(s+k)*ss); err != nil {
 					return done, err
 				}
-				v.c.DecryptSector(sec, v.ivOffset+uint64(s+k))
+				h := false
+				if v.mapSector != nil {
+					var err error
+					if h, err = v.mapSector(s+k, sec); err != nil {
+						return done, err
+					}
+				}
+				if !h {
+					v.c.DecryptSector(sec, v.iv(s+k))
+				}
 				if k == 0 {
 					copy(b[lo:from], sec[:from-lo])
 				}
@@ -156,10 +178,33 @@ func (v *Volume) WriteAt(p []byte, off int64) (int, error) {
 				}
 			}
 		}
-		for k := int64(0); k < cnt; k++ {
-			v.c.EncryptSector(b[k*ss:(k+1)*ss], v.ivOffset+uint64(s+k))
+		run := int64(0) // ab hier noch nicht geschrieben
+		flush := func(to int64) error {
+			if to == run {
+				return nil
+			}
+			return v.writeSrc(b[run*ss:to*ss], v.off+(s+run)*ss)
 		}
-		if err := v.writeSrc(b, v.off+s*ss); err != nil {
+		for k := int64(0); k < cnt; k++ {
+			sec := b[k*ss : (k+1)*ss]
+			if v.mapWrite != nil {
+				if dst, ok := v.mapWrite(s + k); !ok || dst != s+k {
+					if err := flush(k); err != nil {
+						return done, err
+					}
+					run = k + 1
+					if ok {
+						v.c.EncryptSector(sec, v.iv(dst))
+						if err := v.writeSrc(sec, v.off+dst*ss); err != nil {
+							return done, err
+						}
+					}
+					continue
+				}
+			}
+			v.c.EncryptSector(sec, v.iv(s+k))
+		}
+		if err := flush(cnt); err != nil {
 			return done, err
 		}
 		done += n
@@ -182,6 +227,9 @@ func (v *Volume) Grow(size int64) error {
 	v.size = size
 	return nil
 }
+
+// FSArea: So viel muss ein Dateisystem am Anfang freilassen, und so groß darf es sein.
+func (v *Volume) FSArea() (reserve, size int64) { return v.reserve, v.size - v.tail }
 
 func (v *Volume) Size() int64             { return v.size }
 func (v *Volume) SectorSize() int         { return int(v.sectorSize) }

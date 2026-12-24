@@ -18,6 +18,11 @@ var exfatUpcase []byte
 // Partition (0, wenn es keine gibt). Der Bootbereich kommt zuletzt: Bricht das Schreiben ab, steht dort kein
 // halbes Dateisystem.
 func FormatExFAT(w WriterAt, off, size int64, bps int, label string, hiddenLBA uint64) error {
+	return FormatExFATReserve(w, off, size, bps, label, hiddenLBA, 0)
+}
+
+// FormatExFATReserve lässt die ersten reserve Bytes (außer dem Bootbereich) unbenutzt.
+func FormatExFATReserve(w WriterAt, off, size int64, bps int, label string, hiddenLBA uint64, reserve int64) error {
 	if bps == 0 {
 		bps = 512
 	}
@@ -53,6 +58,9 @@ func FormatExFAT(w WriterAt, off, size int64, bps int, label string, hiddenLBA u
 	}
 	al, spc := align/ss, cs/ss
 	fatOff := al
+	if r := (reserve/ss + al - 1) / al * al; r > fatOff {
+		fatOff = r
+	}
 	fatLen := (((total-fatOff)/spc+2)*4 + ss - 1) / ss
 	heap := (fatOff + fatLen + al - 1) / al * al
 	clusters := (total - heap) / spc

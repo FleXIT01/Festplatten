@@ -15,6 +15,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/crypt"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/fsx"
 )
 
 // BitLocker-Schutzarten der VMK.
@@ -191,10 +192,14 @@ type BitLockerInfo struct {
 var methodNames = map[uint16]string{0x8000: "AES-128-CBC + Diffuser", 0x8001: "AES-256-CBC + Diffuser", 0x8002: "AES-128-CBC",
 	0x8003: "AES-256-CBC", 0x8004: "AES-128-XTS", 0x8005: "AES-256-XTS"}
 
+// bdeEOWGUID im Startsektor: Verschlüsselung läuft noch („encrypt on write“). Welche Bereiche schon verschlüsselt sind,
+// steht nur in einer Karte, deren Aufbau nicht bekannt ist.
+const bdeEOWGUID = "\x3b\x4d\xa8\x92\x80\xdd\x0e\x4d\x9e\x4e\xb1\xe3\x28\x4e\xae\xd8"
+
 // IsBitLocker prüft die Signatur.
 func IsBitLocker(d disk.Device, off int64) bool {
 	b, err := disk.ReadSectors(d, off, 512)
-	return err == nil && string(b[3:11]) == "-FVE-FS-"
+	return err == nil && fsx.IsBitLockerBoot(b)
 }
 
 type bdeMeta struct {
@@ -207,6 +212,8 @@ type bdeMeta struct {
 	metaOffsets  []int64
 	volHdrOffset int64
 	method       uint16
+	sector       int64 // Sektorgröße des Laufwerks: Einheit der Verschlüsselung
+	toGo         bool  // BitLocker To Go
 	datums       []datum
 }
 
@@ -215,16 +222,25 @@ func readBDEMeta(d disk.Device, off int64) (*bdeMeta, error) {
 	if err != nil {
 		return nil, err
 	}
-	if string(bs[3:11]) != "-FVE-FS-" {
+	if !fsx.IsBitLockerBoot(bs) {
 		return nil, errors.New("kein BitLocker-Volume")
 	}
+	toGo := fsx.IsBitLockerToGoBoot(bs)
+	sector := int64(binary.LittleEndian.Uint16(bs[11:]))
+	if sector != 1024 && sector != 2048 && sector != 4096 {
+		sector = 512
+	}
+	at := 0xB0
+	if toGo {
+		at = 0x1B8
+	}
 	var cands []int64
-	for _, o := range []int{0xB0, 0xB8, 0xC0} {
+	for _, o := range []int{at, at + 8, at + 16} {
 		if v := int64(binary.LittleEndian.Uint64(bs[o:])); v > 0 && v < d.Size()-off {
 			cands = append(cands, v)
 		}
 	}
-	if len(cands) == 0 { // Vista: über das MFT-Spiegel-Feld
+	if len(cands) == 0 && !toGo { // Vista: über das MFT-Spiegel-Feld
 		bps := int64(binary.LittleEndian.Uint16(bs[11:]))
 		spc := int64(bs[13])
 		if v := int64(binary.LittleEndian.Uint64(bs[0x38:])) * bps * spc; v > 0 && v < d.Size()-off {
@@ -238,7 +254,7 @@ func readBDEMeta(d disk.Device, off int64) (*bdeMeta, error) {
 			lastErr = fmt.Errorf("FVE-Metadatenblock bei %d unlesbar", mo)
 			continue
 		}
-		m := &bdeMeta{version: int(binary.LittleEndian.Uint16(b[10:])), encSize: int64(binary.LittleEndian.Uint64(b[16:])),
+		m := &bdeMeta{sector: sector, toGo: toGo, version: int(binary.LittleEndian.Uint16(b[10:])), encSize: int64(binary.LittleEndian.Uint64(b[16:])),
 			curState: binary.LittleEndian.Uint16(b[12:]), nextState: binary.LittleEndian.Uint16(b[14:])}
 		if m.version < 2 {
 			m.mft2 = binary.LittleEndian.Uint64(b[56:])
@@ -421,9 +437,19 @@ type bdeCipher struct {
 	xts    crypt.SectorCipher
 }
 
-func (b *bdeCipher) EncryptSector(data []byte, s uint64) {}
+// EncryptSector: nur die Verfahren ohne Diffuser (selbst angelegte Volumes).
+func (b *bdeCipher) EncryptSector(data []byte, s uint64) {
+	if b.xts != nil {
+		b.xts.EncryptSector(data, s)
+		return
+	}
+	iv := make([]byte, 16)
+	binary.LittleEndian.PutUint64(iv, s*uint64(len(data)))
+	b.fvek.Encrypt(iv, iv)
+	cipher.NewCBCEncrypter(b.fvek, iv).CryptBlocks(data, data)
+}
 
-// DecryptSector: s ist hier der Byte-Offset/512 (Sektornummer im Volume).
+// DecryptSector: s ist die Sektornummer im Volume, gezählt in Sektoren des Laufwerks (512 oder 4096 Bytes).
 func (b *bdeCipher) DecryptSector(data []byte, s uint64) {
 	if b.method == 0 {
 		return
@@ -502,12 +528,23 @@ func bdeVolume(d disk.Device, off int64, m *bdeMeta, method uint16, fvek []byte,
 	if err != nil {
 		return nil, err
 	}
-	size := d.Size() - off
-	if tot := int64(binary.LittleEndian.Uint64(bs[0x28:])); tot > 0 && (tot+1)*512 <= size {
-		size = (tot + 1) * 512
+	size, ss := d.Size()-off, m.sector
+	if m.version < 2 {
+		ss = 512
 	}
-	v := &Volume{src: d, off: off, size: size, sectorSize: 512, c: bc, kind: "BitLocker", key: fvek,
-		Info: fmt.Sprintf("BitLocker v%d, %s, entsperrt über %s", m.version, MethodName(method), prot)}
+	if tot := int64(binary.LittleEndian.Uint64(bs[0x28:])); !m.toGo && tot > 0 && tot < size/ss {
+		size = (tot + 1) * ss
+	}
+	name := "BitLocker"
+	if m.toGo {
+		name = "BitLocker To Go"
+	}
+	size = size / ss * ss
+	v := &Volume{src: d, off: off, size: size, sectorSize: ss, c: bc, kind: "BitLocker", key: fvek,
+		Info: fmt.Sprintf("%s v%d, %s, entsperrt über %s", name, m.version, MethodName(method), prot)}
+	if string(bs[0xA0:0xB0]) == bdeEOWGUID {
+		v.Info += " – Windows war mit dem Verschlüsseln noch nicht fertig, Teile des Inhalts können unlesbar sein"
+	}
 	reserved := [][2]int64{}
 	for _, mo := range m.metaOffsets {
 		if mo > 0 {
@@ -515,19 +552,37 @@ func bdeVolume(d disk.Device, off int64, m *bdeMeta, method uint16, fvek []byte,
 		}
 	}
 	if m.version >= 2 && m.volHdrOffset > 0 && m.hdrSectors > 0 {
-		reserved = append(reserved, [2]int64{m.volHdrOffset, m.volHdrOffset + m.hdrSectors*512})
+		reserved = append(reserved, [2]int64{m.volHdrOffset, m.volHdrOffset + m.hdrSectors*ss})
+	}
+	for _, x := range m.datums { // Windows 8 und neuer: weiterer Bereich, den BitLocker für sich behält
+		if x.etype == 0x000F && x.vtype == 0x000F && len(x.data) >= 92 {
+			if o, n := int64(binary.LittleEndian.Uint64(x.data[76:])), int64(binary.LittleEndian.Uint64(x.data[84:])); o > 0 && n > 0 && n <= 1<<20 && o < size {
+				reserved = append(reserved, [2]int64{o, o + n})
+			}
+		}
+	}
+	v.mapWrite = func(sec int64) (int64, bool) {
+		if sec < m.hdrSectors {
+			return m.volHdrOffset/ss + sec, true
+		}
+		for _, r := range reserved {
+			if bo := sec * ss; bo >= r[0] && bo < r[1] {
+				return 0, false
+			}
+		}
+		return sec, true
 	}
 	v.mapSector = func(sec int64, buf []byte) (bool, error) {
-		bo := sec * 512
+		bo := sec * ss
 		if m.version >= 2 && sec < m.hdrSectors && m.volHdrOffset > 0 {
 			// Original-Bootbereich liegt verschlüsselt an der Volume-Header-Position
-			src, err := disk.ReadSectors(d, off+m.volHdrOffset+bo, 512)
+			src, err := disk.ReadSectors(d, off+m.volHdrOffset+bo, int(ss))
 			if err != nil {
 				return true, err
 			}
 			copy(buf, src)
 			if !plain {
-				bc.DecryptSector(buf, uint64((m.volHdrOffset+bo)/512))
+				bc.DecryptSector(buf, uint64((m.volHdrOffset+bo)/ss))
 			}
 			return true, nil
 		}

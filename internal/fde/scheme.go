@@ -56,6 +56,45 @@ func ResolveOffset(d disk.Device, sel string) (int64, error) {
 	return 0, fmt.Errorf("Partition %d nicht gefunden", n)
 }
 
+// UnlockAuto sucht den verschlüsselten Bereich selbst: am Anfang des Laufwerks, dann in den Partitionen. Ist nichts
+// zu erkennen, wird das Kennwort überall dort als VeraCrypt versucht, wo kein Dateisystem ist.
+func UnlockAuto(d disk.Device) (*Volume, Found, error) {
+	found, unknown := Locate(d)
+	if len(found) > 0 {
+		if len(found) > 1 {
+			var l []string
+			for _, f := range found {
+				l = append(l, fmt.Sprintf("%d (%s)", f.Part, f.Kind))
+			}
+			ui.Info("Mehrere verschlüsselte Partitionen: %s – das Kennwort wird bei jeder versucht", strings.Join(l, ", "))
+		}
+		var first error
+		for _, f := range found {
+			v, err := Unlock(d, f.Offset)
+			if err == nil {
+				return v, f, nil
+			}
+			if first == nil {
+				first = err
+			}
+		}
+		return nil, found[0], first
+	}
+	v, err := Unlock(d, 0)
+	if err == nil {
+		return v, Found{}, nil
+	}
+	for _, f := range unknown {
+		if f.Offset == 0 {
+			continue
+		}
+		if v, e := Unlock(d, f.Offset); e == nil {
+			return v, f, nil
+		}
+	}
+	return nil, Found{}, err
+}
+
 // Unlock öffnet LUKS oder BitLocker ab off (fragt ggf. nach dem Schlüssel).
 func Unlock(d disk.Device, off int64) (*Volume, error) {
 	switch {
@@ -121,6 +160,15 @@ func init() {
 		d, err := disk.Open(s, disk.OpenOptions{})
 		if err != nil {
 			return nil, err
+		}
+		if sel == "" {
+			v, _, err := UnlockAuto(d)
+			if err != nil {
+				d.Close()
+				return nil, err
+			}
+			ui.OK("%s", v.Info)
+			return v, nil
 		}
 		off, err := ResolveOffset(d, sel)
 		if err != nil {

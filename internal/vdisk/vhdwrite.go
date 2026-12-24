@@ -82,6 +82,42 @@ func vhdChecksum(b []byte) uint32 {
 	return ^sum
 }
 
+// CreateFixedVHD legt eine neue, leere VHD fester Größe an und öffnet ihren Inhalt zum Beschreiben. Windows öffnet
+// solche Dateien mit einem Doppelklick.
+func CreateFixedVHD(path string, size int64) (disk.Device, error) {
+	size = (size + 1<<20 - 1) &^ (1<<20 - 1)
+	if size > 2040<<30 {
+		return nil, fmt.Errorf("VHD unterstützt maximal 2040 GiB – VHDX/Roh-Image verwenden")
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if _, err = f.WriteAt(vhdFooter(size, false), size); err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	var d disk.Device
+	if err == nil {
+		d, err = disk.OpenRaw(path, disk.OpenOptions{Write: true})
+	}
+	if err != nil {
+		os.Remove(path)
+		return nil, err
+	}
+	return &fixedVHD{Device: d, size: size}, nil
+}
+
+// fixedVHD blendet den Fußteil der Datei aus.
+type fixedVHD struct {
+	disk.Device
+	size int64
+}
+
+func (v *fixedVHD) Size() int64 { return v.size }
+
 // CreateVHD schreibt src als VHD (dynamisch = nur belegte 2-MiB-Blöcke).
 // Liefert SHA-256 des Inhalts.
 func CreateVHD(src disk.Device, path string, dynamic bool, p *ui.Progress) (string, error) {

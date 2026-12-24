@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/flexit01/festplatten/internal/crypt"
 	"github.com/flexit01/festplatten/internal/disk"
@@ -26,9 +27,13 @@ const (
 	luksKeyBytes   = 64 // aes-xts mit 2×256 Bit
 )
 
+// LUKS2CipherNames sind die Verfahren für neue LUKS2-Container; der Linux-Kernel bringt sie alle mit.
+var LUKS2CipherNames = []string{"aes", "serpent", "twofish", "camellia"}
+
 // CreateOptions steuert die Schlüsselableitung (Argon2id).
 type CreateOptions struct {
 	Label   string
+	Cipher  string // aes (Standard), serpent, twofish oder camellia
 	Time    uint32 // Durchläufe (Standard 4)
 	Memory  uint32 // KiB (Standard 256 MiB)
 	CPUs    uint32 // Parallelität (Standard 4)
@@ -118,6 +123,12 @@ func luks2Artifacts(password []byte, o *CreateOptions) (mk, h1, h2, area []byte,
 	if o.Sector == 0 {
 		o.Sector = 512
 	}
+	if o.Cipher = strings.ToLower(o.Cipher); o.Cipher == "" {
+		o.Cipher = "aes"
+	}
+	if !contains(LUKS2CipherNames, o.Cipher) {
+		return nil, nil, nil, nil, fmt.Errorf("LUKS2: Verfahren %q nicht möglich (möglich: %v)", o.Cipher, LUKS2CipherNames)
+	}
 	mk = randB(luksKeyBytes)
 	dsalt := randB(32)
 	digest := crypt.PBKDF2(sha256.New, mk, dsalt, o.PBKDF2, 32)
@@ -151,7 +162,7 @@ func luks2Artifacts(password []byte, o *CreateOptions) (mk, h1, h2, area []byte,
 		}},
 		"tokens": map[string]interface{}{},
 		"segments": map[string]interface{}{"0": map[string]interface{}{
-			"type": "crypt", "offset": str(luksDataOffset), "size": "dynamic", "iv_tweak": "0", "encryption": "aes-xts-plain64", "sector_size": o.Sector,
+			"type": "crypt", "offset": str(luksDataOffset), "size": "dynamic", "iv_tweak": "0", "encryption": o.Cipher + "-xts-plain64", "sector_size": o.Sector,
 		}},
 		"digests": map[string]interface{}{"0": map[string]interface{}{
 			"type": "pbkdf2", "keyslots": []string{"0"}, "segments": []string{"0"}, "hash": "sha256", "iterations": o.PBKDF2,
@@ -207,12 +218,12 @@ func FormatLUKS2Device(d disk.Device, password []byte, o CreateOptions) (*Volume
 	if err := d.Sync(); err != nil {
 		return nil, err
 	}
-	c, err := crypt.NewDMCrypt("aes", "xts-plain64", mk)
+	c, err := crypt.NewDMCrypt(o.Cipher, "xts-plain64", mk)
 	if err != nil {
 		return nil, err
 	}
-	return &Volume{key: mk, src: d, off: luksDataOffset, size: (d.Size() - luksDataOffset) / o.Sector * o.Sector, sectorSize: o.Sector, c: c, kind: "LUKS2", rw: true,
-		Info: fmt.Sprintf("LUKS2, aes-xts-plain64, 512-Bit, Argon2id (%d MiB, t=%d)", o.Memory>>10, o.Time)}, nil
+	return &Volume{key: mk, src: d, off: luksDataOffset, size: (d.Size() - luksDataOffset) / o.Sector * o.Sector, sectorSize: o.Sector, ivStep: uint64(o.Sector / 512), c: c, kind: "LUKS2", rw: true,
+		Info: fmt.Sprintf("LUKS2, %s-xts-plain64, 512-Bit, Argon2id (%d MiB, t=%d)", o.Cipher, o.Memory>>10, o.Time)}, nil
 }
 
 func CreateLUKS2(path string, password []byte, o CreateOptions) (*Volume, error) {
@@ -248,12 +259,12 @@ func CreateLUKS2(path string, password []byte, o CreateOptions) (*Volume, error)
 	if err != nil {
 		return nil, err
 	}
-	c, err := crypt.NewDMCrypt("aes", "xts-plain64", mk)
+	c, err := crypt.NewDMCrypt(o.Cipher, "xts-plain64", mk)
 	if err != nil {
 		d.Close()
 		return nil, err
 	}
-	v := &Volume{key: mk, src: d, off: luksDataOffset, size: (d.Size() - luksDataOffset) / o.Sector * o.Sector, sectorSize: o.Sector, c: c, kind: "LUKS2", rw: true,
-		Info: fmt.Sprintf("LUKS2, aes-xts-plain64, 512-Bit, Argon2id (%d MiB, t=%d)", o.Memory>>10, o.Time)}
+	v := &Volume{key: mk, src: d, off: luksDataOffset, size: (d.Size() - luksDataOffset) / o.Sector * o.Sector, sectorSize: o.Sector, ivStep: uint64(o.Sector / 512), c: c, kind: "LUKS2", rw: true,
+		Info: fmt.Sprintf("LUKS2, %s-xts-plain64, 512-Bit, Argon2id (%d MiB, t=%d)", o.Cipher, o.Memory>>10, o.Time)}
 	return v, nil
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
@@ -11,6 +12,7 @@ import (
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/vault"
+	"github.com/flexit01/festplatten/internal/vdisk"
 	"github.com/flexit01/festplatten/internal/zipaes"
 )
 
@@ -41,10 +43,10 @@ func cmdEncrypt(args []string) error {
 	fs := flags(c)
 	sizeS := fs.String("size", "", "Größe des neuen Containers (nur bei Datei), z. B. 2G")
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk erlauben")
-	typ := fs.String("type", "", "Verfahren: luks (Standard), veracrypt, bitlocker (Windows), apfs (macOS)")
+	typ := fs.String("type", "", "Verfahren: luks (Standard), veracrypt, bitlocker, bitlocker-neu (auch unter Windows neu anlegen, geht mit Windows Home), apfs (macOS)")
 	veracrypt := fs.Bool("veracrypt", false, "Kurzform für --type veracrypt")
-	vcCipher := fs.String("cipher", "AES", "VeraCrypt-Verfahren (AES, Serpent, Twofish, Camellia oder eine Kaskade wie AES-Twofish)")
-	fsName := fs.String("fs", "exfat", "Dateisystem im verschlüsselten Bereich: exfat, fat32 oder keins")
+	cipherName := fs.String("cipher", "", "Verschlüsselung: aes (Standard), serpent, twofish, camellia; nur VeraCrypt: Kaskaden wie AES-Twofish; nur BitLocker: xts-aes256 (Standard), xts-aes128, aes256, aes128")
+	fsName := fs.String("fs", "exfat", "Dateisystem im verschlüsselten Bereich: exfat, fat32, keins; unter Linux auch ntfs und ext4 (nicht bei BitLocker)")
 	label := fs.String("label", "", "Name des Laufwerks")
 	full := fs.Bool("full", false, "alles überschreiben (auch alte Daten verschwinden; dauert so lange wie das Laufwerk groß ist)")
 	zipOut := fs.String("zip", "", "Dateien/Ordner in diese verschlüsselte ZIP-Datei packen")
@@ -66,18 +68,29 @@ func cmdEncrypt(args []string) error {
 			kind = "veracrypt"
 		}
 	}
-	e := &encryptJob{kind: kind, cipher: *vcCipher, fs: strings.ToLower(*fsName), label: *label, full: *full, forceSys: *forceSys}
+	if kind == "bitlocker" && runtime.GOOS != "windows" {
+		kind = "bitlocker-neu"
+	}
+	e := &encryptJob{kind: kind, cipher: *cipherName, fs: strings.ToLower(*fsName), label: *label, full: *full, forceSys: *forceSys, keyDir: *keyDir}
 	switch e.fs {
 	case "exfat", "fat32":
+	case "ntfs", "ext4":
+		if err := mapperReady(e.fs); err != nil {
+			return err
+		}
 	case "keins", "none", "":
 		e.fs = ""
 	default:
-		return fmt.Errorf("Dateisystem %q nicht möglich (exfat, fat32, keins)", *fsName)
+		return fmt.Errorf("Dateisystem %q nicht möglich (exfat, fat32, ntfs, ext4, keins)", *fsName)
 	}
 	target := pos[0]
 	dev := isDev(disk.ResolvePath(target)) || simEnabled(target)
 	switch kind {
 	case "luks", "luks2", "veracrypt":
+	case "bitlocker-neu":
+		if e.fs != "exfat" && e.fs != "fat32" {
+			return fmt.Errorf("BitLocker legt fpt nur mit exFAT oder FAT32 an (--fs)")
+		}
 	case "bitlocker":
 		return encryptBitLocker(target, *keyDir, *full)
 	case "apfs", "filevault":
@@ -107,11 +120,12 @@ func cmdEncrypt(args []string) error {
 }
 
 type encryptJob struct {
-	kind, cipher, fs, label, pw string
-	full, forceSys              bool
+	kind, cipher, fs, label, pw, keyDir string
+	full, forceSys                      bool
 }
 
-func (e *encryptJob) vera() bool { return e.kind == "veracrypt" }
+func (e *encryptJob) vera() bool      { return e.kind == "veracrypt" }
+func (e *encryptJob) bitlocker() bool { return e.kind == "bitlocker-neu" }
 
 func (e *encryptJob) device(target string) error {
 	d, inf, err := openForWrite(target, e.forceSys, false)
@@ -126,10 +140,15 @@ func (e *encryptJob) device(target string) error {
 	}
 	ui.Info("Schlüssel wird abgeleitet …")
 	var v *fde.Volume
-	if e.vera() {
+	switch {
+	case e.vera():
 		v, err = fde.FormatVeraCryptDevice(d, []byte(e.pw), e.cipher)
-	} else {
-		v, err = fde.FormatLUKS2Device(d, []byte(e.pw), luksOptions("fpt"))
+	case e.bitlocker():
+		v, err = e.newBitLocker(d, inf.Path, !isPartition(inf))
+	default:
+		o := luksOptions("fpt")
+		o.Cipher = e.cipher
+		v, err = fde.FormatLUKS2Device(d, []byte(e.pw), o)
 	}
 	if err != nil {
 		return err
@@ -138,6 +157,12 @@ func (e *encryptJob) device(target string) error {
 		return err
 	}
 	_ = disk.RereadPartitions(d)
+	if e.system() {
+		d.Close() // das Laufwerk ist sonst belegt
+		if err := e.systemFormat(target); err != nil {
+			return err
+		}
+	}
 	ui.OK("%s ist verschlüsselt: %s", inf.Path, v.Info)
 	if !e.full {
 		ui.Warn("Was vorher auf dem Laufwerk war, ist noch nicht überschrieben und mit Rettungsprogrammen lesbar. Waren vertrauliche Daten darauf: mit --full bzw. „Alles überschreiben“ verschlüsseln.")
@@ -152,6 +177,10 @@ func (e *encryptJob) file(target string, size int64) error {
 		if !strings.HasSuffix(low, ".hc") && !strings.HasSuffix(low, ".vc") {
 			target += ".hc"
 		}
+	} else if e.bitlocker() {
+		if !strings.HasSuffix(low, ".vhd") {
+			target += ".vhd"
+		}
 	} else if !strings.HasSuffix(low, ".luks") {
 		target += ".luks"
 	}
@@ -161,12 +190,21 @@ func (e *encryptJob) file(target string, size int64) error {
 	ui.Info("Schlüssel wird abgeleitet …")
 	var v *fde.Volume
 	var err error
-	if e.vera() {
+	switch {
+	case e.vera():
 		v, err = fde.CreateVeraCryptFile(target, []byte(e.pw), size, e.cipher)
 		e.full = true // wie beim echten VeraCrypt: von außen ist nicht zu sehen, wie viel belegt ist
-	} else {
+	case e.bitlocker():
+		var d disk.Device
+		if d, err = vdisk.CreateFixedVHD(target, size); err == nil {
+			if v, err = e.newBitLocker(d, target, true); err != nil {
+				d.Close()
+				os.Remove(target) // eben selbst angelegt
+			}
+		}
+	default:
 		o := luksOptions("fpt")
-		o.MinSize = size
+		o.MinSize, o.Cipher = size, e.cipher
 		v, err = fde.CreateLUKS2(target, []byte(e.pw), o)
 	}
 	if err != nil {
@@ -175,6 +213,9 @@ func (e *encryptJob) file(target string, size int64) error {
 	err = e.fillAndFormat(v, nil)
 	if e := v.Close(); err == nil {
 		err = e
+	}
+	if err == nil && e.system() {
+		err = e.systemFormat(target)
 	}
 	if err != nil {
 		os.Remove(target) // eben selbst angelegt
@@ -202,11 +243,12 @@ func (e *encryptJob) fillAndFormat(v *fde.Volume, d disk.Device) error {
 	}
 	var err error
 	want := ""
+	reserve, size := v.FSArea()
 	switch e.fs {
 	case "exfat":
-		want, err = "exFAT", fsx.FormatExFAT(v, 0, v.Size(), bps, e.label, 0)
+		want, err = "exFAT", fsx.FormatExFATReserve(v, 0, size, bps, e.label, 0, reserve)
 	case "fat32":
-		want, err = "FAT32", fsx.FormatFAT32(v, 0, v.Size(), bps, e.label, 0)
+		want, err = "FAT32", fsx.FormatFAT32Reserve(v, 0, size, bps, e.label, 0, reserve)
 	}
 	if err != nil {
 		return fmt.Errorf("Dateisystem anlegen: %w", err)
@@ -236,6 +278,12 @@ func (e *encryptJob) howTo(target string, dev bool) {
 			ui.Warn("Windows bietet beim Anstecken an, das Laufwerk zu formatieren – immer „Abbrechen“ wählen, sonst sind die Daten weg.")
 		} else {
 			ui.Info("Öffnen: Programm VeraCrypt → Datei auswählen → Einbinden → Kennwort. Gibt es für Windows, macOS und Linux.")
+		}
+	} else if e.bitlocker() {
+		if dev {
+			ui.Info("Öffnen: unter Windows (auch Home) anstecken und das Kennwort eingeben, unter Linux im Dateimanager anklicken. macOS kann BitLocker nicht öffnen, dort hilft fpt.")
+		} else {
+			ui.Info("Öffnen unter Windows (auch Home): Doppelklick auf die Datei, dann das Kennwort eingeben.")
 		}
 	} else if dev {
 		ui.Info("Öffnen: unter Linux anstecken und im Dateimanager anklicken – es fragt nach dem Kennwort. Windows und macOS können LUKS nicht öffnen; dafür --type veracrypt.")

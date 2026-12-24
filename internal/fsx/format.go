@@ -16,6 +16,11 @@ type WriterAt interface {
 // Microsoft-Spezifikation; funktioniert auf allen Plattformen ohne Zusatzwerkzeuge).
 // off/size in Bytes, hiddenLBA = Startsektor der Partition (für BPB).
 func FormatFAT32(w WriterAt, off, size int64, bps int, label string, hiddenLBA uint32) error {
+	return FormatFAT32Reserve(w, off, size, bps, label, hiddenLBA, 0)
+}
+
+// FormatFAT32Reserve lässt die ersten reserve Bytes (außer den Bootsektoren) unbenutzt.
+func FormatFAT32Reserve(w WriterAt, off, size int64, bps int, label string, hiddenLBA uint32, reserve int64) error {
 	if bps <= 0 {
 		bps = 512
 	}
@@ -45,6 +50,9 @@ func FormatFAT32(w WriterAt, off, size int64, bps int, label string, hiddenLBA u
 	var reserved, fatsz, clusters int64
 	for {
 		reserved = 32
+		if r := reserve / int64(bps); r > reserved {
+			reserved = r
+		}
 		for tries := 0; tries < 8; tries++ {
 			tmp1 := total - reserved
 			tmp2 := int64(bps/4)*spc + nfats/2
