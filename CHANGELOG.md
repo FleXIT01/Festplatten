@@ -5,6 +5,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Behoben
+- **Zurückspielen von VHD- und E01-Images zerstörte das Ziel:** `fpt image restore` schrieb die Containerdatei selbst auf
+  das Laufwerk statt ihren Inhalt und meldete trotzdem Erfolg. Die Images sind in Ordnung und lassen sich mit dieser
+  Version richtig zurückspielen. Das gilt jetzt auch für VHDX, VMDK, VDI, QCOW2 und DMG. Betroffen war auch „Image
+  zurückspielen“ in der Oberfläche; Images mit den Endungen `.img`, `.img.gz` und `.luks` waren es nicht.
+- **Unverschlüsselt gesicherte Images eines LUKS-Laufwerks** nannte `fpt image verify` beschädigt, und beim Zurückspielen
+  kam der entschlüsselte Inhalt aufs Ziel. Jetzt wird das Laufwerk genau so wiederhergestellt, wie es gesichert wurde.
+- `fpt image verify` prüft bei VHD-Images den Inhalt; die Prüfsumme passt damit zu der, die beim Erstellen angezeigt wird.
 - **Versteckter Bereich (HPA) blieb womöglich ungelöscht:** Nach dem Freilegen kennt das Betriebssystem die neue Größe
   erst, wenn das Laufwerk neu angesteckt wird. `fpt wipe` und `fpt clean` löschten bis dahin nur den alten, sichtbaren
   Teil, im Zertifikat stand aber „entfernt“ und „ERFOLGREICH“. Jetzt bricht fpt ab, bevor etwas gelöscht wird, und sagt,

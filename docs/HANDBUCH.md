@@ -1723,7 +1723,7 @@ sudo fpt image create /dev/sda sicherung.img.gz       # komprimiert (alle CPU-Ke
 sudo fpt image create /dev/sda sicherung.luks         # verschlüsselt (LUKS2, fragt nach dem Kennwort)
 fpt image create vm.vmdk vm.vhd                       # Konvertierung, z. B. für Hyper-V/Windows
 fpt image verify sicherung.img.gz
-sudo fpt image restore sicherung.img.gz /dev/sdb
+sudo fpt image restore sicherung.img.gz /dev/sdb      # auch .luks, .vhd, .vhdx, .vmdk, .vdi, .qcow2, .E01, .dmg
 
 sudo fpt part show /dev/sdb
 sudo fpt part create-table /dev/sdb gpt

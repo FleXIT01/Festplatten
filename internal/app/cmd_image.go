@@ -181,22 +181,24 @@ func (o *imageOpts) restore(img, target string) error {
 	if same, _ := sameTarget(img, dstPath); same {
 		return fmt.Errorf("Image und Ziel sind dieselbe Datei – das würde das Image zerstören")
 	}
+	content, err := openImageContent(img) // vor der Rückfrage: ein unlesbares Image darf das Ziel nicht anrühren
+	if err != nil {
+		return err
+	}
+	if content != nil {
+		defer content.Close()
+	}
 	dst, err := o.openRestoreTarget(dstPath)
 	if err != nil {
 		return err
 	}
 	defer dst.Close()
 	p := ui.NewProgress("Wiederherstellung", 0)
-	enc, err := openEncryptedImage(img)
-	if err != nil {
-		return err
-	}
 	opt := imaging.Options{Verify: o.verify, Progress: p, Stop: &Stop}
 	var res *imaging.Result
-	if enc != nil {
-		defer enc.Close()
-		p.Reset("Wiederherstellung", enc.Size())
-		res, err = imaging.Clone(enc, dst, opt)
+	if content != nil {
+		p.Reset("Wiederherstellung", content.Size())
+		res, err = imaging.Clone(content, dst, opt)
 	} else {
 		res, err = imaging.Restore(img, dst, opt)
 	}
@@ -245,26 +247,26 @@ func verifyImage(img string) error {
 	return fmt.Errorf("Image BESCHÄDIGT: erwartet %s", m.SHA256)
 }
 
-// hashImageContent berechnet die Prüfsumme des Inhalts, bei verschlüsselten Images nach dem Entschlüsseln.
+// hashImageContent berechnet die Prüfsumme des Inhalts, bei Containern (LUKS, VHD …) nach dem Öffnen.
 func hashImageContent(img string, m *imaging.Meta) (string, int64, error) {
 	p := ui.NewProgress("Prüfe Image", 0)
 	if m != nil {
 		p.Reset("Prüfe Image", m.Size)
 	}
-	enc, err := openEncryptedImage(img)
+	content, err := openImageContent(img)
 	if err != nil {
 		return "", 0, err
 	}
-	if enc == nil {
+	if content == nil {
 		return imaging.HashImage(img, p)
 	}
-	defer enc.Close()
-	n := enc.Size()
+	defer content.Close()
+	n := content.Size()
 	if m != nil && m.Size > 0 && m.Size <= n {
 		n = m.Size // Container ist auf ganze Sektoren aufgerundet
 	}
 	p.Reset("Prüfe Image", n)
-	h, err := imaging.HashDevice(enc, n, 4<<20, p)
+	h, err := imaging.HashDevice(content, n, 4<<20, p)
 	p.Finish()
 	return h, n, err
 }
@@ -362,16 +364,25 @@ func createEncryptedImage(src disk.Device, srcName, path string, inf *disk.Info,
 	return nil
 }
 
-// openEncryptedImage öffnet ein LUKS-Image (nil, nil wenn die Datei nicht verschlüsselt ist).
-func openEncryptedImage(path string) (disk.Device, error) {
-	d, err := disk.Open(path, disk.OpenOptions{})
+// openImageContent öffnet den Inhalt eines Images, das in einem Container steckt: LUKS (fragt nach dem Kennwort),
+// VHD, VHDX, VMDK, VDI, QCOW2, E01, DMG. Bei rohen und mit gzip gepackten Images liefert es nil, nil –
+// die werden Byte für Byte gelesen.
+func openImageContent(path string) (disk.Device, error) {
+	if m := imaging.ReadMeta(path); m != nil && !m.Encrypted {
+		return nil, nil // von fpt roh gesichert – auch wenn das Laufwerk selbst mit LUKS beginnt
+	}
+	d, virtual, err := vdisk.Open(path)
+	if err != nil || virtual {
+		return d, err
+	}
+	raw, err := disk.Open(path, disk.OpenOptions{})
 	if err != nil {
+		return nil, err
+	}
+	luks := fde.IsLUKS(raw, 0)
+	raw.Close()
+	if !luks {
 		return nil, nil
 	}
-	if !fde.IsLUKS(d, 0) {
-		d.Close()
-		return nil, nil
-	}
-	d.Close()
 	return disk.Open("crypt:"+path, disk.OpenOptions{})
 }
