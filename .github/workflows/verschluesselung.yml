@@ -132,6 +132,43 @@ jobs:
           if (-not $LASTEXITCODE) { throw 'ein zweites Mal verschlüsselt' }
           exit 0
 
+  windows-bitlocker-lesen:
+    runs-on: windows-11-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Von Windows verschlüsselte Laufwerke, auch BitLocker To Go
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          go build -o fpt.exe ./cmd/fpt
+          $rec = '000000-000011-000022-000033-000044-000055-000066-000077'
+          function DP($t) { $t | Set-Content dp.txt -Encoding ascii; diskpart /s dp.txt | Out-String | Write-Host }
+          # Name, Dateisystem, Bereich für ältere Windows (To Go), Verfahren (3/4 AES-CBC, 6/7 AES-XTS)
+          foreach ($c in @(@('exfat-xts256','exfat','',7), @('togo-xts128','fat32','FAT32',6), @('togo-cbc256','exfat','FAT32',4), @('ntfs-cbc128','ntfs','',3))) {
+            $n, $fs, $dv, $m = $c; $vhd = "$pwd\$n.vhd"
+            DP "create vdisk file=`"$vhd`" maximum=100 type=fixed`nselect vdisk file=`"$vhd`"`nattach vdisk`ncreate partition primary`nformat quick fs=$fs label=GEHEIM`nassign letter=Q"
+            "Hallo $n" | Set-Content Q:\a.txt
+            $v = Get-CimInstance -Namespace root/cimv2/Security/MicrosoftVolumeEncryption -ClassName Win32_EncryptableVolume -Filter "DriveLetter='Q:'"
+            function Ruf($name, $a) { $r = Invoke-CimMethod -InputObject $v -MethodName $name -Arguments $a; if ($r.ReturnValue) { throw ('{0}: 0x{1:X8}' -f $name, $r.ReturnValue) }; $r }
+            Ruf PrepareVolume @{ DiscoveryVolumeType = $(if ($dv) { $dv } else { '<none>' }); ForceEncryptionType = [uint32]1 } | Out-Null
+            Ruf ProtectKeyWithPassphrase @{ FriendlyName = 'Kennwort'; PassPhrase = $env:FPT_KEY } | Out-Null
+            Ruf ProtectKeyWithNumericalPassword @{ FriendlyName = 'Schluessel'; NumericalPassword = $rec } | Out-Null
+            Ruf Encrypt @{ EncryptionMethod = [uint32]$m; EncryptionFlags = [uint32]1 } | Out-Null
+            for ($i = 0; $i -lt 120 -and (Get-BitLockerVolume -MountPoint Q:).VolumeStatus -ne 'FullyEncrypted'; $i++) { Start-Sleep 1 }
+            Get-BitLockerVolume -MountPoint Q: | Format-List VolumeStatus, EncryptionMethod, KeyProtector
+            DP "select vdisk file=`"$vhd`"`ndetach vdisk"
+            $o = New-Object IO.MemoryStream; $g = New-Object IO.Compression.GZipStream($o, [IO.Compression.CompressionLevel]::SmallestSize)
+            $b = [IO.File]::ReadAllBytes($vhd); $g.Write($b, 0, $b.Length); $g.Close()
+            "VORLAGE $n"; [Convert]::ToBase64String($o.ToArray()) -split '(.{8000})' | Where-Object { $_ }; "ENDE"
+            ./fpt.exe unlock $vhd --part 1
+            "Exit $LASTEXITCODE"
+          }
+          exit 0
+
   windows-veracrypt:
     runs-on: windows-latest
     timeout-minutes: 25
