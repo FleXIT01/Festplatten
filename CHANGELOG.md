@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.13.1] – 2026-12-25
 
 ### Behoben
 - **Zurückspielen von VHD- und E01-Images zerstörte das Ziel:** `fpt image restore` schrieb die Containerdatei selbst auf
