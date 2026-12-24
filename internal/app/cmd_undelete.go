@@ -420,3 +420,56 @@ func (u *undeleteJob) writeHashList() {
 		caseFile(fmt.Sprintf("Hashliste der %d geretteten Dateien", len(u.rescued)), lp, map[string]string{"quelle": u.src, "ziel": u.out})
 	}
 }
+
+// printAPFSSnapshots listet die Volumes eines APFS-Containers und die Snapshots des gewählten Volumes.
+func printAPFSSnapshots(a *fsx.APFS, off int64) {
+	ui.Header(ui.Tf("APFS-Container bei Offset %d", off))
+	var rows [][]string
+	for _, v := range a.VolumeList() {
+		mark := ""
+		if v.Name == a.VolumeName() {
+			mark = "*"
+		}
+		enc := ""
+		if v.Encrypted {
+			enc = ui.T("verschlüsselt")
+		}
+		rows = append(rows, []string{fmt.Sprint(v.Index) + mark, v.Name, ui.T(v.Role), fmt.Sprint(v.Snapshots), enc})
+	}
+	ui.Table(os.Stdout, []string{"Nr.", "Volume", "Rolle", "Snapshots", ""}, rows)
+	snaps, err := a.Snapshots()
+	if err != nil {
+		ui.Warn("%v", err)
+		return
+	}
+	if len(snaps) == 0 {
+		ui.Info("Volume %q hat keine Snapshots", a.VolumeName())
+		return
+	}
+	ui.Printf("\n%s\n", ui.Tf("Snapshots von %q (älteste zuerst):", a.VolumeName()))
+	rows = nil
+	for _, s := range snaps {
+		rows = append(rows, []string{s.Created.Local().Format("02.01.2006 15:04:05"), fmt.Sprint(s.XID), s.Name})
+	}
+	ui.Table(os.Stdout, []string{"Erstellt", "Transaktion", "Name"}, rows)
+	ui.Info("Inhalt eines Snapshots: fpt undelete QUELLE --snapshot NAME [--out ORDNER]")
+}
+
+func cleanPath(p string) string {
+	r := strings.NewReplacer(":", "_", "*", "_", "?", "_", "\"", "_", "<", "_", ">", "_", "|", "_", "\x00", "")
+	return r.Replace(p)
+}
+
+func uniquePath(p string) string {
+	if _, err := os.Stat(p); err != nil {
+		return p
+	}
+	ext := filepath.Ext(p)
+	base := strings.TrimSuffix(p, ext)
+	for i := 1; ; i++ {
+		q := fmt.Sprintf("%s (%d)%s", base, i, ext)
+		if _, err := os.Stat(q); err != nil {
+			return q
+		}
+	}
+}

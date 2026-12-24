@@ -2,7 +2,6 @@
 # Nach dem Aufteilen: go test ./internal/codecheck -update
 249 internal/carve/jpegfrag.go reassembleJPEG
 230 internal/vdisk/e01write.go CreateE01
-205 internal/app/cmd_recover.go cmdImage
 204 internal/app/cmd_rescuereport.go renderRescueReport
 201 internal/app/cmd_slack.go cmdSlack
 201 internal/fsx/zfs.go ZFS.List
@@ -12,7 +11,6 @@
 183 internal/carve/zipfrag.go zipPass
 182 internal/app/cmd_crack.go cmdCrack
 181 internal/fsx/ntfs.go NTFS.list
-169 internal/app/cmd_cryptoerase.go cmdCryptoErase
 168 internal/wipe/engine.go Run
 167 internal/fsx/exfatformat.go FormatExFATReserve
 165 internal/fleet/api.go Server.registerV2
@@ -32,10 +30,10 @@
 137 internal/carve/jpegfrag.go parseJPEGHead
 136 internal/backup/engine.go Repo.Run
 136 internal/imaging/imaging.go createImageTo
-135 internal/app/cmd_recover.go cmdClone
+135 internal/app/cmd_clone.go cmdClone
 135 internal/xz/xz.go lzmaDec.decode
 134 internal/app/cmd_mobile.go cmdMobile
-134 internal/app/cmd_recover.go cmdCarve
+134 internal/app/cmd_carve.go cmdCarve
 134 internal/app/cmd_wipe.go cmdSanitize
 134 internal/xz/xz.go decodeStream
 134 internal/zstd/stream.go zstreamer.frame
@@ -65,7 +63,7 @@
 119 internal/part/table.go Read
 119 internal/vdisk/vhdwrite.go CreateVHD
 118 internal/zstd/zstd.go decodeFrame
-116 internal/app/cmd_recover.go writeTimeline
+116 internal/app/timeline.go writeTimeline
 116 internal/disk/disk_darwin.go List
 116 internal/resize/probe_linux.go Probe
 114 internal/resize/exec.go move
