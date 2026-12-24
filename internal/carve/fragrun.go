@@ -56,12 +56,12 @@ func writeFragFound(src Reader, r *fragResult, off int64, ext, typ, group, outDi
 
 // runPending setzt die zurückgestellten Funde zusammen. Was nicht gelingt, wird wie bisher am
 // Stück herausgeschrieben (Klasse Original). Liefert die Lage der weiteren Bruchstücke (dort
-// gefundene „Dateien“ sind Teile der zusammengesetzten).
-func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms, state *carveState, st *Stats, add func(Found)) ([]extent, error) {
+// gefundene „Dateien“ sind Teile der zusammengesetzten) in state.Claims. Wird angehalten, bleibt in
+// state.Pending, was noch fehlt.
+func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms, state *carveState, st *Stats, add func(Found)) (stopped bool, err error) {
 	stop := func() bool { return o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 }
-	var claims []extent
 	inClaim := func(off int64) bool {
-		for _, c := range claims {
+		for _, c := range state.Claims {
 			if off >= c.Disk && off < c.Disk+c.Len {
 				return true
 			}
@@ -78,7 +78,8 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 	}
 	for i, p := range state.Pending {
 		if stop() {
-			return claims, nil
+			state.Pending = state.Pending[i:]
+			return true, nil
 		}
 		if o.Progress != nil {
 			o.Progress.SetExtra(fmt.Sprintf(" | zerstückelte Dateien zusammensetzen %d/%d", i+1, len(state.Pending)))
@@ -95,6 +96,10 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 		case "zip":
 			r, ok = reassembleZIP(ar, src.Size(), p.Off, state.Eocds, geo.opts(p.Off, o.FragWindow), stop)
 		}
+		if !ok && stop() { // abgebrochen, nicht gescheitert: beim Fortsetzen noch einmal
+			state.Pending = state.Pending[i:]
+			return true, nil
+		}
 		if ok && r.frags > 1 {
 			ext, typ := p.Fmt, f.Name+" (aus Bruchstücken zusammengesetzt)"
 			if _, kind := SafeLength(f, &fragReader{ar, r.m}, 0, r.m.size); kind != "" {
@@ -102,10 +107,10 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 			}
 			fd, err := writeFragFound(ar, r, p.Off, ext, typ, f.Group, o.OutDir)
 			if err != nil {
-				return claims, err
+				return false, err
 			}
 			add(fd)
-			claims = append(claims, r.m.ext[1:]...)
+			state.Claims = append(state.Claims, r.m.ext[1:]...)
 			continue
 		}
 		// nicht zusammensetzbar: am Stück wie bisher
@@ -124,7 +129,7 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 		fd.Path = filepath.Join(dir, fmt.Sprintf("f%012d.%s", p.Off/512, ext))
 		h, err := extract(ar, p.Off, l, fd.Path)
 		if err != nil {
-			return claims, fmt.Errorf("Schreiben von %s: %v", fd.Path, err)
+			return false, fmt.Errorf("Schreiben von %s: %v", fd.Path, err)
 		}
 		fd.SHA256 = h
 		fd.Health = checkHealth(fd.Path, ext)
@@ -132,5 +137,5 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 		add(fd)
 	}
 	state.Pending = nil
-	return claims, nil
+	return false, nil
 }

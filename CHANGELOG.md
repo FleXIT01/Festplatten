@@ -12,6 +12,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Unverschlüsselt gesicherte Images eines LUKS-Laufwerks** nannte `fpt image verify` beschädigt, und beim Zurückspielen
   kam der entschlüsselte Inhalt aufs Ziel. Jetzt wird das Laufwerk genau so wiederhergestellt, wie es gesichert wurde.
 - `fpt image verify` prüft bei VHD-Images den Inhalt; die Prüfsumme passt damit zu der, die beim Erstellen angezeigt wird.
+- **Dateien nach Inhalt suchen (Carving), „Anhalten“ beim Zusammensetzen:** Wer anhielt, während fpt zerstückelte Dateien
+  zusammensetzte, bekam „fertig“ gemeldet, die restlichen Dateien fehlten, und Fortsetzen ging nicht mehr. Bei Fotos blieb
+  womöglich nur das erste Stück übrig. Jetzt gilt der Lauf als angehalten, und Fortsetzen liefert dasselbe wie ein Lauf
+  ohne Pause.
 - **macOS, Partitionen umbauen:** Direkt nach dem Vergrößern konnte die Schlusskontrolle mit „Could not find disk“
   abbrechen, weil macOS das Laufwerk gerade neu einlas. Die Daten waren schon verschoben und geprüft. fpt wartet jetzt
   bis zu 20 Sekunden.

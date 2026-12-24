@@ -46,6 +46,10 @@ type carveState struct {
 	Pending []pendingFrag `json:"pending,omitempty"`
 	Moovs   []int64       `json:"moovs,omitempty"`
 	Eocds   []int64       `json:"eocds,omitempty"`
+	// Beim Zusammensetzen angehalten: weitere Bruchstücke der schon zusammengesetzten Dateien
+	Claims []extent `json:"claims,omitempty"`
+	// Mitten im Block angehalten: Treffer davor sind schon erledigt
+	From int64 `json:"from,omitempty"`
 }
 
 // pendingFrag ist ein Fund, der am Ende zusammengesetzt wird.

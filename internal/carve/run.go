@@ -172,6 +172,7 @@ func (r *run) resume(old *carveState) error {
 	r.jr = j
 	r.state.JournalLen = old.JournalLen
 	r.state.Pending, r.state.Moovs, r.state.Eocds = old.Pending, old.Moovs, old.Eocds
+	r.state.Claims, r.state.From = old.Claims, old.From
 	r.base, r.skipUntil = old.Next, old.SkipUntil
 	st.Rejected, st.ZeroBytes = old.Rejected, old.ZeroBytes
 	r.prevElapsed = time.Duration(old.ElapsedNS)
@@ -285,15 +286,23 @@ func (r *run) scan() error {
 		if err := r.readChunk(b); err != nil {
 			return err
 		}
-		st.ZeroBytes += zeroBytes(b[:lim])
+		moovs, eocds := len(r.state.Moovs), len(r.state.Eocds)
 		if r.fragments() {
 			r.noteDirectories(b, lim)
 		}
 		for _, c := range r.candidates(b, lim) {
-			if err := r.examine(c); err != nil {
+			err := r.examine(c)
+			if err == errStopped {
+				// Der Block wird beim Fortsetzen noch einmal gelesen, ab diesem Treffer
+				r.state.From, r.stopped = c.off, true
+				r.state.Moovs, r.state.Eocds = r.state.Moovs[:moovs], r.state.Eocds[:eocds]
+				return nil
+			}
+			if err != nil {
 				return err
 			}
 		}
+		st.ZeroBytes += zeroBytes(b[:lim])
 		r.flush(false)
 		st.Scanned = r.base + lim - o.Start
 		if o.Progress != nil {
@@ -454,7 +463,7 @@ func (r *run) scanFormat(cs []cand, fi int, b []byte, lim int64) []cand {
 // examine prüft einen Signaturtreffer und übernimmt die Datei, wenn sie echt ist.
 func (r *run) examine(c cand) error {
 	o := &r.o
-	if !o.NoSkip && c.off < r.skipUntil {
+	if c.off < r.state.From || !o.NoSkip && c.off < r.skipUntil {
 		return nil
 	}
 	max := min64(c.f.Max, r.src.Size()-c.off)
@@ -465,15 +474,24 @@ func (r *run) examine(c cand) error {
 	}
 	l, kind := SafeLength(c.f, r.ar, c.off, max)
 	if l <= 0 || l < o.MinSize || !validateImage(r.ar, c.off, c.f.Ext) {
-		if !r.splitJPEG(c, max) {
-			r.st.Rejected++
+		if r.splitJPEG(c, max) {
+			return nil
 		}
+		if r.triesSplit(c) && r.stop() {
+			return errStopped
+		}
+		r.st.Rejected++
 		return nil
 	}
 	if (o.Bifragment || o.Fragments) && c.f.Ext == "jpg" {
 		// Ohne Ende-Marke zuerst zusammensetzen; sonst bleibt das abgeschnittene Bild.
-		if _, whole := jpegScan(r.ar, c.off, max); !whole && r.splitJPEG(c, max) {
-			return nil
+		if _, whole := jpegScan(r.ar, c.off, max); !whole {
+			if r.splitJPEG(c, max) {
+				return nil
+			}
+			if r.triesSplit(c) && r.stop() {
+				return errStopped
+			}
 		}
 	}
 	ext := c.f.Ext
@@ -516,11 +534,18 @@ func (r *run) save(fd Found, group string) error {
 	return nil
 }
 
+// errStopped: beim Zusammensetzen eines Fotos angehalten – es ist nicht gescheitert, sondern noch offen.
+var errStopped = errors.New("angehalten")
+
+func (r *run) triesSplit(c cand) bool {
+	return (r.o.Bifragment || r.o.Fragments) && c.f.Ext == "jpg" && c.off >= r.skipUntil
+}
+
 // splitJPEG versucht, ein zerstückelt gespeichertes JPEG zusammenzusetzen – für Treffer, die
 // zusammenhängend nicht lesbar sind oder keine Ende-Marke haben.
 func (r *run) splitJPEG(c cand, max int64) bool {
 	o := &r.o
-	if !(o.Bifragment || o.Fragments) || c.f.Ext != "jpg" || c.off < r.skipUntil {
+	if !r.triesSplit(c) {
 		return false
 	}
 	if r.fragments() {
@@ -559,15 +584,18 @@ func (r *run) splitJPEG(c cand, max int64) bool {
 
 // assemble setzt die zurückgestellten zerstückelten Dateien zusammen.
 func (r *run) assemble() error {
-	if !r.fragments() || r.stopped || len(r.state.Pending) == 0 {
+	if !r.fragments() || r.stopped {
 		return nil
 	}
-	claims, err := runPending(r.ar, r.src, r.o, r.geo, &r.state, r.st, r.add)
+	stopped, err := runPending(r.ar, r.src, r.o, r.geo, &r.state, r.st, r.add)
 	if err != nil {
 		return err
 	}
-	if len(claims) > 0 && !r.o.NoSkip {
-		r.dropParts(claims)
+	if r.stopped = stopped; stopped {
+		return nil // Teile erst entfernen, wenn alles zusammengesetzt ist
+	}
+	if len(r.state.Claims) > 0 && !r.o.NoSkip {
+		r.dropParts(r.state.Claims)
 	}
 	return nil
 }

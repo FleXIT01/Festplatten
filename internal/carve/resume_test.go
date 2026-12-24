@@ -100,12 +100,7 @@ func TestCarveResume(t *testing.T) {
 	t.Run("angehalten", func(t *testing.T) {
 		dir := t.TempDir()
 		var stop int32
-		n := 0
-		st, err := Run(m, Options{OutDir: dir, Formats: resumeFormats(), Stop: &stop, OnFound: func(Found) {
-			if n++; n == 9 {
-				atomic.StoreInt32(&stop, 1)
-			}
-		}})
+		st, err := Run(m, Options{OutDir: dir, Formats: stopAt(resumeFormats(), 40<<20, &stop), Stop: &stop})
 		if err != nil || !st.Unfinished {
 			t.Fatalf("err %v, unfertig %v", err, st.Unfinished)
 		}
