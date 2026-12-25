@@ -166,6 +166,8 @@ func cmdDatamap(args []string) error {
 	return nil
 }
 
+// writeFileWith legt path an und meldet auch Fehler beim Schließen: Ist das Laufwerk voll oder das Netzlaufwerk
+// weg, fallen sie oft erst dort auf.
 func writeFileWith(path string, fn func(*os.File) error) error {
 	f, err := createOutput(path)
 	if err != nil {
@@ -176,4 +178,21 @@ func writeFileWith(path string, fn func(*os.File) error) error {
 		return err
 	}
 	return f.Close()
+}
+
+// writeTemp legt b als neue Datei in dir ab und liefert ihren Namen.
+func writeTemp(dir, pattern string, b []byte) (string, error) {
+	f, err := os.CreateTemp(dir, pattern)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(b)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
 }

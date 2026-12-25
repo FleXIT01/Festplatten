@@ -3614,6 +3614,10 @@ var nlPairs = [...][2]string{
 	{"SUCCESSFUL – %s, %s", "GESLAAGD – %s, %s"},
 	{"FAILED – table: %s, file system: %s", "MISLUKT – tabel: %s, bestandssysteem: %s"},
 	{"%s with one partition", "%s met één partitie"},
+	{"stopped – the free space has not been fully overwritten", "gestopt – de vrije ruimte is niet volledig overschreven"},
+	{"nothing can be written to %s although there is free space (quota?)", "er kan niets naar %s worden geschreven, hoewel er ruimte vrij is (quotum?)"},
+	{"the image is complete, but the metadata with the checksum (%s.json) could not be written: %v", "de image is klaar, maar de metagegevens met de controlesom (%s.json) konden niet worden geschreven: %v"},
+	{"The history %s cannot be written: %v", "De geschiedenis %s kan niet worden geschreven: %v"},
 }
 
 func init() { register("nl", nlPairs[:]) }

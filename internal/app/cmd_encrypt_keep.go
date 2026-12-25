@@ -322,7 +322,9 @@ func (k *keepJob) resume(t *keepTarget, dir, target string) error {
 }
 
 func (k *keepJob) finished(t *keepTarget, pw, fsName string) error {
-	_ = t.d.Sync()
+	if err := t.d.Sync(); err != nil {
+		return err
+	}
 	if !t.d.IsFile() && t.info != nil && !isPartition(t.info) {
 		_ = disk.RereadPartitions(windowParent(t))
 	}

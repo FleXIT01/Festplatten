@@ -349,12 +349,16 @@ func createEncryptedImage(src disk.Device, srcName, path string, inf *disk.Info,
 	}
 	p := ui.NewProgress("Verschlüsseltes Image", src.Size())
 	res, err := imaging.Clone(src, v, imaging.Options{Verify: verify, SkipErrors: skip, Progress: p, Stop: &Stop, Unused: unused, ZeroFill: true})
-	v.Close()
+	if cerr := v.Close(); err == nil {
+		err = cerr
+	}
 	if err != nil {
 		return err
 	}
-	imaging.WriteMeta(path, &imaging.Meta{Tool: "fpt", Created: time.Now(), Source: src.Path(), Model: inf.Model, Serial: inf.Serial, Size: res.Bytes,
-		SectorSize: src.SectorSize(), SHA256: res.SHA256, ReadErrors: res.ReadErrors, Encrypted: true})
+	if err := imaging.WriteMeta(path, &imaging.Meta{Tool: "fpt", Created: time.Now(), Source: src.Path(), Model: inf.Model, Serial: inf.Serial, Size: res.Bytes,
+		SectorSize: src.SectorSize(), SHA256: res.SHA256, ReadErrors: res.ReadErrors, Encrypted: true}); err != nil {
+		return err
+	}
 	ui.OK("Verschlüsseltes Image erstellt: %s (%s, LUKS2 AES-256-XTS) in %s", path, ui.SI(res.Bytes), ui.Duration(res.Elapsed))
 	ui.Printf("  SHA-256 des Inhalts: %s\n  Metadaten: %s.json\n", res.SHA256, path)
 	ui.Info("Öffnen: fpt … crypt:%s  ·  Linux: cryptsetup open %s sicherung", path, path)

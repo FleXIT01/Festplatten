@@ -7,6 +7,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Behoben
 - **`fpt slack --out`:** War das Ziellaufwerk voll, meldete fpt trotzdem „Geschrieben“, und die Dateien waren
   unvollständig. Jetzt bricht es mit einem Fehler ab.
+- **Freien Speicher überschreiben (`fpt freespace`)** galt auch dann als „ERFOLGREICH“, wenn das Laufwerk mittendrin einen
+  Schreibfehler meldete, also bevor der freie Platz ganz überschrieben war. Jetzt zählt nur ein wirklich volles Laufwerk
+  als Erfolg, sonst steht „FEHLGESCHLAGEN“ im Zertifikat. „Anhalten“ und Strg+C wirken hier jetzt auch, die Fülldateien
+  werden dabei weggeräumt.
+- **Weitere Ergebnisse bei vollem Laufwerk:** Auch `fpt dbrecover --out` meldete Erfolg, obwohl die Datei unvollständig war.
+  `fpt image create` sagt jetzt, wenn die Metadaten mit der Prüfsumme nicht gespeichert werden konnten, und
+  `fpt monitor` warnt, wenn sich der Verlauf nicht schreiben lässt.
+- **Dateien retten in der Oberfläche:** War der Platz für temporäre Dateien voll, konnte die Auswahl abgeschnitten werden,
+  und es fehlten Dateien. Jetzt kommt eine Fehlermeldung.
+- **Klonen auf ein kleineres Laufwerk:** Ein Fehler beim Sichern der Partitionstabelle wird jetzt gemeldet.
 
 ## [2.13.1] – 2026-12-25
 

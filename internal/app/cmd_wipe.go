@@ -646,7 +646,7 @@ func cmdWipeFree(args []string) error {
 	}
 	ui.Info("Fülle freien Speicher in %s – das Dateisystem ist währenddessen kurzzeitig voll.", pos[0])
 	t0 := time.Now()
-	n, reserved, err := wipe.WipeFreeSpace(pos[0], *random, *passes)
+	n, reserved, err := wipe.WipeFreeSpace(pos[0], *random, *passes, &Stop)
 	p := cert.NewPayload("freespace-wipe", "Festplatten-Toolkit", fpt.Version)
 	p.Standard = fmt.Sprintf(ui.N("Freispeicher-Überschreiben, %d Durchgang/Durchgänge, %s"), *passes, map[bool]string{true: ui.N("Zufall"), false: ui.N("Nullen")}[*random])
 	p.Result = "ERFOLGREICH"

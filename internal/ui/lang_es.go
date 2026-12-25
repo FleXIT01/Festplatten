@@ -3614,6 +3614,10 @@ var esPairs = [...][2]string{
 	{"SUCCESSFUL – %s, %s", "CORRECTO: %s, %s"},
 	{"FAILED – table: %s, file system: %s", "FALLIDO: tabla: %s, sistema de archivos: %s"},
 	{"%s with one partition", "%s con una partición"},
+	{"stopped – the free space has not been fully overwritten", "detenido: el espacio libre no se ha sobrescrito por completo"},
+	{"nothing can be written to %s although there is free space (quota?)", "no se puede escribir nada en %s aunque hay espacio libre (¿cuota?)"},
+	{"the image is complete, but the metadata with the checksum (%s.json) could not be written: %v", "la imagen está completa, pero no se pudieron escribir los metadatos con la suma de verificación (%s.json): %v"},
+	{"The history %s cannot be written: %v", "No se puede escribir el historial %s: %v"},
 }
 
 func init() { register("es", esPairs[:]) }

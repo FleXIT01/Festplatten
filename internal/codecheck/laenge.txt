@@ -28,7 +28,6 @@
 137 internal/carve/jpegfrag.go parseJPEGHead
 136 internal/backup/engine.go Repo.Run
 136 internal/imaging/imaging.go createImageTo
-135 internal/app/cmd_clone.go cmdClone
 135 internal/xz/xz.go lzmaDec.decode
 134 internal/app/cmd_mobile.go cmdMobile
 134 internal/app/cmd_carve.go cmdCarve

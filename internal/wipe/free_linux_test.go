@@ -49,7 +49,7 @@ func TestLoopWipeFreeSpace(t *testing.T) {
 	if b, _ := os.ReadFile(img); !bytes.Contains(b, []byte("ALTLAST-")) {
 		t.Fatal("Testaufbau: Altdaten waren nie auf dem Datenträger")
 	}
-	n, reserved, err := WipeFreeSpace(mp, false, 1)
+	n, reserved, err := WipeFreeSpace(mp, false, 1, nil)
 	if err != nil || n < 10<<20 || reserved > 64<<10 {
 		t.Fatalf("%d Byte gefüllt, %d nicht erreicht: %v", n, reserved, err)
 	}

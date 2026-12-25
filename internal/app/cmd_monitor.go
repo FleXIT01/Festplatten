@@ -117,6 +117,7 @@ func cmdMonitor(args []string) error {
 		ui.OK("Probe-E-Mail an %s verschickt.", strings.Join(mc.To, ", "))
 		return nil
 	}
+	logFailed := false
 	prev := lastSamples(*logPath) // auch bei Einzelmessungen per Zeitplan mit dem Verlauf vergleichen
 	var alerts map[string][]string
 	samples := map[string]monSample{}
@@ -172,10 +173,9 @@ func cmdMonitor(args []string) error {
 			samples[path] = s
 			prev[path] = s
 			// Verlauf schreiben
-			if f, err := openOutput(*logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
-				b, _ := json.Marshal(s)
-				f.Write(append(b, '\n'))
-				f.Close()
+			if err := appendJSONLine(*logPath, s); err != nil && !logFailed {
+				logFailed = true
+				ui.Warn("Der Verlauf %s lässt sich nicht schreiben: %v", *logPath, err)
 			}
 			if *asJSON {
 				b, _ := json.Marshal(s)
@@ -212,4 +212,21 @@ func cmdMonitor(args []string) error {
 			return nil
 		}
 	}
+}
+
+// appendJSONLine hängt v als eine Zeile an die Datei an.
+func appendJSONLine(path string, v interface{}) error {
+	b, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	f, err := openOutput(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(b, '\n'))
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }

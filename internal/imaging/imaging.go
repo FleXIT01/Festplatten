@@ -133,7 +133,9 @@ func CreateImage(src disk.Device, path string, o Options, meta *Meta) (*Result, 
 	}
 	if meta != nil {
 		meta.SHA256, meta.ReadErrors, meta.Size, meta.Compressed = res.SHA256, res.ReadErrors, res.Bytes, o.Compress
-		writeMeta(path, meta)
+		if err := WriteMeta(path, meta); err != nil {
+			return res, err
+		}
 	}
 	return res, nil
 }
@@ -284,11 +286,15 @@ func fileSize(f *os.File) int64 {
 }
 
 // WriteMeta speichert die Metadaten neben dem Image (DATEI.json).
-func WriteMeta(path string, m *Meta) { writeMeta(path, m) }
-
-func writeMeta(path string, m *Meta) {
-	b, _ := json.MarshalIndent(m, "", "  ")
-	_ = os.WriteFile(path+".json", b, 0o644)
+func WriteMeta(path string, m *Meta) error {
+	b, err := json.MarshalIndent(m, "", "  ")
+	if err == nil {
+		err = os.WriteFile(path+".json", b, 0o644)
+	}
+	if err != nil {
+		return fmt.Errorf("das Image ist fertig, aber die Metadaten mit der Prüfsumme (%s.json) ließen sich nicht schreiben: %v", path, err)
+	}
+	return nil
 }
 
 // ReadMeta lädt Metadaten eines Images.

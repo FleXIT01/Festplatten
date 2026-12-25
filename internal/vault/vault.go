@@ -95,15 +95,21 @@ func untar(data []byte, dir string) (int, error) {
 		}
 		switch h.Typeflag {
 		case tar.TypeDir:
-			os.MkdirAll(target, 0o755)
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				return n, err
+			}
 		case tar.TypeReg:
-			os.MkdirAll(filepath.Dir(target), 0o755)
+			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+				return n, err
+			}
 			f, err := os.Create(target)
 			if err != nil {
 				return n, err
 			}
 			_, err = io.Copy(f, tr)
-			f.Close()
+			if cerr := f.Close(); err == nil {
+				err = cerr
+			}
 			if err != nil {
 				return n, err
 			}

@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/cert"
-	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -104,38 +103,31 @@ func certExport(args []string, pub, out string) error {
 	if out == "" {
 		out = "fpt-zertifikate.csv"
 	}
-	var w io.Writer = os.Stdout
-	if out != "-" {
-		if err := disk.GuardOutput(out); err != nil {
-			return err
+	write := func(w io.Writer) error {
+		if strings.HasSuffix(strings.ToLower(out), ".json") {
+			enc := json.NewEncoder(w)
+			enc.SetIndent("", "  ")
+			return enc.Encode(recs)
 		}
-		f, err := createOutput(out)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		w = f
-	}
-	if strings.HasSuffix(strings.ToLower(out), ".json") {
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		if err := enc.Encode(recs); err != nil {
-			return err
-		}
-	} else {
 		if out != "-" {
 			io.WriteString(w, "\xef\xbb\xbf") // BOM, damit Excel UTF-8 erkennt
 		}
 		cw := csv.NewWriter(w)
 		cw.Comma = ';'
-		cw.Write(certCSVHeader)
+		_ = cw.Write(certCSVHeader)
 		for _, r := range recs {
-			cw.Write(csvsafe.Row(r.csvRow()))
+			_ = cw.Write(csvsafe.Row(r.csvRow()))
 		}
 		cw.Flush()
-		if err := cw.Error(); err != nil {
-			return err
-		}
+		return cw.Error()
+	}
+	if out == "-" {
+		err = write(os.Stdout)
+	} else {
+		err = writeFileWith(out, func(f *os.File) error { return write(f) })
+	}
+	if err != nil {
+		return err
 	}
 	if out != "-" {
 		ui.OK("%d Zertifikate exportiert: %s", len(recs)-invalid, out)

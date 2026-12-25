@@ -3,13 +3,11 @@ package wipe
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"fmt"
 	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
-	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // FileResult beschreibt das Shreddern einer Datei.
@@ -149,94 +147,6 @@ func ShredTree(paths []string, m Method, verify bool, log func(FileResult)) (int
 		}
 	}
 	return ok, fail
-}
-
-// WipeFreeSpace füllt den freien Speicher eines Dateisystems mit Daten
-// (Nullen oder Zufall) und löscht die Füllung anschließend wieder.
-// Überschreibt damit Reste bereits gelöschter Dateien (wie BCWipe/cipher /w).
-//
-// ext4 und XFS halten einen Teil des freien Platzes zurück, auch vor root – dort blieben Altdaten
-// stehen. Bei ext4 füllt fpt mit root-Rechten am Schluss auch diese Reserve. reserved: Platz, der
-// unerreichbar blieb (soweit das Dateisystem ihn meldet).
-func WipeFreeSpace(dir string, random bool, passes int) (total, reserved int64, err error) {
-	if passes < 1 {
-		passes = 1
-	}
-	for pass := 0; pass < passes; pass++ {
-		workDir, err := os.MkdirTemp(dir, ".fpt-freespace-")
-		if err != nil {
-			return total, reserved, err
-		}
-		var gen generator
-		if random {
-			k := make([]byte, 32)
-			_, _ = rand.Read(k)
-			gen, _ = newRandGen(k)
-		} else {
-			gen = newPatternGen([]byte{0}, 4<<20)
-		}
-		var written int64
-		prog := ui.NewProgress(fmt.Sprintf("Freier Speicher, Durchgang %d/%d", pass+1, passes), freeBytes(dir))
-		buf := disk.AlignedBuf(4 << 20)
-		fileNo := 0
-		var ferr error
-	outer:
-		for {
-			f, err := os.Create(filepath.Join(workDir, fmt.Sprintf("fill%05d.bin", fileNo)))
-			if err != nil {
-				ferr = err
-				break
-			}
-			fileNo++
-			var fsize int64
-			for fsize < 2<<30 { // 2 GiB pro Datei (FAT32-tauglich unter 4 GiB)
-				gen.fill(buf, written)
-				n, err := f.Write(buf)
-				written += int64(n)
-				fsize += int64(n)
-				prog.Set(written)
-				if err != nil {
-					// Platte voll: Rest mit kleinen Blöcken auffüllen
-					small := buf[:4096]
-					for {
-						n, err := f.Write(small)
-						written += int64(n)
-						if err != nil || n == 0 {
-							break
-						}
-					}
-					_ = f.Sync()
-					f.Close()
-					break outer
-				}
-			}
-			_ = f.Sync()
-			f.Close()
-		}
-		written += fillReserve(dir, workDir, buf[:4096])
-		prog.Finish()
-		total += written
-		// kleine Dateien füllen Restplatz in der MFT/Verzeichnissen
-		for i := 0; i < 2000; i++ {
-			f, err := os.Create(filepath.Join(workDir, fmt.Sprintf("s%05d", i)))
-			if err != nil {
-				break
-			}
-			_, err = f.Write(buf[:700])
-			f.Close()
-			if err != nil {
-				break
-			}
-		}
-		reserved = unusedBytes(dir) // solange die Füllung noch liegt
-		if err := os.RemoveAll(workDir); err != nil {
-			return total, reserved, err
-		}
-		if ferr != nil && written == 0 {
-			return total, reserved, ferr
-		}
-	}
-	return total, reserved, nil
 }
 
 // QuickWipeSignatures löscht Partitionstabellen und Dateisystem-Signaturen

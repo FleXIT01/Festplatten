@@ -628,14 +628,12 @@ func formatPartition(d disk.Device, inf *disk.Info, t *part.Table, p *part.Parti
 			script += fmt.Sprintf(" label=\"%s\"", label)
 		}
 		script += "\nassign\n"
-		tmp, err := os.CreateTemp("", "fpt-diskpart-*.txt")
+		tmp, err := writeTemp("", "fpt-diskpart-*.txt", []byte(script))
 		if err != nil {
 			return err
 		}
-		tmp.WriteString(script)
-		tmp.Close()
-		defer os.Remove(tmp.Name())
-		cmd = exec.Command("diskpart", "/s", tmp.Name())
+		defer os.Remove(tmp)
+		cmd = exec.Command("diskpart", "/s", tmp)
 	default:
 		return fmt.Errorf("Formatieren auf %s nicht unterstützt", runtime.GOOS)
 	}

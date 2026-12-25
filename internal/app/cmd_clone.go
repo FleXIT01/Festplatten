@@ -45,86 +45,108 @@ func cmdClone(args []string) error {
 		return err
 	}
 	defer src.Close()
-	dstPath := disk.ResolvePath(pos[1])
-	if same, _ := sameTarget(pos[0], dstPath); same || dstPath == src.Path() {
+	j := &cloneJob{src: src, dstPath: disk.ResolvePath(pos[1]), forceSys: *forceSys}
+	if same, _ := sameTarget(pos[0], j.dstPath); same || j.dstPath == src.Path() {
 		return fmt.Errorf("Quelle und Ziel sind identisch") // auch über Aliase wie /dev/disk/by-id/… oder Verknüpfungen
 	}
-	var dst disk.Device
-	var inf *disk.Info
-	devTarget := isDev(dstPath) || simEnabled(dstPath)
-	if devTarget {
-		// ohne Write-Through (Windows): Gesichert wird mit Sync an den Fortsetzungspunkten und am Ende
-		dst, inf, err = openForWriteOpt(dstPath, *forceSys, disk.OpenOptions{Direct: true, NoWriteThrough: true})
-	} else {
-		dst, err = disk.Open(dstPath, disk.OpenOptions{Write: true, Create: true})
-		inf = disk.InfoFor(dstPath)
-	}
-	if err != nil {
+	if err := j.openTarget(); err != nil {
 		return err
 	}
-	dstOpen := true
-	defer func() {
-		if dstOpen {
-			dst.Close()
-		}
-	}()
+	defer j.closeTarget()
 	srcInf := disk.InfoFor(pos[0])
-	ui.Printf("  Quelle: %s\n  Ziel:   %s\n", describe(srcInf), describe(inf))
-	// etwas kleineres Ziel (z. B. 500 GB statt 512 GB): passt alles Belegte darauf, wird bis zum Ende des Ziels geklont
-	fixGPT := false
-	if devTarget && size == 0 && dst.Size() < src.Size() {
-		fit, gpt, err := fitSmallerTarget(src, dst.Size())
-		if err != nil {
-			return err
-		}
-		size, fixGPT = fit, gpt
-		ui.Info("Das Ziel ist kleiner als die Quelle (%s statt %s), aber alle Partitionen passen darauf – geklont werden die ersten %s.",
-			ui.SI(dst.Size()), ui.SI(src.Size()), ui.SI(size))
+	ui.Printf("  Quelle: %s\n  Ziel:   %s\n", describe(srcInf), describe(j.inf))
+	if size, err = j.fit(size); err != nil {
+		return err
 	}
-	if devTarget && !ui.ConfirmDestructive("Ziel "+dstPath+" wird vollständig überschrieben", "KLONEN") {
+	if j.device && !ui.ConfirmDestructive("Ziel "+j.dstPath+" wird vollständig überschrieben", "KLONEN") {
 		return fmt.Errorf("abgebrochen")
 	}
-	total := src.Size()
-	if size > 0 {
-		total = size
-	}
-	var unused [][2]int64
-	if *usedOnlyF {
-		unused = usedOnly(src)
-	} else if u, ok := src.(interface{ UnusedRanges() [][2]int64 }); ok {
-		unused = u.UnusedRanges() // Sicherungsstand: nicht gesicherte (freie) Bereiche nicht schreiben
-	}
-	o := imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Stop: &Stop, Unused: unused, TableLast: devTarget,
+	o := imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Stop: &Stop, TableLast: j.device,
 		Log: func(m string) { ui.Info("%s", m) }}
-	if srcInf != nil && srcInf.Rotational || inf != nil && inf.Rotational {
+	if *usedOnlyF {
+		o.Unused = usedOnly(src)
+	} else if u, ok := src.(interface{ UnusedRanges() [][2]int64 }); ok {
+		o.Unused = u.UnusedRanges() // Sicherungsstand: nicht gesicherte (freie) Bereiche nicht schreiben
+	}
+	if srcInf != nil && srcInf.Rotational || j.inf != nil && j.inf.Rotational {
 		o.Rotational = true // Festplatten: weniger gleichzeitige Aufträge, sonst springt der Kopf hin und her
 	}
 	if *resume {
-		o.StateFile, o.StateKey, o.SrcID, o.DstID = cloneStateFor(pos[0], dstPath, srcInf, inf, src.Size())
+		o.StateFile, o.StateKey, o.SrcID, o.DstID = cloneStateFor(pos[0], j.dstPath, srcInf, j.inf, src.Size())
+	}
+	if err := j.copy(o); err != nil {
+		return err
+	}
+	return j.useNewSpace(*extend)
+}
+
+// cloneJob ist ein Klonauftrag; die Methoden sind seine Schritte in der Reihenfolge des Ablaufs.
+type cloneJob struct {
+	src      disk.Device
+	dst      disk.Device // nil nach closeTarget
+	dstPath  string
+	inf      *disk.Info // Ziel
+	device   bool       // Ziel ist ein Laufwerk, keine Datei
+	forceSys bool
+	fixGPT   bool // Sicherungskopie der GPT muss danach ans Ende des kleineren Ziels
+}
+
+func (j *cloneJob) openTarget() (err error) {
+	if j.device = isDev(j.dstPath) || simEnabled(j.dstPath); j.device {
+		// ohne Write-Through (Windows): Gesichert wird mit Sync an den Fortsetzungspunkten und am Ende
+		j.dst, j.inf, err = openForWriteOpt(j.dstPath, j.forceSys, disk.OpenOptions{Direct: true, NoWriteThrough: true})
+		return err
+	}
+	j.dst, err = disk.Open(j.dstPath, disk.OpenOptions{Write: true, Create: true})
+	j.inf = disk.InfoFor(j.dstPath)
+	return err
+}
+
+func (j *cloneJob) closeTarget() {
+	if j.dst != nil {
+		j.dst.Close()
+		j.dst = nil
+	}
+}
+
+// fit liefert die zu klonende Länge (0: alles). Auf ein etwas kleineres Ziel (z. B. 500 GB statt 512 GB) wird bis
+// zu dessen Ende geklont, wenn alle Partitionen darauf passen.
+func (j *cloneJob) fit(size int64) (int64, error) {
+	if !j.device || size != 0 || j.dst.Size() >= j.src.Size() {
+		return size, nil
+	}
+	size, gpt, err := fitSmallerTarget(j.src, j.dst.Size())
+	if err != nil {
+		return 0, err
+	}
+	j.fixGPT = gpt
+	ui.Info("Das Ziel ist kleiner als die Quelle (%s statt %s), aber alle Partitionen passen darauf – geklont werden die ersten %s.",
+		ui.SI(j.dst.Size()), ui.SI(j.src.Size()), ui.SI(size))
+	return size, nil
+}
+
+func (j *cloneJob) copy(o imaging.Options) error {
+	total := j.src.Size()
+	if o.Size > 0 {
+		total = o.Size
 	}
 	o.Progress = ui.NewProgress("Klonen", total)
-	res, err := imaging.Clone(src, dst, o)
-	_ = disk.RereadPartitions(dst)
+	res, err := imaging.Clone(j.src, j.dst, o)
+	_ = disk.RereadPartitions(j.dst)
 	if err != nil {
-		if o.StateFile != "" && fileExists(o.StateFile) && !errors.Is(err, imaging.ErrStopped) {
-			ui.Info("Der bisher kopierte Teil ist gesichert: Denselben Klonauftrag einfach noch einmal starten – es geht an dieser Stelle weiter.")
-		}
-		if errors.Is(err, imaging.ErrStopped) && o.StateFile != "" && fileExists(o.StateFile) {
-			ui.Info("Abgebrochen. Derselbe Klonauftrag macht später an dieser Stelle weiter.")
+		if o.StateFile != "" && fileExists(o.StateFile) {
+			if errors.Is(err, imaging.ErrStopped) {
+				ui.Info("Abgebrochen. Derselbe Klonauftrag macht später an dieser Stelle weiter.")
+			} else {
+				ui.Info("Der bisher kopierte Teil ist gesichert: Denselben Klonauftrag einfach noch einmal starten – es geht an dieser Stelle weiter.")
+			}
 		}
 		return err
 	}
-	if fixGPT {
-		// Sicherungskopie der GPT an das (kleinere) Ende des Ziels
-		_, notes, ferr := part.Fix(dst)
-		if ferr != nil {
-			return fmt.Errorf("Partitionstabelle des Ziels: %v", ferr)
+	if j.fixGPT {
+		if err := moveBackupGPT(j.dst); err != nil {
+			return fmt.Errorf("Partitionstabelle des Ziels: %v", err)
 		}
-		for _, n := range notes {
-			ui.Info("%s", n)
-		}
-		_ = dst.Sync()
-		_ = disk.RereadPartitions(dst)
 	}
 	ui.OK("Geklont: %s in %s (%.0f MB/s)", ui.SI(res.Bytes), ui.Duration(res.Elapsed), float64(res.Bytes)/res.Elapsed.Seconds()/1e6)
 	if res.Skipped > 0 {
@@ -137,16 +159,35 @@ func cmdClone(args []string) error {
 	if res.ReadErrors > 0 {
 		ui.Warn("%d unlesbare Sektoren wurden mit Nullen gefüllt", res.ReadErrors)
 	}
-	if dst.Size() > src.Size() {
-		if !*extend {
-			ui.Info("Ziel ist größer: 'fpt part ausdehnen %s' nimmt den neuen Platz dazu (bzw. gleich beim Klonen --extend).", dstPath)
-			return nil
-		}
-		dst.Close()
-		dstOpen = false
-		return extendAfterClone(dstPath, *forceSys)
+	return nil
+}
+
+// moveBackupGPT schreibt die Sicherungskopie der GPT an das (kleinere) Ende des Ziels.
+func moveBackupGPT(d disk.Device) error {
+	_, notes, err := part.Fix(d)
+	if err != nil {
+		return err
 	}
-	if *extend {
+	for _, n := range notes {
+		ui.Info("%s", n)
+	}
+	if err := d.Sync(); err != nil {
+		return err
+	}
+	_ = disk.RereadPartitions(d)
+	return nil
+}
+
+// useNewSpace dehnt nach dem Klonen auf ein größeres Ziel die größte Partition aus, wenn das gewünscht ist.
+func (j *cloneJob) useNewSpace(extend bool) error {
+	larger := j.dst.Size() > j.src.Size()
+	switch {
+	case larger && extend:
+		j.closeTarget()
+		return extendAfterClone(j.dstPath, j.forceSys)
+	case larger:
+		ui.Info("Ziel ist größer: 'fpt part ausdehnen %s' nimmt den neuen Platz dazu (bzw. gleich beim Klonen --extend).", j.dstPath)
+	case extend:
 		ui.Info("Ziel ist nicht größer als die Quelle – nichts auszudehnen.")
 	}
 	return nil

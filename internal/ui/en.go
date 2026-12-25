@@ -3654,4 +3654,8 @@ var enPairs = [...][2]string{
 	{"ERFOLGREICH – %s, %s", "SUCCESSFUL – %s, %s"},
 	{"FEHLGESCHLAGEN – Tabelle: %s, Dateisystem: %s", "FAILED – table: %s, file system: %s"},
 	{"%s mit einer Partition", "%s with one partition"},
+	{"abgebrochen – der freie Speicher ist nicht vollständig überschrieben", "stopped – the free space has not been fully overwritten"},
+	{"in %s lässt sich nichts schreiben, obwohl Platz frei ist (Kontingent?)", "nothing can be written to %s although there is free space (quota?)"},
+	{"das Image ist fertig, aber die Metadaten mit der Prüfsumme (%s.json) ließen sich nicht schreiben: %v", "the image is complete, but the metadata with the checksum (%s.json) could not be written: %v"},
+	{"Der Verlauf %s lässt sich nicht schreiben: %v", "The history %s cannot be written: %v"},
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"github.com/flexit01/festplatten/internal/csvsafe"
+	"os"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/dbrec"
@@ -50,18 +51,16 @@ func cmdDBRecover(args []string) error {
 		ui.Info("Gefundene Tabellen/Indizes: %s", strings.Join(names, ", "))
 	}
 	if *out != "" {
-		f, err := createOutput(*out)
-		if err != nil {
+		if err := writeFileWith(*out, func(f *os.File) error {
+			w := csv.NewWriter(f)
+			for _, r := range res.Rows {
+				_ = w.Write(csvsafe.Row(append([]string{fmt.Sprint(r.Page), fmt.Sprint(r.RowID)}, r.Values...)))
+			}
+			w.Flush()
+			return w.Error()
+		}); err != nil {
 			return err
 		}
-		defer f.Close()
-		w := csv.NewWriter(f)
-		for _, r := range res.Rows {
-			rec := []string{fmt.Sprint(r.Page), fmt.Sprint(r.RowID)}
-			rec = append(rec, r.Values...)
-			_ = w.Write(csvsafe.Row(rec))
-		}
-		w.Flush()
 		ui.OK("%d Datensätze nach %s geschrieben (Spalten: Seite, RowID, Werte …)", len(res.Rows), *out)
 		return nil
 	}

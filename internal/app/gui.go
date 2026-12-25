@@ -770,14 +770,12 @@ func (s *guiServer) tempFile(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), 400)
 		return
 	}
-	f, err := os.CreateTemp(s.tmp, "auswahl-*.txt")
+	name, err := writeTemp(s.tmp, "auswahl-*.txt", b)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
 	}
-	f.Write(b)
-	f.Close()
-	writeJSON(w, map[string]string{"path": f.Name()})
+	writeJSON(w, map[string]string{"path": name})
 }
 
 // jobEnvVars lässt nur bekannte Variablen für Aufträge zu (Geheimnisse nie in der Befehlszeile).

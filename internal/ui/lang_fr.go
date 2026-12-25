@@ -3614,6 +3614,10 @@ var frPairs = [...][2]string{
 	{"SUCCESSFUL – %s, %s", "RÉUSSI – %s, %s"},
 	{"FAILED – table: %s, file system: %s", "ÉCHEC – table : %s, système de fichiers : %s"},
 	{"%s with one partition", "%s avec une partition"},
+	{"stopped – the free space has not been fully overwritten", "arrêté – l’espace libre n’a pas été entièrement écrasé"},
+	{"nothing can be written to %s although there is free space (quota?)", "impossible d’écrire dans %s alors qu’il reste de la place (quota ?)"},
+	{"the image is complete, but the metadata with the checksum (%s.json) could not be written: %v", "l’image est terminée, mais les métadonnées avec la somme de contrôle (%s.json) n’ont pas pu être écrites : %v"},
+	{"The history %s cannot be written: %v", "L’historique %s ne peut pas être écrit : %v"},
 }
 
 func init() { register("fr", frPairs[:]) }

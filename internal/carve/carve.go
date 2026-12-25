@@ -207,7 +207,6 @@ func extract(src Reader, off, l int64, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
 	h := sha256.New()
 	const bs = 4 << 20
 	buf := make([]byte, bs)
@@ -222,10 +221,11 @@ func extract(src Reader, off, l int64, path string) (string, error) {
 		}
 		h.Write(buf[:n])
 		if _, err := f.Write(buf[:n]); err != nil {
+			f.Close()
 			return "", err
 		}
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return hex.EncodeToString(h.Sum(nil)), f.Close()
 }
 
 // FormatList liefert eine lesbare Liste der Formate.

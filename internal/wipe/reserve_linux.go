@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"sync/atomic"
 	"syscall"
 	"unsafe"
 )
@@ -11,16 +12,20 @@ import (
 const (
 	ext4Magic = 0xEF53
 	xfsMagic  = 0x58465342
+
+	reserveMaxFree = 16 << 20 // darüber gilt das Dateisystem nicht als voll
 )
 
 // fillReserve überschreibt auf dem schon vollen ext4 auch den Platz, den es sogar root vorenthält
 // (reserved_clusters, bis 2 %). Die Reserve sichert ext4 beim verzögerten Schreiben ab; darum ist sie nur
 // kurz aufgehoben und wird mit sofort geschriebenen Blöcken gefüllt. Ohne root passiert nichts. Bei XFS
 // bleibt die Reserve unangetastet: Ohne sie kann das Dateisystem nicht mehr zuverlässig schreiben.
-func fillReserve(dir, workDir string, block []byte) (written int64) {
+// Ist wieder normaler Platz frei (ein anderes Programm hat gerade etwas gelöscht), hört sie auf: Sie schreibt
+// langsam und ist nur für die Reserve gedacht.
+func fillReserve(dir, workDir string, block []byte, stop *int32) (written int64) {
 	var st syscall.Statfs_t
 	var s syscall.Stat_t
-	if syscall.Statfs(dir, &st) != nil || uint32(st.Type) != ext4Magic || syscall.Stat(dir, &s) != nil {
+	if syscall.Statfs(dir, &st) != nil || uint32(st.Type) != ext4Magic || syscall.Stat(dir, &s) != nil || freeBytes(dir) > reserveMaxFree {
 		return 0
 	}
 	major, minor := uint64(s.Dev)>>8&0xfff, uint64(s.Dev)&0xff|uint64(s.Dev)>>12&0xfff00
@@ -42,7 +47,11 @@ func fillReserve(dir, workDir string, block []byte) (written int64) {
 		return 0
 	}
 	defer func() { _ = os.WriteFile(p, old, 0) }()
-	for {
+	free := freeBytes(dir) // jetzt einschließlich der Reserve
+	for i := 0; stop == nil || atomic.LoadInt32(stop) == 0; i++ {
+		if i%256 == 255 && freeBytes(dir) > free+64<<20 {
+			break
+		}
 		n, err := f.Write(block)
 		written += int64(n)
 		if err != nil || n == 0 {
