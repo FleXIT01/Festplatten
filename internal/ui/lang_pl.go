@@ -3639,6 +3639,7 @@ var plPairs = [...][2]string{
 	{"btrfs: area not readable", "btrfs: obszar nie do odczytania"},
 	{"incomplete", "niekompletny"},
 	{"F2FS: cluster %d: %v", "F2FS: klaster %d: %v"},
+	{"The range must be aligned to sector boundaries", "Zakres musi być wyrównany do granic sektorów"},
 }
 
 func init() { register("pl", plPairs[:]) }

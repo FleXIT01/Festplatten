@@ -247,107 +247,17 @@ func (e *engine) markBad(pos, size int64) {
 
 // Run rettet src nach dst.
 func Run(src, dst disk.Device, o Options) (*Stats, error) {
-	if o.BlockSize <= 0 {
-		o.BlockSize = 64 << 10
-	}
-	ss := int64(src.SectorSize())
-	if ss <= 0 {
-		ss = 512
-	}
-	o.BlockSize = int((int64(o.BlockSize) + ss - 1) / ss * ss)
-	if o.End <= 0 || o.End > src.Size() {
-		o.End = src.Size()
-	}
-	if o.MaxSkip <= 0 {
-		o.MaxSkip = src.Size() / 100
-		if o.MaxSkip < 1<<20 {
-			o.MaxSkip = 1 << 20
-		}
-	}
-
-	if o.Recover != nil {
-		if o.HangTimeout <= 0 {
-			o.HangTimeout = 30 * time.Second
-		}
-		if o.MaxCycles <= 0 {
-			o.MaxCycles = 20
-		}
-	}
+	ss := o.normalize(src)
 	e := &engine{src: src, dst: dst, o: o, ss: ss, buf: disk.AlignedBuf(o.BlockSize), marker: []byte("FPT-BADSECTOR!!\n")}
-	// Ein abgelehnter Fortsetzungsversuch darf das Ziel nicht vergrößern.
-	m, err := LoadResumeMap(src, dst, o)
-	if err != nil {
+	if err := e.prepare(); err != nil {
 		return nil, err
 	}
-	if m != nil {
-		counts := m.counts()
-		if o.matchesBinding(m.Binding) {
-			e.saved = &counts
-		}
-		e.logf("Mapdatei geladen – Fortsetzung: %s bereits gerettet, %s offen", ui.SI(counts.Rescued), ui.SI(counts.Pending))
-	}
-	if dst.IsFile() && dst.Size() < o.End {
-		if err := disk.Grow(dst, src.Size()); err != nil {
-			return nil, err
-		}
-	}
-	if !dst.IsFile() && dst.Size() < o.End {
-		return nil, fmt.Errorf("Ziel (%s) ist kleiner als die Quelle (%s)", ui.SI(dst.Size()), ui.SI(o.End))
-	}
-	if m == nil {
-		m = NewMap(src.Size())
-		if o.Start > 0 {
-			m.Set(0, o.Start, Finished)
-		}
-		if o.End < src.Size() {
-			m.Set(o.End, src.Size()-o.End, Finished)
-		}
-	}
-	m.Binding = o.Binding
-	e.m = m
 	t0 := time.Now()
 	if o.Progress != nil {
 		o.Progress.Reset("Rettung", src.Size())
 	}
-	phases := []struct {
-		name string
-		fn   func() error
-	}{}
-	for _, pa := range o.Priority {
-		pa := pa
-		phases = append(phases, struct {
-			name string
-			fn   func() error
-		}{"Vorrang: " + pa.Name, func() error { return e.copyPassIn(pa.Ranges, false, true) }})
-	}
-	phases = append(phases, []struct {
-		name string
-		fn   func() error
-	}{
-		{"Phase 1: Kopieren (schnell, Fehler überspringen)", func() error { return e.copyPass(o.Reverse, true) }},
-		{"Phase 2: Kopieren übersprungener Bereiche", func() error { return e.copyPass(!o.Reverse, false) }},
-	}...)
-	if !o.NoTrim {
-		phases = append(phases, struct {
-			name string
-			fn   func() error
-		}{"Phase 3: Trimmen der Fehlerränder", e.trimPass})
-	}
-	if !o.NoScrape {
-		phases = append(phases, struct {
-			name string
-			fn   func() error
-		}{"Phase 4: Scrapen (sektorweise)", e.scrapePass})
-	}
-	for i := 0; i < o.Retries; i++ {
-		rev := i%2 == 0
-		phases = append(phases, struct {
-			name string
-			fn   func() error
-		}{fmt.Sprintf("Phase 5: Wiederholung %d/%d", i+1, o.Retries), func() error { return e.retryPass(rev) }})
-	}
 	var runErr error
-	for pi, ph := range phases {
+	for pi, ph := range e.phases() {
 		e.m.CurPass = pi + 1
 		e.logf("%s", ph.name)
 		if err := ph.fn(); err != nil {
@@ -377,6 +287,104 @@ func Run(src, dst disk.Device, o Options) (*Stats, error) {
 		ErrAreas: e.m.Errors(), ReadErrs: e.readErrs, Elapsed: time.Since(t0), Saved: e.saved}
 	st.Completed = runErr == nil && st.Pending == 0
 	return st, runErr
+}
+
+// normalize setzt die Standardwerte und liefert die Sektorgröße der Quelle.
+func (o *Options) normalize(src disk.Device) int64 {
+	if o.BlockSize <= 0 {
+		o.BlockSize = 64 << 10
+	}
+	ss := int64(src.SectorSize())
+	if ss <= 0 {
+		ss = 512
+	}
+	o.BlockSize = int((int64(o.BlockSize) + ss - 1) / ss * ss)
+	if o.End <= 0 || o.End > src.Size() {
+		o.End = src.Size()
+	}
+	if o.MaxSkip <= 0 {
+		o.MaxSkip = src.Size() / 100
+		if o.MaxSkip < 1<<20 {
+			o.MaxSkip = 1 << 20
+		}
+	}
+
+	if o.Recover != nil {
+		if o.HangTimeout <= 0 {
+			o.HangTimeout = 30 * time.Second
+		}
+		if o.MaxCycles <= 0 {
+			o.MaxCycles = 20
+		}
+	}
+	return ss
+}
+
+// prepare lädt oder beginnt die Karte und bringt das Ziel auf die nötige Größe.
+func (e *engine) prepare() error {
+	src, dst, o := e.src, e.dst, e.o
+	// Ein abgelehnter Fortsetzungsversuch darf das Ziel nicht vergrößern.
+	m, err := LoadResumeMap(src, dst, o)
+	if err != nil {
+		return err
+	}
+	if m != nil {
+		counts := m.counts()
+		if o.matchesBinding(m.Binding) {
+			e.saved = &counts
+		}
+		e.logf("Mapdatei geladen – Fortsetzung: %s bereits gerettet, %s offen", ui.SI(counts.Rescued), ui.SI(counts.Pending))
+	}
+	if dst.IsFile() && dst.Size() < o.End {
+		if err := disk.Grow(dst, src.Size()); err != nil {
+			return err
+		}
+	}
+	if !dst.IsFile() && dst.Size() < o.End {
+		return fmt.Errorf("Ziel (%s) ist kleiner als die Quelle (%s)", ui.SI(dst.Size()), ui.SI(o.End))
+	}
+	if m == nil {
+		m = NewMap(src.Size())
+		if o.Start > 0 {
+			m.Set(0, o.Start, Finished)
+		}
+		if o.End < src.Size() {
+			m.Set(o.End, src.Size()-o.End, Finished)
+		}
+	}
+	m.Binding = o.Binding
+	e.m = m
+	return nil
+}
+
+// phase ist ein Arbeitsschritt der Rettung.
+type phase struct {
+	name string
+	fn   func() error
+}
+
+// phases: zuerst das Leichte und Wichtige, defekte Stellen zuletzt.
+func (e *engine) phases() []phase {
+	o := e.o
+	var out []phase
+	for _, pa := range o.Priority {
+		pa := pa
+		out = append(out, phase{"Vorrang: " + pa.Name, func() error { return e.copyPassIn(pa.Ranges, false, true) }})
+	}
+	out = append(out,
+		phase{"Phase 1: Kopieren (schnell, Fehler überspringen)", func() error { return e.copyPass(o.Reverse, true) }},
+		phase{"Phase 2: Kopieren übersprungener Bereiche", func() error { return e.copyPass(!o.Reverse, false) }})
+	if !o.NoTrim {
+		out = append(out, phase{"Phase 3: Trimmen der Fehlerränder", e.trimPass})
+	}
+	if !o.NoScrape {
+		out = append(out, phase{"Phase 4: Scrapen (sektorweise)", e.scrapePass})
+	}
+	for i := 0; i < o.Retries; i++ {
+		rev := i%2 == 0
+		out = append(out, phase{fmt.Sprintf("Phase 5: Wiederholung %d/%d", i+1, o.Retries), func() error { return e.retryPass(rev) }})
+	}
+	return out
 }
 
 // LoadResumeMap prüft die vorhandene Map gegen Quelle und Ziel, ohne etwas zu schreiben.

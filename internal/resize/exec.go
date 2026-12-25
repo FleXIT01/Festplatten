@@ -1,7 +1,6 @@
 package resize
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -317,88 +316,23 @@ func hashPath(journal string) string { return journal + ".pruefsummen" }
 // deshalb überschreibt es nie seine eigene Quelle; nach links wird von vorn, nach rechts von hinten
 // kopiert. Ein nach einem Abbruch wiederholtes Stück liest daher immer noch unveränderte Daten.
 func move(d disk.Device, st *State, s *Step, opt Options) error {
-	ss := int64(st.Plan.SectorSize)
-	src, dst := int64(s.From.Start)*ss, int64(s.To.Start)*ss
-	total := int64(s.From.Sectors()) * ss
-	shift := dst - src
-	if shift < 0 {
-		shift = -shift
+	m, err := newMover(d, st, s, opt)
+	if err != nil {
+		return err
 	}
-	if st.Chunk == 0 {
-		c := int64(maxChunk)
-		if shift < c {
-			c = shift
+	if m.sums != nil {
+		defer m.sums.Close()
+	}
+	for i := st.Chunks; i < m.n; i++ {
+		if err := m.copy(i); err != nil {
+			return err
 		}
-		c -= c % ss
-		if c <= 0 {
-			return fmt.Errorf("Versatz zu klein")
-		}
-		st.Chunk = c
+		st.Chunks = i + 1
 		if err := writeJournal(opt.Journal, st); err != nil {
 			return err
 		}
-	}
-	c := st.Chunk
-	n := (total + c - 1) / c
-	var hf *os.File
-	if opt.Verify && opt.Journal != "" {
-		f, err := os.OpenFile(hashPath(opt.Journal), os.O_RDWR|os.O_CREATE, 0o600)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-		hf = f
-	}
-	var hashes [][32]byte
-	if opt.Verify && hf == nil {
-		hashes = make([][32]byte, n)
-	}
-	buf := disk.AlignedBuf(int(c))
-	at := func(k int64) (int64, int64) { // Versatz innerhalb der Partition und Länge des k-ten Stücks
-		l := c
-		if rest := total - k*c; rest < l {
-			l = rest
-		}
-		if dst < src {
-			return k * c, l
-		}
-		return total - k*c - l, l
-	}
-	written := 0
-	for k := st.Chunks; k < n; k++ {
-		o, l := at(k)
-		b := buf[:l]
-		if _, err := d.ReadAt(b, src+o); err != nil {
-			return fmt.Errorf("Lesen bei Byte %d: %v", src+o, err)
-		}
-		if _, err := d.WriteAt(b, dst+o); err != nil {
-			return fmt.Errorf("Schreiben bei Byte %d: %v", dst+o, err)
-		}
-		if err := d.Sync(); err != nil {
-			return err
-		}
-		if opt.Verify {
-			h := sha256.Sum256(b)
-			if hf != nil {
-				if _, err := hf.WriteAt(h[:], 32*k); err != nil {
-					return err
-				}
-				if err := hf.Sync(); err != nil {
-					return err
-				}
-			} else {
-				hashes[k] = h
-			}
-		}
-		st.Chunks = k + 1
-		if err := writeJournal(opt.Journal, st); err != nil {
-			return err
-		}
-		if opt.Progress != nil {
-			opt.Progress(st.Step, "verschieben", min64((k+1)*c, total), total)
-		}
-		written++
-		if opt.StopAfter > 0 && written >= opt.StopAfter {
+		m.progress("verschieben", i)
+		if m.moved++; opt.StopAfter > 0 && m.moved >= opt.StopAfter {
 			return ErrStopped
 		}
 	}
@@ -406,29 +340,121 @@ func move(d disk.Device, st *State, s *Step, opt Options) error {
 		return nil
 	}
 	opt.log(ui.T("Prüfe die verschobenen Daten …"))
-	var want [32]byte
-	for k := int64(0); k < n; k++ {
-		o, l := at(k)
-		b := buf[:l]
-		if _, err := d.ReadAt(b, dst+o); err != nil {
-			return fmt.Errorf("Prüflesen bei Byte %d: %v", dst+o, err)
+	for i := int64(0); i < m.n; i++ {
+		if err := m.check(i); err != nil {
+			return err
 		}
-		if hf != nil {
-			if _, err := hf.ReadAt(want[:], 32*k); err != nil {
-				return fmt.Errorf("Prüfsummen lesen: %v", err)
-			}
-		} else {
-			want = hashes[k]
-		}
-		got := sha256.Sum256(b)
-		if !bytes.Equal(got[:], want[:]) {
-			return fmt.Errorf("Prüfung: die verschobenen Daten bei Byte %d weichen ab – das Laufwerk schreibt fehlerhaft? Nichts weiter ändern und das Laufwerk prüfen", dst+o)
-		}
-		if opt.Progress != nil {
-			opt.Progress(st.Step, "prüfen", min64((k+1)*c, total), total)
-		}
+		m.progress("prüfen", i)
 	}
 	return nil
+}
+
+// mover verschiebt eine Partition Stück für Stück. Ein Stück ist nie länger als der Versatz, überschreibt also
+// nie Daten, die noch nicht kopiert sind.
+type mover struct {
+	d               disk.Device
+	st              *State
+	opt             Options
+	src, dst, total int64
+	c, n            int64 // Stückgröße und Anzahl
+	buf             []byte
+	sums            *os.File   // Prüfsummen neben dem Journal …
+	hashes          [][32]byte // … oder ohne Journal im Speicher
+	moved           int
+}
+
+func newMover(d disk.Device, st *State, s *Step, opt Options) (*mover, error) {
+	ss := int64(st.Plan.SectorSize)
+	m := &mover{d: d, st: st, opt: opt, src: int64(s.From.Start) * ss, dst: int64(s.To.Start) * ss, total: int64(s.From.Sectors()) * ss}
+	shift := m.dst - m.src
+	if shift < 0 {
+		shift = -shift
+	}
+	if st.Chunk == 0 {
+		c := min64(maxChunk, shift)
+		c -= c % ss
+		if c <= 0 {
+			return nil, fmt.Errorf("Versatz zu klein")
+		}
+		st.Chunk = c
+		if err := writeJournal(opt.Journal, st); err != nil {
+			return nil, err
+		}
+	}
+	m.c = st.Chunk
+	m.n = (m.total + m.c - 1) / m.c
+	if opt.Verify && opt.Journal != "" {
+		f, err := os.OpenFile(hashPath(opt.Journal), os.O_RDWR|os.O_CREATE, 0o600)
+		if err != nil {
+			return nil, err
+		}
+		m.sums = f
+	} else if opt.Verify {
+		m.hashes = make([][32]byte, m.n)
+	}
+	m.buf = disk.AlignedBuf(int(m.c))
+	return m, nil
+}
+
+// at liefert den Versatz des i-ten Stücks innerhalb der Partition und dessen Länge. Nach hinten wird vom Ende
+// her verschoben.
+func (m *mover) at(i int64) (int64, int64) {
+	l := min64(m.c, m.total-i*m.c)
+	if m.dst < m.src {
+		return i * m.c, l
+	}
+	return m.total - i*m.c - l, l
+}
+
+func (m *mover) copy(i int64) error {
+	o, l := m.at(i)
+	b := m.buf[:l]
+	if _, err := m.d.ReadAt(b, m.src+o); err != nil {
+		return fmt.Errorf("Lesen bei Byte %d: %v", m.src+o, err)
+	}
+	if _, err := m.d.WriteAt(b, m.dst+o); err != nil {
+		return fmt.Errorf("Schreiben bei Byte %d: %v", m.dst+o, err)
+	}
+	if err := m.d.Sync(); err != nil {
+		return err
+	}
+	if !m.opt.Verify {
+		return nil
+	}
+	h := sha256.Sum256(b)
+	if m.sums == nil {
+		m.hashes[i] = h
+		return nil
+	}
+	if _, err := m.sums.WriteAt(h[:], 32*i); err != nil {
+		return err
+	}
+	return m.sums.Sync()
+}
+
+// check liest ein verschobenes Stück zurück und vergleicht es mit der Prüfsumme der Quelle.
+func (m *mover) check(i int64) error {
+	o, l := m.at(i)
+	b := m.buf[:l]
+	if _, err := m.d.ReadAt(b, m.dst+o); err != nil {
+		return fmt.Errorf("Prüflesen bei Byte %d: %v", m.dst+o, err)
+	}
+	var want [32]byte
+	if m.sums == nil {
+		want = m.hashes[i]
+	} else if _, err := m.sums.ReadAt(want[:], 32*i); err != nil {
+		return fmt.Errorf("Prüfsummen lesen: %v", err)
+	}
+	if sha256.Sum256(b) != want {
+		return fmt.Errorf("Prüfung: die verschobenen Daten bei Byte %d weichen ab – das Laufwerk schreibt fehlerhaft? Nichts weiter ändern und das Laufwerk prüfen", m.dst+o)
+	}
+	return nil
+}
+
+func (m *mover) progress(what string, i int64) {
+	if m.opt.Progress != nil {
+		m.opt.Progress(m.st.Step, what, min64((i+1)*m.c, m.total), m.total)
+	}
 }
 
 func min64(a, b int64) int64 {

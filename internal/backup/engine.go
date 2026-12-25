@@ -52,113 +52,137 @@ func (r *Repo) Run(src disk.Device, o Options) (*Snapshot, error) {
 	if o.ReadRetries <= 0 {
 		o.ReadRetries = 3
 	}
-	w := o.Workers
-	if w <= 0 {
-		w = runtime.NumCPU()
-		if w > 8 {
-			w = 8
-		}
-		if w < 2 {
-			w = 2
-		}
+	j := &job{r: r, src: src, o: o, unused: normalize(o.Unused), blocks: snap.Blocks, cs: cs, size: size, sec: int64(src.SectorSize())}
+	if j.sec <= 0 {
+		j.sec = 512
 	}
-	unused := normalize(o.Unused)
-	var (
-		next     atomic.Int64
-		done     atomic.Int64
-		st       Stats
-		mu       sync.Mutex
-		firstErr error
-		wg       sync.WaitGroup
-	)
-	stopped := func() bool {
-		return o.Stop != nil && o.Stop()
-	}
-	fail := func(e error) {
-		mu.Lock()
-		if firstErr == nil {
-			firstErr = e
-		}
-		mu.Unlock()
-	}
-	failed := func() bool { mu.Lock(); defer mu.Unlock(); return firstErr != nil }
-	sec := int64(src.SectorSize())
-	if sec <= 0 {
-		sec = 512
-	}
-	for i := 0; i < w; i++ {
+	var wg sync.WaitGroup
+	for i := 0; i < workers(o.Workers); i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			buf := make([]byte, cs)
-			for {
-				idx := next.Add(1) - 1
-				if idx >= int64(n) || failed() {
-					return
-				}
-				if stopped() {
-					fail(ErrStopped)
-					return
-				}
-				off := idx * cs
-				ln := cs
-				if off+ln > size {
-					ln = size - off
-				}
-				if covers(unused, off, ln) {
-					snap.Blocks[idx] = FreeID
-					mu.Lock()
-					st.SkipBytes += ln
-					mu.Unlock()
-					report(o.Progress, &done, ln, size)
-					continue
-				}
-				b := buf[:ln]
-				if err := readFull(src, b, off, o.ReadRetries, sec); err != nil {
-					fail(fmt.Errorf("Lesefehler bei %d: %v", off, err))
-					return
-				}
-				// teilweise freie Blöcke: freie Teile als Nullen speichern (bessere Deduplizierung)
-				zeroUnused(unused, b, off)
-				if allZero(b) {
-					snap.Blocks[idx] = ZeroID
-					mu.Lock()
-					st.ZeroBytes += ln
-					st.ReadBytes += ln
-					mu.Unlock()
-					report(o.Progress, &done, ln, size)
-					continue
-				}
-				id := r.ChunkID(b)
-				isNew, stored, err := r.Put(id, b)
-				if err != nil {
-					fail(fmt.Errorf("Schreiben in den Sicherungsordner: %v", err))
-					return
-				}
-				snap.Blocks[idx] = id
-				mu.Lock()
-				st.ReadBytes += ln
-				if isNew {
-					st.NewChunks++
-					st.NewBytes += int64(stored)
-				} else {
-					st.ReusedBytes += ln
-				}
-				mu.Unlock()
-				report(o.Progress, &done, ln, size)
-			}
+			j.work()
 		}()
 	}
 	wg.Wait()
-	if firstErr != nil {
-		return nil, firstErr
+	if j.err != nil {
+		return nil, j.err
 	}
-	st.Seconds = time.Since(start).Seconds()
-	snap.Stats = st
+	j.st.Seconds = time.Since(start).Seconds()
+	snap.Stats = j.st
 	if err := r.SaveSnapshot(snap); err != nil {
 		return nil, err
 	}
 	return snap, nil
+}
+
+// workers: so viele wie Kerne, aber mindestens 2 und höchstens 8, damit das Laufwerk nicht springt.
+func workers(want int) int {
+	if want > 0 {
+		return want
+	}
+	w := runtime.NumCPU()
+	if w > 8 {
+		w = 8
+	}
+	if w < 2 {
+		w = 2
+	}
+	return w
+}
+
+// job ist eine laufende Sicherung. Mehrere Arbeiter holen sich reihum den nächsten Block.
+type job struct {
+	r             *Repo
+	src           disk.Device
+	o             Options
+	unused        [][2]int64
+	blocks        []string // Kennung je Block, jeder Arbeiter schreibt nur seinen eigenen
+	cs, size, sec int64
+	next, done    atomic.Int64
+
+	mu  sync.Mutex
+	st  Stats
+	err error // erster Fehler, beendet alle Arbeiter
+}
+
+func (j *job) fail(err error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.err == nil {
+		j.err = err
+	}
+}
+
+func (j *job) failed() bool {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return j.err != nil
+}
+
+func (j *job) work() {
+	buf := make([]byte, j.cs)
+	for {
+		idx := j.next.Add(1) - 1
+		if idx >= int64(len(j.blocks)) || j.failed() {
+			return
+		}
+		if j.o.Stop != nil && j.o.Stop() {
+			j.fail(ErrStopped)
+			return
+		}
+		off, ln := idx*j.cs, j.cs
+		if off+ln > j.size {
+			ln = j.size - off
+		}
+		if err := j.block(idx, off, buf[:ln]); err != nil {
+			j.fail(err)
+			return
+		}
+		report(j.o.Progress, &j.done, ln, j.size)
+	}
+}
+
+// block sichert einen Block. Freie und leere Blöcke brauchen keinen Platz, schon vorhandene werden nur vermerkt.
+func (j *job) block(idx, off int64, b []byte) error {
+	ln := int64(len(b))
+	if covers(j.unused, off, ln) {
+		j.blocks[idx] = FreeID
+		j.count(func(st *Stats) { st.SkipBytes += ln })
+		return nil
+	}
+	if err := readFull(j.src, b, off, j.o.ReadRetries, j.sec); err != nil {
+		return fmt.Errorf("Lesefehler bei %d: %v", off, err)
+	}
+	// teilweise freie Blöcke: freie Teile als Nullen speichern (bessere Deduplizierung)
+	zeroUnused(j.unused, b, off)
+	if allZero(b) {
+		j.blocks[idx] = ZeroID
+		j.count(func(st *Stats) { st.ZeroBytes += ln; st.ReadBytes += ln })
+		return nil
+	}
+	id := j.r.ChunkID(b)
+	isNew, stored, err := j.r.Put(id, b)
+	if err != nil {
+		return fmt.Errorf("Schreiben in den Sicherungsordner: %v", err)
+	}
+	j.blocks[idx] = id
+	j.count(func(st *Stats) {
+		st.ReadBytes += ln
+		if isNew {
+			st.NewChunks++
+			st.NewBytes += int64(stored)
+		} else {
+			st.ReusedBytes += ln
+		}
+	})
+	return nil
+}
+
+func (j *job) count(f func(*Stats)) {
+	j.mu.Lock()
+	f(&j.st)
+	j.mu.Unlock()
 }
 
 func report(p func(int64, int64), done *atomic.Int64, n, total int64) {

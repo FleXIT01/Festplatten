@@ -3639,6 +3639,7 @@ var esPairs = [...][2]string{
 	{"btrfs: area not readable", "btrfs: zona ilegible"},
 	{"incomplete", "incompleto"},
 	{"F2FS: cluster %d: %v", "F2FS: clúster %d: %v"},
+	{"The range must be aligned to sector boundaries", "El rango debe estar alineado con los límites de sector"},
 }
 
 func init() { register("es", esPairs[:]) }

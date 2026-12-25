@@ -5,7 +5,6 @@
 200 internal/fsx/lzo.go lzo1xDecompress
 191 internal/xz/stream.go streamer.block
 183 internal/carve/zipfrag.go zipPass
-168 internal/wipe/engine.go Run
 167 internal/fsx/exfatformat.go FormatExFATReserve
 165 internal/fleet/api.go Server.registerV2
 164 internal/tsa/tsa.go verifyToken
@@ -21,10 +20,8 @@
 133 internal/repair/mp4ref.go RebuildMP4
 132 internal/fsx/apfs.go APFS.List
 132 internal/fsx/zfs.go OpenZFS
-132 internal/rescue/rescue.go Run
 130 internal/fde/bitlocker_create.go bdeArtifacts
 130 internal/fleet/fleet.go Server.dashboard
-128 internal/backup/engine.go Repo.Run
 127 internal/app/cmd_crypt.go cmdUnlock
 127 internal/app/cmd_fall.go cmdFall
 127 internal/vdisk/dmg.go openDMG
@@ -43,7 +40,6 @@
 118 internal/zstd/zstd.go decodeFrame
 116 internal/disk/disk_darwin.go List
 116 internal/resize/probe_linux.go Probe
-114 internal/resize/exec.go move
 113 internal/app/gui_write_targets.go guiWritePaths
 110 internal/app/backup_schedule.go scheduleAdd
 110 internal/carve/flac.go parseFlacFrame

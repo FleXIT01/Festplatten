@@ -58,6 +58,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   `fpt monitor` warnt, wenn sich der Verlauf nicht schreiben lässt.
 - **Dateien retten in der Oberfläche:** War der Platz für temporäre Dateien voll, konnte die Auswahl abgeschnitten werden,
   und es fehlten Dateien. Jetzt kommt eine Fehlermeldung.
+- **Angehaltene Löschung fortsetzen:** Eine fortgesetzte Löschung lief zwar vollständig durch, wurde am Ende aber als
+  „vom Benutzer abgebrochen“ gemeldet, und es gab kein Zertifikat. Außerdem vergaß fpt Sektoren, die sich vor der
+  Unterbrechung nicht überschreiben ließen. Beides ist behoben, und das Zertifikat nennt die tatsächlich gemachte Prüfung.
+- **Teillöschung:** Brach sie gleich am Anfang wegen zu vieler defekter Sektoren ab und wurde dann fortgesetzt, hätte fpt
+  auch Daten vor dem gewählten Bereich überschrieben. Das ist jetzt ausgeschlossen.
 - **Laufwerksüberwachung (`fpt monitor`):** Kam eine Warn-E-Mail nicht durch, zum Beispiel ohne Internet, ging die Warnung
   verloren. Jetzt versucht fpt es nach der nächsten Messung noch einmal. „Anhalten“ und Strg+C wirken sofort.
 - **Klonen auf ein kleineres Laufwerk:** Ein Fehler beim Sichern der Partitionstabelle wird jetzt gemeldet.

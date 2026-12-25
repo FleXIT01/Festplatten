@@ -253,15 +253,48 @@ func (o *Options) logf(format string, a ...interface{}) {
 
 func (o *Options) stopped() bool { return o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 }
 
-// Run führt den Löschvorgang auf einem geöffneten Gerät aus.
+// run ist eine laufende Löschung.
+type run struct {
+	d      disk.Device
+	o      Options
+	res    *Result
+	st     *state
+	gens   []generator
+	bad    map[int64]bool // nicht überschreibbare oder nicht lesbare Sektoren
+	pass   int            // hier geht es los
+	offset int64          // und an dieser Stelle im Durchgang
+}
+
+// Run überschreibt den Bereich mit allen Durchgängen des Verfahrens und prüft ihn. Liegt ein passender
+// Fortsetzungsstand vor, geht es dort weiter.
 func Run(d disk.Device, o Options) *Result {
+	if err := o.normalize(d); err != nil {
+		return &Result{Device: d.Path(), Error: err.Error()}
+	}
+	r, err := newRun(d, o)
+	if err != nil {
+		r.res.Error = err.Error()
+		return r.res
+	}
+	for i := r.pass; i < len(o.Method.Passes); i++ {
+		if err := r.runPass(i); err != nil {
+			r.res.Error = err.Error()
+			r.res.Finished = time.Now()
+			r.res.BadSectors = sortedKeys(r.bad)
+			return r.res
+		}
+		r.save(i+1, o.Start)
+	}
+	r.finish()
+	return r.res
+}
+
+// normalize setzt die Standardwerte und prüft den Bereich.
+func (o *Options) normalize(d disk.Device) error {
 	if o.ChunkSize <= 0 {
 		o.ChunkSize = 4 << 20
 	}
-	ss := d.SectorSize()
-	if ss <= 0 {
-		ss = 512
-	}
+	ss := sectorSize(d)
 	align := 4096
 	if ss > align {
 		align = ss
@@ -271,7 +304,7 @@ func Run(d disk.Device, o Options) *Result {
 		o.End = d.Size()
 	}
 	if o.Start%int64(ss) != 0 || (!d.IsFile() && o.End%int64(ss) != 0) {
-		return &Result{Device: d.Path(), Error: "Bereich muss an Sektorgrenzen ausgerichtet sein"}
+		return errors.New("Bereich muss an Sektorgrenzen ausgerichtet sein")
 	}
 	if o.MaxBadSectors <= 0 {
 		o.MaxBadSectors = 10000
@@ -279,148 +312,175 @@ func Run(d disk.Device, o Options) *Result {
 	if o.Verify == "" {
 		o.Verify = VerifyLast
 	}
-	res := &Result{Device: d.Path(), MethodID: o.Method.ID, MethodName: o.Method.Name, Start: o.Start, End: o.End,
-		SectorSize: ss, Started: time.Now(), VerifyMode: string(o.Verify)}
+	return nil
+}
 
+func sectorSize(d disk.Device) int {
+	if ss := d.SectorSize(); ss > 0 {
+		return ss
+	}
+	return 512
+}
+
+// newRun beginnt eine Löschung oder übernimmt den gespeicherten Stand. Das Ergebnis ist auch bei einem Fehler gesetzt.
+func newRun(d disk.Device, o Options) (*run, error) {
+	r := &run{d: d, o: o, bad: map[int64]bool{}, offset: o.Start,
+		res: &Result{Device: d.Path(), MethodID: o.Method.ID, MethodName: o.Method.Name, Start: o.Start, End: o.End,
+			SectorSize: sectorSize(d), Started: time.Now(), VerifyMode: string(o.Verify)}}
 	keys := make([][]byte, len(o.Method.Passes))
-	firstPass, resumeOff := 0, o.Start
-	if st := loadState(o.StateFile, o.StateKey); st != nil && st.Device == d.Path() && st.Size == d.Size() && st.MethodID == o.Method.ID &&
-		st.Start == o.Start && st.End == o.End && len(st.Keys) == len(keys) && st.Result != nil {
+	if st := loadState(o.StateFile, o.StateKey); st != nil && st.matches(d, o) {
 		for i, k := range st.Keys {
 			keys[i], _ = hex.DecodeString(k)
 		}
-		firstPass, resumeOff = st.Pass, st.Offset
-		res = st.Result
-		res.Resumed = true
-		o.logf("Setze unterbrochenen Löschvorgang fort: Durchgang %d bei %s", firstPass+1, ui.SI(resumeOff))
+		r.resume(st)
 	} else {
 		for i := range keys {
 			keys[i] = make([]byte, 32)
 			if _, err := rand.Read(keys[i]); err != nil {
-				res.Error = "Zufallsquelle: " + err.Error()
-				return res
+				return r, fmt.Errorf("Zufallsquelle: %v", err)
 			}
 		}
 	}
 	gens, err := makeGenerators(o.Method, keys, o.ChunkSize)
 	if err != nil {
-		res.Error = err.Error()
-		return res
+		return r, err
 	}
-	st := &state{Device: d.Path(), Size: d.Size(), MethodID: o.Method.ID, Start: o.Start, End: o.End, Result: res, Verify: o.Verify}
+	r.gens = gens
+	r.st = &state{Device: d.Path(), Size: d.Size(), MethodID: o.Method.ID, Start: o.Start, End: o.End, Result: r.res, Verify: VerifyMode(r.res.VerifyMode),
+		Pass: r.pass, Offset: r.offset}
 	for _, k := range keys {
-		st.Keys = append(st.Keys, hex.EncodeToString(k))
+		r.st.Keys = append(r.st.Keys, hex.EncodeToString(k))
 	}
+	return r, nil
+}
 
-	bad := map[int64]bool{}
-	for _, b := range res.BadSectors {
-		bad[b] = true
+// matches: gehört der Stand zu diesem Laufwerk, Verfahren und Bereich? Eine Stelle außerhalb des Bereichs
+// (fpt bis 2.13, Teillöschung mit zu vielen defekten Sektoren) würde fremde Daten überschreiben.
+func (st *state) matches(d disk.Device, o Options) bool {
+	return st.Device == d.Path() && st.Size == d.Size() && st.MethodID == o.Method.ID &&
+		st.Start == o.Start && st.End == o.End && len(st.Keys) == len(o.Method.Passes) && st.Result != nil &&
+		st.Pass >= 0 && st.Pass <= len(o.Method.Passes) && st.Offset >= o.Start && st.Offset <= o.End
+}
+
+// resume übernimmt den Stand der unterbrochenen Löschung.
+func (r *run) resume(st *state) {
+	r.pass, r.offset, r.res = st.Pass, st.Offset, st.Result
+	r.res.Resumed = true
+	r.res.Error = "" // „abgebrochen“ gilt nicht mehr
+	// Schlechter geprüfte frühere Durchgänge werden durch eine jetzt strengere Einstellung nicht besser.
+	if r.o.Verify != VerifyAll || st.Pass == 0 {
+		r.res.VerifyMode = string(r.o.Verify)
+	} else if st.Verify != VerifyAll {
+		r.res.VerifyMode = string(VerifyLast)
 	}
-	n := len(o.Method.Passes)
-	for pi := firstPass; pi < n; pi++ {
-		p := o.Method.Passes[pi]
-		var pr *PassResult
-		if res.Resumed && pi == firstPass && len(res.Passes) > pi {
-			pr = &res.Passes[pi]
-		} else {
-			res.Passes = append(res.Passes[:pi], PassResult{Index: pi + 1, Pattern: p.String(), Started: time.Now()})
-			pr = &res.Passes[pi]
-			resumeOff = o.Start
-		}
-		label := fmt.Sprintf("Durchgang %d/%d (%s)", pi+1, n, p.String())
-		if o.Progress != nil {
-			o.Progress.Reset(label, o.End-o.Start)
-			o.Progress.Set(resumeOff - o.Start)
-		}
-		o.logf("%s startet", label)
-		t0 := time.Now()
-		written, err := writePass(d, o, gens[pi], resumeOff, pr, bad, func(off int64) {
-			st.Pass, st.Offset = pi, off
-			if err := saveState(o.StateFile, st, o.StateKey); err != nil {
-				o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
-			}
-		})
-		pr.BytesWritten += written
-		if o.Progress != nil {
-			o.Progress.Finish()
-		}
-		if err != nil {
-			res.Error = err.Error()
-			st.Pass = pi
-			if err := saveState(o.StateFile, st, o.StateKey); err != nil {
-				o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
-			}
-			res.Finished = time.Now()
-			res.BadSectors = sortedKeys(bad)
-			return res
-		}
-		if err := d.Sync(); err != nil {
-			// Ohne erfolgreiches Sync ist nicht sicher, dass die Daten auf dem Laufwerk angekommen sind.
-			res.Error = fmt.Sprintf(ui.T("Durchgang %d nicht sicher auf das Laufwerk geschrieben (Sync: %v)"), pi+1, err)
-			res.Finished = time.Now()
-			res.BadSectors = sortedKeys(bad)
-			return res
-		}
-		pr.Finished = time.Now()
-		if el := pr.Finished.Sub(t0).Seconds(); el > 0 {
-			pr.ThroughputMBs = float64(written) / el / 1e6
-		}
-		doVerify := o.Verify == VerifyAll || ((o.Verify == VerifyLast || o.Verify == VerifySample) && pi == n-1)
-		if doVerify {
-			if err := disk.FlushCache(d); err != nil {
-				const msg = "Cache vor Verifikation %d nicht geleert (%v) – die Prüfung kann aus dem Zwischenspeicher gelesen haben"
-				w := fmt.Sprintf(ui.T(msg), pi+1, err)
-				o.logf(msg, pi+1, err)
-				res.Warnings = append(res.Warnings, w)
-			}
-			vlabel := fmt.Sprintf("Verifikation %d/%d", pi+1, n)
-			if o.Progress != nil {
-				o.Progress.Reset(vlabel, o.End-o.Start)
-			}
-			o.logf("%s startet", vlabel)
-			if err := verifyPass(d, o, gens[pi], pr, bad); err != nil {
-				res.Error = err.Error()
-				res.Finished = time.Now()
-				res.BadSectors = sortedKeys(bad)
-				return res
-			}
-			if o.Progress != nil {
-				o.Progress.Finish()
-			}
-			pr.Verified = true
-			if pr.VerifyFailures > 0 {
-				o.logf("Verifikation: %d fehlerhafte Sektoren!", pr.VerifyFailures)
-			}
-		}
-		st.Pass, st.Offset = pi+1, o.Start
-		if err := saveState(o.StateFile, st, o.StateKey); err != nil {
-			o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
+	for _, b := range r.res.BadSectors {
+		r.bad[b] = true
+	}
+	for _, p := range r.res.Passes { // Stand von fpt bis 2.13: defekte Sektoren stehen nur hier
+		for _, b := range p.WriteErrors {
+			r.bad[b] = true
 		}
 	}
+	r.o.logf("Setze unterbrochenen Löschvorgang fort: Durchgang %d bei %s", r.pass+1, ui.SI(r.offset))
+}
+
+// save merkt sich, wo es nach einer Unterbrechung weitergeht.
+func (r *run) save(pass int, off int64) {
+	r.st.Pass, r.st.Offset = pass, off
+	r.res.BadSectors = sortedKeys(r.bad)
+	if err := saveState(r.o.StateFile, r.st, r.o.StateKey); err != nil {
+		r.o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
+	}
+}
+
+// runPass schreibt Durchgang i, bringt ihn sicher auf das Laufwerk und prüft ihn, wenn verlangt.
+func (r *run) runPass(i int) error {
+	o, res, n := r.o, r.res, len(r.o.Method.Passes)
+	from := o.Start
+	if res.Resumed && i == r.pass && len(res.Passes) > i {
+		from = r.offset
+	} else {
+		res.Passes = append(res.Passes[:i], PassResult{Index: i + 1, Pattern: o.Method.Passes[i].String(), Started: time.Now()})
+	}
+	pr := &res.Passes[i]
+	label := fmt.Sprintf("Durchgang %d/%d (%s)", i+1, n, o.Method.Passes[i].String())
+	if o.Progress != nil {
+		o.Progress.Reset(label, o.End-o.Start)
+		o.Progress.Set(from - o.Start)
+	}
+	o.logf("%s startet", label)
+	t0 := time.Now()
+	written, err := writePass(r.d, o, r.gens[i], from, pr, r.bad, func(off int64) { r.save(i, off) })
+	pr.BytesWritten += written
+	if o.Progress != nil {
+		o.Progress.Finish()
+	}
+	if err != nil {
+		r.save(i, r.st.Offset)
+		return err
+	}
+	if err := r.d.Sync(); err != nil {
+		// Ohne erfolgreiches Sync ist nicht sicher, dass die Daten auf dem Laufwerk angekommen sind.
+		return fmt.Errorf(ui.T("Durchgang %d nicht sicher auf das Laufwerk geschrieben (Sync: %v)"), i+1, err)
+	}
+	pr.Finished = time.Now()
+	if el := pr.Finished.Sub(t0).Seconds(); el > 0 {
+		pr.ThroughputMBs = float64(written) / el / 1e6
+	}
+	if o.Verify == VerifyAll || (o.Verify == VerifyLast || o.Verify == VerifySample) && i == n-1 {
+		return r.verify(i, pr)
+	}
+	return nil
+}
+
+// verify liest den Durchgang zurück und vergleicht ihn.
+func (r *run) verify(i int, pr *PassResult) error {
+	o := r.o
+	if err := disk.FlushCache(r.d); err != nil {
+		const msg = "Cache vor Verifikation %d nicht geleert (%v) – die Prüfung kann aus dem Zwischenspeicher gelesen haben"
+		o.logf(msg, i+1, err)
+		r.res.Warnings = append(r.res.Warnings, fmt.Sprintf(ui.T(msg), i+1, err))
+	}
+	label := fmt.Sprintf("Verifikation %d/%d", i+1, len(o.Method.Passes))
+	if o.Progress != nil {
+		o.Progress.Reset(label, o.End-o.Start)
+	}
+	o.logf("%s startet", label)
+	if err := verifyPass(r.d, o, r.gens[i], pr, r.bad); err != nil {
+		return err
+	}
+	if o.Progress != nil {
+		o.Progress.Finish()
+	}
+	pr.Verified = true
+	if pr.VerifyFailures > 0 {
+		o.logf("Verifikation: %d fehlerhafte Sektoren!", pr.VerifyFailures)
+	}
+	return nil
+}
+
+// finish wertet alle Durchgänge aus und räumt den Fortsetzungsstand weg.
+func (r *run) finish() {
+	res := r.res
 	res.Finished = time.Now()
-	res.BadSectors = sortedKeys(bad)
-	res.Success = true
+	res.BadSectors = sortedKeys(r.bad)
 	for _, pr := range res.Passes {
 		if pr.VerifyFailures > 0 {
-			res.Success = false
 			res.Error = "Verifikation fehlgeschlagen"
 		}
 	}
-	if len(res.BadSectors) > 0 {
-		res.Success = false
-		if res.Error == "" {
-			res.Error = fmt.Sprintf("%d Sektoren konnten nicht überschrieben werden", len(res.BadSectors))
-		}
+	if len(res.BadSectors) > 0 && res.Error == "" {
+		res.Error = fmt.Sprintf("%d Sektoren konnten nicht überschrieben werden", len(res.BadSectors))
 	}
-	if o.StateFile != "" {
-		if err := os.Remove(o.StateFile); err != nil && !os.IsNotExist(err) {
-			const msg = "Fortsetzungsstand %s konnte nicht gelöscht werden (%v) – vor der nächsten Löschung dieses Laufwerks bitte von Hand löschen"
-			w := fmt.Sprintf(ui.T(msg), o.StateFile, err)
-			o.logf(msg, o.StateFile, err)
-			res.Warnings = append(res.Warnings, w)
-		}
+	res.Success = res.Error == ""
+	if r.o.StateFile == "" {
+		return
 	}
-	return res
+	if err := os.Remove(r.o.StateFile); err != nil && !os.IsNotExist(err) {
+		const msg = "Fortsetzungsstand %s konnte nicht gelöscht werden (%v) – vor der nächsten Löschung dieses Laufwerks bitte von Hand löschen"
+		r.o.logf(msg, r.o.StateFile, err)
+		res.Warnings = append(res.Warnings, fmt.Sprintf(ui.T(msg), r.o.StateFile, err))
+	}
 }
 
 func sortedKeys(m map[int64]bool) []int64 {

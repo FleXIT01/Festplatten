@@ -3679,4 +3679,5 @@ var enPairs = [...][2]string{
 	{"btrfs: Bereich nicht lesbar", "btrfs: area not readable"},
 	{"unvollständig", "incomplete"},
 	{"F2FS: Cluster %d: %v", "F2FS: cluster %d: %v"},
+	{"Bereich muss an Sektorgrenzen ausgerichtet sein", "The range must be aligned to sector boundaries"},
 }
