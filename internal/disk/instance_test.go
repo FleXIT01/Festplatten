@@ -30,7 +30,7 @@ func virtual(t *testing.T, img string, first bool) (dev string, eject func()) {
 		return dev, func() { run("losetup", "-d", dev) }
 	case "darwin":
 		dev = strings.Fields(run("hdiutil", "attach", "-nomount", "-imagekey", "diskimage-class=CRawDiskImage", img))[0]
-		return dev, func() { run("hdiutil", "detach", "-force", dev) }
+		return dev, func() { yank(t, dev) }
 	}
 	// nicht über diskpart: Dessen Dienst hält das Laufwerk nach dem Neuanstecken manchmal noch für abgesteckt
 	image := func(cmd string) {
@@ -48,6 +48,35 @@ func virtual(t *testing.T, img string, first bool) (dev string, eject func()) {
 	}
 	t.Fatal("VHD nach dem Anstecken nicht in der Liste")
 	return
+}
+
+// yank zieht ein virtuelles Laufwerk unter macOS ab, ohne es auszuwerfen: Auswerfen verweigert macOS, solange
+// jemand das Laufwerk offen hat. Dafür endet der Prozess, der es bereitstellt.
+func yank(t *testing.T, dev string) {
+	t.Helper()
+	info, err := exec.Command("hdiutil", "info").CombinedOutput()
+	pid := ""
+	for _, img := range strings.Split(string(info), "================") {
+		mine, id := false, ""
+		for _, l := range strings.Split(img, "\n") {
+			f := strings.Fields(l)
+			mine = mine || len(f) > 0 && f[0] == dev
+			if k, v, ok := strings.Cut(l, ":"); ok && strings.EqualFold(strings.TrimSpace(k), "process ID") {
+				id = strings.TrimSpace(v)
+			}
+		}
+		if mine {
+			pid = id
+		}
+	}
+	if pid == "" || pid == "0" {
+		t.Fatalf("kein Prozess zu %s (%v):\n%s", dev, err, info)
+	}
+	if exec.Command("kill", "-9", pid).Run() != nil {
+		if out, err := exec.Command("sudo", "-n", "kill", "-9", pid).CombinedOutput(); err != nil {
+			t.Fatalf("kill %s: %v %s\n%s", pid, err, out, info)
+		}
+	}
 }
 
 // Zweimal dasselbe Abbild anstecken: Größe und Name können gleich sein, die Kennung des Ansteckens nie. Solange
@@ -109,7 +138,7 @@ func TestAnsteckKennung(t *testing.T) {
 			t.Logf("Runde %d: Abstecken am offenen Griff bemerkt", i+1)
 		}
 		d.Close()
-		// Windows räumt das alte Laufwerk erst weg, wenn der letzte Griff zu ist
+		// das alte Laufwerk verschwindet erst, wenn der letzte Griff zu ist
 		for end := time.Now().Add(15 * time.Second); FindInfo(dev) != nil; time.Sleep(200 * time.Millisecond) {
 			if time.Now().After(end) {
 				t.Fatalf("%s ist nach dem Abstecken noch in der Liste", dev)
