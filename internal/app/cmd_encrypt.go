@@ -367,6 +367,7 @@ func encryptZip(srcs []string, out string) error {
 	}
 	// Gegenprobe: alles noch einmal lesen, entschlüsseln und die Prüfsummen vergleichen
 	p = ui.NewProgress("ZIP prüfen", total)
+	disk.DropFileCache(out)
 	m, err := zipaes.Verify(out, []byte(pw), zipaes.Options{Progress: p.Add, Stop: stopRequested})
 	p.Finish()
 	if err != nil {

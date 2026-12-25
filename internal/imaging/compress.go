@@ -132,6 +132,7 @@ func verifyCompressed(path string, res *Result, o Options) error {
 	if o.Progress != nil {
 		o.Progress.Reset("Image-Verifikation", res.Bytes)
 	}
+	disk.DropFileCache(path)
 	sum, n, err := HashImage(path, o.Progress, o.Stop)
 	if err != nil {
 		return err

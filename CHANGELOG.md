@@ -24,6 +24,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Fälschungstest für ganze Ordner (`fpt fakecheck ORDNER`):** Er las die Prüfdateien unter Linux und Windows aus dem
   Arbeitsspeicher zurück. Ein gefälschter Stick, der kleiner war als der Arbeitsspeicher, konnte so als echt gelten. Jetzt
   wird wirklich vom Stick gelesen, und Anhalten räumt die Prüfdateien weg.
+- **Gegenproben lesen vom Laufwerk:** Komprimierte Images, verschlüsselte ZIP-Pakete, das Auffrischen des Live-Sticks und
+  „Dateien behalten“ prüften teils nur, was noch im Arbeitsspeicher lag.
 - **Schneller Fälschungstest:** Ein schreibgeschützter Stick galt als Fälschung. Ließen sich die gesicherten Blöcke nicht
   zurückschreiben, fehlte eine Meldung.
 - **Oberflächentest:** Blöcke, die erst beim zweiten Versuch lesbar waren, führten trotzdem zu „GUT“. Jetzt rät fpt zur Vorsicht.

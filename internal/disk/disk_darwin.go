@@ -145,7 +145,13 @@ func unmountDisk(path string) error {
 // FlushCache synchronisiert den Gerätecache.
 func FlushCache(d Device) error {
 	if d.IsFile() {
-		return d.Sync()
+		if err := d.Sync(); err != nil {
+			return err
+		}
+		if dd, ok := d.(*dev); ok {
+			return dropCache(dd.f)
+		}
+		return nil
 	}
 	if d.Fd() == 0 || SimulatedFd(d.Fd()) {
 		return d.Sync()

@@ -8,3 +8,11 @@ import "os"
 func OpenUncached(path string) (f *os.File, uncached bool, err error) {
 	return openUncached(path)
 }
+
+// DropFileCache sorgt dafür, dass die Datei beim nächsten Lesen vom Laufwerk kommt – vor jeder Gegenprobe. Unter Windows
+// verwirft schon das ungepufferte Öffnen den Zwischenspeicher, sofern niemand sonst die Datei offen hat.
+func DropFileCache(path string) {
+	if f, _, err := OpenUncached(path); err == nil {
+		f.Close()
+	}
+}

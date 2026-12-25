@@ -343,6 +343,9 @@ func (j *ipJob) readSource(p []byte, off int64) error {
 
 // verify liest alles zurück und entschlüsselt es mit dem Kennwort, so wie später jedes andere Programm.
 func (j *ipJob) verify(pw string) error {
+	if err := disk.FlushCache(j.d); err != nil {
+		return err
+	}
 	o := newOverlay(j.d)
 	o.base, o.ext = j.d, append([]extent(nil), j.hdr...)
 	v, err := j.open(o, pw)

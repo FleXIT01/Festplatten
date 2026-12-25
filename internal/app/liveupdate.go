@@ -222,6 +222,9 @@ func diffWrite(src io.ReaderAt, dst disk.Device, n int64) (int64, error) {
 
 // verifyAgainst liest den Stick zurück und vergleicht ihn per SHA-256 mit src[0:n].
 func verifyAgainst(src io.ReaderAt, dst disk.Device, n int64) error {
+	if err := disk.FlushCache(dst); err != nil {
+		return fmt.Errorf("Cache vor der Verifikation nicht geleert (%v) – die Verifikation wäre nicht aussagekräftig", err)
+	}
 	hs, hd := sha256.New(), sha256.New()
 	if _, err := io.Copy(hs, io.NewSectionReader(src, 0, n)); err != nil {
 		return err
