@@ -215,7 +215,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Löschen je Laufwerksart** | `fpt wipe GERÄT` | HDD überschreiben, SSD/NVMe per **Firmware-Löschung mit Markerkontrolle**, Stick/Karte einmal + TRIM; ehrliches Zertifikat (NIST Clear/Purge) |
 | **Krypto-Löschung** | `fpt crypto-erase GERÄT#N` | LUKS, BitLocker und VeraCrypt (`--veracrypt`, Systemverschlüsselung mit `--veracrypt --system`) in Sekunden – Schlüsselbereiche vernichten |
 | **Infizierte Platte reinigen** | `fpt clean GERÄT [--fs fat32\|ntfs\|exfat\|ext4] [--proof]` | nichts wird eingehängt oder ausgeführt; ganzes Laufwerk samt Bootsektoren, EFI-Partition und HPA überschreiben, Gegenprobe, dann frische Partition + Dateisystem; Zertifikat. Im Laptop ohne Ausbau über den Live-Stick (Menü 22) |
-| **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify`; statistische Konfidenz, SMART vorher/nachher, **Prüfkette** über alle Läufe (`fpt cert chain`), auf USB-Stick sichern (`fpt cert save`) |
+| **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify` oder in der Oberfläche; statistische Konfidenz, SMART vorher/nachher, **Prüfkette** über alle Läufe (`fpt cert chain`), auf USB-Stick sichern (`fpt cert save`) |
 | Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
 | **Flottenlöschung** | `fpt fleet server --iso fpt-live.iso`, `fpt wipe … --report fpts://…` | Zentrale sammelt und prüft Zertifikate (Übersicht, CSV), Rechner starten per Netzwerk und löschen automatisch |
 | **Löschstation** | `fpt station --confirm-station` | neu angeschlossene Laufwerke automatisch und parallel löschen, mit Zertifikat und Etikett (QR-Code) |
@@ -371,7 +371,8 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
 * **Echte Fremddaten:** `scripts/realdata.sh` prüft fpt gegen Images echter Datenträger von Digital Corpora
   und CIRCL samt Musterlösung – NTFS (auch komprimiert und stark fragmentiert), Kamera-FAT und HFS+ Datei für
   Datei bitgenau. **Chaos-Tests** beschädigen echte Images gezielt (abgeschnitten, Nullsektoren, Bitfehler),
-  **Abbruch-Tests** unterbrechen Löschen und Retten an zufälligen Stellen. **Messungen** gegen dd, ddrescue,
+  **Abbruch-Tests** schießen fpt beim Abbild, Klonen, Löschen, Retten, Sichern und Verschlüsseln an zufälligen
+  Stellen ab; danach muss dasselbe herauskommen wie ohne Abbruch. **Messungen** gegen dd, ddrescue,
   shred und PhotoRec: [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 * `go test ./...` – Unit- und Integrationstests mit simulierten Laufwerken (defekte Sektoren, „lügende“
@@ -400,7 +401,7 @@ sudo fpt opal /dev/nvme0n1 --unlock                       # selbstverschlüsseln
   **Flottenlöschung per Netzwerkstart mit erzwungenem Secure Boot** (shim → GRUB → Kernel über fpt-TFTP,
   Router-DHCP + dnsmasq-Proxy-DHCP): Platte gelöscht, Zertifikat gemeldet.
 * **Fuzzing** aller Parser (Dateisysteme, Partitionstabellen, Container, UDF, WIM, LZFSE/LZVN/LZO,
-  zstd, xz, BitLocker-Metadaten, Carving, Mapdateien, SMART) ohne Abstürze – 14 Fuzz-Ziele, jederzeit
+  zstd, xz, BitLocker-Metadaten, Carving, Mapdateien, SMART) ohne Abstürze – 50 Fuzz-Ziele, jederzeit
   wiederholbar über den Workflow **„Fuzzing“** (Actions → Fuzzing → Run workflow, Dauer wählbar).
 
 ## Echtheit prüfen (reproduzierbare Builds)

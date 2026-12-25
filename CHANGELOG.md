@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.14.0] – 2026-12-25
 
 ### Schneller
 - **E01-Abbilder** entstehen auf allen Prozessorkernen, im Test rund dreimal so schnell. Auch die Kontrolle danach und

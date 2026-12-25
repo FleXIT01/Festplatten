@@ -152,7 +152,7 @@ directly – which is exactly what fpt has to do.
 | **Servers with hardware RAID** (PERC/MegaRAID, Smart Array, Adaptec …) | `fpt info`, `fpt wipe` | detects logical RAID drives, erases the volume with verification and states honestly what is not covered; gives the command for JBOD/HBA mode |
 | **Crypto erase** | `fpt crypto-erase DEVICE#N` | LUKS, BitLocker and VeraCrypt (`--veracrypt`, system encryption with `--veracrypt --system`) in seconds – destroy the key areas |
 | **Clean an infected disk** | `fpt clean DEVICE [--fs fat32\|ntfs\|exfat\|ext4] [--proof]` | nothing is mounted or executed; overwrite the whole drive incl. boot sectors, EFI partition and HPA, recovery check, then a fresh partition + file system; certificate. Inside a laptop without removing the disk: boot the live stick, menu item 22 |
-| **Wipe certificates** | automatic | JSON + **PDF** + HTML + TXT, **Ed25519-signed**, verifiable with `fpt cert verify`; statistical confidence, SMART before/after, **proof chain** across all runs (`fpt cert chain`), save to a USB stick (`fpt cert save`) |
+| **Wipe certificates** | automatic | JSON + **PDF** + HTML + TXT, **Ed25519-signed**, verifiable with `fpt cert verify` or in the interface; statistical confidence, SMART before/after, **proof chain** across all runs (`fpt cert chain`), save to a USB stick (`fpt cert save`) |
 | Files/folders, free space, quick wipe | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | including names and cluster slack |
 | **Fleet wipe** | `fpt fleet server --iso fpt-live.iso` | central server collects and verifies certificates; computers boot over the network – **also with Secure Boot** (signed shim + GRUB via fpt's own TFTP) – and wipe automatically |
 | **Erase station** | `fpt station --confirm-station` | erase newly connected drives automatically and in parallel, with certificate and label (QR code) |
@@ -254,14 +254,16 @@ fpt --lang en raid detect nas1.img nas2.img missing nas4.img
 ## Quality and tests
 
 * `go test ./...` – unit and integration tests with simulated drives (bad sectors, lying firmware, fake
-  sticks, interrupt/resume, certificate tampering). `scripts/check.sh` runs format, `go vet` for 9 targets,
+  sticks, interrupt/resume, certificate tampering). **Crash tests** kill fpt at random points while imaging, cloning,
+  wiping, rescuing, backing up and encrypting; the result must match an undisturbed run. **Measurements** against dd,
+  ddrescue, shred and PhotoRec: [docs/BENCHMARKS.md](docs/BENCHMARKS.md) (German). `scripts/check.sh` runs format, `go vet` for 9 targets,
   tests also as 32-bit, cross-compilation and a GUI test with a real browser.
 * **Checked bit-exactly against reference tools**: qemu-img, ewfacquire/ewfverify, dmg2img, hdiutil,
   mkfs.*, sgdisk, fsck.vfat, zstd, xz, lzop, wimlib, The Sleuth Kit and more.
 * **Boot paths in QEMU**: live ISO via BIOS, UEFI and **UEFI with enforced Secure Boot**; multiboot and
   Windows sticks; **fleet wipe via network boot with enforced Secure Boot** (shim → GRUB → kernel via
   fpt's TFTP, router DHCP + dnsmasq proxy DHCP).
-* **Fuzzing** of all parsers (14 fuzz targets) without crashes.
+* **Fuzzing** of all parsers (50 fuzz targets) without crashes.
 * **Reproducible builds**: `BUILDINFO.txt` + `go run ./scripts/reproduce FOLDER` rebuilds and compares bit by bit.
 
 ## Limitations
