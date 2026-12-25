@@ -174,7 +174,10 @@ func readDB(d disk.Device, part int64) ([]dbRecord, uint64, error) {
 	}
 	recs := map[uint32]map[uint16]part2{}
 	for base := int64(0); base < maxBlocks*blockSize; base += int64(len(buf)) {
-		n, _ := d.ReadAt(buf, part+dbOffset+base)
+		n, err := d.ReadAt(buf, part+dbOffset+base)
+		if err != nil && err != io.EOF { // eine lückenhafte Datenbank würde falsch zugeordnete Daten liefern
+			return nil, 0, fmt.Errorf("Pool-Datenbank lesen: %w", err)
+		}
 		seen := false
 		for i := 0; i+blockSize <= n; i += blockSize {
 			b := buf[i : i+blockSize]
@@ -235,7 +238,9 @@ func Open(devs []disk.Device, names []string) (*Pool, error) {
 			return nil, fmt.Errorf("%s: keine Speicherplatz-Partition (Storage Spaces) gefunden", names[i])
 		}
 		h := make([]byte, 0x40)
-		d.ReadAt(h, off)
+		if err := disk.ReadFull(d, h, off); err != nil {
+			return nil, fmt.Errorf("%s: %w", names[i], err)
+		}
 		m := &Member{Name: names[i], dev: d, part: off, PoolGUID: guidStr(h[0x20:]), DiskGUID: guidStr(h[0x30:])}
 		if p.GUID == "" {
 			p.GUID = m.PoolGUID

@@ -188,10 +188,13 @@ func chaosImage(t *testing.T, orig []byte, rounds int) {
 					return b, fmt.Sprintf("Zufallssektor bei %d", o)
 				})
 			}
+			buf := make([]byte, len(orig)) // ein Puffer für alle Fälle: Auf 32 Bit reicht der Speicher sonst nicht
 			for _, c := range cases {
-				img, what := c(append([]byte(nil), orig...))
+				copy(buf, orig)
+				img, what := c(buf)
 				if err := chaosRun(img); err != nil {
 					t.Errorf("%s: %v", what, err)
+					buf = make([]byte, len(orig)) // nach einer Zeitüberschreitung liest dort noch jemand
 				}
 			}
 			t.Logf("%d Beschädigungen überstanden", len(cases))

@@ -260,3 +260,48 @@ func FuzzSpacesRecord(f *testing.F) {
 		}
 	})
 }
+
+// badDev: Lesefehler im Bereich [from, to).
+type badDev struct {
+	*memDev
+	from, to int64
+}
+
+func (b *badDev) ReadAt(p []byte, off int64) (int, error) {
+	if off < b.to && off+int64(len(p)) > b.from {
+		n := 0
+		if off < b.from {
+			n, _ = b.memDev.ReadAt(p[:b.from-off], off)
+		}
+		return n, errors.New("Lesefehler")
+	}
+	return b.memDev.ReadAt(p, off)
+}
+
+// Eine Platte mit Lesefehlern in der Pool-Datenbank darf nicht mit einer lückenhaften Datenbank mitreden.
+func TestSpacesLesefehler(t *testing.T) {
+	want := openPool(t, "")
+	open := func(bad int) (*Pool, error) {
+		var devs []disk.Device
+		for i, n := range platten {
+			m := loadDisk(t, n)
+			if i >= bad {
+				devs = append(devs, m)
+				continue
+			}
+			from := findPartition(m) + dbOffset + 12*blockSize
+			devs = append(devs, &badDev{m, from, from + blockSize})
+		}
+		return Open(devs, platten)
+	}
+	p, err := open(3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Spaces) != len(want.Spaces) || len(p.disks) != len(want.disks) {
+		t.Errorf("%d Speicherplätze, %d Platten statt %d, %d", len(p.Spaces), len(p.disks), len(want.Spaces), len(want.disks))
+	}
+	if _, err := open(4); err == nil {
+		t.Error("Datenbank auf allen Platten beschädigt, trotzdem geöffnet")
+	}
+}

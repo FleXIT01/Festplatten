@@ -21,6 +21,33 @@ type RebuildInfo struct {
 	Dropped      bool    // unvollständiges letztes Bild am Abbruch verworfen
 }
 
+// findMdat sucht die Mediendaten einer Aufnahme ohne Index und ihren Dateikopf (nil: fehlt oder unlesbar).
+func findMdat(r io.ReaderAt, size int64) (mdat *topAtom, ftyp []byte, err error) {
+	atoms := topLevel(r, size)
+	for i := range atoms {
+		a := atoms[i]
+		switch a.typ {
+		case "moov":
+			return nil, nil, fmt.Errorf("die Aufnahme hat einen Index (moov) – keine Rekonstruktion nötig, „fpt repair“ ohne --ref verwenden")
+		case "ftyp":
+			if a.size < 1<<16 {
+				ftyp = make([]byte, a.size)
+				if _, err := r.ReadAt(ftyp, a.off); err != nil {
+					ftyp = nil // dann den Kopf der Referenz nehmen
+				}
+			}
+		case "mdat":
+			if mdat == nil || a.size > mdat.size {
+				mdat = &atoms[i]
+			}
+		}
+	}
+	if mdat == nil {
+		return nil, nil, fmt.Errorf("keine Mediendaten (mdat) gefunden – Anfang der Datei fehlt oder kein MP4/MOV")
+	}
+	return mdat, ftyp, nil
+}
+
 // RebuildMP4 baut den Index (moov) einer Aufnahme ohne moov – typisch, wenn die Kamera oder das
 // Handy beim Filmen ausging – aus einer heilen Referenzaufnahme desselben Geräts mit denselben
 // Einstellungen neu auf (wie „untrunc“). Aus der Referenz stammen Codec-Einstellungen (SPS/PPS),
@@ -41,27 +68,9 @@ func RebuildMP4(brokenPath, refPath, outPath string) (*RebuildInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	atoms := topLevel(f, st.Size())
-	var mdat *topAtom
-	var ftyp []byte
-	for i := range atoms {
-		a := atoms[i]
-		switch a.typ {
-		case "moov":
-			return nil, fmt.Errorf("die Aufnahme hat einen Index (moov) – keine Rekonstruktion nötig, „fpt repair“ ohne --ref verwenden")
-		case "ftyp":
-			if a.size < 1<<16 {
-				ftyp = make([]byte, a.size)
-				f.ReadAt(ftyp, a.off)
-			}
-		case "mdat":
-			if mdat == nil || a.size > mdat.size {
-				mdat = &atoms[i]
-			}
-		}
-	}
-	if mdat == nil {
-		return nil, fmt.Errorf("keine Mediendaten (mdat) gefunden – Anfang der Datei fehlt oder kein MP4/MOV")
+	mdat, ftyp, err := findMdat(f, st.Size())
+	if err != nil {
+		return nil, err
 	}
 	if ftyp == nil {
 		ftyp = ref.ftyp

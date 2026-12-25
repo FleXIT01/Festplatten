@@ -65,7 +65,7 @@ var liveEntryDoc = map[string][2]string{
 type guiTask struct{ id, cat, title, desc, cmd string }
 
 func readGUITasks(t *testing.T) (cats [][2]string, tasks []guiTask) {
-	b, err := webFiles.ReadFile("web/app.js")
+	b, err := webFiles.ReadFile("web/tasks.js")
 	if err != nil {
 		t.Fatal(err)
 	}

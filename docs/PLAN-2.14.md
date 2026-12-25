@@ -5,7 +5,7 @@ An der Bedienung ändert sich nichts. Kleine Schritte, nach jedem laufen alle Te
 ## Stabiler
 - [x] Schreibfehler werden nirgends mehr verschluckt (volles Laufwerk, Fehler beim Sichern)
 - [ ] Abbruch und Fehler mitten im Lauf: nichts bleibt hängen, keine halben Ergebnisse
-- [ ] Tests auf gleichzeitige Zugriffe (Race) und Fuzzing über alle Pakete
+- [x] Tests auf gleichzeitige Zugriffe (Race) und Fuzzing über alle Pakete
 
 ## Schneller
 - [ ] Messen: Abbild, Klonen, Sichern, Löschen, Retten, Start der Oberfläche
@@ -14,7 +14,7 @@ An der Bedienung ändert sich nichts. Kleine Schritte, nach jedem laufen alle Te
 ## Leichter zu warten
 - [ ] Bauplan [AUFBAU.md](AUFBAU.md) ausbauen: Anleitungen für neue Befehle, Assistenten und Dateisysteme
 - [x] Prüfung, die neue überlange Funktionen meldet
-- [ ] Lange Funktionen aufteilen (Ende 2.13: 106 über 100 Zeilen, 11 über 200), zuerst die schreibenden
-- [ ] `internal/app` und `app.js` nach Themen trennen
+- [x] Lange Funktionen aufgeteilt: 47 statt 106 über 100 Zeilen, keine mehr über 200
+- [x] `app.js` nach Themen getrennt (neun Dateien statt einer mit 1800 Zeilen)
 - [ ] Texte je Sprache an einer Stelle, mit einem Skript, das fehlende einträgt
 - [x] Mehr Tests bei Schwachstellen, zuerst `internal/usb` (36 → 77 % des Codes)

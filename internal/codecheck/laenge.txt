@@ -7,7 +7,6 @@
 135 internal/xz/xz.go lzmaDec.decode
 134 internal/xz/xz.go decodeStream
 134 internal/zstd/stream.go zstreamer.frame
-133 internal/repair/mp4ref.go RebuildMP4
 132 internal/fsx/apfs.go APFS.List
 132 internal/fsx/zfs.go OpenZFS
 130 internal/fde/bitlocker_create.go bdeArtifacts
@@ -25,6 +24,7 @@
 118 internal/zstd/zstd.go decodeFrame
 116 internal/disk/disk_darwin.go List
 116 internal/resize/probe_linux.go Probe
+115 internal/repair/mp4ref.go RebuildMP4
 110 internal/carve/flac.go parseFlacFrame
 110 internal/cert/pdf.go RenderPDF
 110 internal/fsx/btrfs.go Btrfs.List

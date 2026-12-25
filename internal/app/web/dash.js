@@ -1,6 +1,6 @@
 'use strict';
-// Übersicht (Startseite) und Suche. Wird vor app.js geladen: hier stehen nur Funktionen,
-// die beim Start noch nichts ausführen; Hilfen ($, esc, ic, S …) kommen aus app.js.
+// Übersicht (Startseite) und Suche. Wird vor core.js geladen: hier stehen nur Funktionen,
+// die beim Start noch nichts ausführen; Hilfen ($, esc, ic, S …) kommen aus core.js.
 
 // Schnellaktionen: [Ziel, Symbol, Farbe, Titel, Beschreibung]
 const QUICK = [

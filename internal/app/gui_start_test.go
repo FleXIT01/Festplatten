@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -148,5 +149,29 @@ func TestWindowNone(t *testing.T) {
 	openWindow = func(string, string) (func(), error) { return nil, errors.New("kein Browser") }
 	if w.open() || w.own {
 		t.Error("ohne passenden Browser als eigenes Fenster gezählt")
+	}
+}
+
+// Jede Skriptdatei der Oberfläche ist in index.html eingebunden, app.js (startet die Oberfläche) als letzte.
+// Ob die Reihenfolge stimmt, prüft der Browser-Test.
+func TestIndexScripts(t *testing.T) {
+	index, _ := webFiles.ReadFile("web/index.html")
+	files, _ := webFiles.ReadDir("web")
+	last := -1
+	for _, f := range files {
+		n := f.Name()
+		if !strings.HasSuffix(n, ".js") || strings.HasPrefix(n, "i18n-") {
+			continue
+		}
+		i := strings.Index(string(index), `<script src="/static/`+n+`">`)
+		if i < 0 {
+			t.Errorf("%s fehlt in index.html", n)
+		}
+		if n == "app.js" {
+			last = i
+		}
+	}
+	if last < 0 || strings.Contains(string(index[last+10:]), "<script src=") {
+		t.Error("app.js muss als Letztes geladen werden")
 	}
 }
