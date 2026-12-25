@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"math/bits"
 	"math/rand"
 	"path/filepath"
+	"runtime/debug"
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/disk"
@@ -207,10 +209,20 @@ func TestInPlaceStromausfall(t *testing.T) {
 		{"bitlocker", "bitlocker", "xts-aes256", 66 << 20, 512, 16 << 20, 14},
 		{"bitlocker 4K", "bitlocker", "aes128", 65 << 20, 4096, 16 << 20, 6},
 	}
+	// Alle Testlaufwerke liegen im Arbeitsspeicher. Als 32-Bit-Programm reichen die 4 GB Adressraum nicht für sechs
+	// Fälle gleichzeitig, dort laufen höchstens zwei nebeneinander, und der Speicher wird früher aufgeräumt.
+	slots := make(chan struct{}, len(cases))
+	if bits.UintSize == 32 {
+		slots = make(chan struct{}, 2)
+		old := debug.SetGCPercent(25)
+		t.Cleanup(func() { debug.SetGCPercent(old) })
+	}
 	for _, c := range cases {
 		c := c
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
+			slots <- struct{}{}
+			defer func() { <-slots }()
 			orig := ipOrig(c.size)
 			seen := map[uint64]bool{}
 			for o := 0; o+c.ss <= len(orig); o += c.ss {
