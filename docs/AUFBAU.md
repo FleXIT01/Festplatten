@@ -1,6 +1,6 @@
 # Aufbau von fpt
 
-Für alle, die am Code arbeiten. Dieses Dokument wächst mit dem Umbau für 2.14 ([PLAN-2.14.md](PLAN-2.14.md)).
+Für alle, die am Code arbeiten.
 
 ## Wo liegt was?
 
@@ -12,8 +12,91 @@ Für alle, die am Code arbeiten. Dieses Dokument wächst mit dem Umbau für 2.14
 | `internal/ui` | Ausgabe im Terminal und Texte je Sprache (`en.go`, `lang_*.go`) |
 | `internal/disk` | Laufwerke öffnen, sperren, lesen, schreiben – je System eine Datei |
 | `internal/fsx`, `internal/resize` | Dateisysteme lesen bzw. in der Größe ändern |
+| `internal/carve`, `internal/repair` | Dateien ohne Dateisystem finden bzw. beschädigte reparieren |
+| `internal/imaging`, `internal/vdisk` | Abbilder erstellen bzw. virtuelle Laufwerke lesen |
+| `internal/wipe`, `internal/sanitize`, `internal/cert` | Überschreiben, Löschen über die Firmware, Zertifikate |
 | `internal/fde`, `internal/crypt` | Verschlüsselte Laufwerke bzw. die Verfahren dafür |
 | `scripts`, `.github/workflows` | Bauen, Prüfen, Veröffentlichen |
+
+### Die Oberfläche
+
+Einfache Skripte ohne Baukasten. Sie teilen sich einen Namensraum, deshalb zählt die Reihenfolge in `index.html`: Was
+beim Laden schon gebraucht wird, muss vorher kommen.
+
+| Datei | Aufgabe |
+|---|---|
+| `core.js` | Anfragen an den Server, kleine Helfer |
+| `tasks.js` | Liste aller Assistenten: Felder und der Befehl, der daraus entsteht |
+| `wizard.js`, `jobs.js`, `results.js` | Assistent zeichnen, laufender Auftrag, Ergebnisse |
+| `nav.js`, `dash.js`, `disks.js`, `next.js` | Menü, Übersicht, Laufwerke, „Wie geht's weiter?“ |
+| `partedit.js`, `certs.js`, `report.js`, `a11y.js` | Partitionseditor, Zertifikate, Melden, Tastatur und Screenreader |
+| `app.js` | Start und Wechsel zwischen den Seiten, immer zuletzt |
+
+## Fertige Bausteine
+
+Bitte verwenden, statt es neu zu schreiben. Hinter jedem steckt ein Fehler, der schon einmal passiert ist.
+
+| Wofür | Baustein |
+|---|---|
+| Auf allen Kernen rechnen, der Reihe nach schreiben | `ordered.Run` |
+| gzip oder zlib schreiben | `internal/pack` |
+| Datei ganz oder gar nicht speichern | `internal/atomicfile` |
+| Eine Datei gegen andere fpt-Vorgänge sperren | `internal/flock` |
+| Vor einer Gegenprobe: wirklich vom Laufwerk lesen | `disk.DropFileCache`, `disk.FlushCache`, `disk.OpenUncached` |
+| „Laufwerk voll“ erkennen | `disk.IsFull` |
+| Anhalten | `stopped()` in `internal/app`; Pakete bekommen `stop *int32` oder `func() bool` |
+| Fortschritt mit Anzahl statt Bytes | `ui.NewCount`, `Progress.SetOf` |
+| Adresse aus dem Netz nur mit Verschlüsselung | `config.SecureURL` |
+| Laufwerk mit defekten Sektoren im Test | `testutil.NewMemDisk` |
+| Test braucht ein fremdes Programm | `testutil.Need`, `testutil.Has` |
+
+Zähler mit 64 Bit, auf die mehrere Kerne zugreifen, sind immer `atomic.Int64` – sonst stürzt fpt auf 32-Bit-Systemen ab.
+
+## Einen Befehl dazugeben
+
+1. `internal/app/cmd_NAME.go` anlegen, `cmd_datamap.go` ist ein kurzes Vorbild: `register` mit Name, Gruppe,
+   Kurztext und Aufruf, dann die Funktion.
+2. Schreibt er auf ein Laufwerk? Dann braucht er die Bestätigung und den Schutz des Systemlaufwerks wie die anderen
+   Befehle, und jeder Schreibfehler muss beim Benutzer ankommen.
+3. In Schleifen `stopped()` fragen. Nach dem Anhalten bleibt nichts Halbes liegen.
+4. Test schreiben, mit `FPT_SIM=1` und `testutil.NewMemDisk`, nie mit echten Laufwerken.
+5. Texte übersetzen (unten) und die Befehlsliste erneuern:
+   `go test ./internal/app -run TestFunktionsreferenz -update-docs`
+
+## Einen Assistenten dazugeben
+
+1. In `web/tasks.js` einen Eintrag ergänzen: `id`, `cat` (Kategorie), Titel, Beschreibung, `fields` und `args`. `args`
+   macht aus den Eingaben den Befehl. Löscht er etwas, gehört `danger: 1` dazu.
+2. Texte übersetzen, dann `go test ./internal/app` und den Browsertest in `scripts/guitest` laufen lassen. Der öffnet
+   jeden Assistenten.
+
+## Ein Dateisystem dazugeben
+
+`internal/fsx/f2fs.go` ist das Vorbild:
+
+1. Erkennen in `detect.go`.
+2. Öffnen und auflisten: den Typ mit den Methoden von `Lister` schreiben und in `extraOpeners` eintragen. Danach kennen
+   ihn `undelete` und die Dateiansicht.
+3. Größen und Zähler vom Laufwerk immer begrenzen, bevor Speicher angefordert wird. Dazu ein Fuzz-Test (`FuzzXxx`).
+4. Nicht lesbare Stellen melden, nie als Nullen ausgeben.
+5. Mit einem Abbild prüfen, das die echten Werkzeuge erzeugt haben.
+
+## Texte und Sprachen
+
+Im Code steht der deutsche Text. Fehlt eine Übersetzung, schlagen die Tests fehl und nennen den Text. Alle Sprachen auf
+einmal trägt ein Skript ein:
+
+```bash
+scripts/texte.py DATEI.json          # Texte des Programms
+scripts/texte.py --web DATEI.json    # Texte der Oberfläche
+```
+
+In der Datei steht je Text ein Eintrag: `[{"de": "…", "en": "…", "es": "…", "fr": "…", "it": "…", "nl": "…", "pl": "…"}]`
+
+## Lange Funktionen
+
+Neue Funktionen haben höchstens 100 Zeilen, schon zu lange dürfen nicht wachsen. Das prüft `internal/codecheck`. Nach dem
+Kürzen: `go test ./internal/codecheck -update`.
 
 ## Verschlüsseln und Dateien behalten (`fpt encrypt --keep`)
 

@@ -40,7 +40,7 @@ scripts/check.sh          # alles, was auch GitHub prüft (rund 25 Minuten)
 * **Go 1.20 muss genügen** – damit entstehen die Fassungen für Windows 7/8 und alte Macs.
 * **Zu jeder Änderung ein Test.** Laufwerke werden dafür simuliert (`FPT_SIM=1`), nie echte beschrieben.
 * **Texte sind deutsch im Code**, die englische Fassung steht in `internal/ui/en.go` bzw.
-  `internal/app/web/i18n.js`. Ein Test meldet jeden fehlenden Text.
+  `internal/app/web/i18n.js`. Ein Test meldet jeden fehlenden Text, `scripts/texte.py` trägt ihn in alle Sprachen ein.
 * **Sicherheit zuerst:** Schreibende Befehle brauchen Bestätigung und schützen das Systemlaufwerk. Fehler
   werden gemeldet, nie verschluckt.
 * Parser für fremde Daten bekommen einen Fuzz-Test (`FuzzXxx`).

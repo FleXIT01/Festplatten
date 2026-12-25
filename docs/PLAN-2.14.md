@@ -8,13 +8,13 @@ An der Bedienung ändert sich nichts. Kleine Schritte, nach jedem laufen alle Te
 - [x] Tests auf gleichzeitige Zugriffe (Race) und Fuzzing über alle Pakete
 
 ## Schneller
-- [ ] Messen: Abbild, Klonen, Sichern, Löschen, Retten, Start der Oberfläche
-- [ ] Die größten Bremsen beheben und in [BENCHMARKS.md](BENCHMARKS.md) nachmessen
+- [x] Messen: Abbild, Klonen, Sichern, Löschen, Retten, Start der Oberfläche
+- [x] Die größten Bremsen beheben und in [BENCHMARKS.md](BENCHMARKS.md) nachmessen
 
 ## Leichter zu warten
-- [ ] Bauplan [AUFBAU.md](AUFBAU.md) ausbauen: Anleitungen für neue Befehle, Assistenten und Dateisysteme
+- [x] Bauplan [AUFBAU.md](AUFBAU.md) ausbauen: Anleitungen für neue Befehle, Assistenten und Dateisysteme
 - [x] Prüfung, die neue überlange Funktionen meldet
 - [x] Lange Funktionen aufgeteilt: 47 statt 106 über 100 Zeilen, keine mehr über 200
 - [x] `app.js` nach Themen getrennt (neun Dateien statt einer mit 1800 Zeilen)
-- [ ] Texte je Sprache an einer Stelle, mit einem Skript, das fehlende einträgt
+- [x] Texte je Sprache an einer Stelle, mit einem Skript, das fehlende einträgt
 - [x] Mehr Tests bei Schwachstellen, zuerst `internal/usb` (36 → 77 % des Codes)

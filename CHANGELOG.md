@@ -16,6 +16,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Schlüsselsuche in RAM-Abbildern (`fpt findkey`):** rund 290-mal so schnell, im Test 1075 statt 3,7 MB/s.
 - **RAID-Suche (`fpt raid detect`):** rund 120-mal weniger Kopfbewegungen. Auf echten Festplatten hätte sie bisher Stunden
   gebraucht, im Test sind es bei vier Platten 0,3 statt 7,8 Sekunden.
+- **Zerteilte Fotos zusammensetzen (`fpt carve`)** nutzt alle Kerne: im Test 1,2 statt 5,5 Sekunden, mit genau demselben Ergebnis.
 - **USB-Sticks aus Abbildern:** Entpacken oder Herunterladen, Prüfsumme und Schreiben laufen gleichzeitig. Im Test dauert es
   ein Drittel weniger, wenn das Laufwerk nicht bremst.
 - **Tresore** brauchen kaum noch Arbeitsspeicher. Bisher musste der ganze Ordner mehrfach hineinpassen.

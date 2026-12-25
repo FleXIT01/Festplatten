@@ -25,6 +25,8 @@ type jhuff struct {
 	valptr  [17]int32
 	mincode [17]int32
 	vals    []byte
+	// fast: zu jedem Byte der Code, mit dem es beginnt (Länge<<8 | Wert); 0 = Code länger als 8 Bit oder ungültig
+	fast [256]uint16
 }
 
 func newJHuff(counts []byte, vals []byte) *jhuff {
@@ -43,6 +45,15 @@ func newJHuff(counts []byte, vals []byte) *jhuff {
 		code <<= 1
 	}
 	h.maxcode[17] = 1 << 30
+	for i := range h.fast {
+		for l := 1; l <= 8; l++ {
+			c := int32(i) >> uint(8-l)
+			if c <= h.maxcode[l] {
+				h.fast[i] = uint16(l)<<8 | uint16(h.vals[h.valptr[l]+c-h.mincode[l]])
+				break
+			}
+		}
+	}
 	return h
 }
 
@@ -229,35 +240,47 @@ type jdec struct {
 	stop int64 // Abbruch, wenn pos diese Grenze erreicht (0 = keine)
 	// dc bekommt den Gleichanteil jedes Helligkeitsblocks; false bricht ab.
 	dc func(mcu, blk int, v int32) bool
+	// zuletzt geholtes Stück Daten
+	buf  []byte
+	base int64
 }
 
 func (d *jdec) byteAt(off int64) (byte, bool) {
-	b := d.get(off, 1)
-	if len(b) == 0 {
+	if i := off - d.base; i >= 0 && i < int64(len(d.buf)) {
+		return d.buf[i], true
+	}
+	d.buf, d.base = d.get(off, 4096), off
+	if len(d.buf) == 0 {
+		d.buf = d.get(off, 1) // defekter Sektor weiter hinten: dieses Byte kann noch lesbar sein
+	}
+	if len(d.buf) == 0 {
 		return 0, false
 	}
-	return b[0], true
+	return d.buf[0], true
 }
 
-// bit liefert das nächste Bit; Marken im Datenstrom sind Fehler.
-func (d *jdec) bit() int {
-	if d.s.nbits == 0 {
-		b, ok := d.byteAt(d.s.pos)
-		if !ok {
-			d.err = true
-			return 0
-		}
-		if b == 0xFF {
-			n, ok := d.byteAt(d.s.pos + 1)
-			if !ok || n != 0 {
-				d.err = true
-				return 0
-			}
-			d.s.pos += 2
-		} else {
+// more holt das nächste Byte der Bilddaten; Marken im Datenstrom sind Fehler.
+func (d *jdec) more() bool {
+	b, ok := d.byteAt(d.s.pos)
+	if ok && b == 0xFF {
+		n, ok2 := d.byteAt(d.s.pos + 1)
+		if ok = ok2 && n == 0; ok {
 			d.s.pos++
 		}
-		d.s.acc, d.s.nbits = uint32(b), 8
+	}
+	if !ok {
+		d.err = true
+		return false
+	}
+	d.s.pos++
+	d.s.acc = d.s.acc<<8 | uint32(b)
+	d.s.nbits += 8
+	return true
+}
+
+func (d *jdec) bit() int {
+	if d.s.nbits == 0 && !d.more() {
+		return 0
 	}
 	d.s.nbits--
 	return int(d.s.acc>>uint(d.s.nbits)) & 1
@@ -265,14 +288,46 @@ func (d *jdec) bit() int {
 
 func (d *jdec) bits(n int) int32 {
 	v := int32(0)
-	for i := 0; i < n && !d.err; i++ {
-		v = v<<1 | int32(d.bit())
+	for n > 0 {
+		if d.s.nbits == 0 && !d.more() {
+			return v << 1
+		}
+		k := n
+		if k > d.s.nbits {
+			k = d.s.nbits
+		}
+		d.s.nbits -= k
+		v = v<<uint(k) | int32(d.s.acc>>uint(d.s.nbits)&(1<<uint(k)-1))
+		n -= k
 	}
 	return v
 }
 
+// quick schlägt den Code in der Tabelle nach; 0, wenn die vorhandenen Bits nicht reichen.
+func (d *jdec) quick(h *jhuff) uint16 {
+	n := uint(d.s.nbits)
+	if n >= 8 {
+		return h.fast[byte(d.s.acc>>(n-8))]
+	}
+	if f := h.fast[byte(d.s.acc<<(8-n))]; uint(f>>8) <= n {
+		return f
+	}
+	return 0
+}
+
 func (d *jdec) huff(h *jhuff) int {
-	code := int32(0)
+	f := d.quick(h)
+	if f == 0 && d.s.nbits < 8 {
+		if !d.more() { // der Code ist länger als die vorhandenen Bits
+			return -1
+		}
+		f = d.quick(h)
+	}
+	if f != 0 {
+		d.s.nbits -= int(f >> 8)
+		return int(f & 0xFF)
+	}
+	code := int32(0) // Code länger als 8 Bit
 	for l := 1; l <= 16; l++ {
 		code = code<<1 | int32(d.bit())
 		if d.err {
@@ -488,7 +543,7 @@ func (j *jpegJoin) join() bool {
 	if len(bs) == 0 {
 		return false
 	}
-	s := &jpegSearch{jpegJoin: j, e: e, bs: bs, smooth: map[int]float64{}}
+	s := j.newSearch(e, bs)
 	cur := j.m.disk(bs[len(bs)-1])
 	s.scan(cur+fragBlock, cur+j.win)
 	s.scan(cur-j.win, cur)
@@ -544,10 +599,40 @@ func (j *jpegJoin) finish() (*fragResult, bool) {
 // jpegSearch ist die Suche nach der Fortsetzung zu einer Fehlerstelle.
 type jpegSearch struct {
 	*jpegJoin
-	e      int64           // Fehlerstelle
-	bs     []int64         // mögliche Grenzen davor
-	smooth map[int]float64 // MCU → übliche Sprünge im Bild davor
+	e      int64       // Fehlerstelle
+	starts []jpegStart // mögliche Grenzen davor
+	head   []byte      // Dateiinhalt ab headAt bis zur letzten Grenze
+	headAt int64
 	best   *jpegCand
+}
+
+type jpegStart struct {
+	b      int64  // Grenze
+	st     jstate // letzter Zustand davor
+	smooth float64
+}
+
+// newSearch bereitet alles vor, was für jede Stelle auf dem Laufwerk gleich ist.
+func (j *jpegJoin) newSearch(e int64, bs []int64) *jpegSearch {
+	s := &jpegSearch{jpegJoin: j, e: e, headAt: e}
+	top := int64(0)
+	for _, b := range bs {
+		st, ok := j.stateBefore(b)
+		if !ok {
+			continue
+		}
+		s.starts = append(s.starts, jpegStart{b, st, j.smoothness(st)})
+		if st.pos < s.headAt {
+			s.headAt = st.pos
+		}
+		if b > top {
+			top = b
+		}
+	}
+	if top > s.headAt {
+		s.head = append(s.head, j.w.at(s.headAt, int(top-s.headAt))...)
+	}
+	return s
 }
 
 type jpegCand struct {
@@ -560,33 +645,33 @@ type jpegCand struct {
 }
 
 func (s *jpegSearch) scan(from, to int64) {
-	fragDisk(s.src, s.devSize, from, to, s.disk0, s.stop, func(x int64, at func(off int64, n int) []byte) bool {
+	fragDiskAll(s.src, s.devSize, from, to, s.disk0, s.stop, func(x int64, at func(off int64, n int) []byte) (found []*jpegCand) {
 		// Komprimierte Bilddaten sind dicht; Leeres und Text (dekodieren als „glattes“ Bild
 		// oft lange fehlerfrei) scheiden gleich aus – außer das Bildende liegt hier.
 		if h := at(x, 512); len(h) < 512 || (emptyOrText(h) && !bytes.Contains(h, []byte{0xFF, 0xD9})) {
-			return false
+			return nil
 		}
-		for _, b := range s.bs {
-			if x == s.m.disk(b) || s.m.used(x, b) {
+		for _, a := range s.starts {
+			if x == s.m.disk(a.b) || s.m.used(x, a.b) {
 				continue // gleiche Lage wie bisher: das ist das gescheiterte Stück selbst
 			}
-			if st, ok := s.stateBefore(b); ok {
-				if c := s.try(st, b, x, at); c != nil && (s.best == nil || c.better(s.best)) {
-					s.best = c
-				}
+			if c := s.try(a, x, at); c != nil {
+				found = append(found, c)
 			}
 		}
-		return false
+		return found
+	}, func(found []*jpegCand) {
+		for _, c := range found {
+			if s.best == nil || c.better(s.best) {
+				s.best = c
+			}
+		}
 	})
 }
 
-// try dekodiert ab der Grenze b mit den Daten bei x weiter; nil: passt nicht.
-func (s *jpegSearch) try(st jstate, b, x int64, at func(off int64, n int) []byte) *jpegCand {
-	bl, ok := s.smooth[st.mcu]
-	if !ok {
-		bl = s.smoothness(st)
-		s.smooth[st.mcu] = bl
-	}
+// try dekodiert ab der Grenze a.b mit den Daten bei x weiter; nil: passt nicht. Läuft auf mehreren Kernen zugleich.
+func (s *jpegSearch) try(a jpegStart, x int64, at func(off int64, n int) []byte) *jpegCand {
+	b, st, bl := a.b, a.st, a.smooth
 	l := s.l
 	loc := map[int]int32{}
 	var sum float64
@@ -596,7 +681,17 @@ func (s *jpegSearch) try(st jstate, b, x int64, at func(off int64, n int) []byte
 		if off >= b {
 			return at(x+off-b, n)
 		}
-		return s.w.at(off, n)
+		from, to := off-s.headAt, off-s.headAt+int64(n)
+		if to > b-s.headAt {
+			to = b - s.headAt // nie über die Grenze hinaus
+		}
+		if to > int64(len(s.head)) {
+			to = int64(len(s.head)) // dahinter nicht lesbar
+		}
+		if from >= to {
+			return nil
+		}
+		return s.head[from:to]
 	}
 	d.dc = func(mcu, blk int, v int32) bool {
 		bx, by := l.lumaBlock(mcu, blk)
@@ -650,14 +745,14 @@ func (s *jpegSearch) above(st jstate, loc map[int]int32, x, y int) (int32, bool)
 }
 
 // smoothness: mittlerer Sprung zwischen übereinanderliegenden Blöcken in den letzten Zeilen vor st.
-func (s *jpegSearch) smoothness(st jstate) float64 {
-	l, from := s.l, s.from
+func (j *jpegJoin) smoothness(st jstate) float64 {
+	l, from := j.l, j.from
 	var sum, n float64
 	for y := 1; y < l.by; y++ {
 		for x := 0; x < l.bx; x++ {
 			i := y*l.bx + x
 			if from[i] >= 0 && int(from[i]) < st.mcu && from[i-l.bx] >= 0 && int(from[i]) >= st.mcu-3*l.mcusX {
-				sum += math.Abs(float64(s.grid[i] - s.grid[i-l.bx]))
+				sum += math.Abs(float64(j.grid[i] - j.grid[i-l.bx]))
 				n++
 			}
 		}

@@ -187,6 +187,9 @@ scan:
 			if off >= s.e {
 				return nil
 			}
+			if off+int64(n) > s.e {
+				n = int(s.e - off)
+			}
 			return get(off, n)
 		}, s: jstate{pos: s.a, mcu: k * l.ri}}
 		for i := 0; i < cnt(k); i++ {

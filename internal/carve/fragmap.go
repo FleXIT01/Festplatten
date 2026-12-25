@@ -7,6 +7,10 @@ import (
 	"math"
 	"os"
 	"sort"
+	"sync"
+	"sync/atomic"
+
+	"github.com/flexit01/festplatten/internal/ordered"
 )
 
 // Zusammensetzen zerstückelter Dateien – gemeinsame Bausteine.
@@ -283,4 +287,71 @@ func fragDisk(src Reader, devSize, from, to, ref int64, stop func() bool, fn fun
 		}
 	}
 	return false
+}
+
+// fragDiskAll ist fragDisk über den ganzen Bereich auf allen Kernen: work rechnet gleichzeitig, take bekommt die
+// Ergebnisse in der Reihenfolge der Stellen.
+func fragDiskAll[T any](src Reader, devSize, from, to, ref int64, stop func() bool, work func(x int64, at func(off int64, n int) []byte) T, take func(T)) {
+	src = &lockedReader{r: src}
+	const chunk, over = 8 << 20, 256 << 10
+	buf := make([]byte, chunk+over)
+	if from < 0 {
+		from = 0
+	}
+	if to > devSize {
+		to = devSize
+	}
+	for c := from; c < to; c += chunk {
+		if stop != nil && stop() {
+			return
+		}
+		b := buf
+		if c+int64(len(b)) > devSize {
+			b = b[:devSize-c]
+		}
+		k, _ := src.ReadAt(b, c)
+		b = b[:k]
+		at := func(off int64, n int) []byte {
+			if off >= c && off+int64(n) <= c+int64(len(b)) {
+				return b[off-c : off-c+int64(n)]
+			}
+			return rd(src, off, n)
+		}
+		end := c + chunk
+		if end > to {
+			end = to
+		}
+		first := sameMod(c, ref)
+		if first >= end {
+			continue
+		}
+		res := make([]T, (end-first+fragBlock-1)/fragBlock)
+		var next atomic.Int64
+		var wg sync.WaitGroup
+		for w := ordered.Workers(); w > 0; w-- {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for i := next.Add(1) - 1; i < int64(len(res)); i = next.Add(1) - 1 {
+					res[i] = work(first+i*fragBlock, at)
+				}
+			}()
+		}
+		wg.Wait()
+		for _, r := range res {
+			take(r)
+		}
+	}
+}
+
+// lockedReader: Quellen mit eigenem Puffer vertragen nur einen Leser zur selben Zeit.
+type lockedReader struct {
+	mu sync.Mutex
+	r  Reader
+}
+
+func (l *lockedReader) ReadAt(p []byte, off int64) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.r.ReadAt(p, off)
 }
