@@ -16,12 +16,40 @@ T = tempfile.mkdtemp(prefix="replug-")
 MB = 1 << 20
 OLD = b"Brief an die Bank, Kontonummer 12345\n"
 failed = []
+if not os.path.isdir(MODS):
+    raise SystemExit("Modulordner fehlt: %r" % MODS)
 
 
 def check(ok, what):
     print(("  ok     " if ok else "  FEHLER ") + what, flush=True)
     if not ok:
         failed.append(what)
+
+
+def modules(root):
+    """Legt die USB-Treiber samt allem, was sie brauchen, in root ab; liefert die Reihenfolge zum Laden.
+    Welche davon fest im Kern stecken, ist je Ubuntu-Version verschieden."""
+    files = {re.sub(r"\.ko.*", "", os.path.basename(f)).replace("-", "_"): f
+             for f in glob.glob(MODS + "/kernel/**/*.ko*", recursive=True)}
+    order = []
+
+    def add(name):
+        if name in order or name not in files:  # nicht vorhanden: fest eingebaut
+            return
+        out = "%s/%s.ko" % (root, name)
+        if files[name].endswith(".zst"):
+            subprocess.check_call(["zstd", "-dqf", files[name], "-o", out])
+        else:
+            shutil.copy(files[name], out)
+        with open(out, "rb") as f:
+            m = re.search(rb"\0depends=([^\0]*)\0", f.read())
+        for d in (m.group(1).decode().split(",") if m else []):
+            add(d.replace("-", "_"))
+        order.append(name)
+
+    for name in ("xhci_pci", "sd_mod", "usb_storage"):
+        add(name)
+    return order
 
 
 def initrd():
@@ -31,24 +59,18 @@ def initrd():
     shutil.copy("/usr/bin/busybox" if os.path.exists("/usr/bin/busybox") else shutil.which("busybox"), root + "/bin/busybox")
     shutil.copy(FPT, root + "/bin/fpt")
     os.chmod(root + "/bin/fpt", 0o755)
-    for m in ("xhci-pci-renesas", "xhci-pci", "usb-storage"):
-        for f in glob.glob(MODS + "/kernel/drivers/usb/**/" + m + ".ko*", recursive=True):
-            out = "%s/%s.ko" % (root, m)
-            if f.endswith(".zst"):
-                subprocess.check_call(["zstd", "-dqf", f, "-o", out])
-            else:
-                shutil.copy(f, out)
+    order = modules(root)
     with open(root + "/init", "w") as f:
         f.write("""#!/bin/busybox sh
 /bin/busybox --install -s /bin
-export PS1= PS2= PATH=/bin HOME=/tmp FPT_LANG=de FPT_NO_ELEVATE=1
+export PATH=/bin HOME=/tmp FPT_LANG=de FPT_NO_ELEVATE=1
 mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys
-for m in xhci-pci-renesas xhci-pci usb-storage; do [ -f /$m.ko ] && insmod /$m.ko; done
+for m in MODULE; do insmod /$m.ko; done
 echo 0 > /sys/module/usb_storage/parameters/delay_use
 stty -echo -F /dev/ttyS0
 echo BEREIT
-exec setsid sh -c 'exec sh </dev/ttyS0 >/dev/ttyS0 2>&1'
-""")
+exec setsid sh -c 'while IFS= read -r z; do echo "$z"; done </dev/ttyS0 | sh >/dev/ttyS0 2>&1' # über die Pipe: ohne Eingabezeichen und Job-Meldungen
+""".replace("MODULE", " ".join(order)))
     os.chmod(root + "/init", 0o755)
     img = T + "/initrd"
     subprocess.check_call("find . | busybox cpio -o -H newc 2>/dev/null > " + img, shell=True, cwd=root)
@@ -71,7 +93,6 @@ class VM:
         self.qf.readline()
         self.qmp("qmp_capabilities")
         self.n = 0
-        self.sh("true")  # Begrüßung der Shell verwerfen
 
     def reader(self):
         dec = codecs.getincrementaldecoder("utf-8")("replace")
@@ -166,9 +187,9 @@ def wipe_bg(vm, d, extra=""):
 def finish(vm, secs):
     end = time.time() + secs
     while time.time() < end:
-        rc = re.search(r"^(\d+)$", vm.sh("cat /tmp/ende 2>/dev/null"), re.M)  # daneben kann eine Job-Meldung der Shell stehen
+        rc = vm.sh("cat /tmp/ende 2>/dev/null").strip()
         if rc:
-            return int(rc.group(1)), vm.sh("tr '\\r' '\\n' < /tmp/w | grep -v '█\\|░' | tail -25")
+            return int(rc), vm.sh("tr '\\r' '\\n' < /tmp/w | grep -v '█\\|░' | tail -25")
         time.sleep(0.5)
     out = vm.sh("tr '\\r' '\\n' < /tmp/w | tail -5; killall fpt")
     return None, out

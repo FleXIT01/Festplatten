@@ -12,13 +12,16 @@ import (
 )
 
 // virtual steckt eine Image-Datei als virtuelles Laufwerk an und liefert dessen Pfad und das Abstecken.
-func virtual(t *testing.T, img string) (dev string, eject func()) {
+func virtual(t *testing.T, img string, first bool) (dev string, eject func()) {
 	t.Helper()
 	run := func(name string, args ...string) string {
 		out, err := exec.Command(name, args...).CombinedOutput()
-		if err != nil {
+		if err != nil && first { // keine Rechte oder kein Werkzeug
 			t.Skipf("%s %v: %v %s", name, args, err, out)
+		} else if err != nil {
+			t.Fatalf("%s %v: %v %s", name, args, err, out)
 		}
+		first = false
 		return string(out)
 	}
 	switch runtime.GOOS {
@@ -65,7 +68,7 @@ func TestAnsteckKennung(t *testing.T) {
 	}
 	seen := map[string]bool{}
 	for i := 0; i < 3; i++ {
-		dev, eject := virtual(t, img)
+		dev, eject := virtual(t, img, i == 0)
 		inf := FindInfo(dev)
 		if inf == nil || inf.Instance == "" {
 			eject()
@@ -102,5 +105,11 @@ func TestAnsteckKennung(t *testing.T) {
 			t.Error("Abstecken nicht bemerkt")
 		}
 		d.Close()
+		// Windows räumt das alte Laufwerk erst weg, wenn der letzte Griff zu ist
+		for end := time.Now().Add(15 * time.Second); FindInfo(dev) != nil; time.Sleep(200 * time.Millisecond) {
+			if time.Now().After(end) {
+				t.Fatalf("%s ist nach dem Abstecken noch in der Liste", dev)
+			}
+		}
 	}
 }

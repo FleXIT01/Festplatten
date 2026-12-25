@@ -49,7 +49,7 @@ jobs:
           mkdir k && cd k && apt-get download "linux-image-$v" "linux-modules-$v"
           for d in *.deb; do dpkg-deb -x "$d" x; done
           cd .. && CGO_ENABLED=0 go build -o fpt-test ./cmd/fpt
-          python3 scripts/replugtest.py ./fpt-test "k/x/boot/vmlinuz-$v" "k/x/lib/modules/$v"
+          python3 scripts/replugtest.py ./fpt-test "k/x/boot/vmlinuz-$v" "$(find k/x -type d -path "*lib/modules/$v")"
 
   starter:
     # Starten-…: lädt das Programm der neuesten Veröffentlichung, prüft die Prüfsumme und legt es ab
