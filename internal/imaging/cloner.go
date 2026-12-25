@@ -317,9 +317,6 @@ func (c *cloner) passOn() {
 		}
 		c.noteState(off)
 		c.hash.Write(b.b)
-		if c.o.Progress != nil {
-			c.o.Progress.Set(off + int64(len(b.b)))
-		}
 		c.next++
 		if c.mustWrite(b) {
 			c.inFlight++
@@ -354,6 +351,13 @@ func (c *cloner) markWritten(i int64) {
 	for c.written[c.durable] {
 		delete(c.written, c.durable)
 		c.durable++
+	}
+	if c.o.Progress != nil { // erst was wirklich geschrieben ist, zählt
+		done := c.durable * c.bs
+		if done > c.size {
+			done = c.size
+		}
+		c.o.Progress.Set(done)
 	}
 }
 

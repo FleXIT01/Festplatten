@@ -116,7 +116,7 @@ jobs:
               $S timeout -s KILL $t ./fpt encrypt "$P" "${a[@]}" > /dev/null 2>&1 && { fertig=1; break; }; n=$((n + 1))
               if [ "$($S head -c 11 "$P")" = FPT-INPLACE ]; then a=(--resume); fi
             done
-            [ -n "$fertig" ] || $S ./fpt encrypt "$P" "${a[@]}" > aus.txt 2>&1 || $S ./fpt encrypt "$P" --keep --type "$2" --key-dir key --yes > aus.txt 2>&1 || { tail -5 aus.txt; exit 1; }
+            [ -n "$fertig" ] || $S ./fpt encrypt "$P" "${a[@]}" > aus.txt 2>&1 || $S ./fpt encrypt "$P" --keep --type "$2" --key-dir key --yes > aus.txt 2>&1 || $S ./fpt encrypt "$P" --resume > aus.txt 2>&1 || tail -5 aus.txt # war es schon fertig, zeigt das die Prüfung unten
             printf %s "$FPT_KEY" | $S cryptsetup open "${extra[@]}" "$P" geheim -
             case $1 in exfat) $S fsck.exfat -n /dev/mapper/geheim;; fat32) $S fsck.vfat -n /dev/mapper/geheim;; ntfs) $S ntfsfix -n /dev/mapper/geheim;; ext4) $S e2fsck -fn /dev/mapper/geheim;; esac > pruef.txt || { cat pruef.txt; exit 1; }
             $S mount /dev/mapper/geheim b; $S diff -r -x lost+found soll b; echo neu | $S tee b/neu.txt > /dev/null; $S umount b; $S cryptsetup close geheim

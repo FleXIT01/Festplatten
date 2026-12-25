@@ -28,6 +28,14 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Abstürze bei beschädigten Laufwerken und Abbildern:** Unsinnige Längenangaben ließen fpt auf 32-Bit-Systemen abstürzen,
   etwa bei btrfs, F2FS, LVM, Storage Spaces, DMG, Windows-ISOs und Videos. Bei der Suche nach Schattenkopien konnte fpt
   wegen einer kaputten Partitionstabelle bis zu 1 TB Speicher anfordern.
+- **Nach einem Absturz weitermachen:**
+  - `fpt backup`: Der Sicherungsordner blieb bis zu 10 Minuten gesperrt. Am selben Rechner geht es jetzt sofort weiter.
+  - `fpt carve --resume` klappt auch, wenn der Absturz in den ersten 10 Sekunden war.
+  - „Dateien behalten“: Kam der Absturz ganz am Ende, wenn schon alles verschlüsselt war, meldete fpt einen Fehler.
+    Jetzt holt es die letzte Prüfung nach oder sagt, dass alles fertig ist.
+- **Volles Ziellaufwerk:** fpt sagt jetzt klar, dass kein Platz mehr ist, und wie es weitergeht.
+- **Fortschritt beim Klonen und beim Abbild:** Gezählt wird erst, was wirklich geschrieben ist. Bei einem Fehler sprang die
+  Anzeige sonst nach vorn, bei kleinen Laufwerken bis auf 100 %.
 - **`fpt carve` und defekte Sektoren:** Ein einziger unlesbarer Sektor löschte in der geretteten Datei bis zu 4 MB. Jetzt fehlt
   nur noch dieser eine Sektor.
 - **`fpt carve --unaligned`:** Begannen zwei Dateien im selben Sektor, überschrieb die zweite die erste. Solche Funde haben

@@ -52,6 +52,14 @@ lauf "go test (32 Bit)" env GOARCH=386 go test -timeout 30m ./...
 schritt "Kreuzkompilieren (alle Programme)"
 lauf "Programme bauen" bash -c 'for t in linux/amd64 linux/arm64 linux/386 linux/arm windows/amd64 windows/arm64 windows/386 darwin/amd64 darwin/arm64; do CGO_ENABLED=0 GOOS=${t%/*} GOARCH=${t#*/} go build -o /dev/null ./cmd/fpt || exit 1; done'
 
+schritt "Harte Abbrüche (fpt mittendrin abschießen, dann fortsetzen)"
+if command -v python3 >/dev/null; then
+  go build -o "$LOGS/fpt" ./cmd/fpt
+  lauf "Abbruchtest" python3 -I scripts/abbruchtest.py "$LOGS/fpt" --mb 200 --runden 1
+else
+  echo "– übersprungen (python3 fehlt)"
+fi
+
 schritt "Oberfläche mit echtem Browser"
 if command -v google-chrome >/dev/null || command -v chromium >/dev/null || command -v chromium-browser >/dev/null || [ -n "${FPT_BROWSER:-}" ]; then
   # Testbau mit dem Testschlüssel für signierte Veröffentlichungen (scripts/guitest/testkey.json)

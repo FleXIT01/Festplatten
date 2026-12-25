@@ -66,10 +66,6 @@ func (k *keepJob) run(target string, resume bool) error {
 		return err
 	}
 	defer d.Close()
-	t, err := k.locate(d, inf, target, resume)
-	if err != nil {
-		return err
-	}
 	ui.Header("Verschlüsseln, Dateien behalten")
 	if inf != nil {
 		ui.Println("  " + describe(inf))
@@ -82,6 +78,18 @@ func (k *keepJob) run(target string, resume bool) error {
 		defer done()
 	}
 	if err := journalElsewhere(dir, inf); err != nil {
+		return err
+	}
+	t, err := k.locate(d, inf, target, resume)
+	if err != nil || fde.InPlaceMarker(t.d, 0) == "" {
+		if w := k.converted(d, inf, target, dir); w != nil {
+			t, err, resume = w, nil, true
+		} else if w := k.encrypted(d, inf, target); resume && w != nil {
+			ui.OK("%s ist fertig verschlüsselt, es gibt nichts fortzusetzen", w.path)
+			return nil
+		}
+	}
+	if err != nil {
 		return err
 	}
 	if resume || fde.InPlaceMarker(t.d, 0) != "" {
@@ -116,15 +124,7 @@ func (k *keepJob) locate(d disk.Device, inf *disk.Info, target string, resume bo
 		if p.Type == 0x05 || p.Type == 0x0F || p.Type == 0x85 || k.part != 0 && p.Index != k.part {
 			continue
 		}
-		off := int64(p.StartLBA) * ss
-		w := &keepTarget{d: disk.Window(d, off, int64(p.Sectors())*ss), off: off, path: fmt.Sprintf("%s (Partition %d)", target, p.Index), open: target, info: inf}
-		if inf != nil {
-			for _, pi := range inf.Partitions {
-				if pi.Start == off && pi.Path != "" {
-					w.path, w.open = pi.Path, pi.Path
-				}
-			}
-		}
+		w := partTarget(d, inf, target, p, ss)
 		marked := fde.InPlaceMarker(w.d, 0) != ""
 		if marked && (resume || k.part != 0) {
 			return w, nil
@@ -468,7 +468,7 @@ func findKeepJournal(t *keepTarget, dir string) (string, *fde.InPlaceState, erro
 	if id != "" {
 		return "", nil, fmt.Errorf("auf %s ist eine Verschlüsselung unterbrochen, das Journal dazu liegt aber nicht in %s. Am selben Rechner und mit demselben Benutzer fortsetzen, mit dem sie begonnen wurde (sonst --journal ORDNER). NICHT formatieren – ohne das Journal fehlt der Schlüssel", t.path, dir)
 	}
-	return "", nil, fmt.Errorf("auf %s ist keine Verschlüsselung unterbrochen", t.path)
+	return "", nil, fmt.Errorf("auf %s ist keine Verschlüsselung unterbrochen – vielleicht ist sie schon fertig: mit dem Kennwort öffnen (fpt unlock)", t.path)
 }
 
 // windowParent liefert das ganze Laufwerk zu einem Partitionsfenster.

@@ -217,3 +217,22 @@ func TestCarveReportFails(t *testing.T) {
 		t.Errorf("Bericht hat nur %d Zeilen für %d Funde", n, len(st.Files))
 	}
 }
+
+// Auch ein Absturz gleich nach dem Start lässt sich fortsetzen.
+func TestCarveStateFromStart(t *testing.T) {
+	dir, src := t.TempDir(), &testutil.MemDisk{Data: make([]byte, 4<<20)}
+	r, err := newRun(src, Options{OutDir: dir, Start: 1 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.jr.close() // abgestürzt
+	if next, _, ok := Unfinished(dir); !ok || next != 1<<20 {
+		t.Fatalf("Stand: %d, %t", next, ok)
+	}
+	if _, err := Run(src, Options{OutDir: dir, Start: 1 << 20, Resume: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := Unfinished(dir); ok {
+		t.Fatal("Stand nach dem Ende noch da")
+	}
+}

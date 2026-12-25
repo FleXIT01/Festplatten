@@ -6,6 +6,9 @@ An der Bedienung ändert sich nichts. Kleine Schritte, nach jedem laufen alle Te
 - [x] Schreibfehler werden nirgends mehr verschluckt (volles Laufwerk, Fehler beim Sichern)
 - [x] Abbruch und Fehler mitten im Lauf: nichts bleibt hängen, keine halben Ergebnisse
 - [x] Tests auf gleichzeitige Zugriffe (Race) und Fuzzing über alle Pakete
+- [x] Längen aus fremden Daten überall überlaufsicher, auch auf 32-Bit-Systemen
+- [x] Hart abgeschossen (`scripts/abbruchtest.py`): Abbild, Klon, Löschen, Retten, Carving, Sicherung und Verschlüsseln kommen
+      danach zum selben Ergebnis
 
 ## Schneller
 - [x] Messen: Abbild, Klonen, Sichern, Löschen, Retten, Start der Oberfläche

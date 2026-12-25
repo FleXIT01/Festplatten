@@ -20,7 +20,7 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 )
 
-// Fortsetzen nach Abbruch: Im Ausgabeordner liegen während des Laufs der Stand (alle 10 s und beim
+// Fortsetzen nach Abbruch: Im Ausgabeordner liegen während des Laufs der Stand (gleich zu Beginn, dann bis alle 10 s, und beim
 // Anhalten) und die laufend mitgeschriebenen Funde. Bricht der Lauf ab – angehalten, Stick
 // abgezogen, Absturz, Strom weg –, geht höchstens die Arbeit seit dem letzten Stand verloren.
 const (

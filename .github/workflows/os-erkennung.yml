@@ -77,11 +77,11 @@ jobs:
           set -euo pipefail
           V=$(sw_vers -productVersion); B=$(sw_vers -buildVersion)
           echo "macOS meldet: $V ($B)"
-          sudo ./fpt --no-color os "$DEV" | tee ohne.txt
+          sudo env FPT_LANG=de ./fpt --no-color os "$DEV" | tee ohne.txt
           test "$(grep -c "$V (Build $B)" ohne.txt)" -ge 2   # APFS und HFS+
           grep -q "FileVault-verschlüsselt" ohne.txt
           grep -q "Volume: MAC" ohne.txt
-          sudo env FPT_KEY=geheim123 ./fpt --no-color os "$DEV" | tee mit.txt
+          sudo env FPT_LANG=de FPT_KEY=geheim123 ./fpt --no-color os "$DEV" | tee mit.txt
           grep -q "99.1 (Build $B)" mit.txt
           grep -q "Volume: GEHEIM" mit.txt
           ! grep -q "FileVault-verschlüsselt" mit.txt

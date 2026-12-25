@@ -162,7 +162,7 @@ func cmdRescue(args []string) error {
 		if ui.JSONProgress && st.Saved != nil {
 			emitRescueReport(pos[0], dstPath, config.mapf, *st.Saved, src.Size(), src.SectorSize())
 		}
-		printRescueResult(st, src.Size(), pos[0], dstPath, config.mapf)
+		printRescueResult(st, src.Size(), pos[0], dstPath, config.mapf, err == nil)
 	}
 	return err
 }
@@ -236,7 +236,7 @@ func openRescueTarget(path string, device, create bool) (dst disk.Device, isNew 
 	return dst, false, nil
 }
 
-func printRescueResult(st *rescue.Stats, size int64, src, dst, mapFile string) {
+func printRescueResult(st *rescue.Stats, size int64, src, dst, mapFile string, ok bool) {
 	ui.Header("Rettungsergebnis")
 	pct := float64(st.Rescued) * 100 / float64(size)
 	ui.Printf("  Gerettet:      %s (%.4f %%)\n  Defekt:        %s\n  Offen:         %s\n  Fehlerbereiche: %d\n  Lesefehler:    %d\n  Dauer:         %s\n",
@@ -245,6 +245,10 @@ func printRescueResult(st *rescue.Stats, size int64, src, dst, mapFile string) {
 		ui.OK("Vollständig gerettet.")
 	} else if st.Completed {
 		ui.Warn("Abgeschlossen mit unlesbaren Bereichen. Weitere Versuche: gleicher Befehl mit --retries erhöhen.")
+	}
+	if !ok {
+		ui.Warn("Nicht fertig – der Stand ist gesichert. Weitermachen: denselben Befehl noch einmal starten.")
+		return
 	}
 	ui.Info("Nächste Schritte: 'fpt undelete %s' / 'fpt carve %s ORDNER' / 'fpt part scan %s'", dst, dst, dst)
 	if st.ErrAreas > 0 {

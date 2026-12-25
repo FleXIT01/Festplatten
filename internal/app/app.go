@@ -134,6 +134,9 @@ func Run(args []string) int {
 	}
 	if err := run(c, rest[1:]); err != nil && err != flag.ErrHelp {
 		ui.Err("%v", err)
+		if disk.SaysFull(err) {
+			ui.Info("Das Ziellaufwerk ist voll – dort Platz schaffen oder ein größeres Laufwerk nehmen.")
+		}
 		return 1
 	}
 	return 0

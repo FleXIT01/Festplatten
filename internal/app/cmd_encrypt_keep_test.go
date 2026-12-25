@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/rand"
@@ -28,6 +29,38 @@ func keepSetup(t *testing.T) (journal string) {
 	t.Setenv("FPT_KEY", "Pruef-Kennwort-2026")
 	t.Setenv("FPT_LIVE", "")
 	return t.TempDir()
+}
+
+// saveJournal merkt sich das Journal; die Rückgabe legt es wieder hin, mit dem Stand kurz vor dem Ende.
+func saveJournal(t *testing.T, dir string) func() {
+	t.Helper()
+	files := map[string][]byte{}
+	l, _ := filepath.Glob(filepath.Join(dir, "*"))
+	for _, f := range l {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(f, ".json") {
+			var st fde.InPlaceState
+			if err := json.Unmarshal(b, &st); err != nil {
+				t.Fatal(err)
+			}
+			st.Phase, st.Done = 3, st.Chunks
+			b, _ = json.Marshal(st)
+		}
+		files[f] = b
+	}
+	if len(files) < 2 {
+		t.Fatalf("Journal unvollständig: %v", l)
+	}
+	return func() {
+		for f, b := range files {
+			if err := os.WriteFile(f, b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 }
 
 func treeSums(t *testing.T, r fsx.ReaderAt, off int64) map[string][32]byte {
@@ -174,10 +207,23 @@ func TestEncryptKeep(t *testing.T) {
 			if err := cmdEncrypt([]string{img, "--resume", "--journal", t.TempDir()}); err == nil || !strings.Contains(err.Error(), "NICHT formatieren") {
 				t.Fatalf("ohne Journal: %v", err)
 			}
+			almost := saveJournal(t, jr)
 			if err := cmdEncrypt([]string{img, "--resume", "--journal", jr}); err != nil {
 				t.Fatal(err)
 			}
 			sameSums(t, want, openedSums(t, img, kind))
+			// Absturz kurz vor dem Ende: Der neue Kopf steht schon, das Journal liegt noch da
+			for _, args := range [][]string{start, {img, "--resume", "--journal", jr}, {img, "--resume", "--journal", jr, "--part", "1"}} {
+				almost()
+				if err := cmdEncrypt(args); err != nil {
+					t.Fatalf("Gegenprobe nachholen (%v): %v", args[1:], err)
+				}
+			}
+			sameSums(t, want, openedSums(t, img, kind))
+			// Absturz ganz am Ende: fertig, auch das Journal ist weg
+			if err := cmdEncrypt([]string{img, "--resume", "--journal", jr}); (err != nil) != (kind == "veracrypt") {
+				t.Errorf("schon fertig: %v", err)
+			}
 			if l, _ := filepath.Glob(filepath.Join(jr, "*")); len(l) != 0 {
 				t.Errorf("Journal nicht aufgeräumt: %v", l)
 			}

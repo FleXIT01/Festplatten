@@ -3575,7 +3575,6 @@ var itPairs = [...][2]string{
 	{"an encryption was interrupted on %s, but its journal is not in %s. Resume on the same computer and with the same user that started it (otherwise --journal FOLDER). Do NOT format – without the journal the key is missing", "su %s una cifratura è interrotta, ma il suo journal non è in %s. Riprendere sullo stesso computer e con lo stesso utente con cui è iniziata (altrimenti --journal CARTELLA). NON formattare – senza il journal manca la chiave"},
 	{"no file system recognised on %s – encrypt without “keep files” (erases everything)", "su %s non si riconosce alcun file system – cifrare senza «mantieni i file» (cancella tutto)"},
 	{"there is no partition on %s whose files fpt can keep (FAT32, exFAT, NTFS, ext2/3/4)", "su %s non c'è una partizione di cui fpt possa mantenere i file (FAT32, exFAT, NTFS, ext2/3/4)"},
-	{"there is no interrupted encryption on %s", "su %s non c'è alcuna cifratura interrotta"},
 	{"the file system is not healthy – repair it first (Windows: chkdsk /f, Linux: fsck), nothing has been changed:\n%v", "il file system non è integro – prima ripararlo (Windows: chkdsk /f, Linux: fsck), non è stato modificato nulla:\n%v"},
 	{"the journal must not be on the drive being encrypted – choose a folder on another drive", "il journal non può stare sull'unità da cifrare – indicare una cartella su un'altra unità"},
 	{"the password does not match this encryption", "la password non corrisponde a questa cifratura"},
@@ -3681,6 +3680,10 @@ var itPairs = [...][2]string{
 	{"Download stopped – start again to resume it", "Download interrotto: riavviarlo per riprendere"},
 	{"The partial file no longer matches – downloading from the start", "Il file parziale non corrisponde più: si scarica dall'inizio"},
 	{"The partial file does not match the download", "Il file parziale non corrisponde al download"},
+	{"The target drive is full – free up space there or use a larger drive.", "L'unità di destinazione è piena: liberare spazio o usare un'unità più grande."},
+	{"Not finished – the progress is saved. To continue, run the same command again.", "Non terminato: l'avanzamento è salvato. Per continuare, eseguire di nuovo lo stesso comando."},
+	{"there is no interrupted encryption on %s – it may already be finished: open it with the password (fpt unlock)", "su %s non c'è nessuna cifratura interrotta; forse è già finita: aprire con la password (fpt unlock)"},
+	{"%s is fully encrypted, there is nothing to resume", "%s è completamente cifrato, non c'è nulla da riprendere"},
 }
 
 func init() { register("it", itPairs[:]) }

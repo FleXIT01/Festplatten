@@ -3615,7 +3615,6 @@ var enPairs = [...][2]string{
 	{"auf %s ist eine Verschlüsselung unterbrochen, das Journal dazu liegt aber nicht in %s. Am selben Rechner und mit demselben Benutzer fortsetzen, mit dem sie begonnen wurde (sonst --journal ORDNER). NICHT formatieren – ohne das Journal fehlt der Schlüssel", "an encryption was interrupted on %s, but its journal is not in %s. Resume on the same computer and with the same user that started it (otherwise --journal FOLDER). Do NOT format – without the journal the key is missing"},
 	{"auf %s ist kein Dateisystem zu erkennen – ohne „Dateien behalten“ verschlüsseln (löscht alles)", "no file system recognised on %s – encrypt without “keep files” (erases everything)"},
 	{"auf %s ist keine Partition, bei der fpt die Dateien behalten kann (FAT32, exFAT, NTFS, ext2/3/4)", "there is no partition on %s whose files fpt can keep (FAT32, exFAT, NTFS, ext2/3/4)"},
-	{"auf %s ist keine Verschlüsselung unterbrochen", "there is no interrupted encryption on %s"},
 	{"das Dateisystem ist nicht in Ordnung – zuerst reparieren (Windows: chkdsk /f, Linux: fsck), es wurde nichts verändert:\n%v", "the file system is not healthy – repair it first (Windows: chkdsk /f, Linux: fsck), nothing has been changed:\n%v"},
 	{"das Journal darf nicht auf dem Laufwerk liegen, das verschlüsselt wird – einen Ordner auf einem anderen Laufwerk angeben", "the journal must not be on the drive being encrypted – choose a folder on another drive"},
 	{"das Kennwort passt nicht zu dieser Verschlüsselung", "the password does not match this encryption"},
@@ -3721,4 +3720,8 @@ var enPairs = [...][2]string{
 	{"Download angehalten – erneut starten setzt ihn fort", "Download stopped – start again to resume it"},
 	{"Die Teildatei passt nicht mehr – lade von vorne", "The partial file no longer matches – downloading from the start"},
 	{"Teildatei passt nicht zum Download", "The partial file does not match the download"},
+	{"Das Ziellaufwerk ist voll – dort Platz schaffen oder ein größeres Laufwerk nehmen.", "The target drive is full – free up space there or use a larger drive."},
+	{"Nicht fertig – der Stand ist gesichert. Weitermachen: denselben Befehl noch einmal starten.", "Not finished – the progress is saved. To continue, run the same command again."},
+	{"auf %s ist keine Verschlüsselung unterbrochen – vielleicht ist sie schon fertig: mit dem Kennwort öffnen (fpt unlock)", "there is no interrupted encryption on %s – it may already be finished: open it with the password (fpt unlock)"},
+	{"%s ist fertig verschlüsselt, es gibt nichts fortzusetzen", "%s is fully encrypted, there is nothing to resume"},
 }

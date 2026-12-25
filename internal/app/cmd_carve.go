@@ -87,7 +87,7 @@ func cmdCarve(args []string) error {
 	}
 	if st != nil {
 		printCarveResult(st, out, ssd, *dry, err == nil)
-		if st.Unfinished || errors.Is(err, carve.ErrDeviceGone) {
+		if _, _, open := carve.Unfinished(out); st.Unfinished || errors.Is(err, carve.ErrDeviceGone) || err != nil && !*dry && open {
 			ui.Warn("Nicht fertig – der Stand ist gesichert. Weitermachen: derselbe Befehl mit --resume (in der Oberfläche: „Fortsetzen“).")
 			if err == nil {
 				err = errors.New("Carving angehalten")

@@ -153,8 +153,23 @@ func (r *run) openState() error {
 	case o.Resume:
 		return fmt.Errorf("in %s liegt kein abgebrochener Lauf zum Fortsetzen", o.OutDir)
 	}
-	r.jr, _, err = openJournal(o.OutDir, 0)
-	return err
+	if r.jr, _, err = openJournal(o.OutDir, 0); err != nil {
+		return err
+	}
+	r.state.Next = r.base
+	return writeState(o.OutDir, &r.state) // auch ein Absturz gleich am Anfang lässt sich fortsetzen
+}
+
+// stateDue: anfangs nach 1, 2, 4 und 8 Sekunden, danach alle stateEvery.
+func (r *run) stateDue() bool {
+	wait := time.Since(r.t0) / 2
+	if wait < time.Second {
+		wait = time.Second
+	}
+	if wait > stateEvery {
+		wait = stateEvery
+	}
+	return time.Since(r.lastState) >= wait
 }
 
 func (r *run) resume(old *carveState) error {
@@ -290,7 +305,7 @@ func (r *run) scan() error {
 			r.stopped = true
 			return nil
 		}
-		if !r.errStreak && time.Since(r.lastState) >= stateEvery {
+		if !r.errStreak && r.stateDue() {
 			if err := r.checkpoint(); err != nil {
 				return err
 			}

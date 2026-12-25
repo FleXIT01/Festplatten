@@ -3575,7 +3575,6 @@ var plPairs = [...][2]string{
 	{"an encryption was interrupted on %s, but its journal is not in %s. Resume on the same computer and with the same user that started it (otherwise --journal FOLDER). Do NOT format – without the journal the key is missing", "na %s jest przerwane szyfrowanie, ale jego dziennika nie ma w %s. Wznów na tym samym komputerze i jako ten sam użytkownik, który je rozpoczął (inaczej --journal FOLDER). NIE formatować – bez dziennika brakuje klucza"},
 	{"no file system recognised on %s – encrypt without “keep files” (erases everything)", "na %s nie rozpoznano systemu plików – zaszyfruj bez „zachowaj pliki” (usuwa wszystko)"},
 	{"there is no partition on %s whose files fpt can keep (FAT32, exFAT, NTFS, ext2/3/4)", "na %s nie ma partycji, na której fpt może zachować pliki (FAT32, exFAT, NTFS, ext2/3/4)"},
-	{"there is no interrupted encryption on %s", "na %s nie ma przerwanego szyfrowania"},
 	{"the file system is not healthy – repair it first (Windows: chkdsk /f, Linux: fsck), nothing has been changed:\n%v", "system plików jest uszkodzony – najpierw go napraw (Windows: chkdsk /f, Linux: fsck), niczego nie zmieniono:\n%v"},
 	{"the journal must not be on the drive being encrypted – choose a folder on another drive", "dziennik nie może leżeć na szyfrowanym dysku – podaj folder na innym dysku"},
 	{"the password does not match this encryption", "hasło nie pasuje do tego szyfrowania"},
@@ -3681,6 +3680,10 @@ var plPairs = [...][2]string{
 	{"Download stopped – start again to resume it", "Pobieranie zatrzymane – uruchom ponownie, aby wznowić"},
 	{"The partial file no longer matches – downloading from the start", "Częściowy plik już nie pasuje – pobieranie od początku"},
 	{"The partial file does not match the download", "Częściowy plik nie pasuje do pobieranego"},
+	{"The target drive is full – free up space there or use a larger drive.", "Dysk docelowy jest pełny – zwolnij na nim miejsce lub użyj większego dysku."},
+	{"Not finished – the progress is saved. To continue, run the same command again.", "Nie ukończono – postęp został zapisany. Aby kontynuować, uruchom ponownie to samo polecenie."},
+	{"there is no interrupted encryption on %s – it may already be finished: open it with the password (fpt unlock)", "na %s nie ma przerwanego szyfrowania – być może jest już zakończone: otwórz hasłem (fpt unlock)"},
+	{"%s is fully encrypted, there is nothing to resume", "%s jest w pełni zaszyfrowany, nie ma czego wznawiać"},
 }
 
 func init() { register("pl", plPairs[:]) }

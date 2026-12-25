@@ -3575,7 +3575,6 @@ var nlPairs = [...][2]string{
 	{"an encryption was interrupted on %s, but its journal is not in %s. Resume on the same computer and with the same user that started it (otherwise --journal FOLDER). Do NOT format – without the journal the key is missing", "op %s is een versleuteling onderbroken, maar het journaal ervan staat niet in %s. Hervat op dezelfde computer en met dezelfde gebruiker als bij het begin (anders --journal MAP). NIET formatteren – zonder het journaal ontbreekt de sleutel"},
 	{"no file system recognised on %s – encrypt without “keep files” (erases everything)", "op %s is geen bestandssysteem te herkennen – versleutel zonder “bestanden behouden” (wist alles)"},
 	{"there is no partition on %s whose files fpt can keep (FAT32, exFAT, NTFS, ext2/3/4)", "op %s staat geen partitie waarvan fpt de bestanden kan behouden (FAT32, exFAT, NTFS, ext2/3/4)"},
-	{"there is no interrupted encryption on %s", "op %s is geen versleuteling onderbroken"},
 	{"the file system is not healthy – repair it first (Windows: chkdsk /f, Linux: fsck), nothing has been changed:\n%v", "het bestandssysteem is niet in orde – eerst repareren (Windows: chkdsk /f, Linux: fsck), er is niets gewijzigd:\n%v"},
 	{"the journal must not be on the drive being encrypted – choose a folder on another drive", "het journaal mag niet op de schijf staan die wordt versleuteld – geef een map op een andere schijf op"},
 	{"the password does not match this encryption", "het wachtwoord past niet bij deze versleuteling"},
@@ -3681,6 +3680,10 @@ var nlPairs = [...][2]string{
 	{"Download stopped – start again to resume it", "Download gestopt – start opnieuw om verder te gaan"},
 	{"The partial file no longer matches – downloading from the start", "Het deelbestand klopt niet meer – download vanaf het begin"},
 	{"The partial file does not match the download", "Het deelbestand hoort niet bij de download"},
+	{"The target drive is full – free up space there or use a larger drive.", "Het doelstation is vol – maak daar ruimte vrij of gebruik een groter station."},
+	{"Not finished – the progress is saved. To continue, run the same command again.", "Niet klaar – de voortgang is opgeslagen. Voer dezelfde opdracht opnieuw uit om verder te gaan."},
+	{"there is no interrupted encryption on %s – it may already be finished: open it with the password (fpt unlock)", "op %s is geen versleuteling onderbroken – misschien is ze al klaar: open het station met het wachtwoord (fpt unlock)"},
+	{"%s is fully encrypted, there is nothing to resume", "%s is volledig versleuteld, er valt niets te hervatten"},
 }
 
 func init() { register("nl", nlPairs[:]) }
