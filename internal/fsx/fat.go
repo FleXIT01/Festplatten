@@ -27,6 +27,16 @@ type FAT struct {
 
 // OpenFAT öffnet FAT12/16/32 oder exFAT ab off.
 func OpenFAT(r ReaderAt, off int64) (*FAT, error) {
+	f, err := openFATHeader(r, off)
+	if err != nil {
+		return nil, err
+	}
+	f.fat = read(r, f.fatOff, int(f.fatSize))
+	return f, nil
+}
+
+// openFATHeader liest nur den Bootsektor, nicht die FAT.
+func openFATHeader(r ReaderAt, off int64) (*FAT, error) {
 	b := read(r, off, 512)
 	inf := ParseBoot(b)
 	if inf == nil {
@@ -76,7 +86,6 @@ func OpenFAT(r ReaderAt, off int64) (*FAT, error) {
 	if f.bps != 512 && f.bps != 1024 && f.bps != 2048 && f.bps != 4096 {
 		return nil, fmt.Errorf("unplausible Sektorgröße")
 	}
-	f.fat = read(r, f.fatOff, int(f.fatSize))
 	return f, nil
 }
 

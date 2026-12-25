@@ -141,7 +141,7 @@ func (s *slackRun) scanTarget(tg udTarget) error {
 	var p *ui.Progress
 	if !s.asJSON {
 		ui.Info("%s: %s, Cluster %s – %d Dateien, %d mit Slack", tgLabel(tg), res.FS, ui.Bytes(res.Unit), res.Files, len(res.Areas))
-		p = ui.NewProgress("Slack lesen", int64(len(res.Areas)))
+		p = ui.NewCount("Slack lesen", int64(len(res.Areas)))
 		defer p.Finish()
 	}
 	for i, a := range res.Areas {

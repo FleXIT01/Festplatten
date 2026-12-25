@@ -145,16 +145,17 @@ func toSlash(p string) string { return strings.ReplaceAll(p, "\\", "/") }
 
 // NTFS ist ein geöffnetes NTFS-Volume.
 type NTFS struct {
-	r          ReaderAt
-	off        int64
-	bps        int64
-	cluster    int64
-	recSize    int64
-	mftRuns    []Run
-	totalClust int64
-	bitmap     []byte
-	records    int64
-	dirPath    func(id uint64) string // Pfad eines Ordners (nach List), z. B. für das Änderungsjournal
+	r           ReaderAt
+	off         int64
+	bps         int64
+	cluster     int64
+	recSize     int64
+	mftRuns     []Run
+	totalClust  int64
+	bitmap      []byte
+	records     int64
+	initRecords int64                  // so viele Datensätze sind beschrieben
+	dirPath     func(id uint64) string // Pfad eines Ordners (nach List), z. B. für das Änderungsjournal
 }
 
 func filetime(v uint64) time.Time {
@@ -166,6 +167,32 @@ func filetime(v uint64) time.Time {
 
 // OpenNTFS öffnet das NTFS-Volume ab Offset off.
 func OpenNTFS(r ReaderAt, off int64) (*NTFS, error) {
+	n, err := openNTFSHeader(r, off)
+	if err != nil {
+		return nil, err
+	}
+	// $Bitmap (Datensatz 6) für Überschreibungsprüfung
+	if rb, err := n.record(6); err == nil {
+		for _, a := range attrs(rb) {
+			if a.typ == 0x80 {
+				want := n.totalClust/8 + 1
+				if a.realSize < want {
+					want = a.realSize
+				}
+				if want > 0 && want < 1<<30 {
+					var buf strings.Builder
+					a.runs = n.validRuns(a.runs)
+					_ = n.readAttr(&a, &writerFunc{func(p []byte) { buf.Write(p) }}, want)
+					n.bitmap = []byte(buf.String())
+				}
+			}
+		}
+	}
+	return n, nil
+}
+
+// openNTFSHeader liest nur Bootsektor und Lage der MFT, nicht die Belegung.
+func openNTFSHeader(r ReaderAt, off int64) (*NTFS, error) {
 	b := read(r, off, 512)
 	if len(b) < 512 || string(b[3:11]) != "NTFS    " {
 		return nil, fmt.Errorf("kein NTFS-Bootsektor bei Offset %d", off)
@@ -212,6 +239,7 @@ func OpenNTFS(r ReaderAt, off int64) (*NTFS, error) {
 		if a.typ == 0x80 && a.nonRes && a.name == "" {
 			n.mftRuns = n.validRuns(a.runs)
 			n.records = a.realSize / n.recSize
+			n.initRecords = a.initSize / n.recSize
 		}
 	}
 	if len(n.mftRuns) == 0 {
@@ -224,22 +252,8 @@ func OpenNTFS(r ReaderAt, off int64) (*NTFS, error) {
 	if lim := mftBytes / n.recSize; n.records > lim || n.records < 0 {
 		n.records = lim
 	}
-	// $Bitmap (Datensatz 6) für Überschreibungsprüfung
-	if rb, err := n.record(6); err == nil {
-		for _, a := range attrs(rb) {
-			if a.typ == 0x80 {
-				want := n.totalClust/8 + 1
-				if a.realSize < want {
-					want = a.realSize
-				}
-				if want > 0 && want < 1<<30 {
-					var buf strings.Builder
-					a.runs = n.validRuns(a.runs)
-					_ = n.readAttr(&a, &writerFunc{func(p []byte) { buf.Write(p) }}, want)
-					n.bitmap = []byte(buf.String())
-				}
-			}
-		}
+	if n.initRecords > n.records || n.initRecords <= 0 {
+		n.initRecords = n.records
 	}
 	return n, nil
 }

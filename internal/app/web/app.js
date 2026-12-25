@@ -1170,10 +1170,13 @@ function progHTML(items, done, code) {
   if (done) return `<div class="prog ${code === 0 ? 'ok' : 'bad'}" aria-hidden="true"><div style="width:100%"></div></div>`;
   if (!items || !items.length) return '<div class="prog ind" role="progressbar" aria-label="Fortschritt"><div></div></div>';
   return items.map(p => {
+    const num = p.count ? n => String(n) : sz, amount = p.total > 0 && !(p.count && p.total === 100);
     const pct = p.total > 0 ? Math.min(100, p.done / p.total * 100) : -1;
+    const info = [amount ? `${num(p.done)} von ${num(p.total)}` : p.done && !p.total ? String(p.done) : '',
+      p.rate > 0 && p.total > 0 && !p.count ? `${sz(p.rate)}/s` : '', p.eta > 0 ? `noch ${dur(p.eta)}` : '', p.extra ? esc(p.extra) : ''];
     return `<div style="margin-bottom:8px"><div class="row small"><b>${esc(p.name ? p.name + ' · ' : '')}${esc(p.label || '')}</b><span class="spacer"></span>${pct >= 0 ? `<b>${pct.toFixed(1)} %</b>` : ''}</div>
       <div class="prog ${pct < 0 ? 'ind' : ''}" role="progressbar" aria-label="${esc(tr(p.label || 'Fortschritt'))}"${pct >= 0 ? ` aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct)}"` : ''}><div style="width:${Math.max(pct, 0)}%"></div></div>
-      <div class="row small mut">${p.total > 0 ? `${sz(p.done)} von ${sz(p.total)}` : p.done ? String(p.done) : ''}${p.rate > 0 && p.total > 0 ? ` · ${sz(p.rate)}/s` : ''}${p.eta > 0 ? ` · noch ${dur(p.eta)}` : ''}${p.extra ? ' · ' + esc(p.extra) : ''}</div></div>`;
+      <div class="row small mut">${info.filter(Boolean).join(' · ')}</div></div>`;
   }).join('');
 }
 function viewJobs(v) {

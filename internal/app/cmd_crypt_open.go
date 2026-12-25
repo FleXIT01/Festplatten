@@ -330,7 +330,7 @@ if ($r.ReturnValue) { throw ('0x{0:X8}' -f $r.ReturnValue) }`); err != nil {
 			return err
 		}
 		ui.Info("Windows entschlüsselt %s jetzt, die Daten bleiben erhalten. Laufwerk angesteckt lassen, bis es fertig ist.", vol)
-		p := ui.NewProgress("Entschlüsseln", 100)
+		p := ui.NewCount("Entschlüsseln", 100)
 		defer p.Finish()
 		for last := int64(0); ; time.Sleep(2 * time.Second) {
 			if stopRequested() {

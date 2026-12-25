@@ -14,9 +14,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Fernbedienung am Handy:** Die Seite wird komprimiert übertragen und beim nächsten Öffnen nicht noch einmal geladen.
 - **fpt startet schneller:** 11 statt 80 Millisekunden bei jedem Befehl.
 - **Schlüsselsuche in RAM-Abbildern (`fpt findkey`):** rund 290-mal so schnell, im Test 1075 statt 3,7 MB/s.
+- **RAID-Suche (`fpt raid detect`):** rund 120-mal weniger Kopfbewegungen. Auf echten Festplatten hätte sie bisher Stunden
+  gebraucht, im Test sind es bei vier Platten 0,3 statt 7,8 Sekunden.
 - **Tresore** brauchen kaum noch Arbeitsspeicher. Bisher musste der ganze Ordner mehrfach hineinpassen.
 
 ### Behoben
+- **Fortschritt mit falscher Einheit:** Die RAID-Suche, BitLocker unter Windows, die Duplikatsuche und das Lesen der
+  Metadaten zeigten Anzahl oder Prozent als „B“ und „MB/s“ an.
+- **RAID ohne Metadaten wurde meist falsch erkannt:** Bei gefüllten Laufwerken lag `fpt raid detect` fast immer daneben, etwa
+  RAID 5 statt RAID 0 oder RAID 10. Jetzt prüft fpt Strukturen im Dateisystem, die ihre eigene Lage oder eine Prüfsumme
+  enthalten, und rechnet bei RAID 6 auch die zweite Parität nach. Das klappt auch mit fehlenden Platten.
 - **Gerettete Dateien mit Lücken:** Konnte `fpt undelete` eine Stelle nicht lesen, standen dort still Nullen, und die Datei
   galt als gerettet. Jetzt nennt fpt die Datei und wie viel fehlt. Um einen defekten Sektor gehen nur noch rund 4 KB
   verloren, bei NTFS war es bisher bis zu 1 MB.

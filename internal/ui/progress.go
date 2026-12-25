@@ -21,6 +21,7 @@ type Progress struct {
 	extra   atomic.Value // string
 	stopped bool
 	silent  bool
+	count   bool         // zählt Dinge oder Prozent statt Bytes
 	hist    []progSample // für die Restzeit: Stand der jüngeren Vergangenheit
 	base    int64        // beim Fortsetzen schon erledigt (zählt nicht zur Rate)
 	// Callback für GUI/Fernsteuerung (optional)
@@ -40,6 +41,24 @@ func NewProgress(label string, total int64) *Progress {
 	p := &Progress{Label: TE(label), total: total, start: clock()}
 	p.extra.Store("")
 	return p
+}
+
+// NewCount ist ein Balken für Dinge, die keine Bytes sind: Dateien, Kombinationen oder Prozent (total 100).
+func NewCount(label string, total int64) *Progress {
+	p := NewProgress(label, total)
+	p.count = true
+	return p
+}
+
+// SetOf meldet den Stand und passt die Gesamtzahl an, falls sie sich geändert hat (neuer Abschnitt).
+func (p *Progress) SetOf(label string, done, total int64) {
+	p.mu.Lock()
+	fresh := p.total != total || done < p.done.Load()
+	p.mu.Unlock()
+	if fresh {
+		p.Reset(label, total)
+	}
+	p.Set(done)
 }
 
 // Reset setzt Zähler (z. B. für neuen Durchgang) zurück.
@@ -109,7 +128,7 @@ func (p *Progress) render(final bool) {
 		p.OnUpdate(done, total, rate, eta, extra)
 	}
 	if JSONProgress && !p.silent {
-		emitJSON([]progressJSON{{Label: label, Done: done, Total: total, Rate: rate, ETA: int64(eta.Seconds()), Extra: extra, Final: final}})
+		emitJSON([]progressJSON{{Label: label, Done: done, Total: total, Rate: rate, ETA: int64(eta.Seconds()), Extra: extra, Count: p.count, Final: final}})
 		return
 	}
 	if Quiet || p.silent {
@@ -127,7 +146,14 @@ func (p *Progress) render(final bool) {
 	bar := strings.Repeat("█", fill) + strings.Repeat("░", w-fill)
 	line := fmt.Sprintf("\r%s %s %5.1f%%  %s / %s  %s/s  ETA %s %s",
 		label, Cyan(bar), pct, SI(done), SI(total), SI(int64(rate)), Duration(eta), extra)
-	if total <= 0 { // Gesamtmenge unbekannt (z. B. gepacktes Archiv): nur Menge und Tempo, kein Balken
+	switch {
+	case p.count && total == 100:
+		line = fmt.Sprintf("\r%s %s %5.1f%%  ETA %s %s", label, Cyan(bar), pct, Duration(eta), extra)
+	case p.count && total > 0:
+		line = fmt.Sprintf("\r%s %s %5.1f%%  %d / %d  ETA %s %s", label, Cyan(bar), pct, done, total, Duration(eta), extra)
+	case p.count:
+		line = fmt.Sprintf("\r%s  %d %s", label, done, extra)
+	case total <= 0: // Gesamtmenge unbekannt (z. B. gepacktes Archiv): nur Menge und Tempo, kein Balken
 		line = fmt.Sprintf("\r%s  %s  %s/s %s", label, SI(done), SI(int64(rate)), extra)
 	}
 	outMu.Lock()
@@ -231,6 +257,7 @@ type progressJSON struct {
 	Rate  float64 `json:"rate"`
 	ETA   int64   `json:"eta"`
 	Extra string  `json:"extra,omitempty"`
+	Count bool    `json:"count,omitempty"` // Anzahl oder Prozent statt Bytes
 	Final bool    `json:"final,omitempty"`
 }
 
@@ -241,10 +268,10 @@ func emitJSON(items []progressJSON) {
 	outMu.Unlock()
 }
 
-// EmitProgress meldet einen einfachen Fortschritt (JSON-Modus) – für Schritte ohne Balken.
+// EmitProgress meldet eine Anzahl als Fortschritt (JSON-Modus) – für Schritte ohne Balken.
 func EmitProgress(label string, done, total int64) {
 	if JSONProgress {
-		emitJSON([]progressJSON{{Label: label, Done: done, Total: total}})
+		emitJSON([]progressJSON{{Label: label, Done: done, Total: total, Count: true}})
 	}
 }
 
@@ -271,7 +298,7 @@ func (m *Multi) draw(first bool) {
 		var items []progressJSON
 		for i, p := range m.items {
 			label, done, total, rate, eta, extra := p.Snapshot()
-			items = append(items, progressJSON{Name: m.names[i], Label: label, Done: done, Total: total, Rate: rate, ETA: int64(eta.Seconds()), Extra: extra})
+			items = append(items, progressJSON{Name: m.names[i], Label: label, Done: done, Total: total, Rate: rate, ETA: int64(eta.Seconds()), Extra: extra, Count: p.count})
 		}
 		emitJSON(items)
 		return

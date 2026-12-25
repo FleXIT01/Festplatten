@@ -66,8 +66,8 @@ func cmdRaid(args []string) error {
 			}
 			o.Chunks = append(o.Chunks, v)
 		}
-		p := ui.NewProgress("Suche", 1)
-		o.Progress = func(d, t int64) { p.Reset("Suche", t); p.Set(d) }
+		p := ui.NewCount("Suche", 1)
+		o.Progress = func(d, t int64) { p.SetOf("Suche", d, t) }
 		cands, notes, err := raid.Detect(devs, names, o)
 		p.Finish()
 		for _, n := range notes {
@@ -81,9 +81,9 @@ func cmdRaid(args []string) error {
 			spec := specOf(cd.Config)
 			mark := ""
 			if i == 0 {
-				mark = ui.Green(" ← beste")
+				mark = ui.Green(ui.T(" ← beste"))
 			}
-			ui.Printf("\n%d) Punkte %d: %s%s\n   %s\n   %s\n", i+1, cd.Score, cd.Config, mark, ui.Cyan(spec), ui.Dim(strings.Join(cd.Why, ", ")))
+			ui.Printf("\n%d) Punkte %d: %s%s\n   %s\n   %s\n", i+1, cd.Score, raidText(cd.Config), mark, ui.Cyan(spec), ui.Dim(raidReasons(cd.Why)))
 		}
 		ui.Printf("\nVerwenden mit z. B.: fpt part show \"%s\"\n", specOf(cands[0].Config))
 	case "auto", "automatisch":
@@ -98,14 +98,30 @@ func cmdRaid(args []string) error {
 		if !ok {
 			return fmt.Errorf("keine RAID-Angabe")
 		}
-		ui.Printf("  %s\n  Kapazität: %s\n", rd.Config(), ui.SI(rd.Size()))
+		ui.Printf("  %s\n  Kapazität: %s\n", raidText(rd.Config()), ui.SI(rd.Size()))
 		s, why := raid.Score(rd)
-		ui.Printf("  Plausibilität: %d (%s)\n", s, strings.Join(why, ", "))
+		ui.Printf("  Plausibilität: %d (%s)\n", s, raidReasons(why))
 		return cmdPart([]string{"show", pos[1]})
 	default:
 		return fmt.Errorf("unbekannter Unterbefehl %q (auto, detect, show)", pos[0])
 	}
 	return nil
+}
+
+// raidText beschreibt die Zusammenstellung in der gewählten Sprache.
+func raidText(c *raid.Config) string { return raidReasons(strings.Split(c.String(), ", ")) }
+
+// raidReasons übersetzt jede Begründung für sich („+6 beide FAT-Kopien identisch“): Als ein Satz passt keine Vorlage.
+func raidReasons(why []string) string {
+	out := make([]string, len(why))
+	for i, w := range why {
+		points, text := "", w
+		if k := strings.IndexByte(w, ' '); k > 0 && (w[0] == '+' || w[0] == '-') {
+			points, text = w[:k+1], w[k+1:]
+		}
+		out[i] = points + ui.TE(text)
+	}
+	return strings.Join(out, ", ")
 }
 
 func specOf(c *raid.Config) string {

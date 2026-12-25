@@ -54,7 +54,7 @@ func (c *Config) String() string {
 	if c.Level == -1 {
 		lv = "JBOD"
 	}
-	s := fmt.Sprintf("%s, %d Mitglieder", lv, len(c.Members))
+	s := lv + ", " + fmt.Sprintf("%d Mitglieder", len(c.Members))
 	if c.Level == 0 || c.Level >= 4 {
 		s += fmt.Sprintf(", Chunk %d KiB", c.Chunk>>10)
 	}
@@ -71,7 +71,7 @@ func (c *Config) String() string {
 		}
 	}
 	if missing > 0 {
-		s += fmt.Sprintf(", %d fehlend (wird rekonstruiert)", missing)
+		s += ", " + fmt.Sprintf("%d fehlend (wird rekonstruiert)", missing)
 	}
 	return s
 }

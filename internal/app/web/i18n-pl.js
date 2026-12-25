@@ -1042,6 +1042,8 @@ window.FPT_XL = {
   "or": "lub",
   "$1 of $2": "$1 z $2",
   "$1 of $2 · $3 left": "$1 z $2 · pozostało $3",
+  "$1 left": "pozostało $1",
+  "$1 left$2": "pozostało $1$2",
   "Active jobs": "Aktywne zadania",
   "All": "Wszystkie",
   "Show all": "Pokaż wszystkie",

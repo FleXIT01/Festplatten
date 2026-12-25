@@ -140,7 +140,7 @@ Enable-BitLocker -MountPoint $m -PasswordProtector -Password $p`+used+` -Warning
 	}
 	ui.OK("Wiederherstellungsschlüssel gespeichert: %s", keyFile)
 	ui.Warn("Diese Datei öffnet das Laufwerk ohne Kennwort – ausdrucken oder an einem sicheren Ort aufheben.")
-	p := ui.NewProgress("BitLocker verschlüsselt", 100)
+	p := ui.NewCount("BitLocker verschlüsselt", 100)
 	for {
 		s, err := blPS(vol, "", `$v = Get-BitLockerVolume -MountPoint $m; Write-Output ([string]$v.VolumeStatus + ' ' + [int]$v.EncryptionPercentage)`)
 		if err != nil {

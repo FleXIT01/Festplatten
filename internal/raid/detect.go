@@ -4,12 +4,12 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
-	"hash/crc32"
 	"sort"
 	"sync/atomic"
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/ordered"
 	"github.com/flexit01/festplatten/internal/part"
 )
 
@@ -39,84 +39,6 @@ func readAt(d disk.Device, off int64, n int) []byte {
 		return nil
 	}
 	return b
-}
-
-// sampleOffsets liefert gleichmäßig verteilte Prüfpositionen.
-func sampleOffsets(size int64, n int) []int64 {
-	var out []int64
-	for i := 1; i <= n; i++ {
-		out = append(out, (size*int64(i)/int64(n+1))/4096*4096)
-	}
-	return out
-}
-
-// guessLevel prüft Spiegelung (RAID 1) und XOR-Parität (RAID 4/5).
-func guessLevel(devs []disk.Device) (mirror, parity bool, why string) {
-	min := int64(-1)
-	present := 0
-	for _, d := range devs {
-		if d != nil {
-			present++
-			if min < 0 || d.Size() < min {
-				min = d.Size()
-			}
-		}
-	}
-	if present < 2 || min <= 0 {
-		return false, false, "zu wenige Mitglieder für eine Ebenen-Erkennung"
-	}
-	eq, xz, nonzero := 0, 0, 0
-	for _, off := range sampleOffsets(min, 64) {
-		var bs [][]byte
-		for _, d := range devs {
-			if d != nil {
-				if b := readAt(d, off, 4096); b != nil {
-					bs = append(bs, b)
-				}
-			}
-		}
-		if len(bs) < 2 {
-			continue
-		}
-		allZero := true
-		for _, b := range bs {
-			if !bytes.Equal(b, make([]byte, 4096)) {
-				allZero = false
-			}
-		}
-		if allZero {
-			continue
-		}
-		nonzero++
-		same := true
-		for _, b := range bs[1:] {
-			if !bytes.Equal(b, bs[0]) {
-				same = false
-			}
-		}
-		if same {
-			eq++
-		}
-		x := make([]byte, 4096)
-		for _, b := range bs {
-			for i := range x {
-				x[i] ^= b[i]
-			}
-		}
-		if bytes.Equal(x, make([]byte, 4096)) && !same {
-			xz++
-		}
-	}
-	if nonzero == 0 {
-		return false, false, "Mitglieder enthalten an den Prüfstellen nur Nullen"
-	}
-	if eq*10 >= nonzero*9 {
-		return true, false, fmt.Sprintf("%d/%d Stichproben identisch → Spiegelung (RAID 1)", eq, nonzero)
-	}
-	if present == len(devs) && xz*10 >= nonzero*7 {
-		return false, true, fmt.Sprintf("%d/%d Stichproben XOR = 0 → Parität (RAID 5/4)", xz, nonzero)
-	}
-	return false, false, fmt.Sprintf("weder Spiegel noch einfache Parität (%d/%d gleich, %d XOR-0)", eq, nonzero, xz)
 }
 
 // startSignature erkennt einen Volume-Anfang (MBR/GPT/Bootsektor/Superblock).
@@ -169,57 +91,6 @@ func findOffsets(devs []disk.Device) (offs []int64, first map[int64][]int) {
 		offs = []int64{0}
 	}
 	return
-}
-
-// parityEvidence prüft die Paritätsrotation inhaltsunabhängig: In Zeilen, in
-// denen manche Chunks leer (Null) sind, darf der Paritäts-Chunk nicht leer sein.
-func parityEvidence(c *Config) (int, string) {
-	if c.Level != 5 && c.Level != 6 && c.Level != 4 {
-		return 0, ""
-	}
-	n := len(c.Members)
-	rows := c.MemberSize / c.Chunk
-	step := rows/400 + 1
-	probe := c.Chunk
-	if probe > 4096 {
-		probe = 4096
-	}
-	good, bad := 0, 0
-	for r := int64(0); r < rows; r += step {
-		pd, _, _ := c.geometry(n, r, 0)
-		var zeroMask []bool
-		nz := 0
-		for i, m := range c.Members {
-			if m == nil {
-				zeroMask = append(zeroMask, false)
-				continue
-			}
-			// Anfang und Ende des Chunks prüfen
-			a := readAt(m, c.DataOffset[i]+r*c.Chunk, int(probe))
-			b := readAt(m, c.DataOffset[i]+(r+1)*c.Chunk-probe, int(probe))
-			z := a != nil && b != nil && bytes.Equal(a, make([]byte, len(a))) && bytes.Equal(b, make([]byte, len(b)))
-			zeroMask = append(zeroMask, z)
-			if !z {
-				nz++
-			}
-		}
-		if nz == 0 || nz == n {
-			continue
-		}
-		if c.Members[pd] == nil {
-			continue
-		}
-		if zeroMask[pd] {
-			bad++
-		} else {
-			good++
-		}
-	}
-	if good+bad < 3 {
-		return 0, ""
-	}
-	s := (good - 4*bad) * 20 / (good + bad)
-	return s, fmt.Sprintf("Paritätsrotation: %d passende, %d widersprechende Zeilen", good, bad)
 }
 
 // Score bewertet, wie plausibel ein zusammengesetztes Laufwerk ist.
@@ -388,158 +259,23 @@ func permutations(n int) [][]int {
 	return out
 }
 
-// noClose verhindert, dass Bewertungs-Geräte die Mitglieder schließen.
-type noClose struct{ disk.Device }
-
-func (noClose) Close() error { return nil }
-
 // Detect ermittelt RAID-Parameter. devs[i] == nil steht für ein fehlendes Mitglied.
 func Detect(devs []disk.Device, names []string, o DetectOptions) ([]Candidate, []string, error) {
 	var notes []string
-	// 1) md-Metadaten
-	var present []disk.Device
-	var pnames []string
-	for i, d := range devs {
-		if d != nil {
-			present, pnames = append(present, d), append(pnames, names[i])
-		}
-	}
-	if c, infos, err := AssembleMD(present, pnames); err == nil {
-		notes = append(notes, fmt.Sprintf("Linux-md-Metadaten v%s gefunden (Name %q) – Parameter direkt übernommen", infos[0].Version, infos[0].Name))
-		if dev, err := New(c); err == nil {
-			s, why := Score(dev)
-			return []Candidate{{Config: c, Score: s + 100, Why: append([]string{"+100 md-Superblock"}, why...)}}, notes, nil
-		}
+	if c, note := detectMD(devs, names); c != nil {
+		return []Candidate{*c}, []string{note}, nil
 	}
 	n := len(devs)
 	if n > 8 {
 		return nil, notes, fmt.Errorf("automatische Suche unterstützt bis 8 Mitglieder – Parameter angeben")
 	}
-	mirror, parity, why := guessLevel(devs)
+	s := &search{o: o, devs: devs, names: names, members: make([]*cachedMember, n), chunks: o.Chunks, offs: o.Offsets}
+	why := s.plan()
 	notes = append(notes, why)
-	levels := o.Levels
-	if len(levels) == 0 {
-		switch {
-		case mirror:
-			levels = []int{1}
-		case parity:
-			levels = []int{5}
-		default:
-			levels = []int{0, 5, 6, 10, -1}
-			if n < 4 {
-				levels = []int{0, 5, -1}
-			}
-		}
-	}
-	chunks := o.Chunks
-	if len(chunks) == 0 {
-		chunks = []int64{4 << 10, 8 << 10, 16 << 10, 32 << 10, 64 << 10, 128 << 10, 256 << 10, 512 << 10, 1 << 20, 2 << 20}
-	}
-	offs := o.Offsets
-	var firstMember map[int64][]int
-	if len(offs) == 0 {
-		offs, firstMember = findOffsets(devs)
-		if len(offs) > 6 {
-			offs = offs[:6]
-		}
-	}
-	perms := permutations(n)
-	wrapped := make([]disk.Device, n)
-	for i, d := range devs {
-		if d != nil {
-			wrapped[i] = noClose{d}
-		}
-	}
-	type job struct {
-		lv     int
-		chunk  int64
-		layout int
-		off    int64
-		perm   []int
-	}
-	var jobs []job
-	for _, lv := range levels {
-		layouts := []int{0}
-		cs := chunks
-		ps := perms
-		switch lv {
-		case 5:
-			layouts = []int{LeftSymmetric, LeftAsymmetric, RightSymmetric, RightAsymmetric}
-		case 6:
-			layouts = []int{LeftSymmetric, LeftAsymmetric, RightSymmetric, RightAsymmetric}
-		case 10:
-			layouts = []int{0x102}
-		case 1:
-			cs, ps = []int64{0}, perms[:1]
-		case -1:
-			cs = []int64{0}
-		}
-		for _, off := range offs {
-			for _, ch := range cs {
-				for _, la := range layouts {
-					for _, p := range ps {
-						// Pruning: das Mitglied mit der Startsignatur muss Daten-Chunk 0 tragen
-						if fm := firstMember[off]; len(fm) > 0 && (lv == 0 || lv == 5 || lv == -1) {
-							pos0 := 0
-							if lv == 5 && (la == RightSymmetric || la == RightAsymmetric) {
-								pos0 = 1
-							}
-							ok := false
-							for _, m := range fm {
-								if p[pos0] == m {
-									ok = true
-								}
-							}
-							if !ok {
-								continue
-							}
-						}
-						jobs = append(jobs, job{lv, ch, la, off, p})
-					}
-				}
-			}
-		}
-	}
-	var res []Candidate
-	for k, j := range jobs {
-		if o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 {
-			break
-		}
-		if o.Progress != nil && k%32 == 0 {
-			o.Progress(int64(k), int64(len(jobs)))
-		}
-		c := &Config{Level: j.lv, Chunk: j.chunk, Layout: j.layout, Members: make([]disk.Device, n), Names: make([]string, n), DataOffset: make([]int64, n)}
-		for pos, m := range j.perm {
-			c.Members[pos] = wrapped[m]
-			c.Names[pos] = names[m]
-			c.DataOffset[pos] = j.off
-			if devs[m] == nil {
-				c.Names[pos] = "missing"
-			}
-		}
-		dev, err := New(c)
-		if err != nil {
-			continue
-		}
-		s, why := Score(dev)
-		if ps, pw := parityEvidence(c); pw != "" {
-			s += ps
-			why = append(why, fmt.Sprintf("%+d %s", ps, pw))
-		}
-		if s > 0 {
-			res = append(res, Candidate{Config: c, Score: s, Why: why})
-		}
-	}
-	if o.Progress != nil {
-		o.Progress(int64(len(jobs)), int64(len(jobs)))
-	}
-	sort.SliceStable(res, func(a, b int) bool { return res[a].Score > res[b].Score })
-	top := o.Top
-	if top <= 0 {
-		top = 5
-	}
-	if len(res) > top {
-		res = res[:top]
+	res := s.run()
+	stopped := o.Stop != nil && atomic.LoadInt32(o.Stop) != 0
+	if stopped {
+		notes = append(notes, "Suche angehalten – es wurden nicht alle Kombinationen geprüft")
 	}
 	if len(res) == 0 {
 		return nil, notes, fmt.Errorf("keine plausible Konfiguration gefunden – Parameter manuell angeben (raid:LEVEL,CHUNK,LAYOUT:…)")
@@ -550,4 +286,300 @@ func Detect(devs []disk.Device, names []string, o DetectOptions) ([]Candidate, [
 	return res, notes, nil
 }
 
-var _ = crc32.ChecksumIEEE
+// detectMD: Linux-md beschreibt sich selbst, dort gibt es nichts zu raten.
+func detectMD(devs []disk.Device, names []string) (*Candidate, string) {
+	var present []disk.Device
+	var pnames []string
+	for i, d := range devs {
+		if d != nil {
+			present, pnames = append(present, d), append(pnames, names[i])
+		}
+	}
+	c, infos, err := AssembleMD(present, pnames)
+	if err != nil {
+		return nil, ""
+	}
+	dev, err := New(c)
+	if err != nil {
+		return nil, ""
+	}
+	s, why := Score(dev)
+	return &Candidate{Config: c, Score: s + 100, Why: append([]string{"+100 md-Superblock"}, why...)},
+		fmt.Sprintf("Linux-md-Metadaten v%s gefunden (Name %q) – Parameter direkt übernommen", infos[0].Version, infos[0].Name)
+}
+
+type rowKey struct{ chunk, off int64 }
+
+// search probiert alle plausiblen Kombinationen durch.
+type search struct {
+	o       DetectOptions
+	devs    []disk.Device
+	names   []string
+	members []*cachedMember
+	levels  []int
+	chunks  []int64
+	offs    []int64
+	rows    map[rowKey]*rowTable
+	first   map[int64][]int // Mitglieder, die ab diesem Offset wie ein Volume-Anfang aussehen
+}
+
+type job struct {
+	lv     int
+	chunk  int64
+	layout int
+	off    int64
+	perm   []int
+}
+
+// plan legt fest, was geprüft wird, und liefert die Begründung.
+func (s *search) plan() string {
+	for i, d := range s.devs {
+		if d != nil {
+			s.members[i] = newCachedMember(d)
+		}
+	}
+	st := measureLevel(s.devs)
+	lv, why := st.levels()
+	if s.levels = lv; len(s.o.Levels) > 0 {
+		s.levels = s.o.Levels
+	}
+	if len(s.chunks) == 0 {
+		for _, k := range []int64{64, 512, 128, 256, 32, 16, 1024, 8, 4, 2048} { // Übliches zuerst: gilt bei Gleichstand
+			s.chunks = append(s.chunks, k<<10)
+		}
+	}
+	if len(s.offs) == 0 {
+		if s.offs, s.first = findOffsets(s.devs); len(s.offs) > 6 {
+			s.offs = s.offs[:6]
+		}
+	}
+	s.rows = map[rowKey]*rowTable{}
+	for _, off := range s.offs {
+		for _, ch := range s.chunks {
+			s.rows[rowKey{ch, off}] = &rowTable{}
+		}
+	}
+	return why
+}
+
+// jobs ruft f für jede Kombination auf, bis f false liefert.
+func (s *search) jobs(f func(job) bool) {
+	perms := permutations(len(s.devs))
+	for _, lv := range s.levels {
+		layouts, chunks, ps := []int{0}, s.chunks, perms
+		switch lv {
+		case 5, 6:
+			layouts = []int{LeftSymmetric, LeftAsymmetric, RightSymmetric, RightAsymmetric}
+		case 10:
+			layouts = []int{0x102}
+		case 1:
+			chunks, ps = []int64{0}, perms[:1]
+		case -1:
+			chunks = []int64{0}
+		}
+		for _, off := range s.offs {
+			for _, ch := range chunks {
+				for _, la := range layouts {
+					for _, p := range ps {
+						if j := (job{lv, ch, la, off, p}); s.plausible(j) && !f(j) {
+							return
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// plausible siebt ohne Lesen aus: Doppeltes und Reihenfolgen, bei denen der Volume-Anfang nicht vorne liegt.
+func (s *search) plausible(j job) bool {
+	last := -1
+	for _, m := range j.perm { // fehlende Mitglieder sind untereinander austauschbar
+		if s.devs[m] == nil {
+			if m < last {
+				return false
+			}
+			last = m
+		}
+	}
+	n, pos := len(j.perm), 0
+	switch j.lv {
+	case 1:
+		return true
+	case 5, 6:
+		c := Config{Level: j.lv, Layout: j.layout}
+		_, _, pos = c.geometry(n, 0, 0)
+	case 10:
+		for i := 0; n%2 == 0 && i < n; i += 2 { // die zwei Spiegelhälften ebenso
+			if j.perm[i] > j.perm[i+1] {
+				return false
+			}
+		}
+	}
+	fm := s.first[j.off]
+	if len(fm) == 0 || s.devs[j.perm[pos]] == nil { // fehlt genau dieses Mitglied, trägt höchstens die Parität die Signatur
+		return true
+	}
+	for _, m := range fm {
+		if j.perm[pos] == m {
+			return true
+		}
+	}
+	return false
+}
+
+const (
+	firstRound = 20000 // so viele Kombinationen kommen in die genaue Prüfung
+	deepPoints = 60
+)
+
+// run siebt zuerst alle Kombinationen grob und prüft die besten dann genau. Beste zuerst, bei Gleichstand in der
+// Reihenfolge der Suche.
+func (s *search) run() []Candidate {
+	total := int64(0)
+	s.jobs(func(job) bool { total++; return true })
+	tried := s.each(total, firstRound, func(emit func(job) bool) { s.jobs(emit) }, s.try)
+	jobs := make([]job, len(tried))
+	for i, t := range tried {
+		jobs[i] = t.job
+	}
+	top := s.o.Top
+	if top <= 0 {
+		top = 5
+	}
+	best := s.each(int64(len(jobs)), top, func(emit func(job) bool) {
+		for _, j := range jobs {
+			if !emit(j) {
+				return
+			}
+		}
+	}, s.verify)
+	var res []Candidate
+	for _, t := range best {
+		res = append(res, t.Candidate)
+	}
+	return res
+}
+
+type rated struct {
+	Candidate
+	job job
+}
+
+// each bewertet Kombinationen auf allen Kernen und behält die besten.
+func (s *search) each(total int64, limit int, produce func(func(job) bool), rate func(job) *rated) []rated {
+	var res []rated
+	trim := func() {
+		sort.SliceStable(res, func(a, b int) bool { return res[a].Score > res[b].Score })
+		if len(res) > limit {
+			res = res[:limit]
+		}
+	}
+	done := int64(0)
+	_ = ordered.Run(ordered.Workers(), func(emit func(job) bool) error {
+		produce(func(j job) bool { return (s.o.Stop == nil || atomic.LoadInt32(s.o.Stop) == 0) && emit(j) })
+		return nil
+	}, func() func(job) *rated { return rate }, func(c *rated) error {
+		if done%256 == 0 && s.o.Progress != nil {
+			s.o.Progress(done, total)
+		}
+		done++
+		if c != nil {
+			if res = append(res, *c); len(res) > 2*limit+1000 {
+				trim()
+			}
+		}
+		return nil
+	})
+	if s.o.Progress != nil {
+		s.o.Progress(done, total)
+	}
+	trim()
+	return res
+}
+
+func (s *search) config(j job) *Config {
+	n := len(j.perm)
+	c := &Config{Level: j.lv, Chunk: j.chunk, Layout: j.layout, Members: make([]disk.Device, n), Names: make([]string, n), DataOffset: make([]int64, n)}
+	for pos, m := range j.perm {
+		c.Names[pos], c.DataOffset[pos] = "missing", j.off
+		if s.members[m] != nil {
+			c.Members[pos], c.Names[pos] = s.members[m], s.names[m]
+		}
+	}
+	return c
+}
+
+func (s *search) rowsOf(j job) []rowInfo {
+	t := s.rows[rowKey{j.chunk, j.off}]
+	if t == nil || j.lv < 4 || j.lv > 6 {
+		return nil
+	}
+	t.once.Do(func() { t.load(s.devs, j.chunk, j.off) })
+	return t.rows
+}
+
+// try bewertet eine Kombination grob (nil: passt nicht).
+func (s *search) try(j job) *rated {
+	c := s.config(j)
+	dev, err := New(c)
+	if err != nil {
+		return nil
+	}
+	score, why := Score(dev)
+	if ps, pw := parityEvidence(c, s.rowsOf(j), j.perm); pw != "" {
+		score += ps
+		why = append(why, fmt.Sprintf("%+d %s", ps, pw))
+	}
+	if score <= 0 {
+		return nil
+	}
+	return &rated{Candidate{Config: c, Score: score, Why: why}, j}
+}
+
+// verify prüft zusätzlich Strukturen, die ihre eigene Lage kennen, und rechnet bei RAID 6 Q nach.
+func (s *search) verify(j job) *rated {
+	r := s.try(j)
+	if r == nil {
+		return nil
+	}
+	add := func(good, bad int, text string) {
+		if good+bad >= 3 {
+			p := (good - 2*bad) * deepPoints / (good + bad)
+			r.Score += p
+			r.Why = append(r.Why, fmt.Sprintf("%+d "+text, p, good, good+bad))
+		}
+	}
+	good, bad := qEvidence(r.Config, s.rowsOf(j))
+	add(good, bad, "zweite Parität: %d von %d Zeilen stimmen")
+	dev, err := New(r.Config)
+	if err != nil {
+		return nil
+	}
+	good, bad = 0, 0
+	for _, st := range volumeStarts(dev) {
+		g, b := fsx.Evidence(dev, st)
+		good, bad = good+g, bad+b
+	}
+	add(good, bad, "Dateisystem: %d von %d geprüften Strukturen liegen richtig")
+	if r.Score <= 0 {
+		return nil
+	}
+	return r
+}
+
+// volumeStarts liefert, wo auf d Dateisysteme beginnen (höchstens vier).
+func volumeStarts(d disk.Device) []int64 {
+	var out []int64
+	if t, err := part.Read(d); err == nil {
+		for _, p := range t.Partitions {
+			if p.Type != 0x05 && p.Type != 0x0F && p.Type != 0x85 && len(out) < 4 {
+				out = append(out, int64(p.StartLBA)*int64(t.SectorSize))
+			}
+		}
+	}
+	if len(out) == 0 {
+		return []int64{0}
+	}
+	return out
+}

@@ -63,11 +63,10 @@ func cmdPhotos(args []string) error {
 
 	case "dups", "duplikate":
 		ui.Header("Doppelte Dateien")
-		p := ui.NewProgress("Prüfe", 0)
+		p := ui.NewCount("Prüfe", 0)
 		groups, err := photos.FindDuplicates(pos[1], func(done, total int) {
 			if total > 0 {
-				p.Reset("Prüfe", int64(total))
-				p.Set(int64(done))
+				p.SetOf("Prüfe", int64(done), int64(total))
 			}
 		}, stopped)
 		p.Finish()

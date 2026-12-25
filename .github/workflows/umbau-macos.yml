@@ -72,7 +72,8 @@ jobs:
       - name: macOS prüft und vergleicht jede Datei
         run: |
           set -uo pipefail
-          hdiutil detach "$DEV" || hdiutil detach -force "$DEV"
+          # macOS durchsucht das neue Laufwerk manchmal noch: ein paar Sekunden Geduld
+          for i in $(seq 10); do hdiutil detach "$DEV" && break; [ $i -lt 10 ] || hdiutil detach -force "$DEV"; sleep 3; done
           DEV=$(hdiutil attach t.dmg | awk 'NR==1{print $1}')
           sleep 3
           diskutil list "$DEV"

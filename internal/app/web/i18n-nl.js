@@ -1042,6 +1042,8 @@ window.FPT_XL = {
   "or": "of",
   "$1 of $2": "$1 van $2",
   "$1 of $2 · $3 left": "$1 van $2 · nog $3",
+  "$1 left": "nog $1",
+  "$1 left$2": "nog $1$2",
   "Active jobs": "Actieve taken",
   "All": "Alle",
   "Show all": "Alles tonen",

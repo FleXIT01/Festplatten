@@ -33,6 +33,16 @@ type Ext struct {
 
 // OpenExt öffnet ext2/3/4 ab off.
 func OpenExt(r ReaderAt, off int64) (*Ext, error) {
+	e, err := openExtHeader(r, off)
+	if err != nil {
+		return nil, err
+	}
+	e.gdt = read(r, off+int64(e.firstData+1)*e.bs, int(int64(e.groups)*e.descSize))
+	return e, nil
+}
+
+// openExtHeader liest nur den Superblock, nicht die Gruppendeskriptoren.
+func openExtHeader(r ReaderAt, off int64) (*Ext, error) {
 	sb := read(r, off+1024, 1024)
 	if len(sb) < 1024 || le16(sb, 56) != 0xEF53 {
 		return nil, fmt.Errorf("kein ext-Superblock")
@@ -68,11 +78,9 @@ func OpenExt(r ReaderAt, off int64) (*Ext, error) {
 	if e.groups == 0 || e.groups > 1<<22 {
 		return nil, fmt.Errorf("unplausible Gruppenzahl")
 	}
-	gdtLen := int64(e.groups) * e.descSize
-	if gdtLen > 64<<20 {
+	if int64(e.groups)*e.descSize > 64<<20 {
 		return nil, fmt.Errorf("Gruppendeskriptortabelle zu groß")
 	}
-	e.gdt = read(r, off+int64(e.firstData+1)*e.bs, int(gdtLen))
 	e.kind = parseExt(sb).Type
 	return e, nil
 }

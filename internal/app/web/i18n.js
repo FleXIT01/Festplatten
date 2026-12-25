@@ -801,12 +801,13 @@ const EN = {
 const EN_RE = [
   [/^(\d+) ausgewählt · (.+)$/, '$1 selected · $2'], [/^Alle (\d+) Attribute$/, 'All $1 attributes'], [/^Fehlerprotokoll \((\d+)\)$/, 'Error log ($1)'], [/^(\d+) gelöscht$/, '$1 deleted'],
   [/^(\d+) auffällig$/, '$1 suspicious'], [/^Lebensdauer (\d+) %$/, '$1 % life left'], [/^seit ([\d.]+)$/, 'since $1'], [/^Fehler (\d+)$/, 'Error $1'],
-  [/^([\d.,]+ \S*B) von ([\d.,]+ \S*B)(.*)$/, (m, a, b, c) => { // „a von b · Tempo · noch Zeit · Zusatz“
+  [/^([\d.,]+(?: \S*B)?) von ([\d.,]+(?: \S*B)?)(| · .*)$/, (m, a, b, c) => { // „a von b · Tempo · noch Zeit · Zusatz“
     const [rate, rest] = c.split(' · noch ');
     if (rest === undefined) return xl('$1 of $2').replace('$1', a).replace('$2', b) + c;
     const [eta, ...extra] = rest.split(' · ');
     return [xl('$1 of $2 · $3 left').replace('$1', a).replace('$2', b + rate).replace('$3', eta), ...extra].join(' · ');
   }],
+  [/^noch (\d[^·]*)$/, '$1 left'], [/^noch (\d[^·]*?)( · .+)$/, '$1 left$2'],
   [/^← (.+)$/, (m, a) => '← ' + (EN[a] !== undefined ? xl(EN[a]) : a)],
   [/^Festplatten-Toolkit (\S+) – sicher löschen, retten, entschlüsseln, klonen, diagnostizieren\. Freie Software unter der Apache-Lizenz 2\.0\.$/, 'Festplatten-Toolkit $1 – secure erase, recover, decrypt, clone, diagnose. Free software under the Apache License 2.0.'],
   [/^Eintrag „Festplatten-Toolkit“ im Anwendungsmenü anlegen – danach startet fpt per Klick, ohne Terminal\.$/, 'Add “Festplatten-Toolkit” to the application menu – then fpt starts with a click, without a terminal.'],
