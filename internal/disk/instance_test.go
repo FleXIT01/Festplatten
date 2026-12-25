@@ -133,7 +133,8 @@ func TestAnsteckKennung(t *testing.T) {
 		for end := time.Now().Add(5 * time.Second); !Lost(d) && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
 		}
 		if !Lost(d) {
-			t.Error("Abstecken nicht bemerkt")
+			_, err := d.ReadAt(AlignedBuf(4096), 0)
+			t.Errorf("Abstecken nicht bemerkt (Lesen: %v, Liste: %v)", err, FindInfo(dev) != nil)
 		} else {
 			t.Logf("Runde %d: Abstecken am offenen Griff bemerkt", i+1)
 		}
