@@ -20,8 +20,6 @@
 132 internal/fsx/zfs.go OpenZFS
 130 internal/fde/bitlocker_create.go bdeArtifacts
 130 internal/fleet/fleet.go Server.dashboard
-127 internal/app/cmd_crypt.go cmdUnlock
-127 internal/app/cmd_fall.go cmdFall
 127 internal/vdisk/dmg.go openDMG
 126 internal/ata/simdrive.go SimDrive.SimATA
 125 internal/disk/disk_linux.go List
@@ -50,7 +48,6 @@
 108 internal/fsx/f2fs.go OpenF2FS
 108 internal/zstd/zstd.go frameState.readLiterals
 107 internal/app/cmd_fleet.go fleetAgent
-107 internal/app/cmd_resize.go cmdPartUmbau
 106 internal/cert/cert.go rows
 106 internal/vdisk/ewf2.go openEWF2
 106 internal/zstd/zstd.go readHuffman

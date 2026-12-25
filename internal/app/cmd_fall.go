@@ -130,59 +130,76 @@ func cmdFall(args []string) error {
 			}
 			ui.Printf("  %s  %s\n", h, p)
 		}
-	case "zeigen", "show", "pruefen", "prüfen", "verify":
-		r, err := fall.Verify(dir)
-		if err != nil {
-			return err
-		}
-		ui.Printf("Fallakte %s – %s (%d Einträge)\n\n", r.Case.ID, r.Case.Title, len(r.Entries))
-		if pos[0] == "zeigen" || pos[0] == "show" {
-			for _, e := range r.Entries {
-				ui.Printf("%3d  %s  %-9s %s\n", e.Seq, e.Time.Local().Format("02.01.2006 15:04:05"), e.Type, e.Text)
-			}
-			ui.Println()
-		}
-		if !r.OK() {
-			for _, p := range r.Problems {
-				ui.Err("%s", p)
-			}
-			return fmt.Errorf("Fallakte ist VERÄNDERT oder BESCHÄDIGT")
-		}
-		if r.Sealed {
-			ui.OK("Fallakte unversehrt, abgeschlossen am %s, Signatur gültig", r.Seal.Time.Local().Format("02.01.2006 15:04"))
-		} else {
-			ui.OK("Fallakte unversehrt – Hash-Kette lückenlos (noch nicht abgeschlossen)")
-		}
+	case "zeigen", "show":
+		return fallShow(dir, true)
+	case "pruefen", "prüfen", "verify":
+		return fallShow(dir, false)
 	case "bericht", "report":
-		r, err := fall.Verify(dir)
-		if err != nil {
-			return err
-		}
-		out := *htmlOut
-		if out == "" {
-			out = filepath.Join(dir, "bericht.html")
-		}
-		if err := writeOutput(out, []byte(fall.RenderHTML(r)), 0o644); err != nil {
-			return err
-		}
-		ui.OK("Bericht: %s (im Browser öffnen und drucken)", out)
-		if !r.OK() {
-			return fmt.Errorf("Fallakte ist VERÄNDERT oder BESCHÄDIGT – siehe Bericht")
-		}
+		return fallReport(dir, *htmlOut)
 	case "abschliessen", "abschließen", "close", "seal":
-		key, err := cert.LoadOrCreateKey()
-		if err != nil {
-			return err
-		}
-		s, err := fall.Close(dir, key)
-		if err != nil {
-			return err
-		}
-		ui.OK("Fallakte abgeschlossen und signiert (%d Einträge, Endstand %s…)", s.Entries, s.LastHash[:16])
-		ui.Info("Schlüssel-Fingerabdruck: %s", cert.Fingerprint(key.Public().(ed25519.PublicKey)))
+		return fallSeal(dir)
 	default:
 		return fmt.Errorf("unbekannter Unterbefehl %q", pos[0])
 	}
+	return nil
+}
+
+// fallShow prüft die Hash-Kette und zeigt auf Wunsch alle Einträge.
+func fallShow(dir string, list bool) error {
+	r, err := fall.Verify(dir)
+	if err != nil {
+		return err
+	}
+	ui.Printf("Fallakte %s – %s (%d Einträge)\n\n", r.Case.ID, r.Case.Title, len(r.Entries))
+	if list {
+		for _, e := range r.Entries {
+			ui.Printf("%3d  %s  %-9s %s\n", e.Seq, e.Time.Local().Format("02.01.2006 15:04:05"), e.Type, e.Text)
+		}
+		ui.Println()
+	}
+	if !r.OK() {
+		for _, p := range r.Problems {
+			ui.Err("%s", p)
+		}
+		return fmt.Errorf("Fallakte ist VERÄNDERT oder BESCHÄDIGT")
+	}
+	if r.Sealed {
+		ui.OK("Fallakte unversehrt, abgeschlossen am %s, Signatur gültig", r.Seal.Time.Local().Format("02.01.2006 15:04"))
+	} else {
+		ui.OK("Fallakte unversehrt – Hash-Kette lückenlos (noch nicht abgeschlossen)")
+	}
+	return nil
+}
+
+func fallReport(dir, out string) error {
+	r, err := fall.Verify(dir)
+	if err != nil {
+		return err
+	}
+	if out == "" {
+		out = filepath.Join(dir, "bericht.html")
+	}
+	if err := writeOutput(out, []byte(fall.RenderHTML(r)), 0o644); err != nil {
+		return err
+	}
+	ui.OK("Bericht: %s (im Browser öffnen und drucken)", out)
+	if !r.OK() {
+		return fmt.Errorf("Fallakte ist VERÄNDERT oder BESCHÄDIGT – siehe Bericht")
+	}
+	return nil
+}
+
+func fallSeal(dir string) error {
+	key, err := cert.LoadOrCreateKey()
+	if err != nil {
+		return err
+	}
+	s, err := fall.Close(dir, key)
+	if err != nil {
+		return err
+	}
+	ui.OK("Fallakte abgeschlossen und signiert (%d Einträge, Endstand %s…)", s.Entries, s.LastHash[:16])
+	ui.Info("Schlüssel-Fingerabdruck: %s", cert.Fingerprint(key.Public().(ed25519.PublicKey)))
 	return nil
 }
 

@@ -200,92 +200,83 @@ func cmdPartUmbau(c *command, sub string, pos []string, o umbauOpts) error {
 		printJSON(layoutOf(dev, t))
 		return nil
 	}
-	var wants []resize.Want
+	wants, err := umbauWants(sub, pos, t)
+	if err != nil {
+		return err
+	}
+	return umbauExec(dev, t, size, wants, o)
+}
+
+// umbauWants übersetzt den Unterbefehl in die gewünschten Partitionen.
+func umbauWants(sub string, pos []string, t *part.Table) ([]resize.Want, error) {
+	one := func(w resize.Want, err error) ([]resize.Want, error) { return []resize.Want{w}, err }
 	switch sub {
 	case "resize", "groesse":
 		if len(pos) < 4 {
-			return fmt.Errorf("Form: part resize GERÄT NR GRÖSSE|max")
+			return nil, fmt.Errorf("Form: part resize GERÄT NR GRÖSSE|max")
 		}
-		w, err := parseWant(pos[2]+":size="+pos[3], t)
-		if err != nil {
-			return err
-		}
-		wants = append(wants, w)
+		return one(parseWant(pos[2]+":size="+pos[3], t))
 	case "grow", "vergroessern":
 		if len(pos) < 3 {
-			return fmt.Errorf("Form: part grow GERÄT NR")
+			return nil, fmt.Errorf("Form: part grow GERÄT NR")
 		}
-		w, err := parseWant(pos[2]+":size=max", t)
-		if err != nil {
-			return err
-		}
-		wants = append(wants, w)
+		return one(parseWant(pos[2]+":size=max", t))
 	case "shrink", "verkleinern":
 		if len(pos) < 4 {
-			return fmt.Errorf("Form: part shrink GERÄT NR GRÖSSE")
+			return nil, fmt.Errorf("Form: part shrink GERÄT NR GRÖSSE")
 		}
-		w, err := parseWant(pos[2]+":size="+pos[3], t)
-		if err != nil {
-			return err
-		}
-		wants = append(wants, w)
+		return one(parseWant(pos[2]+":size="+pos[3], t))
 	case "move", "verschieben":
 		if len(pos) < 4 {
-			return fmt.Errorf("Form: part move GERÄT NR ZIEL (Anfang in Byte, +500M/-500M oder anfang/ende)")
+			return nil, fmt.Errorf("Form: part move GERÄT NR ZIEL (Anfang in Byte, +500M/-500M oder anfang/ende)")
 		}
-		w, err := moveWant(pos[2], pos[3], t)
-		if err != nil {
-			return err
-		}
-		wants = append(wants, w)
+		return one(moveWant(pos[2], pos[3], t))
 	case "ausdehnen", "extend", "c-vergroessern":
-		idx := 0
-		if len(pos) >= 3 {
-			n, err := strconv.Atoi(pos[2])
-			if err != nil {
-				return fmt.Errorf("Partitionsnummer %q ungültig", pos[2])
-			}
-			idx = n
-		} else if idx, err = resize.PickGrow(t); err != nil {
-			return err
+		idx, err := partArg(pos, 2, t, resize.PickGrow)
+		if err != nil {
+			return nil, err
 		}
 		ui.Info("Vergrößere %s um den freien Platz dahinter.", resize.Describe(t, idx))
-		if wants, err = resize.WantsGrowInto(t, idx); err != nil {
-			return err
-		}
+		return resize.WantsGrowInto(t, idx)
 	case "platz", "make-space":
 		if len(pos) < 3 {
-			return fmt.Errorf("Form: part platz GERÄT GRÖSSE [NR]")
+			return nil, fmt.Errorf("Form: part platz GERÄT GRÖSSE [NR]")
 		}
 		b, err := ui.ParseSize(pos[2])
 		if err != nil {
-			return err
+			return nil, err
 		}
-		idx := 0
-		if len(pos) >= 4 {
-			if idx, err = strconv.Atoi(pos[3]); err != nil {
-				return fmt.Errorf("Partitionsnummer %q ungültig", pos[3])
-			}
-		} else if idx, err = resize.PickShrink(t); err != nil {
-			return err
+		idx, err := partArg(pos, 3, t, resize.PickShrink)
+		if err != nil {
+			return nil, err
 		}
 		ui.Info("Verkleinere %s um %s; der Platz wird dahinter frei.", resize.Describe(t, idx), ui.SI(b))
-		if wants, err = resize.WantsMakeSpace(t, idx, b); err != nil {
-			return err
-		}
-	default: // umbau
-		if len(pos) < 3 {
-			return fmt.Errorf("Form: part umbau GERÄT NR:start=…,size=… [NR:…]")
-		}
-		for _, a := range pos[2:] {
-			w, err := parseWant(a, t)
-			if err != nil {
-				return err
-			}
-			wants = append(wants, w)
-		}
+		return resize.WantsMakeSpace(t, idx, b)
 	}
-	return umbauExec(dev, t, size, wants, o)
+	if len(pos) < 3 { // umbau
+		return nil, fmt.Errorf("Form: part umbau GERÄT NR:start=…,size=… [NR:…]")
+	}
+	var wants []resize.Want
+	for _, a := range pos[2:] {
+		w, err := parseWant(a, t)
+		if err != nil {
+			return nil, err
+		}
+		wants = append(wants, w)
+	}
+	return wants, nil
+}
+
+// partArg liest die Partitionsnummer an Stelle i; fehlt sie, sucht pick die passende.
+func partArg(pos []string, i int, t *part.Table, pick func(*part.Table) (int, error)) (int, error) {
+	if len(pos) <= i {
+		return pick(t)
+	}
+	n, err := strconv.Atoi(pos[i])
+	if err != nil {
+		return 0, fmt.Errorf("Partitionsnummer %q ungültig", pos[i])
+	}
+	return n, nil
 }
 
 // umbauExec plant und führt die Wünsche aus (gemeinsam für alle Umbau-Befehle und Assistenten).

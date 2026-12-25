@@ -32,6 +32,11 @@ func init() {
        Direkt in anderen Befehlen nutzbar: fpt undelete "crypt:/dev/sdb" --out gerettet`, run: cmdUnlock})
 }
 
+type unlockOpts struct {
+	path, out, files string
+	mount, ro, info  bool
+}
+
 func cmdUnlock(args []string) error {
 	c := find("unlock")
 	fs := flags(c)
@@ -59,7 +64,11 @@ func cmdUnlock(args []string) error {
 	case *mount && runtime.GOOS == "windows":
 		return mountWindows(pos[0])
 	}
-	d, err := disk.Open(pos[0], disk.OpenOptions{})
+	o := unlockOpts{path: pos[0], out: *out, files: *files, mount: *mount, ro: *ro, info: *info}
+	if strings.HasSuffix(strings.ToLower(o.out), ".vhd") {
+		return fmt.Errorf("für VHD bitte 'fpt image create crypt:… ziel.vhd' verwenden")
+	}
+	d, err := disk.Open(o.path, disk.OpenOptions{})
 	if err != nil {
 		return err
 	}
@@ -72,17 +81,9 @@ func cmdUnlock(args []string) error {
 	}
 	defer closeD()
 	fixed := *offS != "" || *partN > 0
-	var at fde.Found
-	switch {
-	case *offS != "":
-		if at.Offset, err = ui.ParseSize(*offS); err != nil {
-			return err
-		}
-	case *partN > 0:
-		at.Part = *partN
-		if at.Offset, err = fde.ResolveOffset(d, fmt.Sprintf("#%d", *partN)); err != nil {
-			return err
-		}
+	at, err := unlockAt(d, *offS, *partN)
+	if err != nil {
+		return err
 	}
 	found, _ := fde.Locate(d)
 	if !fixed && len(found) > 0 {
@@ -93,30 +94,12 @@ func cmdUnlock(args []string) error {
 	}
 	if !fde.IsLUKS(d, at.Offset) && !fde.IsBitLocker(d, at.Offset) {
 		if ap, aoff := findFileVault(d, at.Offset); ap != nil {
-			switch {
-			case *files != "" && !*info:
-				if err := unlockAPFS(ap, aoff, false); err != nil {
-					return err
-				}
-				closeD()
-				return copyOut("crypt:"+pos[0], *files)
-			case *mount:
-				closeD()
-				return mountMac(pos[0])
-			case *out != "" && !*info:
-				return fmt.Errorf("FileVault verschlüsselt jede Datei einzeln, ein entschlüsseltes Image gibt es deshalb nicht – die Dateien mit --files herausholen")
-			}
-			return unlockAPFS(ap, aoff, *info)
+			return unlockFileVault(ap, aoff, o, closeD)
 		}
 	}
-	if *info {
+	if o.info {
 		if len(found) > 1 && !fixed {
-			for _, f := range found {
-				if err := cryptInfo(d, f); err != nil {
-					return err
-				}
-			}
-			return nil
+			return cryptInfos(d, found)
 		}
 		return cryptInfo(d, at)
 	}
@@ -131,32 +114,75 @@ func cmdUnlock(args []string) error {
 	}
 	ui.OK("%s – entschlüsselte Größe %s", v.Info, ui.SI(v.Size()))
 	fsName := describeInside(v)
-	src := "crypt:" + pos[0]
+	src := "crypt:" + o.path
 	if at.Part > 0 {
 		src += fmt.Sprintf("#%d", at.Part)
 	} else if at.Offset > 0 {
 		src += fmt.Sprintf("@%d", at.Offset)
 	}
 	switch {
-	case *files != "":
+	case o.files != "":
 		closeD()
-		return copyOut(src, *files)
-	case *mount:
+		return copyOut(src, o.files)
+	case o.mount:
 		closeD()
-		return mountLinux(pos[0], at, v, fsName, *ro)
-	case *out == "":
-		ui.Info("Dateien herausholen: fpt unlock %s --files ZIELORDNER – im Dateimanager öffnen: --mount – als Image: --out DATEI.img", pos[0])
+		return mountLinux(o.path, at, v, fsName, o.ro)
+	case o.out == "":
+		ui.Info("Dateien herausholen: fpt unlock %s --files ZIELORDNER – im Dateimanager öffnen: --mount – als Image: --out DATEI.img", o.path)
 		return nil
 	}
-	if strings.HasSuffix(strings.ToLower(*out), ".vhd") {
-		return fmt.Errorf("für VHD bitte 'fpt image create crypt:… ziel.vhd' verwenden")
+	return unlockImage(v, o.out)
+}
+
+// unlockAt: die mit --offset oder --part gewählte Stelle (sonst der Anfang).
+func unlockAt(d disk.Device, off string, partN int) (at fde.Found, err error) {
+	switch {
+	case off != "":
+		if at.Offset, err = ui.ParseSize(off); err != nil {
+			return at, err
+		}
+	case partN > 0:
+		at.Part = partN
+		if at.Offset, err = fde.ResolveOffset(d, fmt.Sprintf("#%d", partN)); err != nil {
+			return at, err
+		}
 	}
+	return at, nil
+}
+
+func unlockFileVault(ap *fsx.APFS, aoff int64, o unlockOpts, closeD func()) error {
+	switch {
+	case o.files != "" && !o.info:
+		if err := unlockAPFS(ap, aoff, false); err != nil {
+			return err
+		}
+		closeD()
+		return copyOut("crypt:"+o.path, o.files)
+	case o.mount:
+		closeD()
+		return mountMac(o.path)
+	case o.out != "" && !o.info:
+		return fmt.Errorf("FileVault verschlüsselt jede Datei einzeln, ein entschlüsseltes Image gibt es deshalb nicht – die Dateien mit --files herausholen")
+	}
+	return unlockAPFS(ap, aoff, o.info)
+}
+
+func cryptInfos(d disk.Device, found []fde.Found) error {
+	for _, f := range found {
+		if err := cryptInfo(d, f); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func unlockImage(v *fde.Volume, out string) error {
 	p := ui.NewProgress("Entschlüsseln", v.Size())
-	res, err := imaging.CreateImage(v, *out, imaging.Options{Compress: strings.HasSuffix(*out, ".gz"), Progress: p, Stop: &Stop}, &imaging.Meta{Tool: "fpt unlock", Source: v.Path(), Size: v.Size(), SectorSize: 512})
+	res, err := imaging.CreateImage(v, out, imaging.Options{Compress: strings.HasSuffix(out, ".gz"), Progress: p, Stop: &Stop}, &imaging.Meta{Tool: "fpt unlock", Source: v.Path(), Size: v.Size(), SectorSize: 512})
 	if err != nil {
 		return err
 	}
-	ui.OK("Entschlüsseltes Image: %s (%s, SHA-256 %s)", *out, ui.SI(res.Bytes), res.SHA256)
+	ui.OK("Entschlüsseltes Image: %s (%s, SHA-256 %s)", out, ui.SI(res.Bytes), res.SHA256)
 	return nil
 }
 
