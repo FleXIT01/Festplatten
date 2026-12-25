@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/flexit01/festplatten/internal/config"
@@ -97,121 +96,136 @@ func cmdMonitor(args []string) error {
 	if err := os.MkdirAll(filepath.Dir(*logPath), 0o755); err != nil {
 		return err
 	}
-	th := monThresholds{MaxTemp: *maxTemp, MaxRealloc: *maxRealloc, MaxPending: *maxPending, MaxWear: *maxWear, MinHealth: *minHealth}
-	mc := mailConfig{From: *mailFrom, Server: *smtpSrv, User: os.Getenv("FPT_SMTP_USER"), Pass: os.Getenv("FPT_SMTP_PASSWORD")}
+	m := &monitor{targets: pos, logPath: *logPath, asJSON: *asJSON, prev: lastSamples(*logPath), // auch per Zeitplan mit dem Verlauf vergleichen
+		th:     monThresholds{MaxTemp: *maxTemp, MaxRealloc: *maxRealloc, MaxPending: *maxPending, MaxWear: *maxWear, MinHealth: *minHealth},
+		alerts: map[string][]string{}, samples: map[string]monSample{},
+		mail: mailConfig{From: *mailFrom, Server: *smtpSrv, User: os.Getenv("FPT_SMTP_USER"), Pass: os.Getenv("FPT_SMTP_PASSWORD")}}
 	for _, a := range strings.Split(*mailTo, ",") {
 		if a = strings.TrimSpace(a); a != "" {
-			mc.To = append(mc.To, a)
+			m.mail.To = append(m.mail.To, a)
 		}
 	}
-	if (len(mc.To) > 0) != (mc.Server != "") {
+	if (len(m.mail.To) > 0) != (m.mail.Server != "") {
 		return fmt.Errorf("für E-Mails sind --mail-to und --smtp nötig")
 	}
 	if *mailTest {
-		if !mc.enabled() {
-			return fmt.Errorf("--mail-test braucht --mail-to und --smtp")
-		}
-		if err := sendMail(mc, "fpt: Probe-E-Mail der Laufwerksüberwachung", "Diese Probe zeigt: Warnungen von fpt monitor kommen an.\n"); err != nil {
-			return fmt.Errorf("E-Mail: %v", err)
-		}
-		ui.OK("Probe-E-Mail an %s verschickt.", strings.Join(mc.To, ", "))
-		return nil
-	}
-	logFailed := false
-	prev := lastSamples(*logPath) // auch bei Einzelmessungen per Zeitplan mit dem Verlauf vergleichen
-	var alerts map[string][]string
-	samples := map[string]monSample{}
-	measure := func() {
-		alerts = map[string][]string{}
-		defer func() {
-			if len(alerts) == 0 || !mc.enabled() {
-				return
-			}
-			host := hostnameOr("?")
-			subj := fmt.Sprintf("fpt: Laufwerkswarnung auf %s (%d Laufwerk(e))", host, len(alerts))
-			if err := sendMail(mc, subj, alertBody(host, alerts, samples)); err != nil {
-				ui.Err("Warn-E-Mail nicht verschickt: %v", err)
-			} else {
-				ui.OK("Warn-E-Mail an %s verschickt.", strings.Join(mc.To, ", "))
-			}
-		}()
-		var targets []string
-		if len(pos) > 0 {
-			targets = pos
-		} else {
-			ds, _ := disk.List()
-			for _, d := range ds {
-				if d.Transport != "file" && !d.Virtual { // Loop/Snap/Abbilder haben kein SMART
-					targets = append(targets, d.Path)
-				}
-			}
-		}
-		for _, path := range targets {
-			d, err := openRead(path, false)
-			if err != nil {
-				continue
-			}
-			r, err := smart.Read(d)
-			d.Close()
-			if err != nil {
-				continue
-			}
-			s := newSample(path, r, disk.InfoFor(path))
-			// Warnungen (auch bei Verschlechterung gegenüber der letzten Messung)
-			var pp *monSample
-			if p, ok := prev[path]; ok {
-				pp = &p
-			}
-			s.Warnings = monWarnings(&s, r, pp, th)
-			if pp != nil {
-				if nw := newWarnings(s.Warnings, pp.Warnings); len(nw) > 0 {
-					alerts[path] = nw
-				}
-			} else if len(s.Warnings) > 0 {
-				alerts[path] = s.Warnings
-			}
-			samples[path] = s
-			prev[path] = s
-			// Verlauf schreiben
-			if err := appendJSONLine(*logPath, s); err != nil && !logFailed {
-				logFailed = true
-				ui.Warn("Der Verlauf %s lässt sich nicht schreiben: %v", *logPath, err)
-			}
-			if *asJSON {
-				b, _ := json.Marshal(s)
-				ui.Printf("%s\n", b)
-				continue
-			}
-			line := fmt.Sprintf("%s  %-16s  %s  %d°C  Zustand %s", s.Time.Format("15:04:05"), trunc(s.Model, 16), path, s.Temperature, s.Health)
-			if len(s.Warnings) > 0 {
-				ui.Warn("%s  ⚠ %v", line, s.Warnings)
-			} else {
-				ui.Info("%s", line)
-			}
-		}
+		return testMail(m.mail)
 	}
 	if *once {
-		measure()
+		m.measure()
 		ui.OK("Verlauf: %s", *logPath)
 		return nil
 	}
 	ui.Header("Laufwerksüberwachung")
 	ui.Info("Messung alle %d s, Verlauf in %s – beenden mit Strg+C.", *interval, *logPath)
-	measure()
-	t := time.NewTicker(time.Duration(*interval) * time.Second)
-	defer t.Stop()
-	for {
-		select {
-		case <-t.C:
-			if atomic.LoadInt32(&Stop) != 0 {
-				return nil
-			}
-			measure()
-		}
-		if atomic.LoadInt32(&Stop) != 0 {
-			return nil
+	for !stopped() {
+		m.measure()
+		next := time.Now().Add(time.Duration(*interval) * time.Second)
+		for !stopped() && time.Now().Before(next) {
+			time.Sleep(200 * time.Millisecond)
 		}
 	}
+	return nil
+}
+
+func testMail(mc mailConfig) error {
+	if !mc.enabled() {
+		return fmt.Errorf("--mail-test braucht --mail-to und --smtp")
+	}
+	if err := sendMail(mc, "fpt: Probe-E-Mail der Laufwerksüberwachung", "Diese Probe zeigt: Warnungen von fpt monitor kommen an.\n"); err != nil {
+		return fmt.Errorf("E-Mail: %v", err)
+	}
+	ui.OK("Probe-E-Mail an %s verschickt.", strings.Join(mc.To, ", "))
+	return nil
+}
+
+// monitor ist ein Lauf von 'fpt monitor'.
+type monitor struct {
+	targets   []string // leer = alle Laufwerke
+	logPath   string
+	logFailed bool // Warnung dazu kam schon
+	asJSON    bool
+	th        monThresholds
+	mail      mailConfig
+
+	prev, samples map[string]monSample
+	alerts        map[string][]string // neue Warnungen, die noch niemand per E-Mail bekommen hat
+}
+
+// measure misst jedes Laufwerk einmal und verschickt neue Warnungen.
+func (m *monitor) measure() {
+	targets := m.targets
+	if len(targets) == 0 {
+		ds, _ := disk.List()
+		for _, d := range ds {
+			if d.Transport != "file" && !d.Virtual { // Loop/Snap/Abbilder haben kein SMART
+				targets = append(targets, d.Path)
+			}
+		}
+	}
+	for _, path := range targets {
+		if stopped() {
+			break
+		}
+		d, err := openRead(path, false)
+		if err != nil {
+			continue
+		}
+		r, err := smart.Read(d)
+		d.Close()
+		if err == nil {
+			m.record(path, r)
+		}
+	}
+	m.notify()
+}
+
+// record vergleicht mit der letzten Messung, schreibt den Verlauf und gibt die Messung aus.
+func (m *monitor) record(path string, r *smart.Report) {
+	s := newSample(path, r, disk.InfoFor(path))
+	var before *monSample
+	if p, ok := m.prev[path]; ok {
+		before = &p
+	}
+	s.Warnings = monWarnings(&s, r, before, m.th)
+	fresh := s.Warnings
+	if before != nil {
+		fresh = newWarnings(s.Warnings, before.Warnings)
+	}
+	if len(fresh) > 0 {
+		m.alerts[path] = append(newWarnings(m.alerts[path], fresh), fresh...)
+	}
+	m.samples[path], m.prev[path] = s, s
+	if err := appendJSONLine(m.logPath, s); err != nil && !m.logFailed {
+		m.logFailed = true
+		ui.Warn("Der Verlauf %s lässt sich nicht schreiben: %v", m.logPath, err)
+	}
+	if m.asJSON {
+		b, _ := json.Marshal(s)
+		ui.Printf("%s\n", b)
+		return
+	}
+	line := fmt.Sprintf("%s  %-16s  %s  %d°C  Zustand %s", s.Time.Format("15:04:05"), trunc(s.Model, 16), path, s.Temperature, s.Health)
+	if len(s.Warnings) > 0 {
+		ui.Warn("%s  ⚠ %v", line, s.Warnings)
+	} else {
+		ui.Info("%s", line)
+	}
+}
+
+// notify verschickt offene Warnungen. Klappt es nicht, kommen sie nach der nächsten Messung noch einmal dran.
+func (m *monitor) notify() {
+	if len(m.alerts) == 0 || !m.mail.enabled() {
+		return
+	}
+	host := hostnameOr("?")
+	subj := fmt.Sprintf("fpt: Laufwerkswarnung auf %s (%d Laufwerk(e))", host, len(m.alerts))
+	if err := sendMail(m.mail, subj, alertBody(host, m.alerts, m.samples)); err != nil {
+		ui.Err("Warn-E-Mail nicht verschickt: %v", err)
+		return
+	}
+	m.alerts = map[string][]string{}
+	ui.OK("Warn-E-Mail an %s verschickt.", strings.Join(m.mail.To, ", "))
 }
 
 // appendJSONLine hängt v als eine Zeile an die Datei an.

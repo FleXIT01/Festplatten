@@ -58,6 +58,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   `fpt monitor` warnt, wenn sich der Verlauf nicht schreiben lässt.
 - **Dateien retten in der Oberfläche:** War der Platz für temporäre Dateien voll, konnte die Auswahl abgeschnitten werden,
   und es fehlten Dateien. Jetzt kommt eine Fehlermeldung.
+- **Laufwerksüberwachung (`fpt monitor`):** Kam eine Warn-E-Mail nicht durch, zum Beispiel ohne Internet, ging die Warnung
+  verloren. Jetzt versucht fpt es nach der nächsten Messung noch einmal. „Anhalten“ und Strg+C wirken sofort.
 - **Klonen auf ein kleineres Laufwerk:** Ein Fehler beim Sichern der Partitionstabelle wird jetzt gemeldet.
 
 ## [2.13.1] – 2026-12-25

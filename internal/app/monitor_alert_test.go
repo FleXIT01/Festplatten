@@ -116,3 +116,17 @@ func writeFile(t *testing.T, p, s string) {
 		t.Fatal(err)
 	}
 }
+
+// Kommt die E-Mail nicht durch, darf die Warnung nicht verloren gehen.
+func TestMonitorKeepsUnsentAlerts(t *testing.T) {
+	m := &monitor{logPath: filepath.Join(t.TempDir(), "v.jsonl"), th: monThresholds{MaxTemp: 40},
+		prev: map[string]monSample{}, samples: map[string]monSample{}, alerts: map[string][]string{},
+		mail: mailConfig{To: []string{"a@example.com"}, Server: "127.0.0.1:1"}}
+	hot := &smart.Report{TemperatureC: 70, Health: "GUT", HealthPct: 100}
+	m.record("/dev/x", hot)
+	m.notify()
+	m.record("/dev/x", hot) // unverändert, also keine neue Warnung
+	if len(m.alerts["/dev/x"]) != 1 {
+		t.Fatalf("offene Warnungen: %v", m.alerts)
+	}
+}

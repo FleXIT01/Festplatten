@@ -105,21 +105,7 @@ func cmdRescue(args []string) error {
 		config.mapf = rescueMapPath(dstPath, targetDevice)
 	}
 	if config.planOnly {
-		plan, err := makeRescuePlan(pos[0], dstPath, config.mapf, config.acceptMap, config.resumeOnly)
-		if err != nil {
-			return err
-		}
-		ui.Header("Rettungsvorschau")
-		ui.Info("Quelle: %s (%s)", plan.Source, ui.SI(plan.RequiredBytes))
-		ui.Info("Ziel: %s", plan.Target)
-		ui.Info("Benötigte Zielkapazität: %s", ui.SI(plan.RequiredBytes))
-		ui.Info("Mapdatei: %s", plan.MapFile)
-		if plan.Resume {
-			ui.Info("Fortsetzung möglich: %s bereits gerettet", ui.SI(plan.RescuedBytes))
-		} else {
-			ui.Info("Neuer Rettungsvorgang")
-		}
-		return nil
+		return printRescuePlan(pos[0], dstPath, config)
 	}
 	if err := checkRescuePaths(pos[0], dstPath, config.mapf); err != nil {
 		return err
@@ -142,54 +128,13 @@ func cmdRescue(args []string) error {
 		}()
 		src = dd
 	}
-	var revive func() (disk.Device, error)
-	if config.powerSpec != "" {
-		cyc, err := power.New(config.powerSpec, pos[0], time.Duration(config.powerOff)*time.Second)
-		if err != nil {
-			return fmt.Errorf("--power-cycle: %v", err)
-		}
-		inf := disk.InfoFor(pos[0])
-		size := src.Size()
-		ui.Info("Wiederbelebung hängender Laufwerke: %s (Seriennummer %s)", cyc.Describe(), inf.Serial)
-		revive = func() (disk.Device, error) {
-			if err := cyc.Cycle(); err != nil {
-				return nil, err
-			}
-			p, err := waitForDevice(pos[0], inf.Serial, size, 90*time.Second)
-			if err != nil {
-				return nil, err
-			}
-			d, err := disk.Open(p, disk.OpenOptions{Direct: true})
-			if err != nil {
-				return nil, err
-			}
-			if config.direct {
-				if dd, err := ata.NewDirect(d, time.Duration(config.timeoutMs)*time.Millisecond); err == nil {
-					return dd, nil
-				}
-			}
-			caseLog("notiz", "Rettung: Laufwerk hing und wurde wiederbelebt ("+cyc.Describe()+")", map[string]string{"neuer_pfad": p})
-			return d, nil
-		}
+	revive, err := rescueRevive(pos[0], src.Size(), config)
+	if err != nil {
+		return err
 	}
-	_, statErr := os.Stat(dstPath)
-	targetNew := !targetDevice && os.IsNotExist(statErr)
-	var dst disk.Device
-	if !targetDevice {
-		dst, err = disk.Open(dstPath, disk.OpenOptions{Write: true, Create: !config.resumeOnly})
-		if err != nil {
-			return err
-		}
-	} else {
-		d, inf, err := openForWrite(dstPath, false, false)
-		if err != nil {
-			return err
-		}
-		if !ui.ConfirmDestructive("Zielgerät "+describe(inf)+" wird überschrieben", "JA") {
-			d.Close()
-			return fmt.Errorf("abgebrochen")
-		}
-		dst = d
+	dst, targetNew, err := openRescueTarget(dstPath, targetDevice, !config.resumeOnly)
+	if err != nil {
+		return err
 	}
 	defer dst.Close()
 	ui.Info("Quelle: %s (%s)  →  Ziel: %s", src.Path(), ui.SI(src.Size()), dstPath)
@@ -217,21 +162,94 @@ func cmdRescue(args []string) error {
 		if ui.JSONProgress && st.Saved != nil {
 			emitRescueReport(pos[0], dstPath, config.mapf, *st.Saved, src.Size(), src.SectorSize())
 		}
-		ui.Header("Rettungsergebnis")
-		pct := float64(st.Rescued) * 100 / float64(src.Size())
-		ui.Printf("  Gerettet:      %s (%.4f %%)\n  Defekt:        %s\n  Offen:         %s\n  Fehlerbereiche: %d\n  Lesefehler:    %d\n  Dauer:         %s\n",
-			ui.SI(st.Rescued), pct, ui.SI(st.Bad), ui.SI(st.Pending), st.ErrAreas, st.ReadErrs, ui.Duration(st.Elapsed))
-		if st.Completed && st.Bad == 0 {
-			ui.OK("Vollständig gerettet.")
-		} else if st.Completed {
-			ui.Warn("Abgeschlossen mit unlesbaren Bereichen. Weitere Versuche: gleicher Befehl mit --retries erhöhen.")
-		}
-		ui.Info("Nächste Schritte: 'fpt undelete %s' / 'fpt carve %s ORDNER' / 'fpt part scan %s'", dstPath, dstPath, dstPath)
-		if st.ErrAreas > 0 {
-			ui.Info("Vorgehen bei den Fehlerbereichen: fpt advise %s --map %s", pos[0], config.mapf)
-		}
+		printRescueResult(st, src.Size(), pos[0], dstPath, config.mapf)
 	}
 	return err
+}
+
+func printRescuePlan(src, dst string, config *rescueCLIOptions) error {
+	plan, err := makeRescuePlan(src, dst, config.mapf, config.acceptMap, config.resumeOnly)
+	if err != nil {
+		return err
+	}
+	ui.Header("Rettungsvorschau")
+	ui.Info("Quelle: %s (%s)", plan.Source, ui.SI(plan.RequiredBytes))
+	ui.Info("Ziel: %s", plan.Target)
+	ui.Info("Benötigte Zielkapazität: %s", ui.SI(plan.RequiredBytes))
+	ui.Info("Mapdatei: %s", plan.MapFile)
+	if plan.Resume {
+		ui.Info("Fortsetzung möglich: %s bereits gerettet", ui.SI(plan.RescuedBytes))
+	} else {
+		ui.Info("Neuer Rettungsvorgang")
+	}
+	return nil
+}
+
+// rescueRevive liefert die Funktion, die ein hängendes Laufwerk aus- und wieder einschaltet (--power-cycle), sonst nil.
+func rescueRevive(path string, size int64, config *rescueCLIOptions) (func() (disk.Device, error), error) {
+	if config.powerSpec == "" {
+		return nil, nil
+	}
+	cyc, err := power.New(config.powerSpec, path, time.Duration(config.powerOff)*time.Second)
+	if err != nil {
+		return nil, fmt.Errorf("--power-cycle: %v", err)
+	}
+	inf := disk.InfoFor(path)
+	ui.Info("Wiederbelebung hängender Laufwerke: %s (Seriennummer %s)", cyc.Describe(), inf.Serial)
+	return func() (disk.Device, error) {
+		if err := cyc.Cycle(); err != nil {
+			return nil, err
+		}
+		p, err := waitForDevice(path, inf.Serial, size, 90*time.Second)
+		if err != nil {
+			return nil, err
+		}
+		d, err := disk.Open(p, disk.OpenOptions{Direct: true})
+		if err != nil {
+			return nil, err
+		}
+		if config.direct {
+			if dd, err := ata.NewDirect(d, time.Duration(config.timeoutMs)*time.Millisecond); err == nil {
+				return dd, nil
+			}
+		}
+		caseLog("notiz", "Rettung: Laufwerk hing und wurde wiederbelebt ("+cyc.Describe()+")", map[string]string{"neuer_pfad": p})
+		return d, nil
+	}, nil
+}
+
+// openRescueTarget öffnet das Ziel. isNew: Die Zieldatei gab es vorher nicht.
+func openRescueTarget(path string, device, create bool) (dst disk.Device, isNew bool, err error) {
+	if !device {
+		_, statErr := os.Stat(path)
+		dst, err = disk.Open(path, disk.OpenOptions{Write: true, Create: create})
+		return dst, os.IsNotExist(statErr), err
+	}
+	dst, inf, err := openForWrite(path, false, false)
+	if err != nil {
+		return nil, false, err
+	}
+	if !ui.ConfirmDestructive("Zielgerät "+describe(inf)+" wird überschrieben", "JA") {
+		dst.Close()
+		return nil, false, fmt.Errorf("abgebrochen")
+	}
+	return dst, false, nil
+}
+
+func printRescueResult(st *rescue.Stats, size int64, src, dst, mapFile string) {
+	ui.Header("Rettungsergebnis")
+	pct := float64(st.Rescued) * 100 / float64(size)
+	ui.Printf("  Gerettet:      %s (%.4f %%)\n  Defekt:        %s\n  Offen:         %s\n  Fehlerbereiche: %d\n  Lesefehler:    %d\n  Dauer:         %s\n",
+		ui.SI(st.Rescued), pct, ui.SI(st.Bad), ui.SI(st.Pending), st.ErrAreas, st.ReadErrs, ui.Duration(st.Elapsed))
+	if st.Completed && st.Bad == 0 {
+		ui.OK("Vollständig gerettet.")
+	} else if st.Completed {
+		ui.Warn("Abgeschlossen mit unlesbaren Bereichen. Weitere Versuche: gleicher Befehl mit --retries erhöhen.")
+	}
+	ui.Info("Nächste Schritte: 'fpt undelete %s' / 'fpt carve %s ORDNER' / 'fpt part scan %s'", dst, dst, dst)
+	if st.ErrAreas > 0 {
+		ui.Info("Vorgehen bei den Fehlerbereichen: fpt advise %s --map %s", src, mapFile)
+	}
 }
 
 func isDev(p string) bool {

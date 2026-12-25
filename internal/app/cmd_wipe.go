@@ -371,17 +371,7 @@ func cmdSanitize(args []string) error {
 		}
 	}
 	if *info {
-		d, err := openRead(pos[0], false)
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		caps, err := sanitize.Detect(d)
-		if err != nil {
-			return err
-		}
-		printCaps(caps)
-		return nil
+		return sanitizeInfo(pos[0])
 	}
 	d, inf, err := openForWrite(pos[0], *forceSys, false)
 	if err != nil {
@@ -416,7 +406,36 @@ func cmdSanitize(args []string) error {
 		r = sanitize.Run(d, caps, m, *pw, *passes)
 	}
 	_ = disk.RereadPartitions(d)
-	p := cert.NewPayload("sanitize", "Festplatten-Toolkit", fpt.Version)
+	p, noProof := sanitizeCert(d, dev, caps, r, m, *check)
+	writeCert(getCert(), p)
+	if !r.Success {
+		return fmt.Errorf("%s", r.Error)
+	}
+	if noProof {
+		ui.Warn("%s ausgeführt – das gibt Blöcke nur frei und ist keine nachweisbare Löschung (Zertifikat: OHNE LÖSCHNACHWEIS).", r.Name)
+		return nil
+	}
+	ui.OK("Hardware-Löschung abgeschlossen")
+	return nil
+}
+
+func sanitizeInfo(path string) error {
+	d, err := openRead(path, false)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	caps, err := sanitize.Detect(d)
+	if err != nil {
+		return err
+	}
+	printCaps(caps)
+	return nil
+}
+
+// sanitizeCert füllt das Zertifikat einer Hardware-Löschung. noProof: Das Verfahren weist keine Löschung nach.
+func sanitizeCert(d disk.Device, dev *cert.DeviceSection, caps *sanitize.Caps, r *sanitize.Result, m string, check bool) (p *cert.Payload, noProof bool) {
+	p = cert.NewPayload("sanitize", "Festplatten-Toolkit", fpt.Version)
 	p.Device = dev
 	// Die Klasse folgt dem tatsächlich ausgeführten Verfahren (laut Verfahrensliste) – nicht pauschal „Purge“.
 	class := ""
@@ -425,7 +444,7 @@ func cmdSanitize(args []string) error {
 			class = o.NIST
 		}
 	}
-	noProof := class == "" || strings.HasPrefix(class, "–") || strings.Contains(class, "kein Nachweis")
+	noProof = class == "" || strings.HasPrefix(class, "–") || strings.Contains(class, "kein Nachweis")
 	switch {
 	case noProof:
 		p.Standard = fmt.Sprintf(ui.N("kein NIST-SP-800-88-Verfahren – %s gibt Blöcke nur frei, ohne Nachweis der Löschung"), r.Name)
@@ -456,7 +475,7 @@ func cmdSanitize(args []string) error {
 	if r.Success {
 		p.Summary = append(p.Summary, smartAfter(p, d)...)
 	}
-	if r.Success && *check {
+	if r.Success && check {
 		if err := disk.FlushCache(d); err != nil {
 			ui.Warn("Cache vor der Nachkontrolle nicht geleert: %v", err)
 		}
@@ -466,16 +485,7 @@ func cmdSanitize(args []string) error {
 		}
 	}
 	p.Details, _ = json.Marshal(r)
-	writeCert(getCert(), p)
-	if !r.Success {
-		return fmt.Errorf("%s", r.Error)
-	}
-	if noProof {
-		ui.Warn("%s ausgeführt – das gibt Blöcke nur frei und ist keine nachweisbare Löschung (Zertifikat: OHNE LÖSCHNACHWEIS).", r.Name)
-		return nil
-	}
-	ui.OK("Hardware-Löschung abgeschlossen")
-	return nil
+	return p, noProof
 }
 
 // sampleContent liest Stichproben und beschreibt den Inhalt.
@@ -706,95 +716,22 @@ func cmdCert(args []string) error {
 	}
 	switch pos[0] {
 	case "key", "schluessel":
-		k, err := cert.LoadOrCreateKey()
-		if err != nil {
-			return err
-		}
-		pk := k.Public()
-		raw := fmt.Sprintf("%x", pk)
-		ui.Printf("Schlüsselordner:  %s\nÖffentlich (Hex): %s\nFingerabdruck:    %s\n", cert.KeyDir(), raw, cert.Fingerprint([]byte(k[32:])))
-		return nil
+		return certKey()
 	case "verify", "pruefen", "prüfen":
 		if err := need(pos, 2, c); err != nil {
 			return err
 		}
-		p, env, err := cert.Verify(pos[1], *pub)
-		if err != nil {
-			if env != nil {
-				ui.Printf("Schlüssel-Fingerabdruck: %s\n", env.Fingerprint)
-			}
-			return err
-		}
-		ui.OK("Signatur GÜLTIG – Zertifikat %s ist unverändert", p.CertificateID)
-		ui.Printf("  Fingerabdruck: %s\n  Ergebnis:      %s\n  Erstellt:      %s\n", env.Fingerprint, p.Result, p.Created.Format("02.01.2006 15:04"))
-		if p.Device != nil {
-			ui.Printf("  Gerät:         %s  SN %s  %s\n", p.Device.Model, p.Device.Serial, ui.SI(p.Device.Size))
-		}
-		if c := p.Compliance; c != nil {
-			lvl := c.Level
-			if lvl == "" {
-				lvl = "keine Stufe"
-			}
-			ui.Printf("  Einstufung:    %s (%s)\n", lvl, c.NIST)
-		}
-		inf, err := checkTimestamp(pos[1], *tsaCA)
-		switch {
-		case err != nil:
-			return fmt.Errorf("Zeitstempel %s ungültig: %v", tsrPath(pos[1]), err)
-		case inf == nil:
-			ui.Info("kein Zeitstempel (RFC 3161) – nachträglich: fpt cert timestamp %s --tsa URL", pos[1])
-		case inf.Trusted:
-			ui.OK("Zeitstempel GÜLTIG: Zertifikat existierte am %s UTC (bestätigt von %s)", inf.Time.Format("02.01.2006 15:04:05"), inf.Signer)
-		default:
-			ui.OK("Zeitstempel passt zum Zertifikat: %s UTC (signiert von %s)", inf.Time.Format("02.01.2006 15:04:05"), inf.Signer)
-			ui.Warn("Zertifikatskette des Zeitstempeldienstes nicht bestätigt (%s) – Stammzertifikat mit --tsa-ca angeben", inf.TrustErr)
-		}
-		if *pub == "" {
-			ui.Info("Tipp: mit --pubkey prüfen, ob der Schlüssel Ihrer Organisation verwendet wurde.")
-		}
-		return nil
+		return certVerify(pos[1], *pub, *tsaCA)
 	case "timestamp", "zeitstempel":
 		if err := need(pos, 2, c); err != nil {
 			return err
 		}
-		url := *tsaURL
-		if url == "" {
-			url = config.Load().TSA
-		}
-		if url == "" {
-			return fmt.Errorf("kein Zeitstempeldienst: --tsa URL angeben oder „fpt config set tsa URL“")
-		}
-		for _, f := range pos[1:] {
-			if _, _, err := cert.Verify(f, *pub); err != nil {
-				return fmt.Errorf("%s: %v – ein ungültiges Zertifikat bekommt keinen Zeitstempel", f, err)
-			}
-			out, inf, err := timestampCert(f, url)
-			if err != nil {
-				return fmt.Errorf("%s: %v", f, err)
-			}
-			ui.OK("%s: Zeitstempel %s UTC von %s → %s", filepath.Base(f), inf.Time.Format("02.01.2006 15:04:05"), inf.Signer, out)
-		}
-		return nil
+		return certTimestamp(pos[1:], *pub, *tsaURL)
 	case "label", "etikett", "etiketten":
 		if err := need(pos, 2, c); err != nil {
 			return err
 		}
-		var ps []*cert.Payload
-		for _, f := range pos[1:] {
-			p, _, err := cert.Verify(f, *pub)
-			if err != nil {
-				return fmt.Errorf("%s: %v", f, err)
-			}
-			ps = append(ps, p)
-		}
-		if *out == "" {
-			*out = "fpt-etiketten.html"
-		}
-		if err := writeOutput(*out, []byte(cert.RenderLabels(ps, *format)), 0o644); err != nil {
-			return err
-		}
-		ui.OK("%d Etikett(en) mit QR-Code: %s (im Browser öffnen und drucken)", len(ps), *out)
-		return nil
+		return certLabels(pos[1:], *pub, *out, *format)
 	case "save", "sichern", "kopieren":
 		if err := need(pos, 2, c); err != nil {
 			return err
@@ -815,33 +752,129 @@ func cmdCert(args []string) error {
 		if len(pos) >= 2 {
 			dir = pos[1]
 		}
-		entries, intact, err := cert.VerifyChain(dir, *pub)
-		if err != nil {
-			return err
-		}
-		if len(entries) == 0 {
-			return fmt.Errorf("keine Zertifikate in %s gefunden", dir)
-		}
-		for _, e := range entries {
-			name := filepath.Base(e.File)
-			switch {
-			case e.Problem != "":
-				ui.Err("Nr. %d  %s – %s", e.Seq, name, e.Problem)
-			default:
-				id := ""
-				if e.Payload != nil {
-					id = e.Payload.CertificateID
-				}
-				ui.OK("Nr. %d  %s  (%s)", e.Seq, name, id)
-			}
-		}
-		if intact {
-			ui.OK("Prüfkette lückenlos und unverändert – %d Glieder", len(entries))
-			return nil
-		}
-		return fmt.Errorf("Prüfkette unterbrochen oder verändert – siehe Meldungen oben")
+		return certChain(dir, *pub)
 	}
 	return fmt.Errorf("unbekannter Unterbefehl %q (verify, chain, save, key, label, report)", pos[0])
+}
+
+// certKey zeigt den öffentlichen Schlüssel dieser Installation.
+func certKey() error {
+	k, err := cert.LoadOrCreateKey()
+	if err != nil {
+		return err
+	}
+	pk := k.Public()
+	raw := fmt.Sprintf("%x", pk)
+	ui.Printf("Schlüsselordner:  %s\nÖffentlich (Hex): %s\nFingerabdruck:    %s\n", cert.KeyDir(), raw, cert.Fingerprint([]byte(k[32:])))
+	return nil
+}
+
+// certVerify prüft Signatur und Zeitstempel eines Zertifikats.
+func certVerify(file, pub, tsaCA string) error {
+	p, env, err := cert.Verify(file, pub)
+	if err != nil {
+		if env != nil {
+			ui.Printf("Schlüssel-Fingerabdruck: %s\n", env.Fingerprint)
+		}
+		return err
+	}
+	ui.OK("Signatur GÜLTIG – Zertifikat %s ist unverändert", p.CertificateID)
+	ui.Printf("  Fingerabdruck: %s\n  Ergebnis:      %s\n  Erstellt:      %s\n", env.Fingerprint, p.Result, p.Created.Format("02.01.2006 15:04"))
+	if p.Device != nil {
+		ui.Printf("  Gerät:         %s  SN %s  %s\n", p.Device.Model, p.Device.Serial, ui.SI(p.Device.Size))
+	}
+	if c := p.Compliance; c != nil {
+		lvl := c.Level
+		if lvl == "" {
+			lvl = "keine Stufe"
+		}
+		ui.Printf("  Einstufung:    %s (%s)\n", lvl, c.NIST)
+	}
+	inf, err := checkTimestamp(file, tsaCA)
+	switch {
+	case err != nil:
+		return fmt.Errorf("Zeitstempel %s ungültig: %v", tsrPath(file), err)
+	case inf == nil:
+		ui.Info("kein Zeitstempel (RFC 3161) – nachträglich: fpt cert timestamp %s --tsa URL", file)
+	case inf.Trusted:
+		ui.OK("Zeitstempel GÜLTIG: Zertifikat existierte am %s UTC (bestätigt von %s)", inf.Time.Format("02.01.2006 15:04:05"), inf.Signer)
+	default:
+		ui.OK("Zeitstempel passt zum Zertifikat: %s UTC (signiert von %s)", inf.Time.Format("02.01.2006 15:04:05"), inf.Signer)
+		ui.Warn("Zertifikatskette des Zeitstempeldienstes nicht bestätigt (%s) – Stammzertifikat mit --tsa-ca angeben", inf.TrustErr)
+	}
+	if pub == "" {
+		ui.Info("Tipp: mit --pubkey prüfen, ob der Schlüssel Ihrer Organisation verwendet wurde.")
+	}
+	return nil
+}
+
+// certTimestamp holt Zeitstempel (RFC 3161) für gültige Zertifikate.
+func certTimestamp(files []string, pub, url string) error {
+	if url == "" {
+		url = config.Load().TSA
+	}
+	if url == "" {
+		return fmt.Errorf("kein Zeitstempeldienst: --tsa URL angeben oder „fpt config set tsa URL“")
+	}
+	for _, f := range files {
+		if _, _, err := cert.Verify(f, pub); err != nil {
+			return fmt.Errorf("%s: %v – ein ungültiges Zertifikat bekommt keinen Zeitstempel", f, err)
+		}
+		out, inf, err := timestampCert(f, url)
+		if err != nil {
+			return fmt.Errorf("%s: %v", f, err)
+		}
+		ui.OK("%s: Zeitstempel %s UTC von %s → %s", filepath.Base(f), inf.Time.Format("02.01.2006 15:04:05"), inf.Signer, out)
+	}
+	return nil
+}
+
+func certLabels(files []string, pub, out, format string) error {
+	var ps []*cert.Payload
+	for _, f := range files {
+		p, _, err := cert.Verify(f, pub)
+		if err != nil {
+			return fmt.Errorf("%s: %v", f, err)
+		}
+		ps = append(ps, p)
+	}
+	if out == "" {
+		out = "fpt-etiketten.html"
+	}
+	if err := writeOutput(out, []byte(cert.RenderLabels(ps, format)), 0o644); err != nil {
+		return err
+	}
+	ui.OK("%d Etikett(en) mit QR-Code: %s (im Browser öffnen und drucken)", len(ps), out)
+	return nil
+}
+
+// certChain prüft, ob zwischen den Zertifikaten eines Ordners keines fehlt.
+func certChain(dir, pub string) error {
+	entries, intact, err := cert.VerifyChain(dir, pub)
+	if err != nil {
+		return err
+	}
+	if len(entries) == 0 {
+		return fmt.Errorf("keine Zertifikate in %s gefunden", dir)
+	}
+	for _, e := range entries {
+		name := filepath.Base(e.File)
+		switch {
+		case e.Problem != "":
+			ui.Err("Nr. %d  %s – %s", e.Seq, name, e.Problem)
+		default:
+			id := ""
+			if e.Payload != nil {
+				id = e.Payload.CertificateID
+			}
+			ui.OK("Nr. %d  %s  (%s)", e.Seq, name, id)
+		}
+	}
+	if intact {
+		ui.OK("Prüfkette lückenlos und unverändert – %d Glieder", len(entries))
+		return nil
+	}
+	return fmt.Errorf("Prüfkette unterbrochen oder verändert – siehe Meldungen oben")
 }
 
 // tsrPath: Ablage des Zeitstempels neben dem Zertifikat (DATEI.json → DATEI.tsr).
