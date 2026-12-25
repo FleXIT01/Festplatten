@@ -108,6 +108,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   formatiert hatte. Das geht jetzt.
 - **Laufwerksüberwachung (`fpt monitor`):** Kam eine Warn-E-Mail nicht durch, zum Beispiel ohne Internet, ging die Warnung
   verloren. Jetzt versucht fpt es nach der nächsten Messung noch einmal. „Anhalten“ und Strg+C wirken sofort.
+- **PDF-Zertifikate und Berichte:** Ein Firmenlogo mit durchsichtigem Hintergrund bekam einen schwarzen Kasten. Im Titel der
+  Datei waren Zeichen wie „–“ falsch.
 - **Klonen auf ein kleineres Laufwerk:** Ein Fehler beim Sichern der Partitionstabelle wird jetzt gemeldet.
 
 ## [2.13.1] – 2026-12-25

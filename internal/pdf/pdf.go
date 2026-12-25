@@ -12,6 +12,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"strings"
+	"unicode/utf16"
 )
 
 // Schriften
@@ -51,8 +52,9 @@ func (d *Doc) Image(imgBytes []byte, x, y, w, h float64) error {
 	rgb := make([]byte, 0, iw*ih*3)
 	for yy := b.Min.Y; yy < b.Max.Y; yy++ {
 		for xx := b.Min.X; xx < b.Max.X; xx++ {
-			r, g, bl, _ := m.At(xx, yy).RGBA()
-			rgb = append(rgb, byte(r>>8), byte(g>>8), byte(bl>>8))
+			r, g, bl, a := m.At(xx, yy).RGBA()
+			paper := 0xFFFF - a // Durchsichtiges zeigt das weiße Papier
+			rgb = append(rgb, byte((r+paper)>>8), byte((g+paper)>>8), byte((bl+paper)>>8))
 		}
 	}
 	var z bytes.Buffer
@@ -212,6 +214,16 @@ func Wrap(s string, n int) []string {
 	return out
 }
 
+// utf16Hex: Der Titel steht außerhalb der Seiten, für ihn gilt die Kodierung der Schriften nicht.
+func utf16Hex(s string) string {
+	var b strings.Builder
+	b.WriteString("<FEFF")
+	for _, u := range utf16.Encode([]rune(s)) {
+		fmt.Fprintf(&b, "%04X", u)
+	}
+	return b.String() + ">"
+}
+
 // Bytes liefert das fertige PDF.
 func (d *Doc) Bytes() []byte {
 	var b bytes.Buffer
@@ -232,7 +244,7 @@ func (d *Doc) Bytes() []byte {
 	for _, f := range []string{"Helvetica", "Helvetica-Bold", "Courier"} {
 		obj("<< /Type /Font /Subtype /Type1 /BaseFont /" + f + " /Encoding " + fontEncoding() + " >>")
 	}
-	obj("<< /Title (" + string(winAnsi(d.Title)) + ") /Producer (Festplatten-Toolkit) >>")
+	obj("<< /Title " + utf16Hex(d.Title) + " /Producer (Festplatten-Toolkit) >>")
 	// Bild-XObjects liegen hinter allen Seitenobjekten: Objektnummer = 7 + 2*n + idx
 	imgBase := 7 + 2*n
 	var xobj string
