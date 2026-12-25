@@ -58,7 +58,7 @@ exec setsid sh -c 'exec sh </dev/ttyS0 >/dev/ttyS0 2>&1'
 class VM:
     def __init__(self):
         sock = T + "/qmp"
-        self.p = subprocess.Popen(["qemu-system-x86_64", "-m", "768", "-smp", "2", "-nographic", "-no-reboot", "-nodefaults",
+        self.p = subprocess.Popen(["qemu-system-x86_64", "-cpu", "max", "-m", "768", "-smp", "2", "-nographic", "-no-reboot", "-nodefaults",
                                    "-kernel", KERNEL, "-initrd", initrd(), "-append", "console=ttyS0 quiet panic=-1", "-serial", "stdio",
                                    "-device", "qemu-xhci,id=xhci", "-qmp", "unix:%s,server,nowait" % sock],
                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
