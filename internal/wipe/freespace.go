@@ -68,7 +68,7 @@ func fillPass(dir string, gen generator, label string, stop *int32) (written, re
 	for n := 0; ; n++ {
 		k, err := fillOne(filepath.Join(workDir, fmt.Sprintf("fill%05d.bin", n)), gen, buf, written, prog, stop)
 		written += k
-		if diskFull(err) {
+		if disk.IsFull(err) {
 			break
 		}
 		if err != nil {
@@ -96,7 +96,7 @@ type fillFile interface {
 // createFill ist austauschbar, damit Tests Laufwerksfehler nachstellen können.
 var createFill = func(name string) (fillFile, error) { return os.Create(name) }
 
-// fillOne schreibt eine Fülldatei. Ist das Dateisystem voll, liefert es diesen Fehler (diskFull).
+// fillOne schreibt eine Fülldatei. Ist das Dateisystem voll, liefert es diesen Fehler (disk.IsFull).
 func fillOne(name string, gen generator, buf []byte, pos int64, prog *ui.Progress, stop *int32) (size int64, err error) {
 	f, err := createFill(name)
 	if err != nil {
@@ -105,7 +105,7 @@ func fillOne(name string, gen generator, buf []byte, pos int64, prog *ui.Progres
 	defer func() {
 		// Schreibfehler zeigen sich oft erst hier; sie gehen vor „voll“.
 		for _, e := range []error{f.Sync(), f.Close()} {
-			if e != nil && (err == nil || diskFull(err)) {
+			if e != nil && (err == nil || disk.IsFull(err)) {
 				err = e
 			}
 		}
@@ -118,7 +118,7 @@ func fillOne(name string, gen generator, buf []byte, pos int64, prog *ui.Progres
 		n, err := f.Write(buf)
 		size += int64(n)
 		prog.Set(pos + size)
-		for small := buf[:4096]; diskFull(err); { // Rest mit kleinen Blöcken auffüllen
+		for small := buf[:4096]; disk.IsFull(err); { // Rest mit kleinen Blöcken auffüllen
 			n, serr := f.Write(small)
 			size += int64(n)
 			if serr != nil || n == 0 {

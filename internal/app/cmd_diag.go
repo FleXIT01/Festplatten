@@ -258,7 +258,7 @@ func cmdFake(args []string) error {
 	var r *diag.FakeResult
 	if st, err := os.Stat(pos[0]); err == nil && st.IsDir() {
 		ui.Info("Voller Test: füllt den freien Platz von %s und liest alles zurück", pos[0])
-		r, err = diag.FillVerify(pos[0], *keep)
+		r, err = diag.FillVerify(pos[0], *keep, &Stop)
 		if err != nil {
 			return err
 		}
@@ -287,6 +287,9 @@ func cmdFake(args []string) error {
 		ui.Println("  " + ui.Red("FÄLSCHUNG/DEFEKT: "+r.Detail))
 	} else {
 		ui.Println("  " + ui.Green("ECHT: "+r.Detail))
+	}
+	if r.Lost > 0 {
+		return fmt.Errorf("%d Prüfblöcke ließen sich nicht wiederherstellen – dort sind Daten verloren", r.Lost)
 	}
 	return nil
 }

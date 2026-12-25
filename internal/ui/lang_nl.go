@@ -2675,7 +2675,6 @@ var nlPairs = [...][2]string{
 	{"VDI block table lies outside the file (damaged header)", "VDI-bloktabel ligt buiten het bestand (beschadigde header)"},
 	{"VHD block table lies outside the file (damaged header)", "VHD-bloktabel ligt buiten het bestand (beschadigde header)"},
 	{"VMDK directory lies outside the file (damaged)", "VMDK-directory ligt buiten het bestand (beschadigd)"},
-	{"invalid address %q", "ongeldig adres %q"},
 	{"invalid file name %q", "ongeldige bestandsnaam %q"},
 	{"insecure address %s – downloads and updates only via https://", "onveilig adres %s – downloads en updates alleen via https://"},
 	{"invalid path %q", "ongeldig pad %q"},
@@ -3668,6 +3667,17 @@ var nlPairs = [...][2]string{
 	{"%d members", "%d leden"},
 	{"%d missing (being reconstructed)", "%d ontbreekt (wordt gereconstrueerd)"},
 	{" ← best", " ← beste"},
+	{"%d test blocks could not be restored – data there is lost", "%d testblokken konden niet worden hersteld – de gegevens daar zijn verloren"},
+	{"%v; %d test blocks could not be restored", "%v; %d testblokken konden niet worden hersteld"},
+	{"The file system does not allow reading past the memory cache – a fake could go undetected", "Het bestandssysteem staat geen lezen buiten het cachegeheugen om toe – een vervalsing kan onopgemerkt blijven"},
+	{"Written data is not safely on the drive (sync: %v)", "Geschreven gegevens staan niet veilig op de schijf (sync: %v)"},
+	{"Writing test file: %v", "Testbestand schrijven: %v"},
+	{"Test files in %s could not be deleted: %v", "Testbestanden in %s konden niet worden verwijderd: %v"},
+	{"Writing is not possible (write-protected or defective?): %v", "Schrijven niet mogelijk (schrijfbeveiligd of defect?): %v"},
+	{"nothing to test: empty drive or empty range", "niets te testen: lege schijf of leeg bereik"},
+	{"too small to test (%s) – is a medium inserted?", "te klein voor de test (%s) – is er een medium geplaatst?"},
+	{"CAUTION: %d blocks could not be read every time – back up your data and watch the drive", "LET OP: %d blokken konden niet elke keer worden gelezen – maak een back-up en houd de schijf in de gaten"},
+	{"Write error after %s: %v", "Schrijffout na %s: %v"},
 }
 
 func init() { register("nl", nlPairs[:]) }

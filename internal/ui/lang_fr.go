@@ -2675,7 +2675,6 @@ var frPairs = [...][2]string{
 	{"VDI block table lies outside the file (damaged header)", "la table de blocs VDI se trouve hors du fichier (en-tête endommagé)"},
 	{"VHD block table lies outside the file (damaged header)", "la table de blocs VHD se trouve hors du fichier (en-tête endommagé)"},
 	{"VMDK directory lies outside the file (damaged)", "le répertoire VMDK se trouve hors du fichier (endommagé)"},
-	{"invalid address %q", "adresse invalide %q"},
 	{"invalid file name %q", "nom de fichier invalide %q"},
 	{"insecure address %s – downloads and updates only via https://", "adresse non sécurisée %s – téléchargements et mises à jour uniquement via https://"},
 	{"invalid path %q", "chemin invalide %q"},
@@ -3668,6 +3667,17 @@ var frPairs = [...][2]string{
 	{"%d members", "%d membres"},
 	{"%d missing (being reconstructed)", "%d manquant(s) (reconstitution en cours)"},
 	{" ← best", " ← la meilleure"},
+	{"%d test blocks could not be restored – data there is lost", "%d blocs de test n'ont pas pu être restaurés – les données à cet endroit sont perdues"},
+	{"%v; %d test blocks could not be restored", "%v ; %d blocs de test n'ont pas pu être restaurés"},
+	{"The file system does not allow reading past the memory cache – a fake could go undetected", "Le système de fichiers ne permet pas de lire sans passer par la mémoire cache – une contrefaçon pourrait passer inaperçue"},
+	{"Written data is not safely on the drive (sync: %v)", "Les données écrites ne sont pas enregistrées de façon sûre sur le lecteur (sync : %v)"},
+	{"Writing test file: %v", "Écriture du fichier de test : %v"},
+	{"Test files in %s could not be deleted: %v", "Les fichiers de test dans %s n'ont pas pu être supprimés : %v"},
+	{"Writing is not possible (write-protected or defective?): %v", "Écriture impossible (protégé en écriture ou défectueux ?) : %v"},
+	{"nothing to test: empty drive or empty range", "rien à tester : lecteur vide ou plage vide"},
+	{"too small to test (%s) – is a medium inserted?", "trop petit pour le test (%s) – un support est-il inséré ?"},
+	{"CAUTION: %d blocks could not be read every time – back up your data and watch the drive", "ATTENTION : %d blocs n'ont pas pu être lus à chaque fois – sauvegardez les données et surveillez le lecteur"},
+	{"Write error after %s: %v", "Erreur d'écriture après %s : %v"},
 }
 
 func init() { register("fr", frPairs[:]) }

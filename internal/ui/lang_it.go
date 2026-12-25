@@ -2675,7 +2675,6 @@ var itPairs = [...][2]string{
 	{"VDI block table lies outside the file (damaged header)", "la tabella dei blocchi VDI è fuori dal file (intestazione danneggiata)"},
 	{"VHD block table lies outside the file (damaged header)", "la tabella dei blocchi VHD è fuori dal file (intestazione danneggiata)"},
 	{"VMDK directory lies outside the file (damaged)", "la directory VMDK è fuori dal file (danneggiata)"},
-	{"invalid address %q", "indirizzo non valido %q"},
 	{"invalid file name %q", "nome file non valido %q"},
 	{"insecure address %s – downloads and updates only via https://", "indirizzo non sicuro %s – download e aggiornamenti solo tramite https://"},
 	{"invalid path %q", "percorso non valido %q"},
@@ -3668,6 +3667,17 @@ var itPairs = [...][2]string{
 	{"%d members", "%d membri"},
 	{"%d missing (being reconstructed)", "%d mancanti (in ricostruzione)"},
 	{" ← best", " ← la migliore"},
+	{"%d test blocks could not be restored – data there is lost", "Impossibile ripristinare %d blocchi di prova: i dati in quei punti sono persi"},
+	{"%v; %d test blocks could not be restored", "%v; impossibile ripristinare %d blocchi di prova"},
+	{"The file system does not allow reading past the memory cache – a fake could go undetected", "Il file system non consente di leggere aggirando la memoria cache: un falso potrebbe non essere rilevato"},
+	{"Written data is not safely on the drive (sync: %v)", "I dati scritti non sono al sicuro sull'unità (sync: %v)"},
+	{"Writing test file: %v", "Scrittura del file di prova: %v"},
+	{"Test files in %s could not be deleted: %v", "Impossibile eliminare i file di prova in %s: %v"},
+	{"Writing is not possible (write-protected or defective?): %v", "Impossibile scrivere (protetto da scrittura o difettoso?): %v"},
+	{"nothing to test: empty drive or empty range", "niente da verificare: unità vuota o intervallo vuoto"},
+	{"too small to test (%s) – is a medium inserted?", "troppo piccolo per la verifica (%s): è inserito un supporto?"},
+	{"CAUTION: %d blocks could not be read every time – back up your data and watch the drive", "ATTENZIONE: %d blocchi non sono stati leggibili ogni volta: salvare i dati e tenere d'occhio l'unità"},
+	{"Write error after %s: %v", "Errore di scrittura dopo %s: %v"},
 }
 
 func init() { register("it", itPairs[:]) }

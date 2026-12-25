@@ -44,6 +44,7 @@ type SurfaceResult struct {
 	SlowBlocks []int64       `json:"slow_offsets"`
 	Remapped   []int64       `json:"remapped_offsets,omitempty"`
 	Mismatch   []int64       `json:"mismatch_offsets,omitempty"`
+	Flaky      []int64       `json:"flaky_offsets,omitempty"` // erst beim zweiten Versuch lesbar oder umgekehrt
 	Bytes      int64         `json:"bytes"`
 	Elapsed    time.Duration `json:"elapsed"`
 	MinRate    float64       `json:"min_mb_s"`
@@ -72,6 +73,9 @@ func Surface(d disk.Device, o SurfaceOptions) (*SurfaceResult, error) {
 	o.BlockSize = int((int64(o.BlockSize) + ss - 1) / ss * ss)
 	if o.End <= 0 || o.End > d.Size() {
 		o.End = d.Size()
+	}
+	if o.Start < 0 || o.Start >= o.End {
+		return nil, fmt.Errorf("nichts zu prüfen: leeres Laufwerk oder leerer Bereich")
 	}
 	res := &SurfaceResult{Histogram: make([]int64, len(BucketNames)), BlockSize: o.BlockSize}
 	t := &surfaceTest{d: d, o: o, res: res, buf: disk.AlignedBuf(o.BlockSize), buf2: disk.AlignedBuf(o.BlockSize)}
@@ -106,7 +110,9 @@ func Surface(d disk.Device, o SurfaceOptions) (*SurfaceResult, error) {
 		}
 	}
 	if o.Mode == "write" || o.Mode == "refresh" || o.Mode == "remap" {
-		_ = d.Sync()
+		if err := d.Sync(); err != nil {
+			return res, fmt.Errorf("Geschriebenes ist nicht sicher auf dem Laufwerk (Sync: %v)", err)
+		}
 	}
 	if o.Progress != nil {
 		o.Progress.Finish()
@@ -160,7 +166,9 @@ func (t *surfaceTest) block(off, n int64) bool {
 	el := time.Since(start)
 	if err != nil {
 		t.res.Histogram[len(Buckets)+1]++
-		t.locate(off, n)
+		if !t.locate(off, n) {
+			t.res.Flaky = append(t.res.Flaky, off)
+		}
 		return true
 	}
 	bi := bucket(el)
@@ -170,7 +178,9 @@ func (t *surfaceTest) block(off, n int64) bool {
 	}
 	switch t.o.Mode {
 	case "verify":
-		if _, err := t.d.ReadAt(t.buf2[:n], off); err == nil && !bytes.Equal(b, t.buf2[:n]) {
+		if _, err := t.d.ReadAt(t.buf2[:n], off); err != nil {
+			t.res.Flaky = append(t.res.Flaky, off)
+		} else if !bytes.Equal(b, t.buf2[:n]) {
 			t.res.Mismatch = append(t.res.Mismatch, off)
 		}
 	case "write":
@@ -179,14 +189,15 @@ func (t *surfaceTest) block(off, n int64) bool {
 		}
 	case "refresh":
 		if _, err := t.d.WriteAt(b, off); err != nil {
-			t.res.BadBlocks = append(t.res.BadBlocks, off)
+			t.bad(off, err)
 		}
 	}
 	return true
 }
 
 // locate grenzt einen unlesbaren Block sektorweise ein; bei "remap" überschreibt es die defekten Sektoren.
-func (t *surfaceTest) locate(off, n int64) {
+// false: Beim zweiten Versuch war alles lesbar.
+func (t *surfaceTest) locate(off, n int64) (found bool) {
 	ss := int64(t.d.SectorSize())
 	sec := t.buf2[:ss]
 	for s := off; s < off+n; s += ss {
@@ -194,6 +205,7 @@ func (t *surfaceTest) locate(off, n int64) {
 		if err == nil {
 			continue
 		}
+		found = true
 		t.bad(s, err)
 		if t.o.Mode != "remap" {
 			continue
@@ -205,6 +217,7 @@ func (t *surfaceTest) locate(off, n int64) {
 			t.res.Remapped = append(t.res.Remapped, s)
 		}
 	}
+	return found
 }
 
 // rateCurve: Geschwindigkeitsverlauf mit etwa 200 Messpunkten über das Laufwerk.
@@ -246,6 +259,8 @@ func (r *SurfaceResult) verdict(span int64) string {
 		return fmt.Sprintf("DEFEKT: %d unlesbare Sektoren – Daten sichern (fpt rescue) und Laufwerk ersetzen", len(r.BadBlocks)-len(r.Remapped))
 	case len(r.Mismatch) > 0:
 		return fmt.Sprintf("DEFEKT: %d Blöcke liefern falsche Daten", len(r.Mismatch))
+	case len(r.Flaky) > 0:
+		return fmt.Sprintf("VORSICHT: %d Blöcke ließen sich nicht jedes Mal lesen – Daten sichern und Laufwerk beobachten", len(r.Flaky))
 	case r.Histogram[5] > 0:
 		return fmt.Sprintf("VORSICHT: %d sehr langsame Blöcke (≥ 500 ms) – beginnender Verschleiß möglich", r.Histogram[5])
 	case r.Histogram[4] > 10:

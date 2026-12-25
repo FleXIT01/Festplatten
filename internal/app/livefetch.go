@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -16,6 +15,7 @@ import (
 	"time"
 
 	fpt "github.com/flexit01/festplatten"
+	"github.com/flexit01/festplatten/internal/config"
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/updsign"
 )
@@ -61,23 +61,12 @@ var dlClient = &http.Client{
 	},
 }
 
-// secureURL: Programme, Prüfsummen und Update-Abfragen nur über https. Unverschlüsseltes http ist
-// nur für den eigenen Rechner (127.0.0.1/localhost, etwa eine Testquelle) erlaubt.
+// secureURL: Programme, Prüfsummen und Update-Abfragen nur über https (siehe config.SecureURL).
 func secureURL(raw string) error {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return fmt.Errorf("ungültige Adresse %q", raw)
+	if !config.SecureURL(raw) {
+		return fmt.Errorf("unsichere Adresse %s – Downloads und Updates nur über https://", raw)
 	}
-	switch u.Scheme {
-	case "https":
-		return nil
-	case "http":
-		h := u.Hostname()
-		if h == "localhost" || h == "::1" || strings.HasPrefix(h, "127.") {
-			return nil
-		}
-	}
-	return fmt.Errorf("unsichere Adresse %s – Downloads und Updates nur über https://", raw)
+	return nil
 }
 
 func httpGet(url string) (*http.Response, error) {

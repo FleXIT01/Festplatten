@@ -23,7 +23,6 @@
 123 internal/carve/mp4frag.go mp4Next
 122 internal/crypt/argon2.go Argon2
 120 internal/fde/bitlocker.go bdeVolume
-119 internal/diag/fake.go ProbeRaw
 119 internal/fsx/zfs.go ZFS.readBP
 119 internal/lzfse/lzfse.go lzvnAppend
 119 internal/part/table.go Read

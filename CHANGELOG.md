@@ -21,6 +21,15 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Tresore** brauchen kaum noch Arbeitsspeicher. Bisher musste der ganze Ordner mehrfach hineinpassen.
 
 ### Behoben
+- **Fälschungstest für ganze Ordner (`fpt fakecheck ORDNER`):** Er las die Prüfdateien unter Linux und Windows aus dem
+  Arbeitsspeicher zurück. Ein gefälschter Stick, der kleiner war als der Arbeitsspeicher, konnte so als echt gelten. Jetzt
+  wird wirklich vom Stick gelesen, und Anhalten räumt die Prüfdateien weg.
+- **Schneller Fälschungstest:** Ein schreibgeschützter Stick galt als Fälschung. Ließen sich die gesicherten Blöcke nicht
+  zurückschreiben, fehlte eine Meldung.
+- **Oberflächentest:** Blöcke, die erst beim zweiten Versuch lesbar waren, führten trotzdem zu „GUT“. Jetzt rät fpt zur Vorsicht.
+- **Update-Adresse:** Unverschlüsseltes `http://` ging auch bei fremden Rechnern durch, deren Name mit `127.` oder
+  `localhost` beginnt.
+- **Einstellungen:** Eine beschädigte Datei wird vor dem Speichern als `.defekt` aufgehoben statt überschrieben.
 - **Multiboot- und Werkzeugstick:** Passte eine Datei nicht mehr auf den Stick, fehlte sie ohne Meldung.
 - **`fpt backup check`** legte die Fortschrittsanzeige manchmal doppelt an, weil mehrere Kerne gleichzeitig meldeten.
 - **Fortschritt mit falscher Einheit:** Die RAID-Suche, BitLocker unter Windows, die Duplikatsuche und das Lesen der

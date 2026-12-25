@@ -2675,7 +2675,6 @@ var plPairs = [...][2]string{
 	{"VDI block table lies outside the file (damaged header)", "tablica bloków VDI leży poza plikiem (uszkodzony nagłówek)"},
 	{"VHD block table lies outside the file (damaged header)", "tablica bloków VHD leży poza plikiem (uszkodzony nagłówek)"},
 	{"VMDK directory lies outside the file (damaged)", "katalog VMDK leży poza plikiem (uszkodzony)"},
-	{"invalid address %q", "nieprawidłowy adres %q"},
 	{"invalid file name %q", "nieprawidłowa nazwa pliku %q"},
 	{"insecure address %s – downloads and updates only via https://", "niebezpieczny adres %s – pobieranie i aktualizacje tylko przez https://"},
 	{"invalid path %q", "nieprawidłowa ścieżka %q"},
@@ -3668,6 +3667,17 @@ var plPairs = [...][2]string{
 	{"%d members", "liczba dysków: %d"},
 	{"%d missing (being reconstructed)", "brakuje: %d (odtwarzane)"},
 	{" ← best", " ← najlepsza"},
+	{"%d test blocks could not be restored – data there is lost", "Nie udało się przywrócić %d bloków testowych – dane w tych miejscach są utracone"},
+	{"%v; %d test blocks could not be restored", "%v; nie udało się przywrócić %d bloków testowych"},
+	{"The file system does not allow reading past the memory cache – a fake could go undetected", "System plików nie pozwala na odczyt z pominięciem pamięci podręcznej – podróbka może pozostać niewykryta"},
+	{"Written data is not safely on the drive (sync: %v)", "Zapisane dane nie są bezpiecznie na dysku (sync: %v)"},
+	{"Writing test file: %v", "Zapis pliku testowego: %v"},
+	{"Test files in %s could not be deleted: %v", "Nie udało się usunąć plików testowych w %s: %v"},
+	{"Writing is not possible (write-protected or defective?): %v", "Zapis niemożliwy (ochrona przed zapisem lub uszkodzenie?): %v"},
+	{"nothing to test: empty drive or empty range", "nie ma czego sprawdzać: pusty dysk lub pusty zakres"},
+	{"too small to test (%s) – is a medium inserted?", "za mały do sprawdzenia (%s) – czy włożono nośnik?"},
+	{"CAUTION: %d blocks could not be read every time – back up your data and watch the drive", "UWAGA: %d bloków nie dało się odczytać za każdym razem – zabezpiecz dane i obserwuj dysk"},
+	{"Write error after %s: %v", "Błąd zapisu po %s: %v"},
 }
 
 func init() { register("pl", plPairs[:]) }
