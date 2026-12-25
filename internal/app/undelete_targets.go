@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strconv"
@@ -41,86 +42,125 @@ func haveKey() bool { return os.Getenv("FPT_KEY") != "" || os.Getenv("FPT_KEYFIL
 // blind als Dateisystem zu öffnen, werden Partitionen ausgewertet, verschlüsselte entsperrt und –
 // wenn nichts Lesbares übrig bleibt – verlorene Partitionen am Laufwerksanfang gesucht.
 func undeleteTargets(src disk.Device, r fsx.ReaderAt, partN int, deep bool) ([]udTarget, error) {
-	whole := []udTarget{{r: r, off: 0, key: 0, label: "ganzes Laufwerk"}}
+	f := &udFinder{src: src, r: r}
 	t, err := part.Read(src)
-	if err != nil {
+	if err != nil || len(t.Partitions) == 0 && t.Kind != "gpt" && t.Kind != "mbr" {
+		// Partitions-Image, Laufwerk ohne Tabelle – oder die Tabelle ist weg
+		whole := []udTarget{{r: r, off: 0, key: 0, label: "ganzes Laufwerk"}}
+		if _, err := fsx.OpenAny(r, 0); err == nil || partN != 0 {
+			return whole, nil
+		}
+		f.lost(deep)
+		switch {
+		case len(f.out) > 0:
+			f.warn()
+			return f.out, nil
+		case len(f.problems) > 0: // gefunden, aber nicht zu öffnen (meist fehlt das Kennwort)
+			return nil, errors.New(f.problems[0])
+		}
 		return whole, nil
 	}
-	if len(t.Partitions) == 0 && t.Kind != "gpt" && t.Kind != "mbr" {
-		return whole, nil // Partitions-Image bzw. Laufwerk ohne Tabelle
+	if err := f.table(t, partN); err != nil {
+		return nil, err
 	}
-	var out []udTarget
-	var problems []string
-	{
-		found := false
-		var avail []string
-		for _, p := range t.Partitions {
-			avail = append(avail, strconv.Itoa(p.Index))
-			if partN != 0 && p.Index != partN {
-				continue
-			}
-			found = true
-			off := int64(p.StartLBA) * int64(t.SectorSize)
-			size := ui.SI(int64(p.Sectors()) * int64(t.SectorSize))
-			switch {
-			case p.FS == nil:
-				if !noFSExpected(p) || partN != 0 {
-					problems = append(problems, fmt.Sprintf("Partition %d (%s, %s): kein bekanntes Dateisystem – überschrieben, formatiert oder unbekannte Verschlüsselung", p.Index, p.TypeName, size))
-				}
-			case p.FS.Encrypted && (p.FS.Type == "BitLocker" || strings.HasPrefix(p.FS.Type, "LUKS")):
-				if !haveKey() && !ui.IsTerminal(os.Stdin) && p.FS.Type != "BitLocker" {
-					problems = append(problems, fmt.Sprintf("Partition %d: %s-verschlüsselt – Kennwort angeben (Feld „Kennwort“ bzw. FPT_KEY)", p.Index, p.FS.Type))
-					continue
-				}
-				v, err := fde.Unlock(src, off)
-				if err != nil {
-					problems = append(problems, fmt.Sprintf("Partition %d: %s – %v", p.Index, p.FS.Type, err))
-					continue
-				}
-				ui.OK("Partition %d entsperrt: %s", p.Index, v.Info)
-				out = append(out, udTarget{r: disk.NewAlignedReader(v), off: 0, key: off, label: fmt.Sprintf("Partition %d (%s, entsperrt)", p.Index, p.FS.Type)})
-			default:
-				out = append(out, udTarget{r: r, off: off, key: off, label: fmt.Sprintf("Partition %d", p.Index)})
-			}
-		}
-		if partN != 0 && !found {
-			return nil, fmt.Errorf("Partition %d gibt es nicht (vorhanden: %s)", partN, strings.Join(avail, ", "))
-		}
+	if len(f.out) == 0 && partN == 0 {
+		f.lost(deep)
 	}
-	if len(out) == 0 && partN == 0 {
-		// nichts Lesbares in der Tabelle: verlorene Partitionen am Laufwerksanfang suchen
-		scanEnd := int64(quickScanBytes)
-		if deep || src.Size() <= quickScanBytes {
-			scanEnd = src.Size()
-			ui.Info("Tiefensuche nach verlorenen Partitionen über das ganze Laufwerk (%s) – das kann dauern …", ui.SI(src.Size()))
-		} else {
-			ui.Info("Keine lesbare Partition in der Tabelle – suche verlorene Partitionen in den ersten %s (mehr mit --deep) …", ui.SI(quickScanBytes))
-		}
-		p := ui.NewProgress("Partitionssuche", scanEnd)
-		cs, err := part.Scan(src, part.ScanOptions{End: scanEnd, Deep: deep, Progress: p, Stop: &Stop})
-		p.Finish()
-		if err == nil {
-			for _, c := range part.SelectNonOverlapping(cs) {
-				if c.FS == nil || c.FS.Type == "GPT-Laufwerk" {
-					continue
-				}
-				ui.OK("Gefunden: %s bei %s (%s)", c.FS.Type, ui.SI(c.Start), ui.SI(c.Size))
-				out = append(out, udTarget{r: r, off: c.Start, key: c.Start, label: "verlorene Partition"})
-			}
-		}
-	}
-	for _, p := range problems {
-		ui.Warn("%s", p)
-	}
-	if len(out) == 0 {
+	f.warn()
+	if len(f.out) == 0 {
 		msg := "kein lesbares Dateisystem gefunden"
 		switch {
 		case t.Kind == "gpt" && len(t.Partitions) == 0:
 			msg = "GPT-Partitionstabelle ohne Partitionen – kein lesbares Dateisystem gefunden"
-		case len(problems) > 0:
-			msg = problems[0]
+		case len(f.problems) > 0:
+			msg = f.problems[0]
 		}
 		return nil, fmt.Errorf("%s. Weiter mit: „Verlorene Partitionen suchen“ (fpt part scan --deep) oder „Dateien nach Signatur suchen“ (fpt carve) – beides findet auch Reste überschriebener Dateisysteme", msg)
 	}
-	return out, nil
+	return f.out, nil
+}
+
+type udFinder struct {
+	src      disk.Device
+	r        fsx.ReaderAt
+	out      []udTarget
+	problems []string
+}
+
+func (f *udFinder) problem(format string, a ...any) {
+	f.problems = append(f.problems, fmt.Sprintf(format, a...))
+}
+
+func (f *udFinder) warn() {
+	for _, p := range f.problems {
+		ui.Warn("%s", p)
+	}
+}
+
+// table nimmt die Partitionen aus der Tabelle (partN: nur diese).
+func (f *udFinder) table(t *part.Table, partN int) error {
+	found := false
+	var avail []string
+	for _, p := range t.Partitions {
+		avail = append(avail, strconv.Itoa(p.Index))
+		if partN != 0 && p.Index != partN {
+			continue
+		}
+		found = true
+		off := int64(p.StartLBA) * int64(t.SectorSize)
+		if p.FS == nil {
+			if !noFSExpected(p) || partN != 0 {
+				f.problem("Partition %d (%s, %s): kein bekanntes Dateisystem – überschrieben, formatiert oder unbekannte Verschlüsselung", p.Index, p.TypeName, ui.SI(int64(p.Sectors())*int64(t.SectorSize)))
+			}
+			continue
+		}
+		f.add(p.FS, off, fmt.Sprintf("Partition %d", p.Index))
+	}
+	if partN != 0 && !found {
+		return fmt.Errorf("Partition %d gibt es nicht (vorhanden: %s)", partN, strings.Join(avail, ", "))
+	}
+	return nil
+}
+
+// add nimmt ein Dateisystem auf; BitLocker und LUKS werden vorher entsperrt.
+func (f *udFinder) add(fs *fsx.Info, off int64, label string) {
+	if !fs.Encrypted || fs.Type != "BitLocker" && !strings.HasPrefix(fs.Type, "LUKS") {
+		f.out = append(f.out, udTarget{r: f.r, off: off, key: off, label: label})
+		return
+	}
+	if !haveKey() && !ui.IsTerminal(os.Stdin) && fs.Type != "BitLocker" {
+		f.problem("%s: %s-verschlüsselt – Kennwort angeben (Feld „Kennwort“ bzw. FPT_KEY)", label, fs.Type)
+		return
+	}
+	v, err := fde.Unlock(f.src, off)
+	if err != nil {
+		f.problem("%s: %s – %v", label, fs.Type, err)
+		return
+	}
+	ui.OK("%s entsperrt: %s", label, v.Info)
+	f.out = append(f.out, udTarget{r: disk.NewAlignedReader(v), off: 0, key: off, label: fmt.Sprintf("%s (%s, entsperrt)", label, fs.Type)})
+}
+
+// lost sucht verlorene Partitionen, ohne --deep nur am Laufwerksanfang.
+func (f *udFinder) lost(deep bool) {
+	end := f.src.Size()
+	if deep || end <= quickScanBytes {
+		ui.Info("Tiefensuche nach verlorenen Partitionen über das ganze Laufwerk (%s) – das kann dauern …", ui.SI(end))
+	} else {
+		end = quickScanBytes
+		ui.Info("Keine lesbare Partition in der Tabelle – suche verlorene Partitionen in den ersten %s (mehr mit --deep) …", ui.SI(end))
+	}
+	p := ui.NewProgress("Partitionssuche", end)
+	cs, err := part.Scan(f.src, part.ScanOptions{End: end, Deep: deep, Progress: p, Stop: &Stop})
+	p.Finish()
+	if err != nil {
+		return
+	}
+	for _, c := range part.SelectNonOverlapping(cs) {
+		if c.FS == nil || c.FS.Type == "GPT-Laufwerk" {
+			continue
+		}
+		ui.OK("Gefunden: %s bei %s (%s)", c.FS.Type, ui.SI(c.Start), candSize(c))
+		f.add(c.FS, c.Start, "verlorene Partition")
+	}
 }

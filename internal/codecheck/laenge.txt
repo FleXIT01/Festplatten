@@ -7,7 +7,6 @@
 183 internal/carve/zipfrag.go zipPass
 162 internal/zstd/zstd.go frameState.block
 157 internal/fsx/ntfs.go NTFS.list
-157 internal/part/scan.go Scan
 155 internal/raid/detect.go Detect
 137 internal/carve/jpegfrag.go parseJPEGHead
 135 internal/xz/xz.go lzmaDec.decode

@@ -323,13 +323,16 @@ func (o *partOpts) scan() error {
 	var rows [][]string
 	for _, c := range cands {
 		src := c.Source
-		rows = append(rows, []string{fmt.Sprint(c.Start / 512), ui.SI(c.Size), c.FS.String(), src, fmt.Sprint(c.Score)})
+		rows = append(rows, []string{fmt.Sprint(c.Start / 512), candSize(c), c.FS.String(), src, fmt.Sprint(c.Score)})
 	}
 	ui.Table(os.Stdout, []string{"Start (LBA512)", "Größe", "Dateisystem", "gefunden über", "Punkte"}, rows)
 	chosen := part.SelectNonOverlapping(cands)
 	ui.Header("Vorschlag für neue Partitionstabelle")
 	for i, c := range chosen {
-		ui.Printf("  %d: Start %s, %s, %s\n", i+1, ui.SI(c.Start), ui.SI(c.Size), c.FS.String())
+		ui.Printf("  %d: Start %s, %s, %s\n", i+1, ui.SI(c.Start), candSize(c), c.FS.String())
+	}
+	if stopped() { // aus einem halben Ergebnis nie eine Tabelle schreiben
+		return fmt.Errorf("Suche angehalten – das Ergebnis ist unvollständig, es wurde nichts geschrieben")
 	}
 	if o.writeKind == "" {
 		ui.Info("Zum Schreiben: fpt part scan %s --write gpt|mbr (vorher 'fpt part backup' empfohlen)", o.dev)
@@ -359,6 +362,13 @@ func (o *partOpts) scan() error {
 	}
 	ui.OK("Partitionstabelle rekonstruiert (%d Partitionen). Rückgängig: fpt part restore %s %s --force", len(chosen), o.dev, bk)
 	return nil
+}
+
+func candSize(c part.Candidate) string {
+	if c.Estimated {
+		return "≤ " + ui.SI(c.Size)
+	}
+	return ui.SI(c.Size)
 }
 
 // convert wandelt MBR und GPT ineinander um, ohne die Daten zu ändern.

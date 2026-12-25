@@ -118,7 +118,11 @@ func ParseBoot(b []byte) *Info {
 		}
 		return inf
 	case string(b[3:7]) == "ReFS":
-		return &Info{Type: "ReFS"}
+		inf := &Info{Type: "ReFS"}
+		if n, ss := le64(b, 0x18), le32(b, 0x20); ss >= 512 && ss <= 4096 && n < 1<<48 {
+			inf.Size = int64(n) * int64(ss)
+		}
+		return inf
 	}
 	if b[510] != 0x55 || b[511] != 0xAA || !validBPS {
 		return nil
@@ -226,7 +230,11 @@ func detectBuf(b []byte) *Info {
 			return &Info{Type: t, BlockSize: int(bs), Size: int64(be32(sb, 44)) * int64(bs)}
 		}
 		if le32(sb, 0) == 0xF2F52010 {
-			return &Info{Type: "F2FS", Note: "Flash-Dateisystem"}
+			inf := &Info{Type: "F2FS", Note: "Flash-Dateisystem"}
+			if lb, n := le32(sb, 16), le64(sb, 36); lb >= 9 && lb <= 16 && n < 1<<44 {
+				inf.Size = int64(n) << lb
+			}
+			return inf
 		}
 	}
 	if string(b[32:36]) == "NXSB" {
@@ -234,7 +242,11 @@ func detectBuf(b []byte) *Info {
 		return &Info{Type: "APFS", BlockSize: int(bs), Size: int64(le64(b, 40)) * int64(bs), UUID: uuidBE(b[72:88])}
 	}
 	if len(b) >= 600 && string(b[512:520]) == "LABELONE" {
-		return &Info{Type: "LVM2-PV", Note: "LVM physisches Volume", UUID: cstr(b[512+32 : 512+64])}
+		inf := &Info{Type: "LVM2-PV", Note: "LVM physisches Volume", UUID: cstr(b[512+32 : 512+64])}
+		if n := le64(b, 512+64); n < 1<<60 {
+			inf.Size = int64(n)
+		}
+		return inf
 	}
 	if len(b) >= 4096 && string(b[4086:4096]) == "SWAPSPACE2" {
 		last := le32(b, 1024+4)

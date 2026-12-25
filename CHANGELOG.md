@@ -36,6 +36,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   auf allen Systemen vorher auf.
 - **„Anhalten“ wirkt jetzt auch** beim Schreiben von ISO- und Linux-Sticks, beim Prüfen von Abbildern und Sicherungen und
   bei `undelete`, `shred`, `thumbs`, `crack`, `photos`, `repair`, `findkey` und Tresoren.
+- **Verlorene Partitionen suchen:** Mit LUKS verschlüsselte Partitionen, LVM, F2FS und ReFS fehlten im Ergebnis. Bei LUKS
+  schätzt fpt die Größe, weil sie nirgends steht. Defekte Stellen halten die Suche weniger auf, „Anhalten“ wirkt auch dort,
+  und aus einer angehaltenen Suche wird keine Tabelle mehr geschrieben.
+- **Gelöschte Dateien suchen ohne Partitionstabelle:** War die Tabelle ganz weg, gab fpt sofort auf. Jetzt sucht es die
+  Partitionen selbst, auch verschlüsselte.
 - **Keine halben Dateien mehr nach einem Abbruch:** Abbilder und Tresore bekommen ihren endgültigen Namen erst, wenn sie
   fertig sind. Eine vorhandene Datei gleichen Namens bleibt bis dahin erhalten.
 - **Abgebrochener Oberflächentest** meldete „GUT: keine Fehler gefunden“, obwohl nur ein Teil geprüft war. Jetzt steht dort

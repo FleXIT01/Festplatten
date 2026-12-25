@@ -110,6 +110,25 @@ func TestUndeleteGPTCases(t *testing.T) {
 	if out := mustOK(t, "undelete", enc, "--all"); !strings.Contains(strings.ToLower(out), "brief.txt") || !strings.Contains(out, "entsperrt") {
 		t.Fatalf("verschlüsselte Partition:\n%s", out)
 	}
+	// Partitionstabelle ganz weg (genullt): das Dateisystem dahinter und die verschlüsselte Partition finden sich trotzdem
+	noTable := func(from string) string {
+		b, _ := os.ReadFile(from)
+		copy(b[:34*512], make([]byte, 34*512))
+		copy(b[len(b)-34*512:], make([]byte, 34*512))
+		to := from + ".leer"
+		os.WriteFile(to, b, 0o644)
+		return to
+	}
+	if out := mustOK(t, "undelete", noTable(img), "--all"); !strings.Contains(strings.ToLower(out), "brief.txt") {
+		t.Fatalf("ohne Partitionstabelle:\n%s", out)
+	}
+	if out := mustOK(t, "undelete", noTable(enc), "--all"); !strings.Contains(strings.ToLower(out), "brief.txt") || !strings.Contains(out, "entsperrt") {
+		t.Fatalf("verschlüsselt ohne Partitionstabelle:\n%s", out)
+	}
+	t.Setenv("FPT_KEY", "")
+	if code, out := runFpt(t, "undelete", noTable(enc)); code == 0 || !strings.Contains(out, "Kennwort angeben") {
+		t.Fatalf("Kennwort fehlt: %s", out)
+	}
 	t.Setenv("FPT_KEY", "falsch-falsch")
 	if code, out := runFpt(t, "undelete", enc); code == 0 || !strings.Contains(out, "Partition 1") {
 		t.Fatalf("falsches Kennwort: %s", out)
