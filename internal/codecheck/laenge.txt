@@ -2,8 +2,6 @@
 # Nach dem Aufteilen: go test ./internal/codecheck -update
 249 internal/carve/jpegfrag.go reassembleJPEG
 230 internal/vdisk/e01write.go CreateE01
-204 internal/app/cmd_rescuereport.go renderRescueReport
-201 internal/app/cmd_slack.go cmdSlack
 201 internal/fsx/zfs.go ZFS.List
 200 internal/fsx/lzo.go lzo1xDecompress
 197 internal/app/gui.go cmdGUI

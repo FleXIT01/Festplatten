@@ -2,6 +2,12 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben
+- **`fpt slack --out`:** War das Ziellaufwerk voll, meldete fpt trotzdem „Geschrieben“, und die Dateien waren
+  unvollständig. Jetzt bricht es mit einem Fehler ab.
+
 ## [2.13.1] – 2026-12-25
 
 ### Behoben

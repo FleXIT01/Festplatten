@@ -66,184 +66,260 @@ func cmdSlack(args []string) error {
 		return err
 	}
 	defer src.Close()
-	r := disk.NewAlignedReader(src)
-	targets, err := undeleteTargets(src, r, *partN, false)
+	targets, err := undeleteTargets(src, disk.NewAlignedReader(src), *partN, false)
 	if err != nil {
 		return err
 	}
-	var csvW, txtW, binW *bufio.Writer
+	s := &slackRun{minText: *minText, asJSON: *asJSON, sigs: map[string]int{}}
 	if *out != "" {
-		if err := os.MkdirAll(filepath.Join(*out, "fragmente"), 0o755); err != nil {
+		if s.out, err = newSlackOut(*out); err != nil {
 			return err
 		}
-		open := func(name string) (*bufio.Writer, func(), error) {
-			f, err := createOutput(filepath.Join(*out, name))
-			if err != nil {
-				return nil, nil, err
-			}
-			w := bufio.NewWriter(f)
-			return w, func() { w.Flush(); f.Close() }, nil
-		}
-		var c1, c2, c3 func()
-		if csvW, c1, err = open("slack-bericht.csv"); err != nil {
-			return err
-		}
-		defer c1()
-		if txtW, c2, err = open("slack-text.txt"); err != nil {
-			return err
-		}
-		defer c2()
-		if binW, c3, err = open("slack.bin"); err != nil {
-			return err
-		}
-		defer c3()
-		csvW.WriteString("partition;datei;dateigroesse;offset;laenge;nicht_null;art;signatur;pos_in_slack_bin;text\n")
 	}
-	if !*asJSON {
+	if !s.asJSON {
 		ui.Header("Datei-Slack " + pos[0])
 	}
-	var all []slackHit
-	var binPos int64
-	var totalFiles, totalAreas, totalSkipped, fragments int
-	var totalBytes, usedBytes int64
-	sigCount := map[string]int{}
+	err = s.scan(targets)
+	if s.out != nil {
+		if cerr := s.out.close(); err == nil {
+			err = cerr
+		}
+	}
+	if err != nil {
+		return err
+	}
+	if s.asJSON {
+		printJSON(map[string]interface{}{"files": s.files, "areas": s.areas, "with_content": len(s.hits), "skipped": s.skipped,
+			"slack_bytes": s.bytes, "content_bytes": s.used, "fragments": s.fragments, "hits": s.hits})
+		return nil
+	}
+	s.report()
+	return nil
+}
+
+// slackRun ist eine Auswertung mit allem, was sie gefunden hat.
+type slackRun struct {
+	minText int
+	asJSON  bool
+	out     *slackOut // nil ohne --out
+
+	hits                             []slackHit
+	files, areas, skipped, fragments int
+	bytes, used                      int64
+	sigs                             map[string]int
+}
+
+func (s *slackRun) scan(targets []udTarget) error {
 	for _, tg := range targets {
 		if stopped() {
 			break
 		}
-		l, err := fsx.OpenAny(tg.r, tg.off)
-		if err != nil {
-			if !*asJSON {
-				ui.Warn("%s: %v", tgLabel(tg), err)
-			}
-			continue
+		if err := s.scanTarget(tg); err != nil {
+			return err
 		}
-		res, err := fsx.Slack(context.Background(), l)
-		if err != nil {
-			if !*asJSON {
-				ui.Warn("%s: %v", tgLabel(tg), err)
-			}
-			continue
-		}
-		totalFiles += res.Files
-		totalSkipped += res.Skipped
-		totalAreas += len(res.Areas)
-		if !*asJSON {
-			ui.Info("%s: %s, Cluster %s – %d Dateien, %d mit Slack", tgLabel(tg), res.FS, ui.Bytes(res.Unit), res.Files, len(res.Areas))
-		}
-		p := ui.NewProgress("Slack lesen", int64(len(res.Areas)))
-		if *asJSON {
-			p = nil
-		}
-		for i, a := range res.Areas {
-			if stopped() {
-				break
-			}
-			if p != nil {
-				p.Set(int64(i + 1))
-			}
-			b := make([]byte, a.Len)
-			n, _ := tg.r.ReadAt(b, a.Off)
-			b = b[:n]
-			totalBytes += int64(len(b))
-			nz := len(b) - bytes.Count(b, []byte{0})
-			if nz == 0 {
-				continue
-			}
-			usedBytes += int64(len(b))
-			h := slackHit{Path: a.Path, FileSize: a.FileSize, Offset: tg.key + (a.Off - tg.off), Len: int64(len(b)), NonZero: nz, Kind: slackKind(b)}
-			texts := slackTexts(b, *minText)
-			h.Text = longestText(texts)
-			// Dateianfänge an Sektorgrenzen im Slack (Rest einer früheren Datei)
-			for k := int64(0); k < int64(len(b)); k++ {
-				abs := a.Off + k
-				if abs%512 != 0 && k != 0 {
-					continue
-				}
-				if f := slackSig(b[k:]); f != nil {
-					h.Sig = f.Name
-					sigCount[f.Name]++
-					fragments++
-					if *out != "" {
-						name := fmt.Sprintf("slack-%d.%s", tg.key+(abs-tg.off), f.Ext)
-						if err := writeOutput(filepath.Join(*out, "fragmente", name), b[k:], 0o644); err != nil {
-							return err
-						}
-					}
-					break
-				}
-			}
-			all = append(all, h)
-			if *out != "" {
-				for _, t := range texts {
-					fmt.Fprintf(txtW, "%d\t%s\t%s\n", h.Offset+int64(t.at), a.Path, t.s)
-				}
-				fmt.Fprintf(csvW, "%s;%s;%d;%d;%d;%d;%s;%s;%d;%s\n", csvField(tgLabel(tg)), csvField(a.Path), a.FileSize, h.Offset, h.Len, nz,
-					csvField(h.Kind), csvField(h.Sig), binPos, csvField(h.Text))
-				binW.Write(b)
-				binPos += int64(len(b))
-			}
-		}
-		if p != nil {
-			p.Finish()
-		}
-	}
-	if *asJSON {
-		printJSON(map[string]interface{}{"files": totalFiles, "areas": totalAreas, "with_content": len(all), "skipped": totalSkipped,
-			"slack_bytes": totalBytes, "content_bytes": usedBytes, "fragments": fragments, "hits": all})
-		return nil
-	}
-	ui.Printf("\n")
-	ui.OK("%d Dateien geprüft, %d mit Slack-Inhalt (%s von %s Slack nicht leer)", totalFiles, len(all), ui.Bytes(usedBytes), ui.Bytes(totalBytes))
-	if totalSkipped > 0 {
-		ui.Info("%d Dateien übersprungen (komprimiert, sparse oder mit Lücken – letzter Cluster nicht eindeutig)", totalSkipped)
-	}
-	kinds := map[string]int{}
-	withText := 0
-	for _, h := range all {
-		kinds[h.Kind]++
-		if h.Text != "" {
-			withText++
-		}
-	}
-	var ks []string
-	for k := range kinds {
-		ks = append(ks, k)
-	}
-	sort.Strings(ks)
-	for _, k := range ks {
-		ui.Printf("  %-34s %d\n", ui.T(k), kinds[k])
-	}
-	if len(sigCount) > 0 {
-		ui.Printf("\n%s\n", ui.T("Dateianfänge im Slack (Bruchstücke früherer Dateien):"))
-		for k, n := range sigCount {
-			ui.Printf("  %-34s %d\n", k, n)
-		}
-	}
-	if withText > 0 {
-		ui.Printf("\n%s\n", ui.T("Text im Slack (Beispiele):"))
-		shown := 0
-		for _, h := range all {
-			if h.Text == "" {
-				continue
-			}
-			t := h.Text
-			if len([]rune(t)) > 70 {
-				t = string([]rune(t)[:70]) + "…"
-			}
-			ui.Printf("  %-30s %q\n", shortPath(h.Path, 30), t)
-			if shown++; shown >= 10 {
-				break
-			}
-		}
-	}
-	if len(all) > 0 && *out == "" {
-		ui.Info("Mit --out ORDNER werden Text, Slack-Inhalte und Bruchstücke gespeichert.")
-	}
-	if *out != "" {
-		ui.Info("Geschrieben: %s (slack-bericht.csv, slack-text.txt, slack.bin, fragmente/)", *out)
 	}
 	return nil
+}
+
+// scanTarget wertet ein Dateisystem aus. Ist es nicht lesbar, gibt es eine Warnung und es geht mit dem nächsten weiter;
+// ein Fehler kommt nur zurück, wenn sich die Ergebnisse nicht schreiben lassen.
+func (s *slackRun) scanTarget(tg udTarget) error {
+	l, err := fsx.OpenAny(tg.r, tg.off)
+	var res *fsx.SlackResult
+	if err == nil {
+		res, err = fsx.Slack(context.Background(), l)
+	}
+	if err != nil {
+		if !s.asJSON {
+			ui.Warn("%s: %v", tgLabel(tg), err)
+		}
+		return nil
+	}
+	s.files += res.Files
+	s.skipped += res.Skipped
+	s.areas += len(res.Areas)
+	var p *ui.Progress
+	if !s.asJSON {
+		ui.Info("%s: %s, Cluster %s – %d Dateien, %d mit Slack", tgLabel(tg), res.FS, ui.Bytes(res.Unit), res.Files, len(res.Areas))
+		p = ui.NewProgress("Slack lesen", int64(len(res.Areas)))
+		defer p.Finish()
+	}
+	for i, a := range res.Areas {
+		if stopped() {
+			break
+		}
+		if p != nil {
+			p.Set(int64(i + 1))
+		}
+		if err := s.area(tg, a); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// area untersucht das ungenutzte Ende einer Datei.
+func (s *slackRun) area(tg udTarget, a fsx.SlackArea) error {
+	b := make([]byte, a.Len)
+	n, _ := tg.r.ReadAt(b, a.Off)
+	b = b[:n]
+	s.bytes += int64(len(b))
+	nz := len(b) - bytes.Count(b, []byte{0})
+	if nz == 0 {
+		return nil
+	}
+	s.used += int64(len(b))
+	h := slackHit{Path: a.Path, FileSize: a.FileSize, Offset: tg.key + (a.Off - tg.off), Len: int64(len(b)), NonZero: nz, Kind: slackKind(b)}
+	texts := slackTexts(b, s.minText)
+	h.Text = longestText(texts)
+	if k, f := slackFragment(b, a.Off); f != nil {
+		h.Sig = f.Name
+		s.sigs[f.Name]++
+		s.fragments++
+		if s.out != nil {
+			if err := s.out.fragment(h.Offset+k, f.Ext, b[k:]); err != nil {
+				return err
+			}
+		}
+	}
+	s.hits = append(s.hits, h)
+	if s.out == nil {
+		return nil
+	}
+	return s.out.add(tgLabel(tg), h, texts, b)
+}
+
+// slackFragment sucht den ersten Dateianfang (Rest einer früheren Datei) am Anfang des Slacks oder an einer
+// Sektorgrenze; off ist die Lage von b auf dem Laufwerk.
+func slackFragment(b []byte, off int64) (int64, *carve.Format) {
+	for k := int64(0); k < int64(len(b)); k++ {
+		if (off+k)%512 != 0 && k != 0 {
+			continue
+		}
+		if f := slackSig(b[k:]); f != nil {
+			return k, f
+		}
+	}
+	return 0, nil
+}
+
+// slackOut schreibt die Ergebnisse in einen Ordner.
+type slackOut struct {
+	dir           string
+	csv, txt, bin *slackFile
+	pos           int64 // Länge von slack.bin
+}
+
+// slackFile merkt sich im Puffer den ersten Schreibfehler; close meldet ihn.
+type slackFile struct {
+	*bufio.Writer
+	f *os.File
+}
+
+func newSlackOut(dir string) (*slackOut, error) {
+	if err := os.MkdirAll(filepath.Join(dir, "fragmente"), 0o755); err != nil {
+		return nil, err
+	}
+	o := &slackOut{dir: dir}
+	for _, x := range []struct {
+		to   **slackFile
+		name string
+	}{{&o.csv, "slack-bericht.csv"}, {&o.txt, "slack-text.txt"}, {&o.bin, "slack.bin"}} {
+		f, err := createOutput(filepath.Join(dir, x.name))
+		if err != nil {
+			o.close()
+			return nil, err
+		}
+		*x.to = &slackFile{bufio.NewWriter(f), f}
+	}
+	o.csv.WriteString("partition;datei;dateigroesse;offset;laenge;nicht_null;art;signatur;pos_in_slack_bin;text\n")
+	return o, nil
+}
+
+// fragment speichert ein Bruchstück; at ist seine Lage auf dem Laufwerk.
+func (o *slackOut) fragment(at int64, ext string, b []byte) error {
+	return writeOutput(filepath.Join(o.dir, "fragmente", fmt.Sprintf("slack-%d.%s", at, ext)), b, 0o644)
+}
+
+func (o *slackOut) add(part string, h slackHit, texts []slackText, b []byte) error {
+	for _, t := range texts {
+		if _, err := fmt.Fprintf(o.txt, "%d\t%s\t%s\n", h.Offset+int64(t.at), h.Path, t.s); err != nil {
+			return err
+		}
+	}
+	if _, err := fmt.Fprintf(o.csv, "%s;%s;%d;%d;%d;%d;%s;%s;%d;%s\n", csvField(part), csvField(h.Path), h.FileSize, h.Offset, h.Len, h.NonZero,
+		csvField(h.Kind), csvField(h.Sig), o.pos, csvField(h.Text)); err != nil {
+		return err
+	}
+	o.pos += int64(len(b))
+	_, err := o.bin.Write(b)
+	return err
+}
+
+// close schreibt alles fertig und liefert den ersten Fehler, z. B. wenn das Laufwerk voll ist.
+func (o *slackOut) close() error {
+	var first error
+	for _, f := range []*slackFile{o.csv, o.txt, o.bin} {
+		if f == nil {
+			continue
+		}
+		err := f.Flush()
+		if cerr := f.f.Close(); err == nil {
+			err = cerr
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+func (s *slackRun) report() {
+	ui.Printf("\n")
+	ui.OK("%d Dateien geprüft, %d mit Slack-Inhalt (%s von %s Slack nicht leer)", s.files, len(s.hits), ui.Bytes(s.used), ui.Bytes(s.bytes))
+	if s.skipped > 0 {
+		ui.Info("%d Dateien übersprungen (komprimiert, sparse oder mit Lücken – letzter Cluster nicht eindeutig)", s.skipped)
+	}
+	kinds := map[string]int{}
+	for _, h := range s.hits {
+		kinds[h.Kind]++
+	}
+	for _, k := range sortedKeys(kinds) {
+		ui.Printf("  %-34s %d\n", ui.T(k), kinds[k])
+	}
+	if len(s.sigs) > 0 {
+		ui.Printf("\n%s\n", ui.T("Dateianfänge im Slack (Bruchstücke früherer Dateien):"))
+		for _, k := range sortedKeys(s.sigs) {
+			ui.Printf("  %-34s %d\n", k, s.sigs[k])
+		}
+	}
+	s.reportTexts()
+	if s.out != nil {
+		ui.Info("Geschrieben: %s (slack-bericht.csv, slack-text.txt, slack.bin, fragmente/)", s.out.dir)
+	} else if len(s.hits) > 0 {
+		ui.Info("Mit --out ORDNER werden Text, Slack-Inhalte und Bruchstücke gespeichert.")
+	}
+}
+
+// reportTexts zeigt bis zu zehn gefundene Texte.
+func (s *slackRun) reportTexts() {
+	shown := 0
+	for _, h := range s.hits {
+		if h.Text == "" {
+			continue
+		}
+		if shown == 0 {
+			ui.Printf("\n%s\n", ui.T("Text im Slack (Beispiele):"))
+		}
+		t := h.Text
+		if len([]rune(t)) > 70 {
+			t = string([]rune(t)[:70]) + "…"
+		}
+		ui.Printf("  %-30s %q\n", shortPath(h.Path, 30), t)
+		if shown++; shown >= 10 {
+			break
+		}
+	}
 }
 
 func tgLabel(tg udTarget) string {
@@ -420,4 +496,13 @@ func longestText(t []slackText) string {
 		}
 	}
 	return best
+}
+
+func sortedKeys(m map[string]int) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
