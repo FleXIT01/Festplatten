@@ -175,32 +175,41 @@ func BlockCipherByName(name string) (func([]byte) (cipher.Block, error), error) 
 	return nil, fmt.Errorf("unbekannte Blockchiffre %q", name)
 }
 
-func mulAlpha(t *[16]byte) {
-	var carry byte
-	for i := 0; i < 16; i++ {
-		nc := t[i] >> 7
-		t[i] = t[i]<<1 | carry
-		carry = nc
-	}
-	if carry != 0 {
-		t[0] ^= 0x87
-	}
+// mulAlpha multipliziert den Tweak mit α in GF(2^128) (IEEE 1619).
+func mulAlpha(lo, hi uint64) (uint64, uint64) {
+	return lo<<1 ^ 0x87&-(hi>>63), hi<<1 | lo>>63
 }
+
+// maxXTS ist der größte Sektor in einem Stück; größere werden in Teilen gerechnet.
+const maxXTS = 4096
 
 func (x *xts) crypt(data []byte, sector uint64, dec bool) {
 	var t [16]byte
 	binary.LittleEndian.PutUint64(t[:], sector)
 	x.k2.Encrypt(t[:], t[:])
-	var b [16]byte
-	for i := 0; i+16 <= len(data); i += 16 {
-		subtle.XORBytes(b[:], data[i:i+16], t[:])
-		if dec {
-			x.k1.Decrypt(b[:], b[:])
-		} else {
-			x.k1.Encrypt(b[:], b[:])
+	lo, hi := binary.LittleEndian.Uint64(t[:]), binary.LittleEndian.Uint64(t[8:])
+	var tw [maxXTS]byte
+	for data = data[:len(data)&^15]; len(data) > 0; {
+		n := len(data)
+		if n > maxXTS {
+			n = maxXTS
 		}
-		subtle.XORBytes(data[i:i+16], b[:], t[:])
-		mulAlpha(&t)
+		d, tweaks := data[:n], tw[:n]
+		for i := 0; i < n; i += 16 {
+			binary.LittleEndian.PutUint64(tweaks[i:], lo)
+			binary.LittleEndian.PutUint64(tweaks[i+8:], hi)
+			lo, hi = mulAlpha(lo, hi)
+		}
+		subtle.XORBytes(d, d, tweaks)
+		for i := 0; i < n; i += 16 {
+			if b := d[i : i+16]; dec {
+				x.k1.Decrypt(b, b)
+			} else {
+				x.k1.Encrypt(b, b)
+			}
+		}
+		subtle.XORBytes(d, d, tweaks)
+		data = data[n:]
 	}
 }
 

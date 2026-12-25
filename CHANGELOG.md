@@ -9,6 +9,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   das Lesen komprimierter E01-, Ex01-, DMG-, QCOW2- und VMDK-Images nutzen alle Kerne.
 - **Komprimierte Abbilder (`.img.gz`):** Prüfen und Zurückspielen gehen rund doppelt so schnell. Das gilt für Abbilder, die
   mit dieser Version erstellt sind; ältere lassen sich weiterhin lesen.
+- **Verschlüsselte Laufwerke und Abbilder** (LUKS, BitLocker, VeraCrypt) lesen und schreiben mehrere Kerne gleichzeitig, und
+  AES-XTS rechnet schneller. Ein LUKS-Abbild anzulegen oder zu prüfen dauert im Test etwa halb so lang.
 - **fpt startet schneller:** 11 statt 80 Millisekunden bei jedem Befehl.
 
 ### Behoben

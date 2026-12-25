@@ -29,12 +29,12 @@ type Volume struct {
 	kind     string
 	key      []byte
 	Info     string
-	Hash     string // VeraCrypt: Kurzname der erkannten Schlüsselableitung (sha512, …, argon2); sonst leer
-	Hidden   bool   // VeraCrypt: verstecktes Volume
-	cipher   string // VeraCrypt, selbst angelegt: Name des Verfahrens
-	rw       bool   // selbst angelegter Container (CreateLUKS2): beschreibbar
-	mu       sync.Mutex
-	buf      []byte
+	Hash     string       // VeraCrypt: Kurzname der erkannten Schlüsselableitung (sha512, …, argon2); sonst leer
+	Hidden   bool         // VeraCrypt: verstecktes Volume
+	cipher   string       // VeraCrypt, selbst angelegt: Name des Verfahrens
+	rw       bool         // selbst angelegter Container (CreateLUKS2): beschreibbar
+	mu       sync.RWMutex // exklusiv nur, wenn ein Schreibzugriff Sektoren erst einlesen muss
+	bufs     sync.Pool
 }
 
 // iv liefert die Sektornummer, mit der Sektor s verschlüsselt ist.
@@ -66,6 +66,16 @@ func (v *Volume) writeSrc(b []byte, off int64) error {
 	return disk.WriteSectors(v.src, off, b)
 }
 
+const volBatch = 256 // Sektoren je Durchgang
+
+func (v *Volume) getBuf() *[]byte {
+	if b, ok := v.bufs.Get().(*[]byte); ok {
+		return b
+	}
+	b := disk.AlignedBuf(int(volBatch * v.sectorSize))
+	return &b
+}
+
 func (v *Volume) ReadAt(p []byte, off int64) (int, error) {
 	if off < 0 || off >= v.size {
 		return 0, io.EOF
@@ -76,23 +86,21 @@ func (v *Volume) ReadAt(p []byte, off int64) (int, error) {
 		n = int(v.size - off)
 		eof = io.EOF
 	}
-	v.mu.Lock()
-	defer v.mu.Unlock()
+	v.mu.RLock()
+	defer v.mu.RUnlock()
 	ss := v.sectorSize
 	first := off / ss
 	last := (off + int64(n) - 1) / ss
-	const batch = 256
+	buf := v.getBuf()
+	defer v.bufs.Put(buf)
 	done := 0
-	for s := first; s <= last; s += batch {
+	for s := first; s <= last; s += volBatch {
 		cnt := last - s + 1
-		if cnt > batch {
-			cnt = batch
+		if cnt > volBatch {
+			cnt = volBatch
 		}
 		need := int(cnt * ss)
-		if cap(v.buf) < need {
-			v.buf = make([]byte, need)
-		}
-		b := v.buf[:need]
+		b := (*buf)[:need]
 		if err := v.readSrc(b, v.off+s*ss); err != nil {
 			return done, err
 		}
@@ -134,23 +142,32 @@ func (v *Volume) WriteAt(p []byte, off int64) (int, error) {
 	if len(p) == 0 {
 		return 0, nil
 	}
-	v.mu.Lock()
-	defer v.mu.Unlock()
 	ss := v.sectorSize
-	const batch = 256
+	// Ganze Sektoren dürfen mehrere gleichzeitig schreiben. Angeschnittene werden gelesen, ergänzt und zurück-
+	// geschrieben; dazwischen darf niemand sonst ran.
+	unit := ss
+	if n := int64(v.src.SectorSize()); n > unit {
+		unit = n
+	}
+	if (v.off+off)%unit == 0 && int64(len(p))%unit == 0 && off%ss == 0 {
+		v.mu.RLock()
+		defer v.mu.RUnlock()
+	} else {
+		v.mu.Lock()
+		defer v.mu.Unlock()
+	}
+	buf := v.getBuf()
+	defer v.bufs.Put(buf)
 	done := 0
 	for done < len(p) {
 		pos := off + int64(done)
 		s := pos / ss
 		cnt := (pos+int64(len(p)-done)-1)/ss - s + 1
-		if cnt > batch {
-			cnt = batch
+		if cnt > volBatch {
+			cnt = volBatch
 		}
 		need := int(cnt * ss)
-		if cap(v.buf) < need {
-			v.buf = make([]byte, need)
-		}
-		b := v.buf[:need]
+		b := (*buf)[:need]
 		from := int(pos - s*ss)
 		n := copy(b[from:], p[done:])
 		// angeschnittene Sektoren am Rand: bisherigen Inhalt einlesen
