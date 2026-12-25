@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"github.com/flexit01/festplatten/internal/fall"
 	"os"
-	"os/signal"
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
@@ -255,23 +254,6 @@ var longRunning = map[string]bool{"clone": true, "image": true, "rescue": true, 
 
 func printUsage(c *command) {
 	ui.Printf("%s – %s\n\nAufruf: fpt %s\n", ui.Bold(c.name), c.short, ui.T(c.usage))
-}
-
-func installSignal() {
-	ch := make(chan os.Signal, 2)
-	signal.Notify(ch, os.Interrupt)
-	go func() {
-		n := 0
-		for range ch {
-			n++
-			if n == 1 {
-				atomic.StoreInt32(&Stop, 1)
-				fmt.Fprintln(os.Stderr, "\n"+ui.Yellow("Abbruch angefordert – beende geordnet (nochmals Strg+C erzwingt sofortigen Abbruch) ..."))
-				continue
-			}
-			os.Exit(130)
-		}
-	}()
 }
 
 // ---------- Argument-Parsing ----------

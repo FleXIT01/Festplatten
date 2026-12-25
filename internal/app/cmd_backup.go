@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"sync/atomic"
-	"time"
 
 	"github.com/flexit01/festplatten/internal/backup"
 	"github.com/flexit01/festplatten/internal/disk"
@@ -257,26 +255,8 @@ func doBackup(srcPath, dir, note string, all, enc, noVSS bool, bf backupFlags) (
 		}
 		defer cleanup()
 	}
-	stop := make(chan struct{})
-	finished := make(chan struct{})
-	defer close(finished)
-	go func() {
-		t := time.NewTicker(200 * time.Millisecond)
-		defer t.Stop()
-		for {
-			select {
-			case <-finished:
-				return
-			case <-t.C:
-				if atomic.LoadInt32(&Stop) != 0 {
-					close(stop)
-					return
-				}
-			}
-		}
-	}()
 	p := ui.NewProgress("Sichern", src.Size())
-	o := backup.Options{Source: srcPath, Note: note, Unused: unused, Stop: stop, Progress: func(d, t int64) { p.Set(d) }}
+	o := backup.Options{Source: srcPath, Note: note, Unused: unused, Stop: stopped, Progress: func(d, t int64) { p.Set(d) }}
 	if inf != nil {
 		o.SourceInfo = strings.TrimSpace(inf.Model + " " + inf.Serial)
 	}
@@ -412,10 +392,10 @@ func backupCheck(args []string) error {
 	var p *ui.Progress
 	res, err := r.Check(*full, func(d, t int64) {
 		if p == nil {
-			p = ui.NewProgress("Prüfen", t)
+			p = ui.NewProgress("Prüfen", t*int64(r.Cfg.ChunkSize))
 		}
-		p.Set(d)
-	})
+		p.Set(d * int64(r.Cfg.ChunkSize))
+	}, stopped)
 	if p != nil {
 		p.Finish()
 	}

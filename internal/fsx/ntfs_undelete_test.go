@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // TestNTFSUndeleteRoundtrip beweist die NTFS-Wiederherstellung gegen echte
@@ -15,11 +17,7 @@ import (
 // in verschachtelten Ordnern, löschen sie, hängen aus – und fpt muss sie über
 // den Voll-MFT-Scan mit korrektem Pfad und Byte-für-Byte gleichem Inhalt finden.
 func TestNTFSUndeleteRoundtrip(t *testing.T) {
-	for _, bin := range []string{"mkntfs", "ntfs-3g", "fusermount"} {
-		if _, err := exec.LookPath(bin); err != nil {
-			t.Skipf("%s nicht installiert", bin)
-		}
-	}
+	testutil.Need(t, "mkntfs", "ntfs-3g", "fusermount")
 	dir := t.TempDir()
 	img := filepath.Join(dir, "nt.img")
 	if err := os.WriteFile(img, make([]byte, 48<<20), 0o644); err != nil {

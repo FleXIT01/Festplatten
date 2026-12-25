@@ -14,6 +14,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/loopdev"
 	"github.com/flexit01/festplatten/internal/part"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func needRoot(t *testing.T, tools ...string) {
@@ -24,11 +25,7 @@ func needRoot(t *testing.T, tools ...string) {
 	if _, err := os.Stat("/dev/loop-control"); err != nil {
 		t.Skip("keine Loop-Geräte")
 	}
-	for _, n := range tools {
-		if _, err := exec.LookPath(n); err != nil {
-			t.Skip(n + " fehlt")
-		}
-	}
+	testutil.Need(t, tools...)
 }
 
 func sh(t *testing.T, name string, args ...string) string {
@@ -373,11 +370,7 @@ func TestRealExFATFuse(t *testing.T) {
 // TestRealFAT32Tools: FAT32 von mkfs.vfat, mit mtools gefüllt (Daten hinten), verkleinern und vergrößern;
 // fsck.fat muss jedes Mal sauber sein.
 func TestRealFAT32Tools(t *testing.T) {
-	for _, n := range []string{"mkfs.vfat", "fsck.fat", "mcopy", "mdel"} {
-		if _, err := exec.LookPath(n); err != nil {
-			t.Skip(n + " fehlt")
-		}
-	}
+	testutil.Need(t, "mkfs.vfat", "fsck.fat", "mcopy", "mdel")
 	os.Setenv("MTOOLS_SKIP_CHECK", "1")
 	dir := t.TempDir()
 	img := filepath.Join(dir, "f.img")

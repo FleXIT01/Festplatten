@@ -9,13 +9,17 @@ package vault
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
+	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
 )
@@ -34,16 +38,29 @@ func kdf(label string) fde.CreateOptions {
 	return fde.CreateOptions{Label: label}
 }
 
-// tarFolder packt einen Ordner (rekursiv) als tar.
-func tarFolder(dir string) ([]byte, error) {
-	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-	err := filepath.Walk(dir, func(p string, fi os.FileInfo, err error) error {
+// ErrStopped: vom Benutzer abgebrochen.
+var ErrStopped = errors.New("abgebrochen")
+
+// packer packt Ordner in Tresore, ohne sie in den Arbeitsspeicher zu laden.
+type packer struct {
+	stop func() bool // nil: läuft immer durch
+	skip []string    // eigene Zwischendateien, falls der Tresor im gepackten Ordner entsteht
+}
+
+func (p *packer) stopped() bool { return p.stop != nil && p.stop() }
+
+// tarFolder packt einen Ordner (rekursiv) als tar. measure schreibt statt der Inhalte Nullen: für die Größe vorab.
+func (p *packer) tarFolder(w io.Writer, dir string, measure bool) error {
+	tw := tar.NewWriter(w)
+	err := filepath.Walk(dir, func(name string, fi os.FileInfo, err error) error {
 		if err != nil {
 			return err
 		}
-		rel, err := filepath.Rel(dir, p)
-		if err != nil || rel == "." {
+		if p.stopped() {
+			return ErrStopped
+		}
+		rel, err := filepath.Rel(dir, name)
+		if err != nil || rel == "." || p.own(fi) {
 			return nil
 		}
 		h, err := tar.FileInfoHeader(fi, "")
@@ -54,30 +71,58 @@ func tarFolder(dir string) ([]byte, error) {
 		if err := tw.WriteHeader(h); err != nil {
 			return err
 		}
-		if fi.Mode().IsRegular() {
-			f, err := os.Open(p)
-			if err != nil {
-				return err
-			}
-			_, err = io.Copy(tw, f)
-			f.Close()
-			if err != nil {
-				return err
-			}
+		if !fi.Mode().IsRegular() {
+			return nil
 		}
-		return nil
+		if measure {
+			_, err = io.CopyN(tw, zeros{}, fi.Size())
+			return err
+		}
+		f, err := os.Open(name)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		_, err = io.Copy(tw, f)
+		return err
 	})
 	if err != nil {
-		return nil, err
+		return err
 	}
-	if err := tw.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
+	return tw.Close()
 }
 
-func untar(data []byte, dir string) (int, error) {
-	tr := tar.NewReader(bytes.NewReader(data))
+func (p *packer) own(fi os.FileInfo) bool {
+	for _, n := range p.skip {
+		if st, err := os.Stat(n); err == nil && os.SameFile(st, fi) {
+			return true
+		}
+	}
+	return false
+}
+
+// size: So viele Bytes braucht der gepackte Ordner.
+func (p *packer) size(dir string) (int64, error) {
+	var n counter
+	err := p.tarFolder(&n, dir, true)
+	return int64(n), err
+}
+
+type zeros struct{}
+
+func (zeros) Read(b []byte) (int, error) {
+	for i := range b {
+		b[i] = 0
+	}
+	return len(b), nil
+}
+
+type counter int64
+
+func (c *counter) Write(b []byte) (int, error) { *c += counter(len(b)); return len(b), nil }
+
+func untar(r io.Reader, dir string) (int, error) {
+	tr := tar.NewReader(r)
 	n := 0
 	for {
 		h, err := tr.Next()
@@ -111,6 +156,7 @@ func untar(data []byte, dir string) (int, error) {
 				err = cerr
 			}
 			if err != nil {
+				_ = os.Remove(target) // keine halbe Datei
 				return n, err
 			}
 			n++
@@ -119,102 +165,141 @@ func untar(data []byte, dir string) (int, error) {
 	return n, nil
 }
 
-const vaultMagicOff = 0 // der LUKS2-Kopf dient zugleich als Erkennung
+// Im Container stehen vorne 8 Byte Länge (Little Endian), dann das tar.
+const headLen = 8
 
-// payloadLen schreibt/liest die Nutzlänge in den ersten 8 Byte der entschlüsselten Daten.
-func writePayload(v *fde.Volume, data []byte) error {
-	hdr := make([]byte, 8)
-	for i := 0; i < 8; i++ {
-		hdr[i] = byte(len(data) >> (8 * uint(i)))
+// blockSize: In so großen, ausgerichteten Stücken wird ver- und entschlüsselt.
+const blockSize = 1 << 20
+
+// volWriter schreibt fortlaufend ins Volume, höchstens bis end.
+type volWriter struct {
+	p        *packer
+	v        *fde.Volume
+	off, end int64
+}
+
+func (w *volWriter) Write(b []byte) (int, error) {
+	if w.p.stopped() {
+		return 0, ErrStopped
 	}
-	if err := disk.Grow(v, int64(8+len(data))); err != nil {
+	if w.off+int64(len(b)) > w.end {
+		return 0, errChanged
+	}
+	n, err := w.v.WriteAt(b, w.off)
+	w.off += int64(n)
+	return n, err
+}
+
+var errChanged = errors.New("der Ordner hat sich während des Packens geändert – bitte noch einmal versuchen")
+
+// fill packt dir in das Volume; size ist die vorab ermittelte Länge des tar.
+func (p *packer) fill(v *fde.Volume, dir string, size int64) error {
+	if err := disk.Grow(v, headLen+size); err != nil {
 		return err
 	}
-	if _, err := v.WriteAt(hdr, 0); err != nil {
+	vw := &volWriter{p: p, v: v, end: headLen + size}
+	w := bufio.NewWriterSize(vw, blockSize)
+	var head [headLen]byte
+	binary.LittleEndian.PutUint64(head[:], uint64(size))
+	_, _ = w.Write(head[:])
+	if err := p.tarFolder(w, dir, false); err != nil {
 		return err
 	}
-	if _, err := v.WriteAt(data, 8); err != nil {
+	if err := w.Flush(); err != nil {
 		return err
+	}
+	if vw.off != vw.end {
+		return errChanged
 	}
 	return v.Sync()
 }
 
-func readPayload(v *fde.Volume) ([]byte, error) {
-	hdr := make([]byte, 8)
-	if _, err := v.ReadAt(hdr, 0); err != nil {
+// payload liefert das tar im Volume.
+func (p *packer) payload(v *fde.Volume) (io.Reader, error) {
+	var head [headLen]byte
+	if _, err := v.ReadAt(head[:], 0); err != nil {
 		return nil, err
 	}
-	var n int64
-	for i := 0; i < 8; i++ {
-		n |= int64(hdr[i]) << (8 * uint(i))
-	}
-	if n <= 0 || n > v.Size() {
+	n := int64(binary.LittleEndian.Uint64(head[:]))
+	if n <= 0 || n > v.Size()-headLen {
 		return nil, fmt.Errorf("Tresor beschädigt oder falsches Kennwort")
 	}
-	data := make([]byte, n)
-	if err := disk.ReadFull(v, data, 8); err != nil {
-		return nil, err
-	}
-	return data, nil
+	r := bufio.NewReaderSize(&volReader{p: p, r: io.NewSectionReader(v, 0, headLen+n)}, blockSize)
+	_, err := r.Discard(headLen)
+	return r, err
 }
 
-// Create legt einen Tresor an. hiddenDir/hiddenPw optional: zweiter, verborgener Tresor.
-func Create(path, srcDir string, pw []byte, hiddenDir string, hiddenPw []byte) error {
-	data, err := tarFolder(srcDir)
+type volReader struct {
+	p *packer
+	r io.Reader
+}
+
+func (r *volReader) Read(b []byte) (int, error) {
+	if r.p.stopped() {
+		return 0, ErrStopped
+	}
+	return r.r.Read(b)
+}
+
+// Create legt einen Tresor an. hiddenDir/hiddenPw optional: zweiter, verborgener Tresor. Bei einem Fehler oder Abbruch
+// (stop, darf nil sein) bleibt nichts Halbes liegen, und ein vorhandener Tresor gleichen Namens bleibt unberührt.
+func Create(path, srcDir string, pw []byte, hiddenDir string, hiddenPw []byte, stop func() bool) error {
+	p := &packer{stop: stop}
+	size, err := p.size(srcDir)
 	if err != nil {
 		return err
 	}
-	var hidData []byte
+	var hidSize int64
+	minSize := size + headLen + 1<<20
 	if hiddenDir != "" {
-		if hidData, err = tarFolder(hiddenDir); err != nil {
+		if hidSize, err = p.size(hiddenDir); err != nil {
 			return err
 		}
+		// zweiter Container beginnt bei hiddenOffset und braucht 16 MiB Kopf + Nutzdaten
+		minSize = hiddenOffset(size) + hidSize + headLen + 1<<20
 	}
-	off2 := hiddenOffset(len(data))
-	minSize := int64(len(data) + 8 + (1 << 20))
-	if hiddenDir != "" {
-		// zweiter Container beginnt bei off2 und braucht 16 MiB Kopf + Nutzdaten
-		minSize = (off2 - (16 << 20)) + int64((16<<20)+len(hidData)+8+(1<<20))
-	}
-	v, err := fde.CreateLUKS2(path, pw, func() fde.CreateOptions { o := kdf("fpt-vault"); o.MinSize = minSize; return o }())
+	return atomicfile.Create(path, func(tmp string) error {
+		p.skip = []string{tmp, tmp + ".hid"}
+		if err := p.create(tmp, srcDir, pw, "fpt-vault", size, minSize); err != nil {
+			return err
+		}
+		if hiddenDir == "" {
+			return nil
+		}
+		return p.addHidden(tmp, hiddenDir, hiddenPw, hidSize, hiddenOffset(size))
+	})
+}
+
+func (p *packer) create(path, dir string, pw []byte, label string, size, minSize int64) error {
+	o := kdf(label)
+	o.MinSize = minSize
+	v, err := fde.CreateLUKS2(path, pw, o)
 	if err != nil {
 		return err
 	}
-	if err := writePayload(v, data); err != nil {
-		v.Close()
-		return err
+	err = p.fill(v, dir, size)
+	if cerr := v.Close(); err == nil {
+		err = cerr
 	}
-	v.Close()
-	if hiddenDir != "" {
-		if err := addHidden(path, hidData, hiddenPw, len(data)); err != nil {
-			return err
-		}
-	}
-	return nil
+	return err
 }
 
 // Open öffnet einen Tresor und entpackt ihn nach destDir. Es wird zuerst der sichtbare, dann der
 // verborgene Tresor mit dem Kennwort versucht.
-func Open(path string, pw []byte, destDir string) (int, bool, error) {
+func Open(path string, pw []byte, destDir string, stop func() bool) (n int, hidden bool, err error) {
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return 0, false, err
 	}
-	// sichtbarer Tresor
-	if v, err := openVol(path, pw, false); err == nil {
-		data, err := readPayload(v)
-		v.Close()
-		if err == nil {
-			n, err := untar(data, destDir)
-			return n, false, err
+	p := &packer{stop: stop}
+	for _, hidden := range []bool{false, true} {
+		v, err := openVol(path, pw, hidden)
+		if err != nil {
+			continue
 		}
-	}
-	// verborgener Tresor
-	if v, err := openVol(path, pw, true); err == nil {
-		data, err := readPayload(v)
-		v.Close()
-		if err == nil {
-			n, err := untar(data, destDir)
-			return n, true, err
+		defer v.Close()
+		if r, err := p.payload(v); err == nil {
+			n, err := untar(r, destDir)
+			return n, hidden, err
 		}
 	}
 	return 0, false, fmt.Errorf("Tresor lässt sich mit diesem Kennwort nicht öffnen")
@@ -222,47 +307,45 @@ func Open(path string, pw []byte, destDir string) (int, bool, error) {
 
 // hiddenOffset wählt den Beginn des verborgenen Tresors (hinter dem sichtbaren Nutzbereich, auf 4 MiB
 // ausgerichtet).
-func hiddenOffset(visibleLen int) int64 {
+func hiddenOffset(visibleLen int64) int64 {
 	const dataOff = 16 << 20 // luksDataOffset
-	region := int64(visibleLen) + 8 + (1 << 20)
+	region := visibleLen + headLen + (1 << 20)
 	off := dataOff + ((region + (4<<20 - 1)) &^ (4<<20 - 1))
 	return off
 }
 
-// addHidden baut einen zweiten LUKS2-Container (eigenes Kennwort) und schreibt ihn in den reservierten
-// Bereich am Ende der Tresordatei.
-func addHidden(path string, hidData []byte, hiddenPw []byte, visibleLen int) error {
+// addHidden baut einen zweiten LUKS2-Container (eigenes Kennwort) und schreibt ihn ab off in die Tresordatei. Beim
+// Öffnen wird er an seinem Kopf wiedergefunden.
+func (p *packer) addHidden(path, dir string, pw []byte, size, off int64) error {
 	tmp := path + ".hid"
-	o := kdf("fpt-vault-hidden")
-	o.MinSize = int64(len(hidData) + 8 + (1 << 20))
-	v, err := fde.CreateLUKS2(tmp, hiddenPw, o)
+	defer os.Remove(tmp)
+	if err := p.create(tmp, dir, pw, "fpt-vault-hidden", size, size+headLen+1<<20); err != nil {
+		return err
+	}
+	in, err := os.Open(tmp)
 	if err != nil {
 		return err
 	}
-	if err := writePayload(v, hidData); err != nil {
-		v.Close()
-		os.Remove(tmp)
-		return err
-	}
-	v.Close()
-	b, err := os.ReadFile(tmp)
-	os.Remove(tmp)
+	defer in.Close()
+	st, err := in.Stat()
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY, 0o600)
+	out, err := os.OpenFile(path, os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-	// Beginn aus der sichtbaren Nutzlänge ableiten (deterministisch beim Öffnen wiederfindbar per Magic-Suche)
-	off := hiddenOffset(visibleLen)
-	st, _ := f.Stat()
-	if off+int64(len(b)) > st.Size() {
+	defer out.Close()
+	if ost, err := out.Stat(); err != nil || off+st.Size() > ost.Size() {
 		return fmt.Errorf("Tresordatei zu klein für den verborgenen Teil")
 	}
-	_, err = f.WriteAt(b, off)
-	return err
+	if _, err := out.Seek(off, io.SeekStart); err != nil {
+		return err
+	}
+	if _, err := io.CopyBuffer(struct{ io.Writer }{out}, &volReader{p: p, r: in}, make([]byte, blockSize)); err != nil {
+		return err
+	}
+	return out.Sync()
 }
 
 // openVol öffnet den Container an Offset 0 (sichtbar) oder am zweiten LUKS-Kopf (verborgen).
@@ -305,8 +388,8 @@ func secondLUKS(path string) (int64, error) {
 			if pos == 0 {
 				start = 1
 			}
-			if i := bytesIndexAligned(buf[:n], magic, start); i >= 0 {
-				return pos + int64(i), nil
+			if i := bytes.Index(buf[start:n], magic); i >= 0 {
+				return pos + int64(start+i), nil
 			}
 		}
 		if err != nil || n < len(buf) {
@@ -315,15 +398,4 @@ func secondLUKS(path string) (int64, error) {
 		pos += int64(n) - int64(len(magic))
 	}
 	return 0, fmt.Errorf("kein verborgener Tresor gefunden")
-}
-
-func bytesIndexAligned(b, sub []byte, from int) int {
-	// LUKS-Köpfe liegen an 4-MiB-Grenzen bzw. 0; wir suchen an jeder Position, nehmen aber nur Treffer
-	// jenseits des sichtbaren Kopfes.
-	for i := from; i+len(sub) <= len(b); i++ {
-		if bytes.Equal(b[i:i+len(sub)], sub) {
-			return i
-		}
-	}
-	return -1
 }

@@ -17,20 +17,13 @@ func makeDB(t *testing.T, path string) bool {
 func makeDBFile(path string) bool {
 	sql := "create table kunden(id integer primary key, name text, betrag real);" +
 		"insert into kunden(name,betrag) values('Müller',12.5),('Meier-GmbH',99.9),('X',0.0);"
-	if _, err := exec.LookPath("sqlite3"); err == nil {
-		cmd := exec.Command("sqlite3", path)
-		cmd.Stdin = strings.NewReader(sql)
-		if cmd.Run() == nil {
-			return true
-		}
+	cmd := exec.Command("sqlite3", path)
+	cmd.Stdin = strings.NewReader(sql)
+	if cmd.Run() == nil {
+		return true
 	}
-	if _, err := exec.LookPath("python3"); err == nil {
-		py := "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executescript(sys.argv[2]); c.commit()"
-		if exec.Command("python3", "-I", "-c", py, path, sql).Run() == nil {
-			return true
-		}
-	}
-	return false
+	py := "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.executescript(sys.argv[2]); c.commit()"
+	return exec.Command("python3", "-I", "-c", py, path, sql).Run() == nil
 }
 
 func TestRecoverSQLite(t *testing.T) {

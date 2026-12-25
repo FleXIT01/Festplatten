@@ -8,11 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // buildDisk: GPT mit ext4 (Dateien), FAT32 (Datei) und einer unbekannten Partition; alles andere Zufall.
 func buildDisk(t *testing.T) (img string, files map[string][]byte) {
-	have(t, "sfdisk", "mkfs.ext4", "mkfs.vfat", "mcopy", "e2fsck", "fsck.vfat", "debugfs", "mtype")
+	testutil.Need(t, "sfdisk", "mkfs.ext4", "mkfs.vfat", "mcopy", "e2fsck", "fsck.vfat", "debugfs", "mtype")
 	dir := t.TempDir()
 	img = filepath.Join(dir, "platte.img")
 	b := make([]byte, 128<<20)

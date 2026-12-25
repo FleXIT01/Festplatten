@@ -60,7 +60,7 @@ func readAll(b []byte) ([]byte, error) {
 	}
 	defer r.Close()
 	var out bytes.Buffer
-	_, err = copyProgress(&out, r, nil)
+	_, err = copyProgress(&out, r, nil, nil)
 	return out.Bytes(), err
 }
 
@@ -76,8 +76,8 @@ func packedImage(t *testing.T) (gz, raw []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g, err := exec.LookPath("gzip"); err == nil { // muss für alle lesbar bleiben
-		c := exec.Command(g, "-dc")
+	if testutil.Has(t, "gzip") { // muss für alle lesbar bleiben
+		c := exec.Command("gzip", "-dc")
 		c.Stdin = bytes.NewReader(gz)
 		if out, err := c.Output(); err != nil || !bytes.Equal(out, content(t, d)) {
 			t.Fatalf("gzip -dc: %d Byte, %v", len(out), err)
@@ -124,12 +124,14 @@ func TestTruncatedAndDamaged(t *testing.T) {
 	w.Write(raw)
 	w.Close()
 	files := map[string][]byte{"fpt": z, "fremd": foreign.Bytes()}
-	if p, err := exec.LookPath("bzip2"); err == nil {
+	if p := "bzip2"; testutil.Has(t, p) {
 		c := exec.Command(p, "-c")
 		c.Stdin = bytes.NewReader(raw[:300000])
-		if files["bzip2"], err = c.Output(); err != nil {
+		out, err := c.Output()
+		if err != nil {
 			t.Fatal(err)
 		}
+		files["bzip2"] = out
 	}
 	for name, b := range files {
 		for _, cut := range []int{len(b) / 3, len(b) / 2, len(b) - 9, len(b) - 1} {
@@ -152,7 +154,7 @@ func TestTruncatedAndDamaged(t *testing.T) {
 	if _, err := Restore(p, testutil.NewMemDisk(8<<20), Options{}); !errors.Is(err, ErrTruncated) && err == nil {
 		t.Errorf("Zurückspielen einer halben Datei: %v", err)
 	}
-	if _, _, err := HashImage(p, nil); !errors.Is(err, ErrTruncated) {
+	if _, _, err := HashImage(p, nil, nil); !errors.Is(err, ErrTruncated) {
 		t.Errorf("Prüfen einer halben Datei: %v", err)
 	}
 }

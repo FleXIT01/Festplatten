@@ -319,7 +319,7 @@ func (j *linuxJob) imageSize(compressed bool) int64 {
 
 func (j *linuxJob) writeImage(r io.Reader, d disk.Device, compressed bool) error {
 	wo := usb.WriteOptions{Verify: !j.o.noVerify, WantSHA256: j.rel.ExtractSHA256, Size: j.imageSize(compressed),
-		Stop: stopped}
+		Stop: &Stop}
 	wo.Progress = ui.NewProgress("Schreibe Abbild", wo.Size)
 	res, err := usb.WriteStream(r, d, wo)
 	if err == nil && j.stream != nil {

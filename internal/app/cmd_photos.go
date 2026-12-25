@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -37,7 +38,10 @@ func cmdPhotos(args []string) error {
 		}
 		ui.Header("Fotos sortieren")
 		ui.Info("Lese Aufnahmedatum (EXIF) und ordne nach Jahr/Monat …")
-		r, err := photos.SortByDate(pos[1], pos[2], *move, !*keepDups)
+		r, err := photos.SortByDate(pos[1], pos[2], *move, !*keepDups, stopped)
+		if errors.Is(err, photos.ErrStopped) {
+			return fmt.Errorf("abgebrochen – %d Fotos sind schon einsortiert", r.Moved)
+		}
 		if err != nil {
 			return err
 		}
@@ -65,7 +69,7 @@ func cmdPhotos(args []string) error {
 				p.Reset("Prüfe", int64(total))
 				p.Set(int64(done))
 			}
-		})
+		}, stopped)
 		p.Finish()
 		if err != nil {
 			return err

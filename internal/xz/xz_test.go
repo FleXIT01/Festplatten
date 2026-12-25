@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func sample(n int, seed int64) []byte {
@@ -30,9 +32,7 @@ func sample(n int, seed int64) []byte {
 
 // Gegen xz-utils: alle Stufen, Prüfsummenarten, Mehrfach-Streams, Blöcke, .lzma.
 func TestAgainstXZ(t *testing.T) {
-	if _, err := exec.LookPath("xz"); err != nil {
-		t.Skip("xz nicht installiert")
-	}
+	testutil.Need(t, "xz")
 	dir := t.TempDir()
 	noise := make([]byte, 80000)
 	rand.New(rand.NewSource(3)).Read(noise)
@@ -116,9 +116,7 @@ func (w *capWriter) Write(p []byte) (int, error) {
 // Streamender Decoder gegen xz-utils: gleiche Ausgabe wie Decode, auch über die
 // Wörterbuchgrenze hinaus, mit mehreren Streams, Auffüllung und kleinen Schreibpuffern.
 func TestStreamAgainstXZ(t *testing.T) {
-	if _, err := exec.LookPath("xz"); err != nil {
-		t.Skip("xz nicht installiert")
-	}
+	testutil.Need(t, "xz")
 	old := posLimit
 	posLimit = 3 << 20 // Positions-Zurücksetzen auch im Test auslösen
 	defer func() { posLimit = old }()

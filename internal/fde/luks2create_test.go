@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 var fastKDF = CreateOptions{Time: 1, Memory: 8 << 10, CPUs: 1, PBKDF2: 1000}
@@ -60,9 +61,7 @@ func TestCreateLUKS2(t *testing.T) {
 	}
 
 	// Gegenprobe mit cryptsetup und openssl (unabhängige Implementierungen)
-	if _, err := exec.LookPath("cryptsetup"); err != nil {
-		t.Skip("cryptsetup nicht installiert")
-	}
+	testutil.Need(t, "cryptsetup")
 	out, err := exec.Command("cryptsetup", "luksDump", p).CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "argon2id") || !strings.Contains(string(out), "aes-xts-plain64") {
 		t.Fatalf("luksDump: %v\n%s", err, out)

@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -130,8 +129,6 @@ func chownTree(dir string) error {
 }
 
 func hideWindow(cmd *exec.Cmd) {}
-
-func interruptProcess(p *os.Process) { _ = p.Signal(syscall.SIGINT) }
 
 // hasDesktop: eine grafische Sitzung ist vorhanden.
 func hasDesktop() bool {

@@ -604,7 +604,7 @@ func cmdShred(args []string) error {
 		return fmt.Errorf("abgebrochen")
 	}
 	var log []wipe.FileResult
-	ok, fail := wipe.ShredTree(pos, m, *verify, func(r wipe.FileResult) {
+	ok, fail := wipe.ShredTree(pos, m, *verify, &Stop, func(r wipe.FileResult) {
 		log = append(log, r)
 		if r.Error != "" {
 			ui.Err("%s: %s", r.Path, r.Error)
@@ -615,7 +615,7 @@ func cmdShred(args []string) error {
 	p := cert.NewPayload("file-shred", "Festplatten-Toolkit", fpt.Version)
 	p.Standard = m.Name
 	p.Result = "ERFOLGREICH"
-	if fail > 0 {
+	if fail > 0 || stopped() {
 		p.Result = "FEHLGESCHLAGEN"
 	}
 	var total int64
@@ -623,8 +623,14 @@ func cmdShred(args []string) error {
 		total += r.Size
 	}
 	p.Summary = []cert.KV{{K: ui.N("Dateien gelöscht"), V: fmt.Sprint(ok)}, {K: ui.N("Fehler"), V: fmt.Sprint(fail)}, {K: ui.N("Datenmenge"), V: ui.SI(total)}}
+	if stopped() {
+		p.Summary = append(p.Summary, cert.KV{K: ui.N("Hinweis"), V: wipe.ErrAborted.Error()})
+	}
 	p.Details, _ = json.Marshal(log)
 	writeCert(getCert(), p)
+	if stopped() {
+		return fmt.Errorf("abgebrochen – %d Datei(en) vernichtet, die übrigen sind noch da", ok)
+	}
 	if fail > 0 {
 		return fmt.Errorf("%d Fehler", fail)
 	}

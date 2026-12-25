@@ -151,21 +151,30 @@ func vhdxParentPaths(b []byte) []string {
 
 func (v *vhdx) readAt(p []byte, off int64) error {
 	return splitBlocks(p, off, v.blockSize, func(blk, in int64, q []byte) error {
-		e := v.entry(blk + blk/v.chunkRatio)
+		e, err := v.entry(blk + blk/v.chunkRatio)
+		if err != nil {
+			return err
+		}
 		state := e & 7
 		fo := int64(e>>20) << 20
 		switch state {
 		case 6: // vollständig vorhanden
-			return readFull(v.f, q, fo+in)
+			return readData(v.f, q, fo+in)
 		case 7: // teilweise vorhanden (differenzierend): Sektor-Bitmap
 			if v.parent == nil {
-				return readFull(v.f, q, fo+in)
+				return readData(v.f, q, fo+in)
 			}
 			chunk := blk / v.chunkRatio
 			bidx := (chunk+1)*(v.chunkRatio+1) - 1
 			bm := make([]byte, 1<<20)
-			if be := v.entry(bidx); be&7 == 6 {
-				_ = readFull(v.f, bm, int64(be>>20)<<20)
+			be, err := v.entry(bidx)
+			if err != nil {
+				return err
+			}
+			if be&7 == 6 {
+				if err := readData(v.f, bm, int64(be>>20)<<20); err != nil { // sonst käme still alles aus dem Elternteil
+					return err
+				}
 			}
 			firstSec := (blk % v.chunkRatio) * (v.blockSize / v.sector)
 			for s := int64(0); s < int64(len(q)); {
@@ -176,7 +185,7 @@ func (v *vhdx) readAt(p []byte, off int64) error {
 				}
 				bit := firstSec + sec
 				if bm[bit/8]&(1<<uint(bit%8)) != 0 {
-					if err := readFull(v.f, q[s:end], fo+in+s); err != nil {
+					if err := readData(v.f, q[s:end], fo+in+s); err != nil {
 						return err
 					}
 				} else if err := readParent(v.parent, q[s:end], blk*v.blockSize+in+s); err != nil {
@@ -195,18 +204,27 @@ func (v *vhdx) readAt(p []byte, off int64) error {
 	})
 }
 
-// entry liest einen BAT-Eintrag (seitenweise gepuffert, auch bei sehr großen Disks).
-func (v *vhdx) entry(i int64) uint64 {
+// entry liest einen BAT-Eintrag (seitenweise gepuffert, auch bei sehr großen Disks). Lässt sich die Tabelle dort
+// nicht lesen, ist das ein Fehler: Ein leerer Eintrag hieße, dass der Block nur Nullen enthält.
+func (v *vhdx) entry(i int64) (uint64, error) {
 	if i < 0 || i*8 >= v.batLen {
-		return 0
+		return 0, errCut
 	}
 	const per = 512
 	pg := i / per
 	t, ok := v.pages[pg]
 	if !ok {
 		raw := make([]byte, per*8)
-		_ = readFull(v.f, raw, v.batOff+pg*per*8)
-		t = make([]uint64, per)
+		if left := v.batLen - pg*per*8; left < per*8 {
+			raw = raw[:left/8*8]
+		}
+		if n, err := v.f.ReadAt(raw, v.batOff+pg*per*8); n < len(raw) {
+			if err == nil || err == io.EOF {
+				err = errCut
+			}
+			return 0, err
+		}
+		t = make([]uint64, len(raw)/8)
 		for k := range t {
 			t[k] = le64(raw, 8*k)
 		}
@@ -215,5 +233,8 @@ func (v *vhdx) entry(i int64) uint64 {
 		}
 		v.pages[pg] = t
 	}
-	return t[i%per]
+	if i%per >= int64(len(t)) {
+		return 0, errCut
+	}
+	return t[i%per], nil
 }

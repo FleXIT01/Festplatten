@@ -96,8 +96,26 @@ func tableFits(off, n, fsize int64) bool {
 	return off >= 0 && n >= 0 && off < fsize && n <= fsize
 }
 
-// fileReader liest exakt aus einer Datei; Bereiche hinter dem Dateiende sind Null
-// (bei abgeschnittenen Images verliert man so nur das Fehlende).
+// errCut: Laut Tabelle liegen dort Daten, die Datei ist aber schon zu Ende – etwa halb kopiert.
+var errCut = errors.New("Image unvollständig: die Datei endet vor diesen Daten")
+
+// readData liest Daten, die in der Datei stehen müssen. Beginnt der Bereich hinter ihrem Ende, ist das ein Fehler
+// und kein Leerraum; nur das letzte Stück darf kürzer sein (manche Programme füllen es nicht auf).
+func readData(r io.ReaderAt, p []byte, off int64) error {
+	n, err := r.ReadAt(p, off)
+	switch {
+	case n == len(p):
+		return nil
+	case err != nil && err != io.EOF:
+		return err
+	case n == 0:
+		return errCut
+	}
+	zero(p[n:])
+	return nil
+}
+
+// readFull liest Verwaltungsdaten; Bereiche hinter dem Dateiende sind Null.
 func readFull(r io.ReaderAt, p []byte, off int64) error {
 	n, err := r.ReadAt(p, off)
 	if n == len(p) {

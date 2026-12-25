@@ -55,6 +55,21 @@ func Write(path string, b []byte, perm os.FileMode) error {
 	return nil
 }
 
+// Create lässt write eine große Datei neben path anlegen und benennt sie erst um, wenn alles geklappt hat. Bei einem
+// Fehler oder Abbruch bleibt nichts Halbes liegen, und eine vorhandene Datei gleichen Namens bleibt unberührt.
+func Create(path string, write func(tmp string) error) error {
+	tmp := path + ".fpt-neu"
+	_ = os.Remove(tmp)
+	err := write(tmp)
+	if err == nil {
+		err = rename(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+	}
+	return err
+}
+
 // rename wartet unter Windows kurz, falls ein Virenscanner die Datei gerade offen hat.
 func rename(from, to string) error {
 	err := os.Rename(from, to)

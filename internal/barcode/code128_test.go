@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func TestPatterns(t *testing.T) {
@@ -51,10 +53,8 @@ func TestChecksum(t *testing.T) {
 
 // Mit einem unabhängigen Leser (zbar) gegenprüfen: Was fpt druckt, liest ein Scanner wieder.
 func TestZbarReadsBack(t *testing.T) {
-	zbar, err := exec.LookPath("zbarimg")
-	if err != nil {
-		t.Skip("zbarimg nicht installiert")
-	}
+	testutil.Need(t, "zbarimg")
+	const zbar = "zbarimg"
 	dir := t.TempDir()
 	cases := []string{"INV-2026-0042", "1234567890", "123456789", "AB12345678", "WD-WCC4N1234567", "S3Z9NX0K123456A",
 		"x 1234567 y", "12", "A", "0042", "Kunde 7/Raum 3.14", " !\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"}

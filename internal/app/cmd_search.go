@@ -21,6 +21,46 @@ func init() {
 		run: cmdSearch})
 }
 
+// searchPatterns: die gesuchten Bytefolgen und ihre Bezeichnung.
+func searchPatterns(text string, asHex, utf16le bool) (pats [][]byte, label []string, err error) {
+	if asHex {
+		b, err := hex.DecodeString(strings.ReplaceAll(text, " ", ""))
+		if err != nil || len(b) == 0 {
+			return nil, nil, fmt.Errorf("ungültige Hex-Folge %q", text)
+		}
+		return [][]byte{b}, []string{"hex"}, nil
+	}
+	pats, label = [][]byte{[]byte(text)}, []string{"text"}
+	if utf16le {
+		u := utf16.Encode([]rune(text))
+		b := make([]byte, len(u)*2)
+		for i, r := range u {
+			b[i*2], b[i*2+1] = byte(r), byte(r>>8)
+		}
+		pats, label = append(pats, b), append(label, "utf16")
+	}
+	return pats, label, nil
+}
+
+// readOrZero liest b ab off; was sich auch sektorweise nicht lesen lässt, wird zu Nullen.
+func readOrZero(d disk.Device, b []byte, off int64) {
+	if disk.ReadFull(d, b, off) == nil {
+		return
+	}
+	ss := d.SectorSize()
+	for s := 0; s < len(b); s += ss {
+		part := b[s:]
+		if len(part) > ss {
+			part = part[:ss]
+		}
+		if disk.ReadFull(d, part, off+int64(s)) != nil {
+			for k := range part {
+				part[k] = 0
+			}
+		}
+	}
+}
+
 func cmdSearch(args []string) error {
 	c := find("search")
 	fs := flags(c)
@@ -54,38 +94,15 @@ func cmdSearch(args []string) error {
 	if end <= 0 || end > d.Size() {
 		end = d.Size()
 	}
-	// Suchmuster zusammenstellen
-	var pats [][]byte
-	var label []string
-	if *asHex {
-		b, err := hex.DecodeString(strings.ReplaceAll(pos[1], " ", ""))
-		if err != nil || len(b) == 0 {
-			return fmt.Errorf("ungültige Hex-Folge %q", pos[1])
-		}
-		pats = append(pats, b)
-		label = append(label, "hex")
-	} else {
-		pats = append(pats, []byte(pos[1]))
-		label = append(label, "text")
-		if *u16 {
-			u := utf16.Encode([]rune(pos[1]))
-			b := make([]byte, len(u)*2)
-			for i, r := range u {
-				b[i*2] = byte(r)
-				b[i*2+1] = byte(r >> 8)
-			}
-			pats = append(pats, b)
-			label = append(label, "utf16")
-		}
+	fold := *ic && !*asHex
+	pats, label, err := searchPatterns(pos[1], *asHex, *u16)
+	if err != nil {
+		return err
 	}
-	lower := func(b []byte) []byte {
-		if !*ic || *asHex {
-			return b
+	if fold {
+		for i := range pats {
+			pats[i] = bytes.ToLower(pats[i])
 		}
-		return bytes.ToLower(b)
-	}
-	for i := range pats {
-		pats[i] = lower(pats[i])
 	}
 
 	ui.Header("Suche in " + pos[0])
@@ -108,21 +125,9 @@ func cmdSearch(args []string) error {
 			n = end - base
 		}
 		b := buf[:n]
-		if disk.ReadFull(d, b, base) != nil {
-			for s := int64(0); s < n; s += int64(d.SectorSize()) {
-				e := s + int64(d.SectorSize())
-				if e > n {
-					e = n
-				}
-				if disk.ReadFull(d, b[s:e], base+s) != nil {
-					for k := s; k < e; k++ {
-						b[k] = 0
-					}
-				}
-			}
-		}
+		readOrZero(d, b, base)
 		hay := b
-		if *ic && !*asHex {
+		if fold {
 			hay = bytes.ToLower(append([]byte(nil), b...))
 		}
 		for i, pat := range pats {
@@ -144,6 +149,9 @@ func cmdSearch(args []string) error {
 		p.Set(base + n - start - overlap)
 	}
 	p.Finish()
+	if stopped() {
+		return fmt.Errorf("abgebrochen – %d Fundstelle(n) bis dahin, der Rest ist nicht durchsucht", found)
+	}
 	if found == 0 {
 		ui.Info("Keine Fundstelle.")
 	} else {

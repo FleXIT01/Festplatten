@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func fat16Image(t *testing.T) (string, []byte) {
@@ -88,10 +90,8 @@ func TestRaidCommandsOnImages(t *testing.T) {
 
 // LUKS2-Container (von cryptsetup angelegt): Erkennung, richtiges und falsches Kennwort.
 func TestUnlockLUKSWithCryptsetup(t *testing.T) {
-	cs, err := exec.LookPath("cryptsetup")
-	if err != nil {
-		t.Skip("cryptsetup nicht installiert")
-	}
+	testutil.Need(t, "cryptsetup")
+	const cs = "cryptsetup"
 	dir := t.TempDir()
 	img := filepath.Join(dir, "luks.img")
 	os.WriteFile(img, make([]byte, 24<<20), 0o644)

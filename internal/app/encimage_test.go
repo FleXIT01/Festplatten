@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Verschlüsseltes Image: erstellen, prüfen, zurückspielen, mit cryptsetup gegenprüfen;
@@ -44,7 +46,7 @@ func TestEncryptedImage(t *testing.T) {
 	if code, _ := runFpt(t, "image", "verify", img); code == 0 {
 		t.Fatal("falsches Kennwort angenommen")
 	}
-	if _, err := exec.LookPath("cryptsetup"); err == nil {
+	if testutil.Has(t, "cryptsetup") {
 		kf := filepath.Join(dir, "kw")
 		os.WriteFile(kf, []byte("Sicherungs-Kennwort 2026"), 0o600)
 		if out, err := exec.Command("cryptsetup", "open", "--test-passphrase", "--key-file", kf, img).CombinedOutput(); err != nil {
@@ -56,7 +58,7 @@ func TestEncryptedImage(t *testing.T) {
 // Nur belegte Bereiche verschlüsselt sichern: freie Bereiche müssen als Nullen im Container stehen,
 // sonst stimmt die vollständige Prüfung nicht.
 func TestEncryptedImageUsedOnly(t *testing.T) {
-	have(t, "mkfs.vfat")
+	testutil.Need(t, "mkfs.vfat")
 	dir := t.TempDir()
 	src := filepath.Join(dir, "fat.img")
 	f, _ := os.Create(src)

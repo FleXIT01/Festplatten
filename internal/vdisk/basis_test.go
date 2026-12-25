@@ -7,14 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Eine Snapshot-Kette, deren Basis in einem anderen Ordner liegt, lässt sich mit --basis
 // (SetBases) öffnen – auch zweistufig. Ohne Angabe bleibt es bei der klaren Fehlermeldung.
 func TestExplicitBaseOutsideImageDir(t *testing.T) {
-	if _, err := exec.LookPath("qemu-img"); err != nil {
-		t.Skip("qemu-img fehlt")
-	}
+	testutil.Need(t, "qemu-img")
 	defer SetBases(nil)
 	root := t.TempDir()
 	dA, dB, dC := filepath.Join(root, "basis"), filepath.Join(root, "mitte"), filepath.Join(root, "snap")

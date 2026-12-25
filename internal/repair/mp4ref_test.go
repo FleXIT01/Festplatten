@@ -9,15 +9,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func needFFmpeg(t *testing.T) {
 	t.Helper()
-	for _, x := range []string{"ffmpeg", "ffprobe"} {
-		if _, err := exec.LookPath(x); err != nil {
-			t.Skipf("%s nicht installiert", x)
-		}
-	}
+	testutil.Need(t, "ffmpeg", "ffprobe")
 }
 
 func ff(t *testing.T, args ...string) string {

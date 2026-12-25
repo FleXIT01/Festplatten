@@ -60,7 +60,7 @@ func InspectISO(path string) (hybrid bool, efi bool, note string, err error) {
 
 // WriteImage schreibt ein ISO/IMG (auch .gz, .xz, .zst, .bz2 – beim Schreiben entpackt) 1:1
 // auf den Stick, räumt alte Partitionsreste weg und verifiziert (siehe WriteStream).
-func WriteImage(img string, dst disk.Device, verify bool) (*imaging.Result, error) {
+func WriteImage(img string, dst disk.Device, verify bool, stop *int32) (*imaging.Result, error) {
 	size, known := imaging.UncompressedSize(img)
 	if known && size > dst.Size() {
 		return nil, fmt.Errorf("Image (%s) ist größer als der Stick (%s)", ui.SI(size), ui.SI(dst.Size()))
@@ -70,7 +70,7 @@ func WriteImage(img string, dst disk.Device, verify bool) (*imaging.Result, erro
 		return nil, err
 	}
 	defer r.Close()
-	o := WriteOptions{Verify: verify, Progress: ui.NewProgress("Schreibe Image", size)}
+	o := WriteOptions{Verify: verify, Stop: stop, Progress: ui.NewProgress("Schreibe Image", size)}
 	if known {
 		o.Size = size
 	}

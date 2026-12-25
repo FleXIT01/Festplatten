@@ -132,7 +132,7 @@ func roundtrip(t *testing.T, pw string) {
 	if bytes.Equal(first, orig2) || !bytes.Equal(first[:1<<20], orig2[:1<<20]) {
 		t.Fatal("erster Stand falsch")
 	}
-	res, err := r2.Check(true, nil)
+	res, err := r2.Check(true, nil, nil)
 	if err != nil || !res.OK() {
 		t.Fatalf("Prüfung: %v %+v", err, res)
 	}
@@ -208,13 +208,13 @@ func TestSicherungAbbruchUndWeiter(t *testing.T) {
 	dir := t.TempDir()
 	r, _ := Init(dir, "", 64<<10)
 	src := &memDev{b: testData(4<<20, 3), failAt: -1}
-	stop := make(chan struct{})
+	var stop atomic.Bool
 	src.onReads = func(n int) {
 		if n == 20 {
-			close(stop)
+			stop.Store(true)
 		}
 	}
-	if _, err := r.Run(src, Options{Source: "x", Stop: stop, Workers: 2}); err != ErrStopped {
+	if _, err := r.Run(src, Options{Source: "x", Stop: stop.Load, Workers: 2}); err != ErrStopped {
 		t.Fatalf("Abbruch: %v", err)
 	}
 	if all, _ := r.Snapshots(); len(all) != 0 {
@@ -274,11 +274,11 @@ func TestSicherungBeschaedigungErkannt(t *testing.T) {
 		c[len(c)/2] ^= 1
 		os.WriteFile(p, c, 0o644)
 		os.Remove(r.chunkPath(gone))
-		res, _ := r.Check(false, nil)
+		res, _ := r.Check(false, nil, nil)
 		if len(res.Missing) != 1 || len(res.Damaged) != 0 {
 			t.Fatalf("Schnellprüfung: %+v", res)
 		}
-		res, _ = r.Check(true, nil)
+		res, _ = r.Check(true, nil, nil)
 		if len(res.Missing) != 1 || len(res.Damaged) != 1 || len(res.Affected) != 1 {
 			t.Fatalf("Vollprüfung: %+v", res)
 		}
@@ -325,7 +325,7 @@ func TestSicherungAufbewahrenUndAufraeumen(t *testing.T) {
 	if err != nil || n == 0 {
 		t.Fatalf("GC: %d %v", n, err)
 	}
-	res, _ := r.Check(true, nil)
+	res, _ := r.Check(true, nil, nil)
 	if !res.OK() {
 		t.Fatalf("nach Aufräumen beschädigt: %+v", res)
 	}

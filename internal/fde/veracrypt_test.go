@@ -11,6 +11,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // vcGen ist ein unabhängiger VeraCrypt-Erzeuger auf Basis von Pythons hashlib
@@ -85,9 +86,7 @@ open(out, 'wb').write(bytes(img))
 
 func vcHavePython(t *testing.T) {
 	t.Helper()
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 fehlt")
-	}
+	testutil.Need(t, "python3")
 	if exec.Command("python3", "-c", "import cryptography").Run() != nil {
 		t.Skip("python-Modul cryptography fehlt")
 	}

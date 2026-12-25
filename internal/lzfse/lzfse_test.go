@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func sample(n int, seed int64) []byte {
@@ -25,9 +27,7 @@ func sample(n int, seed int64) []byte {
 
 // Gegen den Referenz-Encoder (Paket lzfse) – deckt bvx2, bvxn und bvx- ab.
 func TestAgainstReferenceEncoder(t *testing.T) {
-	if _, err := exec.LookPath("lzfse"); err != nil {
-		t.Skip("lzfse-Werkzeug nicht installiert")
-	}
+	testutil.Need(t, "lzfse")
 	dir := t.TempDir()
 	r := rand.New(rand.NewSource(7))
 	cases := [][]byte{[]byte("a"), sample(100, 1), sample(4000, 2), sample(70000, 3), sample(1<<20, 4), bytes.Repeat([]byte{0}, 300000)}

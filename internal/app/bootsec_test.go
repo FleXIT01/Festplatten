@@ -6,16 +6,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // fpt bootsec findet die EFI-Partition, listet die Bootloader und markiert
 // unbekannte .efi-Dateien (mögliche Bootkits). Baut die ESP mit echten Werkzeugen.
 func TestBootsecESP(t *testing.T) {
-	for _, tool := range []string{"sgdisk", "mkfs.vfat", "mcopy", "mmd"} {
-		if _, err := exec.LookPath(tool); err != nil {
-			t.Skipf("%s fehlt", tool)
-		}
-	}
+	testutil.Need(t, "sgdisk", "mkfs.vfat", "mcopy", "mmd")
 	dir := t.TempDir()
 	img := filepath.Join(dir, "esp.img")
 	part := filepath.Join(dir, "part.img")

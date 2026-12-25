@@ -10,15 +10,15 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // liveISO baut eine kleine, echte ISO9660-Datei wie fpt-live.iso (Datenträgername FPT_LIVE,
 // boot/fpt-live.id). Gleicher seed → gleicher Inhalt; mutate verändert ein Stück in der Mitte.
 func liveISO(t *testing.T, version string, mutate bool) []byte {
 	t.Helper()
-	if _, err := exec.LookPath("xorriso"); err != nil {
-		t.Skip("xorriso fehlt")
-	}
+	testutil.Need(t, "xorriso")
 	dir := t.TempDir()
 	root := filepath.Join(dir, "root")
 	os.MkdirAll(filepath.Join(root, "boot"), 0o755)

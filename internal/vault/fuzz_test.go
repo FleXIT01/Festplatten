@@ -35,7 +35,7 @@ func FuzzUntar(f *testing.F) {
 		root := t.TempDir()
 		dest := filepath.Join(root, "ziel")
 		os.MkdirAll(dest, 0o755)
-		_, _ = untar(data, dest)
+		_, _ = untar(bytes.NewReader(data), dest)
 		filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 			if err != nil || p == root || p == dest {
 				return nil

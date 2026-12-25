@@ -66,16 +66,9 @@ func cmdCrack(args []string) error {
 	if *system && (!*veracrypt || *hidden || off != 0) {
 		return fmt.Errorf("--system gehört zu --veracrypt, ohne --hidden und für das ganze Laufwerk (ohne #PARTITION)")
 	}
-	kind := ""
-	switch {
-	case *veracrypt:
-		kind = "VeraCrypt"
-	case fde.IsLUKS(d, off):
-		kind = "LUKS"
-	case fde.IsBitLocker(d, off):
-		kind = "BitLocker"
-	default:
-		return fmt.Errorf("kein LUKS/BitLocker bei Offset %d – nichts zu knacken (VeraCrypt: --veracrypt angeben)", off)
+	kind, err := crackKind(d, off, *veracrypt)
+	if err != nil {
+		return err
 	}
 	ui.Header("Kennwortsuche (" + kind + ")")
 	ui.Warn("Nur für eigene Laufwerke oder mit Erlaubnis des Besitzers.")
@@ -86,66 +79,96 @@ func cmdCrack(args []string) error {
 		}
 		return exportHash(d, off, kind)
 	}
-
-	try := func(pw string) bool {
-		switch kind {
-		case "LUKS":
-			if v, err := fde.OpenLUKS(d, off, []byte(pw)); err == nil {
-				v.Close()
-				return true
-			}
-		case "VeraCrypt":
-			// Ohne --hidden sowohl das normale als auch das versteckte Volume probieren.
-			vo := fde.VeraCryptOptions{PIM: *pim, Hash: *vcHash, Cipher: *vcCipher}
-			if *system {
-				if v, err := fde.OpenVeraCryptSystem(d, []byte(pw), vo); err == nil {
-					v.Close()
-					return true
-				}
-				return false
-			}
-			if !*hidden {
-				if v, err := fde.OpenVeraCryptOpts(d, off, []byte(pw), false, vo); err == nil {
-					v.Close()
-					return true
-				}
-			}
-			if v, err := fde.OpenVeraCryptOpts(d, off, []byte(pw), true, vo); err == nil {
-				v.Close()
-				return true
-			}
-		default:
-			if v, err := fde.OpenBitLocker(d, off, fde.Credentials{Password: pw}); err == nil {
-				v.Close()
-				return true
-			}
+	t := &crackTarget{d: d, off: off, kind: kind, hidden: *hidden, system: *system,
+		vc: fde.VeraCryptOptions{PIM: *pim, Hash: *vcHash, Cipher: *vcCipher}}
+	t0 := time.Now()
+	pw, ok, tried := crackSearch(*jobs, t.try, func(emit func(string) bool) {
+		if *wordlist != "" && !crackWords(*wordlist, *rules, emit) {
+			return
 		}
-		return false
+		if *mask != "" {
+			maskGen(*mask, *maxLen, emit)
+		}
+	})
+	switch {
+	case ok:
+		ui.OK("Kennwort gefunden: %q (nach %d Versuchen, %s)", pw, tried, ui.Duration(time.Since(t0)))
+		ui.Info("Öffnen: FPT_KEY=%q fpt unlock %s …", pw, pos[0])
+		return nil
+	case stopped():
+		return fmt.Errorf("abgebrochen – %d Kennwörter probiert, keines passt bisher", tried)
+	case *wordlist == "" && *mask == "":
+		return fmt.Errorf("weder --wordlist noch --mask angegeben")
 	}
+	return fmt.Errorf("kein Kennwort gefunden (%d probiert). Mit größerer Wortliste/Regeln oder GPU (--hash) erneut versuchen", tried)
+}
 
+func crackKind(d disk.Device, off int64, veracrypt bool) (string, error) {
+	switch {
+	case veracrypt:
+		return "VeraCrypt", nil
+	case fde.IsLUKS(d, off):
+		return "LUKS", nil
+	case fde.IsBitLocker(d, off):
+		return "BitLocker", nil
+	}
+	return "", fmt.Errorf("kein LUKS/BitLocker bei Offset %d – nichts zu knacken (VeraCrypt: --veracrypt angeben)", off)
+}
+
+// crackTarget: der Container, an dem die Kennwörter probiert werden.
+type crackTarget struct {
+	d              disk.Device
+	off            int64
+	kind           string
+	hidden, system bool // VeraCrypt: nur das versteckte Volume, Systemverschlüsselung
+	vc             fde.VeraCryptOptions
+}
+
+func (t *crackTarget) try(pw string) bool {
+	opened := func(v *fde.Volume, err error) bool {
+		if err != nil {
+			return false
+		}
+		v.Close()
+		return true
+	}
+	switch {
+	case t.kind == "LUKS":
+		return opened(fde.OpenLUKS(t.d, t.off, []byte(pw)))
+	case t.kind == "BitLocker":
+		return opened(fde.OpenBitLocker(t.d, t.off, fde.Credentials{Password: pw}))
+	case t.system:
+		return opened(fde.OpenVeraCryptSystem(t.d, []byte(pw), t.vc))
+	}
+	// Ohne --hidden sowohl das normale als auch das versteckte Volume probieren.
+	return !t.hidden && opened(fde.OpenVeraCryptOpts(t.d, t.off, []byte(pw), false, t.vc)) ||
+		opened(fde.OpenVeraCryptOpts(t.d, t.off, []byte(pw), true, t.vc))
+}
+
+// crackSearch probiert auf jobs Kernen, was gen liefert, bis eines passt oder jemand anhält.
+func crackSearch(jobs int, try func(string) bool, gen func(emit func(string) bool)) (string, bool, int64) {
 	cands := make(chan string, 4096)
 	var found atomic.Value
 	var tried atomic.Int64
 	var wg sync.WaitGroup
-	for i := 0; i < *jobs; i++ {
+	for i := 0; i < jobs; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for pw := range cands {
-				if found.Load() != nil {
-					return
+				if found.Load() != nil || stopped() {
+					continue // nur noch leeren
 				}
 				tried.Add(1)
 				if try(pw) {
 					found.Store(pw)
-					return
 				}
 			}
 		}()
 	}
-	t0 := time.Now()
 	stop := make(chan struct{})
 	go func() {
+		t0 := time.Now()
 		t := time.NewTicker(2 * time.Second)
 		defer t.Stop()
 		for {
@@ -158,38 +181,9 @@ func cmdCrack(args []string) error {
 			}
 		}
 	}()
-
-	gen := func(emit func(string) bool) {
-		if *wordlist != "" {
-			f, err := os.Open(*wordlist)
-			if err != nil {
-				ui.Err("%v", err)
-				return
-			}
-			defer f.Close()
-			sc := bufio.NewScanner(f)
-			sc.Buffer(make([]byte, 1<<20), 16<<20)
-			for sc.Scan() {
-				w := strings.TrimRight(sc.Text(), "\r\n")
-				if !emit(w) {
-					return
-				}
-				if *rules {
-					for _, r := range ruleVariants(w) {
-						if !emit(r) {
-							return
-						}
-					}
-				}
-			}
-		}
-		if *mask != "" {
-			maskGen(*mask, *maxLen, emit)
-		}
-	}
 	go func() {
 		gen(func(pw string) bool {
-			if found.Load() != nil {
+			if found.Load() != nil || stopped() {
 				return false
 			}
 			cands <- pw
@@ -200,15 +194,35 @@ func cmdCrack(args []string) error {
 	wg.Wait()
 	close(stop)
 	ui.Println()
-	if pw := found.Load(); pw != nil {
-		ui.OK("Kennwort gefunden: %q (nach %d Versuchen, %s)", pw.(string), tried.Load(), ui.Duration(time.Since(t0)))
-		ui.Info("Öffnen: FPT_KEY=%q fpt unlock %s …", pw.(string), pos[0])
-		return nil
+	pw, ok := found.Load().(string)
+	return pw, ok, tried.Load()
+}
+
+// crackWords liefert die Wortliste, mit rules auch abgewandelt; false: Es reicht, nichts mehr liefern.
+func crackWords(path string, rules bool, emit func(string) bool) bool {
+	f, err := os.Open(path)
+	if err != nil {
+		ui.Err("%v", err)
+		return false
 	}
-	if *wordlist == "" && *mask == "" {
-		return fmt.Errorf("weder --wordlist noch --mask angegeben")
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 16<<20)
+	for sc.Scan() {
+		w := strings.TrimRight(sc.Text(), "\r\n")
+		if !emit(w) {
+			return false
+		}
+		if !rules {
+			continue
+		}
+		for _, r := range ruleVariants(w) {
+			if !emit(r) {
+				return false
+			}
+		}
 	}
-	return fmt.Errorf("kein Kennwort gefunden (%d probiert). Mit größerer Wortliste/Regeln oder GPU (--hash) erneut versuchen", tried.Load())
+	return true
 }
 
 // ruleVariants erzeugt gängige Abwandlungen eines Wortes.

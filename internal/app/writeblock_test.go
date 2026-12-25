@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Schreibschutz an einem echten Blockgerät (Loop-Gerät, braucht root): gesetzt → Schreiben scheitert,
@@ -15,7 +17,7 @@ func TestWriteBlockLoop(t *testing.T) {
 	if runtime.GOOS != "linux" || os.Getuid() != 0 {
 		t.Skip("braucht Linux und root")
 	}
-	have(t, "losetup", "blockdev")
+	testutil.Need(t, "losetup", "blockdev")
 	img := filepath.Join(t.TempDir(), "wb.img")
 	os.WriteFile(img, make([]byte, 8<<20), 0o644)
 	out, err := exec.Command("losetup", "-f", "--show", img).Output()

@@ -20,7 +20,8 @@ type FileResult struct {
 
 // ShredFile überschreibt eine Datei nach Verfahren m, benennt sie mehrfach zufällig
 // um (löscht den Namen aus dem Verzeichnis), kürzt sie auf 0 und löscht sie.
-func ShredFile(path string, m Method, verify bool, keep bool) FileResult {
+// stop (darf nil sein) bricht ab; die Datei ist dann teilweise überschrieben, aber noch da.
+func ShredFile(path string, m Method, verify, keep bool, stop *int32) FileResult {
 	r := FileResult{Path: path, Passes: len(m.Passes)}
 	st, err := os.Lstat(path)
 	if err != nil {
@@ -53,7 +54,7 @@ func ShredFile(path string, m Method, verify bool, keep bool) FileResult {
 		const cluster = 4096
 		padded := (r.Size + cluster - 1) / cluster * cluster
 		_ = disk.Grow(d, padded)
-		o := Options{Method: m, Verify: VerifyNone, ChunkSize: 1 << 20}
+		o := Options{Method: m, Verify: VerifyNone, ChunkSize: 1 << 20, Stop: stop}
 		if verify {
 			o.Verify = VerifyLast
 		}
@@ -96,9 +97,13 @@ func ShredFile(path string, m Method, verify bool, keep bool) FileResult {
 }
 
 // ShredTree shreddert Dateien oder Ordner rekursiv.
-func ShredTree(paths []string, m Method, verify bool, log func(FileResult)) (int, int) {
+func ShredTree(paths []string, m Method, verify bool, stop *int32, log func(FileResult)) (int, int) {
 	ok, fail := 0, 0
+	stopped := (&Options{Stop: stop}).stopped
 	for _, root := range paths {
+		if stopped() {
+			break
+		}
 		st, err := os.Lstat(root)
 		if err != nil {
 			log(FileResult{Path: root, Error: err.Error()})
@@ -106,7 +111,7 @@ func ShredTree(paths []string, m Method, verify bool, log func(FileResult)) (int
 			continue
 		}
 		if !st.IsDir() {
-			r := ShredFile(root, m, verify, false)
+			r := ShredFile(root, m, verify, false, stop)
 			log(r)
 			if r.Error == "" {
 				ok++
@@ -117,6 +122,9 @@ func ShredTree(paths []string, m Method, verify bool, log func(FileResult)) (int
 		}
 		var dirs []string
 		_ = filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
+			if stopped() {
+				return filepath.SkipDir
+			}
 			if err != nil {
 				log(FileResult{Path: p, Error: err.Error()})
 				fail++
@@ -126,7 +134,7 @@ func ShredTree(paths []string, m Method, verify bool, log func(FileResult)) (int
 				dirs = append(dirs, p)
 				return nil
 			}
-			r := ShredFile(p, m, verify, false)
+			r := ShredFile(p, m, verify, false, stop)
 			log(r)
 			if r.Error == "" {
 				ok++
@@ -136,6 +144,9 @@ func ShredTree(paths []string, m Method, verify bool, log func(FileResult)) (int
 			return nil
 		})
 		for i := len(dirs) - 1; i >= 0; i-- {
+			if left, err := os.ReadDir(dirs[i]); err != nil || len(left) > 0 {
+				continue // noch etwas drin: Der Ordner behält seinen Namen
+			}
 			b := make([]byte, 6)
 			_, _ = rand.Read(b)
 			nn := filepath.Join(filepath.Dir(dirs[i]), hex.EncodeToString(b))

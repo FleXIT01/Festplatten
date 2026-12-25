@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func loadISO(t *testing.T) *bytes.Reader {
@@ -79,9 +81,7 @@ func TestGenisoimageUDF(t *testing.T) {
 
 // Großer Test mit frisch erzeugtem ISO (mehrere Extents, viele Dateien), falls genisoimage vorhanden.
 func TestManyFiles(t *testing.T) {
-	if _, err := exec.LookPath("genisoimage"); err != nil {
-		t.Skip("genisoimage fehlt")
-	}
+	testutil.Need(t, "genisoimage")
 	dir := t.TempDir()
 	src := filepath.Join(dir, "src")
 	for i := 0; i < 300; i++ {

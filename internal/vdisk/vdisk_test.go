@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func run(t *testing.T, dir string, name string, args ...string) {
@@ -40,9 +41,7 @@ func hashDev(t *testing.T, d disk.Device) ([32]byte, []byte) {
 
 // TestAgainstQemuImg erzeugt alle Formate mit qemu-img (Referenz) und vergleicht.
 func TestAgainstQemuImg(t *testing.T) {
-	if _, err := exec.LookPath("qemu-img"); err != nil {
-		t.Skip("qemu-img nicht installiert")
-	}
+	testutil.Need(t, "qemu-img")
 	dir := t.TempDir()
 	raw := make([]byte, 40<<20)
 	rand.Read(raw[1<<20 : 9<<20])
@@ -115,9 +114,7 @@ func TestAgainstQemuImg(t *testing.T) {
 }
 
 func TestAgainstEwfacquire(t *testing.T) {
-	if _, err := exec.LookPath("ewfacquire"); err != nil {
-		t.Skip("ewfacquire nicht installiert")
-	}
+	testutil.Need(t, "ewfacquire")
 	dir := t.TempDir()
 	raw := make([]byte, 24<<20)
 	rand.Read(raw[:12<<20])
@@ -136,9 +133,7 @@ func TestAgainstEwfacquire(t *testing.T) {
 }
 
 func TestVMDKSnapshot(t *testing.T) {
-	if _, err := exec.LookPath("qemu-io"); err != nil {
-		t.Skip("qemu-io fehlt")
-	}
+	testutil.Need(t, "qemu-io")
 	dir := t.TempDir()
 	raw := make([]byte, 16<<20)
 	rand.Read(raw)
@@ -160,9 +155,7 @@ func TestVMDKSnapshot(t *testing.T) {
 }
 
 func TestCreateVHDValidatedByQemu(t *testing.T) {
-	if _, err := exec.LookPath("qemu-img"); err != nil {
-		t.Skip("qemu-img fehlt")
-	}
+	testutil.Need(t, "qemu-img")
 	dir := t.TempDir()
 	raw := make([]byte, 30<<20)
 	rand.Read(raw[3<<20 : 7<<20])
@@ -170,7 +163,7 @@ func TestCreateVHDValidatedByQemu(t *testing.T) {
 	src, _ := disk.OpenRaw(filepath.Join(dir, "raw.img"), disk.OpenOptions{})
 	for _, dyn := range []bool{true, false} {
 		name := map[bool]string{true: "dyn.vhd", false: "fix.vhd"}[dyn]
-		if _, err := CreateVHD(src, filepath.Join(dir, name), dyn, nil); err != nil {
+		if _, err := CreateVHD(src, filepath.Join(dir, name), dyn, nil, nil); err != nil {
 			t.Fatal(err)
 		}
 		run(t, dir, "qemu-img", "compare", "-f", "raw", "-F", "vpc", "raw.img", name)

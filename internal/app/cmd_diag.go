@@ -94,10 +94,19 @@ func cmdSurface(args []string) error {
 	if err != nil {
 		return err
 	}
+	var stopErr error
+	if r.Stopped {
+		stopErr = fmt.Errorf("abgebrochen – nicht das ganze Laufwerk ist geprüft")
+	}
 	if *asJSON {
 		printJSON(r)
-		return nil
+		return stopErr
 	}
+	printSurface(r, d)
+	return stopErr
+}
+
+func printSurface(r *diag.SurfaceResult, d disk.Device) {
 	ui.Header("Oberflächentest: " + d.Path())
 	var total int64
 	for _, v := range r.Histogram {
@@ -141,7 +150,6 @@ func cmdSurface(args []string) error {
 		verdictColor = ui.Yellow
 	}
 	ui.Println("\n  " + verdictColor(r.Verdict))
-	return nil
 }
 
 func sparkline(v []float64, width int) string {
@@ -427,7 +435,7 @@ func usbWrite(iso, dev, assets string, splitMB int, noVerify, raw bool) error {
 	if !ui.ConfirmDestructive(describe(inf)+" wird mit "+iso+" überschrieben", "JA") {
 		return fmt.Errorf("abgebrochen")
 	}
-	r, err := usb.WriteImage(iso, d, !noVerify)
+	r, err := usb.WriteImage(iso, d, !noVerify, &Stop)
 	_ = disk.RereadPartitions(d)
 	if err != nil {
 		return err

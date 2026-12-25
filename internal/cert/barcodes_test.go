@@ -7,16 +7,14 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Gedrucktes Zertifikat einscannen: Das PDF wird gerastert (pdftoppm) und von zbar gelesen – Inventar- und
 // Seriennummer müssen als Code-128-Strichcode herauskommen.
 func TestPDFBarcodesScan(t *testing.T) {
-	for _, x := range []string{"pdftoppm", "zbarimg"} {
-		if _, err := exec.LookPath(x); err != nil {
-			t.Skipf("%s nicht installiert", x)
-		}
-	}
+	testutil.Need(t, "pdftoppm", "zbarimg")
 	t.Setenv("FPT_KEY_DIR", t.TempDir())
 	scan := func(p *Payload) []string {
 		t.Helper()

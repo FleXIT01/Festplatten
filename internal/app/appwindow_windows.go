@@ -23,8 +23,6 @@ func hideWindow(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000} // CREATE_NO_WINDOW
 }
 
-func interruptProcess(p *os.Process) { _ = p.Kill() }
-
 // relaunchElevated startet fpt mit Administratorrechten neu (UAC-Abfrage).
 // true = erhöhte Instanz läuft, diese Instanz soll sich beenden.
 func relaunchElevated(args []string) bool {

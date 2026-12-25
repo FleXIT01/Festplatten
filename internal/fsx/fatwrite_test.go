@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 type memRW []byte
@@ -70,7 +72,7 @@ func TestFATWriterValidatedByFsck(t *testing.T) {
 		t.Fatalf("%d Einträge grub.cfg", n)
 	}
 	// unabhängige Prüfung mit fsck.vfat, falls vorhanden
-	if _, err := exec.LookPath("fsck.vfat"); err == nil {
+	if testutil.Has(t, "fsck.vfat") {
 		p := filepath.Join(t.TempDir(), "f.img")
 		os.WriteFile(p, img, 0o644)
 		if out, err := exec.Command("fsck.vfat", "-n", p).CombinedOutput(); err != nil {

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/testutil"
 	"github.com/flexit01/festplatten/internal/tsa"
 	"github.com/flexit01/festplatten/internal/tsa/tsatest"
 )
@@ -70,9 +71,7 @@ func TestRejectsTamperedAndReplayed(t *testing.T) {
 // Gegenprobe mit einem echten Werkzeug: OpenSSL ist Zeitstempeldienst, fpt prüft die Antwort –
 // und OpenSSL prüft eine von fpt geholte Antwort.
 func TestOpenSSLInterop(t *testing.T) {
-	if _, err := exec.LookPath("openssl"); err != nil {
-		t.Skip("openssl nicht installiert")
-	}
+	testutil.Need(t, "openssl")
 	dir := t.TempDir()
 	run := func(args ...string) []byte {
 		t.Helper()

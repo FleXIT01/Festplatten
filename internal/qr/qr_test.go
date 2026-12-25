@@ -7,14 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Jeder erzeugte Code wird von einem unabhängigen Leser (zbarimg) gelesen – alle Versionen 1–10.
 func TestDecodeWithZbar(t *testing.T) {
-	zb, err := exec.LookPath("zbarimg")
-	if err != nil {
-		t.Skip("zbarimg nicht installiert")
-	}
+	testutil.Need(t, "zbarimg")
+	const zb = "zbarimg"
 	dir := t.TempDir()
 	seen := map[int]bool{}
 	for _, n := range []int{1, 10, 14, 20, 26, 40, 60, 80, 100, 120, 140, 160, 180, 200, 213} {

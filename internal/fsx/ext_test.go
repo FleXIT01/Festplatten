@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func debugfs(t *testing.T, img string, cmds ...string) string {
@@ -22,9 +24,7 @@ func debugfs(t *testing.T, img string, cmds ...string) string {
 // TestExtUndeleteJournal: Dateien mit debugfs anlegen/löschen; eine davon wie der
 // Linux-Kernel mit genullter Blockliste – Rettung dann nur über das Journal.
 func TestExtUndeleteJournal(t *testing.T) {
-	if _, err := exec.LookPath("debugfs"); err != nil {
-		t.Skip("e2fsprogs fehlt")
-	}
+	testutil.Need(t, "debugfs")
 	for _, fsType := range []string{"ext4", "ext3"} {
 		dir := t.TempDir()
 		img := filepath.Join(dir, "fs.img")

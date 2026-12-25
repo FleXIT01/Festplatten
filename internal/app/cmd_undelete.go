@@ -138,7 +138,15 @@ func cmdUndelete(args []string) error {
 		return err
 	}
 	for _, tg := range targets {
-		u.target(tg)
+		if !stopped() {
+			u.target(tg)
+		}
+	}
+	if stopped() {
+		if u.out == "" {
+			return fmt.Errorf("abgebrochen – die Suche war noch nicht fertig")
+		}
+		return fmt.Errorf("abgebrochen – %d Dateien sind schon wiederhergestellt", u.recovered)
 	}
 	if err := writeTimeline(u.tl, u.usn, u.body, u.csv, u.htm); err != nil {
 		return err
@@ -166,7 +174,7 @@ func readSelection(file string) (map[string]bool, error) {
 
 // target wertet ein Dateisystem aus. Fehler stehen danach in lastErr, die übrigen Dateisysteme laufen weiter.
 func (u *undeleteJob) target(tg udTarget) {
-	fsys, err := fsx.OpenAny(tg.r, tg.off)
+	fsys, err := fsx.OpenAny(stopAt{tg.r}, tg.off)
 	if err != nil {
 		if tg.label != "" {
 			ui.Warn("%s (Offset %d): %v", tg.label, tg.key, err)
@@ -187,6 +195,9 @@ func (u *undeleteJob) target(tg udTarget) {
 	}
 	var rows [][]string
 	for _, f := range files {
+		if stopped() {
+			return
+		}
 		if key, ok := u.wanted(f, tg.key); ok {
 			rows = append(rows, u.take(f, fsys.Kind(), key, tg.key))
 		}
@@ -251,6 +262,9 @@ func (u *undeleteJob) list(fsys fsx.Lister, off int64) ([]*fsx.FileEntry, bool) 
 		for _, w := range z.Warnings {
 			ui.Warn("%s", ui.TE(w))
 		}
+	}
+	if stopped() {
+		return nil, false
 	}
 	if err != nil {
 		ui.Err("%v", err)
@@ -342,6 +356,12 @@ func (u *undeleteJob) recover(f *fsx.FileEntry) {
 	if err == nil {
 		dst = uniquePath(dst)
 		err = f.RecoverLimited(dst, u.limit)
+	}
+	if stopped() {
+		if dst != "" {
+			_ = os.Remove(dst) // vermutlich nur halb
+		}
+		return
 	}
 	if err != nil {
 		u.failed++

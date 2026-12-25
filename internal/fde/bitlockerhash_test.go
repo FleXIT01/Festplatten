@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // bitlockerCCMVerify ist ein von fpt unabhängiger Prüfer: Er leitet aus Kennwort
@@ -31,9 +33,7 @@ print("OK")
 // $bitlocker$-Hash und lässt ihn von einer unabhängigen Implementierung gegen das
 // bekannte Kennwort prüfen.
 func TestBitLockerHashReference(t *testing.T) {
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("python3 fehlt")
-	}
+	testutil.Need(t, "python3")
 	if exec.Command("python3", "-c", "import cryptography").Run() != nil {
 		t.Skip("python-Modul cryptography fehlt")
 	}

@@ -38,7 +38,7 @@ func TestZIPExactLength(t *testing.T) {
 	}
 	inner := goZip(t, zip.Deflate, map[string][]byte{"innen.txt": text})
 	cases["verschachtelt (ZIP in ZIP, gespeichert)"] = goZip(t, zip.Store, map[string][]byte{"innen.zip": inner, "x.txt": text})
-	if _, err := exec.LookPath("zip"); err == nil {
+	if testutil.Has(t, "zip") {
 		dir := t.TempDir()
 		os.WriteFile(filepath.Join(dir, "a.txt"), text, 0o644)
 		os.WriteFile(filepath.Join(dir, "b.bin"), rnd(90000), 0o644)

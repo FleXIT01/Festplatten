@@ -123,16 +123,16 @@ func createCompressed(src disk.Device, path string, o Options) (*Result, error) 
 	res.SHA256 = hex.EncodeToString(h.Sum(nil))
 	res.Elapsed = time.Since(t0)
 	if o.Verify {
-		return res, verifyCompressed(path, res, o.Progress)
+		return res, verifyCompressed(path, res, o)
 	}
 	return res, nil
 }
 
-func verifyCompressed(path string, res *Result, p *ui.Progress) error {
-	if p != nil {
-		p.Reset("Image-Verifikation", res.Bytes)
+func verifyCompressed(path string, res *Result, o Options) error {
+	if o.Progress != nil {
+		o.Progress.Reset("Image-Verifikation", res.Bytes)
 	}
-	sum, n, err := HashImage(path, p)
+	sum, n, err := HashImage(path, o.Progress, o.Stop)
 	if err != nil {
 		return err
 	}

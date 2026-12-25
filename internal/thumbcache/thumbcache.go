@@ -122,7 +122,7 @@ func utf16String(b []byte) string {
 
 // Scan sucht in r (Länge n) alle Vorschaubilder und ruft fn für jedes mit seinen Bilddaten auf.
 // progress (optional) erhält die bereits durchsuchte Länge.
-func Scan(r io.ReaderAt, n int64, fn func(Entry, []byte) error, progress func(int64)) error {
+func Scan(r io.ReaderAt, n int64, fn func(Entry, []byte) error, progress func(int64) error) error {
 	const chunk = 16 << 20
 	sig := []byte("CMMM")
 	buf := make([]byte, chunk+64)
@@ -212,7 +212,9 @@ func Scan(r io.ReaderAt, n int64, fn func(Entry, []byte) error, progress func(in
 			}
 		}
 		if progress != nil {
-			progress(base + lim)
+			if err := progress(base + lim); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

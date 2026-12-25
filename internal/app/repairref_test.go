@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // fpt repair --ref baut einer abgebrochenen Aufnahme (ohne moov) den Index aus einer Referenz neu auf.
 func TestRepairWithReference(t *testing.T) {
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg nicht installiert")
-	}
+	testutil.Need(t, "ffmpeg")
 	dir := t.TempDir()
 	mk := func(name, src, secs string) string {
 		p := filepath.Join(dir, name)

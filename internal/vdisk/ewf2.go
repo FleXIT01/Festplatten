@@ -115,9 +115,6 @@ func (w *ewf2) decompress(b []byte, max int64) ([]byte, error) {
 		return nil, err
 	}
 	out, err := io.ReadAll(io.LimitReader(zr, max))
-	if err == io.ErrUnexpectedEOF && len(out) > 0 {
-		err = nil
-	}
 	if err == nil && int64(len(out)) == max { // erst am Ende des Stroms wird die Prüfsumme verglichen
 		if _, e := zr.Read(make([]byte, 1)); e == zlib.ErrChecksum {
 			err = e
@@ -331,7 +328,7 @@ func (w *ewf2) chunk(c int64) ([]byte, error) {
 			return nil, fmt.Errorf("Ex01: beschädigter Chunk %d", c)
 		}
 		comp := make([]byte, ch.size)
-		if err := readFull(ch.f, comp, ch.off); err != nil {
+		if err := readData(ch.f, comp, ch.off); err != nil {
 			return nil, err
 		}
 		data, err := w.decompress(comp, w.chunkSize)
@@ -347,7 +344,7 @@ func (w *ewf2) chunk(c int64) ([]byte, error) {
 		if l > w.chunkSize {
 			l = w.chunkSize
 		}
-		if err := readFull(ch.f, out[:l], ch.off); err != nil {
+		if err := readData(ch.f, out[:l], ch.off); err != nil {
 			return nil, err
 		}
 	}

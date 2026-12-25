@@ -9,16 +9,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-)
 
-func have(t *testing.T, tools ...string) {
-	t.Helper()
-	for _, x := range tools {
-		if _, err := exec.LookPath(x); err != nil {
-			t.Skipf("%s nicht installiert", x)
-		}
-	}
-}
+	"github.com/flexit01/festplatten/internal/testutil"
+)
 
 func sh(t *testing.T, name string, args ...string) string {
 	t.Helper()
@@ -52,7 +45,7 @@ func extract(t *testing.T, img string, start, size int64) string {
 // MBR → GPT → MBR an einem mit sfdisk/mkfs angelegten Laufwerk: Dateisysteme bleiben unversehrt
 // (fsck.vfat, e2fsck), Dateien lesbar, Lage aller Partitionen unverändert; sgdisk prüft die GPT.
 func TestConvertMBRGPTRoundTrip(t *testing.T) {
-	have(t, "sfdisk", "sgdisk", "mkfs.vfat", "mcopy", "mkfs.ext4", "e2fsck", "fsck.vfat")
+	testutil.Need(t, "sfdisk", "sgdisk", "mkfs.vfat", "mcopy", "mkfs.ext4", "e2fsck", "fsck.vfat")
 	dir := t.TempDir()
 	img := filepath.Join(dir, "platte.img")
 	os.WriteFile(img, make([]byte, 160<<20), 0o644)
@@ -123,7 +116,7 @@ func TestConvertMBRGPTRoundTrip(t *testing.T) {
 
 // Partitionen, die den Platz der GPT belegen, verhindern die Umwandlung.
 func TestConvertRefusesOverlap(t *testing.T) {
-	have(t, "sfdisk")
+	testutil.Need(t, "sfdisk")
 	img := filepath.Join(t.TempDir(), "voll.img")
 	os.WriteFile(img, make([]byte, 32<<20), 0o644)
 	cmd := exec.Command("sfdisk", "-q", img)

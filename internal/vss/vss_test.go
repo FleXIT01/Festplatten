@@ -12,6 +12,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Nachbildung der Windows-Strukturen (Kopf bei 0x1E00, Katalog, Blocklisten) nach libvshadow.
@@ -136,11 +137,7 @@ func TestBlockLogic(t *testing.T) {
 
 // Auf einem echten NTFS-Volume (mkfs.ntfs, ntfscp): zwei frühere Stände einer Datei.
 func TestNTFSPreviousVersions(t *testing.T) {
-	for _, x := range []string{"mkfs.ntfs", "ntfscp"} {
-		if _, err := exec.LookPath(x); err != nil {
-			t.Skipf("%s nicht installiert", x)
-		}
-	}
+	testutil.Need(t, "mkfs.ntfs", "ntfscp")
 	dir := t.TempDir()
 	p := filepath.Join(dir, "vol.img")
 	os.WriteFile(p, make([]byte, 48<<20), 0o644)

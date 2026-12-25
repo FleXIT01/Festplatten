@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/rescue"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Rettung mit unlesbaren und offenen Bereichen plus Ordner mit geretteten Dateien (heile und kaputte).
@@ -101,9 +102,7 @@ func TestRescueReportPDF(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(b), "%PDF") {
 		t.Fatalf("kein PDF: %v", err)
 	}
-	if _, err := exec.LookPath("pdftotext"); err != nil {
-		t.Skip("pdftotext nicht installiert")
-	}
+	testutil.Need(t, "pdftotext")
 	txt, err := exec.Command("pdftotext", "-enc", "UTF-8", "-layout", pdfFile, "-").Output()
 	if err != nil {
 		t.Fatal(err)
@@ -118,7 +117,7 @@ func TestRescueReportPDF(t *testing.T) {
 	if strings.Contains(s, "fpt-carve-bericht") {
 		t.Error("fpt-eigener Bericht als gerettete Datei gezählt")
 	}
-	if _, err := exec.LookPath("pdfinfo"); err != nil {
+	if !testutil.Has(t, "pdfinfo") {
 		return // unter Windows liegt nur pdftotext bei (Git)
 	}
 	if info, err := exec.Command("pdfinfo", pdfFile).CombinedOutput(); err != nil || !regexp.MustCompile(`Pages:\s+2\n`).Match(info) {

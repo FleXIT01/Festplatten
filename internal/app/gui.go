@@ -11,7 +11,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"io/fs"
 	"mime"
 	"net"
 	"net/http"
@@ -68,6 +67,7 @@ type job struct {
 	result bytes.Buffer
 	rescue *rescueJobReport
 	cmd    *exec.Cmd
+	stopW  io.WriteCloser // siehe stopFromPipe
 	subs   []chan struct{}
 }
 
@@ -131,243 +131,6 @@ func (s *guiServer) activeJobs() int {
 	return n
 }
 
-func cmdGUI(args []string) error {
-	c := find("gui")
-	fl := flags(c)
-	port := fl.Int("port", 0, "Port (0 = zufällig)")
-	noWindow := fl.Bool("no-window", false, "kein Fenster öffnen, nur Adresse ausgeben")
-	noBrowser := fl.Bool("no-browser", false, "veraltet: wie --no-window")
-	useBrowser := fl.Bool("browser", false, "im normalen Standardbrowser statt im eigenen Fenster öffnen")
-	deskEnv := fl.String("desktop-env", "", "intern: Sitzungsumgebung nach Rechteanforderung")
-	remote := fl.Bool("remote", false, "Fernbedienung: im Netz per HTTPS erreichbar, QR-Code für Handy/Laptop (z. B. im Live-System)")
-	listen := fl.String("listen", ":8444", "mit --remote: Adresse und Port")
-	rights := fl.String("rights", "alles", "Rechte der Oberfläche: lesen (nur ansehen/Diagnose), retten (zusätzlich Daten retten), alles (auch löschen)")
-	if _, err := parse(fl, args); err != nil {
-		return err
-	}
-	if rightsLevels[*rights] == 0 {
-		return fmt.Errorf("--rights: lesen, retten oder alles")
-	}
-	if *remote {
-		if err := remoteAllowed(); err != nil {
-			return err
-		}
-		*noWindow = true
-	}
-	if *deskEnv != "" && isAdmin() {
-		applyDesktopEnv(*deskEnv)
-	}
-	// ohne Administratorrechte: mit der Passwortabfrage des Systems neu starten
-	// (Windows: UAC, macOS: Administratordialog, Linux: pkexec); abgelehnt → eingeschränkt weiter
-	if !isAdmin() && !*noWindow && !*noBrowser && os.Getenv("FPT_NO_ELEVATE") == "" {
-		if relaunchElevated(append([]string{"gui"}, args...)) {
-			return nil // erhöhte Instanz übernimmt
-		}
-	}
-	cleanupOldExe()
-	exePath, _ := selfExe() // vor einem Aktualisieren festhalten: danach liegt dort die neue Fassung
-	b := make([]byte, 16)
-	_, _ = rand.Read(b)
-	token := hex.EncodeToString(b)
-	addr := fmt.Sprintf("127.0.0.1:%d", *port)
-	if *remote {
-		addr = *listen
-	}
-	// Neustart nach dem Aktualisieren: dieselbe Adresse, derselbe Zugangsschlüssel und derselbe
-	// Arbeitsordner (Profil des offenen Fensters) – das Fenster lädt nur neu.
-	resumed := false
-	if v := os.Getenv(guiResumeEnv); v != "" && !*remote {
-		os.Unsetenv(guiResumeEnv)
-		if f := strings.Split(v, "\t"); len(f) == 3 && f[0] != "" && f[1] != "" {
-			addr, token, resumed = f[0], f[1], true
-			_ = os.MkdirAll(f[2], 0o700)
-			guiResumeTmp = f[2]
-		}
-	}
-	tmp := guiResumeTmp
-	if tmp == "" {
-		tmp, _ = os.MkdirTemp("", "fpt-gui-")
-	}
-	s := &guiServer{token: token, jobs: map[string]*job{}, quit: make(chan struct{}), tmp: tmp, rights: *rights}
-	s.restoreHistory()
-	defer os.RemoveAll(tmp)
-	ln, err := listenRetry(addr, resumed)
-	if err != nil {
-		return err
-	}
-	s.host = ln.Addr().String()
-	var remoteURL string
-	if *remote {
-		if ln, remoteURL, err = s.startRemote(ln); err != nil {
-			return err
-		}
-	}
-	mux := http.NewServeMux()
-	static, _ := fs.Sub(webFiles, "web")
-	mux.HandleFunc("/", s.hostOnly(s.index))
-	mux.HandleFunc("/go/", s.hostOnly(s.externGo))
-	mux.HandleFunc("/manifest.webmanifest", s.hostOnly(s.manifest))
-	mux.Handle("/static/", s.hostOnlyH(http.StripPrefix("/static/", http.FileServer(http.FS(static)))))
-	for p, h := range map[string]http.HandlerFunc{
-		"/api/info": s.info, "/api/disks": s.disks, "/api/disk": s.diskDetail, "/api/methods": s.methods,
-		"/api/browse": s.browse, "/api/run": s.run, "/api/jobs": s.listJobs, "/api/job": s.getJob, "/api/rescue-plan": s.rescuePlan, "/api/wipe-plan": s.wipePlanLines,
-		"/api/rescue-map":   s.rescueMap,
-		"/api/rescue-image": s.rescueImage, "/api/rescue-affected": s.rescueAffected,
-		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
-		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
-		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/extern": s.externOpen, "/api/report": s.report, "/api/restart": s.restartH,
-		"/api/case": s.caseH, "/api/prefs": s.prefsH, "/api/power": s.powerH, "/api/support": s.supportH, "/api/part-plan": s.partPlan,
-		"/api/usage": s.usage, "/api/disk-mark": s.diskMark, "/api/smart-changes": s.smartChangesH, "/api/smart-history": s.smartHistory,
-	} {
-		mux.HandleFunc(p, s.auth(h))
-	}
-	url := fmt.Sprintf("http://%s/?t=%s", s.host, s.token)
-	if remoteURL != "" {
-		url = remoteURL
-	}
-	var handler http.Handler = mux
-	if os.Getenv("FPT_GUI_DEBUG") != "" { // Fehlersuche: jede Anfrage protokollieren (ohne Zugangsschlüssel)
-		handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			fmt.Fprintf(os.Stderr, "gui: %s %s (Host %s)\n", r.Method, r.URL.Path, r.Host)
-			mux.ServeHTTP(w, r)
-		})
-	}
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
-	go func() { _ = srv.Serve(ln) }()
-	defer srv.Close()
-	if !*remote && exePath != "" {
-		s.restart = func() error {
-			env := append(os.Environ(), guiResumeEnv+"="+s.host+"\t"+s.token+"\t"+tmp, "FPT_NO_ELEVATE=1")
-			return restartSelf(exePath, os.Args, env, func() { srv.Close() })
-		}
-	}
-
-	if !*remote {
-		ui.OK("Oberfläche läuft: %s", url)
-	}
-	var win *exec.Cmd
-	switch {
-	case resumed:
-		ui.Info("Neu gestartet nach dem Aktualisieren – das offene Fenster lädt neu.")
-	case *remote:
-	case *noWindow || *noBrowser:
-		ui.Info("Nur von diesem Rechner erreichbar. Beenden mit Strg+C.")
-	case *useBrowser:
-		openBrowser(url)
-	default:
-		win, err = openAppWindow(url, tmp)
-		if err != nil {
-			ui.Info("Kein App-fähiger Browser (Edge/Chrome/Chromium/Brave) gefunden – öffne den Standardbrowser.")
-			openBrowser(url)
-		}
-	}
-	winDone := make(chan struct{})
-	winStart := time.Now()
-	if win != nil {
-		go func() { _ = win.Wait(); close(winDone) }()
-	}
-	// Übergeben: Der gestartete Browser-Prozess hat sich gleich wieder beendet und das Fenster einem
-	// anderen Prozess überlassen. Edge tut das unter Windows immer, wenn fpt mit Administratorrechten
-	// läuft: Es startet sich über den Explorer ohne Administratorrechte neu, und der von fpt gestartete
-	// Prozess endet sofort. Dann zählen die Lebenszeichen der Seite statt des Prozessendes.
-	handedOff := false
-	var handoffAt int64 // Prozessende; 0 = die Seite hatte sich da noch nie gemeldet
-	start := time.Now()
-	s.lastBeat.Store(start.UnixMilli())
-	tick := time.NewTicker(time.Second)
-	defer tick.Stop()
-	for {
-		select {
-		case <-s.quit:
-			s.stopAll()
-			return nil
-		case <-winDone:
-			if !handedOff && time.Since(winStart) < windowHandoffTime {
-				handedOff = true
-				handoffAt = 0
-				if atomic.LoadInt32(&s.beats) > 0 {
-					handoffAt = time.Now().UnixMilli()
-				}
-				winDone = make(chan struct{}) // schließt nie: ab jetzt entscheiden die Lebenszeichen
-				continue
-			}
-			if s.activeJobs() == 0 {
-				return nil
-			}
-			// Fenster geschlossen, aber Aufträge laufen: Fenster erneut öffnen
-			ui.Warn("Fenster geschlossen, aber es laufen noch Aufträge – öffne es erneut.")
-			winDone = make(chan struct{})
-			winStart = time.Now()
-			if w2, err := openAppWindow(url, tmp); err == nil {
-				go func(c chan struct{}) { _ = w2.Wait(); close(c) }(winDone)
-			}
-		case <-tick.C:
-			if stopped() {
-				s.stopAll()
-				return nil
-			}
-			// Standardbrowser oder übergebenes Fenster: an den Lebenszeichen der Seite erkennen, ob sie zu ist
-			closed := handedOff && closedEarly(time.Now(), handoffAt, s.lastReq.Load())
-			if (win == nil || handedOff) && !*noWindow && !*noBrowser && !*remote &&
-				(closed || pageGone(time.Now(), start, s.lastBeat.Load(), s.byeAt.Load(), atomic.LoadInt32(&s.beats))) {
-				if s.activeJobs() == 0 {
-					return nil
-				}
-				if closed || handedOff && s.byeAt.Load() >= s.lastBeat.Load() {
-					ui.Warn("Fenster geschlossen, aber es laufen noch Aufträge – öffne es erneut.")
-					s.byeAt.Store(0)
-					s.lastBeat.Store(time.Now().UnixMilli())
-					winStart = time.Now()
-					winDone = make(chan struct{})
-					if w2, err := openAppWindow(url, tmp); err == nil {
-						go func(c chan struct{}) { _ = w2.Wait(); close(c) }(winDone)
-						handedOff = false // der neue Prozess darf wieder übergeben
-					}
-				}
-			}
-		}
-	}
-}
-
-// windowHandoffTime: Endet der Browser-Prozess so schnell nach dem Start, hat er das Fenster
-// übergeben (siehe cmdGUI) und wurde nicht vom Benutzer geschlossen.
-const windowHandoffTime = 20 * time.Second
-
-// pageGone entscheidet anhand der Lebenszeichen, ob die Oberfläche geschlossen wurde (alle Zeiten in
-// Unix-Millisekunden): Die Seite meldet beim Verlassen „bye“ – kommt danach binnen 8 Sekunden kein
-// Lebenszeichen (das wäre ein Neuladen), ist sie zu. Ohne „bye“ (Absturz, Browser beendet) nach
-// 3 Minuten ohne Lebenszeichen; hat sich nie eine Seite gemeldet, nach 2 Minuten.
-func pageGone(now, start time.Time, lastBeat, byeAt int64, beats int32) bool {
-	n := now.UnixMilli()
-	switch {
-	case byeAt > 0 && byeAt >= lastBeat && n-byeAt >= 8000:
-		return true
-	case beats > 0 && n-lastBeat > 3*60*1000:
-		return true
-	case beats == 0 && now.Sub(start) > 2*time.Minute:
-		return true
-	}
-	return false
-}
-
-// closedEarly unterscheidet die Übergabe von einem Fenster, das der Benutzer gleich nach dem Start wieder
-// geschlossen hat (oder dessen Browser abgestürzt ist): War die Seite beim Prozessende (handoffAt) schon
-// geladen, müsste sie weiter alle 2 Sekunden anfragen. Bleibt das 10 Sekunden lang aus, ist sie zu – sonst
-// liefe fpt noch 3 Minuten unsichtbar weiter. Ab der ersten späteren Anfrage gilt wieder pageGone.
-func closedEarly(now time.Time, handoffAt, lastReq int64) bool {
-	return handoffAt > 0 && lastReq < handoffAt+1500 && now.UnixMilli()-handoffAt >= 10000
-}
-
-func (s *guiServer) stopAll() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for _, j := range s.jobs {
-		if j.cmd != nil && j.cmd.Process != nil && !j.Done {
-			interruptProcess(j.cmd.Process)
-		}
-	}
-}
-
 func openBrowser(url string) { go func() { _ = startBrowser(url) }() }
 
 // ---------- Zugriffsschutz ----------
@@ -387,17 +150,6 @@ func (s *guiServer) hostOnly(h http.HandlerFunc) http.HandlerFunc {
 		}
 		h(w, r)
 	}
-}
-
-func (s *guiServer) hostOnlyH(h http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.hostOK(r) {
-			http.Error(w, "ungültiger Host", http.StatusForbidden)
-			return
-		}
-		w.Header().Set("Cache-Control", "no-cache")
-		h.ServeHTTP(w, r)
-	})
 }
 
 func (s *guiServer) auth(h http.HandlerFunc) http.HandlerFunc {
@@ -886,19 +638,22 @@ var historyMu sync.Mutex
 
 // ---------- Aufträge ausführen ----------
 
+// jobRequest: ein Auftrag, wie ihn die Oberfläche schickt.
+type jobRequest struct {
+	Args  []string          `json:"args"`
+	Env   map[string]string `json:"env"` // Geheimnisse (Kennwort, Token) – nie in der Befehlszeile
+	Title string            `json:"title"`
+	JSON  bool              `json:"json"`
+	Kind  string            `json:"kind"`
+	Meta  map[string]string `json:"meta"`
+}
+
 func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "POST erwartet", 405)
 		return
 	}
-	var req struct {
-		Args  []string          `json:"args"`
-		Env   map[string]string `json:"env"` // Geheimnisse (Kennwort, Token) – nie in der Befehlszeile
-		Title string            `json:"title"`
-		JSON  bool              `json:"json"`
-		Kind  string            `json:"kind"`
-		Meta  map[string]string `json:"meta"`
-	}
+	var req jobRequest
 	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil || len(req.Args) == 0 {
 		http.Error(w, "ungültige Anfrage", 400)
 		return
@@ -913,124 +668,114 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.name == "rescue" {
-		pos, _, _ := guiRescueArgs(c, req.Args)
-		if len(pos) > 0 && isRescueNetworkSource(pos[0]) {
-			address, token, err := networkRescueAddress(pos[0])
-			if err != nil {
-				http.Error(w, ui.TEFor(lang, err.Error()), 400)
-				return
-			}
-			for i, arg := range req.Args[1:] {
-				if arg == pos[0] {
-					req.Args[i+1] = address
-				}
-			}
-			req.Title = strings.ReplaceAll(req.Title, pos[0], address)
-			if token != "" {
-				if req.Env == nil {
-					req.Env = make(map[string]string)
-				}
-				req.Env["FPT_TOKEN"] = token
-			}
+		if err := req.hideRescueToken(c); err != nil {
+			http.Error(w, ui.TEFor(lang, err.Error()), 400)
+			return
 		}
 	}
 	if err := rightsAllow(s.rights, req.Args); err != nil {
 		http.Error(w, ui.TEFor(lang, err.Error()), 403)
 		return
 	}
-	exe, err := os.Executable()
-	if err != nil {
-		http.Error(w, err.Error(), 500)
-		return
-	}
-	args := append([]string{"--no-color", "--yes"}, req.Args...)
-	cmd := exec.Command(exe, args...)
-	cmd.Env = append(os.Environ(), "FPT_PROGRESS=json", "FPT_NO_ELEVATE=1", "FPT_GUI=1")
-	extra, err := jobEnvVars(req.Env)
+	j, err := s.newJob(c, &req)
 	if err != nil {
 		http.Error(w, err.Error(), 400)
 		return
-	}
-	cmd.Env = append(cmd.Env, extra...)
-	// Rechtestufe zuletzt anhängen (bei doppelten Namen gilt der letzte Eintrag): Der Auftrag setzt sie
-	// beim tatsächlichen Schreiben selbst durch, auch wenn die Vorprüfung oben ein Ziel nicht erkennt.
-	cmd.Env = append(cmd.Env, "FPT_RIGHTS="+s.rights)
-	hideWindow(cmd)
-	b := make([]byte, 8)
-	_, _ = rand.Read(b)
-	title := req.Title
-	if title == "" {
-		title = "fpt " + strings.Join(req.Args, " ")
-	}
-	j := &job{ID: hex.EncodeToString(b), Title: title, Args: req.Args, Started: time.Now(), JSON: req.JSON, Kind: req.Kind, Meta: req.Meta, cmd: cmd}
-	if c.name == "rescue" {
-		j.Kind = c.name
 	}
 	release, err := s.reserveWriteTargets(j.ID, j.Title, guiWritePaths(c, req.Args))
 	if err != nil {
 		http.Error(w, ui.TEFor(lang, err.Error()), http.StatusConflict)
 		return
 	}
-	j.addLine("$ fpt " + strings.Join(req.Args, " "))
-	outR, outW := io.Pipe()
-	errR, errW := io.Pipe()
-	cmd.Stdout, cmd.Stderr = outW, errW
-	if err := cmd.Start(); err != nil {
+	if err := s.startJob(j, c, release); err != nil {
 		release()
 		http.Error(w, err.Error(), 500)
 		return
+	}
+	writeJSON(w, map[string]string{"id": j.ID})
+}
+
+// hideRescueToken nimmt das Token einer Netzwerkquelle aus Befehlszeile und Titel und gibt es über die Umgebung weiter.
+func (req *jobRequest) hideRescueToken(c *command) error {
+	pos, _, _ := guiRescueArgs(c, req.Args)
+	if len(pos) == 0 || !isRescueNetworkSource(pos[0]) {
+		return nil
+	}
+	address, token, err := networkRescueAddress(pos[0])
+	if err != nil {
+		return err
+	}
+	for i, arg := range req.Args[1:] {
+		if arg == pos[0] {
+			req.Args[i+1] = address
+		}
+	}
+	req.Title = strings.ReplaceAll(req.Title, pos[0], address)
+	if token != "" {
+		if req.Env == nil {
+			req.Env = make(map[string]string)
+		}
+		req.Env["FPT_TOKEN"] = token
+	}
+	return nil
+}
+
+func (s *guiServer) newJob(c *command, req *jobRequest) (*job, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	extra, err := jobEnvVars(req.Env)
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(exe, append([]string{"--no-color", "--yes"}, req.Args...)...)
+	cmd.Env = append(os.Environ(), "FPT_PROGRESS=json", "FPT_NO_ELEVATE=1", "FPT_GUI=1")
+	cmd.Env = append(cmd.Env, extra...)
+	// Rechtestufe zuletzt anhängen (bei doppelten Namen gilt der letzte Eintrag): Der Auftrag setzt sie
+	// beim tatsächlichen Schreiben selbst durch, auch wenn die Vorprüfung ein Ziel nicht erkennt.
+	cmd.Env = append(cmd.Env, "FPT_RIGHTS="+s.rights)
+	hideWindow(cmd)
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	line := "fpt " + strings.Join(req.Args, " ")
+	j := &job{ID: hex.EncodeToString(b), Title: req.Title, Args: req.Args, Started: time.Now(), JSON: req.JSON, Kind: req.Kind, Meta: req.Meta, cmd: cmd}
+	if j.Title == "" {
+		j.Title = line
+	}
+	if c.name == "rescue" {
+		j.Kind = c.name
+	}
+	j.addLine("$ " + line)
+	return j, nil
+}
+
+// startJob startet den Auftrag und liest seine Ausgabe mit; release gibt am Ende die Ziellaufwerke frei.
+func (s *guiServer) startJob(j *job, c *command, release func()) error {
+	outR, outW := io.Pipe()
+	errR, errW := io.Pipe()
+	j.cmd.Stdout, j.cmd.Stderr = outW, errW
+	if err := j.attachStop(); err != nil {
+		return err
+	}
+	if err := j.cmd.Start(); err != nil {
+		return err
 	}
 	s.mu.Lock()
 	s.jobs[j.ID] = j
 	s.order = append(s.order, j.ID)
 	s.mu.Unlock()
 	var wg sync.WaitGroup
-	reader := func(rd io.Reader, isStdout bool) {
-		defer wg.Done()
-		br := bufio.NewReaderSize(rd, 1<<16)
-		for {
-			line, err := br.ReadString('\n')
-			if line != "" {
-				line = strings.TrimRight(line, "\r\n")
-				j.mu.Lock()
-				switch {
-				case strings.HasPrefix(line, ui.ProgressPrefix):
-					var items []json.RawMessage
-					if json.Unmarshal([]byte(line[len(ui.ProgressPrefix):]), &items) == nil {
-						j.Progress = items
-					}
-				case isStdout && c.name == "rescue" && strings.HasPrefix(line, rescueReportPrefix):
-					var report rescueJobReport
-					if json.Unmarshal([]byte(strings.TrimPrefix(line, rescueReportPrefix)), &report) == nil {
-						j.rescue = &report
-					}
-				case isStdout && j.JSON:
-					j.result.WriteString(line)
-					j.result.WriteByte('\n')
-				default:
-					// Wagenrücklauf-Zeilen (Textbalken) auf den letzten Stand reduzieren
-					if i := strings.LastIndex(line, "\r"); i >= 0 {
-						line = line[i+1:]
-					}
-					j.addLine(line)
-				}
-				j.notify()
-				j.mu.Unlock()
-			}
-			if err != nil {
-				return
-			}
-		}
-	}
 	wg.Add(2)
-	go reader(outR, true)
-	go reader(errR, false)
+	go func() { defer wg.Done(); j.follow(outR, true, c.name == "rescue") }()
+	go func() { defer wg.Done(); j.follow(errR, false, false) }()
 	go func() {
-		err := cmd.Wait()
+		err := j.cmd.Wait()
 		outW.Close()
 		errW.Close()
 		wg.Wait()
 		j.mu.Lock()
+		defer j.mu.Unlock()
 		s.captureRescueMap(j)
 		release()
 		j.Done = true
@@ -1043,9 +788,50 @@ func (s *guiServer) run(w http.ResponseWriter, r *http.Request) {
 		}
 		j.notify()
 		s.remember(j)
-		j.mu.Unlock()
 	}()
-	writeJSON(w, map[string]string{"id": j.ID})
+	return nil
+}
+
+// follow liest die Ausgabe eines Auftrags Zeile für Zeile, bis sie endet.
+func (j *job) follow(rd io.Reader, isStdout, rescue bool) {
+	br := bufio.NewReaderSize(rd, 1<<16)
+	for {
+		line, err := br.ReadString('\n')
+		if line != "" {
+			j.mu.Lock()
+			j.take(strings.TrimRight(line, "\r\n"), isStdout, rescue)
+			j.notify()
+			j.mu.Unlock()
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// take ordnet eine Zeile ein: Fortschritt, Bericht, JSON-Ergebnis oder Text. j.mu ist gesperrt.
+func (j *job) take(line string, isStdout, rescue bool) {
+	switch {
+	case strings.HasPrefix(line, ui.ProgressPrefix):
+		var items []json.RawMessage
+		if json.Unmarshal([]byte(line[len(ui.ProgressPrefix):]), &items) == nil {
+			j.Progress = items
+		}
+	case rescue && strings.HasPrefix(line, rescueReportPrefix):
+		var report rescueJobReport
+		if json.Unmarshal([]byte(strings.TrimPrefix(line, rescueReportPrefix)), &report) == nil {
+			j.rescue = &report
+		}
+	case isStdout && j.JSON:
+		j.result.WriteString(line)
+		j.result.WriteByte('\n')
+	default:
+		// Wagenrücklauf-Zeilen (Textbalken) auf den letzten Stand reduzieren
+		if i := strings.LastIndex(line, "\r"); i >= 0 {
+			line = line[i+1:]
+		}
+		j.addLine(line)
+	}
 }
 
 func (s *guiServer) listJobs(w http.ResponseWriter, r *http.Request) {
@@ -1168,11 +954,11 @@ func (s *guiServer) stop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	j := s.jobByID(r)
-	if j == nil || j.cmd == nil || j.cmd.Process == nil {
+	if j == nil || j.cmd == nil {
 		http.Error(w, "unbekannter Auftrag", 404)
 		return
 	}
-	interruptProcess(j.cmd.Process)
+	j.stop()
 	io.WriteString(w, "ok")
 }
 
@@ -1260,18 +1046,7 @@ func (s *guiServer) powerH(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, "ok")
 	go func() {
 		time.Sleep(500 * time.Millisecond) // Antwort noch zustellen
-		s.mu.Lock()
-		running := 0
-		for _, j := range s.jobs { // laufende Aufträge sauber abbrechen (Mapdatei, Zertifikat-Abbruchvermerk)
-			if j.cmd != nil && j.cmd.Process != nil && !j.isDone() {
-				interruptProcess(j.cmd.Process)
-				running++
-			}
-		}
-		s.mu.Unlock()
-		if running > 0 {
-			time.Sleep(3 * time.Second)
-		}
+		s.stopAll(30 * time.Second)        // Mapdatei, Fortsetzungsstand
 		_ = livePower(req.What)
 	}()
 }
@@ -1513,8 +1288,6 @@ func (s *guiServer) updateCheck(w http.ResponseWriter, r *http.Request) {
 // guiResumeEnv übergibt beim Neustart nach dem Aktualisieren Adresse, Zugangsschlüssel und
 // Arbeitsordner (durch Tabulator getrennt) an die neue Fassung.
 const guiResumeEnv = "FPT_GUI_RESUME"
-
-var guiResumeTmp string
 
 // listenRetry: Nach einem Neustart kann die alte Fassung den Port noch kurz belegen (Windows).
 func listenRetry(addr string, retry bool) (net.Listener, error) {

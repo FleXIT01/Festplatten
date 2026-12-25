@@ -38,6 +38,7 @@ type SurfaceOptions struct {
 
 // SurfaceResult enthält die Statistik.
 type SurfaceResult struct {
+	Stopped    bool          `json:"stopped,omitempty"` // abgebrochen: nur der Anfang ist geprüft
 	Histogram  []int64       `json:"histogram"`
 	BadBlocks  []int64       `json:"bad_offsets"`
 	SlowBlocks []int64       `json:"slow_offsets"`
@@ -73,116 +74,32 @@ func Surface(d disk.Device, o SurfaceOptions) (*SurfaceResult, error) {
 		o.End = d.Size()
 	}
 	res := &SurfaceResult{Histogram: make([]int64, len(BucketNames)), BlockSize: o.BlockSize}
-	buf := disk.AlignedBuf(o.BlockSize)
-	buf2 := disk.AlignedBuf(o.BlockSize)
-	pat := disk.AlignedBuf(o.BlockSize)
-	var stream cipher.Block
+	t := &surfaceTest{d: d, o: o, res: res, buf: disk.AlignedBuf(o.BlockSize), buf2: disk.AlignedBuf(o.BlockSize)}
 	if o.Mode == "write" {
 		k := make([]byte, 16)
 		_, _ = rand.Read(k)
-		stream, _ = aes.NewCipher(k)
-	}
-	fillPat := func(off int64, b []byte) {
-		for i := range b {
-			b[i] = 0
-		}
-		iv := make([]byte, 16)
-		binary.BigEndian.PutUint64(iv[8:], uint64(off/16))
-		cipher.NewCTR(stream, iv).XORKeyStream(b, b)
+		t.stream, _ = aes.NewCipher(k)
+		t.pat = disk.AlignedBuf(o.BlockSize)
 	}
 	t0 := time.Now()
-	// Kurve: 200 Messpunkte über das Laufwerk
 	span := o.End - o.Start
-	pointEvery := span / 200
-	if pointEvery < int64(o.BlockSize) {
-		pointEvery = int64(o.BlockSize)
-	}
-	var segBytes int64
-	segStart := time.Now()
-	minR, maxR := 1e18, 0.0
+	curve := newRateCurve(res, span, int64(o.BlockSize))
 	for off := o.Start; off < o.End; {
 		if o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 {
+			res.Stopped = true
 			break
 		}
 		n := int64(o.BlockSize)
 		if o.End-off < n {
 			n = o.End - off
 		}
-		b := buf[:n]
-		if o.Mode == "write" {
-			p := pat[:n]
-			fillPat(off, p)
-			if _, err := d.WriteAt(p, off); err != nil {
-				res.Histogram[len(Buckets)+1]++
-				res.BadBlocks = append(res.BadBlocks, off)
-				if o.OnBad != nil {
-					o.OnBad(off, err)
-				}
-				off += n
-				continue
-			}
-		}
-		t := time.Now()
-		_, err := d.ReadAt(b, off)
-		el := time.Since(t)
-		if err != nil {
-			res.Histogram[len(Buckets)+1]++
-			// genauer: sektorweise eingrenzen
-			for s := int64(0); s < n; s += ss {
-				if _, e := d.ReadAt(buf2[:ss], off+s); e != nil {
-					res.BadBlocks = append(res.BadBlocks, off+s)
-					if o.OnBad != nil {
-						o.OnBad(off+s, e)
-					}
-					if o.Mode == "remap" {
-						z := disk.AlignedBuf(int(ss))
-						if _, werr := d.WriteAt(z, off+s); werr == nil {
-							if _, rerr := d.ReadAt(buf2[:ss], off+s); rerr == nil {
-								res.Remapped = append(res.Remapped, off+s)
-							}
-						}
-					}
-				}
-			}
-		} else {
-			bi := bucket(el)
-			res.Histogram[bi]++
-			if bi >= 4 {
-				res.SlowBlocks = append(res.SlowBlocks, off)
-			}
-			switch o.Mode {
-			case "verify":
-				if _, err := d.ReadAt(buf2[:n], off); err == nil && !bytes.Equal(b, buf2[:n]) {
-					res.Mismatch = append(res.Mismatch, off)
-				}
-			case "write":
-				if !bytes.Equal(b, pat[:n]) {
-					res.Mismatch = append(res.Mismatch, off)
-				}
-			case "refresh":
-				if _, err := d.WriteAt(b, off); err != nil {
-					res.BadBlocks = append(res.BadBlocks, off)
-				}
-			}
-		}
+		ok := t.block(off, n)
 		off += n
-		res.Bytes += n
-		segBytes += n
-		if segBytes >= pointEvery || off >= o.End {
-			el := time.Since(segStart).Seconds()
-			if el > 0 {
-				r := float64(segBytes) / el / 1e6
-				res.RatePoints = append(res.RatePoints, r)
-				if r < minR {
-					minR = r
-				}
-				if r > maxR {
-					maxR = r
-				}
-			}
-			segBytes = 0
-			segStart = time.Now()
+		if !ok {
+			continue
 		}
+		res.Bytes += n
+		curve.add(n, off >= o.End)
 		if o.Progress != nil {
 			o.Progress.Set(off - o.Start)
 			o.Progress.SetExtra(fmt.Sprintf(" | defekt %d, langsam %d", len(res.BadBlocks), len(res.SlowBlocks)))
@@ -198,20 +115,143 @@ func Surface(d disk.Device, o SurfaceOptions) (*SurfaceResult, error) {
 	if s := res.Elapsed.Seconds(); s > 0 {
 		res.AvgRate = float64(res.Bytes) / s / 1e6
 	}
-	if maxR > 0 {
-		res.MinRate, res.MaxRate = minR, maxR
-	}
-	switch {
-	case len(res.BadBlocks) > 0 && len(res.Remapped) < len(res.BadBlocks):
-		res.Verdict = fmt.Sprintf("DEFEKT: %d unlesbare Sektoren – Daten sichern (fpt rescue) und Laufwerk ersetzen", len(res.BadBlocks)-len(res.Remapped))
-	case len(res.Mismatch) > 0:
-		res.Verdict = fmt.Sprintf("DEFEKT: %d Blöcke liefern falsche Daten", len(res.Mismatch))
-	case res.Histogram[5] > 0:
-		res.Verdict = fmt.Sprintf("VORSICHT: %d sehr langsame Blöcke (≥ 500 ms) – beginnender Verschleiß möglich", res.Histogram[5])
-	case res.Histogram[4] > 10:
-		res.Verdict = fmt.Sprintf("BEOBACHTEN: %d langsame Blöcke (150–500 ms)", res.Histogram[4])
-	default:
-		res.Verdict = "GUT: keine Fehler gefunden"
-	}
+	res.Verdict = res.verdict(span)
 	return res, nil
+}
+
+// surfaceTest prüft Block für Block und trägt das Ergebnis in res ein.
+type surfaceTest struct {
+	d              disk.Device
+	o              SurfaceOptions
+	res            *SurfaceResult
+	buf, buf2, pat []byte
+	stream         cipher.Block // nur "write": Muster aus einem Zufallsschlüssel
+}
+
+func (t *surfaceTest) bad(off int64, err error) {
+	t.res.BadBlocks = append(t.res.BadBlocks, off)
+	if t.o.OnBad != nil {
+		t.o.OnBad(off, err)
+	}
+}
+
+func (t *surfaceTest) fillPattern(off int64, b []byte) {
+	for i := range b {
+		b[i] = 0
+	}
+	iv := make([]byte, 16)
+	binary.BigEndian.PutUint64(iv[8:], uint64(off/16))
+	cipher.NewCTR(t.stream, iv).XORKeyStream(b, b)
+}
+
+// block prüft n Bytes ab off; false: Schon das Schreiben ging nicht, gelesen wurde nichts.
+func (t *surfaceTest) block(off, n int64) bool {
+	if t.o.Mode == "write" {
+		t.fillPattern(off, t.pat[:n])
+		if _, err := t.d.WriteAt(t.pat[:n], off); err != nil {
+			t.res.Histogram[len(Buckets)+1]++
+			t.bad(off, err)
+			return false
+		}
+	}
+	b := t.buf[:n]
+	start := time.Now()
+	_, err := t.d.ReadAt(b, off)
+	el := time.Since(start)
+	if err != nil {
+		t.res.Histogram[len(Buckets)+1]++
+		t.locate(off, n)
+		return true
+	}
+	bi := bucket(el)
+	t.res.Histogram[bi]++
+	if bi >= 4 {
+		t.res.SlowBlocks = append(t.res.SlowBlocks, off)
+	}
+	switch t.o.Mode {
+	case "verify":
+		if _, err := t.d.ReadAt(t.buf2[:n], off); err == nil && !bytes.Equal(b, t.buf2[:n]) {
+			t.res.Mismatch = append(t.res.Mismatch, off)
+		}
+	case "write":
+		if !bytes.Equal(b, t.pat[:n]) {
+			t.res.Mismatch = append(t.res.Mismatch, off)
+		}
+	case "refresh":
+		if _, err := t.d.WriteAt(b, off); err != nil {
+			t.res.BadBlocks = append(t.res.BadBlocks, off)
+		}
+	}
+	return true
+}
+
+// locate grenzt einen unlesbaren Block sektorweise ein; bei "remap" überschreibt es die defekten Sektoren.
+func (t *surfaceTest) locate(off, n int64) {
+	ss := int64(t.d.SectorSize())
+	sec := t.buf2[:ss]
+	for s := off; s < off+n; s += ss {
+		_, err := t.d.ReadAt(sec, s)
+		if err == nil {
+			continue
+		}
+		t.bad(s, err)
+		if t.o.Mode != "remap" {
+			continue
+		}
+		if _, err := t.d.WriteAt(disk.AlignedBuf(int(ss)), s); err != nil {
+			continue
+		}
+		if _, err := t.d.ReadAt(sec, s); err == nil {
+			t.res.Remapped = append(t.res.Remapped, s)
+		}
+	}
+}
+
+// rateCurve: Geschwindigkeitsverlauf mit etwa 200 Messpunkten über das Laufwerk.
+type rateCurve struct {
+	res          *SurfaceResult
+	every, bytes int64
+	start        time.Time
+}
+
+func newRateCurve(res *SurfaceResult, span, block int64) *rateCurve {
+	c := &rateCurve{res: res, every: span / 200, start: time.Now()}
+	if c.every < block {
+		c.every = block
+	}
+	return c
+}
+
+func (c *rateCurve) add(n int64, last bool) {
+	c.bytes += n
+	if c.bytes < c.every && !last {
+		return
+	}
+	if el := time.Since(c.start).Seconds(); el > 0 {
+		r := float64(c.bytes) / el / 1e6
+		if len(c.res.RatePoints) == 0 || r < c.res.MinRate {
+			c.res.MinRate = r
+		}
+		if r > c.res.MaxRate {
+			c.res.MaxRate = r
+		}
+		c.res.RatePoints = append(c.res.RatePoints, r)
+	}
+	c.bytes, c.start = 0, time.Now()
+}
+
+func (r *SurfaceResult) verdict(span int64) string {
+	switch {
+	case len(r.BadBlocks) > 0 && len(r.Remapped) < len(r.BadBlocks):
+		return fmt.Sprintf("DEFEKT: %d unlesbare Sektoren – Daten sichern (fpt rescue) und Laufwerk ersetzen", len(r.BadBlocks)-len(r.Remapped))
+	case len(r.Mismatch) > 0:
+		return fmt.Sprintf("DEFEKT: %d Blöcke liefern falsche Daten", len(r.Mismatch))
+	case r.Histogram[5] > 0:
+		return fmt.Sprintf("VORSICHT: %d sehr langsame Blöcke (≥ 500 ms) – beginnender Verschleiß möglich", r.Histogram[5])
+	case r.Histogram[4] > 10:
+		return fmt.Sprintf("BEOBACHTEN: %d langsame Blöcke (150–500 ms)", r.Histogram[4])
+	case r.Stopped:
+		return fmt.Sprintf("UNVOLLSTÄNDIG: abgebrochen nach %d %% – bis dahin keine Fehler", r.Bytes*100/span)
+	}
+	return "GUT: keine Fehler gefunden"
 }

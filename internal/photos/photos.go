@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -30,9 +31,12 @@ type DupGroup struct {
 	Files []string
 }
 
+// ErrStopped: vom Benutzer abgebrochen.
+var ErrStopped = errors.New("abgebrochen")
+
 // FindDuplicates sucht inhaltsgleiche Dateien unter root (rekursiv). Erst nach Größe gruppieren,
 // dann nur bei gleicher Größe hashen (schnell).
-func FindDuplicates(root string, progress func(done, total int)) ([]DupGroup, error) {
+func FindDuplicates(root string, progress func(done, total int), stop func() bool) ([]DupGroup, error) {
 	bySize := map[int64][]string{}
 	var all []string
 	filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
@@ -50,6 +54,9 @@ func FindDuplicates(root string, progress func(done, total int)) ([]DupGroup, er
 			continue
 		}
 		for _, f := range files {
+			if stop != nil && stop() {
+				return nil, ErrStopped
+			}
 			h, err := hashFile(f)
 			done++
 			if progress != nil {
@@ -101,10 +108,13 @@ type SortResult struct {
 
 // SortByDate sortiert Bilddateien aus src in dst/JJJJ/MM nach Aufnahmedatum (EXIF, sonst
 // Dateidatum). move=true verschiebt, sonst kopieren. dedup=true überspringt inhaltsgleiche Dateien.
-func SortByDate(src, dst string, move, dedup bool) (*SortResult, error) {
+func SortByDate(src, dst string, move, dedup bool, stop func() bool) (*SortResult, error) {
 	r := &SortResult{}
 	seen := map[string]bool{}
 	err := filepath.Walk(src, func(p string, fi os.FileInfo, err error) error {
+		if stop != nil && stop() {
+			return ErrStopped
+		}
 		if err != nil || !fi.Mode().IsRegular() {
 			return nil
 		}
@@ -190,9 +200,14 @@ func copyFile(src, dst string) error {
 	}
 	if _, err := io.Copy(out, in); err != nil {
 		out.Close()
+		_ = os.Remove(dst) // keine halbe Datei
 		return err
 	}
-	return out.Close()
+	if err := out.Close(); err != nil {
+		_ = os.Remove(dst)
+		return err
+	}
+	return nil
 }
 
 // shotTime liest das Aufnahmedatum aus EXIF (JPEG/TIFF). Liefert ok=false, wenn keins gefunden wird.

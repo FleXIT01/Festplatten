@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 type memX []byte
@@ -41,9 +43,7 @@ func TestExactLengthVsTools(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.ext, func(t *testing.T) {
-			if _, err := exec.LookPath(c.tool); err != nil {
-				t.Skipf("%s fehlt", c.tool)
-			}
+			testutil.Need(t, c.tool)
 			cmd := exec.Command(c.tool, c.args...)
 			cmd.Stdin = bytes.NewReader(payload)
 			comp, err := cmd.Output()

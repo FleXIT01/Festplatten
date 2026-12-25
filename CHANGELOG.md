@@ -11,7 +11,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   mit dieser Version erstellt sind; ältere lassen sich weiterhin lesen.
 - **Verschlüsselte Laufwerke und Abbilder** (LUKS, BitLocker, VeraCrypt) lesen und schreiben mehrere Kerne gleichzeitig, und
   AES-XTS rechnet schneller. Ein LUKS-Abbild anzulegen oder zu prüfen dauert im Test etwa halb so lang.
+- **Fernbedienung am Handy:** Die Seite wird komprimiert übertragen und beim nächsten Öffnen nicht noch einmal geladen.
 - **fpt startet schneller:** 11 statt 80 Millisekunden bei jedem Befehl.
+- **Schlüsselsuche in RAM-Abbildern (`fpt findkey`):** rund 290-mal so schnell, im Test 1075 statt 3,7 MB/s.
+- **Tresore** brauchen kaum noch Arbeitsspeicher. Bisher musste der ganze Ordner mehrfach hineinpassen.
 
 ### Behoben
 - **Halbe `.gz`- und `.bz2`-Dateien galten als vollständig:** War ein Abbild abgeschnitten, zum Beispiel nach einem
@@ -19,7 +22,19 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   `image verify` und das Erstellen von USB-Sticks waren betroffen. Jetzt kommt eine Fehlermeldung.
 - **Beschädigte E01-Abbilder:** Ein kaputter Block wurde beim Lesen still mit Nullen aufgefüllt. Jetzt wird die Prüfsumme
   jedes Blocks kontrolliert, und fpt sagt, welcher beschädigt ist.
-- **„Anhalten“ beim Schreiben eines Linux-Sticks** hatte keine Wirkung.
+- **Unvollständige oder beschädigte virtuelle Laufwerke** (QCOW2, VMDK, VHD, VHDX, VDI, DMG, Ex01): War die Datei zum
+  Beispiel nur halb kopiert, las fpt den fehlenden Teil als leeren Platz. Jetzt meldet es dort einen Fehler, alles andere
+  bleibt lesbar.
+- **„Anhalten“ unter Windows** brach Aufträge hart ab, statt sie geordnet zu beenden. Beim Löschen fehlte dadurch der
+  Zwischenstand zum Fortsetzen. Auch wenn man das Fenster schließt oder der Rechner herunterfährt, räumen Aufträge jetzt
+  auf allen Systemen vorher auf.
+- **„Anhalten“ wirkt jetzt auch** beim Schreiben von ISO- und Linux-Sticks, beim Prüfen von Abbildern und Sicherungen und
+  bei `undelete`, `shred`, `thumbs`, `crack`, `photos`, `repair`, `findkey` und Tresoren.
+- **Keine halben Dateien mehr nach einem Abbruch:** Abbilder und Tresore bekommen ihren endgültigen Namen erst, wenn sie
+  fertig sind. Eine vorhandene Datei gleichen Namens bleibt bis dahin erhalten.
+- **Abgebrochener Oberflächentest** meldete „GUT: keine Fehler gefunden“, obwohl nur ein Teil geprüft war. Jetzt steht dort
+  „UNVOLLSTÄNDIG“. Auch Suche, Schlüsselsuche und Datenkarte sagen, dass der Rest fehlt.
+- **Fortschritt beim Prüfen einer Sicherung** zeigte Blöcke als Bytes an.
 - **Stromausfall oder volle Platte beim Speichern:** Einstellungen, Signaturschlüssel, Zertifikate, BitLocker-Schlüssel,
   Zwischenstände und die Dateien der Zentrale werden jetzt ganz oder gar nicht ersetzt und vor dem Weitermachen sicher
   gespeichert. Bisher konnte eine halbe Datei zurückbleiben.

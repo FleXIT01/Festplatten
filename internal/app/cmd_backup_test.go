@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/backup"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Ganzer Ablauf: sichern, ändern, wieder sichern, auflisten, prüfen, auf ein Ziel zurückspielen,
@@ -217,9 +218,7 @@ func (m *memDisk) Fd() uintptr                              { return 0 }
 
 // Einzelne Dateien aus einem Stand holen – auch Dateien, die es auf dem Original nicht mehr gibt.
 func TestSicherungDateienHolen(t *testing.T) {
-	if _, err := exec.LookPath("mcopy"); err != nil {
-		t.Skip("mtools fehlt")
-	}
+	testutil.Need(t, "mcopy")
 	dir := t.TempDir()
 	img := filepath.Join(dir, "fat.img")
 	if out, err := exec.Command("mkfs.vfat", "-C", img, "40000").CombinedOutput(); err != nil {

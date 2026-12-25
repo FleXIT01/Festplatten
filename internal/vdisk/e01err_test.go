@@ -23,14 +23,14 @@ func TestCreateE01ReadErrors(t *testing.T) {
 	if len(res.ReadErrors) != 2 || res.ReadErrors[0] != (E01Range{100, 2}) || res.ReadErrors[1] != (E01Range{5000, 1}) {
 		t.Fatalf("Fehlerbereiche %v", res.ReadErrors)
 	}
-	if p, err := exec.LookPath("ewfinfo"); err == nil {
+	if p := "ewfinfo"; testutil.Has(t, p) {
 		o, _ := exec.Command(p, out).CombinedOutput()
 		t.Logf("ewfinfo:\n%s", o)
 		if !strings.Contains(string(o), "100") || !strings.Contains(string(o), "5000") {
 			t.Errorf("ewfinfo zeigt die Lesefehler nicht")
 		}
 	}
-	if p, err := exec.LookPath("ewfverify"); err == nil {
+	if p := "ewfverify"; testutil.Has(t, p) {
 		if o, err := exec.Command(p, "-q", out).CombinedOutput(); err != nil || !strings.Contains(string(o), "SUCCESS") {
 			t.Fatalf("ewfverify: %v\n%s", err, o)
 		}

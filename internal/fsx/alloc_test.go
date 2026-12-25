@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 type fileReader struct{ f *os.File }
@@ -23,14 +25,6 @@ func run(t *testing.T, name string, args ...string) string {
 		t.Fatalf("%s %v: %v\n%s", name, args, err, out)
 	}
 	return string(out)
-}
-
-func needTools(t *testing.T, tools ...string) {
-	for _, x := range tools {
-		if _, err := exec.LookPath(x); err != nil {
-			t.Skipf("%s nicht installiert", x)
-		}
-	}
 }
 
 // zeroFree überschreibt alle als frei gemeldeten Bereiche mit Nullen und liefert die Belegung.
@@ -78,7 +72,7 @@ func payload(t *testing.T) (string, map[string][]byte) {
 // Nach dem Nullen aller „freien“ Bereiche muss das Dateisystem fehlerfrei und jede Datei unverändert
 // sein – sonst hätte die Belegungskarte Daten als frei gemeldet. Zusätzlich: freie Blöcke wie e2fsprogs.
 func TestAllocationExt4(t *testing.T) {
-	needTools(t, "mkfs.ext4", "e2fsck", "debugfs", "dumpe2fs")
+	testutil.Need(t, "mkfs.ext4", "e2fsck", "debugfs", "dumpe2fs")
 	img := randomImage(t, 64<<20)
 	dir, files := payload(t)
 	run(t, "mkfs.ext4", "-q", "-F", "-E", "nodiscard", "-d", dir, img)
@@ -98,7 +92,7 @@ func TestAllocationExt4(t *testing.T) {
 }
 
 func TestAllocationFAT32(t *testing.T) {
-	needTools(t, "mkfs.vfat", "mcopy", "fsck.vfat", "mtype")
+	testutil.Need(t, "mkfs.vfat", "mcopy", "fsck.vfat", "mtype")
 	img := randomImage(t, 64<<20)
 	run(t, "mkfs.vfat", "-F", "32", img)
 	dir, files := payload(t)
@@ -113,7 +107,7 @@ func TestAllocationFAT32(t *testing.T) {
 }
 
 func TestAllocationNTFS(t *testing.T) {
-	needTools(t, "mkfs.ntfs", "ntfscp", "ntfscat", "ntfsfix")
+	testutil.Need(t, "mkfs.ntfs", "ntfscp", "ntfscat", "ntfsfix")
 	img := randomImage(t, 64<<20)
 	run(t, "mkfs.ntfs", "-q", "-F", "-f", img)
 	_, files := payload(t)
@@ -134,7 +128,7 @@ func TestAllocationNTFS(t *testing.T) {
 }
 
 func TestAllocationExFAT(t *testing.T) {
-	needTools(t, "mkfs.exfat", "fsck.exfat")
+	testutil.Need(t, "mkfs.exfat", "fsck.exfat")
 	img := randomImage(t, 64<<20)
 	run(t, "mkfs.exfat", img)
 	zeroFree(t, img)

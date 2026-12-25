@@ -8,15 +8,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/flexit01/festplatten/internal/testutil"
 	"github.com/flexit01/festplatten/internal/vdisk"
 )
 
 // fpt --basis DATEI öffnet eine Snapshot-Kette, deren Basis in einem anderen Ordner liegt;
 // FPT_BASIS (aus der Oberfläche) wirkt genauso. Ohne Angabe: Fehler mit Hinweis auf --basis.
 func TestBasisFlagOpensChainFromOtherFolder(t *testing.T) {
-	if _, err := exec.LookPath("qemu-img"); err != nil {
-		t.Skip("qemu-img fehlt")
-	}
+	testutil.Need(t, "qemu-img")
 	defer vdisk.SetBases(nil)
 	root := t.TempDir()
 	os.Mkdir(filepath.Join(root, "a"), 0o755)

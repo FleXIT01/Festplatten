@@ -3,7 +3,6 @@ package vdisk
 import (
 	"bytes"
 	"compress/bzip2"
-	"compress/zlib"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/xml"
@@ -261,20 +260,17 @@ func (d *dmg) chunk(i int) ([]byte, error) {
 		out = make([]byte, want)
 	default:
 		raw := make([]byte, c.len)
-		if err := readFull(d.f, raw, c.off); err != nil {
+		if err := readData(d.f, raw, c.off); err != nil {
 			return nil, err
 		}
 		switch c.typ {
 		case dmgRaw:
 			out = raw
 		case dmgZlib:
-			zr, e := zlib.NewReader(bytes.NewReader(raw))
-			if e != nil {
-				return nil, e
-			}
-			out, err = io.ReadAll(io.LimitReader(zr, int64(want)))
+			out = make([]byte, want)
+			err = inflateAll(raw, out)
 		case dmgBzip2:
-			out, err = io.ReadAll(io.LimitReader(bzip2.NewReader(bytes.NewReader(raw)), int64(want)))
+			out, err = io.ReadAll(io.LimitReader(bzip2.NewReader(bytes.NewReader(raw)), int64(want)+1)) // ein Byte mehr: erst am Ende wird die Prüfsumme verglichen
 		case dmgLZFSE:
 			out, err = lzfse.Decode(raw, want)
 		case dmgADC:
@@ -289,7 +285,7 @@ func (d *dmg) chunk(i int) ([]byte, error) {
 		return nil, fmt.Errorf("DMG-Block bei Sektor %d: %v", c.start, err)
 	}
 	if len(out) < want {
-		out = append(out, make([]byte, want-len(out))...)
+		return nil, fmt.Errorf("DMG-Block bei Sektor %d: %v", c.start, io.ErrUnexpectedEOF)
 	}
 	out = out[:want]
 	d.cache.put(int64(i), out)

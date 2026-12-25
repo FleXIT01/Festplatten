@@ -8,6 +8,7 @@ import (
 	"io"
 	"path"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
@@ -29,7 +30,7 @@ type WriteOptions struct {
 	// WantSHA256: erwartete SHA-256 des entpackten Abbilds (optional, z. B. „extract_sha256“
 	// von Raspberry Pi); stimmt sie nicht, ist das ein Fehler.
 	WantSHA256 string
-	Stop       func() bool
+	Stop       *int32
 }
 
 // WriteStream schreibt ein (bereits entpacktes) Abbild aus r 1:1 auf den Stick und sorgt dafür,
@@ -62,7 +63,7 @@ func WriteStream(r io.Reader, dst disk.Device, o WriteOptions) (*imaging.Result,
 	buf := disk.AlignedBuf(bs)
 	var off int64
 	for {
-		if o.Stop != nil && o.Stop() {
+		if o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 {
 			return nil, fmt.Errorf("abgebrochen")
 		}
 		k, rerr := io.ReadFull(r, buf)
@@ -124,7 +125,7 @@ func WriteStream(r io.Reader, dst disk.Device, o WriteOptions) (*imaging.Result,
 		return res, fmt.Errorf("Prüfsumme des entpackten Abbilds stimmt nicht (erwartet %s, erhalten %s)", o.WantSHA256, res.SHA256)
 	}
 	if o.Verify {
-		if err := verifyStick(dst, res, bs, o.Progress); err != nil {
+		if err := verifyStick(dst, res, bs, o); err != nil {
 			return res, err
 		}
 	}
@@ -133,14 +134,14 @@ func WriteStream(r io.Reader, dst disk.Device, o WriteOptions) (*imaging.Result,
 }
 
 // verifyStick liest das Geschriebene am Cache vorbei zurück und vergleicht es.
-func verifyStick(dst disk.Device, res *imaging.Result, bs int, p *ui.Progress) error {
+func verifyStick(dst disk.Device, res *imaging.Result, bs int, o WriteOptions) error {
 	if err := disk.FlushCache(dst); err != nil {
 		return fmt.Errorf("Cache vor der Verifikation nicht geleert (%v) – die Verifikation wäre nicht aussagekräftig", err)
 	}
-	if p != nil {
-		p.Reset("Verifikation", res.Bytes)
+	if o.Progress != nil {
+		o.Progress.Reset("Verifikation", res.Bytes)
 	}
-	vh, err := imaging.HashDevice(dst, res.Bytes, bs, p)
+	vh, err := imaging.HashDevice(dst, res.Bytes, bs, o.Progress, o.Stop)
 	if err != nil {
 		return err
 	}

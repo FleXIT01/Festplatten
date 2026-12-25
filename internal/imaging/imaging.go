@@ -118,15 +118,12 @@ func CreateImage(src disk.Device, path string, o Options, meta *Meta) (*Result, 
 			return nil, fmt.Errorf("Quelle und Ziel sind dieselbe Datei")
 		}
 	}
-	tmp := path + ".fpt-neu"
-	_ = os.Remove(tmp)
-	res, err := createImageTo(src, tmp, o)
+	var res *Result
+	err := atomicfile.Create(path, func(tmp string) (err error) {
+		res, err = createImageTo(src, tmp, o)
+		return err
+	})
 	if err != nil {
-		_ = os.Remove(tmp)
-		return res, err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		_ = os.Remove(tmp)
 		return res, err
 	}
 	if meta != nil {
@@ -282,24 +279,27 @@ func UncompressedSize(path string) (int64, bool) {
 }
 
 // HashImage hasht den (entpackten) Inhalt eines Images.
-func HashImage(path string, p *ui.Progress) (string, int64, error) {
+func HashImage(path string, p *ui.Progress, stop *int32) (string, int64, error) {
 	r, _, err := OpenImageStream(path)
 	if err != nil {
 		return "", 0, err
 	}
 	defer r.Close()
 	h := sha256.New()
-	n, err := copyProgress(h, r, p)
+	n, err := copyProgress(h, r, p, stop)
 	if p != nil {
 		p.Finish()
 	}
 	return hex.EncodeToString(h.Sum(nil)), n, err
 }
 
-func copyProgress(w io.Writer, r io.Reader, p *ui.Progress) (int64, error) {
+func copyProgress(w io.Writer, r io.Reader, p *ui.Progress, stop *int32) (int64, error) {
 	buf := make([]byte, 4<<20)
 	var n int64
 	for {
+		if stopped(stop) {
+			return n, ErrStopped
+		}
 		k, err := io.ReadFull(r, buf)
 		if k > 0 {
 			if _, werr := w.Write(buf[:k]); werr != nil {
@@ -395,7 +395,7 @@ func Restore(path string, dst disk.Device, o Options) (*Result, error) {
 		if o.Progress != nil {
 			o.Progress.Reset("Verifikation", off)
 		}
-		vh, err := HashDevice(dst, off, o.BlockSize, o.Progress)
+		vh, err := HashDevice(dst, off, o.BlockSize, o.Progress, o.Stop)
 		if err != nil {
 			return res, err
 		}

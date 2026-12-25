@@ -8,13 +8,14 @@ import (
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/fde"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // gptDisk baut ein 64-MiB-Laufwerk mit GPT und einer Partition ab 1 MiB, darin ein FAT-Dateisystem
 // mit der Datei brief.txt (Inhalt fs). Liefert Laufwerk und FAT-Image.
 func gptDisk(t *testing.T, dir string) (string, string) {
 	t.Helper()
-	have(t, "sfdisk", "mkfs.vfat", "mcopy")
+	testutil.Need(t, "sfdisk", "mkfs.vfat", "mcopy")
 	fat := filepath.Join(dir, "fat.img")
 	f, _ := os.Create(fat)
 	f.Truncate(32 << 20)

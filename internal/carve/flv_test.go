@@ -14,9 +14,7 @@ import (
 // Echte FLV-Dateien (ffmpeg) zwischen Zufall und Nullen: fpt muss sie byte-genau
 // finden – ausgerichtet und an beliebigen Positionen.
 func TestFLVRealFiles(t *testing.T) {
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg fehlt")
-	}
+	testutil.Need(t, "ffmpeg")
 	dir := t.TempDir()
 	mk := func(name string, args ...string) []byte {
 		p := filepath.Join(dir, name)

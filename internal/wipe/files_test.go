@@ -23,7 +23,7 @@ func TestShredFile(t *testing.T) {
 			t.Skipf("keine Hardlinks: %v", err)
 		}
 		if keep { // nur überschreiben, Datei behalten
-			if r := ShredFile(p, m, true, true); r.Error != "" || r.Size != 10000 {
+			if r := ShredFile(p, m, true, true, nil); r.Error != "" || r.Size != 10000 {
 				t.Fatalf("%+v", r)
 			}
 			if b, err := os.ReadFile(p); err != nil || !bytes.Equal(b, make([]byte, 10000)) {
@@ -31,7 +31,7 @@ func TestShredFile(t *testing.T) {
 			}
 			continue
 		}
-		if r := ShredFile(p, m, true, false); r.Error != "" || r.Size != 10000 {
+		if r := ShredFile(p, m, true, false, nil); r.Error != "" || r.Size != 10000 {
 			t.Fatalf("%+v", r)
 		}
 		if _, err := os.Lstat(p); !os.IsNotExist(err) {
@@ -42,10 +42,10 @@ func TestShredFile(t *testing.T) {
 		}
 		os.Remove(other)
 	}
-	if r := ShredFile(dir, m, false, false); r.Error == "" {
+	if r := ShredFile(dir, m, false, false, nil); r.Error == "" {
 		t.Error("Ordner als Datei geschreddert")
 	}
-	if r := ShredFile(filepath.Join(dir, "fehlt"), m, false, false); r.Error == "" {
+	if r := ShredFile(filepath.Join(dir, "fehlt"), m, false, false, nil); r.Error == "" {
 		t.Error("fehlende Datei ohne Fehler")
 	}
 }
@@ -72,7 +72,7 @@ func TestShredTree(t *testing.T) {
 		links = 2
 	}
 	var log []FileResult
-	ok, fail := ShredTree([]string{root, filepath.Join(base, "fehlt")}, m, true, func(r FileResult) { log = append(log, r) })
+	ok, fail := ShredTree([]string{root, filepath.Join(base, "fehlt")}, m, true, nil, func(r FileResult) { log = append(log, r) })
 	if ok != 4+links || fail != 1 || len(log) != ok+fail {
 		t.Errorf("ok %d, fehlgeschlagen %d, gemeldet %d: %+v", ok, fail, len(log), log)
 	}

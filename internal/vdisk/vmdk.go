@@ -3,7 +3,6 @@ package vdisk
 import (
 	"bufio"
 	"bytes"
-	"compress/zlib"
 	"fmt"
 	"io"
 	"os"
@@ -70,7 +69,9 @@ func parseVMDKSparse(f io.ReaderAt, fsize int64) (*vmdkSparse, []byte, error) {
 	var desc []byte
 	if dOff, dSize := int64(le64(h, 28)), int64(le64(h, 36)); dOff > 0 && dSize > 0 && dSize < 2048 {
 		desc = make([]byte, dSize*512)
-		_ = readFull(f, desc, dOff*512)
+		if err := readFull(f, desc, dOff*512); err != nil { // sonst fehlte ein Hinweis auf das Basis-Image
+			return nil, nil, err
+		}
 		if i := bytes.IndexByte(desc, 0); i >= 0 {
 			desc = desc[:i]
 		}
@@ -88,7 +89,7 @@ func (s *vmdkSparse) gt(i int64) ([]uint32, error) {
 		return t, nil
 	}
 	raw := make([]byte, 4*s.gtes)
-	if err := readFull(s.f, raw, int64(s.gd[i])*512); err != nil {
+	if err := readData(s.f, raw, int64(s.gd[i])*512); err != nil {
 		return nil, err
 	}
 	t := make([]uint32, s.gtes)
@@ -124,12 +125,12 @@ func (s *vmdkSparse) readAt(p []byte, off int64) error {
 			return nil
 		}
 		if !s.compressed {
-			return readFull(s.f, q, int64(sec)*512+in)
+			return readData(s.f, q, int64(sec)*512+in)
 		}
 		data := s.cache.get(g)
 		if data == nil {
 			hdr := make([]byte, 12)
-			if err := readFull(s.f, hdr, int64(sec)*512); err != nil {
+			if err := readData(s.f, hdr, int64(sec)*512); err != nil {
 				return err
 			}
 			clen := int64(le32(hdr, 8))
@@ -137,16 +138,13 @@ func (s *vmdkSparse) readAt(p []byte, off int64) error {
 				return fmt.Errorf("VMDK: beschädigter komprimierter Grain bei Sektor %d", sec)
 			}
 			comp := make([]byte, clen)
-			if err := readFull(s.f, comp, int64(sec)*512+12); err != nil {
+			if err := readData(s.f, comp, int64(sec)*512+12); err != nil {
 				return err
 			}
-			zr, err := zlib.NewReader(bytes.NewReader(comp))
-			if err != nil {
-				return fmt.Errorf("VMDK-Grain entpacken: %v", err)
-			}
 			data = make([]byte, s.grain)
-			n, _ := io.ReadFull(zr, data)
-			zero(data[n:])
+			if err := inflateAll(comp, data); err != nil {
+				return fmt.Errorf("VMDK: beschädigter komprimierter Grain bei Sektor %d: %v", sec, err)
+			}
 			s.cache.put(g, data)
 		}
 		copy(q, data[in:])
@@ -213,7 +211,7 @@ func (m *multiExtent) readAt(p []byte, off int64) error {
 		q := p[:n]
 		if e.r == nil {
 			zero(q)
-		} else if err := readFull(e.r, q, e.off+off-e.start); err != nil {
+		} else if err := readData(e.r, q, e.off+off-e.start); err != nil {
 			return err
 		}
 		p = p[n:]
@@ -229,7 +227,9 @@ func openVMDKDescriptor(path string, f *os.File, fsize int64) (*Device, error) {
 		return nil, fmt.Errorf("VMDK-Deskriptor zu groß")
 	}
 	raw := make([]byte, fsize)
-	_ = readFull(f, raw, 0)
+	if err := readFull(f, raw, 0); err != nil {
+		return nil, err
+	}
 	desc := string(raw)
 	m := &multiExtent{}
 	d := &Device{kind: "VMDK", r: m}

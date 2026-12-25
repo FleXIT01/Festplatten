@@ -7,15 +7,15 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // HFS+ von xorriso (libisofs) erzeugt; Löschen wird wie bei macOS nachgestellt:
 // Datensatz aus dem Blattknoten entfernen (Knoten wird verdichtet), eine ältere
 // Kopie des Knotens liegt noch in einem freien Katalogknoten.
 func TestHFSPlusUndelete(t *testing.T) {
-	if _, err := exec.LookPath("xorriso"); err != nil {
-		t.Skip("xorriso fehlt")
-	}
+	testutil.Need(t, "xorriso")
 	dir := t.TempDir()
 	src := filepath.Join(dir, "src")
 	os.MkdirAll(filepath.Join(src, "Ordner"), 0o755)

@@ -5,13 +5,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func TestReadISOFile(t *testing.T) {
-	xo, err := exec.LookPath("xorriso")
-	if err != nil {
-		t.Skip("xorriso nicht installiert")
-	}
+	testutil.Need(t, "xorriso")
+	const xo = "xorriso"
 	dir := t.TempDir()
 	os.MkdirAll(filepath.Join(dir, "src/boot"), 0o755)
 	os.WriteFile(filepath.Join(dir, "src/boot/vmlinuz"), []byte("KERNEL"), 0o644)

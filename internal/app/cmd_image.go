@@ -10,6 +10,7 @@ import (
 	"time"
 
 	fpt "github.com/flexit01/festplatten"
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/imaging"
@@ -166,7 +167,7 @@ func (o *imageOpts) createE01(src disk.Device, srcPath, dst string, inf *disk.In
 
 func (o *imageOpts) createVHD(src disk.Device, dst string) error {
 	p := ui.NewProgress("VHD-Image", src.Size())
-	h, err := vdisk.CreateVHD(src, dst, !o.fixed, p)
+	h, err := vdisk.CreateVHD(src, dst, !o.fixed, p, &Stop)
 	p.Finish()
 	if err != nil {
 		return err
@@ -259,7 +260,7 @@ func hashImageContent(img string, m *imaging.Meta) (string, int64, error) {
 		return "", 0, err
 	}
 	if content == nil {
-		return imaging.HashImage(img, p)
+		return imaging.HashImage(img, p, &Stop)
 	}
 	defer content.Close()
 	n := content.Size()
@@ -267,7 +268,7 @@ func hashImageContent(img string, m *imaging.Meta) (string, int64, error) {
 		n = m.Size // Container ist auf ganze Sektoren aufgerundet
 	}
 	p.Reset("Prüfe Image", n)
-	h, err := imaging.HashDevice(content, n, 4<<20, p)
+	h, err := imaging.HashDevice(content, n, 4<<20, p, &Stop)
 	p.Finish()
 	return h, n, err
 }
@@ -333,15 +334,19 @@ func createEncryptedImage(src disk.Device, srcName, path string, inf *disk.Info,
 		return err
 	}
 	ui.Info("Schlüssel wird abgeleitet (Argon2id, 256 MiB) …")
-	v, err := fde.CreateLUKS2(path, []byte(pw), fde.CreateOptions{Label: "fpt-image", MinSize: src.Size()})
-	if err != nil {
+	var res *imaging.Result
+	err = atomicfile.Create(path, func(tmp string) error {
+		v, err := fde.CreateLUKS2(tmp, []byte(pw), fde.CreateOptions{Label: "fpt-image", MinSize: src.Size()})
+		if err != nil {
+			return err
+		}
+		p := ui.NewProgress("Verschlüsseltes Image", src.Size())
+		res, err = imaging.Clone(src, v, imaging.Options{Verify: verify, SkipErrors: skip, Progress: p, Stop: &Stop, Unused: unused, ZeroFill: true})
+		if cerr := v.Close(); err == nil {
+			err = cerr
+		}
 		return err
-	}
-	p := ui.NewProgress("Verschlüsseltes Image", src.Size())
-	res, err := imaging.Clone(src, v, imaging.Options{Verify: verify, SkipErrors: skip, Progress: p, Stop: &Stop, Unused: unused, ZeroFill: true})
-	if cerr := v.Close(); err == nil {
-		err = cerr
-	}
+	})
 	if err != nil {
 		return err
 	}

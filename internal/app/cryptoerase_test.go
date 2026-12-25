@@ -12,12 +12,13 @@ import (
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Krypto-Löschung einer LUKS2-Partition auf einem GPT-Laufwerk: Schlüsselbereich vernichtet,
 // verschlüsselte Daten dahinter unverändert, Kennwort hilft nicht mehr, cryptsetup erkennt nichts.
 func TestCryptoEraseLUKS2(t *testing.T) {
-	have(t, "sfdisk")
+	testutil.Need(t, "sfdisk")
 	dir := t.TempDir()
 	luks := filepath.Join(dir, "luks.bin")
 	v, err := fde.CreateLUKS2(luks, []byte("Kennwort-1234"), fde.CreateOptions{Time: 1, Memory: 8 << 10, CPUs: 1, PBKDF2: 1000, MinSize: 4 << 20})
@@ -67,7 +68,7 @@ func TestCryptoEraseLUKS2(t *testing.T) {
 	if code, out := runFpt(t, "crypto-erase", img+"#1"); code == 0 || !strings.Contains(out, "weder LUKS noch BitLocker") {
 		t.Fatalf("zweiter Lauf: %s", out)
 	}
-	if _, err := exec.LookPath("cryptsetup"); err == nil {
+	if testutil.Has(t, "cryptsetup") {
 		p1 := filepath.Join(dir, "p1.img")
 		os.WriteFile(p1, after[1<<20:1<<20+45056*512], 0o644)
 		if exec.Command("cryptsetup", "isLuks", p1).Run() == nil {
@@ -78,7 +79,7 @@ func TestCryptoEraseLUKS2(t *testing.T) {
 
 // LUKS1 (mit cryptsetup angelegt): ganzer Header bis zum Datenbeginn wird vernichtet.
 func TestCryptoEraseLUKS1(t *testing.T) {
-	have(t, "cryptsetup")
+	testutil.Need(t, "cryptsetup")
 	dir := t.TempDir()
 	img := filepath.Join(dir, "luks1.img")
 	f, _ := os.Create(img)

@@ -21,6 +21,7 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/distro"
 	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/testutil"
 	"github.com/flexit01/festplatten/internal/usb"
 )
 
@@ -128,9 +129,7 @@ func allZero(b []byte) bool {
 // Raspberry Pi OS: Imager-Liste lesen, .img.xz laden, Download- und Entpack-Prüfsumme prüfen,
 // beim Schreiben entpacken, alte GPT entfernen, verifizieren, Zwischendatei löschen.
 func TestUSBLinuxRaspiosXZ(t *testing.T) {
-	if _, err := exec.LookPath("xz"); err != nil {
-		t.Skip("xz nicht installiert")
-	}
+	testutil.Need(t, "xz")
 	img := bootImage(t, 72<<20, "config.txt", "start4.elf", "kernel8.img")
 	cmd := exec.Command("xz", "-c", "-0", "-T1")
 	cmd.Stdin = bytes.NewReader(img)
@@ -277,9 +276,7 @@ func TestUSBLinuxArchiveToFAT32(t *testing.T) {
 
 // Eigene Datei (.img.zst) und eigene URL (nur mit --sha256); Stick danach wieder normal machen.
 func TestUSBLinuxLocalFileURLAndReset(t *testing.T) {
-	if _, err := exec.LookPath("zstd"); err != nil {
-		t.Skip("zstd nicht installiert")
-	}
+	testutil.Need(t, "zstd")
 	img := diskImage(4 << 20)
 	dir := t.TempDir()
 	raw := filepath.Join(dir, "eigen.img")

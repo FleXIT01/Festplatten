@@ -411,7 +411,7 @@ func cmdVault(args []string) error {
 			hidPw = []byte(h)
 		}
 		ui.Info("Lege Tresor an (Schlüsselableitung Argon2id) …")
-		if err := vault.Create(pos[1], pos[2], []byte(pw), *hidden, hidPw); err != nil {
+		if err := vault.Create(pos[1], pos[2], []byte(pw), *hidden, hidPw, stopped); err != nil {
 			return err
 		}
 		ui.OK("Tresor erstellt: %s", pos[1])
@@ -424,7 +424,7 @@ func cmdVault(args []string) error {
 		if pw == "" {
 			pw = ui.ReadPassword("Kennwort: ")
 		}
-		n, wasHidden, err := vault.Open(pos[1], []byte(pw), pos[2])
+		n, wasHidden, err := vault.Open(pos[1], []byte(pw), pos[2], stopped)
 		if err != nil {
 			return err
 		}

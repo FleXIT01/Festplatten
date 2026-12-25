@@ -12,6 +12,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/part"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // fakeTools tut nichts – für Tests, die nur Verschieben und Tabelle prüfen.
@@ -30,9 +31,7 @@ const mib = 1 << 20
 // mkImage legt eine Image-Datei mit GPT nach sfdisk-Skript an.
 func mkImage(t *testing.T, size int64, script string) string {
 	t.Helper()
-	if _, err := exec.LookPath("sfdisk"); err != nil {
-		t.Skip("sfdisk fehlt")
-	}
+	testutil.Need(t, "sfdisk")
 	img := filepath.Join(t.TempDir(), "disk.img")
 	f, err := os.Create(img)
 	if err != nil {
@@ -228,11 +227,7 @@ func TestRunRefusesChangedTable(t *testing.T) {
 func TestFixBootExFATAndFAT(t *testing.T) {
 	for _, fs := range []struct{ mkfs, fsck string }{{"mkfs.exfat", "fsck.exfat"}, {"mkfs.vfat", "fsck.fat"}} {
 		t.Run(fs.mkfs, func(t *testing.T) {
-			for _, tool := range []string{fs.mkfs, fs.fsck} {
-				if _, err := exec.LookPath(tool); err != nil {
-					t.Skip(tool + " fehlt")
-				}
-			}
+			testutil.Need(t, fs.mkfs, fs.fsck)
 			img := mkImage(t, 64*mib, "label: gpt\nstart=8MiB, size=40MiB\n")
 			part1 := filepath.Join(t.TempDir(), "p.img")
 			os.WriteFile(part1, make([]byte, 40*mib), 0o600)

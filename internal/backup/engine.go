@@ -23,7 +23,7 @@ type Options struct {
 	Unused   [][2]int64
 	Workers  int
 	Progress func(done, total int64)
-	Stop     <-chan struct{}
+	Stop     func() bool
 	// ReadRetries je Block bei Lesefehlern (Standard 3).
 	ReadRetries int
 }
@@ -72,15 +72,7 @@ func (r *Repo) Run(src disk.Device, o Options) (*Snapshot, error) {
 		wg       sync.WaitGroup
 	)
 	stopped := func() bool {
-		if o.Stop == nil {
-			return false
-		}
-		select {
-		case <-o.Stop:
-			return true
-		default:
-			return false
-		}
+		return o.Stop != nil && o.Stop()
 	}
 	fail := func(e error) {
 		mu.Lock()

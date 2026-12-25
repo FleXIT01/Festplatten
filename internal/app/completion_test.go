@@ -4,6 +4,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func has(list []string, s string) bool {
@@ -52,7 +54,7 @@ func TestCompletionScripts(t *testing.T) {
 	if code := Run([]string{"__complete", "back"}); code != 0 { // so rufen die Skripte fpt auf
 		t.Fatalf("__complete: Exit %d", code)
 	}
-	if p, err := exec.LookPath("bash"); err == nil {
+	if p := "bash"; testutil.Has(t, p) {
 		if b, err := exec.Command(p, "-n", "-c", completionBash).CombinedOutput(); err != nil {
 			t.Fatalf("bash-Syntax: %v %s", err, b)
 		}
@@ -79,7 +81,7 @@ func TestManPage(t *testing.T) {
 			}
 		}
 	}
-	if p, err := exec.LookPath("groff"); err == nil {
+	if p := "groff"; testutil.Has(t, p) {
 		c := exec.Command(p, "-k", "-man", "-Tutf8", "-ww", "-z")
 		c.Stdin = strings.NewReader(m)
 		if b, err := c.CombinedOutput(); err != nil || len(b) > 0 {

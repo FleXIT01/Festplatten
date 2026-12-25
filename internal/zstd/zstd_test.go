@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func sample(n int, seed int64) []byte {
@@ -32,9 +34,7 @@ func sample(n int, seed int64) []byte {
 // Gegen das Referenzwerkzeug: viele Größen und Stufen (Prüfsummen, mehrere Blöcke,
 // 4-Stream-Literale, wiederholte Tabellen, RLE- und Roh-Blöcke).
 func TestAgainstZstdCLI(t *testing.T) {
-	if _, err := exec.LookPath("zstd"); err != nil {
-		t.Skip("zstd nicht installiert")
-	}
+	testutil.Need(t, "zstd")
 	dir := t.TempDir()
 	noise := make([]byte, 70000)
 	rand.New(rand.NewSource(1)).Read(noise)
@@ -149,9 +149,7 @@ func TestXXH64Stream(t *testing.T) {
 // Streamender Decoder gegen zstd: große Fenster-Überschreitung, mehrere Frames,
 // überspringbare Frames, Prüfsummen; Beschädigungen werden erkannt.
 func TestStreamAgainstZstdCLI(t *testing.T) {
-	if _, err := exec.LookPath("zstd"); err != nil {
-		t.Skip("zstd nicht installiert")
-	}
+	testutil.Need(t, "zstd")
 	dir := t.TempDir()
 	noise := make([]byte, 70000)
 	rand.New(rand.NewSource(1)).Read(noise)

@@ -72,9 +72,7 @@ func TestLUKSReferenceImages(t *testing.T) {
 
 // Mit cryptsetup erzeugte Header: unser Volume-Key muss dem von cryptsetup entsprechen.
 func TestLUKSAgainstCryptsetup(t *testing.T) {
-	if _, err := exec.LookPath("cryptsetup"); err != nil {
-		t.Skip("cryptsetup fehlt")
-	}
+	testutil.Need(t, "cryptsetup")
 	dir := t.TempDir()
 	for _, args := range [][]string{
 		{"--type", "luks1", "--cipher", "aes-xts-plain64", "--key-size", "512", "--hash", "sha256", "--iter-time", "10"},

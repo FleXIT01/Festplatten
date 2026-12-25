@@ -80,7 +80,9 @@ func openQCOW2(path string, f *os.File, fsize int64) (*Device, error) {
 	d := &Device{kind: "QCOW2", size: size, r: q, Info: fmt.Sprintf("QCOW2 v%d, Cluster %d KiB", ver, q.csize>>10)}
 	if bo, bl := int64(be64(h, 8)), int64(be32(h, 16)); bo > 0 && bl > 0 && bl < 4096 {
 		name := make([]byte, bl)
-		_ = readFull(f, name, bo)
+		if err := readFull(f, name, bo); err != nil {
+			return nil, err
+		}
 		p, err := openParent(path, string(name))
 		if err != nil {
 			return nil, fmt.Errorf("QCOW2-Basis-Image: %v", err)
@@ -103,7 +105,7 @@ func (q *qcow2) l2(off uint64) ([]uint64, error) {
 		n = q.csize / 16
 	}
 	raw := make([]byte, q.csize)
-	if err := readFull(q.f, raw, int64(off)); err != nil {
+	if err := readData(q.f, raw, int64(off)); err != nil {
 		return nil, err
 	}
 	t := make([]uint64, n)
@@ -153,7 +155,7 @@ func (q *qcow2) readAt(p []byte, off int64) error {
 			zero(out)
 			return nil
 		}
-		return readFull(q.f, out, int64(host)+in)
+		return readData(q.f, out, int64(host)+in)
 	})
 }
 
@@ -168,12 +170,13 @@ func (q *qcow2) compressed(e uint64, c, in int64, out []byte) error {
 			return fmt.Errorf("QCOW2: beschädigter komprimierter Cluster")
 		}
 		comp := make([]byte, clen)
-		if err := readFull(q.f, comp, hoff); err != nil {
+		if err := readData(q.f, comp, hoff); err != nil {
 			return err
 		}
 		data = make([]byte, q.csize)
-		n, _ := io.ReadFull(flate.NewReader(bytes.NewReader(comp)), data)
-		zero(data[n:])
+		if _, err := io.ReadFull(flate.NewReader(bytes.NewReader(comp)), data); err != nil {
+			return fmt.Errorf("QCOW2: beschädigter komprimierter Cluster %d: %v", c, err)
+		}
 		q.cache.put(c, data)
 	}
 	copy(out, data[in:])

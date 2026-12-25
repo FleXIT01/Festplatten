@@ -167,8 +167,8 @@ func cloneWorkers(o Options) (r, w int) {
 }
 
 // HashDevice berechnet SHA-256 über die ersten size Bytes.
-func HashDevice(d disk.Device, size int64, bs int, p *ui.Progress) (string, error) {
-	return hashDeviceN(d, size, bs, 4, p, nil, nil)
+func HashDevice(d disk.Device, size int64, bs int, p *ui.Progress, stop *int32) (string, error) {
+	return hashDeviceN(d, size, bs, 4, p, nil, stop)
 }
 
 func hashDeviceN(d disk.Device, size int64, bs, workers int, p *ui.Progress, unused [][2]int64, stop *int32) (string, error) {

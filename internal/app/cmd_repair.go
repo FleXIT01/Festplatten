@@ -66,6 +66,9 @@ func cmdRepair(args []string) error {
 	}
 	var ok, rep, fail int
 	for _, f := range files {
+		if stopped() {
+			return fmt.Errorf("abgebrochen – %d Mediendateien geprüft, %d repariert", ok, rep)
+		}
 		target := strings.TrimSuffix(f, filepath.Ext(f)) + "-repariert" + filepath.Ext(f)
 		if *out != "" {
 			target = filepath.Join(*out, filepath.Base(f))

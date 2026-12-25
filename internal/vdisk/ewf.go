@@ -182,7 +182,7 @@ func (w *ewf) readAt(p []byte, off int64) error {
 		}
 		ch := w.chunks[c]
 		if !ch.compressed && int64(len(q)) < w.chunkSize {
-			return readFull(ch.f, q, ch.off+in)
+			return readData(ch.f, q, ch.off+in)
 		}
 		data := w.cache.get(c)
 		if data == nil {
@@ -206,7 +206,7 @@ func (ch *ewfChunk) read(size int64) ([]byte, error) {
 		return nil, fmt.Errorf("Länge %d", l)
 	}
 	raw := make([]byte, l)
-	if err := readFull(ch.f, raw, ch.off); err != nil {
+	if err := readData(ch.f, raw, ch.off); err != nil {
 		return nil, err
 	}
 	data := make([]byte, size)

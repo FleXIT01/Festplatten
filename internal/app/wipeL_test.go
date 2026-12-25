@@ -13,7 +13,7 @@ import (
 
 // wipe --part löscht nur eine Partition; wipe --proof bestätigt per Carving.
 func TestWipePartAndProof(t *testing.T) {
-	have(t, "sfdisk")
+	testutil.Need(t, "sfdisk")
 	dir := t.TempDir()
 	img := filepath.Join(dir, "d.img")
 	f, _ := os.Create(img)

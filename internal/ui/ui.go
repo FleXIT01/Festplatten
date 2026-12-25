@@ -98,6 +98,9 @@ func Header(title string) {
 // InputClosed: die Standardeingabe ist zu Ende (z. B. /dev/null, Pipe geschlossen).
 var InputClosed bool
 
+// ResetInput liest ab jetzt vom aktuellen os.Stdin.
+func ResetInput() { stdin = bufio.NewReader(os.Stdin) }
+
 // ReadLine liest eine Zeile von stdin.
 func ReadLine(prompt string) string {
 	printRaw("%s", T(prompt))

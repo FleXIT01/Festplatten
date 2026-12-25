@@ -63,6 +63,10 @@ func cmdFindkey(args []string) error {
 	}
 	carry := 0
 	for {
+		if stopped() {
+			p.Finish()
+			return fmt.Errorf("abgebrochen – %d Schlüssel bis dahin, der Rest ist nicht durchsucht", found)
+		}
 		n, rerr := fullRead(r, buf[carry:])
 		total := carry + n
 		if total == 0 {

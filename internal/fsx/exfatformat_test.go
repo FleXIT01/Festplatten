@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Verschiedene Größen und Sektorgrößen: fpt liest das Ergebnis, fsck.exfat (falls da) findet keinen Fehler.
@@ -41,9 +43,7 @@ func TestFormatExFAT(t *testing.T) {
 			}(); err != nil || len(l) != 0 {
 				t.Fatalf("Verzeichnis: %v %v", l, err)
 			}
-			if _, err := exec.LookPath("fsck.exfat"); err != nil {
-				t.Skip("fsck.exfat fehlt")
-			}
+			testutil.Need(t, "fsck.exfat")
 			if out, err := exec.Command("fsck.exfat", "-n", p).CombinedOutput(); err != nil {
 				t.Fatalf("fsck.exfat: %v\n%s", err, out)
 			}

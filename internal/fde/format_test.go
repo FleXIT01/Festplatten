@@ -9,6 +9,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Laufwerk/Partition verschlüsseln und formatieren: wieder geöffnet ist ein sauberes Dateisystem da, und
@@ -70,9 +71,7 @@ func TestFormatDevice(t *testing.T) {
 			if strings.Trim(string(b), "\x00") != "" {
 				t.Error("Fill: entschlüsselt keine Nullen")
 			}
-			if _, err := exec.LookPath("cryptsetup"); err != nil {
-				t.Skip("cryptsetup fehlt")
-			}
+			testutil.Need(t, "cryptsetup")
 			if kind != "luks" {
 				return // cryptsetup braucht dafür Serpent/Twofish im Kernel – macht .github/workflows/verschluesselung.yml
 			}

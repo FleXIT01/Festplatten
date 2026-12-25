@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Assistenten über die Kommandozeile: Platz schaffen, verschieben, wieder ausdehnen – mit echtem
@@ -17,11 +19,7 @@ func TestPartUmbauCLI(t *testing.T) {
 	if os.Geteuid() != 0 {
 		t.Skip("braucht root (Loop-Geräte)")
 	}
-	for _, n := range []string{"mkfs.ntfs", "ntfsresize", "mkfs.ext4", "resize2fs", "e2fsck", "dumpe2fs", "sfdisk"} {
-		if _, err := exec.LookPath(n); err != nil {
-			t.Skip(n + " fehlt")
-		}
-	}
+	testutil.Need(t, "mkfs.ntfs", "ntfsresize", "mkfs.ext4", "resize2fs", "e2fsck", "dumpe2fs", "sfdisk")
 	t.Setenv("HOME", t.TempDir())
 	t.Setenv("XDG_CONFIG_HOME", "")
 	dir := t.TempDir()

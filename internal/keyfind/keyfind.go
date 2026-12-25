@@ -5,8 +5,11 @@
 package keyfind
 
 import (
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
+	"runtime"
+	"sync"
 )
 
 var sbox [256]byte
@@ -82,42 +85,81 @@ type Key struct {
 	Hex    string
 }
 
-// Find durchsucht buf (Basis-Offset base für die Meldung) nach AES-128/256-Schlüsselplänen.
+// Find durchsucht buf (Basis-Offset base für die Meldung) nach AES-128/256-Schlüsselplänen, auf allen Kernen.
 // tol: erlaubte abweichende Bytes im Rundenschlüssel (0 = exakt; für leicht zerfallene RAM-Dumps höher).
 func Find(buf []byte, base int64, tol int, want256, want128 bool) []Key {
 	var out []Key
-	check := func(keyLen int) {
-		sched := 16 * ((10) + 1)
-		if keyLen == 32 {
-			sched = 16 * (14 + 1)
-		}
-		for off := 0; off+sched <= len(buf); off += 4 {
-			key := buf[off : off+keyLen]
-			exp := expand(key)
-			bad := 0
-			ok := true
-			// vergleiche ab dem zweiten Rundenschlüssel (die ersten keyLen Bytes sind der Schlüssel selbst)
-			for i := keyLen; i < len(exp); i++ {
-				if exp[i] != buf[off+i] {
-					bad++
-					if bad > tol {
-						ok = false
-						break
-					}
-				}
-			}
-			if ok {
-				out = append(out, Key{Offset: base + int64(off), Bits: keyLen * 8, Hex: hex.EncodeToString(key)})
-			}
-		}
-	}
 	if want256 {
-		check(32)
+		out = append(out, find(buf, base, tol, 8)...)
 	}
 	if want128 {
-		check(16)
+		out = append(out, find(buf, base, tol, 4)...)
 	}
 	return out
+}
+
+// find sucht Schlüssel aus nk Worten.
+func find(buf []byte, base int64, tol, nk int) []Key {
+	n := (len(buf)-16*(nk+7))/4 + 1 // mögliche Anfänge
+	if n <= 0 {
+		return nil
+	}
+	parts := make([][]Key, runtime.NumCPU())
+	var wg sync.WaitGroup
+	for w := range parts {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for off, end := n*w/len(parts)*4, n*(w+1)/len(parts)*4; off < end; off += 4 {
+				if tol == 0 { // das erste Wort vorab: schließt fast alles aus
+					t := binary.LittleEndian.Uint32(buf[off+4*nk-4:])
+					if binary.LittleEndian.Uint32(buf[off:])^subWord(t>>8|t<<24)^1 != binary.LittleEndian.Uint32(buf[off+4*nk:]) {
+						continue
+					}
+				}
+				if isSchedule(buf[off:], nk, tol) {
+					parts[w] = append(parts[w], Key{Offset: base + int64(off), Bits: nk * 32, Hex: hex.EncodeToString(buf[off : off+nk*4])})
+				}
+			}
+		}(w)
+	}
+	wg.Wait()
+	var out []Key
+	for _, p := range parts {
+		out = append(out, p...)
+	}
+	return out
+}
+
+// isSchedule: Folgt auf den Schlüssel am Anfang von b sein Rundenschlüssel, mit höchstens tol falschen Bytes? Gerechnet
+// wird Wort für Wort, denn fast überall passt schon das erste nicht.
+func isSchedule(b []byte, nk, tol int) bool {
+	b = b[:16*(nk+7)]
+	var w [60]uint32
+	for i := 0; i < nk; i++ {
+		w[i] = binary.LittleEndian.Uint32(b[4*i:])
+	}
+	for i := nk; i < 4*(nk+7); i++ {
+		t := w[i-1]
+		if i%nk == 0 {
+			t = subWord(t>>8|t<<24) ^ uint32(rcon[i/nk])
+		} else if nk > 6 && i%nk == 4 {
+			t = subWord(t)
+		}
+		w[i] = w[i-nk] ^ t
+		for d := w[i] ^ binary.LittleEndian.Uint32(b[4*i:]); d != 0; d >>= 8 {
+			if d&0xff != 0 {
+				if tol--; tol < 0 {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
+
+func subWord(t uint32) uint32 {
+	return uint32(sbox[byte(t)]) | uint32(sbox[byte(t>>8)])<<8 | uint32(sbox[byte(t>>16)])<<16 | uint32(sbox[t>>24])<<24
 }
 
 // Describe gibt eine kurze Zusammenfassung.

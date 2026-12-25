@@ -132,7 +132,7 @@ func openVHD(path string, f io.ReaderAt, fsize int64) (*Device, error) {
 
 func (v *vhd) readAt(p []byte, off int64) error {
 	if v.fixed {
-		return readFull(v.f, p, off)
+		return readData(v.f, p, off)
 	}
 	return splitBlocks(p, off, v.blockSize, func(blk, in int64, q []byte) error {
 		if blk >= int64(len(v.bat)) || v.bat[blk] == 0xFFFFFFFF {
@@ -144,11 +144,11 @@ func (v *vhd) readAt(p []byte, off int64) error {
 		}
 		base := int64(v.bat[blk]) * 512
 		if v.parent == nil {
-			return readFull(v.f, q, base+v.bitmapLen+in)
+			return readData(v.f, q, base+v.bitmapLen+in)
 		}
 		// differenzierend: Sektor-Bitmap entscheidet, ob Daten hier oder im Elternteil liegen
 		bm := make([]byte, v.bitmapLen)
-		if err := readFull(v.f, bm, base); err != nil {
+		if err := readData(v.f, bm, base); err != nil {
 			return err
 		}
 		for s := int64(0); s < int64(len(q)); {
@@ -159,7 +159,7 @@ func (v *vhd) readAt(p []byte, off int64) error {
 			}
 			part := q[s:end]
 			if bm[sec/8]&(0x80>>uint(sec%8)) != 0 {
-				if err := readFull(v.f, part, base+v.bitmapLen+in+s); err != nil {
+				if err := readData(v.f, part, base+v.bitmapLen+in+s); err != nil {
 					return err
 				}
 			} else if err := readParent(v.parent, part, blk*v.blockSize+in+s); err != nil {

@@ -114,22 +114,47 @@ func cmdDatamap(args []string) error {
 			return err
 		}
 	}
-	scanned := m.Scanned()
 	if *asJSON {
-		shares := map[string]int64{}
-		for k := datamap.Class(0); k < datamap.NumClasses; k++ {
-			shares[k.Key()] = m.Bytes[k]
+		printJSON(datamapJSON(pos[0], size, start, end, m))
+	} else {
+		printDatamap(m)
+		done := ui.OK
+		if m.Stopped {
+			done = ui.Info
 		}
-		var regs []map[string]interface{}
-		for _, r := range m.Largest {
-			regs = append(regs, map[string]interface{}{"start": r.Start, "end": r.End, "class": r.Class.Key()})
+		done("Ausgewertet: %s in %s", ui.Bytes(m.Scanned()), time.Since(t0).Round(time.Second))
+		for _, f := range []string{*htmlOut, *pngOut, *csvOut} {
+			if f != "" {
+				ui.Info("Geschrieben: %s", f)
+			}
 		}
-		printJSON(map[string]interface{}{"source": pos[0], "size": size, "start": start, "end": end, "step": m.Step,
-			"blocks": m.Blocks, "block": datamap.Block, "bytes": shares, "largest": regs, "stopped": m.Stopped})
-		return nil
 	}
+	if m.Stopped {
+		return fmt.Errorf("abgebrochen – nur der Anfang wurde ausgewertet")
+	}
+	return nil
+}
+
+func datamapJSON(source string, size, start, end int64, m *datamap.Map) map[string]interface{} {
+	shares := map[string]int64{}
+	for k := datamap.Class(0); k < datamap.NumClasses; k++ {
+		shares[k.Key()] = m.Bytes[k]
+	}
+	var regs []map[string]interface{}
+	for _, r := range m.Largest {
+		regs = append(regs, map[string]interface{}{"start": r.Start, "end": r.End, "class": r.Class.Key()})
+	}
+	return map[string]interface{}{"source": source, "size": size, "start": start, "end": end, "step": m.Step,
+		"blocks": m.Blocks, "block": datamap.Block, "bytes": shares, "largest": regs, "stopped": m.Stopped}
+}
+
+func printDatamap(m *datamap.Map) {
+	scanned := m.Scanned()
 	if m.Step > datamap.Block {
 		ui.Info("Stichprobe: %d Blöcke, je %s einer – Anteile hochgerechnet", m.Blocks, ui.Bytes(m.Step))
+	}
+	if scanned == 0 {
+		return
 	}
 	var rows [][]string
 	for k := datamap.Class(0); k < datamap.NumClasses; k++ {
@@ -154,16 +179,6 @@ func cmdDatamap(args []string) error {
 			ui.Printf("  • %s: %s\n", ui.T(k.Name()), ui.T(k.Hint()))
 		}
 	}
-	if m.Stopped {
-		ui.Warn("Abgebrochen – nur der Anfang wurde ausgewertet.")
-	}
-	ui.OK("Ausgewertet: %s in %s", ui.Bytes(scanned), time.Since(t0).Round(time.Second))
-	for _, f := range []string{*htmlOut, *pngOut, *csvOut} {
-		if f != "" {
-			ui.Info("Geschrieben: %s", f)
-		}
-	}
-	return nil
 }
 
 // writeFileWith legt path an und meldet auch Fehler beim Schließen: Ist das Laufwerk voll oder das Netzlaufwerk

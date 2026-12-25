@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func TestCreateE01RoundTrip(t *testing.T) {
@@ -63,13 +64,13 @@ func TestCreateE01RoundTrip(t *testing.T) {
 				t.Fatal("Inhalt weicht ab")
 			}
 			// Referenzwerkzeuge (libewf), falls installiert
-			if p, err := exec.LookPath("ewfverify"); err == nil {
+			if p := "ewfverify"; testutil.Has(t, p) {
 				o, err := exec.Command(p, "-q", out).CombinedOutput()
 				if err != nil || !strings.Contains(string(o), "SUCCESS") {
 					t.Fatalf("ewfverify: %v\n%s", err, o)
 				}
 			}
-			if p, err := exec.LookPath("ewfinfo"); err == nil {
+			if p := "ewfinfo"; testutil.Has(t, p) {
 				o, _ := exec.Command(p, out).CombinedOutput()
 				for _, w := range []string{"FALL-2026-17", "Prüferin", "MD5"} {
 					if !strings.Contains(string(o), w) {

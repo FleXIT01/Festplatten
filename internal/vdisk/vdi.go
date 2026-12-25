@@ -55,6 +55,6 @@ func (v *vdi) readAt(p []byte, off int64) error {
 			zero(q)
 			return nil
 		}
-		return readFull(v.f, q, v.offData+int64(v.blocks[b])*(v.bsize+v.extra)+v.extra+in)
+		return readData(v.f, q, v.offData+int64(v.blocks[b])*(v.bsize+v.extra)+v.extra+in)
 	})
 }

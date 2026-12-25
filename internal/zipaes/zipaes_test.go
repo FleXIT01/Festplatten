@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func tree(t *testing.T) (dir string, want map[string][]byte) {
@@ -86,10 +88,8 @@ func TestRoundtrip(t *testing.T) {
 
 // Gegenprobe mit 7-Zip in beide Richtungen.
 func Test7Zip(t *testing.T) {
-	z, err := exec.LookPath("7z")
-	if err != nil {
-		t.Skip("7z fehlt")
-	}
+	testutil.Need(t, "7z")
+	const z = "7z"
 	dir, want := tree(t)
 	out := filepath.Join(t.TempDir(), "a.zip")
 	if _, err := Create(out, []string{dir}, []byte(pass), Options{}); err != nil {

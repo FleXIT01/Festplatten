@@ -56,7 +56,7 @@ func TestExifSortAndDedup(t *testing.T) {
 	os.WriteFile(filepath.Join(src, "c.jpg"), jpegWithExif("2019:01:02 08:00:00"), 0o644)
 	os.WriteFile(filepath.Join(src, "notiz.txt"), []byte("x"), 0o644)
 
-	r, err := SortByDate(src, dst, false, true)
+	r, err := SortByDate(src, dst, false, true, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestFindDuplicates(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "1.bin"), bytes.Repeat([]byte("A"), 1000), 0o644)
 	os.WriteFile(filepath.Join(dir, "2.bin"), bytes.Repeat([]byte("A"), 1000), 0o644)
 	os.WriteFile(filepath.Join(dir, "3.bin"), bytes.Repeat([]byte("B"), 1000), 0o644)
-	g, err := FindDuplicates(dir, nil)
+	g, err := FindDuplicates(dir, nil, nil)
 	if err != nil || len(g) != 1 || len(g[0].Files) != 2 {
 		t.Fatalf("Duplikate: %v %+v", err, g)
 	}

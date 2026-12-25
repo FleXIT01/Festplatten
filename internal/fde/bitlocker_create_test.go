@@ -11,6 +11,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func TestBitLockerAnlegen(t *testing.T) {
@@ -66,7 +67,7 @@ func TestBitLockerAnlegen(t *testing.T) {
 		}
 		d.Close()
 		// Unabhängige Gegenprobe
-		if _, err := exec.LookPath("cryptsetup"); err != nil {
+		if !testutil.Has(t, "cryptsetup") {
 			continue
 		}
 		b, _ := os.ReadFile(img)

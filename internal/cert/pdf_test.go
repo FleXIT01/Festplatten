@@ -6,15 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 // Das PDF ist gültig (pdfinfo) und enthält alle Angaben samt Umlauten (pdftotext).
 func TestPDFCertificate(t *testing.T) {
-	for _, x := range []string{"pdfinfo", "pdftotext"} {
-		if _, err := exec.LookPath(x); err != nil {
-			t.Skipf("%s nicht installiert", x)
-		}
-	}
+	testutil.Need(t, "pdfinfo", "pdftotext")
 	t.Setenv("FPT_KEY_DIR", t.TempDir())
 	p := NewPayload("disk-wipe", "Festplatten-Toolkit", "test")
 	p.Device = &DeviceSection{Model: "Samsung SSD 870 EVO", Serial: "S6PNNX0T123456", Size: 1e12, MediaType: "SSD", Transport: "SATA"}

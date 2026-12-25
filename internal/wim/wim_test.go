@@ -8,6 +8,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/testutil"
 )
 
 func writeParts(t *testing.T, src []byte, limit int64, dir string) []Part {
@@ -79,9 +81,7 @@ func TestSplitStructure(t *testing.T) {
 
 // Prüfung mit wimlib (falls installiert): Integrität und Entpacken des geteilten Images.
 func TestSplitWithWimlib(t *testing.T) {
-	if _, err := exec.LookPath("wimlib-imagex"); err != nil {
-		t.Skip("wimlib-imagex fehlt")
-	}
+	testutil.Need(t, "wimlib-imagex")
 	src, _ := os.ReadFile("testdata/klein.wim")
 	dir := t.TempDir()
 	writeParts(t, src, 120000, dir)

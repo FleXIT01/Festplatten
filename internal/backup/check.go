@@ -23,7 +23,7 @@ func (c *CheckResult) OK() bool { return len(c.Missing) == 0 && len(c.Damaged) =
 
 // Check prüft, ob alle Stände lesbar sind und jeder benötigte Block vorhanden ist.
 // full = jeden Block lesen, entschlüsseln, entpacken und gegen seine Prüfsumme prüfen.
-func (r *Repo) Check(full bool, progress func(done, total int64)) (*CheckResult, error) {
+func (r *Repo) Check(full bool, progress func(done, total int64), stop func() bool) (*CheckResult, error) {
 	all, err := r.Snapshots()
 	if err != nil {
 		return nil, err
@@ -63,7 +63,7 @@ func (r *Repo) Check(full bool, progress func(done, total int64)) (*CheckResult,
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			for {
+			for stop == nil || !stop() {
 				i := next.Add(1) - 1
 				if i >= int64(len(ids)) {
 					return
@@ -98,6 +98,9 @@ func (r *Repo) Check(full bool, progress func(done, total int64)) (*CheckResult,
 		}()
 	}
 	wg.Wait()
+	if stop != nil && stop() {
+		return nil, ErrStopped
+	}
 	seen := map[string]bool{}
 	for id := range bad {
 		for _, s := range need[id] {
