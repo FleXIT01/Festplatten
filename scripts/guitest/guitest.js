@@ -1160,6 +1160,16 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       await kb.keyboard.type('fat16'); await kb.keyboard.press('Enter');
       await kb.waitForFunction(() => $('#modal').classList.contains('hidden'));
       assert.deepEqual(await kb.evaluate(() => [W.val.dev, document.activeElement.id, $('#app').inert]), [img, 'f-dev', false]);
+      // Die nächste Auswahl beginnt im selben Ordner; der Filter lässt sich abschalten
+      await kb.evaluate(() => { window.pf = pickFile({ mode: 'file', ext: ['.gibtsnicht'] }); });
+      await kb.waitForFunction(d => $('.crumb') && $('.crumb').textContent === d && $('#fbAll'), tmp);
+      assert.equal(await kb.evaluate(() => $$('.fb-item:not([data-dir="1"])').length), 0);
+      await kb.locator('#fbAll').check();
+      await kb.waitForFunction(() => $$('.fb-item:not([data-dir="1"])').length > 0);
+      assert.equal(await kb.evaluate(() => $('#fbAll').checked), true);
+      await kb.locator('#fbCancel').click();
+      assert.equal(await kb.evaluate(() => window.pf), null);
+      await kb.locator('#f-dev').focus();
       // Das Neuzeichnen alle 2 s darf den Fokus nicht wegnehmen
       await kb.evaluate(() => $('#nav a[href="#/certs"]').focus());
       await kb.evaluate(async () => { S.jobs = []; navHTML(); $('#nav').dataset.h = ''; navHTML(); });

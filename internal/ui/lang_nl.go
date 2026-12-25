@@ -3685,6 +3685,8 @@ var nlPairs = [...][2]string{
 	{"there is no interrupted encryption on %s – it may already be finished: open it with the password (fpt unlock)", "op %s is geen versleuteling onderbroken – misschien is ze al klaar: open het station met het wachtwoord (fpt unlock)"},
 	{"%s is fully encrypted, there is nothing to resume", "%s is volledig versleuteld, er valt niets te hervatten"},
 	{"Name for %s shortened to %d characters: %q → %q", "Naam voor %s ingekort tot %d tekens: %q → %q"},
+	{"The search in %s is already finished, there is nothing to resume. Report: %s", "De zoekactie in %s is al klaar, er valt niets te hervatten. Rapport: %s"},
+	{"the run in the output folder is already finished", "de uitvoering in de uitvoermap is al klaar"},
 }
 
 func init() { register("nl", nlPairs[:]) }

@@ -1257,5 +1257,6 @@ window.FPT_XL = {
   "A text file with one possible password per line. Free lists (e.g. \"rockyou.txt\") are available online; your own list of likely passwords works too.": "Plik tekstowy z jednym możliwym hasłem w wierszu. W sieci są darmowe listy (np. „rockyou.txt”); własna lista przypuszczalnych haseł też się nada.",
   "Verify a single certificate": "Sprawdź pojedynczy certyfikat",
   "Verify a single erasure certificate (JSON) – for example one you received by email. fpt checks the signature and shows the key details. With the organization's public key it also proves the certificate came from that source.": "Sprawdź pojedynczy certyfikat usuwania (JSON), np. otrzymany e-mailem. fpt weryfikuje podpis i pokazuje najważniejsze dane. Z kluczem publicznym organizacji potwierdza też, że certyfikat pochodzi z tego źródła.",
-  "Certificate file (.json)": "Plik certyfikatu (.json)"
+  "Certificate file (.json)": "Plik certyfikatu (.json)",
+  "Show all files": "Pokaż wszystkie pliki"
 };

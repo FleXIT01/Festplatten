@@ -276,15 +276,16 @@ function confirmDanger(title, target, d, planArgs, umbau) {
 async function pickInto(k, mode, ext) {
   readForm();
   const cur = W.val[k];
-  const p = await pickFile({ mode, ext, start: cur });
+  const f = W.t.fields.find(x => x.k === k) || {};
+  const p = await pickFile({ mode, ext, start: cur, dir: f.start && f.start() }); // f.start: Ordner, in dem die Auswahl beginnt
   if (p) { W.val[k] = p; renderTask($('#view')); refocus('#f-' + k); }
 }
 function pickFile(o) {
   // o.mode: file | save | dir | any
   return new Promise(res => {
-    const startAt = o.start || S.lastDir || '';
-    let dir = '', sel = '', name = '', want = o.mode === 'dir' ? (startAt || '') : '';
-    if (startAt) { const i = Math.max(startAt.lastIndexOf('/'), startAt.lastIndexOf('\\')); if (o.mode === 'dir') dir = startAt; else if (i > 0) { dir = startAt.slice(0, i) || '/'; name = o.start ? startAt.slice(i + 1) : ''; } }
+    const startAt = o.start || '';
+    let dir = o.dir || S.lastDir || '', sel = '', name = '', all = false, want = o.mode === 'dir' ? startAt : '';
+    if (startAt) { const i = Math.max(startAt.lastIndexOf('/'), startAt.lastIndexOf('\\')); if (o.mode === 'dir') dir = startAt; else if (i > 0) { dir = startAt.slice(0, i) || '/'; name = startAt.slice(i + 1); } }
     let done = false;
     const finish = v => { if (done) return; done = true; $('#modal').onclose = null; hideModal(); if (v) { const i = Math.max(v.lastIndexOf('/'), v.lastIndexOf('\\')); S.lastDir = o.mode === 'dir' ? v : (i > 0 ? v.slice(0, i) : dir); } res(v); };
     const load = async d => {
@@ -292,18 +293,20 @@ function pickFile(o) {
       try { r = await api('/api/browse?dir=' + encodeURIComponent(d)); } catch (e) { toast(esc(e.message), 'bad'); return; }
       if (dir !== d) want = '';
       dir = r.dir;
-      const ents = (r.entries || []).filter(e => e.dir || o.mode !== 'dir').filter(e => e.dir || !o.ext || !o.ext.length || o.ext.some(x => e.name.toLowerCase().endsWith(x)));
+      const ents = (r.entries || []).filter(e => e.dir || o.mode !== 'dir').filter(e => e.dir || all || !o.ext || !o.ext.length || o.ext.some(x => e.name.toLowerCase().endsWith(x)));
       const title = { file: 'Datei öffnen', save: 'Speichern unter', dir: 'Ordner wählen', any: 'Datei oder Ordner wählen' }[o.mode] || 'Auswählen';
       openModal(`<header>${ic('folder')}<b>${title}</b><span class="spacer"></span><button class="ghost sm" id="fbClose" aria-label="Schließen">${ic('x')}</button></header><div class="mb">
         <div class="row" style="margin-bottom:8px">${r.roots.map(x => `<button class="sm" data-go="${esc(x.path)}">${esc(x.name)}</button>`).join('')}</div>
         <div class="row" style="margin-bottom:8px"><button class="sm" data-go="${esc(r.parent)}">↑ Übergeordnet</button><span class="crumb">${esc(r.dir)}</span></div>
         ${r.error ? `<div class="badbox">${esc(r.error)}</div>` : ''}
         <div class="fb-list" role="listbox" tabindex="0" aria-label="Dateien und Ordner">${ents.map((e, i) => `<div class="fb-item" role="option" aria-selected="false" id="fb${i}" data-p="${esc(e.path)}" data-dir="${e.dir ? 1 : ''}">${ic(e.dir ? 'folder' : 'file')}<span class="n">${esc(e.name)}</span><span class="mut small">${e.dir ? '' : sz(e.size)}</span><span class="mut small">${fmtDate(e.mtime)}</span></div>`).join('') || '<div class="empty">leer</div>'}</div>
+        ${o.ext && o.ext.length && o.mode !== 'dir' ? `<label class="row ck" style="margin-top:8px"><input type="checkbox" id="fbAll"${all ? ' checked' : ''}> <span>Alle Dateien anzeigen</span></label>` : ''}
         ${o.mode === 'save' ? `<div class="field" style="margin-top:10px"><label class="f" for="fbName">Dateiname</label><input id="fbName" value="${esc(name)}"></div>` : ''}
         ${o.mode === 'dir' ? `<div class="field" style="margin-top:10px"><label class="f" for="fbDir">Ordner (auch neu – wird bei Bedarf angelegt)</label><input id="fbDir" class="mono" value="${esc(want || r.dir)}"></div>` : ''}
         </div><footer><span class="mut small" style="margin-right:auto" id="fbSel" role="status">${esc(sel)}</span><button id="fbCancel">Abbrechen</button><button class="primary" id="fbOk">${o.mode === 'dir' ? 'Diesen Ordner wählen' : o.mode === 'save' ? 'Speichern' : 'Auswählen'}</button></footer>`);
       $('#modal').onclose = () => finish(null);
       $('#fbClose').onclick = $('#fbCancel').onclick = () => finish(null);
+      if ($('#fbAll')) $('#fbAll').onchange = e => { all = e.target.checked; load(dir); };
       for (const b of $$('[data-go]')) b.onclick = () => load(b.dataset.go);
       const pick = it => { $$('.fb-item').forEach(x => { x.classList.toggle('sel', x === it); x.setAttribute('aria-selected', String(x === it)); }); sel = it.dataset.p; $('#fbSel').textContent = sel; if (o.mode === 'save' && !it.dataset.dir) $('#fbName').value = sel.split(/[\\/]/).pop(); if (o.mode === 'dir' && it.dataset.dir) $('#fbDir').value = sel; };
       const open = it => { if (it.dataset.dir) load(it.dataset.p); else if (o.mode !== 'dir') finish(it.dataset.p); };

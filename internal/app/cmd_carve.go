@@ -82,6 +82,10 @@ func cmdCarve(args []string) error {
 		}
 	}
 	st, err := carve.Run(src, carve.Options{OutDir: out, Formats: fm, Align: align, NoSkip: *noSkip, MinSize: minSize, DryRun: *dry, Bifragment: *bifrag, Fragments: !*noFrag, Progress: p, Stop: &Stop, Resume: *resume, Restart: *restart})
+	if errors.Is(err, carve.ErrFinished) && known == nil { // mit Hashliste könnte das Aussortieren noch fehlen
+		ui.OK("Die Suche in %s ist schon fertig, es gibt nichts fortzusetzen. Bericht: %s", out, filepath.Join(out, carve.ReportFile))
+		return nil
+	}
 	if st != nil && known != nil && !*dry {
 		dropKnown(st, known)
 	}
@@ -161,7 +165,7 @@ func printCarveResult(st *carve.Stats, out string, ssd, dry, ok bool) {
 	if st.ReportError != "" {
 		ui.Warn("Bericht nicht vollständig geschrieben: %s – die Funde sind gesichert. Ursache beheben (z. B. Platz schaffen) und denselben Befehl mit --resume starten.", st.ReportError)
 	} else if !dry && (ok || st.Unfinished) {
-		ui.OK("Bericht: %s", filepath.Join(out, "fpt-carve-bericht.csv"))
+		ui.OK("Bericht: %s", filepath.Join(out, carve.ReportFile))
 	}
 }
 

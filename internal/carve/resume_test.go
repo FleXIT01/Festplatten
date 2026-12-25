@@ -236,3 +236,28 @@ func TestCarveStateFromStart(t *testing.T) {
 		t.Fatal("Stand nach dem Ende noch da")
 	}
 }
+
+// Abgestürzt, als schon alles fertig war: --resume muss das sagen, statt einen fehlenden Stand zu bemängeln.
+func TestResumeAfterFinish(t *testing.T) {
+	src, dir := &testutil.MemDisk{Data: make([]byte, 1<<20)}, t.TempDir()
+	o := Options{OutDir: dir, Formats: resumeFormats()}
+	if _, err := Run(src, o); err != nil {
+		t.Fatal(err)
+	}
+	o.Resume = true
+	if _, err := Run(src, o); !errors.Is(err, ErrFinished) {
+		t.Fatalf("fertiger Lauf: %v", err)
+	}
+	// Ein unlesbarer Stand ist kein fertiger Lauf
+	if err := os.WriteFile(filepath.Join(dir, StateFile), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(src, o); err == nil || errors.Is(err, ErrFinished) {
+		t.Fatalf("kaputter Stand: %v", err)
+	}
+	// Ohne Bericht war nie etwas fertig
+	o.OutDir = t.TempDir()
+	if _, err := Run(src, o); err == nil || errors.Is(err, ErrFinished) {
+		t.Fatalf("leerer Ordner: %v", err)
+	}
+}

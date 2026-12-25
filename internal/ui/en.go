@@ -3725,4 +3725,6 @@ var enPairs = [...][2]string{
 	{"auf %s ist keine Verschlüsselung unterbrochen – vielleicht ist sie schon fertig: mit dem Kennwort öffnen (fpt unlock)", "there is no interrupted encryption on %s – it may already be finished: open it with the password (fpt unlock)"},
 	{"%s ist fertig verschlüsselt, es gibt nichts fortzusetzen", "%s is fully encrypted, there is nothing to resume"},
 	{"Name für %s auf %d Zeichen gekürzt: %q → %q", "Name for %s shortened to %d characters: %q → %q"},
+	{"Die Suche in %s ist schon fertig, es gibt nichts fortzusetzen. Bericht: %s", "The search in %s is already finished, there is nothing to resume. Report: %s"},
+	{"Lauf im Ausgabeordner ist schon fertig", "the run in the output folder is already finished"},
 }

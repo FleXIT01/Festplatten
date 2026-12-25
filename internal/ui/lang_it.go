@@ -3685,6 +3685,8 @@ var itPairs = [...][2]string{
 	{"there is no interrupted encryption on %s – it may already be finished: open it with the password (fpt unlock)", "su %s non c'è nessuna cifratura interrotta; forse è già finita: aprire con la password (fpt unlock)"},
 	{"%s is fully encrypted, there is nothing to resume", "%s è completamente cifrato, non c'è nulla da riprendere"},
 	{"Name for %s shortened to %d characters: %q → %q", "Nome per %s abbreviato a %d caratteri: %q → %q"},
+	{"The search in %s is already finished, there is nothing to resume. Report: %s", "La ricerca in %s è già terminata, non c'è nulla da riprendere. Rapporto: %s"},
+	{"the run in the output folder is already finished", "l'esecuzione nella cartella di destinazione è già terminata"},
 }
 
 func init() { register("it", itPairs[:]) }

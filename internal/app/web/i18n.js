@@ -798,7 +798,8 @@ const EN = {
   "Eine Textdatei mit einem möglichen Kennwort je Zeile. Kostenlose Listen (z. B. „rockyou.txt“) findest du im Netz; eine eigene Liste mit vermuteten Kennwörtern geht auch.": "A text file with one possible password per line. Free lists (e.g. \"rockyou.txt\") are available online; your own list of likely passwords works too.",
   "Einzelnes Zertifikat prüfen": "Verify a single certificate",
   "Ein einzelnes Löschzertifikat (JSON) prüfen – etwa eines, das du per Mail bekommen hast. fpt prüft die Signatur und zeigt die Eckdaten. Mit dem öffentlichen Schlüssel der Organisation wird auch belegt, dass es von dieser Stelle stammt.": "Verify a single erasure certificate (JSON) – for example one you received by email. fpt checks the signature and shows the key details. With the organization's public key it also proves the certificate came from that source.",
-  "Zertifikatsdatei (.json)": "Certificate file (.json)"
+  "Zertifikatsdatei (.json)": "Certificate file (.json)",
+  "Alle Dateien anzeigen": "Show all files"
 };
 
 // Texte mit eingesetzten Werten

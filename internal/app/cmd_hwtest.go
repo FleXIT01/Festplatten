@@ -385,12 +385,8 @@ func (t *hwTest) erase(m string) (string, string, interface{}) {
 	}
 	r := sanitize.RunVerified(t.d, t.caps, m, "", 1)
 	if !r.Success {
-		// Verfahren, die das Gerät auf Nachfrage nicht bestätigt hat (USB-Sticks, Kartenleser), lehnen den
-		// Befehl oft rundweg ab. Das ist eine fehlende Funktion des Geräts, kein Fehler von fpt (Issue #21).
-		if unverifiedMethod(t.caps, m) {
-			return "NICHT UNTERSTÜTZT", "Gerät beherrscht dieses Verfahren nicht (" + r.Error + ")", r
-		}
-		return "FEHLER", r.Error, r
+		status, detail := eraseFailure(unverifiedMethod(t.caps, m), r)
+		return status, detail, r
 	}
 	if r.Checked == 0 {
 		return "WARNUNG", "Löschung gemeldet, aber nichts zu vergleichen", r
@@ -403,6 +399,16 @@ func (t *hwTest) erase(m string) (string, string, interface{}) {
 		return "FEHLER", fmt.Sprintf("Gegenprobe: %d von %d Testdateien nach der Löschung noch auffindbar – Löschung unwirksam", left, len(planted)), r
 	}
 	return "OK", fmt.Sprintf("in %s; %d Stichproben alle verändert; Gegenprobe: 0 von %d Testdateien auffindbar", ui.Duration(r.Finished.Sub(r.Started)), r.Checked, len(planted)), r
+}
+
+// eraseFailure ordnet eine gescheiterte Hardware-Löschung ein. Nur wenn das Gerät das Verfahren nie bestätigt
+// hat und schon den Startbefehl ablehnt, fehlt ihm die Funktion (USB-Sticks, Issue #21). Alles andere bleibt ein
+// Fehler – vor allem „Erfolg gemeldet, Daten noch da“ und ein Abbruch nach dem Start.
+func eraseFailure(unverified bool, r *sanitize.Result) (status, detail string) {
+	if unverified && r.Refused && r.Checked == 0 {
+		return "NICHT UNTERSTÜTZT", "Gerät lehnt den Befehl ab: " + r.Error
+	}
+	return "FEHLER", r.Error
 }
 
 // unverifiedMethod sagt, ob das Gerät das Löschverfahren auf Nachfrage nicht bestätigt hat.

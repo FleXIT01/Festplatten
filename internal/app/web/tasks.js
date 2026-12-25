@@ -113,7 +113,7 @@ const TASKS = [
     fields: [{ k: 'dir', type: 'dir', label: 'Zertifikatsordner', def: () => S.info.certDir }, { k: 'pub', type: 'text', label: 'Öffentlicher Schlüssel der Organisation (Hex, optional)', opt: 1 }],
     target: 'none', args: v => { const a = ['cert', 'chain', v.dir]; if (v.pub) a.push('--pubkey', v.pub); return a; } },
   { id: 'certverify', cat: 'wipe', icon: 'shield', title: 'Einzelnes Zertifikat prüfen', desc: 'Ein einzelnes Löschzertifikat (JSON) prüfen – etwa eines, das du per Mail bekommen hast. fpt prüft die Signatur und zeigt die Eckdaten. Mit dem öffentlichen Schlüssel der Organisation wird auch belegt, dass es von dieser Stelle stammt.',
-    fields: [{ k: 'file', type: 'file', label: 'Zertifikatsdatei (.json)', ext: ['.json'], def: () => S.info.certDir }, { k: 'pub', type: 'text', label: 'Öffentlicher Schlüssel der Organisation (Hex, optional)', opt: 1 }],
+    fields: [{ k: 'file', type: 'file', label: 'Zertifikatsdatei (.json)', ext: ['.json'], start: () => S.info.certDir }, { k: 'pub', type: 'text', label: 'Öffentlicher Schlüssel der Organisation (Hex, optional)', opt: 1 }],
     target: 'none', args: v => { const a = ['cert', 'verify', v.file]; if (v.pub) a.push('--pubkey', v.pub); return a; } },
   { id: 'certts', cat: 'wipe', icon: 'shield', title: 'Zeitstempel für Zertifikat (RFC 3161)', desc: 'Ein Zeitstempeldienst bestätigt mit seiner Signatur, wann das Zertifikat existierte. Gesendet wird nur die Prüfsumme (SHA-256) – nie der Inhalt. Der Zeitstempel liegt als .tsr neben dem Zertifikat.',
     fields: [{ k: 'file', type: 'file', label: 'Zertifikat (.json)' }, { k: 'tsa', type: 'text', label: 'Zeitstempeldienst (URL, leer = aus den Einstellungen)', opt: 1 }],

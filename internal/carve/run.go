@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -151,6 +152,9 @@ func (r *run) openState() error {
 		return fmt.Errorf("%w: %s (Stand %s von %s) – fortsetzen mit --resume oder neu beginnen mit --restart",
 			ErrUnfinished, o.OutDir, ui.SI(old.Next-o.Start), ui.SI(old.Size))
 	case o.Resume:
+		if _, rerr := os.Stat(filepath.Join(o.OutDir, ReportFile)); rerr == nil && os.IsNotExist(err) {
+			return ErrFinished
+		}
 		return fmt.Errorf("in %s liegt kein abgebrochener Lauf zum Fortsetzen", o.OutDir)
 	}
 	if r.jr, _, err = openJournal(o.OutDir, 0); err != nil {
@@ -712,16 +716,12 @@ func (r *run) finish() error {
 	if r.o.DryRun {
 		return nil
 	}
-	f, err := os.Create(filepath.Join(r.o.OutDir, "fpt-carve-bericht.csv"))
-	if err == nil {
-		w := csv.NewWriter(f)
-		_ = w.Write([]string{"offset", "groesse", "endung", "typ", "zustand", "datei", "sha256", "klasse", "nachweis"})
-		err = w.WriteAll(r.manifest)
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
-	}
-	if err != nil {
+	var b bytes.Buffer
+	w := csv.NewWriter(&b)
+	_ = w.Write([]string{"offset", "groesse", "endung", "typ", "zustand", "datei", "sha256", "klasse", "nachweis"})
+	_ = w.WriteAll(r.manifest) // in den Arbeitsspeicher, kann nicht scheitern
+	// Der Bericht muss sicher auf dem Laufwerk sein, bevor der Stand gelöscht wird.
+	if err := atomicfile.Write(filepath.Join(r.o.OutDir, ReportFile), b.Bytes(), 0o644); err != nil {
 		r.st.ReportError = err.Error()
 		if !r.stopped { // Stand am Ende sichern: --resume schreibt dann nur noch den Bericht
 			r.state.Pending = nil // schon zusammengesetzt

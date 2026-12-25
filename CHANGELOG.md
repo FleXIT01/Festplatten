@@ -33,10 +33,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Hardware-Test an USB-Sticks:** Löschverfahren (SCSI Sanitize), die der Stick gar nicht beherrscht, zählten als Fehler.
   Jetzt stehen sie als „nicht unterstützt“ im Protokoll, nicht als Fehler.
 - **Dauerhaft entschlüsseln:** scheiterte mit „no such file or directory“, wenn der Zielordner noch nicht angelegt war.
-- **Dateiauswahl:** merkt sich den zuletzt verwendeten Ordner, und bei der Kennwortsuche erklärt ein Hinweis, was eine Wortliste ist.
+- **Dateiauswahl:** merkt sich den zuletzt verwendeten Ordner und kann alle Dateien zeigen, nicht nur die passenden. Bei der
+  Kennwortsuche erklärt ein Hinweis, was eine Wortliste ist.
+- **Einzelnes Zertifikat prüfen:** geht jetzt auch in der Oberfläche, zum Beispiel wenn du eines per E-Mail bekommen hast.
 - **Nach einem Absturz weitermachen:**
   - `fpt backup`: Der Sicherungsordner blieb bis zu 10 Minuten gesperrt. Am selben Rechner geht es jetzt sofort weiter.
-  - `fpt carve --resume` klappt auch, wenn der Absturz in den ersten 10 Sekunden war.
+  - `fpt carve --resume` klappt auch, wenn der Absturz in den ersten 10 Sekunden war. Kam er ganz am Ende, sagt fpt jetzt,
+    dass die Suche fertig ist, statt einen Fehler zu melden.
   - „Dateien behalten“: Kam der Absturz ganz am Ende, wenn schon alles verschlüsselt war, meldete fpt einen Fehler.
     Jetzt holt es die letzte Prüfung nach oder sagt, dass alles fertig ist.
 - **Volles Ziellaufwerk:** fpt sagt jetzt klar, dass kein Platz mehr ist, und wie es weitergeht.

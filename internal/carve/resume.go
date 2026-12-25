@@ -26,11 +26,16 @@ import (
 const (
 	StateFile   = "fpt-carve-stand.json"
 	journalFile = "fpt-carve-funde.csv"
+	ReportFile  = "fpt-carve-bericht.csv"
 	stateEvery  = 10 * time.Second
 )
 
 // ErrUnfinished: Im Ausgabeordner liegt ein abgebrochener Lauf.
 var ErrUnfinished = errors.New("abgebrochener Lauf im Ausgabeordner")
+
+// ErrFinished: Fortsetzen verlangt, aber der Lauf im Ausgabeordner ist schon fertig (Bericht da, kein Stand mehr) –
+// etwa wenn fpt genau zwischen dem letzten Schritt und dem Beenden abgestürzt ist.
+var ErrFinished = errors.New("Lauf im Ausgabeordner ist schon fertig")
 
 type carveState struct {
 	Version    int    `json:"version"`

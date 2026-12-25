@@ -4,6 +4,7 @@
 package sanitize
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
@@ -234,6 +235,8 @@ type Result struct {
 	Success  bool      `json:"success"`
 	Error    string    `json:"error,omitempty"`
 	Log      []string  `json:"log"`
+	// Refused: Das Gerät hat schon den Startbefehl als unbekannt abgelehnt (ILLEGAL REQUEST), es lief also nichts an.
+	Refused bool `json:"-"`
 	// Fingerabdruck-Kontrolle (RunVerified): geprüfte und unveränderte Stichproben
 	Checked   int `json:"probe_checked,omitempty"`
 	Unchanged int `json:"probe_unchanged,omitempty"`
@@ -304,7 +307,10 @@ func Run(d disk.Device, c *Caps, method string, password string, owPasses int) *
 	case strings.HasPrefix(method, "scsi-sanitize-"):
 		kind := strings.TrimPrefix(method, "scsi-sanitize-")
 		logf("Sende SCSI SANITIZE (%s) ...", kind)
-		if err = ata.SCSISanitize(d, kind, owPasses); err == nil {
+		if err = ata.SCSISanitize(d, kind, owPasses); err != nil {
+			var se *ata.SCSIError
+			r.Refused = errors.As(err, &se) && se.Key == 0x5
+		} else {
 			err = ata.WaitSanitize(func() (ata.SanitizeProgress, error) { return ata.SCSISanitizeProgress(d) }, onProg, 72*time.Hour)
 		}
 	case method == "trim":
