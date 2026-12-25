@@ -581,57 +581,7 @@ func (n *NTFS) list(ctx context.Context, deletedOnly, includeDeleted bool, progr
 			}
 			continue
 		}
-		node := &ntfsNode{inUse: inUse, dir: isDir, seq: seq}
-		var fe *FileEntry
-		bestNS := -1
-		var dataAttr *attr
-		var mtime, atime, ctime, crtime time.Time
-		note := ""
-		for i := range as {
-			a := &as[i]
-			switch a.typ {
-			case 0x10:
-				if len(a.value) >= 32 {
-					crtime, mtime = filetime(le64(a.value, 0)), filetime(le64(a.value, 8))
-					ctime, atime = filetime(le64(a.value, 16)), filetime(le64(a.value, 24))
-				} else if len(a.value) >= 16 {
-					mtime = filetime(le64(a.value, 8))
-				}
-			case 0x30:
-				v := a.value
-				if len(v) < 66 {
-					continue
-				}
-				ns := int(v[65])
-				// Win32 (1) oder Win32&DOS (3) bevorzugen, DOS-8.3 (2) vermeiden
-				rank := map[int]int{3: 4, 1: 3, 0: 2, 2: 1}[ns]
-				if rank > bestNS {
-					nl := int(v[64])
-					if 66+2*nl <= len(v) {
-						node.name = UTF16(v[66 : 66+2*nl])
-						pref := le64(v, 0)
-						node.parent = pref & 0xFFFFFFFFFFFF
-						node.pseq = uint16(pref >> 48)
-						node.hasName = true
-						bestNS = rank
-					}
-				}
-			case 0x80:
-				if a.name == "" {
-					dataAttr = a
-					if a.flags&0x0001 != 0 {
-						note = "NTFS-komprimiert"
-					}
-					if a.flags&0x4000 != 0 {
-						note = "EFS-verschlüsselt"
-					}
-				}
-			case 0x20:
-				if note == "" {
-					note = "Attributliste (stark fragmentiert)"
-				}
-			}
-		}
+		node, fe, dataAttr := ntfsRecord(as, inUse, isDir, seq)
 		nodes[uint64(idx)] = node
 		if !node.hasName || idx < 16 {
 			continue
@@ -639,20 +589,8 @@ func (n *NTFS) list(ctx context.Context, deletedOnly, includeDeleted bool, progr
 		if deletedOnly && inUse || !includeDeleted && !inUse {
 			continue
 		}
-		fe = &FileEntry{ID: uint64(idx), Name: node.name, Dir: isDir, Deleted: !inUse, Modified: mtime, Accessed: atime, Changed: ctime, Created: crtime, Note: note, fs: n}
-		if dataAttr != nil {
-			fe.ntfsDataKnown = true
-			fe.Size = dataAttr.realSize
-			if dataAttr.nonRes {
-				fe.Runs = dataAttr.runs
-				fe.setInit(dataAttr.initSize)
-				if dataAttr.flags&0x0001 != 0 && dataAttr.compUnit > 0 && dataAttr.compUnit < 16 {
-					fe.extra = ntfsCompressed{int64(1) << uint(dataAttr.compUnit)}
-				}
-			} else {
-				fe.Resident = append([]byte(nil), dataAttr.value...)
-			}
-		}
+		fe.ID, fe.Name, fe.fs = uint64(idx), node.name, n
+		fe.setNTFSData(dataAttr)
 		files = append(files, fe)
 	}
 	for _, f := range files {
@@ -660,37 +598,16 @@ func (n *NTFS) list(ctx context.Context, deletedOnly, includeDeleted bool, progr
 			f.addParts(xs)
 		}
 	}
-	// Pfade bilden
-	var pathOf func(id uint64, depth int) (string, bool)
-	cache := map[uint64]string{}
-	pathOf = func(id uint64, depth int) (string, bool) {
-		if id == 5 {
-			return "", true
-		}
-		if p, ok := cache[id]; ok {
-			return p, true
-		}
-		nd, ok := nodes[id]
-		if !ok || depth > 64 || !nd.hasName {
-			return "", false
-		}
-		pp, ok := pathOf(nd.parent, depth+1)
-		if !ok {
-			return "", false
-		}
-		p := pp + "/" + nd.name
-		cache[id] = p
-		return p, true
-	}
+	paths := ntfsPaths{nodes: nodes, cache: map[uint64]string{}}
 	n.dirPath = func(id uint64) string {
-		if p, ok := pathOf(id, 0); ok {
+		if p, ok := paths.of(id, 0); ok {
 			return p
 		}
 		return "/$Verwaist"
 	}
 	for _, f := range files {
 		nd := nodes[f.ID]
-		pp, ok := pathOf(nd.parent, 0)
+		pp, ok := paths.of(nd.parent, 0)
 		if pn, exists := nodes[nd.parent]; ok && exists && pn.seq != nd.pseq && nd.parent != 5 {
 			ok = false // Elternordner wurde inzwischen wiederverwendet
 		}
@@ -704,6 +621,103 @@ func (n *NTFS) list(ctx context.Context, deletedOnly, includeDeleted bool, progr
 		progress(n.records, n.records)
 	}
 	return files, nil
+}
+
+// ntfsRecord liest Name, Zeiten und Datenattribut eines Datensatzes.
+func ntfsRecord(as []attr, inUse, dir bool, seq uint16) (node *ntfsNode, fe *FileEntry, data *attr) {
+	node = &ntfsNode{inUse: inUse, dir: dir, seq: seq}
+	fe = &FileEntry{Dir: dir, Deleted: !inUse}
+	bestNS := -1
+	for i := range as {
+		a := &as[i]
+		switch a.typ {
+		case 0x10:
+			if len(a.value) >= 32 {
+				fe.Created, fe.Modified = filetime(le64(a.value, 0)), filetime(le64(a.value, 8))
+				fe.Changed, fe.Accessed = filetime(le64(a.value, 16)), filetime(le64(a.value, 24))
+			} else if len(a.value) >= 16 {
+				fe.Modified = filetime(le64(a.value, 8))
+			}
+		case 0x30:
+			v := a.value
+			if len(v) < 66 {
+				continue
+			}
+			ns := int(v[65])
+			// Win32 (1) oder Win32&DOS (3) bevorzugen, DOS-8.3 (2) vermeiden
+			rank := map[int]int{3: 4, 1: 3, 0: 2, 2: 1}[ns]
+			if rank > bestNS {
+				nl := int(v[64])
+				if 66+2*nl <= len(v) {
+					node.name = UTF16(v[66 : 66+2*nl])
+					pref := le64(v, 0)
+					node.parent = pref & 0xFFFFFFFFFFFF
+					node.pseq = uint16(pref >> 48)
+					node.hasName = true
+					bestNS = rank
+				}
+			}
+		case 0x80:
+			if a.name == "" {
+				data = a
+				if a.flags&0x0001 != 0 {
+					fe.Note = "NTFS-komprimiert"
+				}
+				if a.flags&0x4000 != 0 {
+					fe.Note = "EFS-verschlüsselt"
+				}
+			}
+		case 0x20:
+			if fe.Note == "" {
+				fe.Note = "Attributliste (stark fragmentiert)"
+			}
+		}
+	}
+	return node, fe, data
+}
+
+func (fe *FileEntry) setNTFSData(data *attr) {
+	if data == nil {
+		return
+	}
+	fe.ntfsDataKnown = true
+	fe.Size = data.realSize
+	if data.nonRes {
+		fe.Runs = data.runs
+		fe.setInit(data.initSize)
+		if data.flags&0x0001 != 0 && data.compUnit > 0 && data.compUnit < 16 {
+			fe.extra = ntfsCompressed{int64(1) << uint(data.compUnit)}
+		}
+	} else {
+		fe.Resident = append([]byte(nil), data.value...)
+	}
+}
+
+// ntfsPaths setzt Ordnerpfade aus den Verweisen auf den Elternordner zusammen.
+type ntfsPaths struct {
+	nodes map[uint64]*ntfsNode
+	cache map[uint64]string
+}
+
+// of liefert den Pfad eines Ordners; false: Die Kette bis zur Wurzel ist unterbrochen.
+func (p ntfsPaths) of(id uint64, depth int) (string, bool) {
+	if id == 5 {
+		return "", true
+	}
+	if s, ok := p.cache[id]; ok {
+		return s, true
+	}
+	nd, ok := p.nodes[id]
+	if !ok || depth > 64 || !nd.hasName {
+		return "", false
+	}
+	pp, ok := p.of(nd.parent, depth+1)
+	if !ok {
+		return "", false
+	}
+	s := pp + "/" + nd.name
+	p.cache[id] = s
+	return s, true
 }
 
 func (n *NTFS) chance(f *FileEntry) string {

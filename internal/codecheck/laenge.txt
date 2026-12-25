@@ -1,12 +1,10 @@
 # Funktionen über 100 Zeilen aus der Zeit vor 2.14. Die Liste darf nur kürzer werden.
 # Nach dem Aufteilen: go test ./internal/codecheck -update
 249 internal/carve/jpegfrag.go reassembleJPEG
-201 internal/fsx/zfs.go ZFS.List
 200 internal/fsx/lzo.go lzo1xDecompress
 191 internal/xz/stream.go streamer.block
 183 internal/carve/zipfrag.go zipPass
 162 internal/zstd/zstd.go frameState.block
-157 internal/fsx/ntfs.go NTFS.list
 137 internal/carve/jpegfrag.go parseJPEGHead
 135 internal/xz/xz.go lzmaDec.decode
 134 internal/xz/xz.go decodeStream

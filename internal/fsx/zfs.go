@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -975,198 +976,43 @@ func dsPrefix(ds zDataset) string {
 
 // List liefert alle Dateien (deletedOnly: nur gelöschte und frühere Versionen).
 func (z *ZFS) List(deletedOnly bool, progress func(done, total int64)) ([]*FileEntry, error) {
-	cur, err := z.datasets(zbp(z.ubs[0].bp), z.ubs[0].txg)
+	cur, err := z.current()
 	if err != nil {
-		// aktueller Stand unlesbar → ältere Uberblocks versuchen
-		for _, u := range z.ubs[1:] {
-			if cur, err = z.datasets(zbp(u.bp), u.txg); err == nil {
-				z.Warnings = append(z.Warnings, fmt.Errorf("neuester Stand unlesbar – verwende Transaktion %d", u.txg).Error())
-				break
-			}
-		}
-		if err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
-	type fkey struct{ dir, obj, gen uint64 }
-	live := map[fkey]string{} // → Inhaltssignatur
-	seenBlk := map[string]bool{}
-	seenOS := map[string]bool{}
-	var out []*FileEntry
-	var encrypted []string
-	addFile := func(os *zObjset, ds zDataset, obj uint64, dn zdnode, in *zInode, path string, del bool, note string) {
-		fe := &FileEntry{ID: obj, Path: path, Size: int64(in.size), Deleted: del, Modified: in.mtime, Accessed: in.atime,
-			Changed: in.ctime, Created: in.crtime, Note: note, fs: z, extra: &zfsRef{os: os, obj: obj, dn: dn}}
-		fe.Name = path[strings.LastIndex(path, "/")+1:]
-		if !del {
-			fe.Chance = "vorhanden"
-		} else {
-			fe.Chance = z.chance(os, dn, in.size)
-		}
-		out = append(out, fe)
+	l := &zfsLister{z: z, deletedOnly: deletedOnly, live: map[zfsKey]string{}, seenBlk: map[string]bool{}, seenOS: map[string]bool{}, hseen: map[string]bool{}}
+	if progress == nil {
+		progress = func(int64, int64) {}
 	}
-	sig := func(dn zdnode, in *zInode) string {
-		s := fmt.Sprint(in.size)
-		for i := 0; i < dn.nblkptr(); i++ {
-			s += dn.bp(i).key()
-		}
-		return s
-	}
-	// 1) aktueller Stand
-	var heads []zDataset
+	var heads, snaps []zDataset
 	for _, ds := range cur {
 		if ds.snap == "" {
 			heads = append(heads, ds)
+		} else {
+			snaps = append(snaps, ds)
 		}
 	}
 	for i, ds := range heads {
-		if progress != nil {
-			progress(int64(i), int64(len(heads)))
-		}
-		os, root, err := z.openZPL(ds)
-		if err != nil {
-			if errors.Is(err, errZFSEncrypted) || strings.Contains(err.Error(), "verschlüsselt") {
-				encrypted = append(encrypted, z.Pool+dsPrefix(ds))
-			}
-			continue
-		}
-		seenOS[ds.bp.key()] = true
-		z.markMeta(os, seenBlk)
-		if os.typ == 3 { // ZVOL: Blockgerät als eine Datei
-			if dn, err := os.dnode(1); err == nil {
-				size := (dn.maxBlk() + 1) * uint64(dn.blkSize())
-				if m, err := os.zapMap(2); err == nil && m["size"] > 0 {
-					size = m["size"]
-				}
-				if !deletedOnly {
-					fe := &FileEntry{ID: 1, Path: "/" + ds.name + ".zvol", Size: int64(size), Chance: "vorhanden", fs: z,
-						Note: "ZFS-Volume (Blockgerät)", extra: &zfsRef{os: os, obj: 1, dn: dn, zvol: true}}
-					fe.Name = fe.Path[1:]
-					out = append(out, fe)
-				}
-			}
-			continue
-		}
-		if os.typ != 2 {
-			continue
-		}
-		z.walkDir(os, root, dsPrefix(ds), 0, func(obj uint64, dn zdnode, in *zInode, path string) {
-			live[fkey{ds.dirObj, obj, in.gen}] = sig(dn, in)
-			if !deletedOnly {
-				addFile(os, ds, obj, dn, in, path, false, "")
-			}
-		})
-		// Löschwarteschlange: gelöscht, aber zum Löschzeitpunkt noch geöffnet
-		if dq, ok := os.master["DELETE_QUEUE"]; ok {
-			if l, err := os.zapList(dq); err == nil {
-				for _, e := range l {
-					if dn, err := os.dnode(e.u64()); err == nil && dn.typ() == 19 {
-						if in, err := os.inode(dn); err == nil && in.mode&0xF000 == 0x8000 {
-							live[fkey{ds.dirObj, e.u64(), in.gen}] = sig(dn, in)
-							addFile(os, ds, e.u64(), dn, in, fmt.Sprintf("%s/$Löschwarteschlange/obj_%d", dsPrefix(ds), e.u64()), true, "gelöscht – stand noch in der Löschwarteschlange")
-						}
-					}
-				}
-			}
-		}
+		progress(int64(i), int64(len(heads)))
+		l.head(ds)
 	}
-	// 2) Snapshots und ältere Transaktionsstände
-	hseen := map[string]bool{}
-	scanHist := func(ds zDataset) {
-		if seenOS[ds.bp.key()] {
-			return
-		}
-		seenOS[ds.bp.key()] = true
-		os, root, err := z.openZPL(ds)
-		if err != nil || os.typ != 2 {
-			return
-		}
-		names := map[uint64]map[uint64]string{}
-		var pathOf func(obj uint64, in *zInode) string
-		pathOf = func(obj uint64, in *zInode) string {
-			var parts []string
-			p := in.parent
-			cur := obj
-			for i := 0; i < 64 && cur != root; i++ {
-				m := names[p]
-				if m == nil {
-					m = map[uint64]string{}
-					if l, err := os.zapList(p); err == nil {
-						for _, e := range l {
-							m[e.u64()&(1<<48-1)] = e.name
-						}
-					}
-					names[p] = m
-				}
-				n, ok := m[cur]
-				if !ok {
-					parts = append([]string{fmt.Sprintf("$Verwaist/obj_%d", cur)}, parts...)
-					break
-				}
-				parts = append([]string{n}, parts...)
-				if p == root {
-					break
-				}
-				pdn, err := os.dnode(p)
-				if err != nil {
-					parts = append([]string{"$Verwaist"}, parts...)
-					break
-				}
-				pin, err := os.inode(pdn)
-				if err != nil {
-					break
-				}
-				cur, p = p, pin.parent
-			}
-			return dsPrefix(ds) + "/" + strings.Join(parts, "/")
-		}
-		gone := fmt.Sprintf("gelöscht – noch in Transaktion %d enthalten", ds.txg)
-		older := fmt.Sprintf("frühere Version – aus Transaktion %d", ds.txg)
-		if ds.snap != "" {
-			gone = fmt.Sprintf("gelöscht – noch in Snapshot @%s enthalten", ds.snap)
-			older = fmt.Sprintf("frühere Version – aus Snapshot @%s", ds.snap)
-		}
-		z.scanMeta(os, seenBlk, func(obj uint64, dn zdnode) {
-			if dn.typ() != 19 {
-				return
-			}
-			in, err := os.inode(dn)
-			if err != nil || in.mode&0xF000 != 0x8000 {
-				return
-			}
-			k := fkey{ds.dirObj, obj, in.gen}
-			s := sig(dn, in)
-			if _, exists := live[k]; live[k] == s || hseen[fmt.Sprint(k)+s] || (exists && in.size == 0) {
-				return // unverändert, schon gemeldet oder leere Vorversion (Datei gerade angelegt)
-			}
-			hseen[fmt.Sprint(k)+s] = true
-			note := gone
-			if _, ok := live[k]; ok {
-				note = older
-			}
-			addFile(os, ds, obj, dn, in, pathOf(obj, in), true, note)
-		})
+	for _, ds := range snaps {
+		l.history(ds)
 	}
-	for _, ds := range cur {
-		if ds.snap != "" {
-			scanHist(ds)
-		}
-	}
-	for i, u := range z.ubs[1:] {
-		if progress != nil {
-			progress(int64(len(heads)+i), int64(len(heads)+len(z.ubs)-1))
-		}
+	for i, u := range z.ubs[1:] { // ältere Transaktionsstände
+		progress(int64(len(heads)+i), int64(len(heads)+len(z.ubs)-1))
 		old, err := z.datasets(zbp(u.bp), u.txg)
 		if err != nil {
 			continue
 		}
 		for _, ds := range old {
-			scanHist(ds)
+			l.history(ds)
 		}
 	}
-	if len(encrypted) > 0 {
-		z.Warnings = append(z.Warnings, fmt.Errorf("verschlüsselt (nicht lesbar): %s", strings.Join(encrypted, ", ")).Error())
+	if len(l.encrypted) > 0 {
+		z.Warnings = append(z.Warnings, fmt.Errorf("verschlüsselt (nicht lesbar): %s", strings.Join(l.encrypted, ", ")).Error())
 	}
+	out := l.out
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].Path != out[j].Path {
 			return out[i].Path < out[j].Path
@@ -1174,6 +1020,210 @@ func (z *ZFS) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 		return !out[i].Deleted && out[j].Deleted
 	})
 	return out, nil
+}
+
+// current liefert die Datasets des neuesten lesbaren Stands.
+func (z *ZFS) current() ([]zDataset, error) {
+	cur, err := z.datasets(zbp(z.ubs[0].bp), z.ubs[0].txg)
+	if err == nil {
+		return cur, nil
+	}
+	for _, u := range z.ubs[1:] {
+		if cur, err = z.datasets(zbp(u.bp), u.txg); err == nil {
+			z.Warnings = append(z.Warnings, fmt.Errorf("neuester Stand unlesbar – verwende Transaktion %d", u.txg).Error())
+			return cur, nil
+		}
+	}
+	return nil, err
+}
+
+type zfsKey struct{ dir, obj, gen uint64 }
+
+// zfsLister sammelt die Dateien des aktuellen Stands und dazu, was nur noch Snapshots und ältere Stände enthalten.
+type zfsLister struct {
+	z           *ZFS
+	deletedOnly bool
+	out         []*FileEntry
+	encrypted   []string
+	live        map[zfsKey]string // aktueller Stand → Inhaltssignatur
+	seenBlk     map[string]bool
+	seenOS      map[string]bool
+	hseen       map[string]bool // schon gemeldete frühere Fassungen
+}
+
+func (l *zfsLister) add(os *zObjset, obj uint64, dn zdnode, in *zInode, path string, del bool, note string) {
+	fe := &FileEntry{ID: obj, Path: path, Size: int64(in.size), Deleted: del, Modified: in.mtime, Accessed: in.atime,
+		Changed: in.ctime, Created: in.crtime, Note: note, fs: l.z, extra: &zfsRef{os: os, obj: obj, dn: dn}, Chance: "vorhanden"}
+	fe.Name = path[strings.LastIndex(path, "/")+1:]
+	if del {
+		fe.Chance = l.z.chance(os, dn, in.size)
+	}
+	l.out = append(l.out, fe)
+}
+
+// zfsSig: Größe und Blockzeiger – gleich heißt gleicher Inhalt.
+func zfsSig(dn zdnode, in *zInode) string {
+	var b strings.Builder
+	b.WriteString(strconv.FormatUint(in.size, 10))
+	for i := 0; i < dn.nblkptr(); i++ {
+		b.WriteString(dn.bp(i).key())
+	}
+	return b.String()
+}
+
+// head liest ein Dataset im aktuellen Stand.
+func (l *zfsLister) head(ds zDataset) {
+	os, root, err := l.z.openZPL(ds)
+	if err != nil {
+		if errors.Is(err, errZFSEncrypted) || strings.Contains(err.Error(), "verschlüsselt") {
+			l.encrypted = append(l.encrypted, l.z.Pool+dsPrefix(ds))
+		}
+		return
+	}
+	l.seenOS[ds.bp.key()] = true
+	l.z.markMeta(os, l.seenBlk)
+	switch os.typ {
+	case 3:
+		l.volume(os, ds)
+	case 2:
+		l.z.walkDir(os, root, dsPrefix(ds), 0, func(obj uint64, dn zdnode, in *zInode, path string) {
+			l.live[zfsKey{ds.dirObj, obj, in.gen}] = zfsSig(dn, in)
+			if !l.deletedOnly {
+				l.add(os, obj, dn, in, path, false, "")
+			}
+		})
+		l.deleteQueue(os, ds)
+	}
+}
+
+// volume: ein ZVOL (Blockgerät) als eine Datei.
+func (l *zfsLister) volume(os *zObjset, ds zDataset) {
+	dn, err := os.dnode(1)
+	if err != nil || l.deletedOnly {
+		return
+	}
+	size := (dn.maxBlk() + 1) * uint64(dn.blkSize())
+	if m, err := os.zapMap(2); err == nil && m["size"] > 0 {
+		size = m["size"]
+	}
+	name := ds.name + ".zvol"
+	l.out = append(l.out, &FileEntry{ID: 1, Name: name, Path: "/" + name, Size: int64(size), Chance: "vorhanden", fs: l.z,
+		Note: "ZFS-Volume (Blockgerät)", extra: &zfsRef{os: os, obj: 1, dn: dn, zvol: true}})
+}
+
+// deleteQueue: gelöscht, aber zum Löschzeitpunkt noch geöffnet.
+func (l *zfsLister) deleteQueue(os *zObjset, ds zDataset) {
+	dq, ok := os.master["DELETE_QUEUE"]
+	if !ok {
+		return
+	}
+	list, err := os.zapList(dq)
+	if err != nil {
+		return
+	}
+	for _, e := range list {
+		dn, err := os.dnode(e.u64())
+		if err != nil || dn.typ() != 19 {
+			continue
+		}
+		if in, err := os.inode(dn); err == nil && in.mode&0xF000 == 0x8000 {
+			l.live[zfsKey{ds.dirObj, e.u64(), in.gen}] = zfsSig(dn, in)
+			l.add(os, e.u64(), dn, in, fmt.Sprintf("%s/$Löschwarteschlange/obj_%d", dsPrefix(ds), e.u64()), true, "gelöscht – stand noch in der Löschwarteschlange")
+		}
+	}
+}
+
+// history sucht in einem Snapshot oder älteren Stand, was es im aktuellen nicht mehr oder anders gibt.
+func (l *zfsLister) history(ds zDataset) {
+	if l.seenOS[ds.bp.key()] {
+		return
+	}
+	l.seenOS[ds.bp.key()] = true
+	os, root, err := l.z.openZPL(ds)
+	if err != nil || os.typ != 2 {
+		return
+	}
+	paths := zfsPaths{os: os, root: root, names: map[uint64]map[uint64]string{}}
+	gone := fmt.Sprintf("gelöscht – noch in Transaktion %d enthalten", ds.txg)
+	older := fmt.Sprintf("frühere Version – aus Transaktion %d", ds.txg)
+	if ds.snap != "" {
+		gone = fmt.Sprintf("gelöscht – noch in Snapshot @%s enthalten", ds.snap)
+		older = fmt.Sprintf("frühere Version – aus Snapshot @%s", ds.snap)
+	}
+	l.z.scanMeta(os, l.seenBlk, func(obj uint64, dn zdnode) {
+		if dn.typ() != 19 {
+			return
+		}
+		in, err := os.inode(dn)
+		if err != nil || in.mode&0xF000 != 0x8000 {
+			return
+		}
+		k, s := zfsKey{ds.dirObj, obj, in.gen}, zfsSig(dn, in)
+		now, exists := l.live[k]
+		seen := fmt.Sprint(k) + s
+		if now == s || l.hseen[seen] || exists && in.size == 0 {
+			return // unverändert, schon gemeldet oder leere Vorversion (Datei gerade angelegt)
+		}
+		l.hseen[seen] = true
+		note := gone
+		if exists {
+			note = older
+		}
+		l.add(os, obj, dn, in, dsPrefix(ds)+"/"+paths.of(obj, in), true, note)
+	})
+}
+
+// zfsPaths findet den Pfad eines Objekts über die Verweise auf den Elternordner.
+type zfsPaths struct {
+	os    *zObjset
+	root  uint64
+	names map[uint64]map[uint64]string // Ordner → Objekt → Name
+}
+
+func (z zfsPaths) dir(p uint64) map[uint64]string {
+	m := z.names[p]
+	if m == nil {
+		m = map[uint64]string{}
+		if l, err := z.os.zapList(p); err == nil {
+			for _, e := range l {
+				m[e.u64()&(1<<48-1)] = e.name
+			}
+		}
+		z.names[p] = m
+	}
+	return m
+}
+
+func (z zfsPaths) of(obj uint64, in *zInode) string {
+	s := ""
+	front := func(n string) {
+		if s != "" {
+			n += "/" + s
+		}
+		s = n
+	}
+	for i, p := 0, in.parent; i < 64 && obj != z.root; i++ {
+		n, ok := z.dir(p)[obj]
+		if !ok {
+			front(fmt.Sprintf("$Verwaist/obj_%d", obj))
+			break
+		}
+		front(n)
+		if p == z.root {
+			break
+		}
+		pdn, err := z.os.dnode(p)
+		if err != nil {
+			front("$Verwaist")
+			break
+		}
+		pin, err := z.os.inode(pdn)
+		if err != nil {
+			break
+		}
+		obj, p = p, pin.parent
+	}
+	return s
 }
 
 // walkDir besucht alle regulären Dateien unterhalb eines Verzeichnisses.
