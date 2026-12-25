@@ -410,222 +410,108 @@ func reassembleJPEG(src Reader, devSize, disk0 int64, o fragOpts, stop func() bo
 	if devSize-disk0 < maxSize {
 		maxSize = devSize - disk0
 	}
-	m := newFragMap(disk0, maxSize)
-	w := newWindow(&fragReader{src, m}, maxSize)
-	l, err := parseJPEGHead(w.at)
+	j := &jpegJoin{src: src, devSize: devSize, disk0: disk0, maxSize: maxSize, win: o.window(), stop: stop, m: newFragMap(disk0, maxSize)}
+	j.w = newWindow(&fragReader{src, j.m}, maxSize)
+	l, err := parseJPEGHead(j.w.at)
 	if err != nil {
 		return nil, false
 	}
-	win := o.window()
-	res := &fragResult{}
-	var snaps []jstate
-	weak := 0
+	j.l = l
+	j.grid = make([]int32, l.bx*l.by)
+	j.from = make([]int32, l.bx*l.by)
+	for i := range j.from {
+		j.from[i] = -1
+	}
+	j.d = &jdec{l: l, get: j.w.at, s: jstate{pos: l.scan}, dc: j.keepDC}
+	for round := 0; !j.d.run(j.keepState); round++ {
+		if round >= 64 || (stop != nil && stop()) || !j.join() {
+			return nil, false
+		}
+	}
+	return j.finish()
+}
+
+// jpegJoin setzt ein zerteiltes JPEG zusammen: dekodieren bis zum Fehler, davor die Bruchstelle und auf dem Laufwerk
+// die passende Fortsetzung suchen, von dort weiter.
+type jpegJoin struct {
+	src                          Reader
+	devSize, disk0, maxSize, win int64
+	stop                         func() bool
+	l                            *jpegLayout
+	m                            *fragMap
+	w                            *window
+	d                            *jdec
+	snaps                        []jstate
+	weak                         int // Übergänge, die nur über die Huffman-Daten bestätigt sind
 	// Gleichanteile der Helligkeitsblöcke (≈ Bild in 1/8 Größe) und aus welcher MCU sie stammen
-	grid := make([]int32, l.bx*l.by)
-	from := make([]int32, l.bx*l.by)
-	for i := range from {
-		from[i] = -1
+	grid, from []int32
+}
+
+func (j *jpegJoin) keepDC(mcu, blk int, v int32) bool {
+	x, y := j.l.lumaBlock(mcu, blk)
+	if x < j.l.bx && y < j.l.by {
+		j.grid[y*j.l.bx+x], j.from[y*j.l.bx+x] = v, int32(mcu)
 	}
-	rec := func(mcu, blk int, v int32) bool {
-		x, y := l.lumaBlock(mcu, blk)
-		if x < l.bx && y < l.by {
-			grid[y*l.bx+x], from[y*l.bx+x] = v, int32(mcu)
-		}
-		return true
+	return true
+}
+
+func (j *jpegJoin) keepState(s jstate) bool {
+	if len(j.snaps) == 0 || j.snaps[len(j.snaps)-1].mcu != s.mcu {
+		j.snaps = append(j.snaps, s)
 	}
-	d := &jdec{l: l, get: w.at, s: jstate{pos: l.scan}, dc: rec}
-	record := func(s jstate) bool {
-		if len(snaps) == 0 || snaps[len(snaps)-1].mcu != s.mcu {
-			snaps = append(snaps, s)
+	return true
+}
+
+// stateBefore: der letzte Zustand, der vollständig vor der Grenze b liegt.
+func (j *jpegJoin) stateBefore(b int64) (jstate, bool) {
+	for i := len(j.snaps) - 1; i >= 0; i-- {
+		if j.snaps[i].pos <= b {
+			return j.snaps[i], true
 		}
-		return true
 	}
-	for round := 0; ; round++ {
-		if d.run(record) {
-			break
-		}
-		if round >= 64 || (stop != nil && stop()) {
-			return nil, false
-		}
-		e := d.s.pos // Fehler spätestens hier erkannt
-		if e <= l.scan {
-			return nil, false
-		}
-		// Grenzkandidaten: Blockgrenzen bis 64 KiB (oder 2 Neustartintervalle) vor dem Fehler
-		back := int64(64 << 10)
-		var bs []int64
-		for b := e / fragBlock * fragBlock; b > l.scan && b >= e-back; b -= fragBlock {
-			bs = append(bs, b)
-		}
-		bs = m.onDev(bs, devSize)
-		if len(bs) == 0 {
-			return nil, false
-		}
-		// je Grenze der letzte Zustand vollständig davor
-		startOf := func(b int64) (jstate, bool) {
-			for i := len(snaps) - 1; i >= 0; i-- {
-				if snaps[i].pos <= b {
-					return snaps[i], true
-				}
-			}
-			return jstate{}, false
-		}
-		type cand struct {
-			b, x    int64
-			mcus    int
-			whole   bool
-			rst     int
-			score   float64
-			partial bool  // bricht später ab – vermutlich die nächste Grenze (kurzes Stück)
-			pos     int64 // so weit trägt die Fortsetzung
-		}
-		var best cand
-		bestOK := false
-		// Übergang glatt? Gleichanteil jedes neuen Blocks gegen den Block darüber – in echten
-		// Fotos ändern sich benachbarte Blöcke wenig, an einer falschen Fortsetzung springen sie.
-		above := func(st jstate, loc map[int]int32, x, y int) (int32, bool) {
-			if y == 0 {
-				return 0, false
-			}
-			i := (y-1)*l.bx + x
-			if v, ok := loc[i]; ok {
-				return v, true
-			}
-			if from[i] >= 0 && int(from[i]) < st.mcu {
-				return grid[i], true
-			}
-			return 0, false
-		}
-		base := func(st jstate) float64 {
-			var sum, n float64
-			for y := 1; y < l.by; y++ {
-				for x := 0; x < l.bx; x++ {
-					i := y*l.bx + x
-					if from[i] >= 0 && int(from[i]) < st.mcu && from[i-l.bx] >= 0 && int(from[i]) >= st.mcu-3*l.mcusX {
-						sum += math.Abs(float64(grid[i] - grid[i-l.bx]))
-						n++
-					}
-				}
-			}
-			if n == 0 {
-				return 64
-			}
-			return sum / n
-		}
-		baseOf := map[int]float64{}
-		cur := m.disk(bs[len(bs)-1])
-		try := func(from, to int64) bool {
-			return fragDisk(src, devSize, from, to, disk0, stop, func(x int64, at func(off int64, n int) []byte) bool {
-				// Komprimierte Bilddaten sind dicht; Leeres und Text (dekodieren als „glattes“ Bild
-				// oft lange fehlerfrei) scheiden gleich aus – außer das Bildende liegt hier.
-				if h := at(x, 512); len(h) < 512 || (emptyOrText(h) && !bytes.Contains(h, []byte{0xFF, 0xD9})) {
-					return false
-				}
-				for _, b := range bs {
-					st, ok := startOf(b)
-					if !ok || x == m.disk(b) || m.used(x, b) {
-						continue // gleiche Lage wie bisher: das ist das gescheiterte Stück selbst
-					}
-					get := func(off int64, n int) []byte {
-						if off >= b {
-							return at(x+off-b, n)
-						}
-						return w.at(off, n)
-					}
-					bl, ok := baseOf[st.mcu]
-					if !ok {
-						bl = base(st)
-						baseOf[st.mcu] = bl
-					}
-					loc := map[int]int32{}
-					var sum float64
-					n := 0
-					dd := &jdec{l: l, get: get, s: st, stop: e + 16<<10}
-					dd.dc = func(mcu, blk int, v int32) bool {
-						bx, by := l.lumaBlock(mcu, blk)
-						if bx >= l.bx || by >= l.by {
-							return true
-						}
-						loc[by*l.bx+bx] = v
-						if a, ok := above(st, loc, bx, by); ok && n < 4*l.bx {
-							sum += math.Abs(float64(v - a))
-							n++
-							// Mit Neustartmarken entscheiden die Marken (eine echte Kante darf
-							// springen); ohne sie bricht ein Sprung ab.
-							if l.ri == 0 && n >= 16 && sum/float64(n) > 3*bl+16 {
-								return false // springt: falsche Fortsetzung
-							}
-						}
-						return true
-					}
-					whole := dd.run(nil)
-					got := dd.s.mcu - st.mcu
-					sc := 1e9
-					if n > 0 {
-						sc = sum / float64(n)
-					}
-					// Fortsetzung muss deutlich über die bisherige Fehlerstelle tragen.
-					partial := false
-					if !whole && (dd.err || dd.s.pos < dd.stop) {
-						// Bricht sie später ab, kann dort schon die nächste Grenze liegen (kurzes
-						// Bruchstück) – nur mit glattem Übergang, über einen ganzen Block und über die
-						// bisherige Fehlerstelle hinaus.
-						if dd.jump || dd.s.pos <= e || dd.s.pos < b+fragBlock || n < 16 || sc > 1.5*bl+8 {
-							continue
-						}
-						partial = true
-					}
-					c := cand{b, x, got, whole, dd.s.rst - st.rst, sc, partial, dd.s.pos}
-					// Rangfolge: über Neustartmarken bestätigt; dann glatter Übergang; dann die
-					// Grenze nahe der Fehlerstelle (fremde Daten fallen meist bald auf); dann der
-					// glattere Übergang.
-					better := !bestOK
-					if bestOK {
-						cs, bs2 := c.rst >= 2, best.rst >= 2
-						ca, ba := c.score <= 1.5*bl+8, best.score <= 1.5*bl+8
-						switch {
-						case cs != bs2:
-							better = cs
-						case c.partial != best.partial:
-							better = !c.partial
-						case c.partial && ca && ba && c.score != best.score:
-							better = c.score < best.score
-						case ca != ba:
-							better = ca
-						case ca && c.b != best.b:
-							better = c.b > best.b
-						case c.score != best.score:
-							better = c.score < best.score
-						default:
-							better = c.mcus > best.mcus
-						}
-					}
-					if better {
-						best, bestOK = c, true
-					}
-				}
-				return false
-			})
-		}
-		try(cur+fragBlock, cur+win)
-		try(cur-win, cur)
-		if !bestOK {
-			return nil, false
-		}
-		if best.rst < 2 {
-			weak++ // Fortsetzung nur über die Huffman-Daten bestätigt (keine Neustartmarken, kein Ende)
-		}
-		m.cut(best.b, best.x)
-		w = newWindow(&fragReader{src, m}, maxSize)
-		// neu ab dem Zustand vor der Grenze, ohne spätere Zustände
-		st, _ := startOf(best.b)
-		for len(snaps) > 0 && snaps[len(snaps)-1].mcu > st.mcu {
-			snaps = snaps[:len(snaps)-1]
-		}
-		d = &jdec{l: l, get: w.at, s: st, dc: rec}
+	return jstate{}, false
+}
+
+// join sucht zur aktuellen Fehlerstelle die beste Fortsetzung und stellt den Dekoder davor.
+func (j *jpegJoin) join() bool {
+	e := j.d.s.pos // Fehler spätestens hier erkannt
+	if e <= j.l.scan {
+		return false
 	}
-	// Dateiende hinter EOI
-	size := d.s.pos
+	// Grenzkandidaten: Blockgrenzen bis 64 KiB vor dem Fehler
+	back := int64(64 << 10)
+	var bs []int64
+	for b := e / fragBlock * fragBlock; b > j.l.scan && b >= e-back; b -= fragBlock {
+		bs = append(bs, b)
+	}
+	bs = j.m.onDev(bs, j.devSize)
+	if len(bs) == 0 {
+		return false
+	}
+	s := &jpegSearch{jpegJoin: j, e: e, bs: bs, smooth: map[int]float64{}}
+	cur := j.m.disk(bs[len(bs)-1])
+	s.scan(cur+fragBlock, cur+j.win)
+	s.scan(cur-j.win, cur)
+	if s.best == nil {
+		return false
+	}
+	if s.best.rst < 2 {
+		j.weak++ // Fortsetzung nur über die Huffman-Daten bestätigt (keine Neustartmarken, kein Ende)
+	}
+	j.m.cut(s.best.b, s.best.x)
+	j.w = newWindow(&fragReader{j.src, j.m}, j.maxSize)
+	// neu ab dem Zustand vor der Grenze, ohne spätere Zustände
+	st, _ := j.stateBefore(s.best.b)
+	for len(j.snaps) > 0 && j.snaps[len(j.snaps)-1].mcu > st.mcu {
+		j.snaps = j.snaps[:len(j.snaps)-1]
+	}
+	j.d = &jdec{l: j.l, get: j.w.at, s: st, dc: j.keepDC}
+	return true
+}
+
+// finish schneidet hinter dem Bildende ab und lässt das Ergebnis vom normalen JPEG-Dekoder bestätigen.
+func (j *jpegJoin) finish() (*fragResult, bool) {
+	size, m, l := j.d.s.pos, j.m, j.l
 	m.size = size
 	last := &m.ext[len(m.ext)-1]
 	last.Len = size - last.File
@@ -633,24 +519,173 @@ func reassembleJPEG(src Reader, devSize, disk0 int64, o fragOpts, stop func() bo
 		return nil, false
 	}
 	buf := make([]byte, size)
-	if _, err := (&fragReader{src, m}).ReadAt(buf, 0); err != nil && err != io.EOF {
+	if _, err := (&fragReader{j.src, m}).ReadAt(buf, 0); err != nil && err != io.EOF {
 		return nil, false
 	}
 	img, err := jpeg.Decode(bytes.NewReader(buf))
 	if err != nil || img.Bounds().Dx() != l.w || img.Bounds().Dy() != l.h {
 		return nil, false
 	}
-	res.m, res.frags = m, len(m.ext)
+	res := &fragResult{m: m, frags: len(m.ext)}
 	res.proof = fmt.Sprintf("%d Bruchstücke; Huffman-Daten lückenlos, genau %d Bildblöcke bis zum Ende", res.frags, l.total)
 	if l.ri > 0 {
 		res.proof += fmt.Sprintf(", %d Neustartmarken in Folge", (l.total-1)/l.ri)
 	}
 	res.proof += fmt.Sprintf("; JPEG-Dekoder fehlerfrei, %d×%d wie im Kopf", l.w, l.h)
-	if weak > 0 {
+	if j.weak > 0 {
 		// Ohne Neustartmarken kann Bildinhalt eines anderen Fotos mit gleichen Tabellen ebenso
 		// gültig dekodieren – die Wahl ist dann plausibel, aber nicht bewiesen.
-		res.unsure = int64(weak)
-		res.proof += fmt.Sprintf("; %d Übergang/Übergänge ohne Neustartmarken nur über die Huffman-Daten bestätigt", weak)
+		res.unsure = int64(j.weak)
+		res.proof += fmt.Sprintf("; %d Übergang/Übergänge ohne Neustartmarken nur über die Huffman-Daten bestätigt", j.weak)
 	}
 	return res, true
+}
+
+// jpegSearch ist die Suche nach der Fortsetzung zu einer Fehlerstelle.
+type jpegSearch struct {
+	*jpegJoin
+	e      int64           // Fehlerstelle
+	bs     []int64         // mögliche Grenzen davor
+	smooth map[int]float64 // MCU → übliche Sprünge im Bild davor
+	best   *jpegCand
+}
+
+type jpegCand struct {
+	b, x    int64 // Grenze in der Datei, Fortsetzung auf dem Laufwerk
+	mcus    int
+	rst     int
+	score   float64
+	limit   float64 // bis hierher gilt der Übergang als glatt
+	partial bool    // bricht später ab – vermutlich die nächste Grenze (kurzes Stück)
+}
+
+func (s *jpegSearch) scan(from, to int64) {
+	fragDisk(s.src, s.devSize, from, to, s.disk0, s.stop, func(x int64, at func(off int64, n int) []byte) bool {
+		// Komprimierte Bilddaten sind dicht; Leeres und Text (dekodieren als „glattes“ Bild
+		// oft lange fehlerfrei) scheiden gleich aus – außer das Bildende liegt hier.
+		if h := at(x, 512); len(h) < 512 || (emptyOrText(h) && !bytes.Contains(h, []byte{0xFF, 0xD9})) {
+			return false
+		}
+		for _, b := range s.bs {
+			if x == s.m.disk(b) || s.m.used(x, b) {
+				continue // gleiche Lage wie bisher: das ist das gescheiterte Stück selbst
+			}
+			if st, ok := s.stateBefore(b); ok {
+				if c := s.try(st, b, x, at); c != nil && (s.best == nil || c.better(s.best)) {
+					s.best = c
+				}
+			}
+		}
+		return false
+	})
+}
+
+// try dekodiert ab der Grenze b mit den Daten bei x weiter; nil: passt nicht.
+func (s *jpegSearch) try(st jstate, b, x int64, at func(off int64, n int) []byte) *jpegCand {
+	bl, ok := s.smooth[st.mcu]
+	if !ok {
+		bl = s.smoothness(st)
+		s.smooth[st.mcu] = bl
+	}
+	l := s.l
+	loc := map[int]int32{}
+	var sum float64
+	n := 0
+	d := &jdec{l: l, s: st, stop: s.e + 16<<10}
+	d.get = func(off int64, n int) []byte {
+		if off >= b {
+			return at(x+off-b, n)
+		}
+		return s.w.at(off, n)
+	}
+	d.dc = func(mcu, blk int, v int32) bool {
+		bx, by := l.lumaBlock(mcu, blk)
+		if bx >= l.bx || by >= l.by {
+			return true
+		}
+		loc[by*l.bx+bx] = v
+		if a, ok := s.above(st, loc, bx, by); ok && n < 4*l.bx {
+			sum += math.Abs(float64(v - a))
+			n++
+			// Mit Neustartmarken entscheiden die Marken (eine echte Kante darf
+			// springen); ohne sie bricht ein Sprung ab.
+			if l.ri == 0 && n >= 16 && sum/float64(n) > 3*bl+16 {
+				return false // springt: falsche Fortsetzung
+			}
+		}
+		return true
+	}
+	whole := d.run(nil)
+	c := &jpegCand{b: b, x: x, mcus: d.s.mcu - st.mcu, rst: d.s.rst - st.rst, score: 1e9, limit: 1.5*bl + 8}
+	if n > 0 {
+		c.score = sum / float64(n)
+	}
+	// Fortsetzung muss deutlich über die bisherige Fehlerstelle tragen.
+	if !whole && (d.err || d.s.pos < d.stop) {
+		// Bricht sie später ab, kann dort schon die nächste Grenze liegen (kurzes
+		// Bruchstück) – nur mit glattem Übergang, über einen ganzen Block und über die
+		// bisherige Fehlerstelle hinaus.
+		if d.jump || d.s.pos <= s.e || d.s.pos < b+fragBlock || n < 16 || c.score > c.limit {
+			return nil
+		}
+		c.partial = true
+	}
+	return c
+}
+
+// above: Gleichanteil des Blocks darüber. In echten Fotos ändern sich benachbarte Blöcke wenig, an einer falschen
+// Fortsetzung springen sie.
+func (s *jpegSearch) above(st jstate, loc map[int]int32, x, y int) (int32, bool) {
+	if y == 0 {
+		return 0, false
+	}
+	i := (y-1)*s.l.bx + x
+	if v, ok := loc[i]; ok {
+		return v, true
+	}
+	if s.from[i] >= 0 && int(s.from[i]) < st.mcu {
+		return s.grid[i], true
+	}
+	return 0, false
+}
+
+// smoothness: mittlerer Sprung zwischen übereinanderliegenden Blöcken in den letzten Zeilen vor st.
+func (s *jpegSearch) smoothness(st jstate) float64 {
+	l, from := s.l, s.from
+	var sum, n float64
+	for y := 1; y < l.by; y++ {
+		for x := 0; x < l.bx; x++ {
+			i := y*l.bx + x
+			if from[i] >= 0 && int(from[i]) < st.mcu && from[i-l.bx] >= 0 && int(from[i]) >= st.mcu-3*l.mcusX {
+				sum += math.Abs(float64(s.grid[i] - s.grid[i-l.bx]))
+				n++
+			}
+		}
+	}
+	if n == 0 {
+		return 64
+	}
+	return sum / n
+}
+
+// better – Rangfolge: über Neustartmarken bestätigt; dann glatter Übergang; dann die Grenze nahe der Fehlerstelle
+// (fremde Daten fallen meist bald auf); dann der glattere Übergang.
+func (c *jpegCand) better(o *jpegCand) bool {
+	marks, omarks := c.rst >= 2, o.rst >= 2
+	flat, oflat := c.score <= c.limit, o.score <= c.limit // beide am selben Maß
+	switch {
+	case marks != omarks:
+		return marks
+	case c.partial != o.partial:
+		return !c.partial
+	case c.partial && flat && oflat && c.score != o.score:
+		return c.score < o.score
+	case flat != oflat:
+		return flat
+	case flat && c.b != o.b:
+		return c.b > o.b
+	case c.score != o.score:
+		return c.score < o.score
+	}
+	return c.mcus > o.mcus
 }

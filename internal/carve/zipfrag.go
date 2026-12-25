@@ -192,187 +192,231 @@ func reassembleZIP(src Reader, devSize, disk0 int64, eocds []int64, o fragOpts, 
 }
 
 func zipPass(src Reader, devSize, disk0 int64, d *zipDir, o fragOpts, stop func() bool) (*fragResult, bool) {
-	m := newFragMap(disk0, d.size)
-	tail := d.cdDisk - d.cdOff
-	res := &fragResult{}
-	verified := int64(0)
-	unchecked, geo := 0, 0
-	budget := int64(16 << 30) // höchstens so viel entpacken
-	end := func(k int) int64 {
-		if k+1 < len(d.ents) {
-			return d.ents[k+1].off
-		}
-		return d.cdOff
-	}
-	floor, lastK, lastFail := int64(0), -1, int64(-1)
+	z := &zipJoin{src: src, devSize: devSize, disk0: disk0, d: d, o: o, stop: stop, m: newFragMap(disk0, d.size), budget: 16 << 30}
+	lastK, lastFail := -1, int64(-1)
 	for k := 0; k < len(d.ents); {
-		e := d.ents[k]
-		ok, fail, unch := zipCheck(&fragReader{src, m}, e, d.size)
-		budget -= e.csize
-		if budget < 0 {
+		ok, fail, unch := zipCheck(z.file(), d.ents[k], d.size)
+		if z.budget -= d.ents[k].csize; z.budget < 0 {
 			return nil, false
 		}
 		if ok {
 			if unch {
-				unchecked++
+				z.unchecked++
 			}
-			verified = end(k)
+			z.verified = z.end(k)
 			k++
 			continue
 		}
-		if e.method == 8 {
-			// Deflate meldet fremde Daten oft erst am Ende über die Prüfsumme (Nullen und Text
-			// entpacken als gültige Rückverweise). Engere Fehlerstelle: erstes Steuerzeichen bei
-			// Text, erster Block, der nicht wie komprimierte Daten aussieht.
-			fr := &fragReader{src, m}
-			if zipText(fr, e) {
-				if _, f2 := zipProgress(fr, e, d.size, true); f2 < fail {
-					fail = f2
-				}
-			}
-			if a, z := zipData(fr, e); a >= 0 {
-				if p := sparseAt(fr, maxI64(a, floor), z); p >= 0 && p < fail {
-					fail = p
-				}
-			}
-		}
-		if k == lastK && fail == lastFail {
+		fail = z.narrow(d.ents[k], fail)
+		if k == lastK && fail == lastFail || !z.join(k, fail) {
 			return nil, false
 		}
 		lastK, lastFail = k, fail
-		// Grenze zwischen dem Ende des letzten geprüften Eintrags und der Fehlerstelle.
-		var bs []int64
-		lo := verified
-		if floor > lo {
-			lo = floor
-		}
-		for b := (lo + fragBlock - 1) / fragBlock * fragBlock; b <= fail && b <= end(k); b += fragBlock {
-			if b > 0 {
-				bs = append(bs, b)
-			}
-		}
-		bs = m.onDev(bs, devSize)
-		// nahe der Fehlerstelle zuerst (beim Entpacken fällt der Fehler kurz nach der Grenze auf)
-		sort.Slice(bs, func(i, j int) bool { return bs[i] > bs[j] })
-		if len(bs) == 0 || len(m.ext) > 4096 {
-			return nil, false
-		}
-		next := end(k)
-		// test probiert die Verschiebung dd (Datenträger − Datei) für das Folgestück.
-		test := func(dd int64) bool {
-			var good []int64
-			for _, b := range bs {
-				if b+dd < 0 || b+dd >= devSize {
-					continue
-				}
-				mm := m.clone()
-				mm.cut(b, b+dd)
-				fr := &fragReader{src, mm}
-				ok, _, _ := zipCheck(fr, e, d.size)
-				budget -= e.csize
-				if budget < 0 {
-					return false
-				}
-				if !ok {
-					continue
-				}
-				if k+1 < len(d.ents) {
-					// der nächste Kopf muss passen (Kennung + Name)
-					nh := rd(fr, next, 30+len(d.ents[k+1].name))
-					if len(nh) < 30+len(d.ents[k+1].name) || string(nh[:4]) != "PK\x03\x04" || string(nh[30:]) != d.ents[k+1].name {
-						continue
-					}
-				}
-				good = append(good, b)
-				if e.method == 0 || e.method == 8 {
-					break // CRC-32 bestätigt: weitere Grenzen ergäben andere Bytes
-				}
-			}
-			if len(good) == 0 {
-				return false
-			}
-			b, unsure, g := good[0], int64(0), false
-			if len(good) > 1 {
-				sort.Slice(good, func(i, j int) bool { return good[i] < good[j] })
-				b, unsure, g = pickBoundary(good, dd, disk0, o, nil, nil)
-			}
-			if g {
-				geo++
-			}
-			res.unsure += unsure
-			m.cut(b, b+dd)
-			return true
-		}
-		if test(tail) {
-			continue
-		}
-		found := false
-		if k+1 < len(d.ents) {
-			// Folgestück am lokalen Kopf des nächsten Eintrags suchen
-			nm := d.ents[k+1].name
-			cur := m.disk(verified)
-			win := o.window()
-			seen := map[int64]bool{tail: true}
-			look := func(from, to int64) bool {
-				return fragDisk(src, devSize, from, to, disk0+next, stop, func(y int64, at func(off int64, n int) []byte) bool {
-					b := at(y, 30+len(nm))
-					if len(b) < 30+len(nm) || string(b[:4]) != "PK\x03\x04" || string(b[30:]) != nm {
-						return false
-					}
-					dd := y - next
-					if seen[dd] {
-						return false
-					}
-					seen[dd] = true
-					return test(dd)
-				})
-			}
-			found = look(cur, cur+win) || look(cur-win, cur)
-		}
-		if !found && e.method == 8 {
-			// Der Eintrag selbst ist mehrteilig: Folgestück über den Entpacker suchen. Ein
-			// falsches Stück fällt beim Entpacken meist nach wenigen hundert Bytes auf; trägt
-			// eines über seinen ganzen ersten Block, liegt die nächste Grenze dahinter.
-			b, x, ok := zipInner(src, devSize, m, e, d.size, bs, disk0, o, stop, &budget)
-			if ok {
-				m.cut(b, x)
-				floor = b + fragBlock
-				continue
-			}
-		}
-		if !found {
-			return nil, false
+	}
+	if !z.placeDir() {
+		return nil, false
+	}
+	return z.result(), true
+}
+
+// zipJoin setzt ein zerteiltes ZIP Eintrag für Eintrag zusammen; das zentrale Verzeichnis sagt, was wo stehen muss.
+type zipJoin struct {
+	src            Reader
+	devSize, disk0 int64
+	d              *zipDir
+	o              fragOpts
+	stop           func() bool
+	m              *fragMap
+	budget         int64 // höchstens so viel entpacken
+	verified       int64 // bis hierher geprüft
+	floor          int64 // davor keine Grenze mehr suchen
+	unchecked, geo int
+	unsure         int64
+}
+
+func (z *zipJoin) file() *fragReader { return &fragReader{z.src, z.m} }
+
+// end: Dateiposition hinter Eintrag k.
+func (z *zipJoin) end(k int) int64 {
+	if k+1 < len(z.d.ents) {
+		return z.d.ents[k+1].off
+	}
+	return z.d.cdOff
+}
+
+// narrow sucht eine engere Fehlerstelle. Deflate meldet fremde Daten oft erst am Ende über die Prüfsumme (Nullen und
+// Text entpacken als gültige Rückverweise): erstes Steuerzeichen bei Text, erster Block, der nicht wie komprimierte
+// Daten aussieht.
+func (z *zipJoin) narrow(e zipEnt, fail int64) int64 {
+	if e.method != 8 {
+		return fail
+	}
+	fr := z.file()
+	if zipText(fr, e) {
+		if _, f := zipProgress(fr, e, z.d.size, true); f < fail {
+			fail = f
 		}
 	}
-	// zentrales Verzeichnis an seinen Platz
-	if m.disk(d.cdOff) != d.cdDisk {
-		var bs []int64
-		for b := (verified + fragBlock - 1) / fragBlock * fragBlock; b <= d.cdOff; b += fragBlock {
+	if a, end := zipData(fr, e); a >= 0 {
+		if p := sparseAt(fr, maxI64(a, z.floor), end); p >= 0 && p < fail {
+			fail = p
+		}
+	}
+	return fail
+}
+
+// bounds: mögliche Grenzen von from bis to, die nächste an der Fehlerstelle zuerst (beim Entpacken fällt der Fehler
+// kurz nach der Grenze auf).
+func (z *zipJoin) bounds(from, to int64) []int64 {
+	var bs []int64
+	for b := (from + fragBlock - 1) / fragBlock * fragBlock; b <= to; b += fragBlock {
+		if b > 0 {
 			bs = append(bs, b)
 		}
-		bs = m.onDev(bs, devSize)
-		if len(bs) == 0 {
-			return nil, false
-		}
-		b, unsure, g := pickBoundary(bs, tail, disk0, o, nil, nil)
-		if g {
-			geo++
-		}
-		res.unsure += unsure
-		m.cut(b, b+tail)
 	}
-	res.m, res.frags = m, len(m.ext)
-	res.proof = fmt.Sprintf("%d Bruchstücke; alle %d Einträge entpackt, CRC-32 und Größe stimmen mit dem zentralen Verzeichnis überein", res.frags, len(d.ents)-unchecked)
-	if unchecked > 0 {
-		res.proof += fmt.Sprintf("; %d Einträge mit anderem Packverfahren ungeprüft", unchecked)
+	bs = z.m.onDev(bs, z.devSize)
+	sort.Slice(bs, func(i, j int) bool { return bs[i] > bs[j] })
+	return bs
+}
+
+// join findet zu Eintrag k mit einem Fehler bei fail das Folgestück.
+func (z *zipJoin) join(k int, fail int64) bool {
+	to := z.end(k)
+	if fail < to {
+		to = fail
 	}
-	if geo > 0 {
-		res.proof += fmt.Sprintf("; %d Grenze(n) über die Clustergröße (%d KiB) festgelegt", geo, o.Cluster>>10)
+	bs := z.bounds(maxI64(z.verified, z.floor), to)
+	if len(bs) == 0 || len(z.m.ext) > 4096 {
+		return false
+	}
+	tail := z.d.cdDisk - z.d.cdOff
+	if z.try(k, bs, tail) || z.atNextHead(k, bs, tail) {
+		return true
+	}
+	e := z.d.ents[k]
+	if e.method != 8 {
+		return false
+	}
+	// Der Eintrag selbst ist mehrteilig: Folgestück über den Entpacker suchen. Ein
+	// falsches Stück fällt beim Entpacken meist nach wenigen hundert Bytes auf; trägt
+	// eines über seinen ganzen ersten Block, liegt die nächste Grenze dahinter.
+	b, x, ok := zipInner(z.src, z.devSize, z.m, e, z.d.size, bs, z.disk0, z.o, z.stop, &z.budget)
+	if ok {
+		z.m.cut(b, x)
+		z.floor = b + fragBlock
+	}
+	return ok
+}
+
+// headAt: Steht an off der Kopf dieses Eintrags (Kennung und Name)?
+func (e zipEnt) headAt(at func(off int64, n int) []byte, off int64) bool {
+	n := 30 + len(e.name)
+	h := at(off, n)
+	return len(h) >= n && string(h[:4]) == "PK\x03\x04" && string(h[30:]) == e.name
+}
+
+// try probiert die Verschiebung dd (Datenträger − Datei) für das Folgestück.
+func (z *zipJoin) try(k int, bs []int64, dd int64) bool {
+	e := z.d.ents[k]
+	var good []int64
+	for _, b := range bs {
+		if b+dd < 0 || b+dd >= z.devSize {
+			continue
+		}
+		mm := z.m.clone()
+		mm.cut(b, b+dd)
+		fr := &fragReader{z.src, mm}
+		ok, _, _ := zipCheck(fr, e, z.d.size)
+		if z.budget -= e.csize; z.budget < 0 {
+			return false
+		}
+		at := func(off int64, n int) []byte { return rd(fr, off, n) }
+		if !ok || k+1 < len(z.d.ents) && !z.d.ents[k+1].headAt(at, z.end(k)) {
+			continue
+		}
+		good = append(good, b)
+		if e.method == 0 || e.method == 8 {
+			break // CRC-32 bestätigt: weitere Grenzen ergäben andere Bytes
+		}
+	}
+	if len(good) == 0 {
+		return false
+	}
+	sort.Slice(good, func(i, j int) bool { return good[i] < good[j] })
+	z.cutAt(good, dd)
+	return true
+}
+
+// cutAt legt die Grenze auf eine der gleichwertigen Stellen (aufsteigend sortiert).
+func (z *zipJoin) cutAt(good []int64, dd int64) {
+	b := good[0]
+	if len(good) > 1 {
+		var unsure int64
+		var g bool
+		if b, unsure, g = pickBoundary(good, dd, z.disk0, z.o, nil, nil); g {
+			z.geo++
+		}
+		z.unsure += unsure
+	}
+	z.m.cut(b, b+dd)
+}
+
+// atNextHead sucht das Folgestück am lokalen Kopf des nächsten Eintrags.
+func (z *zipJoin) atNextHead(k int, bs []int64, tail int64) bool {
+	if k+1 >= len(z.d.ents) {
+		return false
+	}
+	next, cur, win := z.end(k), z.m.disk(z.verified), z.o.window()
+	seen := map[int64]bool{tail: true}
+	look := func(from, to int64) bool {
+		return fragDisk(z.src, z.devSize, from, to, z.disk0+next, z.stop, func(y int64, at func(off int64, n int) []byte) bool {
+			dd := y - next
+			if !z.d.ents[k+1].headAt(at, y) || seen[dd] {
+				return false
+			}
+			seen[dd] = true
+			return z.try(k, bs, dd)
+		})
+	}
+	return look(cur, cur+win) || look(cur-win, cur)
+}
+
+// placeDir setzt das zentrale Verzeichnis an seinen Platz.
+func (z *zipJoin) placeDir() bool {
+	if z.m.disk(z.d.cdOff) == z.d.cdDisk {
+		return true
+	}
+	var bs []int64
+	for b := (z.verified + fragBlock - 1) / fragBlock * fragBlock; b <= z.d.cdOff; b += fragBlock {
+		bs = append(bs, b)
+	}
+	bs = z.m.onDev(bs, z.devSize)
+	if len(bs) == 0 {
+		return false
+	}
+	tail := z.d.cdDisk - z.d.cdOff
+	b, unsure, g := pickBoundary(bs, tail, z.disk0, z.o, nil, nil)
+	if g {
+		z.geo++
+	}
+	z.unsure += unsure
+	z.m.cut(b, b+tail)
+	return true
+}
+
+func (z *zipJoin) result() *fragResult {
+	res := &fragResult{m: z.m, frags: len(z.m.ext), unsure: z.unsure}
+	res.proof = fmt.Sprintf("%d Bruchstücke; alle %d Einträge entpackt, CRC-32 und Größe stimmen mit dem zentralen Verzeichnis überein", res.frags, len(z.d.ents)-z.unchecked)
+	if z.unchecked > 0 {
+		res.proof += fmt.Sprintf("; %d Einträge mit anderem Packverfahren ungeprüft", z.unchecked)
+	}
+	if z.geo > 0 {
+		res.proof += fmt.Sprintf("; %d Grenze(n) über die Clustergröße (%d KiB) festgelegt", z.geo, z.o.Cluster>>10)
 	}
 	if res.unsure > 0 {
 		res.proof += fmt.Sprintf("; Herkunft von %d Bytes zwischen Einträgen nicht eindeutig", res.unsure)
 	}
-	return res, true
+	return res
 }
 
 // zipProgress entpackt Eintrag e und liefert, ob er stimmt, und wie weit (Dateioffset) die
