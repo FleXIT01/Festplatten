@@ -221,7 +221,10 @@ func intactJPEG(b []byte) bool {
 	if n > 10 || sos < 2 || b[sos] != 0xFF || b[sos+1] != 0xDA || b[sos+3] != byte(6+2*len(l.comps)) {
 		return false
 	}
-	for i := range l.comps { // jede Komponente genau einmal
+	for i := range l.comps { // jede Komponente genau einmal; Baseline kennt nur die Tabellen 0 und 1
+		if b[sos+6+int64(2*i)]&0xEE != 0 {
+			return false
+		}
 		for k := 0; k < i; k++ {
 			if b[sos+5+int64(2*i)] == b[sos+5+int64(2*k)] {
 				return false
