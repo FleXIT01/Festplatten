@@ -121,6 +121,7 @@ func (f flipR) ReadAt(p []byte, off int64) (int, error) {
 
 // Beschädigte Metadaten dürfen nie zum Absturz oder zu Endlosschleifen führen.
 func TestReFSBeschaedigt(t *testing.T) {
+	t.Parallel()
 	img := loadSparse(t, "refs-3.14")
 	var meta []int64
 	for b := range img.blk {

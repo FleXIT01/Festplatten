@@ -46,6 +46,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   gespeichert. Bisher konnte eine halbe Datei zurückbleiben.
 - **Zentrale:** Konnte ein Zertifikat nicht ins Verzeichnis eingetragen werden, galt es bei der nächsten Zustellung als
   schon vorhanden und fehlte in der Liste.
+  Das Prüfprotokoll läuft nach einem Absturz mitten im Schreiben richtig weiter.
 - **`fpt slack --out`:** War das Ziellaufwerk voll, meldete fpt trotzdem „Geschrieben“, und die Dateien waren
   unvollständig. Jetzt bricht es mit einem Fehler ab.
 - **Freien Speicher überschreiben (`fpt freespace`)** galt auch dann als „ERFOLGREICH“, wenn das Laufwerk mittendrin einen

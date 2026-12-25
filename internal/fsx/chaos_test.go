@@ -104,6 +104,7 @@ func TestChaosCorruptedImages(t *testing.T) {
 	for _, name := range imgs {
 		name := name
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			orig := loadGz(t, filepath.Join("testdata", name))
 			chaosImage(t, orig, rounds)
 		})

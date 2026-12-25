@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -55,17 +56,29 @@ func AppendAudit(dir, who, action, object, details, ip string) error {
 	auditMu.Lock()
 	defer auditMu.Unlock()
 	p := filepath.Join(dir, auditFile)
-	last, n := lastAudit(p)
+	last, n, whole, err := lastAudit(p)
+	if err != nil {
+		return err // sonst finge die Prüfkette von vorne an
+	}
 	e := AuditEntry{N: n + 1, Time: time.Now().UTC().Truncate(time.Millisecond), Who: clip(who, 80), Action: action,
 		Object: clip(object, 200), Details: clip(details, 500), IP: clip(ip, 64), Prev: last}
 	e.Hash = e.compute()
 	b, _ := json.Marshal(e)
+	b = append(b, '\n')
+	if !whole { // Nach einem Absturz steht dort eine halbe Zeile. Sie bleibt, der neue Eintrag beginnt darunter.
+		b = append([]byte{'\n'}, b...)
+	}
 	f, err := os.OpenFile(p, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if _, err := f.Write(append(b, '\n')); err != nil {
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(b); err != nil {
+		_ = f.Truncate(st.Size()) // keinen halben Eintrag stehen lassen
 		return err
 	}
 	return f.Sync()
@@ -84,30 +97,40 @@ func clip(s string, n int) string {
 	return s
 }
 
-// lastAudit liefert Prüfsumme und Nummer des letzten Eintrags.
-func lastAudit(p string) (string, int) {
+// lastAudit liefert Prüfsumme und Nummer des letzten Eintrags. whole: Die Datei endet mit einer ganzen Zeile.
+func lastAudit(p string) (hash string, n int, whole bool, err error) {
 	f, err := os.Open(p)
+	if os.IsNotExist(err) {
+		return "", 0, true, nil
+	}
 	if err != nil {
-		return "", 0
+		return "", 0, false, err
 	}
 	defer f.Close()
-	st, _ := f.Stat()
-	// nur das Ende lesen
-	const tail = 64 << 10
-	off := int64(0)
-	if st != nil && st.Size() > tail {
-		off = st.Size() - tail
+	st, err := f.Stat()
+	if err != nil {
+		return "", 0, false, err
 	}
-	b := make([]byte, tail)
-	n, _ := f.ReadAt(b, off)
-	lines := strings.Split(strings.TrimRight(string(b[:n]), "\n"), "\n")
+	if st.Size() == 0 {
+		return "", 0, true, nil
+	}
+	// nur das Ende lesen
+	b := make([]byte, 64<<10)
+	if int64(len(b)) > st.Size() {
+		b = b[:st.Size()]
+	}
+	if _, err := io.ReadFull(io.NewSectionReader(f, st.Size()-int64(len(b)), int64(len(b))), b); err != nil {
+		return "", 0, false, err
+	}
+	whole = b[len(b)-1] == '\n'
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
 	for i := len(lines) - 1; i >= 0; i-- {
 		var e AuditEntry
 		if json.Unmarshal([]byte(lines[i]), &e) == nil && e.Hash != "" {
-			return e.Hash, e.N
+			return e.Hash, e.N, whole, nil
 		}
 	}
-	return "", 0
+	return "", 0, whole, nil
 }
 
 // AuditCheck ist das Ergebnis der Prüfung.
