@@ -3724,4 +3724,5 @@ var enPairs = [...][2]string{
 	{"Nicht fertig – der Stand ist gesichert. Weitermachen: denselben Befehl noch einmal starten.", "Not finished – the progress is saved. To continue, run the same command again."},
 	{"auf %s ist keine Verschlüsselung unterbrochen – vielleicht ist sie schon fertig: mit dem Kennwort öffnen (fpt unlock)", "there is no interrupted encryption on %s – it may already be finished: open it with the password (fpt unlock)"},
 	{"%s ist fertig verschlüsselt, es gibt nichts fortzusetzen", "%s is fully encrypted, there is nothing to resume"},
+	{"Name für %s auf %d Zeichen gekürzt: %q → %q", "Name for %s shortened to %d characters: %q → %q"},
 }

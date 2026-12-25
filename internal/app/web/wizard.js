@@ -282,10 +282,11 @@ async function pickInto(k, mode, ext) {
 function pickFile(o) {
   // o.mode: file | save | dir | any
   return new Promise(res => {
-    let dir = '', sel = '', name = '', want = o.mode === 'dir' ? (o.start || '') : '';
-    if (o.start) { const i = Math.max(o.start.lastIndexOf('/'), o.start.lastIndexOf('\\')); if (o.mode === 'dir') dir = o.start; else if (i > 0) { dir = o.start.slice(0, i) || '/'; name = o.start.slice(i + 1); } }
+    const startAt = o.start || S.lastDir || '';
+    let dir = '', sel = '', name = '', want = o.mode === 'dir' ? (startAt || '') : '';
+    if (startAt) { const i = Math.max(startAt.lastIndexOf('/'), startAt.lastIndexOf('\\')); if (o.mode === 'dir') dir = startAt; else if (i > 0) { dir = startAt.slice(0, i) || '/'; name = o.start ? startAt.slice(i + 1) : ''; } }
     let done = false;
-    const finish = v => { if (done) return; done = true; $('#modal').onclose = null; hideModal(); res(v); };
+    const finish = v => { if (done) return; done = true; $('#modal').onclose = null; hideModal(); if (v) { const i = Math.max(v.lastIndexOf('/'), v.lastIndexOf('\\')); S.lastDir = o.mode === 'dir' ? v : (i > 0 ? v.slice(0, i) : dir); } res(v); };
     const load = async d => {
       let r;
       try { r = await api('/api/browse?dir=' + encodeURIComponent(d)); } catch (e) { toast(esc(e.message), 'bad'); return; }

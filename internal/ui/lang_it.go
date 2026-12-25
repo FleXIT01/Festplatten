@@ -3684,6 +3684,7 @@ var itPairs = [...][2]string{
 	{"Not finished – the progress is saved. To continue, run the same command again.", "Non terminato: l'avanzamento è salvato. Per continuare, eseguire di nuovo lo stesso comando."},
 	{"there is no interrupted encryption on %s – it may already be finished: open it with the password (fpt unlock)", "su %s non c'è nessuna cifratura interrotta; forse è già finita: aprire con la password (fpt unlock)"},
 	{"%s is fully encrypted, there is nothing to resume", "%s è completamente cifrato, non c'è nulla da riprendere"},
+	{"Name for %s shortened to %d characters: %q → %q", "Nome per %s abbreviato a %d caratteri: %q → %q"},
 }
 
 func init() { register("it", itPairs[:]) }

@@ -1253,5 +1253,6 @@ window.FPT_XL = {
   "Partition change interrupted": "Przerwano zmianę partycji",
   "Do not use the partitions! Click here and resume.": "Nie używaj partycji! Kliknij tutaj i wznów.",
   "Resume encryption": "Wznów szyfrowanie",
-  "fpt carries on where it stopped. Do not format until then.": "fpt kontynuuje od miejsca przerwania. Do tego czasu nie formatować."
+  "fpt carries on where it stopped. Do not format until then.": "fpt kontynuuje od miejsca przerwania. Do tego czasu nie formatować.",
+  "A text file with one possible password per line. Free lists (e.g. \"rockyou.txt\") are available online; your own list of likely passwords works too.": "Plik tekstowy z jednym możliwym hasłem w wierszu. W sieci są darmowe listy (np. „rockyou.txt”); własna lista przypuszczalnych haseł też się nada."
 };

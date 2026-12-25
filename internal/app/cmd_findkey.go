@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
@@ -175,6 +176,9 @@ func cmdDecrypt(args []string) error {
 		}
 		dst = d
 	} else {
+		if dir := filepath.Dir(dstPath); dir != "" {
+			_ = os.MkdirAll(dir, 0o755) // Zielordner anlegen, sonst scheitert das Erstellen (Issue #14)
+		}
 		d, err := disk.Open(dstPath, disk.OpenOptions{Write: true, Create: true})
 		if err != nil {
 			return err

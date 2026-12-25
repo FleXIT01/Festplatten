@@ -572,11 +572,31 @@ func partitionNode(diskPath string, n int) string {
 	return ""
 }
 
+// labelMax ist die größte Zeichenzahl, die ein Dateisystem für den Namen zulässt. Ein zu langer Name
+// lässt sonst den Systemformatierer abbrechen (mkfs.exfat: „input string is too long“, Issue #18).
+var labelMax = map[string]int{"fat32": 11, "vfat": 11, "exfat": 11, "xfs": 12, "ext2": 16, "ext3": 16, "ext4": 16, "ntfs": 32, "f2fs": 512, "btrfs": 255}
+
+// capLabel kürzt den Datenträgernamen auf das für das Dateisystem erlaubte Maß und weist darauf hin.
+func capLabel(fsName, label string) string {
+	max, ok := labelMax[fsName]
+	if !ok || label == "" {
+		return label
+	}
+	r := []rune(label)
+	if len(r) <= max {
+		return label
+	}
+	short := strings.TrimSpace(string(r[:max]))
+	ui.Warn("Name für %s auf %d Zeichen gekürzt: %q → %q", strings.ToUpper(fsName), max, label, short)
+	return short
+}
+
 func formatPartition(d disk.Device, inf *disk.Info, t *part.Table, p *part.Partition, fsName, label string) error {
 	ss := int64(t.SectorSize)
 	off := int64(p.StartLBA) * ss
 	size := int64(p.Sectors()) * ss
 	fsName = strings.ToLower(fsName)
+	label = capLabel(fsName, label)
 	if fsName == "fat32" || fsName == "vfat" {
 		ui.Info("Formatiere FAT32 (fpt-eigener Formatierer) ...")
 		if err := fsx.FormatFAT32(d, off, size, int(ss), label, uint32(p.StartLBA)); err != nil {

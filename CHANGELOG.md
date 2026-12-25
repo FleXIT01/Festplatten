@@ -28,6 +28,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Abstürze bei beschädigten Laufwerken und Abbildern:** Unsinnige Längenangaben ließen fpt auf 32-Bit-Systemen abstürzen,
   etwa bei btrfs, F2FS, LVM, Storage Spaces, DMG, Windows-ISOs und Videos. Bei der Suche nach Schattenkopien konnte fpt
   wegen einer kaputten Partitionstabelle bis zu 1 TB Speicher anfordern.
+- **Laufwerk formatieren mit langem Namen:** Ein Datenträgername über der zulässigen Länge ließ den Formatierer abbrechen
+  (exFAT: „input string is too long“). fpt kürzt den Namen jetzt passend zum Dateisystem und sagt es.
+- **Hardware-Test an USB-Sticks:** Löschverfahren (SCSI Sanitize), die der Stick gar nicht beherrscht, zählten als Fehler.
+  Jetzt stehen sie als „nicht unterstützt“ im Protokoll, nicht als Fehler.
+- **Dauerhaft entschlüsseln:** scheiterte mit „no such file or directory“, wenn der Zielordner noch nicht angelegt war.
+- **Dateiauswahl:** merkt sich den zuletzt verwendeten Ordner, und bei der Kennwortsuche erklärt ein Hinweis, was eine Wortliste ist.
 - **Nach einem Absturz weitermachen:**
   - `fpt backup`: Der Sicherungsordner blieb bis zu 10 Minuten gesperrt. Am selben Rechner geht es jetzt sofort weiter.
   - `fpt carve --resume` klappt auch, wenn der Absturz in den ersten 10 Sekunden war.

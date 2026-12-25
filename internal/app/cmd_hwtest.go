@@ -385,6 +385,11 @@ func (t *hwTest) erase(m string) (string, string, interface{}) {
 	}
 	r := sanitize.RunVerified(t.d, t.caps, m, "", 1)
 	if !r.Success {
+		// Verfahren, die das Gerät auf Nachfrage nicht bestätigt hat (USB-Sticks, Kartenleser), lehnen den
+		// Befehl oft rundweg ab. Das ist eine fehlende Funktion des Geräts, kein Fehler von fpt (Issue #21).
+		if unverifiedMethod(t.caps, m) {
+			return "NICHT UNTERSTÜTZT", "Gerät beherrscht dieses Verfahren nicht (" + r.Error + ")", r
+		}
 		return "FEHLER", r.Error, r
 	}
 	if r.Checked == 0 {
@@ -398,6 +403,19 @@ func (t *hwTest) erase(m string) (string, string, interface{}) {
 		return "FEHLER", fmt.Sprintf("Gegenprobe: %d von %d Testdateien nach der Löschung noch auffindbar – Löschung unwirksam", left, len(planted)), r
 	}
 	return "OK", fmt.Sprintf("in %s; %d Stichproben alle verändert; Gegenprobe: 0 von %d Testdateien auffindbar", ui.Duration(r.Finished.Sub(r.Started)), r.Checked, len(planted)), r
+}
+
+// unverifiedMethod sagt, ob das Gerät das Löschverfahren auf Nachfrage nicht bestätigt hat.
+func unverifiedMethod(c *sanitize.Caps, id string) bool {
+	if c == nil {
+		return false
+	}
+	for _, o := range c.Options {
+		if o.ID == id {
+			return o.Unverified
+		}
+	}
+	return false
 }
 
 // fillRandom schreibt n zufällige 64-KiB-Blöcke an zufällige Stellen und liest sie zurück.

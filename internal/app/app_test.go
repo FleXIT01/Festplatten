@@ -346,9 +346,14 @@ func TestE01CreateVerifyTamper(t *testing.T) {
 		t.Fatalf("erwartet mehrere Segmente: %v", segs)
 	}
 	mustOK(t, "image", "verify", e01)
-	// ein Byte im zweiten Segment verändern → Prüfung muss scheitern
+	// ein Byte im zweiten Segment verändern → Prüfung muss scheitern. Das Byte wird invertiert, damit die
+	// Änderung immer greift (ein fester Wert wäre dort zufällig schon vorhanden gewesen und hätte nichts geändert).
 	f, _ := os.OpenFile(segs[1], os.O_RDWR, 0)
-	f.WriteAt([]byte{0x42}, 400000)
+	old := make([]byte, 1)
+	if _, err := f.ReadAt(old, 400000); err != nil {
+		t.Fatal(err)
+	}
+	f.WriteAt([]byte{old[0] ^ 0xFF}, 400000)
 	f.Close()
 	if code, o := runFpt(t, "image", "verify", e01); code == 0 {
 		t.Fatalf("Manipulation nicht erkannt:\n%s", o)

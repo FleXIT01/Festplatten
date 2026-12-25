@@ -795,6 +795,7 @@ const EN = {
   "Kennwort zu kurz – mindestens": "Password too short – at least",
   "Das Kennwort darf nicht mit einem Leerzeichen beginnen oder enden.": "The password must not begin or end with a space.",
   "Die beiden Kennwörter stimmen nicht überein.": "The two passwords do not match.",
+  "Eine Textdatei mit einem möglichen Kennwort je Zeile. Kostenlose Listen (z. B. „rockyou.txt“) findest du im Netz; eine eigene Liste mit vermuteten Kennwörtern geht auch.": "A text file with one possible password per line. Free lists (e.g. \"rockyou.txt\") are available online; your own list of likely passwords works too."
 };
 
 // Texte mit eingesetzten Werten

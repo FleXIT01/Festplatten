@@ -3684,6 +3684,7 @@ var nlPairs = [...][2]string{
 	{"Not finished – the progress is saved. To continue, run the same command again.", "Niet klaar – de voortgang is opgeslagen. Voer dezelfde opdracht opnieuw uit om verder te gaan."},
 	{"there is no interrupted encryption on %s – it may already be finished: open it with the password (fpt unlock)", "op %s is geen versleuteling onderbroken – misschien is ze al klaar: open het station met het wachtwoord (fpt unlock)"},
 	{"%s is fully encrypted, there is nothing to resume", "%s is volledig versleuteld, er valt niets te hervatten"},
+	{"Name for %s shortened to %d characters: %q → %q", "Naam voor %s ingekort tot %d tekens: %q → %q"},
 }
 
 func init() { register("nl", nlPairs[:]) }
