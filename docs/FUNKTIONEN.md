@@ -145,6 +145,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Sammel-Löschbericht (PDF) | Viele Zertifikate aus einem Ordner zu einem PDF-Nachweis zusammenfassen – mit Firmenlogo (fpt config logo). | `fpt cert report` |
 | Zertifikatsliste (CSV/JSON) | Alle Zertifikate eines Ordners als Tabelle für Excel, Inventar- oder Ticketsystem: Inventarnr., Seriennr., Ergebnis, Stufe – Signaturen geprüft. | `fpt cert export` |
 | Prüfkette prüfen | Alle Löschzertifikate eines Ordners als lückenlose Kette prüfen: Signaturen, laufende Nummern und Vorgänger-Hashes. Fehlt oder ändert sich ein Zertifikat, wird die Stelle gemeldet. | `fpt cert chain` |
+| Einzelnes Zertifikat prüfen | Ein einzelnes Löschzertifikat (JSON) prüfen – etwa eines, das du per Mail bekommen hast. fpt prüft die Signatur und zeigt die Eckdaten. Mit dem öffentlichen Schlüssel der Organisation wird auch belegt, dass es von dieser Stelle stammt. | `fpt cert verify` |
 | Zeitstempel für Zertifikat (RFC 3161) | Ein Zeitstempeldienst bestätigt mit seiner Signatur, wann das Zertifikat existierte. Gesendet wird nur die Prüfsumme (SHA-256) – nie der Inhalt. Der Zeitstempel liegt als .tsr neben dem Zertifikat. | `fpt cert timestamp` |
 | Zertifikate auf USB-Stick sichern | Kopiert alle Zertifikate auf einen USB-Stick, prüft jede Datei und die Prüfkette. Im Live-System unbedingt vor dem Ausschalten – es vergisst beim Ausschalten alles. Dort den Stick als Laufwerk wählen, sonst den Ordner des Sticks. | `fpt cert save` |
 | Löschstation | Jedes neu angeschlossene Laufwerk (Wechselrahmen, Dock, USB) wird automatisch gelöscht – mit Zertifikat und Etikett. Vorhandene Laufwerke bleiben unberührt; läuft, bis der Auftrag abgebrochen wird. | `fpt station --confirm-station` |
@@ -311,7 +312,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 122 Assistenten.
+Insgesamt 123 Assistenten.
 
 ---
 

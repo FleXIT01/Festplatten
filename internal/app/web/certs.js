@@ -6,7 +6,7 @@ async function viewCerts(v, dir) {
   const g = routeGen;
   const r = await api('/api/certs' + (dir ? '?dir=' + encodeURIComponent(dir) : ''));
   if (!stillShown(g)) return;
-  let h = `<div class="row"><h1>Zertifikate</h1><span class="spacer"></span><a class="btn" href="#/task/certchain?dir=${encodeURIComponent(r.dir)}">${ic('shield')} Prüfkette prüfen</a><button id="cdir">${ic('folder')} Ordner wählen …</button></div><p class="sub mono small">${esc(r.dir)}</p>`;
+  let h = `<div class="row"><h1>Zertifikate</h1><span class="spacer"></span><a class="btn" href="#/task/certchain?dir=${encodeURIComponent(r.dir)}">${ic('shield')} Prüfkette prüfen</a><a class="btn" href="#/task/certverify">${ic('shield')} Einzelnes Zertifikat prüfen</a><button id="cdir">${ic('folder')} Ordner wählen …</button></div><p class="sub mono small">${esc(r.dir)}</p>`;
   if (!r.certs.length) h += '<div class="card empty">Keine Zertifikate in diesem Ordner. Sie entstehen beim sicheren Löschen.</div>';
   else {
     if (r.chainLen > 0) {

@@ -1254,5 +1254,8 @@ window.FPT_XL = {
   "Do not use the partitions! Click here and resume.": "¡No use las particiones! Haga clic aquí y continúe.",
   "Resume encryption": "Continuar el cifrado",
   "fpt carries on where it stopped. Do not format until then.": "fpt sigue donde lo dejó. No formatear hasta entonces.",
-  "A text file with one possible password per line. Free lists (e.g. \"rockyou.txt\") are available online; your own list of likely passwords works too.": "Un archivo de texto con una posible contraseña por línea. Hay listas gratuitas (p. ej. «rockyou.txt») en Internet; también sirve tu propia lista de contraseñas probables."
+  "A text file with one possible password per line. Free lists (e.g. \"rockyou.txt\") are available online; your own list of likely passwords works too.": "Un archivo de texto con una posible contraseña por línea. Hay listas gratuitas (p. ej. «rockyou.txt») en Internet; también sirve tu propia lista de contraseñas probables.",
+  "Verify a single certificate": "Verificar un certificado individual",
+  "Verify a single erasure certificate (JSON) – for example one you received by email. fpt checks the signature and shows the key details. With the organization's public key it also proves the certificate came from that source.": "Verificar un certificado de borrado individual (JSON), por ejemplo uno recibido por correo. fpt comprueba la firma y muestra los datos clave. Con la clave pública de la organización también demuestra que procede de esa fuente.",
+  "Certificate file (.json)": "Archivo de certificado (.json)"
 };
