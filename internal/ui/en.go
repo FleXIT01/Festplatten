@@ -3680,4 +3680,5 @@ var enPairs = [...][2]string{
 	{"unvollständig", "incomplete"},
 	{"F2FS: Cluster %d: %v", "F2FS: cluster %d: %v"},
 	{"Bereich muss an Sektorgrenzen ausgerichtet sein", "The range must be aligned to sector boundaries"},
+	{"FAT32 kann am Anfang höchstens %d KB freihalten", "FAT32 can keep at most %d KB free at the start"},
 }

@@ -331,10 +331,10 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - name: chkdsk nimmt exFAT von fpt an
+      - name: chkdsk nimmt exFAT und FAT32 von fpt an
         env:
           FPT_CHKDSK: '1'
-        run: go test ./internal/fsx -run ExFATChkdsk -v -count=1
+        run: go test ./internal/fsx -run Chkdsk -v -count=1
 
   windows-veracrypt:
     runs-on: windows-latest

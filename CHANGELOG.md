@@ -63,6 +63,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Unterbrechung nicht überschreiben ließen. Beides ist behoben, und das Zertifikat nennt die tatsächlich gemachte Prüfung.
 - **Teillöschung:** Brach sie gleich am Anfang wegen zu vieler defekter Sektoren ab und wurde dann fortgesetzt, hätte fpt
   auch Daten vor dem gewählten Bereich überschrieben. Das ist jetzt ausgeschlossen.
+- **FAT32-Sticks mit Umlauten im Namen:** Aus „Büro“ wurde unter Windows Zeichensalat. fpt schreibt und liest solche Namen
+  jetzt richtig. Unter Linux ließen sich Partitionen mit so einem Namen außerdem nicht umbauen, auch wenn Windows sie
+  formatiert hatte. Das geht jetzt.
 - **Laufwerksüberwachung (`fpt monitor`):** Kam eine Warn-E-Mail nicht durch, zum Beispiel ohne Internet, ging die Warnung
   verloren. Jetzt versucht fpt es nach der nächsten Messung noch einmal. „Anhalten“ und Strg+C wirken sofort.
 - **Klonen auf ein kleineres Laufwerk:** Ein Fehler beim Sichern der Partitionstabelle wird jetzt gemeldet.

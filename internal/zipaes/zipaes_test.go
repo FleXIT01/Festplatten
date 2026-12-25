@@ -138,9 +138,6 @@ func TestExtractUnsafe(t *testing.T) {
 
 // Archive aus Windows: Umlaute in DOS-Kodierung ohne Kennzeichen, von Linux/macOS UTF-8 ohne Kennzeichen.
 func TestExtractDOSNames(t *testing.T) {
-	if len(cp850) != 128 {
-		t.Fatal(len(cp850))
-	}
 	p := filepath.Join(t.TempDir(), "x.zip")
 	f, _ := os.Create(p)
 	zw := zip.NewWriter(f)

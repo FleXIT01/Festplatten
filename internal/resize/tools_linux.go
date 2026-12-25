@@ -420,6 +420,8 @@ func fatFsckBenign(out string) bool {
 		regexp.MustCompile(`^Volume label .* stored in root directory and label .* stored in boot sector are different\.?$`),
 		regexp.MustCompile(`^Auto-copying volume label from root directory to boot sector\.?$`),
 		regexp.MustCompile(`^Auto-removing label from boot sector\.?$`),
+		regexp.MustCompile(`^Volume label .* stored in root directory is not valid\.?$`), // Umlaute, fpt bis 2.13
+		regexp.MustCompile(`^Auto-removing label\.?$`),
 		regexp.MustCompile(`^Dirty bit is set\. Fs was not properly unmounted and some data may be corrupt\.?$`),
 		regexp.MustCompile(`^Automatically removing dirty bit\.?$`),
 		regexp.MustCompile(`^Leaving filesystem unchanged\.?$`),

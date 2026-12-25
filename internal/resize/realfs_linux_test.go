@@ -413,6 +413,9 @@ func TestFatFsckBenign(t *testing.T) {
 	if !fatFsckBenign(label) {
 		t.Fatal("Windows-Datenträgername muss als harmlos gelten")
 	}
+	if !fatFsckBenign("fsck.fat 4.2 (2021-01-31)\nVolume label 'B_RO' stored in root directory is not valid.\n  Auto-removing label.\n\nLeaving filesystem unchanged.\n/dev/loop0: 3 files, 5/100 clusters\n") {
+		t.Fatal("Umlaut im Namen muss als harmlos gelten")
+	}
 	bad := "fsck.fat 4.2 (2021-01-31)\n/A.TXT\n  File size is 4096 bytes, cluster chain length is 0 bytes.\n  Truncating file to 0 bytes.\nLeaving filesystem unchanged.\n/dev/loop0: 3 files, 5/100 clusters\n"
 	if fatFsckBenign(bad) {
 		t.Fatal("echter Fehler darf nicht als harmlos gelten")

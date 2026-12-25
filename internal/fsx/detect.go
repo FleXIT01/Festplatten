@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/cp850"
 	"strings"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // ReaderAt ist die minimale Leseschnittstelle.
@@ -151,7 +153,11 @@ func ParseBoot(b []byte) *Info {
 }
 
 func fatLabel(b []byte) string {
-	s := strings.TrimSpace(string(b))
+	s := string(b)
+	if !utf8.Valid(b) {
+		s = cp850.String(b)
+	}
+	s = strings.TrimSpace(s)
 	if s == "NO NAME" {
 		return ""
 	}

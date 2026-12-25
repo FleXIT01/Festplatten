@@ -3640,6 +3640,7 @@ var esPairs = [...][2]string{
 	{"incomplete", "incompleto"},
 	{"F2FS: cluster %d: %v", "F2FS: clúster %d: %v"},
 	{"The range must be aligned to sector boundaries", "El rango debe estar alineado con los límites de sector"},
+	{"FAT32 can keep at most %d KB free at the start", "FAT32 puede dejar libres como máximo %d KB al principio"},
 }
 
 func init() { register("es", esPairs[:]) }

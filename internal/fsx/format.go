@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"strings"
+
+	"github.com/flexit01/festplatten/internal/cp850"
 )
 
 // WriterAt ist die minimale Schreibschnittstelle.
@@ -19,14 +21,18 @@ func FormatFAT32(w WriterAt, off, size int64, bps int, label string, hiddenLBA u
 	return FormatFAT32Reserve(w, off, size, bps, label, hiddenLBA, 0)
 }
 
-// FormatFAT32Reserve lässt die ersten reserve Bytes (außer den Bootsektoren) unbenutzt.
-func FormatFAT32Reserve(w WriterAt, off, size int64, bps int, label string, hiddenLBA uint32, reserve int64) error {
-	if bps <= 0 {
-		bps = 512
-	}
-	total := size / int64(bps)
+// fat32Geo ist die Aufteilung eines FAT32-Dateisystems, alles in Sektoren.
+type fat32Geo struct {
+	bps, spc, total, reserved, fatsz, clusters int64
+}
+
+const nfats = 2
+
+// newFAT32Geo wählt die Clustergröße nach der Empfehlung von Microsoft und richtet den Datenbereich auf 1 MiB aus.
+func newFAT32Geo(size, bps, hidden, reserve int64) (*fat32Geo, error) {
+	total := size / bps
 	if total > 0xFFFFFFFF {
-		return fmt.Errorf("FAT32 unterstützt maximal 2 TiB bei %d-Byte-Sektoren", bps)
+		return nil, fmt.Errorf("FAT32 unterstützt maximal 2 TiB bei %d-Byte-Sektoren", bps)
 	}
 	// Clustergröße nach Microsoft-Empfehlung
 	var spc int64
@@ -42,25 +48,24 @@ func FormatFAT32Reserve(w WriterAt, off, size int64, bps int, label string, hidd
 	default:
 		spc = 64
 	}
-	spc = spc * 512 / int64(bps)
+	spc = spc * 512 / bps
 	if spc < 1 {
 		spc = 1
 	}
-	const nfats = 2
 	var reserved, fatsz, clusters int64
 	for {
 		reserved = 32
-		if r := reserve / int64(bps); r > reserved {
+		if r := reserve / bps; r > reserved {
 			reserved = r
 		}
 		for tries := 0; tries < 8; tries++ {
 			tmp1 := total - reserved
-			tmp2 := int64(bps/4)*spc + nfats/2
+			tmp2 := bps/4*spc + nfats/2
 			fatsz = (tmp1 + tmp2 - 1) / tmp2
 			// Datenbereich auf 1 MiB ausrichten
 			dataStart := reserved + nfats*fatsz
-			al := int64(1<<20) / int64(bps)
-			if rem := (int64(hiddenLBA) + dataStart) % al; rem != 0 && total > 4*al && tries < 7 {
+			al := int64(1<<20) / bps
+			if rem := (hidden + dataStart) % al; rem != 0 && total > 4*al && tries < 7 {
 				reserved += al - rem
 				continue
 			}
@@ -73,42 +78,41 @@ func FormatFAT32Reserve(w WriterAt, off, size int64, bps int, label string, hidd
 		spc /= 2
 	}
 	if clusters < 65525 {
-		return fmt.Errorf("Partition zu klein für FAT32 (%d Cluster, mind. 65525 nötig – mind. ca. 33 MB)", clusters)
+		return nil, fmt.Errorf("Partition zu klein für FAT32 (%d Cluster, mind. 65525 nötig – mind. ca. 33 MB)", clusters)
 	}
 	if clusters > 0x0FFFFFF5 {
-		return fmt.Errorf("Partition zu groß für FAT32")
+		return nil, fmt.Errorf("Partition zu groß für FAT32")
 	}
-	lbl := strings.ToUpper(label)
-	if lbl == "" {
-		lbl = "NO NAME"
+	if reserved > 0xFFFF {
+		return nil, fmt.Errorf("FAT32 kann am Anfang höchstens %d KB freihalten", 0xFFFF*bps>>10)
 	}
-	if len(lbl) > 11 {
-		lbl = lbl[:11]
-	}
-	lbl11 := []byte(fmt.Sprintf("%-11s", lbl))
+	return &fat32Geo{bps, spc, total, reserved, fatsz, clusters}, nil
+}
+
+// boot baut den Startsektor.
+func (g *fat32Geo) boot(lbl [11]byte, hiddenLBA uint32) []byte {
 	var vid [4]byte
 	_, _ = rand.Read(vid[:])
-
-	bs := make([]byte, bps)
+	bs := make([]byte, g.bps)
 	copy(bs[0:3], []byte{0xEB, 0x58, 0x90})
 	copy(bs[3:11], "MSWIN4.1")
-	binary.LittleEndian.PutUint16(bs[11:], uint16(bps))
-	bs[13] = byte(spc)
-	binary.LittleEndian.PutUint16(bs[14:], uint16(reserved))
+	binary.LittleEndian.PutUint16(bs[11:], uint16(g.bps))
+	bs[13] = byte(g.spc)
+	binary.LittleEndian.PutUint16(bs[14:], uint16(g.reserved))
 	bs[16] = nfats
 	bs[21] = 0xF8
 	binary.LittleEndian.PutUint16(bs[24:], 63)
 	binary.LittleEndian.PutUint16(bs[26:], 255)
 	binary.LittleEndian.PutUint32(bs[28:], hiddenLBA)
-	binary.LittleEndian.PutUint32(bs[32:], uint32(total))
-	binary.LittleEndian.PutUint32(bs[36:], uint32(fatsz))
+	binary.LittleEndian.PutUint32(bs[32:], uint32(g.total))
+	binary.LittleEndian.PutUint32(bs[36:], uint32(g.fatsz))
 	binary.LittleEndian.PutUint32(bs[44:], 2) // Root-Cluster
 	binary.LittleEndian.PutUint16(bs[48:], 1) // FSInfo
 	binary.LittleEndian.PutUint16(bs[50:], 6) // Backup-Boot
 	bs[64] = 0x80
 	bs[66] = 0x29
 	copy(bs[67:71], vid[:])
-	copy(bs[71:82], lbl11)
+	copy(bs[71:82], lbl[:])
 	copy(bs[82:90], "FAT32   ")
 	// Minimaler Bootcode: Meldung ausgeben und anhalten
 	msg := "Kein Betriebssystem auf diesem Datentraeger (fpt FAT32).\r\n"
@@ -116,62 +120,104 @@ func FormatFAT32Reserve(w WriterAt, off, size int64, bps int, label string, hidd
 	copy(bs[90:], code)
 	copy(bs[90+len(code):], msg)
 	bs[510], bs[511] = 0x55, 0xAA
+	return bs
+}
 
-	fsinfo := make([]byte, bps)
-	binary.LittleEndian.PutUint32(fsinfo[0:], 0x41615252)
-	binary.LittleEndian.PutUint32(fsinfo[484:], 0x61417272)
-	binary.LittleEndian.PutUint32(fsinfo[488:], uint32(clusters-1))
-	binary.LittleEndian.PutUint32(fsinfo[492:], 3)
-	binary.LittleEndian.PutUint32(fsinfo[508:], 0xAA550000)
+// fsinfo baut den Sektor mit der Zahl der freien Cluster.
+func (g *fat32Geo) fsinfo() []byte {
+	b := make([]byte, g.bps)
+	binary.LittleEndian.PutUint32(b[0:], 0x41615252)
+	binary.LittleEndian.PutUint32(b[484:], 0x61417272)
+	binary.LittleEndian.PutUint32(b[488:], uint32(g.clusters-1))
+	binary.LittleEndian.PutUint32(b[492:], 3)
+	binary.LittleEndian.PutUint32(b[508:], 0xAA550000)
+	return b
+}
 
-	sec := func(n int64) int64 { return off + n*int64(bps) }
-	write := func(at int64, b []byte) error {
-		_, err := w.WriteAt(b, at)
+// FormatFAT32Reserve lässt die ersten reserve Bytes (außer den Bootsektoren) unbenutzt.
+func FormatFAT32Reserve(w WriterAt, off, size int64, bps int, label string, hiddenLBA uint32, reserve int64) error {
+	if bps <= 0 {
+		bps = 512
+	}
+	g, err := newFAT32Geo(size, int64(bps), int64(hiddenLBA), reserve)
+	if err != nil {
 		return err
 	}
-	// Reservierten Bereich nullen
-	zero := make([]byte, 1<<20)
-	zeroRange := func(start, n int64) error {
-		for n > 0 {
-			k := int64(len(zero))
-			if k > n {
-				k = n
-			}
-			if err := write(start, zero[:k]); err != nil {
-				return err
-			}
-			start += k
-			n -= k
-		}
-		return nil
-	}
-	if err := zeroRange(sec(0), reserved*int64(bps)); err != nil {
+	lbl := fatName(label)
+	bs, info := g.boot(lbl, hiddenLBA), g.fsinfo()
+	sec := func(n int64) int64 { return off + n*g.bps }
+	if err := writeZeros(w, sec(0), g.reserved*g.bps); err != nil {
 		return err
 	}
-	for _, s := range [][2]interface{}{{int64(0), bs}, {int64(1), fsinfo}, {int64(6), bs}, {int64(7), fsinfo}} {
-		if err := write(sec(s[0].(int64)), s[1].([]byte)); err != nil {
+	for _, s := range []struct { // Startsektor und FSInfo, dazu die Sicherung ab Sektor 6
+		at   int64
+		data []byte
+	}{{0, bs}, {1, info}, {6, bs}, {7, info}} {
+		if _, err := w.WriteAt(s.data, sec(s.at)); err != nil {
 			return err
 		}
 	}
-	// FATs
+	first := make([]byte, g.bps)
+	binary.LittleEndian.PutUint32(first[0:], 0x0FFFFFF8)
+	binary.LittleEndian.PutUint32(first[4:], 0x0FFFFFFF)
+	binary.LittleEndian.PutUint32(first[8:], 0x0FFFFFFF)
 	for i := int64(0); i < nfats; i++ {
-		start := sec(reserved + i*fatsz)
-		if err := zeroRange(start, fatsz*int64(bps)); err != nil {
+		start := sec(g.reserved + i*g.fatsz)
+		if err := writeZeros(w, start, g.fatsz*g.bps); err != nil {
 			return err
 		}
-		f := make([]byte, bps)
-		binary.LittleEndian.PutUint32(f[0:], 0x0FFFFFF8)
-		binary.LittleEndian.PutUint32(f[4:], 0x0FFFFFFF)
-		binary.LittleEndian.PutUint32(f[8:], 0x0FFFFFFF)
-		if err := write(start, f); err != nil {
+		if _, err := w.WriteAt(first, start); err != nil {
 			return err
 		}
 	}
-	// Root-Verzeichnis mit Datenträgername
-	root := make([]byte, spc*int64(bps))
+	// Stammverzeichnis mit Datenträgername
+	root := make([]byte, g.spc*g.bps)
 	if label != "" {
-		copy(root[0:11], lbl11)
+		copy(root, lbl[:])
 		root[11] = 0x08
 	}
-	return write(sec(reserved+nfats*fatsz), root)
+	_, err = w.WriteAt(root, sec(g.reserved+nfats*g.fatsz))
+	return err
+}
+
+func writeZeros(w WriterAt, at, n int64) error {
+	zero := make([]byte, 1<<20)
+	for n > 0 {
+		k := int64(len(zero))
+		if k > n {
+			k = n
+		}
+		if _, err := w.WriteAt(zero[:k], at); err != nil {
+			return err
+		}
+		at, n = at+k, n-k
+	}
+	return nil
+}
+
+// plain ersetzt Buchstaben, die nicht in jeder DOS-Kodierung an derselben Stelle stehen.
+var plain = strings.NewReplacer("Á", "A", "Â", "A", "À", "A", "Ã", "A", "Ą", "A", "Ć", "C", "Č", "C", "Ê", "E", "Ë", "E", "È", "E", "Ę", "E",
+	"Í", "I", "Î", "I", "Ï", "I", "Ì", "I", "Ł", "L", "Ń", "N", "Ó", "O", "Ô", "O", "Ò", "O", "Õ", "O", "Ø", "O", "Œ", "OE", "Ś", "S", "Š", "S",
+	"Ú", "U", "Û", "U", "Ù", "U", "Ý", "Y", "Ź", "Z", "Ż", "Z", "Ž", "Z", "€", "EUR")
+
+// fatName wandelt einen Datenträgernamen in die 11 Zeichen um, die auf FAT stehen: Großbuchstaben in
+// DOS-Kodierung, unerlaubte Zeichen als „_“.
+func fatName(label string) (out [11]byte) {
+	copy(out[:], "           ")
+	if label = strings.TrimSpace(label); label == "" {
+		label = "NO NAME"
+	}
+	n := 0
+	for _, r := range plain.Replace(strings.ToUpper(label)) {
+		if n == len(out) {
+			break
+		}
+		c, ok := cp850.Byte(r)
+		if !ok || c < 0x20 || c == 0x7F || c >= 0x80 && !strings.ContainsRune("ÇÄÅÉÆÖÜÑß", r) || strings.IndexByte("*?.,;:/\\|+=<>[]\"", c) >= 0 {
+			c = '_'
+		}
+		out[n] = c
+		n++
+	}
+	return out
 }
