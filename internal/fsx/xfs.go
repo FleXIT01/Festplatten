@@ -237,48 +237,16 @@ func (x *XFS) Recover(f *FileEntry, w io.Writer) error {
 		_, err := w.Write(f.Resident)
 		return err
 	}
-	remaining := f.Size
-	buf := make([]byte, x.bs)
-	// Lücken über die logischen Offsets (sparse) berücksichtigen
-	exts := f.xfsExt
-	var pos int64
-	for _, e := range exts {
-		lo := int64(e.off) * x.bs
-		for pos < lo && remaining > 0 {
-			n := x.bs
-			if n > remaining {
-				n = remaining
-			}
-			w.Write(make([]byte, n))
-			pos += n
-			remaining -= n
+	c := newContent(w, f.Size)
+	for _, e := range f.xfsExt {
+		if err := c.zero(int64(e.off)*x.bs - c.pos); err != nil { // Lücke davor
+			return err
 		}
-		base := x.fsbToByte(e.block)
-		for b := int64(0); b < int64(e.count) && remaining > 0; b++ {
-			k, _ := x.r.ReadAt(buf, base+b*x.bs)
-			for i := k; i < len(buf); i++ {
-				buf[i] = 0
-			}
-			n := x.bs
-			if n > remaining {
-				n = remaining
-			}
-			if _, err := w.Write(buf[:n]); err != nil {
-				return err
-			}
-			pos += n
-			remaining -= n
+		if err := c.copy(x.r, x.fsbToByte(e.block), int64(e.count)*x.bs); err != nil {
+			return err
 		}
 	}
-	for remaining > 0 {
-		n := x.bs
-		if n > remaining {
-			n = remaining
-		}
-		w.Write(make([]byte, n))
-		remaining -= n
-	}
-	return nil
+	return c.finish(true)
 }
 
 type xdirent struct {

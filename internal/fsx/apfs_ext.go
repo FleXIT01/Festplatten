@@ -134,6 +134,8 @@ type apStream struct {
 	a    *APFS
 	exts []apExtent
 	size int64
+
+	missing int64 // so viele Bytes waren nicht lesbar
 }
 
 func (a *APFS) stream(exts []apExtent, size int64) *apStream {
@@ -176,14 +178,16 @@ func (s *apStream) ReadAt(p []byte, off int64) (int, error) {
 		}
 		rs, re := lo-es, hi-es
 		as, ae := rs&^511, (re+511)&^511
-		buf := read(s.a.r, s.a.off+int64(e.phys)*s.a.bs+as, int(ae-as))
-		if int64(len(buf)) < ae-as {
-			buf = append(buf, make([]byte, ae-as-int64(len(buf)))...)
-		}
+		buf := make([]byte, ae-as)
+		var gaps [][2]int
+		s.missing += readGaps(s.a.r, buf, s.a.off+int64(e.phys)*s.a.bs+as, func(from, to int) { gaps = append(gaps, [2]int{from, to}) })
 		if s.a.vek != nil {
 			base := e.crypto * uint64(s.a.bs/512) // crypto_id zählt in Blöcken
 			for u := int64(0); u*512 < int64(len(buf)); u++ {
 				s.a.vek.DecryptSector(buf[u*512:(u+1)*512], base+uint64(as/512+u))
+			}
+			for _, g := range gaps { // entschlüsselte Nullen wären Zufallsdaten
+				copy(buf[g[0]:g[1]], make([]byte, g[1]-g[0]))
 			}
 		}
 		copy(p[lo-off:hi-off], buf[rs-as:re-as])

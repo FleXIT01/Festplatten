@@ -462,28 +462,13 @@ func (h *HFS) Recover(f *FileEntry, w io.Writer) error {
 	if f.Size < 0 || f.Size > int64(h.total)*h.bs {
 		return fmt.Errorf("unplausible Dateigröße")
 	}
-	remaining := f.Size
-	buf := make([]byte, h.bs)
+	c := newContent(w, f.Size)
 	for _, r := range f.Runs {
-		for b := int64(0); b < r.Length && remaining > 0; b++ {
-			k, _ := h.r.ReadAt(buf, h.off+(r.LCN+b)*h.bs)
-			for i := k; i < len(buf); i++ {
-				buf[i] = 0
-			}
-			n := h.bs
-			if n > remaining {
-				n = remaining
-			}
-			if _, err := w.Write(buf[:n]); err != nil {
-				return err
-			}
-			remaining -= n
+		if err := c.copy(h.r, h.off+r.LCN*h.bs, r.Length*h.bs); err != nil {
+			return err
 		}
 	}
-	if remaining > 0 {
-		w.Write(make([]byte, remaining))
-	}
-	return nil
+	return c.finish(false)
 }
 
 func init() {

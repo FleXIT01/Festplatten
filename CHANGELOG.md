@@ -17,6 +17,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Tresore** brauchen kaum noch Arbeitsspeicher. Bisher musste der ganze Ordner mehrfach hineinpassen.
 
 ### Behoben
+- **Gerettete Dateien mit Lücken:** Konnte `fpt undelete` eine Stelle nicht lesen, standen dort still Nullen, und die Datei
+  galt als gerettet. Jetzt nennt fpt die Datei und wie viel fehlt. Um einen defekten Sektor gehen nur noch rund 4 KB
+  verloren, bei NTFS war es bisher bis zu 1 MB.
+- **btrfs:** Ist eine Stelle nicht lesbar, holt fpt sie jetzt aus der zweiten Kopie oder der Parität.
+- **Dateien mit leeren Bereichen auf ext2, ext3 und ext4** (etwa Abbilder virtueller Maschinen) kamen mit verschobenem
+  Inhalt heraus. Auf NTFS und exFAT konnten am Ende von Dateien, die noch nicht ganz beschrieben waren, alte Daten stehen.
 - **Halbe `.gz`- und `.bz2`-Dateien galten als vollständig:** War ein Abbild abgeschnitten, zum Beispiel nach einem
   abgebrochenen Download, spielte `fpt image restore` nur den vorhandenen Teil zurück und meldete Erfolg. Auch
   `image verify` und das Erstellen von USB-Sticks waren betroffen. Jetzt kommt eine Fehlermeldung.
@@ -24,7 +30,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   jedes Blocks kontrolliert, und fpt sagt, welcher beschädigt ist.
 - **Unvollständige oder beschädigte virtuelle Laufwerke** (QCOW2, VMDK, VHD, VHDX, VDI, DMG, Ex01): War die Datei zum
   Beispiel nur halb kopiert, las fpt den fehlenden Teil als leeren Platz. Jetzt meldet es dort einen Fehler, alles andere
-  bleibt lesbar.
+  bleibt lesbar. Bei VHDX galt auch eine nicht lesbare Blocktabelle als leerer Platz.
 - **„Anhalten“ unter Windows** brach Aufträge hart ab, statt sie geordnet zu beenden. Beim Löschen fehlte dadurch der
   Zwischenstand zum Fortsetzen. Auch wenn man das Fenster schließt oder der Rechner herunterfährt, räumen Aufträge jetzt
   auf allen Systemen vorher auf.

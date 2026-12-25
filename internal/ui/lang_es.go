@@ -3060,8 +3060,6 @@ var esPairs = [...][2]string{
 	{"F2FS: inode %d not readable", "F2FS: inodo %d ilegible"},
 	{"F2FS: no valid checkpoint", "F2FS: ningún checkpoint válido"},
 	{"F2FS: no block list", "F2FS: sin lista de bloques"},
-	{"F2FS: compressed cluster %d damaged", "F2FS: clúster comprimido %d dañado"},
-	{"F2FS: compressed cluster %d incomplete", "F2FS: clúster comprimido %d incompleto"},
 	{"F2FS: unsupported block size (2^%d)", "F2FS: tamaño de bloque no admitido (2^%d)"},
 	{"F2FS: implausible block count", "F2FS: número de bloques inverosímil"},
 	{"F2FS: implausible checkpoint", "F2FS: checkpoint inverosímil"},
@@ -3635,6 +3633,12 @@ var esPairs = [...][2]string{
 	{"the folder changed while it was being packed – please try again", "la carpeta cambió mientras se empaquetaba; inténtelo de nuevo"},
 	{"INCOMPLETE: cancelled after %d %% – no errors up to that point", "INCOMPLETO: cancelado tras el %d %% – sin errores hasta ese punto"},
 	{"Cancel requested – stopping cleanly ...", "Cancelación solicitada: finalizando de forma ordenada ..."},
+	{"%s: %s unreadable – filled with zeros", "%s: %s ilegibles; se han rellenado con ceros"},
+	{"%d bytes unreadable – filled with zeros", "%d bytes ilegibles; se han rellenado con ceros"},
+	{" – %d of them with gaps (unreadable areas)", " – %d de ellos con huecos (zonas ilegibles)"},
+	{"btrfs: area not readable", "btrfs: zona ilegible"},
+	{"incomplete", "incompleto"},
+	{"F2FS: cluster %d: %v", "F2FS: clúster %d: %v"},
 }
 
 func init() { register("es", esPairs[:]) }

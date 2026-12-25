@@ -402,48 +402,19 @@ func (f *ReFS) Recover(fe *FileEntry, w io.Writer) error {
 		return err
 	}
 	exts, _ := fe.extra.([]refsExt)
-	remaining := fe.Size
-	buf := make([]byte, 1<<20)
-	var pos int64
-	zero := func(to int64) error {
-		for pos < to && remaining > 0 {
-			n := minI64(minI64(to-pos, remaining), int64(len(buf)))
-			for i := range buf[:n] {
-				buf[i] = 0
-			}
-			if _, err := w.Write(buf[:n]); err != nil {
-				return err
-			}
-			pos += n
-			remaining -= n
-		}
-		return nil
-	}
+	c := newContent(w, fe.Size)
 	for _, x := range exts {
-		if err := zero(x.vcn * f.cl); err != nil {
+		if err := c.zero(x.vcn*f.cl - c.pos); err != nil {
 			return err
 		}
-		if x.vcn*f.cl < pos {
+		if x.vcn*f.cl < c.pos {
 			continue // überlappend: schon geschrieben
 		}
-		at := f.off + x.phys*f.cl
-		left := x.n * f.cl
-		for left > 0 && remaining > 0 {
-			n := minI64(minI64(left, remaining), int64(len(buf)))
-			k, _ := f.r.ReadAt(buf[:n], at)
-			for i := k; i < int(n); i++ {
-				buf[i] = 0
-			}
-			if _, err := w.Write(buf[:n]); err != nil {
-				return err
-			}
-			at += n
-			left -= n
-			pos += n
-			remaining -= n
+		if err := c.copy(f.r, f.off+x.phys*f.cl, x.n*f.cl); err != nil {
+			return err
 		}
 	}
-	return zero(pos + remaining)
+	return c.finish(true)
 }
 
 func minI64(a, b int64) int64 {

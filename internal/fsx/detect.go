@@ -39,6 +39,9 @@ func (i *Info) String() string {
 const probeLen = 128 << 10
 
 func read(r ReaderAt, off int64, n int) []byte {
+	if off < 0 {
+		return nil
+	}
 	b := make([]byte, n)
 	k, _ := r.ReadAt(b, off)
 	return b[:k]

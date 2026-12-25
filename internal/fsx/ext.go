@@ -193,53 +193,92 @@ func parseInode(b []byte) *extInode {
 	return in
 }
 
-// runs ermittelt die Datenblöcke eines Inodes (Extents oder Blockzeiger).
-func (e *Ext) runs(in *extInode, depth int) ([]Run, bool) {
-	if in.flags&0x10000000 != 0 { // inline data
-		return nil, false
-	}
-	if in.flags&0x80000 != 0 {
-		var out []Run
-		ok := e.extentRuns(in.iblock, &out, 0)
-		return out, ok && len(out) > 0
-	}
-	var out []Run
-	add := func(b uint64) {
-		if b == 0 || b >= e.blocks {
-			return
-		}
-		if n := len(out); n > 0 && out[n-1].LCN+out[n-1].Length == int64(b) {
-			out[n-1].Length++
-			return
-		}
-		out = append(out, Run{LCN: int64(b), Length: 1})
-	}
-	for i := 0; i < 12; i++ {
-		add(uint64(le32(in.iblock, 4*i)))
-	}
-	per := e.bs / 4
-	var ind func(b uint64, lvl int)
-	ind = func(b uint64, lvl int) {
-		if b == 0 || b >= e.blocks || len(out) > 1<<20 {
-			return
-		}
-		blk := read(e.r, e.off+int64(b)*e.bs, int(e.bs))
-		for k := int64(0); k < per && 4*k+4 <= int64(len(blk)); k++ {
-			v := uint64(le32(blk, int(4*k)))
-			if lvl == 0 {
-				add(v)
-			} else {
-				ind(v, lvl-1)
-			}
-		}
-	}
-	ind(uint64(le32(in.iblock, 48)), 0)
-	ind(uint64(le32(in.iblock, 52)), 1)
-	ind(uint64(le32(in.iblock, 56)), 2)
-	return out, len(out) > 0
+// Besondere Werte für Run.LCN bei ext
+const (
+	lcnHole = -1 // Lücke oder vorbelegt und nie beschrieben: Dort gelten Nullen
+	lcnLost = -2 // Wo die Daten liegen, ist nicht mehr feststellbar
+)
+
+// runs ermittelt die Datenblöcke eines Inodes, der Reihe nach ab dem Dateianfang. false: Die Liste ist beschädigt oder
+// nennt keinen einzigen Block.
+func (e *Ext) runs(in *extInode) ([]Run, bool) {
+	l, ok := e.blockList(in)
+	return l.out, ok && l.data
 }
 
-func (e *Ext) extentRuns(node []byte, out *[]Run, lvl int) bool {
+// blockList liest Extents oder Blockzeiger. false: Die Liste ist beschädigt und reicht nur bis dorthin.
+func (e *Ext) blockList(in *extInode) (*extRuns, bool) {
+	l := &extRuns{max: in.size/e.bs + 1}
+	if in.flags&0x10000000 != 0 { // inline data
+		return l, false
+	}
+	if in.flags&0x80000 != 0 {
+		return l, e.extentRuns(in.iblock, l, 0)
+	}
+	for i := 0; i < 12; i++ {
+		e.pointer(l, uint64(le32(in.iblock, 4*i)), 0)
+	}
+	for lvl := 1; lvl <= 3; lvl++ {
+		e.pointer(l, uint64(le32(in.iblock, 44+4*lvl)), lvl)
+	}
+	return l, true
+}
+
+// extRuns sammelt die Blöcke einer Datei.
+type extRuns struct {
+	out  []Run
+	pos  int64 // nächster logischer Block
+	max  int64 // so viele Blöcke braucht die Datei
+	data bool  // mindestens ein echter Block
+}
+
+func (l *extRuns) add(lcn, n int64) {
+	if n <= 0 {
+		return
+	}
+	l.pos += n
+	l.data = l.data || lcn >= 0
+	if k := len(l.out); k > 0 {
+		last := &l.out[k-1]
+		if lcn < 0 && last.LCN == lcn || lcn >= 0 && last.LCN >= 0 && last.LCN+last.Length == lcn {
+			last.Length += n
+			return
+		}
+	}
+	l.out = append(l.out, Run{LCN: lcn, Length: n})
+}
+
+// pointer folgt einem Blockzeiger: Ebene 0 zeigt auf Daten, darüber auf einen Block voller Zeiger.
+func (e *Ext) pointer(l *extRuns, b uint64, lvl int) {
+	if l.pos >= l.max || len(l.out) > 1<<20 {
+		return
+	}
+	per := e.bs / 4
+	n := int64(1)
+	for i := 0; i < lvl; i++ {
+		n *= per
+	}
+	n = minI64(n, l.max-l.pos)
+	switch {
+	case b == 0:
+		l.add(lcnHole, n)
+	case b >= e.blocks:
+		l.add(lcnLost, n)
+	case lvl == 0:
+		l.add(int64(b), 1)
+	default:
+		blk := read(e.r, e.off+int64(b)*e.bs, int(e.bs))
+		if int64(len(blk)) < e.bs {
+			l.add(lcnLost, n)
+			return
+		}
+		for k := int64(0); k < per; k++ {
+			e.pointer(l, uint64(le32(blk, int(4*k))), lvl-1)
+		}
+	}
+}
+
+func (e *Ext) extentRuns(node []byte, l *extRuns, lvl int) bool {
 	if len(node) < 12 || le16(node, 0) != 0xF30A || lvl > 6 {
 		return false
 	}
@@ -251,21 +290,27 @@ func (e *Ext) extentRuns(node []byte, out *[]Run, lvl int) bool {
 	for i := 0; i < n; i++ {
 		x := node[12+12*i:]
 		if depth == 0 {
-			l := int64(le16(x, 4))
-			if l > 32768 {
-				l -= 32768
+			ln := int64(le16(x, 4))
+			unwritten := ln > 32768
+			if unwritten {
+				ln -= 32768
 			}
 			start := uint64(le16(x, 6))<<32 | uint64(le32(x, 8))
-			if start == 0 || start >= e.blocks || l == 0 {
+			if start == 0 || start >= e.blocks || ln == 0 {
 				return false
 			}
-			*out = append(*out, Run{LCN: int64(start), Length: l})
+			l.add(lcnHole, int64(le32(x, 0))-l.pos)
+			if unwritten {
+				l.add(lcnHole, ln)
+			} else {
+				l.add(int64(start), ln)
+			}
 		} else {
 			leaf := uint64(le16(x, 8))<<32 | uint64(le32(x, 4))
 			if leaf == 0 || leaf >= e.blocks {
 				return false
 			}
-			if !e.extentRuns(read(e.r, e.off+int64(leaf)*e.bs, int(e.bs)), out, lvl+1) {
+			if !e.extentRuns(read(e.r, e.off+int64(leaf)*e.bs, int(e.bs)), l, lvl+1) {
 				return false
 			}
 		}
@@ -273,37 +318,33 @@ func (e *Ext) extentRuns(node []byte, out *[]Run, lvl int) bool {
 	return true
 }
 
+// liveRuns: wie runs für eine vorhandene Datei. Bei heiler Blockliste ist auch ein fehlendes Ende nur eine Lücke, ebenso
+// eine Datei ganz ohne Blöcke.
+func (e *Ext) liveRuns(in *extInode) []Run {
+	l, ok := e.blockList(in)
+	if ok {
+		l.add(lcnHole, (in.size+e.bs-1)/e.bs-l.pos)
+	}
+	return l.out
+}
+
 func (e *Ext) readRuns(runs []Run, size int64, w io.Writer) error {
-	remaining := size
-	buf := make([]byte, e.bs)
+	c := newContent(w, size)
 	for _, r := range runs {
-		for b := int64(0); b < r.Length && remaining > 0; b++ {
-			k, _ := e.r.ReadAt(buf, e.off+(r.LCN+b)*e.bs)
-			for i := k; i < len(buf); i++ {
-				buf[i] = 0
-			}
-			n := e.bs
-			if n > remaining {
-				n = remaining
-			}
-			if _, err := w.Write(buf[:n]); err != nil {
-				return err
-			}
-			remaining -= n
+		var err error
+		switch r.LCN {
+		case lcnHole:
+			err = c.zero(r.Length * e.bs)
+		case lcnLost:
+			err = c.lose(r.Length * e.bs)
+		default:
+			err = c.copy(e.r, e.off+r.LCN*e.bs, r.Length*e.bs)
+		}
+		if err != nil {
+			return err
 		}
 	}
-	for remaining > 0 { // Lücken (sparse) mit Nullen
-		n := e.bs
-		if n > remaining {
-			n = remaining
-		}
-		for i := range buf {
-			buf[i] = 0
-		}
-		w.Write(buf[:n])
-		remaining -= n
-	}
-	return nil
+	return c.finish(false)
 }
 
 // Recover schreibt eine Datei.
@@ -332,7 +373,7 @@ func (e *Ext) loadJournal() {
 	if in == nil {
 		return
 	}
-	runs, ok := e.runs(in, 0)
+	runs, ok := e.runs(in)
 	if !ok {
 		return
 	}
@@ -340,6 +381,10 @@ func (e *Ext) loadJournal() {
 	var blocks []int64
 	for _, r := range runs {
 		for b := int64(0); b < r.Length && len(blocks) < 1<<22; b++ {
+			if r.LCN < 0 {
+				blocks = append(blocks, -1) // read liefert dafür nichts
+				continue
+			}
 			blocks = append(blocks, e.off+(r.LCN+b)*e.bs)
 		}
 	}
@@ -424,20 +469,24 @@ func (e *Ext) journalInode(ino uint32) *extInode {
 		if in == nil || in.dtime != 0 || in.links == 0 || !in.isFile || in.size == 0 {
 			continue
 		}
-		if r, ok := e.runs(in, 0); ok && e.covers(r, in.size) {
+		if r, ok := e.runs(in); ok && e.covers(in, r) {
 			return in
 		}
 	}
 	return nil
 }
 
-// covers prüft, ob die Blockliste die Dateigröße abdeckt (sparse-Dateien ausgenommen).
-func (e *Ext) covers(runs []Run, size int64) bool {
+// covers prüft bei einer gelöschten Datei, ob die Blockliste bis zum Dateiende reicht. Extents nennen ihre Lücken; bei
+// Blockzeigern kann eine Null auch vom Löschen stammen, dort zählen nur echte Blöcke.
+func (e *Ext) covers(in *extInode, runs []Run) bool {
+	extents := in.flags&0x80000 != 0
 	var n int64
 	for _, r := range runs {
-		n += r.Length
+		if extents || r.LCN >= 0 {
+			n += r.Length
+		}
 	}
-	return n*e.bs >= size || n*e.bs >= size-e.bs
+	return n*e.bs >= in.size-e.bs
 }
 
 // ---------- Verzeichnisse ----------
@@ -526,12 +575,15 @@ func (e *Ext) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 				continue
 			}
 		}
-		runs, ok := e.runs(in, 0)
+		runs, ok := e.runs(in)
 		if !ok {
 			continue
 		}
 		total := int64(0)
 		for _, r := range runs {
+			if r.LCN < 0 {
+				continue
+			}
 			for b := int64(0); b < r.Length && total < 1<<16; b++ {
 				total++
 				blk := read(e.r, e.off+(r.LCN+b)*e.bs, int(e.bs))
@@ -563,7 +615,13 @@ func (e *Ext) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 			progress(int64(len(visited)), int64(e.inodes))
 		}
 	}
-	// verwaiste gelöschte Inodes (ohne Namen) aus den Inode-Tabellen
+	out = e.orphans(out, seen, progress)
+	sort.SliceStable(out, func(a, b int) bool { return out[a].Path < out[b].Path })
+	return out, nil
+}
+
+// orphans ergänzt gelöschte Inodes ohne Namen aus den Inode-Tabellen. seen: Inodes vorhandener Dateien.
+func (e *Ext) orphans(out []*FileEntry, seen map[uint32]bool, progress func(done, total int64)) []*FileEntry {
 	known := map[uint32]bool{}
 	for _, f := range out {
 		known[uint32(f.ID)] = true
@@ -598,8 +656,7 @@ func (e *Ext) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 			progress(int64(g+1)*int64(e.ipg), int64(e.inodes))
 		}
 	}
-	sort.SliceStable(out, func(a, b int) bool { return out[a].Path < out[b].Path })
-	return out, nil
+	return out
 }
 
 func (e *Ext) journalDir(ino uint32) *extInode {
@@ -614,7 +671,7 @@ func (e *Ext) journalDir(ino uint32) *extInode {
 	for i := len(copies) - 1; i >= 0; i-- {
 		in := parseInode(read(e.r, copies[i]+o, int(e.isz)))
 		if in != nil && in.isDir && in.dtime == 0 {
-			if _, ok := e.runs(in, 0); ok {
+			if _, ok := e.runs(in); ok {
 				return in
 			}
 		}
@@ -646,18 +703,18 @@ func (e *Ext) entry(ino uint32, name, path string, del bool) *FileEntry {
 			fe.Resident = append([]byte(nil), raw[40:40+n]...)
 			return fe
 		}
-		fe.Runs, _ = e.runs(in, 0)
+		fe.Runs = e.liveRuns(in)
 		return fe
 	}
 	src := "Inode"
-	runs, ok := e.runs(in, 0)
+	runs, ok := e.runs(in)
 	size := in.size
-	if ok && !e.covers(runs, size) {
+	if ok && !e.covers(in, runs) {
 		ok = false // Blockliste unvollständig (teilweise gelöscht) → Journal bevorzugen
 	}
 	if !ok || size == 0 {
 		if jin := e.journalInode(ino); jin != nil {
-			runs, _ = e.runs(jin, 0)
+			runs, _ = e.runs(jin)
 			size = jin.size
 			fe.Modified, fe.Accessed, fe.Changed, fe.Created = jin.mtime, jin.atime, jin.ctime, jin.crtime
 			src = "Journal"
@@ -672,6 +729,9 @@ func (e *Ext) entry(ino uint32, name, path string, del bool) *FileEntry {
 	fe.Runs, fe.Size = runs, size
 	used, total := 0, 0
 	for _, r := range runs {
+		if r.LCN < 0 {
+			continue
+		}
 		step := r.Length/32 + 1
 		for b := r.LCN; b < r.LCN+r.Length; b += step {
 			total++

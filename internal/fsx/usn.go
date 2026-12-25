@@ -203,12 +203,9 @@ func (n *NTFS) readUSNRuns(runs []Run, maxBytes int64) []USNRecord {
 			if int64(cap(chunk)) < c {
 				chunk = make([]byte, c)
 			}
-			got, _ := n.r.ReadAt(chunk[:c], at+done)
-			total += int64(got)
-			buf = append(buf, chunk[:got]...)
-			if int64(got) < c {
-				break
-			}
+			readGaps(n.r, chunk[:c], at+done, nil) // Nullen überspringt ParseUSN
+			total += c
+			buf = append(buf, chunk[:c]...)
 			done += c
 		}
 	}

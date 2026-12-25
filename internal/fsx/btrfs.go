@@ -176,17 +176,18 @@ func (b *Btrfs) chunkAt(logical uint64) *btrfsChunk {
 	return nil
 }
 
-// readStripe liest von einem Stripe; false, wenn das Gerät fehlt.
+// errStripe: Alle vorhandenen Kopien eines Bereichs sind unlesbar.
+var errStripe = errors.New("btrfs: Bereich nicht lesbar")
+
+// readStripe liest von einem Stripe; false, wenn das Gerät fehlt oder der Bereich nicht lesbar ist. Dann kommen die
+// zweite Kopie oder die Parität dran.
 func (b *Btrfs) readStripe(st btrfsStripe, p []byte, off uint64) bool {
 	d := b.devs[st.dev]
 	if d == nil {
 		return false
 	}
 	k, _ := d.ReadAt(p, int64(st.off+off))
-	for i := k; i < len(p); i++ {
-		p[i] = 0
-	}
-	return true
+	return k == len(p)
 }
 
 // readChunk liest p ab Chunk-Offset co; p überschreitet keine Stripe-Grenze.
@@ -237,7 +238,12 @@ func (b *Btrfs) readChunk(c *btrfsChunk, p []byte, co uint64) error {
 			}
 		}
 	}
-	return fmt.Errorf("btrfs: benötigtes Gerät fehlt (%d von %d Geräten vorhanden)", len(b.devs), b.ndevs)
+	for _, st := range c.stripes {
+		if b.devs[st.dev] == nil {
+			return fmt.Errorf("btrfs: benötigtes Gerät fehlt (%d von %d Geräten vorhanden)", len(b.devs), b.ndevs)
+		}
+	}
+	return errStripe
 }
 
 func (b *Btrfs) csumOK(n []byte) bool {
@@ -621,96 +627,58 @@ func (b *Btrfs) scan(ix *btIndex, progress func(int64, int64)) {
 // Recover schreibt den Dateiinhalt (inline, regulär, zlib-/LZO-komprimiert, Lücken).
 func (b *Btrfs) Recover(f *FileEntry, w io.Writer) error {
 	exts, _ := f.extra.([]btExtent)
-	var pos int64
-	size := f.Size
-	if size < 0 || size > 1<<44 {
+	if f.Size < 0 || f.Size > 1<<44 {
 		return errors.New("unplausible Dateigröße")
 	}
-	zero := func(n int64) error {
-		for n > 0 {
-			k := n
-			if k > 1<<20 {
-				k = 1 << 20
-			}
-			if _, err := w.Write(make([]byte, k)); err != nil {
-				return err
-			}
-			n -= k
-		}
-		return nil
-	}
-	for _, e := range exts {
-		if int64(e.off) >= size {
+	c := newContent(w, f.Size)
+	for i := range exts {
+		e := &exts[i]
+		if c.full() {
 			break
 		}
-		if int64(e.off) > pos {
-			if err := zero(int64(e.off) - pos); err != nil {
-				return err
-			}
-			pos = int64(e.off)
-		} else if int64(e.off) < pos {
+		if int64(e.off) < c.pos {
 			continue // überlappend (ältere Version) – überspringen
 		}
-		var data []byte
-		var err error
-		switch {
-		case e.typ == 0:
-			data, err = b.decomp(e.comp, e.inline, int(e.ramBytes))
-		case e.disk == 0 || e.typ == 2: // Lücke bzw. vorbelegt (liest als Nullen)
-			n := int64(e.numBytes)
-			if pos+n > size {
-				n = size - pos
-			}
-			if err := zero(n); err != nil {
-				return err
-			}
-			pos += n
-			continue
-		case e.comp == 0:
-			n := int64(e.numBytes)
-			if pos+n > size {
-				n = size - pos
-			}
-			if err := b.copyLogical(w, e.disk+e.dataOff, n); err != nil {
-				return err
-			}
-			pos += n
-			continue
-		default:
-			if e.diskLen > 1<<27 || e.ramBytes > 1<<27 {
-				return errors.New("komprimiertes Extent unplausibel groß")
-			}
-			raw := make([]byte, e.diskLen)
-			if err := b.readLogical(raw, e.disk); err != nil {
-				return err
-			}
-			data, err = b.decomp(e.comp, raw, int(e.ramBytes))
-			if err == nil {
-				if e.dataOff > uint64(len(data)) {
-					data = nil
-				} else {
-					data = data[e.dataOff:]
-					if uint64(len(data)) > e.numBytes {
-						data = data[:e.numBytes]
-					}
-				}
-			}
-		}
-		if err != nil {
-			return fmt.Errorf("Extent bei %d: %v", e.off, err)
-		}
-		if pos+int64(len(data)) > size {
-			data = data[:size-pos]
-		}
-		if _, err := w.Write(data); err != nil {
+		if err := c.zero(int64(e.off) - c.pos); err != nil {
 			return err
 		}
-		pos += int64(len(data))
+		if err := b.copyExtent(c, e); err != nil {
+			return err
+		}
 	}
-	if pos < size {
-		return zero(size - pos)
+	return c.finish(true)
+}
+
+func (b *Btrfs) copyExtent(c *content, e *btExtent) error {
+	if e.typ != 0 {
+		if e.disk == 0 || e.typ == 2 { // Lücke bzw. vorbelegt (liest als Nullen)
+			return c.zero(int64(e.numBytes))
+		}
+		if e.comp == 0 {
+			return b.copyLogical(c, e.disk+e.dataOff, c.clip(int64(e.numBytes)))
+		}
 	}
-	return nil
+	raw := e.inline
+	if e.typ != 0 {
+		if e.diskLen > 1<<27 || e.ramBytes > 1<<27 {
+			return errors.New("komprimiertes Extent unplausibel groß")
+		}
+		raw = make([]byte, e.diskLen)
+		if err := b.readLogical(raw, e.disk); errors.Is(err, errStripe) {
+			return c.lose(int64(e.numBytes)) // Aus einem lückenhaften Paket käme nur Unsinn heraus
+		} else if err != nil {
+			return err
+		}
+	}
+	data, err := b.decomp(e.comp, raw, int(e.ramBytes))
+	if err != nil {
+		return fmt.Errorf("Extent bei %d: %v", e.off, err)
+	}
+	if e.typ != 0 {
+		data = data[minI64(int64(e.dataOff), int64(len(data))):]
+		data = data[:minI64(int64(e.numBytes), int64(len(data)))]
+	}
+	return c.emit(data)
 }
 
 func (b *Btrfs) readLogical(p []byte, logical uint64) error {
@@ -736,23 +704,36 @@ func (b *Btrfs) readLogical(p []byte, logical uint64) error {
 	return nil
 }
 
-func (b *Btrfs) copyLogical(w io.Writer, logical uint64, n int64) error {
-	buf := make([]byte, 1<<20)
+func (b *Btrfs) copyLogical(c *content, logical uint64, n int64) error {
+	buf := make([]byte, minI64(1<<20, n))
 	for n > 0 {
-		k := int64(len(buf))
-		if n < k {
-			k = n
-		}
-		if err := b.readLogical(buf[:k], logical); err != nil {
+		p := buf[:minI64(n, int64(len(buf)))]
+		if err := b.readLogical(p, logical); errors.Is(err, errStripe) {
+			c.missing += b.salvage(p, logical)
+		} else if err != nil {
 			return err
 		}
-		if _, err := w.Write(buf[:k]); err != nil {
+		if err := c.emit(p); err != nil {
 			return err
 		}
-		logical += uint64(k)
-		n -= k
+		logical += uint64(len(p))
+		n -= int64(len(p))
 	}
 	return nil
+}
+
+// salvage liest p in kleinen Stücken; was auch so nicht geht, wird zu Nullen.
+func (b *Btrfs) salvage(p []byte, logical uint64) (missing int64) {
+	for len(p) > 0 {
+		q := p[:minI64(salvageBlock, int64(len(p)))]
+		if b.readLogical(q, logical) != nil {
+			copy(q, zeroBlock[:])
+			missing += int64(len(q))
+		}
+		p = p[len(q):]
+		logical += uint64(len(q))
+	}
+	return missing
 }
 
 func (b *Btrfs) decomp(comp uint8, data []byte, ram int) ([]byte, error) {
@@ -925,6 +906,9 @@ func (b *Btrfs) rebuildStripe(c *btrfsChunk, p []byte, full, devOff, di, nd, np 
 			}
 		}
 		return nil
+	}
+	if len(b.devs) >= int(b.ndevs) {
+		return errStripe
 	}
 	return fmt.Errorf("btrfs RAID%d: zu viele Geräte fehlen (%d von %d vorhanden)", map[uint64]int{1: 5, 2: 6}[np], len(b.devs), b.ndevs)
 }

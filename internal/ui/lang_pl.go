@@ -3060,8 +3060,6 @@ var plPairs = [...][2]string{
 	{"F2FS: inode %d not readable", "F2FS: inode %d nieczytelny"},
 	{"F2FS: no valid checkpoint", "F2FS: brak prawidłowego checkpointu"},
 	{"F2FS: no block list", "F2FS: brak listy bloków"},
-	{"F2FS: compressed cluster %d damaged", "F2FS: skompresowany klaster %d uszkodzony"},
-	{"F2FS: compressed cluster %d incomplete", "F2FS: skompresowany klaster %d niekompletny"},
 	{"F2FS: unsupported block size (2^%d)", "F2FS: nieobsługiwany rozmiar bloku (2^%d)"},
 	{"F2FS: implausible block count", "F2FS: nieprawdopodobna liczba bloków"},
 	{"F2FS: implausible checkpoint", "F2FS: nieprawdopodobny checkpoint"},
@@ -3635,6 +3633,12 @@ var plPairs = [...][2]string{
 	{"the folder changed while it was being packed – please try again", "folder zmienił się podczas pakowania – spróbuj ponownie"},
 	{"INCOMPLETE: cancelled after %d %% – no errors up to that point", "NIEPEŁNE: przerwano po %d %% – do tego miejsca bez błędów"},
 	{"Cancel requested – stopping cleanly ...", "Zażądano przerwania – trwa prawidłowe zakończenie ..."},
+	{"%s: %s unreadable – filled with zeros", "%s: %s nie do odczytania – wypełniono zerami"},
+	{"%d bytes unreadable – filled with zeros", "%d bajtów nie do odczytania – wypełniono zerami"},
+	{" – %d of them with gaps (unreadable areas)", " – w tym %d z lukami (miejsca nie do odczytania)"},
+	{"btrfs: area not readable", "btrfs: obszar nie do odczytania"},
+	{"incomplete", "niekompletny"},
+	{"F2FS: cluster %d: %v", "F2FS: klaster %d: %v"},
 }
 
 func init() { register("pl", plPairs[:]) }

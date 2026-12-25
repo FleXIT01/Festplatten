@@ -38,7 +38,16 @@ type FileEntry struct {
 	fs            Recoverer
 	xfsExt        []xfsExt
 	extra         interface{} // dateisystemspezifisch (z. B. APFS: Kompression, Verschlüsselung)
+	tail          int64       // so viele Bytes am Ende wurden nie geschrieben und zählen als Nullen
 	ntfsDataKnown bool        // das unbenannte Datenattribut wurde gefunden
+}
+
+// setInit übernimmt die beschriebene Länge. Bei gelöschten Einträgen zählt nur ein sinnvoller Wert.
+func (f *FileEntry) setInit(n int64) {
+	f.tail = 0
+	if n >= 0 && n < f.Size && (n > 0 || !f.Deleted) {
+		f.tail = f.Size - n
+	}
 }
 
 // Recoverer stellt Dateien eines Dateisystems wieder her.
@@ -47,7 +56,7 @@ type Recoverer interface {
 	Kind() string
 }
 
-// RecoverTo schreibt die Datei nach dst.
+// RecoverTo schreibt die Datei nach dst. Bei *GapError ist sie vollständig angelegt, hat aber Lücken.
 func (f *FileEntry) RecoverTo(dst string) error {
 	if f.fs == nil {
 		return fmt.Errorf("kein Dateisystem zugeordnet")
@@ -59,9 +68,11 @@ func (f *FileEntry) RecoverTo(dst string) error {
 	if err != nil {
 		return err
 	}
-	if err := f.fs.Recover(f, out); err != nil {
+	rerr := f.fs.Recover(f, out)
+	var gap *GapError
+	if rerr != nil && !errors.As(rerr, &gap) {
 		out.Close()
-		return err
+		return rerr
 	}
 	if err := out.Close(); err != nil {
 		return err
@@ -69,7 +80,7 @@ func (f *FileEntry) RecoverTo(dst string) error {
 	if !f.Modified.IsZero() {
 		_ = os.Chtimes(dst, f.Modified, f.Modified)
 	}
-	return nil
+	return rerr
 }
 
 // errLimit beendet eine begrenzte Wiederherstellung (Vorschau) ohne Fehler.
@@ -301,6 +312,7 @@ type attr struct {
 	value    []byte
 	runs     []Run
 	realSize int64
+	initSize int64 // so weit ist die Datei beschrieben, dahinter gelten Nullen
 	startVCN int64
 	compUnit int // log2 der Kompressionseinheit in Clustern (nicht resident)
 }
@@ -346,6 +358,7 @@ func attrs(rec []byte) []attr {
 			if a.realSize < 0 {
 				a.realSize = 0
 			}
+			a.initSize = int64(le64(rec, p+56))
 			if ro < l {
 				a.runs = decodeRuns(rec[p+ro : p+l])
 			}
@@ -419,57 +432,24 @@ func (n *NTFS) readAttr(a *attr, w io.Writer, size int64) error {
 		_, err := w.Write(v)
 		return err
 	}
-	return n.readRuns(a.runs, w, size)
+	return n.readRuns(a.runs, w, size, 0)
 }
 
-func (n *NTFS) readRuns(runs []Run, w io.Writer, size int64) error {
-	remaining := size
-	buf := make([]byte, 1<<20)
+func (n *NTFS) readRuns(runs []Run, w io.Writer, size, tail int64) error {
+	c := newContent(w, size)
+	c.valid -= tail
 	for _, r := range runs {
-		bytesLeft := r.Length * n.cluster
-		var pos int64
-		for bytesLeft > 0 && remaining > 0 {
-			k := int64(len(buf))
-			if k > bytesLeft {
-				k = bytesLeft
-			}
-			if k > remaining {
-				k = remaining
-			}
-			b := buf[:k]
-			if r.LCN < 0 {
-				for i := range b {
-					b[i] = 0
-				}
-			} else {
-				got, _ := n.r.ReadAt(b, n.off+r.LCN*n.cluster+pos)
-				for i := got; i < len(b); i++ {
-					b[i] = 0
-				}
-			}
-			if _, err := w.Write(b); err != nil {
-				return err
-			}
-			pos += k
-			bytesLeft -= k
-			remaining -= k
+		var err error
+		if r.LCN < 0 {
+			err = c.zero(r.Length * n.cluster)
+		} else {
+			err = c.copy(n.r, n.off+r.LCN*n.cluster, r.Length*n.cluster)
 		}
-	}
-	// Rest (über Runs hinaus) mit Nullen auffüllen
-	for remaining > 0 {
-		k := int64(len(buf))
-		if k > remaining {
-			k = remaining
-		}
-		for i := range buf[:k] {
-			buf[i] = 0
-		}
-		if _, err := w.Write(buf[:k]); err != nil {
+		if err != nil {
 			return err
 		}
-		remaining -= k
 	}
-	return nil
+	return c.finish(false)
 }
 
 func (n *NTFS) clusterUsed(lcn int64) (bool, bool) {
@@ -496,9 +476,9 @@ func (n *NTFS) Recover(f *FileEntry, w io.Writer) error {
 		return err
 	}
 	if c, ok := f.extra.(ntfsCompressed); ok {
-		return n.readCompressed(n.validRuns(f.Runs), c.unitClusters, w, f.Size)
+		return n.readCompressed(n.validRuns(f.Runs), c.unitClusters, w, f.Size, f.tail)
 	}
-	return n.readRuns(n.validRuns(f.Runs), w, f.Size)
+	return n.readRuns(n.validRuns(f.Runs), w, f.Size, f.tail)
 }
 
 type ntfsNode struct {
@@ -521,20 +501,46 @@ func (n *NTFS) ListExisting(ctx context.Context) ([]*FileEntry, error) {
 	return n.list(ctx, false, false, nil)
 }
 
+// ntfsPart ist ein Teil des $DATA-Attributs aus einem Erweiterungsdatensatz.
+type ntfsPart struct {
+	runs     []Run
+	vcn      int64
+	size     int64 // nur im ersten Teil (VCN 0) gültig, wie init
+	init     int64
+	flags    uint16
+	compUnit int
+}
+
+// addParts fügt Erweiterungsdatensätze an. Bei stark fragmentierten Dateien (Attributliste) kann auch der erste Teil des
+// $DATA-Attributs (VCN 0, mit der Dateigröße) in einem Erweiterungsdatensatz liegen.
+func (f *FileEntry) addParts(xs []ntfsPart) {
+	sort.Slice(xs, func(a, b int) bool { return xs[a].vcn < xs[b].vcn })
+	hasFirst := len(f.Runs) > 0
+	for _, x := range xs {
+		switch {
+		case x.vcn == 0 && !hasFirst:
+			f.Runs = append([]Run(nil), x.runs...)
+			f.Size = x.size
+			f.setInit(x.init)
+			f.ntfsDataKnown = true
+			hasFirst = true
+			if x.flags&0x0001 != 0 && x.compUnit > 0 && x.compUnit < 16 {
+				f.extra = ntfsCompressed{int64(1) << uint(x.compUnit)}
+				f.Note = "NTFS-komprimiert, stark fragmentiert"
+			}
+		case x.vcn > 0:
+			f.Runs = append(f.Runs, x.runs...)
+		}
+	}
+}
+
 func (n *NTFS) list(ctx context.Context, deletedOnly, includeDeleted bool, progress func(done, total int64)) ([]*FileEntry, error) {
 	hint := n.records
 	if hint > 1<<20 {
 		hint = 1 << 20
 	}
 	nodes := make(map[uint64]*ntfsNode, hint)
-	type ext struct {
-		runs     []Run
-		vcn      int64
-		size     int64 // nur im ersten Teil (VCN 0) gültig
-		flags    uint16
-		compUnit int
-	}
-	extData := map[uint64][]ext{}
+	extData := map[uint64][]ntfsPart{}
 	var files []*FileEntry
 	for idx := int64(0); idx < n.records; idx++ {
 		if err := ctx.Err(); err != nil {
@@ -556,7 +562,7 @@ func (n *NTFS) list(ctx context.Context, deletedOnly, includeDeleted bool, progr
 		if base != 0 {
 			for _, a := range as {
 				if a.typ == 0x80 && a.name == "" && a.nonRes {
-					extData[base] = append(extData[base], ext{a.runs, a.startVCN, a.realSize, a.flags, a.compUnit})
+					extData[base] = append(extData[base], ntfsPart{a.runs, a.startVCN, a.realSize, a.initSize, a.flags, a.compUnit})
 				}
 			}
 			continue
@@ -625,6 +631,7 @@ func (n *NTFS) list(ctx context.Context, deletedOnly, includeDeleted bool, progr
 			fe.Size = dataAttr.realSize
 			if dataAttr.nonRes {
 				fe.Runs = dataAttr.runs
+				fe.setInit(dataAttr.initSize)
 				if dataAttr.flags&0x0001 != 0 && dataAttr.compUnit > 0 && dataAttr.compUnit < 16 {
 					fe.extra = ntfsCompressed{int64(1) << uint(dataAttr.compUnit)}
 				}
@@ -634,27 +641,9 @@ func (n *NTFS) list(ctx context.Context, deletedOnly, includeDeleted bool, progr
 		}
 		files = append(files, fe)
 	}
-	// Erweiterungsdatensätze anfügen. Bei stark fragmentierten Dateien (Attributliste) kann auch der
-	// erste Teil des $DATA-Attributs (VCN 0, mit der Dateigröße) in einem Erweiterungsdatensatz liegen.
 	for _, f := range files {
 		if xs, ok := extData[f.ID]; ok && f.Resident == nil {
-			sort.Slice(xs, func(a, b int) bool { return xs[a].vcn < xs[b].vcn })
-			hasFirst := len(f.Runs) > 0
-			for _, x := range xs {
-				switch {
-				case x.vcn == 0 && !hasFirst:
-					f.Runs = append([]Run(nil), x.runs...)
-					f.Size = x.size
-					f.ntfsDataKnown = true
-					hasFirst = true
-					if x.flags&0x0001 != 0 && x.compUnit > 0 && x.compUnit < 16 {
-						f.extra = ntfsCompressed{int64(1) << uint(x.compUnit)}
-						f.Note = "NTFS-komprimiert, stark fragmentiert"
-					}
-				case x.vcn > 0:
-					f.Runs = append(f.Runs, x.runs...)
-				}
-			}
+			f.addParts(xs)
 		}
 	}
 	// Pfade bilden

@@ -354,39 +354,31 @@ func (f *FAT) Recover(fe *FileEntry, w io.Writer) error {
 	if fe.Size < 0 || fe.Size > int64(f.clusters)*f.cluster {
 		return fmt.Errorf("unplausible Dateigröße %d (beschädigter Eintrag)", fe.Size)
 	}
-	remaining := fe.Size
-	var clusters []uint32
+	c := newContent(w, fe.Size)
+	c.valid -= fe.tail
 	if fe.Deleted || len(fe.Runs) > 0 && fe.Runs[0].Length > 0 && f.kind == "exFAT" {
 		start := uint32(fe.ID)
 		if len(fe.Runs) > 0 {
 			start = uint32(fe.Runs[0].LCN)
 		}
-		n := uint32((fe.Size + f.cluster - 1) / f.cluster)
-		for c := start; c < start+n; c++ {
-			clusters = append(clusters, c)
-		}
-	} else {
-		clusters = f.chain(uint32(fe.ID), int(fe.Size/f.cluster)+2)
-	}
-	buf := make([]byte, f.cluster)
-	for _, c := range clusters {
-		if remaining <= 0 {
-			break
-		}
-		k, _ := f.r.ReadAt(buf, f.clusterOff(c))
-		for i := k; i < len(buf); i++ {
-			buf[i] = 0
-		}
-		n := int64(len(buf))
-		if n > remaining {
-			n = remaining
-		}
-		if _, err := w.Write(buf[:n]); err != nil {
+		if err := c.copy(f.r, f.clusterOff(start), fe.Size); err != nil {
 			return err
 		}
-		remaining -= n
+		return c.finish(false)
 	}
-	return nil
+	// aufeinanderfolgende Cluster in einem Zug lesen
+	ch := f.chain(uint32(fe.ID), int(fe.Size/f.cluster)+2)
+	for i := 0; i < len(ch) && !c.full(); {
+		n := 1
+		for i+n < len(ch) && ch[i+n] == ch[i]+uint32(n) {
+			n++
+		}
+		if err := c.copy(f.r, f.clusterOff(ch[i]), int64(n)*f.cluster); err != nil {
+			return err
+		}
+		i += n
+	}
+	return c.finish(false)
 }
 
 func (f *FAT) listExFAT(deletedOnly bool) ([]*FileEntry, error) {
@@ -460,6 +452,10 @@ func (f *FAT) listExFAT(deletedOnly bool) ([]*FileEntry, error) {
 			contig := flags&0x02 != 0
 			p := j.path + "/" + name
 			fe := &FileEntry{ID: uint64(first), Name: name, Path: p, Size: size, Dir: isDir, Deleted: del, Modified: mt, Created: ct, Accessed: at, fs: f}
+			// ValidDataLength: Was dahinter liegt, wurde nie geschrieben. Bei gelöschten Einträgen zählt nur ein sinnvoller Wert.
+			if v := int64(le64(st, 8)); v >= 0 && v < size && (v > 0 || !del) {
+				fe.tail = size - v
+			}
 			if contig || del {
 				fe.Runs = []Run{{LCN: int64(first), Length: (size + f.cluster - 1) / f.cluster}}
 			}

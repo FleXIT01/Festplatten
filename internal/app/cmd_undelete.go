@@ -36,6 +36,7 @@ type undeleteJob struct {
 	listSnaps     bool
 
 	total, recovered, failed, knownHidden int
+	gaps                                  int // davon gerettet, aber mit nicht lesbaren Stellen
 	opened, listed, apfsSeen              int
 	lastErr                               error
 	entries                               []undeleteEntry
@@ -363,13 +364,21 @@ func (u *undeleteJob) recover(f *fsx.FileEntry) {
 		}
 		return
 	}
+	origin := f.Path
+	var gap *fsx.GapError
+	if errors.As(err, &gap) {
+		u.gaps++
+		ui.Warn("%s: %s nicht lesbar – dort stehen Nullen", f.Path, ui.SI(gap.Missing))
+		origin += "; " + gap.Error()
+		err = nil
+	}
 	if err != nil {
 		u.failed++
 		ui.Err("%s: %v", f.Path, err)
 	} else {
 		u.recovered++
 		if activeCase != "" {
-			u.rescued = append(u.rescued, [2]string{dst, f.Path})
+			u.rescued = append(u.rescued, [2]string{dst, origin})
 		}
 	}
 	ui.EmitProgress("Wiederherstellen", int64(u.recovered+u.failed), -1)
@@ -401,6 +410,9 @@ func (u *undeleteJob) finish(src disk.Device) error {
 	}
 	if u.out != "" {
 		ui.Printf(", %d wiederhergestellt nach %s, %d Fehler", u.recovered, u.out, u.failed)
+		if u.gaps > 0 {
+			ui.Printf(" – %d davon mit Lücken (nicht lesbare Stellen)", u.gaps)
+		}
 		if len(u.rescued) > 0 {
 			u.writeHashList()
 		}

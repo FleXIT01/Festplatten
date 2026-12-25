@@ -102,16 +102,6 @@ func Slack(ctx context.Context, l Lister) (*SlackResult, error) {
 				continue
 			}
 			res.Files++
-			// Extents tragen keine logische Lage mehr: nur Dateien ohne Lücken und ohne
-			// Vorbelegung sind eindeutig (Blockzahl passt genau zur Größe).
-			var total int64
-			for _, r := range f.Runs {
-				total += r.Length
-			}
-			if total != (f.Size+fs.bs-1)/fs.bs {
-				res.Skipped++
-				continue
-			}
 			blk, ok := runCluster(f.Runs, (f.Size-1)/fs.bs)
 			if !ok {
 				res.Skipped++

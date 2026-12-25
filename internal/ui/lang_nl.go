@@ -3060,8 +3060,6 @@ var nlPairs = [...][2]string{
 	{"F2FS: inode %d not readable", "F2FS: inode %d niet leesbaar"},
 	{"F2FS: no valid checkpoint", "F2FS: geen geldig checkpoint"},
 	{"F2FS: no block list", "F2FS: geen bloklijst"},
-	{"F2FS: compressed cluster %d damaged", "F2FS: gecomprimeerd cluster %d beschadigd"},
-	{"F2FS: compressed cluster %d incomplete", "F2FS: gecomprimeerd cluster %d onvolledig"},
 	{"F2FS: unsupported block size (2^%d)", "F2FS: niet-ondersteunde blokgrootte (2^%d)"},
 	{"F2FS: implausible block count", "F2FS: onwaarschijnlijk aantal blokken"},
 	{"F2FS: implausible checkpoint", "F2FS: onwaarschijnlijk checkpoint"},
@@ -3635,6 +3633,12 @@ var nlPairs = [...][2]string{
 	{"the folder changed while it was being packed – please try again", "de map is tijdens het inpakken gewijzigd – probeer het opnieuw"},
 	{"INCOMPLETE: cancelled after %d %% – no errors up to that point", "ONVOLLEDIG: geannuleerd na %d %% – tot dan geen fouten"},
 	{"Cancel requested – stopping cleanly ...", "Annuleren gevraagd – wordt netjes afgesloten ..."},
+	{"%s: %s unreadable – filled with zeros", "%s: %s onleesbaar – opgevuld met nullen"},
+	{"%d bytes unreadable – filled with zeros", "%d bytes onleesbaar – opgevuld met nullen"},
+	{" – %d of them with gaps (unreadable areas)", " – waarvan %d met gaten (onleesbare plekken)"},
+	{"btrfs: area not readable", "btrfs: gebied niet leesbaar"},
+	{"incomplete", "onvolledig"},
+	{"F2FS: cluster %d: %v", "F2FS: cluster %d: %v"},
 }
 
 func init() { register("nl", nlPairs[:]) }

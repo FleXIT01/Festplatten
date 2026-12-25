@@ -81,7 +81,7 @@ func lznt1Chunk(data []byte, out *[]byte, start int) bool {
 }
 
 // readCompressed schreibt eine NTFS-komprimierte Datei entpackt nach w.
-func (n *NTFS) readCompressed(runs []Run, unitClusters int64, w io.Writer, size int64) error {
+func (n *NTFS) readCompressed(runs []Run, unitClusters int64, w io.Writer, size, tail int64) error {
 	if unitClusters <= 0 {
 		unitClusters = 16
 	}
@@ -101,50 +101,43 @@ runs:
 			}
 		}
 	}
-	unitBytes := int(unitClusters * n.cluster)
-	remaining := size
-	clbuf := make([]byte, n.cluster)
-	for u := int64(0); remaining > 0; u++ {
-		first := u * unitClusters
-		var unit []byte
-		allocated := 0
-		for k := int64(0); k < unitClusters; k++ {
-			if first+k < int64(len(lcns)) && lcns[first+k] >= 0 {
-				allocated++
-			}
+	unitBytes := unitClusters * n.cluster
+	c := newContent(w, size)
+	c.valid -= tail
+	for u := int64(0); !c.full(); u++ {
+		if c.pos >= c.valid {
+			return c.finish(true)
 		}
+		var raw []byte
+		var lost int64
+		allocated := int64(0)
+		for k := u * unitClusters; k < (u+1)*unitClusters && k < int64(len(lcns)); k++ {
+			if lcns[k] < 0 {
+				continue
+			}
+			allocated++
+			cl := make([]byte, n.cluster)
+			lost += readGaps(n.r, cl, n.off+lcns[k]*n.cluster, nil)
+			raw = append(raw, cl...)
+		}
+		var err error
 		switch {
 		case allocated == 0:
-			unit = make([]byte, unitBytes)
+			err = c.zero(unitBytes)
+		case lost > 0 && allocated < unitClusters: // Aus einem lückenhaften Paket käme nur Unsinn heraus
+			err = c.lose(unitBytes)
+		case allocated == unitClusters: // unkomprimiert gespeichert
+			c.missing += lost
+			err = c.emit(raw)
 		default:
-			raw := make([]byte, 0, allocated*int(n.cluster))
-			for k := int64(0); k < unitClusters && first+k < int64(len(lcns)); k++ {
-				l := lcns[first+k]
-				if l < 0 {
-					continue
-				}
-				got, _ := n.r.ReadAt(clbuf, n.off+l*n.cluster)
-				for i := got; i < len(clbuf); i++ {
-					clbuf[i] = 0
-				}
-				raw = append(raw, clbuf...)
-			}
-			if int64(allocated) == unitClusters {
-				unit = raw // unkomprimiert gespeichert
-			} else {
-				unit = lznt1Decompress(raw, unitBytes)
-				for len(unit) < unitBytes {
-					unit = append(unit, 0)
-				}
+			unit := lznt1Decompress(raw, int(unitBytes))
+			if err = c.emit(unit); err == nil {
+				err = c.zero(unitBytes - int64(len(unit)))
 			}
 		}
-		if int64(len(unit)) > remaining {
-			unit = unit[:remaining]
-		}
-		if _, err := w.Write(unit); err != nil {
+		if err != nil {
 			return err
 		}
-		remaining -= int64(len(unit))
 	}
-	return nil
+	return c.finish(false)
 }

@@ -1,6 +1,9 @@
 package app
 
 import (
+	"bytes"
+	"compress/gzip"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -110,5 +113,39 @@ func TestUndeleteGPTCases(t *testing.T) {
 	t.Setenv("FPT_KEY", "falsch-falsch")
 	if code, out := runFpt(t, "undelete", enc); code == 0 || !strings.Contains(out, "Partition 1") {
 		t.Fatalf("falsches Kennwort: %s", out)
+	}
+}
+
+// Das Abbild endet mitten in einer Datei: Sie wird trotzdem gerettet, fpt sagt aber, dass etwas fehlt.
+func TestUndeleteReportsGaps(t *testing.T) {
+	f, err := os.Open("../fsx/testdata/luecken-ext2.img.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := io.ReadAll(zr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := bytes.Index(b, bytes.Repeat([]byte{'C'}, 5000))
+	if i < 0 {
+		t.Fatal("Testdatei nicht im Abbild")
+	}
+	dir := t.TempDir()
+	img, out := filepath.Join(dir, "halb.img"), filepath.Join(dir, "ziel")
+	if err := os.WriteFile(img, b[:i+1024], 0o644); err != nil {
+		t.Fatal(err)
+	}
+	txt := mustOK(t, "undelete", img, "--all", "--filter", "luecke.bin", "--out", out)
+	if !strings.Contains(txt, "stehen Nullen") || !strings.Contains(txt, "1 davon mit Lücken") {
+		t.Errorf("Lücke nicht gemeldet:\n%s", txt)
+	}
+	got, err := os.ReadFile(filepath.Join(out, "luecke.bin"))
+	if err != nil || len(got) != 1<<20 || got[0] != 'A' || got[900<<10] != 'C' || got[900<<10+4000] != 0 {
+		t.Errorf("Datei falsch: %d Bytes, %v", len(got), err)
 	}
 }

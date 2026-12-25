@@ -636,7 +636,11 @@ func (a *APFS) Recover(f *FileEntry, w io.Writer) error {
 	if info.cmp != nil {
 		return a.decompress(info, f.Size, w)
 	}
-	return copyStream(w, a.stream(info.exts, f.Size), f.Size)
+	s := a.stream(info.exts, f.Size)
+	if err := copyStream(w, s, f.Size); err != nil {
+		return err
+	}
+	return gapErr(s.missing)
 }
 
 func init() {

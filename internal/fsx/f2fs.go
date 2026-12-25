@@ -8,6 +8,7 @@ package fsx
 // werden entpackt; verschlüsselte (fscrypt) erkannt und benannt.
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"sort"
@@ -918,39 +919,11 @@ func (f *F2FS) Recover(fe *FileEntry, w io.Writer) error {
 	if ff.compAlg >= 0 {
 		return f.recoverCompressed(fe, ff, w)
 	}
-	remaining := fe.Size
-	zero := make([]byte, f.bs)
-	for _, a := range ff.addrs {
-		if remaining <= 0 {
-			break
-		}
-		n := f.bs
-		if n > remaining {
-			n = remaining
-		}
-		var b []byte
-		if a != f2fsNullAddr && a != f2fsNewAddr && a != f2fsCompressAddr {
-			b = f.block(a)
-		}
-		if b == nil {
-			b = zero
-		}
-		if _, err := w.Write(b[:n]); err != nil {
-			return err
-		}
-		remaining -= n
+	c := newContent(w, fe.Size)
+	if err := f.copyBlocks(c, ff.addrs); err != nil {
+		return err
 	}
-	for remaining > 0 {
-		n := f.bs
-		if n > remaining {
-			n = remaining
-		}
-		if _, err := w.Write(zero[:n]); err != nil {
-			return err
-		}
-		remaining -= n
-	}
-	return nil
+	return c.finish(true)
 }
 
 func f2fsCompName(a int) string {
@@ -973,69 +946,93 @@ func f2fsCompName(a int) string {
 // der Cluster unkomprimiert gespeichert.
 func (f *F2FS) recoverCompressed(fe *FileEntry, ff *f2fsFile, w io.Writer) error {
 	cs := 1 << ff.logClust
-	clBytes := cs * int(f.bs)
-	remaining := fe.Size
-	zero := make([]byte, clBytes)
-	emit := func(b []byte) error {
-		if int64(len(b)) > remaining {
-			b = b[:remaining]
+	c := newContent(w, fe.Size)
+	for i := 0; !c.full(); i++ {
+		var cl []uint32
+		if i*cs < len(ff.addrs) {
+			cl = ff.addrs[i*cs:]
+			if len(cl) > cs {
+				cl = cl[:cs]
+			}
 		}
-		remaining -= int64(len(b))
-		_, err := w.Write(b)
+		var err error
+		if len(cl) > 0 && cl[0] == f2fsCompressAddr {
+			err = f.copyCluster(c, cl[1:], ff.compAlg, int64(cs)*f.bs)
+		} else {
+			err = f.copyBlocks(c, cl)
+			if err == nil {
+				err = c.zero(int64(cs-len(cl)) * f.bs)
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("F2FS: Cluster %d: %v", i, err)
+		}
+	}
+	return c.finish(true)
+}
+
+// copyCluster entpackt einen komprimierten Cluster.
+func (f *F2FS) copyCluster(c *content, addrs []uint32, alg int, size int64) error {
+	var raw []byte
+	lost := -1 // ab hier fehlen gepackte Daten
+	for _, a := range addrs {
+		if f2fsHole(a) {
+			break
+		}
+		b := make([]byte, f.bs)
+		if uint64(a) >= f.blocks || readGaps(f.r, b, f.off+int64(a)*f.bs, nil) > 0 {
+			if lost < 0 {
+				lost = len(raw)
+			}
+		}
+		raw = append(raw, b...)
+	}
+	if lost == 0 {
+		return c.lose(size)
+	}
+	if len(raw) < 24 {
+		return errors.New("unvollständig")
+	}
+	clen := int(le32(raw, 0))
+	if clen <= 0 || 24+clen > len(raw) {
+		return errors.New("beschädigt")
+	}
+	if lost > 0 && lost < 24+clen {
+		return c.lose(size)
+	}
+	d, err := f2fsDecompress(alg, raw[24:24+clen], int(size))
+	if err != nil {
 		return err
 	}
-	for c := 0; remaining > 0; c++ {
-		var cl []uint32
-		if c*cs < len(ff.addrs) {
-			end := c*cs + cs
-			if end > len(ff.addrs) {
-				end = len(ff.addrs)
+	d = d[:minI64(size, int64(len(d)))]
+	if err := c.emit(d); err != nil {
+		return err
+	}
+	return c.zero(size - int64(len(d)))
+}
+
+func f2fsHole(a uint32) bool { return a == f2fsNullAddr || a == f2fsNewAddr || a == f2fsCompressAddr }
+
+// copyBlocks schreibt unkomprimierte Blöcke, aufeinanderfolgende in einem Zug.
+func (f *F2FS) copyBlocks(c *content, addrs []uint32) error {
+	for i := 0; i < len(addrs) && !c.full(); {
+		a, n := addrs[i], 1
+		var err error
+		switch {
+		case f2fsHole(a):
+			err = c.zero(f.bs)
+		case uint64(a) >= f.blocks:
+			err = c.lose(f.bs)
+		default:
+			for i+n < len(addrs) && addrs[i+n] == a+uint32(n) && !f2fsHole(addrs[i+n]) && uint64(a)+uint64(n) < f.blocks {
+				n++
 			}
-			cl = ff.addrs[c*cs : end]
+			err = c.copy(f.r, f.off+int64(a)*f.bs, int64(n)*f.bs)
 		}
-		out := make([]byte, 0, clBytes)
-		if len(cl) > 0 && cl[0] == f2fsCompressAddr {
-			var raw []byte
-			for _, a := range cl[1:] {
-				if a == f2fsNullAddr || a == f2fsNewAddr || a == f2fsCompressAddr {
-					break
-				}
-				b := f.block(a)
-				if b == nil {
-					break
-				}
-				raw = append(raw, b...)
-			}
-			if len(raw) < 24 {
-				return fmt.Errorf("F2FS: komprimierter Cluster %d unvollständig", c)
-			}
-			clen := int(le32(raw, 0))
-			if clen <= 0 || 24+clen > len(raw) {
-				return fmt.Errorf("F2FS: komprimierter Cluster %d beschädigt", c)
-			}
-			d, err := f2fsDecompress(ff.compAlg, raw[24:24+clen], clBytes)
-			if err != nil {
-				return fmt.Errorf("F2FS: Cluster %d (%s): %v", c, f2fsCompName(ff.compAlg), err)
-			}
-			out = append(out, d...)
-		} else {
-			for _, a := range cl {
-				var b []byte
-				if a != f2fsNullAddr && a != f2fsNewAddr {
-					b = f.block(a)
-				}
-				if b == nil {
-					b = zero[:f.bs]
-				}
-				out = append(out, b...)
-			}
-		}
-		if len(out) < clBytes {
-			out = append(out, zero[:clBytes-len(out)]...)
-		}
-		if err := emit(out[:clBytes]); err != nil {
+		if err != nil {
 			return err
 		}
+		i += n
 	}
 	return nil
 }
