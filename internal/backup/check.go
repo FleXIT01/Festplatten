@@ -51,7 +51,8 @@ func (r *Repo) Check(full bool, progress func(done, total int64), stop func() bo
 	var (
 		mu      sync.Mutex
 		next    atomic.Int64
-		done    atomic.Int64
+		pmu     sync.Mutex
+		done    int64
 		wg      sync.WaitGroup
 		bad     = map[string]bool{}
 		workers = runtime.NumCPU()
@@ -91,8 +92,11 @@ func (r *Repo) Check(full bool, progress func(done, total int64), stop func() bo
 					bad[id] = true
 					mu.Unlock()
 				}
-				if progress != nil {
-					progress(done.Add(1), int64(len(ids)))
+				if progress != nil { // nacheinander: Der Aufrufer muss sich nicht um gleichzeitige Meldungen kümmern
+					pmu.Lock()
+					done++
+					progress(done, int64(len(ids)))
+					pmu.Unlock()
 				}
 			}
 		}()

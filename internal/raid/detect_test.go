@@ -58,13 +58,13 @@ func filled(t *testing.T, fs string, size int64) []byte {
 
 type countDev struct {
 	disk.Device
-	jumps *int64
-	next  int64
+	jumps *atomic.Int64
+	next  atomic.Int64
 }
 
 func (c *countDev) ReadAt(p []byte, off int64) (int, error) {
-	if atomic.SwapInt64(&c.next, off+int64(len(p))) != off {
-		atomic.AddInt64(c.jumps, 1)
+	if c.next.Swap(off+int64(len(p))) != off {
+		c.jumps.Add(1)
 	}
 	return c.Device.ReadAt(p, off)
 }
@@ -98,7 +98,7 @@ func TestDetectRealFilesystems(t *testing.T) {
 					dataDisks = tc.n / 2
 				}
 				ms := stripe(t, c, data, tc.n, size/int64(dataDisks))
-				var jumps int64
+				var jumps atomic.Int64
 				devs, names := make([]disk.Device, tc.n), make([]string, tc.n)
 				for i, m := range ms { // rückwärts, damit die Reihenfolge nicht zufällig stimmt
 					devs[tc.n-1-i], names[tc.n-1-i] = &countDev{Device: m, jumps: &jumps}, fmt.Sprint(i)
@@ -127,8 +127,8 @@ func TestDetectRealFilesystems(t *testing.T) {
 				if !ok || len(cands) > 1 && cands[1].Score >= best.Score {
 					t.Errorf("%+v: erkannt %s %v Layout %d (%d Punkte, %v)", tc, best.Config, best.Config.Names, best.Config.Layout, best.Score, notes)
 				}
-				if jumps > 20000*int64(tc.n) {
-					t.Errorf("%+v: %d Kopfbewegungen", tc, jumps)
+				if jumps.Load() > 20000*int64(tc.n) {
+					t.Errorf("%+v: %d Kopfbewegungen", tc, jumps.Load())
 				}
 			}
 		})

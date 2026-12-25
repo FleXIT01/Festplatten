@@ -132,7 +132,15 @@ func roundtrip(t *testing.T, pw string) {
 	if bytes.Equal(first, orig2) || !bytes.Equal(first[:1<<20], orig2[:1<<20]) {
 		t.Fatal("erster Stand falsch")
 	}
-	res, err := r2.Check(true, nil, nil)
+	last, inside := int64(0), int32(0)
+	res, err := r2.Check(true, func(done, total int64) { // Meldungen kommen einzeln und der Reihe nach
+		if atomic.AddInt32(&inside, 1) != 1 || done != last+1 || done > total {
+			t.Errorf("Meldung %d nach %d (von %d) oder gleichzeitig", done, last, total)
+		}
+		last = done
+		time.Sleep(10 * time.Microsecond)
+		atomic.AddInt32(&inside, -1)
+	}, nil)
 	if err != nil || !res.OK() {
 		t.Fatalf("Prüfung: %v %+v", err, res)
 	}

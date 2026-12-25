@@ -19,6 +19,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Tresore** brauchen kaum noch Arbeitsspeicher. Bisher musste der ganze Ordner mehrfach hineinpassen.
 
 ### Behoben
+- **`fpt backup check`** legte die Fortschrittsanzeige manchmal doppelt an, weil mehrere Kerne gleichzeitig meldeten.
 - **Fortschritt mit falscher Einheit:** Die RAID-Suche, BitLocker unter Windows, die Duplikatsuche und das Lesen der
   Metadaten zeigten Anzahl oder Prozent als „B“ und „MB/s“ an.
 - **RAID ohne Metadaten wurde meist falsch erkannt:** Bei gefüllten Laufwerken lag `fpt raid detect` fast immer daneben, etwa
