@@ -1243,6 +1243,13 @@ window.FPT_XL = {
   "The password chosen when encrypting.": "Le mot de passe choisi lors du chiffrement.",
   "Encryption interrupted": "Chiffrement interrompu",
   "Do not format! Click here and resume.": "Ne pas formater ! Cliquer ici et reprendre.",
+  "Resume an interrupted partition change": "Reprendre une modification de partitions interrompue",
+  "After a cancel or power cut: carry on where fpt stopped, on the same computer. Do not use the partitions until then.": "Après une annulation ou une coupure de courant : reprendre sur le même ordinateur là où fpt s'est arrêté. Ne pas utiliser les partitions d'ici là.",
+  "fpt carries on with the partition change where it stopped. Please keep the computer switched on and do not unplug the drive.": "fpt reprend la modification là où il s'est arrêté. Laissez l'ordinateur allumé et ne débranchez pas le disque.",
+  "Resume the partition change": "Reprendre la modification",
+  "fpt carries on where it stopped. Do not use the partitions until then.": "fpt reprend là où il s'est arrêté. Ne pas utiliser les partitions d'ici là.",
+  "Partition change interrupted": "Modification interrompue",
+  "Do not use the partitions! Click here and resume.": "Ne pas utiliser les partitions ! Cliquer ici et reprendre.",
   "Resume encryption": "Reprendre le chiffrement",
   "fpt carries on where it stopped. Do not format until then.": "fpt reprend là où il s'est arrêté. Ne pas formater d'ici là."
 };

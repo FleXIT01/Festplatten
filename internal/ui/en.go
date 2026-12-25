@@ -3681,4 +3681,6 @@ var enPairs = [...][2]string{
 	{"F2FS: Cluster %d: %v", "F2FS: cluster %d: %v"},
 	{"Bereich muss an Sektorgrenzen ausgerichtet sein", "The range must be aligned to sector boundaries"},
 	{"FAT32 kann am Anfang höchstens %d KB freihalten", "FAT32 can keep at most %d KB free at the start"},
+	{"Ohne Journal lässt sich der Umbau nicht anhalten – er läuft fertig. Bitte nicht ausschalten.", "Without a journal the rebuild cannot be paused – it will run to the end. Please do not switch off."},
+	{"kein unterbrochener Umbau gefunden (%s)", "no interrupted partition change found (%s)"},
 }

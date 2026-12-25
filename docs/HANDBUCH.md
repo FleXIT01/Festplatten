@@ -1850,7 +1850,8 @@ Storage Spaces. Ext4, XFS und btrfs unter Windows/macOS sowie NTFS unter macOS g
 3. **Journal gegen Stromausfall:** Verschoben wird in Stücken bis 64 MiB, nie über die eigene Quelle hinweg;
    nach jedem Stück stehen Position und Prüfsumme im Journal. Fällt der Strom aus, setzt
    `fpt part umbau GERÄT --resume --journal …` genau dort fort, wo es aufgehört hat – auch mitten im
-   Verschieben. Am PC liegt das Journal im Einstellungsordner, **im Live-System muss es auf einen zweiten
+   Verschieben. In der Oberfläche heißt das **Partitionen → Unterbrochenen Umbau fortsetzen**; auch **Anhalten**
+   geht dort jederzeit, fpt schließt nur das angefangene Stück bzw. den laufenden Schritt ab. Am PC liegt das Journal im Einstellungsordner, **im Live-System muss es auf einen zweiten
    USB-Stick** (`--journal /dev/sdX`; der Stick wird selbst eingehängt), weil der Arbeitsspeicher einen
    Stromausfall nicht übersteht. Nach jedem Verschieben werden die Daten am Ziel noch einmal gelesen und mit
    den Prüfsummen verglichen.

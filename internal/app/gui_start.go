@@ -166,7 +166,7 @@ func (s *guiServer) handler() http.Handler {
 		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
 		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/extern": s.externOpen, "/api/report": s.report, "/api/restart": s.restartH,
 		"/api/case": s.caseH, "/api/prefs": s.prefsH, "/api/power": s.powerH, "/api/support": s.supportH, "/api/part-plan": s.partPlan,
-		"/api/usage": s.usage, "/api/disk-mark": s.diskMark, "/api/smart-changes": s.smartChangesH, "/api/smart-history": s.smartHistory,
+		"/api/usage": s.usage, "/api/disk-mark": s.diskMark, "/api/smart-changes": s.smartChangesH, "/api/umbau-open": s.umbauOpen, "/api/smart-history": s.smartHistory,
 	} {
 		mux.HandleFunc(p, s.auth(h))
 	}

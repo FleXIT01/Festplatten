@@ -63,6 +63,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Unterbrechung nicht überschreiben ließen. Beides ist behoben, und das Zertifikat nennt die tatsächlich gemachte Prüfung.
 - **Teillöschung:** Brach sie gleich am Anfang wegen zu vieler defekter Sektoren ab und wurde dann fortgesetzt, hätte fpt
   auch Daten vor dem gewählten Bereich überschrieben. Das ist jetzt ausgeschlossen.
+- **Partitionen umbauen:**
+  - Strg+C mitten im Verkleinern oder Vergrößern beendete auch das Hilfsprogramm (z. B. resize2fs) und konnte das
+    Dateisystem beschädigen. Es läuft jetzt geschützt zu Ende.
+  - Anhalten geht jetzt auch beim Umbauen, und zwar nach dem angefangenen Stück. Neu in der Oberfläche:
+    **Unterbrochenen Umbau fortsetzen**. Nach einem Stromausfall weist die Übersicht darauf hin.
+  - Mit `--no-verify` begonnen und ohne fortgesetzt, meldete fpt falsche Prüfsummen. Ein beschädigtes Journal wird nicht
+    mehr überschrieben.
 - **FAT32-Sticks mit Umlauten im Namen:** Aus „Büro“ wurde unter Windows Zeichensalat. fpt schreibt und liest solche Namen
   jetzt richtig. Unter Linux ließen sich Partitionen mit so einem Namen außerdem nicht umbauen, auch wenn Windows sie
   formatiert hatte. Das geht jetzt.

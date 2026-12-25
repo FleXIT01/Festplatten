@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"github.com/flexit01/festplatten/internal/resize"
 	"io"
 	"net/http"
 	"os"
@@ -95,4 +96,16 @@ func validWant(s string) bool {
 		}
 	}
 	return true
+}
+
+// umbauOpen nennt das Laufwerk eines unterbrochenen Umbaus. Nach einem Stromausfall ist der Auftrag selbst nicht
+// mehr zu sehen; nur das Journal weiß noch davon.
+func (s *guiServer) umbauOpen(w http.ResponseWriter, r *http.Request) {
+	out := map[string]string{}
+	if p, err := umbauJournalDefault(); err == nil && !runningLive() {
+		if st, err := resize.ReadJournal(p); err == nil && !st.Finished {
+			out["dev"] = st.Plan.Device
+		}
+	}
+	writeJSON(w, out)
 }

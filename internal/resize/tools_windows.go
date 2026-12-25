@@ -56,8 +56,8 @@ func (t SystemTools) log(s string) {
 
 // ps führt ein PowerShell-Skript aus; es muss mit „OK <Wert>“ enden.
 func ps(script string) (string, error) {
-	out, err := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
-		"$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'\n"+script).CombinedOutput()
+	out, err := ownGroup(exec.Command("powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+		"$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'\n"+script)).CombinedOutput()
 	s := strings.TrimSpace(string(out))
 	if err != nil {
 		return "", fmt.Errorf("Windows meldet: %s", s)

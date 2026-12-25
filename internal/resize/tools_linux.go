@@ -63,7 +63,7 @@ func (t SystemTools) attach(r Region, ro bool) (string, func(), error) {
 }
 
 func runTool(name string, stdin string, args ...string) (string, int, error) {
-	cmd := exec.Command(name, args...)
+	cmd := ownGroup(exec.Command(name, args...))
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}

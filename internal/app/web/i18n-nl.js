@@ -1243,6 +1243,13 @@ window.FPT_XL = {
   "The password chosen when encrypting.": "Het wachtwoord dat bij het versleutelen is gekozen.",
   "Encryption interrupted": "Versleuteling onderbroken",
   "Do not format! Click here and resume.": "Niet formatteren! Klik hier en hervat.",
+  "Resume an interrupted partition change": "Onderbroken partitiewijziging hervatten",
+  "After a cancel or power cut: carry on where fpt stopped, on the same computer. Do not use the partitions until then.": "Na afbreken of stroomuitval: op dezelfde computer verdergaan waar fpt is gestopt. Gebruik de partities tot dan niet.",
+  "fpt carries on with the partition change where it stopped. Please keep the computer switched on and do not unplug the drive.": "fpt gaat verder met de wijziging waar het is gestopt. Laat de computer aan en koppel de schijf niet los.",
+  "Resume the partition change": "Wijziging hervatten",
+  "fpt carries on where it stopped. Do not use the partitions until then.": "fpt gaat verder waar het is gestopt. Gebruik de partities tot dan niet.",
+  "Partition change interrupted": "Partitiewijziging onderbroken",
+  "Do not use the partitions! Click here and resume.": "Partities niet gebruiken! Klik hier en hervat.",
   "Resume encryption": "Versleuteling hervatten",
   "fpt carries on where it stopped. Do not format until then.": "fpt gaat verder waar het gestopt is. Tot dan niet formatteren."
 };

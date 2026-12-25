@@ -43,7 +43,12 @@ type Options struct {
 	Progress func(step int, text string, done, total int64)
 	// StopAfter: nur für Tests – bricht nach so vielen geschriebenen Stücken ab (simulierter Stromausfall).
 	StopAfter int
+	// Stop hält zwischen zwei Stücken an. Ohne Journal gäbe es kein Zurück, dort läuft der Umbau zu Ende.
+	Stop func() bool
 }
+
+// ErrPaused: auf Wunsch angehalten, mit dem Journal geht es weiter.
+var ErrPaused = errors.New("angehalten")
 
 // ErrStopped meldet den simulierten Abbruch (nur Tests).
 var ErrStopped = errors.New("abgebrochen (Test)")
@@ -56,6 +61,8 @@ type State struct {
 	Chunk    int64 `json:"chunk,omitempty"`
 	Chunks   int64 `json:"chunks_done,omitempty"`
 	Finished bool  `json:"finished,omitempty"`
+	// Unhashed: So viele Stücke am Anfang wurden ohne Prüfsumme verschoben (--no-verify, dann ohne fortgesetzt).
+	Unhashed int64 `json:"unhashed,omitempty"`
 }
 
 const maxChunk = 64 << 20
@@ -75,6 +82,8 @@ func ReadJournal(path string) (*State, error) {
 	}
 	return &st, nil
 }
+
+func (o *Options) paused() bool { return o.Journal != "" && o.Stop != nil && o.Stop() }
 
 func (o *Options) log(format string, a ...interface{}) {
 	if o.Log != nil {
@@ -125,8 +134,11 @@ func Run(d disk.Device, pl *Plan, opt Options) error {
 		}
 	}
 	if opt.Journal != "" {
-		if old, err := ReadJournal(opt.Journal); err == nil && !old.Finished {
+		old, err := ReadJournal(opt.Journal)
+		if err == nil && !old.Finished {
 			return fmt.Errorf("Journal %s gibt es schon – ein unterbrochener Umbau? Fortsetzen mit --resume, sonst die Datei löschen", opt.Journal)
+		} else if err != nil && !os.IsNotExist(err) { // nicht überschreiben: vielleicht der einzige Weg zurück
+			return err
 		}
 	}
 	st := &State{Plan: pl}
@@ -166,92 +178,22 @@ func findPart(t *part.Table, idx int) *part.Partition {
 
 func run(d disk.Device, st *State, opt Options) error {
 	pl := st.Plan
-	ss := int64(pl.SectorSize)
 	for st.Step < len(pl.Steps) {
 		s := &pl.Steps[st.Step]
 		opt.log(ui.T("Schritt %d/%d: %s"), st.Step+1, len(pl.Steps), s.Text(pl.SectorSize))
-		switch s.Kind {
-		case StepShrink:
-			if st.Phase == 0 {
-				if err := flush(d); err != nil {
-					return err
-				}
-				if err := fsShrink(d, opt, s.FS, region(d, s.From, ss), int64(s.To.Sectors())*ss); err != nil {
-					return fmt.Errorf("Partition %d verkleinern: %v", s.Index, err)
-				}
-				if err := next(st, opt, 1); err != nil {
-					return err
-				}
-			}
-			if st.Phase == 1 {
-				if err := setGeom(d, s.To); err != nil {
-					return err
-				}
-			}
-		case StepMove:
-			if st.Phase == 0 {
-				if err := move(d, st, s, opt); err != nil {
-					return err
-				}
-				if err := fixBoot(d, s.From, s.To, int(ss)); err != nil {
-					return fmt.Errorf("Partition %d: Startsektor im Dateisystem anpassen: %v", s.Index, err)
-				}
-				if err := next(st, opt, 1); err != nil {
-					return err
-				}
-			}
-			if st.Phase == 1 {
-				// Bootsektor erneut anpassen (falls der Abbruch dazwischen lag) – das ist wiederholbar
-				if err := fixBoot(d, s.From, s.To, int(ss)); err != nil {
-					return err
-				}
-				if err := setGeom(d, s.To); err != nil {
-					return err
-				}
-			}
-		case StepGrow:
-			owner := ownsTable(opt, s.FS)
-			if st.Phase == 0 {
-				if !owner {
-					if err := setGeom(d, s.To); err != nil {
-						return err
-					}
-				}
-				if err := next(st, opt, 1); err != nil {
-					return err
-				}
-			}
-			if st.Phase == 1 {
-				if err := flush(d); err != nil {
-					return err
-				}
-				if err := fsGrow(d, opt, s.FS, region(d, s.To, ss)); err != nil {
-					return fmt.Errorf("Partition %d vergrößern: %v", s.Index, err)
-				}
-				if owner {
-					// das Werkzeug hat die Tabelle selbst angepasst – nachprüfen (und notfalls setzen)
-					if err := setGeom(d, s.To); err != nil {
-						return err
-					}
-				}
-			}
-		case StepCheck:
-			if err := flush(d); err != nil {
-				return err
-			}
-			if err := fsCheck(d, opt, s.FS, region(d, s.To, ss)); err != nil {
-				return fmt.Errorf("Prüfung von Partition %d: %v", s.Index, err)
-			}
-		default:
-			return fmt.Errorf("unbekannter Schritt %q", s.Kind)
+		if err := runStep(d, st, s, opt); err != nil {
+			return err
 		}
 		st.Step++
-		st.Phase, st.Chunk, st.Chunks = 0, 0, 0
+		st.Phase, st.Chunk, st.Chunks, st.Unhashed = 0, 0, 0, 0
 		if st.Step == len(pl.Steps) {
 			st.Finished = true
 		}
 		if err := writeJournal(opt.Journal, st); err != nil {
 			return err
+		}
+		if !st.Finished && opt.paused() {
+			return ErrPaused
 		}
 	}
 	disk.RereadPartitions(d)
@@ -259,6 +201,100 @@ func run(d disk.Device, st *State, opt Options) error {
 		os.Remove(hashPath(opt.Journal))
 	}
 	opt.log(ui.T("Umbau abgeschlossen."))
+	return nil
+}
+
+func runStep(d disk.Device, st *State, s *Step, opt Options) error {
+	ss := int64(st.Plan.SectorSize)
+	switch s.Kind {
+	case StepShrink:
+		return stepShrink(d, st, s, opt, ss)
+	case StepMove:
+		return stepMove(d, st, s, opt, ss)
+	case StepGrow:
+		return stepGrow(d, st, s, opt, ss)
+	case StepCheck:
+		if err := flush(d); err != nil {
+			return err
+		}
+		if err := fsCheck(d, opt, s.FS, region(d, s.To, ss)); err != nil {
+			return fmt.Errorf("Prüfung von Partition %d: %v", s.Index, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("unbekannter Schritt %q", s.Kind)
+}
+
+func stepShrink(d disk.Device, st *State, s *Step, opt Options, ss int64) error {
+	if st.Phase == 0 {
+		if err := flush(d); err != nil {
+			return err
+		}
+		if err := fsShrink(d, opt, s.FS, region(d, s.From, ss), int64(s.To.Sectors())*ss); err != nil {
+			return fmt.Errorf("Partition %d verkleinern: %v", s.Index, err)
+		}
+		if err := next(st, opt, 1); err != nil {
+			return err
+		}
+	}
+	if st.Phase == 1 {
+		if err := setGeom(d, s.To); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func stepMove(d disk.Device, st *State, s *Step, opt Options, ss int64) error {
+	if st.Phase == 0 {
+		if err := move(d, st, s, opt); err != nil {
+			return err
+		}
+		if err := fixBoot(d, s.From, s.To, int(ss)); err != nil {
+			return fmt.Errorf("Partition %d: Startsektor im Dateisystem anpassen: %v", s.Index, err)
+		}
+		if err := next(st, opt, 1); err != nil {
+			return err
+		}
+	}
+	if st.Phase == 1 {
+		// Bootsektor erneut anpassen (falls der Abbruch dazwischen lag) – das ist wiederholbar
+		if err := fixBoot(d, s.From, s.To, int(ss)); err != nil {
+			return err
+		}
+		if err := setGeom(d, s.To); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func stepGrow(d disk.Device, st *State, s *Step, opt Options, ss int64) error {
+	owner := ownsTable(opt, s.FS)
+	if st.Phase == 0 {
+		if !owner {
+			if err := setGeom(d, s.To); err != nil {
+				return err
+			}
+		}
+		if err := next(st, opt, 1); err != nil {
+			return err
+		}
+	}
+	if st.Phase == 1 {
+		if err := flush(d); err != nil {
+			return err
+		}
+		if err := fsGrow(d, opt, s.FS, region(d, s.To, ss)); err != nil {
+			return fmt.Errorf("Partition %d vergrößern: %v", s.Index, err)
+		}
+		if owner {
+			// das Werkzeug hat die Tabelle selbst angepasst – nachprüfen (und notfalls setzen)
+			if err := setGeom(d, s.To); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
@@ -323,6 +359,7 @@ func move(d disk.Device, st *State, s *Step, opt Options) error {
 	if m.sums != nil {
 		defer m.sums.Close()
 	}
+	m.progress("verschieben", st.Chunks-1)
 	for i := st.Chunks; i < m.n; i++ {
 		if err := m.copy(i); err != nil {
 			return err
@@ -332,6 +369,9 @@ func move(d disk.Device, st *State, s *Step, opt Options) error {
 			return err
 		}
 		m.progress("verschieben", i)
+		if opt.paused() {
+			return ErrPaused
+		}
 		if m.moved++; opt.StopAfter > 0 && m.moved >= opt.StopAfter {
 			return ErrStopped
 		}
@@ -340,11 +380,15 @@ func move(d disk.Device, st *State, s *Step, opt Options) error {
 		return nil
 	}
 	opt.log(ui.T("Prüfe die verschobenen Daten …"))
-	for i := int64(0); i < m.n; i++ {
+	m.progress("prüfen", st.Unhashed-1)
+	for i := st.Unhashed; i < m.n; i++ {
 		if err := m.check(i); err != nil {
 			return err
 		}
 		m.progress("prüfen", i)
+		if opt.paused() {
+			return ErrPaused
+		}
 	}
 	return nil
 }
@@ -419,6 +463,7 @@ func (m *mover) copy(i int64) error {
 		return err
 	}
 	if !m.opt.Verify {
+		m.st.Unhashed = i + 1
 		return nil
 	}
 	h := sha256.Sum256(b)

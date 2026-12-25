@@ -15,6 +15,7 @@ function nextSteps(j) {
     const src = cmd === 'clone' ? sub : cmd === 'image' && sub === 'create' ? a[2] : '';
     if (src && isDev(src) && (j.lines || []).some(l => /Lesefehler|read error|unlesbar|unreadable|input\/output error/i.test(l))) add('life', 'q-red', 'Laufwerk hat Lesefehler', 'Jetzt schonend sichern: überspringt defekte Stellen und lässt sich fortsetzen.', link('rescue', { dev: src }));
     if (cmd === 'encrypt' && (a.includes('--keep') || a.includes('--resume')) && (j.lines || []).some(l => l.includes('--resume') && !/^\s*»/.test(l))) add('refresh', 'q-blue', 'Verschlüsselung fortsetzen', 'fpt macht dort weiter, wo es aufgehört hat. Bis dahin nicht formatieren.', link('encresume', { dev: sub }));
+    if (cmd === 'part' && (j.lines || []).some(l => l.includes('--resume') && !/^\s*»/.test(l))) add('refresh', 'q-blue', 'Umbau fortsetzen', 'fpt macht dort weiter, wo es aufgehört hat. Bis dahin die Partitionen nicht benutzen.', link('presume', { dev: a[2] }));
     return out;
   }
   if (['wipe', 'sanitize', 'crypto-erase'].includes(cmd)) {

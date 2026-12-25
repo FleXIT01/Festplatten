@@ -124,7 +124,10 @@ function dashJobs() {
 const CHANGES = { life: 'Lebensdauer', realloc: 'Neu zugewiesen', pending: 'Schwebend', uncorr: 'Unkorrigierbar', media: 'Medienfehler', crc: 'Übertragungsfehler' };
 const diskChanges = d => (S.changes || []).filter(c => d.serial && c.serial === d.serial && c.model === (d.model || '') && !(c.kind === 'life' && d.media === 'HDD'));
 const changeHTML = c => `<span class="chg"><span>${CHANGES[c.kind]}</span> <b>${c.from}${c.kind === 'life' ? ' %' : ''} → ${c.to}${c.kind === 'life' ? ' %' : ''}</b> <span class="mut">seit ${new Date(c.since).toLocaleDateString('de-AT', { day: '2-digit', month: '2-digit', year: 'numeric' })}</span></span>`;
-async function loadChanges() { S.changes = await api('/api/smart-changes').catch(() => S.changes) || []; }
+async function loadChanges() {
+  const [c, u] = await Promise.all([api('/api/smart-changes').catch(() => S.changes), api('/api/umbau-open').catch(() => null)]);
+  S.changes = c || []; S.umbau = u;
+}
 
 // Empfehlungen zu einem Laufwerk
 function diskAdvice(d) {
@@ -143,6 +146,7 @@ function diskAdvice(d) {
 function dashAdvice() {
   const out = S.disks.flatMap(diskAdvice);
   const add = (icon, title, text, href) => out.push({ kind: 'acc', icon, title, dev: '', text, href });
+  if (S.umbau && S.umbau.dev && !S.jobs.some(j => !j.done && j.args && j.args[0] === 'part')) out.push({ kind: 'bad', icon: 'pie', title: 'Umbau unterbrochen', dev: S.umbau.dev, text: 'Partitionen nicht benutzen! Hier klicken und fortsetzen.', href: '#/task/presume?dev=' + encodeURIComponent(S.umbau.dev) });
   if (S.info.live && S.dashCerts && S.dashCerts.length) add('cert', 'Zertifikate sichern', 'Das Live-System vergisst sie beim Ausschalten.', '#/task/certsave');
   if (!S.info.live && S.disks.length && !S.jobs.some(j => j.args && j.args[0] === 'backup')) add('archive', 'Noch keine Sicherung mit fpt', 'Ein paar Klicks, und alles ist doppelt da.', '#/task/bkrun');
   const rank = { bad: 0, warn: 1, acc: 2 };

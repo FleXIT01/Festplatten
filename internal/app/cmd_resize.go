@@ -337,25 +337,9 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 	if err := umbauChecks(dev, t, pl); err != nil {
 		return err
 	}
-	// Dateisysteme vor dem ersten Schreiben prüfen – ein schon beschädigtes Dateisystem wird nicht umgebaut
-	ui.Info("Prüfe die Dateisysteme vor dem Umbau …")
-	ss := int64(t.SectorSize)
-	rd, err := openRead(dev, false)
-	if err != nil {
+	if err := umbauCheckFS(dev, path, t, pl, tools); err != nil {
 		return err
 	}
-	checked := map[int]bool{}
-	for _, s := range pl.Steps {
-		if checked[s.Index] || !resize.FSCheckable(s.FS) {
-			continue
-		}
-		checked[s.Index] = true
-		if err := resize.CheckFS(rd, tools, s.FS, resize.Region{Path: path, Off: int64(s.From.Start) * ss, Size: int64(s.From.Sectors()) * ss}); err != nil {
-			rd.Close()
-			return fmt.Errorf("Partition %d (%s) ist schon vor dem Umbau nicht in Ordnung – zuerst reparieren:\n%v", s.Index, s.FS, err)
-		}
-	}
-	rd.Close()
 	if err := umbauProbe(path, size, pl, o, tools); err != nil {
 		return err
 	}
@@ -380,12 +364,8 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 	if journal != "" {
 		ui.Info("Journal: %s – nach einem Abbruch: fpt part umbau %s --resume --journal %s", journal, dev, resumeArg(o, journal))
 	}
-	err = resize.Run(w, pl, umbauRunOpts(journal, o, tools))
-	if err != nil {
-		if journal != "" {
-			return fmt.Errorf("%v\nFortsetzen: fpt part umbau %s --resume --journal %s", err, dev, resumeArg(o, journal))
-		}
-		return err
+	if err := resize.Run(w, pl, umbauRunOpts(journal, o, tools)); err != nil {
+		return umbauFailed(err, dev, journal, o)
 	}
 	if journal != "" {
 		os.Remove(journal)
@@ -395,6 +375,36 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 		ui.Warn("%s", wmsg)
 	}
 	return nil
+}
+
+// umbauCheckFS prüft die Dateisysteme vor dem ersten Schreiben. Ein schon beschädigtes wird nicht umgebaut.
+func umbauCheckFS(dev, path string, t *part.Table, pl *resize.Plan, tools resize.Tools) error {
+	ui.Info("Prüfe die Dateisysteme vor dem Umbau …")
+	ss := int64(t.SectorSize)
+	rd, err := openRead(dev, false)
+	if err != nil {
+		return err
+	}
+	defer rd.Close()
+	checked := map[int]bool{}
+	for _, s := range pl.Steps {
+		if checked[s.Index] || !resize.FSCheckable(s.FS) {
+			continue
+		}
+		checked[s.Index] = true
+		if err := resize.CheckFS(rd, tools, s.FS, resize.Region{Path: path, Off: int64(s.From.Start) * ss, Size: int64(s.From.Sectors()) * ss}); err != nil {
+			return fmt.Errorf("Partition %d (%s) ist schon vor dem Umbau nicht in Ordnung – zuerst reparieren:\n%v", s.Index, s.FS, err)
+		}
+	}
+	return nil
+}
+
+// umbauFailed sagt dazu, wie es weitergeht.
+func umbauFailed(err error, dev, journal string, o umbauOpts) error {
+	if journal == "" {
+		return err
+	}
+	return fmt.Errorf("%v\nFortsetzen: fpt part umbau %s --resume --journal %s", err, dev, resumeArg(o, journal))
 }
 
 // ntfsInPlace: der Plan ändert nur NTFS-Partitionen an Ort und Stelle (kein Verschieben, kein FAT).
@@ -538,28 +548,33 @@ func umbauProbe(path string, size int64, pl *resize.Plan, o umbauOpts, tools res
 
 // umbauJournal bestimmt die Journal-Datei: --journal DATEI|ORDNER|USB-GERÄT, sonst im Einstellungsordner.
 // Im Live-System liegt der Einstellungsordner im Arbeitsspeicher – dort muss ein Stick angegeben werden.
+const umbauJournalName = "fpt-umbau.json"
+
+func umbauJournalDefault() (string, error) {
+	d, err := os.UserConfigDir()
+	return filepath.Join(d, "fpt", umbauJournalName), err
+}
+
 func umbauJournal(o umbauOpts, pl *resize.Plan) (string, func(), error) {
 	if o.noJournal {
 		ui.Warn("Ohne Journal (--no-journal): ein Abbruch beim Verschieben kann nicht fortgesetzt werden.")
 		return "", nil, nil
 	}
-	name := "fpt-umbau.json"
 	if o.journal == "" {
 		if runningLive() {
 			return "", nil, fmt.Errorf("im Live-System muss das Journal auf einen zweiten USB-Stick: --journal /dev/sdX (der Stick wird eingehängt) – sonst geht es bei Stromausfall verloren. Bewusst ohne: --no-journal")
 		}
-		d, err := os.UserConfigDir()
+		p, err := umbauJournalDefault()
 		if err != nil {
 			return "", nil, err
 		}
-		dir := filepath.Join(d, "fpt")
-		os.MkdirAll(dir, 0o700)
-		return filepath.Join(dir, name), nil, nil
+		os.MkdirAll(filepath.Dir(p), 0o700)
+		return p, nil, nil
 	}
 	st, err := os.Stat(o.journal)
 	switch {
 	case err == nil && st.IsDir():
-		return filepath.Join(o.journal, name), nil, nil
+		return filepath.Join(o.journal, umbauJournalName), nil, nil
 	case err == nil && st.Mode()&os.ModeDevice != 0:
 		mnt, done, err := mountForCerts(o.journal, false)
 		if err != nil {
@@ -570,7 +585,7 @@ func umbauJournal(o umbauOpts, pl *resize.Plan) (string, func(), error) {
 				done()
 			}
 		}
-		return filepath.Join(mnt, name), cl, nil
+		return filepath.Join(mnt, umbauJournalName), cl, nil
 	}
 	return o.journal, nil, nil
 }
@@ -586,7 +601,8 @@ func resumeArg(o umbauOpts, journal string) string {
 func umbauRunOpts(journal string, o umbauOpts, tools resize.Tools) resize.Options {
 	var pr *ui.Progress
 	cur := -1
-	return resize.Options{Journal: journal, Verify: !o.noVerify, Tools: tools,
+	warned := false
+	return resize.Options{Journal: journal, Verify: !o.noVerify, Tools: tools, Stop: stopped,
 		Log: func(s string) {
 			if pr != nil {
 				pr.Finish()
@@ -600,8 +616,13 @@ func umbauRunOpts(journal string, o umbauOpts, tools resize.Tools) resize.Option
 					pr.Finish()
 				}
 				pr, cur = ui.NewProgress(text, total), step
+				pr.Resume(done)
 			}
 			pr.Set(done)
+			if journal == "" && stopped() && !warned {
+				warned = true
+				ui.Warn("Ohne Journal lässt sich der Umbau nicht anhalten – er läuft fertig. Bitte nicht ausschalten.")
+			}
 		}}
 }
 
@@ -622,6 +643,9 @@ func umbauResume(dev string, o umbauOpts) error {
 		defer done()
 	}
 	st, err := resize.ReadJournal(journal)
+	if os.IsNotExist(err) {
+		return fmt.Errorf("kein unterbrochener Umbau gefunden (%s)", journal)
+	}
 	if err != nil {
 		return err
 	}
@@ -637,7 +661,7 @@ func umbauResume(dev string, o umbauOpts) error {
 	defer w.Close()
 	tools := resize.SystemTools{Log: func(s string) { ui.Info("%s", s) }}
 	if err := resize.Resume(w, umbauRunOpts(journal, o, tools)); err != nil {
-		return err
+		return umbauFailed(err, dev, journal, o)
 	}
 	os.Remove(journal)
 	ui.OK("Umbau abgeschlossen.")

@@ -260,7 +260,8 @@ has that the current state no longer has.
 * **Resize or move partitions:** **Partitions** → **Edit partitions** (drag the bar to move, the handle to
   resize; every step is listed before anything happens), **Extend C:** and **Make space for Linux**. Best
   run from the **fpt live system** with a second USB stick for the journal (`--journal /dev/sdX`) – after a
-  power cut, `fpt part umbau DEVICE --resume --journal /dev/sdX` continues exactly where it stopped. fpt
+  power cut, **Partitions** → **Resume an interrupted partition change** (or `fpt part umbau DEVICE --resume
+  --journal /dev/sdX`) continues exactly where it stopped. fpt
   checks every file system first, tries the whole plan on a snapshot and checks again. Back up first anyway.
   When cloning to a larger disk, tick **extend afterwards**.
 * **Forensic work:** **Clone & images** → **Write protection** sets a drive to read-only in the operating

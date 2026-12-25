@@ -4,6 +4,7 @@ package app
 
 import (
 	"fmt"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -74,5 +75,33 @@ func TestPartUmbauCLI(t *testing.T) {
 	out = mustOK(t, "part", "umbau", img, "1:size=1M", "--json")
 	if !strings.Contains(out, `"error"`) || !strings.Contains(out, "mindestens") {
 		t.Fatalf("json:\n%s", out)
+	}
+}
+
+// Nach einem Stromausfall weiß nur das Journal noch vom Umbau; die Übersicht fragt danach.
+func TestUmbauOpen(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	get := func() string {
+		w := httptest.NewRecorder()
+		(&guiServer{}).umbauOpen(w, httptest.NewRequest("GET", "/api/umbau-open", nil))
+		return strings.TrimSpace(w.Body.String())
+	}
+	p, err := umbauJournalDefault()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Dir(p), 0o700)
+	for _, c := range []struct{ journal, want string }{
+		{"", "{}"},
+		{"{", "{}"},
+		{`{"plan":{"version":1,"sector_size":512,"device":"/dev/sdx"},"step":1}`, `{"dev":"/dev/sdx"}`},
+		{`{"plan":{"version":1,"sector_size":512,"device":"/dev/sdx"},"step":1,"finished":true}`, "{}"},
+	} {
+		if c.journal != "" {
+			os.WriteFile(p, []byte(c.journal), 0o600)
+		}
+		if got := strings.Join(strings.Fields(get()), ""); got != c.want {
+			t.Errorf("%q: %s statt %s", c.journal, got, c.want)
+		}
 	}
 }

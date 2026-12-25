@@ -51,7 +51,6 @@
 108 internal/zstd/zstd.go frameState.readLiterals
 107 internal/app/cmd_fleet.go fleetAgent
 107 internal/app/cmd_resize.go cmdPartUmbau
-107 internal/app/cmd_resize.go umbauExec
 106 internal/cert/cert.go rows
 106 internal/vdisk/ewf2.go openEWF2
 106 internal/zstd/zstd.go readHuffman

@@ -3641,6 +3641,8 @@ var plPairs = [...][2]string{
 	{"F2FS: cluster %d: %v", "F2FS: klaster %d: %v"},
 	{"The range must be aligned to sector boundaries", "Zakres musi być wyrównany do granic sektorów"},
 	{"FAT32 can keep at most %d KB free at the start", "FAT32 może pozostawić na początku najwyżej %d KB wolnego miejsca"},
+	{"Without a journal the rebuild cannot be paused – it will run to the end. Please do not switch off.", "Bez dziennika nie można wstrzymać przebudowy – zostanie dokończona. Proszę nie wyłączać komputera."},
+	{"no interrupted partition change found (%s)", "nie znaleziono przerwanej zmiany partycji (%s)"},
 }
 
 func init() { register("pl", plPairs[:]) }

@@ -81,7 +81,7 @@ func slice(r Region) (whole, id string, err error) {
 }
 
 func diskutil(args ...string) (string, error) {
-	out, err := exec.Command("diskutil", args...).CombinedOutput()
+	out, err := ownGroup(exec.Command("diskutil", args...)).CombinedOutput()
 	s := strings.TrimSpace(string(out))
 	if err != nil {
 		return s, fmt.Errorf("diskutil %s: %s", strings.Join(args, " "), s)

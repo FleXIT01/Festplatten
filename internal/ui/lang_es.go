@@ -3641,6 +3641,8 @@ var esPairs = [...][2]string{
 	{"F2FS: cluster %d: %v", "F2FS: clúster %d: %v"},
 	{"The range must be aligned to sector boundaries", "El rango debe estar alineado con los límites de sector"},
 	{"FAT32 can keep at most %d KB free at the start", "FAT32 puede dejar libres como máximo %d KB al principio"},
+	{"Without a journal the rebuild cannot be paused – it will run to the end. Please do not switch off.", "Sin diario no se puede detener la modificación: continuará hasta el final. No apague el equipo."},
+	{"no interrupted partition change found (%s)", "no se encontró ninguna modificación interrumpida (%s)"},
 }
 
 func init() { register("es", esPairs[:]) }

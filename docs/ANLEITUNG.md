@@ -418,8 +418,8 @@ eine Partition soll an eine andere Stelle.
 3. Unter dem Balken steht jeder einzelne Schritt. Erst mit **Ausführen** und dem Wort **UMBAUEN** geht es los.
 4. fpt prüft vorher alle Dateisysteme, probiert den Umbau auf einer Zwischenschicht aus und prüft danach
    noch einmal. Fällt mittendrin der Strom aus: das Live-System neu starten, den Journal-Stick wieder
-   anstecken und in der Konsole (Menü 0) `fpt part umbau GERÄT --resume --journal /dev/sdX` eingeben –
-   fpt macht genau dort weiter, wo es aufgehört hat.
+   anstecken und **Partitionen** → **Unterbrochenen Umbau fortsetzen** wählen (oder in der Konsole, Menü 0:
+   `fpt part umbau GERÄT --resume --journal /dev/sdX`). fpt macht genau dort weiter, wo es aufgehört hat.
 
 > Trotz aller Prüfungen: **vorher sichern** (Klonen & Images → Image erstellen). Verschlüsselte Partitionen
 > (BitLocker, LUKS) lassen sich nur als Ganzes verschieben; BitLocker vorher in Windows ausschalten, wenn

@@ -956,6 +956,8 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       ['usbwin', { iso: '/z/w.iso', dev: '/dev/b' }, 0, [], ['', 'usbreset']],
       ['ptab', { dev: '/dev/b', kind: 'gpt' }, 0, [], ['padd']],
       ['pshrink', { dev: '/dev/b', nr: 1, size: '10G' }, 0, [], ['padd']],
+      ['pshrink', { dev: '/dev/b', nr: 1, size: '10G' }, 1, ['» Journal: j – nach einem Abbruch: fpt part umbau /dev/b --resume --journal j', '✖ angehalten', 'Fortsetzen: fpt part umbau /dev/b --resume --journal j'], ['presume']],
+      ['pshrink', { dev: '/dev/b', nr: 1, size: '10G' }, 1, ['» Journal: j – nach einem Abbruch: fpt part umbau /dev/b --resume --journal j', '✖ x'], []],
       ['smart', { dev: '/dev/a', test: 'short' }, 0, [], ['smart']],
       ['smart', { dev: '/dev/a' }, 0, [], []],
     ];
