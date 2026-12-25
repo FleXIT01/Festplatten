@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/num"
 	"github.com/flexit01/festplatten/internal/zstd"
 )
 
@@ -180,8 +181,8 @@ func OpenF2FS(r ReaderAt, off int64) (*F2FS, error) {
 		return nil, fmt.Errorf("F2FS: kein gültiger Checkpoint")
 	}
 	flags := le32(cp, 132)
-	sitBmSize := int(le32(cp, 156))
-	natBmSize := int(le32(cp, 160))
+	sitBmSize := num.Len(le32(cp, 156))
+	natBmSize := num.Len(le32(cp, 160))
 	if sitBmSize < 0 || natBmSize < 0 || sitBmSize > 1<<20 || natBmSize > 1<<20 {
 		return nil, fmt.Errorf("F2FS: unplausibler Checkpoint")
 	}
@@ -325,7 +326,7 @@ func (f *F2FS) parseInode(b []byte, nid uint32) *f2fsInode {
 	in.size = int64(le64(b, 16))
 	in.flags = le32(b, 80)
 	in.pino = le32(b, 84)
-	nl := int(le32(b, 88))
+	nl := num.Len(le32(b, 88))
 	if nl > 255 {
 		return nil
 	}
@@ -993,7 +994,7 @@ func (f *F2FS) copyCluster(c *content, addrs []uint32, alg int, size int64) erro
 	if len(raw) < 24 {
 		return errors.New("unvollständig")
 	}
-	clen := int(le32(raw, 0))
+	clen := num.Len(le32(raw, 0))
 	if clen <= 0 || 24+clen > len(raw) {
 		return errors.New("beschädigt")
 	}

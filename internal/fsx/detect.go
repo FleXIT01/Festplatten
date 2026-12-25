@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"github.com/flexit01/festplatten/internal/cp850"
+	"github.com/flexit01/festplatten/internal/num"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
@@ -257,7 +258,7 @@ func detectBuf(b []byte) *Info {
 	}
 	if len(b) >= 0x10000+0x200 && string(b[0x10040:0x10048]) == "_BHRfS_M" {
 		sb := b[0x10000:]
-		return &Info{Type: "btrfs", Size: int64(le64(sb, 0x70)), BlockSize: int(le32(sb, 0x90)), Label: cstr(sb[0x12B : 0x12B+256]), UUID: uuidBE(sb[0x20:0x30])}
+		return &Info{Type: "btrfs", Size: int64(le64(sb, 0x70)), BlockSize: num.Len(le32(sb, 0x90)), Label: cstr(sb[0x12B : 0x12B+256]), UUID: uuidBE(sb[0x20:0x30])}
 	}
 	if len(b) >= 0x8800 && string(b[0x8001:0x8006]) == "CD001" {
 		bs := int64(le16(b, 0x8080))

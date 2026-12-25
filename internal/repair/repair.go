@@ -16,6 +16,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/carve"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // Result beschreibt das Ergebnis einer Reparatur.
@@ -132,7 +133,7 @@ func repairPNG(b []byte, r *Result) []byte {
 	b = append([]byte(nil), b...)
 	flips, crcFix := 0, 0
 	for p+8 <= len(b) {
-		ln := int(binary.BigEndian.Uint32(b[p:]))
+		ln := num.Len(binary.BigEndian.Uint32(b[p:]))
 		if ln < 0 || p+12+ln > len(b) {
 			break
 		}

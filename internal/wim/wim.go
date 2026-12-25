@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 const (
@@ -155,7 +157,7 @@ func Inspect(r ReaderAt, size int64) (*Info, error) {
 	case fl&0x80000 != 0:
 		c = "LZMS"
 	}
-	return &Info{Images: int(binary.LittleEndian.Uint32(w.hdr[44:])), Parts: int(binary.LittleEndian.Uint16(w.hdr[42:])), Compression: c, Solid: w.solid}, nil
+	return &Info{Images: num.Len(binary.LittleEndian.Uint32(w.hdr[44:])), Parts: int(binary.LittleEndian.Uint16(w.hdr[42:])), Compression: c, Solid: w.solid}, nil
 }
 
 // PlanSplit plant die Aufteilung in Teile mit höchstens limit Bytes (0 = knapp

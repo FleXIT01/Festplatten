@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"hash/crc32"
 	"io"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // Evidence prüft Strukturen, die ihre eigene Nummer oder eine Prüfsumme tragen: good stimmen, bad liegen nicht dort,
@@ -519,7 +521,7 @@ func (t *tally) btrfs(off int64) {
 			})
 			continue
 		}
-		cnt := int(le32(n, 0x60))
+		cnt := num.Len(le32(n, 0x60))
 		for i := 0; i < cnt && 0x65+33*(i+1) <= len(n); i++ {
 			todo = append(todo, le64(n, 0x65+33*i+17))
 		}

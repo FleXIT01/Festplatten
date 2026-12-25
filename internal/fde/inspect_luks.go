@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // LUKSInfo beschreibt einen LUKS-Container, ohne ihn zu öffnen.
@@ -32,7 +33,7 @@ func InspectLUKS(d disk.Device, off int64) (*LUKSInfo, error) {
 	}
 	inf := &LUKSInfo{Version: int(binary.BigEndian.Uint16(h[6:])), UUID: cstr(h[168:208]), Sector: 512}
 	if inf.Version == 1 {
-		inf.Cipher, inf.Bits = cstr(h[8:40])+"-"+cstr(h[40:72]), int(binary.BigEndian.Uint32(h[108:]))*8
+		inf.Cipher, inf.Bits = cstr(h[8:40])+"-"+cstr(h[40:72]), num.Len(binary.BigEndian.Uint32(h[108:]))*8
 		for i := 0; i < 8; i++ {
 			if binary.BigEndian.Uint32(h[208+48*i:]) == 0x00AC71F3 {
 				inf.Keyslots = append(inf.Keyslots, "pbkdf2")

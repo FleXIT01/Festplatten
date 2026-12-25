@@ -9,6 +9,8 @@ import (
 	"hash/crc32"
 	"io"
 	"strings"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // Teilrettung beschädigter ZIP-Archive (auch docx, xlsx, pptx, odt, jar, apk, epub).
@@ -76,7 +78,7 @@ func zipFromLocal(b []byte) []*zipItem {
 		p += k
 		h := b[p:]
 		flags, method := le.Uint16(h[6:]), le.Uint16(h[8:])
-		crc, csize, usize := le.Uint32(h[14:]), int(le.Uint32(h[18:])), uint64(le.Uint32(h[22:]))
+		crc, csize, usize := le.Uint32(h[14:]), num.Len(le.Uint32(h[18:])), uint64(le.Uint32(h[22:]))
 		nl, el := int(le.Uint16(h[26:])), int(le.Uint16(h[28:]))
 		data := p + 30 + nl + el
 		if data > len(b) || nl == 0 {
@@ -93,7 +95,7 @@ func zipFromLocal(b []byte) []*zipItem {
 					break
 				}
 				q += j
-				if int(le.Uint32(b[q+8:])) == q-data {
+				if num.Len(le.Uint32(b[q+8:])) == q-data {
 					crc, csize, usize = le.Uint32(b[q+4:]), q-data, uint64(le.Uint32(b[q+12:]))
 					break
 				}

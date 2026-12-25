@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/flexit01/festplatten/internal/num"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -267,7 +268,7 @@ func E01StoredHashes(path string) (md5hex, sha1hex string, errs []E01Range, err 
 			case "error2":
 				h := make([]byte, 4)
 				if readFull(f, h, off+e01DescSize) == nil {
-					n := int(binary.LittleEndian.Uint32(h))
+					n := num.Len(binary.LittleEndian.Uint32(h))
 					if n > 0 && n < 1<<20 {
 						ent := make([]byte, 8*n)
 						if readFull(f, ent, off+e01DescSize+520) == nil {

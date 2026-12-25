@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/crypt"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // APFS ist ein geöffneter APFS-Container (erstes bzw. gewähltes Volume).
@@ -176,7 +177,7 @@ func nodeEntriesSized(b []byte, bs, fixedKey, fixedVal int) (entries []btEntry, 
 	}
 	flags := le16(b, 32)
 	level = int(le16(b, 34))
-	n := int(le32(b, 36))
+	n := num.Len(le32(b, 36))
 	tOff, tLen := int(le16(b, 40)), int(le16(b, 42))
 	toc := 56 + tOff
 	keyStart := 56 + tOff + tLen

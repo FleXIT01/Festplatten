@@ -13,6 +13,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/crypt"
 	"github.com/flexit01/festplatten/internal/lzfse"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // PasswordFunc fragt ein Kennwort ab (wird von der Anwendung gesetzt:
@@ -322,7 +323,7 @@ func (a *APFS) decompressFork(typ uint32, r io.ReaderAt, forkSize, size int64, w
 		if len(t) < 4 {
 			return fmt.Errorf("Ressourcenzweig beschädigt")
 		}
-		n := int(binary.LittleEndian.Uint32(t))
+		n := num.Len(binary.LittleEndian.Uint32(t))
 		if n < 0 || int64(n) > size/cmpChunk+2 {
 			return fmt.Errorf("Blocktabelle unplausibel")
 		}
@@ -335,7 +336,7 @@ func (a *APFS) decompressFork(typ uint32, r io.ReaderAt, forkSize, size int64, w
 		if len(first) < 4 {
 			return fmt.Errorf("Ressourcenzweig zu kurz")
 		}
-		ts := int(le32(first, 0))
+		ts := num.Len(le32(first, 0))
 		if ts < 8 || ts%4 != 0 || int64(ts/4-1) > size/cmpChunk+2 {
 			return fmt.Errorf("Blocktabelle unplausibel")
 		}
@@ -435,7 +436,7 @@ func (a *APFS) readKeybag(paddr, count uint64, uuid []byte, typ uint32) ([]kbEnt
 		return nil, errors.New("Schlüsselbund beschädigt oder falscher Schlüssel")
 	}
 	nkeys := int(le16(all, 34))
-	nbytes := int(le32(all, 36))
+	nbytes := num.Len(le32(all, 36))
 	if 48+nbytes > len(all) {
 		nbytes = len(all) - 48
 	}

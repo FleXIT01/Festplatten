@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"sort"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // RebuildInfo beschreibt eine Rekonstruktion mit Referenzaufnahme.
@@ -281,7 +283,7 @@ func loadReference(path string) (*reference, error) {
 func (ref *reference) parseCodecConfig() error {
 	stsd := ref.video.trak.path("mdia", "minf", "stbl", "stsd").data
 	entry := stsd[8:]
-	esize := int(be32(entry, 0))
+	esize := num.Len(be32(entry, 0))
 	if esize < 86 || esize > len(entry) {
 		return fmt.Errorf("Referenz: Video-Beschreibung beschädigt")
 	}
@@ -340,7 +342,7 @@ func commonDelta(stts *box) uint32 {
 	if stts == nil {
 		return 0
 	}
-	n := int(be32(stts.data, 4))
+	n := num.Len(be32(stts.data, 4))
 	count := map[uint32]uint64{}
 	var best uint32
 	for i := 0; i < n && 8+8*i+8 <= len(stts.data); i++ {
@@ -364,7 +366,7 @@ func chunkSizes(stbl *box, size uint32) []int64 {
 	}
 	seen := map[int64]bool{}
 	var out []int64
-	for i := 0; i < int(be32(stsc.data, 4)) && 8+12*i+12 <= len(stsc.data); i++ {
+	for i := 0; i < num.Len(be32(stsc.data, 4)) && 8+12*i+12 <= len(stsc.data); i++ {
 		b := int64(be32(stsc.data, 12+12*i)) * int64(size)
 		if b > 0 && !seen[b] && len(out) < 4 {
 			seen[b] = true

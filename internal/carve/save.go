@@ -15,8 +15,8 @@ const (
 	savePiece = 4 << 20 // in solchen Stücken wird gelesen und geschrieben
 	// saveWhole: Dateien bis zu dieser Größe werden im Speicher geprüft statt noch einmal gelesen
 	saveWhole = 32 << 20
-	// savePieces: so viele Stücke dürfen auf Prüfsumme und Schreiben warten (64 MiB, auf 32-Bit-Systemen 32)
-	savePieces = 8 + 8*(strconv.IntSize/64)
+	// saveRoom: so viele MiB dürfen auf Prüfsumme, Schreiben und Prüfung warten
+	saveRoom = 32 + 32*(strconv.IntSize/64)
 )
 
 // saving ist ein Fund, der noch geschrieben oder geprüft wird. Gelesen wird der Reihe nach, alles andere läuft
@@ -36,15 +36,12 @@ func (r *run) save(fd Found, group string) error {
 	fd.Path = filepath.Join(dir, fileName(fd.Offset)+"."+fd.Ext)
 	s := &saving{fd: fd, pieces: make(chan []byte), done: make(chan struct{})}
 	if fd.Size <= saveWhole {
-		n := tokens(fd.Size)
-		for i := 0; i < n; i++ {
-			r.room <- struct{}{}
-		}
+		r.reserve(fd.Size)
 		b := make([]byte, fd.Size)
 		for p := int64(0); p < fd.Size; p += savePiece {
 			readPatched(r.ar, b[p:min64(p+savePiece, fd.Size)], fd.Offset+p)
 		}
-		go r.finishWhole(s, b, n)
+		go r.finishWhole(s, b)
 	} else {
 		go r.finishPieces(s)
 		stopped := r.feed(s)
@@ -68,7 +65,19 @@ func fileName(off int64) string {
 	return fmt.Sprintf("f%012d", off/512)
 }
 
-func tokens(size int64) int { return int((size + savePiece - 1) / savePiece) }
+// reserve wartet, bis im Speicher Platz für n Bytes ist; release gibt ihn frei. reserve nur aus der Suche selbst, damit nicht
+// zwei aufeinander warten.
+func (r *run) reserve(n int64) {
+	for ; n > 0; n -= 1 << 20 {
+		r.room <- struct{}{}
+	}
+}
+
+func (r *run) release(n int64) {
+	for ; n > 0; n -= 1 << 20 {
+		<-r.room
+	}
+}
 
 // feed liest eine große Datei Stück für Stück; true, wenn dabei angehalten wurde.
 func (r *run) feed(s *saving) bool {
@@ -77,8 +86,8 @@ func (r *run) feed(s *saving) bool {
 		if r.stop() {
 			return true
 		}
-		r.room <- struct{}{}
 		b := make([]byte, min64(savePiece, s.fd.Size-p))
+		r.reserve(int64(len(b)))
 		if k, _ := r.ar.ReadAt(b, s.fd.Offset+p); k < len(b) && !dead {
 			dead = readPatched(r.ar, b, s.fd.Offset+p) == 0
 		} else if k == len(b) {
@@ -89,7 +98,7 @@ func (r *run) feed(s *saving) bool {
 	return false
 }
 
-func (r *run) finishWhole(s *saving, b []byte, n int) {
+func (r *run) finishWhole(s *saving, b []byte) {
 	defer close(s.done)
 	h := sha256.Sum256(b)
 	s.fd.SHA256 = hex.EncodeToString(h[:])
@@ -98,9 +107,7 @@ func (r *run) finishWhole(s *saving, b []byte, n int) {
 	} else {
 		r.judge(&s.fd, memFile(b))
 	}
-	for i := 0; i < n; i++ {
-		<-r.room
-	}
+	r.release(int64(len(b)))
 }
 
 func (r *run) finishPieces(s *saving) {
@@ -115,7 +122,7 @@ func (r *run) finishPieces(s *saving) {
 		if err != nil {
 			atomic.StoreInt32(&s.failed, 1)
 		}
-		<-r.room
+		r.release(int64(len(b)))
 	}
 	if f != nil {
 		if err == nil && !r.stop() {

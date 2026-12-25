@@ -128,7 +128,7 @@ func parseCell(b []byte, cp, page int) (Row, bool) {
 		end = len(b)
 	}
 	hdrLen, n := uvarint(b[p:])
-	if n == 0 || hdrLen <= 0 || p+int(hdrLen) > len(b) {
+	if n == 0 || hdrLen <= 0 || hdrLen > int64(len(b)-p) {
 		return Row{}, false
 	}
 	types := []int64{}

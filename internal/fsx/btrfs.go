@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/crypt"
+	"github.com/flexit01/festplatten/internal/num"
 	"github.com/flexit01/festplatten/internal/zstd"
 )
 
@@ -95,7 +96,7 @@ func OpenBtrfs(r ReaderAt, off int64) (*Btrfs, error) {
 	if len(sb) < 4096 || string(sb[0x40:0x48]) != "_BHRfS_M" {
 		return nil, errors.New("kein btrfs")
 	}
-	b := &Btrfs{devs: map[uint64]ReaderAt{}, sb: sb, fsid: sb[0x20:0x30], nodesize: int(le32(sb, 0x94)), sector: int(le32(sb, 0x90)),
+	b := &Btrfs{devs: map[uint64]ReaderAt{}, sb: sb, fsid: sb[0x20:0x30], nodesize: num.Len(le32(sb, 0x94)), sector: num.Len(le32(sb, 0x90)),
 		csumType: le16(sb, 0xC4), label: cstr(sb[0x12B : 0x12B+256]), DeepScan: true}
 	if b.nodesize < 4096 || b.nodesize > 65536 || b.sector < 512 || b.sector > 65536 {
 		return nil, errors.New("btrfs: unplausible Knotengröße")
@@ -275,11 +276,11 @@ func (b *Btrfs) validNode(n []byte, logical uint64) bool {
 
 // leafItems ruft f für alle Einträge eines Blattknotens auf.
 func (b *Btrfs) leafItems(n []byte, f func(k btrfsKey, v []byte)) {
-	cnt := int(le32(n, 0x60))
+	cnt := num.Len(le32(n, 0x60))
 	for i := 0; i < cnt && 0x65+25*(i+1) <= len(n); i++ {
 		it := n[0x65+25*i:]
 		k := parseKey(it)
-		o, s := int(le32(it, 17)), int(le32(it, 21))
+		o, s := num.Len(le32(it, 17)), num.Len(le32(it, 21))
 		if 0x65+o+s > len(n) || o < 0 || s < 0 {
 			continue
 		}
@@ -300,7 +301,7 @@ func (b *Btrfs) walk(root uint64, depth int, f func(k btrfsKey, v []byte)) {
 		b.leafItems(n, f)
 		return
 	}
-	cnt := int(le32(n, 0x60))
+	cnt := num.Len(le32(n, 0x60))
 	for i := 0; i < cnt && 0x65+33*(i+1) <= len(n); i++ {
 		b.walk(le64(n, 0x65+33*i+17), depth+1, f)
 	}
@@ -760,7 +761,7 @@ func (b *Btrfs) lzoDecomp(d []byte, ram int) ([]byte, error) {
 	if len(d) < 4 {
 		return nil, errLZO
 	}
-	total := int(le32(d, 0))
+	total := num.Len(le32(d, 0))
 	if total > len(d) || total < 4 {
 		total = len(d)
 	}
@@ -771,7 +772,7 @@ func (b *Btrfs) lzoDecomp(d []byte, ram int) ([]byte, error) {
 			p += rem
 			continue
 		}
-		sl := int(le32(d, p))
+		sl := num.Len(le32(d, p))
 		p += 4
 		if sl <= 0 || p+sl > total {
 			return out, errLZO

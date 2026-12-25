@@ -39,6 +39,7 @@ beim Laden schon gebraucht wird, muss vorher kommen.
 | `run.go`, `ahead.go` | Ablauf der Suche; Vorauslesen und Durchsuchen auf allen Kernen |
 | `formats*.go`, `raw.go`, `flac.go`, `zip.go` | Dateitypen: Signatur und genaue Länge |
 | `save.go`, `health.go` | Funde speichern; prüfen, ob die Datei heil ist |
+| `validrun.go` | Fotos schnell prüfen, je Kern zwei zugleich; `validrun_test.go` vergleicht mit einer einfachen Fassung |
 | `fragrun.go`, `jpegfrag.go`, `zipfrag.go`, `mp4frag.go` | Zerteilte Dateien zusammensetzen |
 | `inflate.go` | Entpacker, der sich seinen Stand merkt und ab dort mit anderen Daten weitermacht |
 
@@ -53,6 +54,7 @@ Bitte verwenden, statt es neu zu schreiben. Hinter jedem steckt ein Fehler, der 
 |---|---|
 | Auf allen Kernen rechnen, der Reihe nach schreiben | `ordered.Run` |
 | gzip oder zlib schreiben | `internal/pack` |
+| Länge oder Anzahl aus einem Laufwerk oder einer Datei lesen | `num.Len` statt `int(…)` |
 | Datei ganz oder gar nicht speichern | `internal/atomicfile` |
 | Eine Datei gegen andere fpt-Vorgänge sperren | `internal/flock` |
 | Vor einer Gegenprobe: wirklich vom Laufwerk lesen | `disk.DropFileCache`, `disk.FlushCache`, `disk.OpenUncached` |

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 const sector = 2048
@@ -121,8 +123,8 @@ func Open(r ReaderAt) (*FS, error) {
 			f.bs = int64(le32(b, 212))
 			f.Label = dstring(b[84:212])
 			fsd = longAD{le32(b, 248), le32(b, 252), le16(b, 256)}
-			n := int(le32(b, 268))
-			mt := int(le32(b, 264))
+			n := num.Len(le32(b, 268))
+			mt := num.Len(le32(b, 264))
 			if 440+mt > len(b) {
 				mt = len(b) - 440
 			}
@@ -178,17 +180,17 @@ func (f *FS) fileEntry(ad longAD) (dir bool, size int64, exts []extent, data []b
 	switch {
 	case tagOK(b, 261):
 		size = int64(le64(b, 56))
-		lea, lad = int(le32(b, 168)), int(le32(b, 172))
+		lea, lad = num.Len(le32(b, 168)), num.Len(le32(b, 172))
 		adOff = 176
 	case tagOK(b, 266):
 		size = int64(le64(b, 56))
-		lea, lad = int(le32(b, 208)), int(le32(b, 212))
+		lea, lad = num.Len(le32(b, 208)), num.Len(le32(b, 212))
 		adOff = 216
 	default:
 		return false, 0, nil, nil, errors.New("kein File Entry")
 	}
 	dir = b[27] == 4
-	if size < 0 || lea < 0 || lad < 0 || adOff+lea+lad > len(b) {
+	if size < 0 || lea < 0 || lad < 0 || lea > len(b)-adOff || lad > len(b)-adOff-lea { // so auch auf 32 Bit ohne Überlauf
 		return false, 0, nil, nil, errors.New("File Entry beschädigt")
 	}
 	ads := b[adOff+lea : adOff+lea+lad]
@@ -448,7 +450,7 @@ func hasHigh(b []byte) bool {
 // contADs liefert die Allokationsdeskriptoren eines Fortsetzungsblocks (Kopf 24 Byte, Länge bei 20).
 // Die Länge wird auf den gelesenen Block begrenzt; auf 32 Bit kann int(uint32) negativ werden.
 func contADs(nb []byte) []byte {
-	l := int(le32(nb, 20))
+	l := num.Len(le32(nb, 20))
 	if l < 0 || l > len(nb)-24 {
 		l = len(nb) - 24
 	}

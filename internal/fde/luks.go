@@ -15,6 +15,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/crypt"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // ErrWrongKey: Passwort/Schlüssel passt zu keinem Schlüsselplatz.
@@ -112,10 +113,10 @@ func OpenLUKS(d disk.Device, off int64, password []byte) (*Volume, error) {
 func openLUKS1(d disk.Device, off int64, h []byte, pw []byte) (*Volume, error) {
 	ci, mode, hashName := cstr(h[8:40]), cstr(h[40:72]), cstr(h[72:104])
 	payload := int64(binary.BigEndian.Uint32(h[104:])) * 512
-	keyBytes := int(binary.BigEndian.Uint32(h[108:]))
+	keyBytes := num.Len(binary.BigEndian.Uint32(h[108:]))
 	digest := h[112:132]
 	dSalt := h[132:164]
-	dIter := int(binary.BigEndian.Uint32(h[164:]))
+	dIter := num.Len(binary.BigEndian.Uint32(h[164:]))
 	hf, err := crypt.HashByName(hashName)
 	if err != nil {
 		return nil, err
@@ -133,10 +134,10 @@ func openLUKS1(d disk.Device, off int64, h []byte, pw []byte) (*Volume, error) {
 		if binary.BigEndian.Uint32(s) != 0x00AC71F3 {
 			continue
 		}
-		iter := int(binary.BigEndian.Uint32(s[4:]))
+		iter := num.Len(binary.BigEndian.Uint32(s[4:]))
 		salt := s[8:40]
 		kmOff := int64(binary.BigEndian.Uint32(s[40:])) * 512
-		stripes := int(binary.BigEndian.Uint32(s[44:]))
+		stripes := num.Len(binary.BigEndian.Uint32(s[44:]))
 		if stripes <= 0 || stripes > 100000 || iter <= 0 || iter > 200000000 {
 			continue
 		}

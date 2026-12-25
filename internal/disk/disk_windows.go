@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 const (
@@ -114,7 +116,7 @@ func openDevice(path string, o OpenOptions) (Device, error) {
 	_, _ = ioctl(h, fsctlAllowExtendedDasdIO, nil, nil)
 	geo := make([]byte, 256)
 	if _, err := ioctl(h, ioctlDiskGetDriveGeometryEx, nil, geo); err == nil {
-		d.sector = int(binary.LittleEndian.Uint32(geo[20:]))
+		d.sector = num.Len(binary.LittleEndian.Uint32(geo[20:]))
 		d.size = int64(binary.LittleEndian.Uint64(geo[24:]))
 	}
 	li := make([]byte, 8)
@@ -126,7 +128,7 @@ func openDevice(path string, o OpenOptions) (Device, error) {
 	}
 	d.phys = d.sector
 	if al := queryProperty(h, 6, 32); al != nil && len(al) >= 24 {
-		if ps := int(binary.LittleEndian.Uint32(al[20:])); ps > 0 {
+		if ps := num.Len(binary.LittleEndian.Uint32(al[20:])); ps > 0 {
 			d.phys = ps
 		}
 	}
@@ -301,10 +303,10 @@ func listVolumes() []volume {
 		}
 		out := make([]byte, 8+24*16)
 		if _, err := ioctl(h, ioctlVolumeGetVolumeDiskExtents, nil, out); err == nil {
-			n := int(binary.LittleEndian.Uint32(out))
+			n := num.Len(binary.LittleEndian.Uint32(out))
 			for j := 0; j < n && 8+24*j+24 <= len(out); j++ {
 				e := out[8+24*j:]
-				vols[i].disks = append(vols[i].disks, int(binary.LittleEndian.Uint32(e)))
+				vols[i].disks = append(vols[i].disks, num.Len(binary.LittleEndian.Uint32(e)))
 				vols[i].offsets = append(vols[i].offsets, int64(binary.LittleEndian.Uint64(e[8:])))
 			}
 		}
@@ -490,12 +492,12 @@ func List() ([]Info, error) {
 		}
 		geo := make([]byte, 256)
 		if _, err := ioctl(h, ioctlDiskGetDriveGeometryEx, nil, geo); err == nil {
-			inf.LogicalSector = int(binary.LittleEndian.Uint32(geo[20:]))
+			inf.LogicalSector = num.Len(binary.LittleEndian.Uint32(geo[20:]))
 			inf.Size = int64(binary.LittleEndian.Uint64(geo[24:]))
 		}
 		inf.PhysicalSector = inf.LogicalSector
 		if al := queryProperty(h, 6, 32); len(al) >= 24 {
-			if ps := int(binary.LittleEndian.Uint32(al[20:])); ps > 0 {
+			if ps := num.Len(binary.LittleEndian.Uint32(al[20:])); ps > 0 {
 				inf.PhysicalSector = ps
 			}
 		}

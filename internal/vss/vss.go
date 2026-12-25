@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // GUID {3808876b-c176-4e48-b7ae-04046e6cc752} in der Byte-Reihenfolge auf dem Datenträger
@@ -296,10 +297,10 @@ func partitions(r io.ReaderAt, size int64) [][2]int64 {
 	}
 	var out [][2]int64
 	if string(b[512:520]) == "EFI PART" {
-		n := int(binary.LittleEndian.Uint32(b[512+80:]))
-		es := int(binary.LittleEndian.Uint32(b[512+84:]))
+		n := num.Len(binary.LittleEndian.Uint32(b[512+80:]))
+		es := num.Len(binary.LittleEndian.Uint32(b[512+84:]))
 		lba := int64(binary.LittleEndian.Uint64(b[512+72:]))
-		if es < 128 || n > 256 {
+		if es < 128 || es > 4096 || n > 256 { // sonst fordert eine beschädigte Tabelle bis zu 1 TB Speicher an
 			return nil
 		}
 		t := make([]byte, n*es)

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/flexit01/festplatten/internal/num"
 	"github.com/flexit01/festplatten/internal/zstd"
 )
 
@@ -75,7 +76,7 @@ func zfsDecompress(comp int, src []byte, lsize int) ([]byte, error) {
 		if len(src) < 4 {
 			return nil, errors.New("lz4: Block zu kurz")
 		}
-		n := int(binary.BigEndian.Uint32(src))
+		n := num.Len(binary.BigEndian.Uint32(src))
 		if n > len(src)-4 || n < 0 {
 			return nil, errors.New("lz4: Längenangabe unplausibel")
 		}
@@ -84,7 +85,7 @@ func zfsDecompress(comp int, src []byte, lsize int) ([]byte, error) {
 		if len(src) < 8 {
 			return nil, errors.New("zstd: Block zu kurz")
 		}
-		n := int(binary.BigEndian.Uint32(src))
+		n := num.Len(binary.BigEndian.Uint32(src))
 		if n > len(src)-8 || n < 0 {
 			return nil, errors.New("zstd: Längenangabe unplausibel")
 		}

@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // Vorschaubilder unter Linux (GNOME, KDE, XFCE …) nach der freedesktop.org-Spezifikation
@@ -60,7 +62,7 @@ func pngThumb(r io.ReaderAt, off, n int64) (Entry, []byte, bool) {
 		}
 		switch typ {
 		case "IHDR":
-			e.Width, e.Height = int(binary.BigEndian.Uint32(body)), int(binary.BigEndian.Uint32(body[4:]))
+			e.Width, e.Height = num.Len(binary.BigEndian.Uint32(body)), num.Len(binary.BigEndian.Uint32(body[4:]))
 		case "tEXt", "iTXt":
 			k, v, ok := bytes.Cut(body[:l], []byte{0})
 			if ok && typ == "iTXt" { // Kompressionskennung, -verfahren, Sprache, übersetzter Schlüssel

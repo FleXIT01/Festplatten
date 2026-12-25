@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"math/bits"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // ErrCorrupt meldet beschädigte Daten.
@@ -34,7 +36,7 @@ func Decode(src []byte, limit int) ([]byte, error) {
 			if len(src) < 8 {
 				return out, ErrCorrupt
 			}
-			n := int(binary.LittleEndian.Uint32(src[4:]))
+			n := num.Len(binary.LittleEndian.Uint32(src[4:]))
 			if n < 0 || 8+n > len(src) {
 				return out, ErrCorrupt
 			}
@@ -954,7 +956,7 @@ func StreamLen(src []byte) (int, error) {
 			if len(src) < 8 {
 				break
 			}
-			n := int(binary.LittleEndian.Uint32(src[4:]))
+			n := num.Len(binary.LittleEndian.Uint32(src[4:]))
 			if n < 0 || 8+n > len(src) {
 				break
 			}

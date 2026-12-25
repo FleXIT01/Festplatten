@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"strings"
 	"unicode/utf16"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 const hbinStart = 0x1000
@@ -191,7 +193,7 @@ func (k *Key) Values() []Value {
 	if c == nil {
 		return nil
 	}
-	n := int(binary.LittleEndian.Uint32(c[0x24:]))
+	n := num.Len(binary.LittleEndian.Uint32(c[0x24:]))
 	list := k.h.cell(binary.LittleEndian.Uint32(c[0x28:]))
 	if n > 1<<16 || list == nil {
 		return nil

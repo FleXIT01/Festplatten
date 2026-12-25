@@ -28,48 +28,13 @@ type jhuff struct {
 	mincode [17]int32
 	vals    []byte
 	// fast: zu jedem Byte der Code, mit dem es beginnt (Länge<<8 | Wert); 0 = Code länger als 8 Bit oder ungültig
-	fast [256]uint16
-	skip *[1 << skipBits]uint32 // nur bei Tabellen für Wechselanteile, siehe withSkips
-}
-
-// skipBits: so viele Bits sieht sich ein Blick in die Tabelle skip an.
-const skipBits = 13
-
-// withSkips füllt skip: Ein Eintrag fasst zusammen, was in skipBits Bits vollständig enthalten ist. Der Prüfer braucht die
-// Werte der Koeffizienten nicht, nur ihre Zahl. Aufbau: verbrauchte Bits | Koeffizienten<<8 | Blockende<<16; 0 = einzeln entschlüsseln.
-func (h *jhuff) withSkips() *jhuff {
-	t := new([1 << skipBits]uint32)
-	for i := range t {
-		v := uint32(i) << (32 - skipBits)
-		used, coef, end := uint32(0), uint32(0), uint32(0)
-		for end == 0 {
-			w := v << used
-			f := h.fast[w>>24]
-			if f == 0 {
-				f = h.long(uint16(w >> 16))
-			}
-			n, run, size := uint32(f>>8), uint32(f>>4&15), uint32(f&15)
-			if f == 0 || used+n+size > skipBits || size > 10 {
-				break
-			}
-			switch {
-			case size > 0:
-				coef += run + 1
-			case run == 15:
-				coef += 16
-			default:
-				end = 1
-			}
-			used += n + size
-		}
-		t[i] = used | coef<<8 | end<<16
-	}
-	h.skip = t
-	return h
+	fast  [256]uint16
+	steps *stepTable // nur bei Tabellen für Wechselanteile
+	key   string     // die Tabelle, wie sie in der Datei steht
 }
 
 func newJHuff(counts []byte, vals []byte) *jhuff {
-	h := &jhuff{vals: vals}
+	h := &jhuff{vals: vals, key: string(counts) + string(vals)}
 	code, k := int32(0), int32(0)
 	for l := 1; l <= 16; l++ {
 		n := int32(counts[l-1])
@@ -185,7 +150,7 @@ func parseJPEGHead(get func(off int64, n int) []byte) (*jpegLayout, error) {
 				if tc == 0 {
 					l.dc[th] = h
 				} else {
-					l.ac[th] = h.withSkips()
+					l.ac[th], h.steps = h, stepsFor(nil, h)
 				}
 				p += 17 + tot
 			}
@@ -456,9 +421,10 @@ func (d *jdec) fastMCU() bool {
 					acc, n = in.acc, in.n
 				}
 				if k > 0 {
-					if e := ac.skip[acc>>(n-skipBits)&(1<<skipBits-1)]; e != 0 && k+int(e>>8&0xFF) < 64 {
-						n -= uint(e & 0xFF)
-						if k += int(e >> 8 & 0xFF); e>>16 != 0 {
+					e := uint(ac.steps[acc>>(n-stepBits)&(1<<stepBits-1)])
+					if add := int(e >> 4 & 127); k+add < 64 {
+						n, k = n-e&15, k+add
+						if e>>11 != 0 {
 							break
 						}
 						continue

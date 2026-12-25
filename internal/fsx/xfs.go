@@ -6,6 +6,8 @@ import (
 	"io"
 	"sort"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // XFS ist ein geöffnetes XFS-Dateisystem (v4/v5).
@@ -321,7 +323,7 @@ func (x *XFS) parseDirData(b []byte) []xdirent {
 	if magic == "XDB3" || magic == "XD2B" {
 		// Blockformat: Tail (count, stale) am Ende, davor Leaf-Einträge
 		// cnt begrenzen, bevor multipliziert wird (8*cnt läuft sonst auf 32 Bit über bzw. ist negativ)
-		cnt := int(be32(b, len(b)-8))
+		cnt := num.Len(be32(b, len(b)-8))
 		if cnt < 0 || cnt > (len(b)-8-hdr)/8 {
 			end = hdr
 		} else {

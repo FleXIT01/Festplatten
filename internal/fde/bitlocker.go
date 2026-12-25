@@ -16,6 +16,7 @@ import (
 	"github.com/flexit01/festplatten/internal/crypt"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // BitLocker-Schutzarten der VMK.
@@ -164,7 +165,7 @@ func bekKey(path string) ([]byte, []byte, error) {
 	if len(b) < 48 {
 		return nil, nil, errors.New("BEK-Datei zu kurz")
 	}
-	hs := int(binary.LittleEndian.Uint32(b[8:]))
+	hs := num.Len(binary.LittleEndian.Uint32(b[8:]))
 	if hs < 48 || hs > len(b) {
 		hs = 48
 	}
@@ -267,8 +268,8 @@ func readBDEMeta(d disk.Device, off int64) (*bdeMeta, error) {
 			m.volHdrOffset = int64(binary.LittleEndian.Uint64(b[56:]))
 		}
 		h := b[64:]
-		msize := int(binary.LittleEndian.Uint32(h))
-		hs := int(binary.LittleEndian.Uint32(h[8:]))
+		msize := num.Len(binary.LittleEndian.Uint32(h))
+		hs := num.Len(binary.LittleEndian.Uint32(h[8:]))
 		if msize > len(h) || hs < 48 || hs > msize {
 			lastErr = errors.New("FVE-Metadaten-Header beschädigt")
 			continue

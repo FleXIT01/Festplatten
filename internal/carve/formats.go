@@ -9,6 +9,8 @@ import (
 	"compress/gzip"
 	"encoding/binary"
 	"io"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // Reader liest zufällig aus der Quelle.
@@ -760,7 +762,7 @@ func oleLen(r Reader, off, max int64) (int64, string) {
 	if ss != 512 && ss != 4096 {
 		return 0, ""
 	}
-	nfat := int(binary.LittleEndian.Uint32(h[44:]))
+	nfat := num.Len(binary.LittleEndian.Uint32(h[44:]))
 	var maxSec int64 = -1
 	for i := 0; i < 109 && i < nfat; i++ {
 		fs := int64(binary.LittleEndian.Uint32(h[76+4*i:]))

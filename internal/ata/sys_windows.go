@@ -10,6 +10,7 @@ import (
 	"unsafe"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 const (
@@ -235,8 +236,8 @@ func nvmeQuery(fd uintptr, dataType, value, sub uint32, size int) ([]byte, error
 			return nil, fmt.Errorf("NVMe-Abfrage: %v: %w", err, ErrUnsupported)
 		}
 	}
-	off := int(binary.LittleEndian.Uint32(buf[8+16:]))
-	ln := int(binary.LittleEndian.Uint32(buf[8+20:]))
+	off := num.Len(binary.LittleEndian.Uint32(buf[8+16:]))
+	ln := num.Len(binary.LittleEndian.Uint32(buf[8+20:]))
 	start := 8 + off
 	if start+ln > len(buf) || ln == 0 {
 		return nil, fmt.Errorf("NVMe-Abfrage: ungültige Antwort")

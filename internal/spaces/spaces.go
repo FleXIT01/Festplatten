@@ -32,6 +32,7 @@ import (
 	"unicode/utf16"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 const (
@@ -218,7 +219,7 @@ func readDB(d disk.Device, part int64) ([]dbRecord, uint64, error) {
 		if len(all) < 8 {
 			continue
 		}
-		l := int(binary.BigEndian.Uint32(all[4:]))
+		l := num.Len(binary.BigEndian.Uint32(all[4:]))
 		if l < 0 || 8+l > len(all) {
 			continue
 		}

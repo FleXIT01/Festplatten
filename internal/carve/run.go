@@ -58,7 +58,7 @@ type run struct {
 
 	// Funde, die noch geschrieben oder geprüft werden, in der Reihenfolge auf dem Laufwerk
 	pend []*saving
-	room chan struct{} // Speicher für Stücke, die auf das Schreiben warten
+	room chan struct{} // ein Eintrag je MiB, siehe reserve
 	sem  chan struct{} // gleichzeitige aufwendige Prüfungen
 
 	// Zerstückelte Dateien
@@ -100,7 +100,7 @@ func newRun(src disk.Device, o Options) (*run, error) {
 	if o.End <= 0 || o.End > src.Size() {
 		o.End = src.Size()
 	}
-	r := &run{src: src, o: o, st: &Stats{PerType: map[string]int{}}, base: o.Start / 512 * 512, sem: make(chan struct{}, healthWorkers()), room: make(chan struct{}, savePieces)}
+	r := &run{src: src, o: o, st: &Stats{PerType: map[string]int{}}, base: o.Start / 512 * 512, sem: make(chan struct{}, healthWorkers()), room: make(chan struct{}, saveRoom)}
 	if !o.DryRun {
 		if err := os.MkdirAll(o.OutDir, 0o755); err != nil {
 			return nil, err

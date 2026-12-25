@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // guidLE wandelt "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX" in die Windows-Bytefolge.
@@ -50,7 +51,7 @@ func openVHDX(path string, f io.ReaderAt, fsize int64) (*Device, error) {
 		if readFull(f, rt, ro) != nil || string(rt[:4]) != "regi" {
 			continue
 		}
-		cnt := int(le32(rt, 8))
+		cnt := num.Len(le32(rt, 8))
 		if cnt > 2047 {
 			continue
 		}
@@ -82,7 +83,7 @@ func openVHDX(path string, f io.ReaderAt, fsize int64) (*Device, error) {
 	for i := 0; i < cnt && 32+32*i+32 <= len(mt); i++ {
 		e := mt[32+32*i:]
 		item := make([]byte, 32)
-		il := int(le32(e, 20))
+		il := num.Len(le32(e, 20))
 		if il < 0 || il > 32 { // auf 32 Bit kann int(uint32) negativ werden
 			il = 32
 		}
@@ -98,7 +99,7 @@ func openVHDX(path string, f io.ReaderAt, fsize int64) (*Device, error) {
 		case bytes.Equal(e[:16], vhdxLogical):
 			v.sector = int64(le32(item, 0))
 		case bytes.Equal(e[:16], vhdxParent):
-			ln := int(le32(e, 20))
+			ln := num.Len(le32(e, 20))
 			if ln > 0 && ln < 64<<10 {
 				raw := make([]byte, ln)
 				if readFull(f, raw, metaOff+int64(le32(e, 16))) == nil {
@@ -138,7 +139,7 @@ func vhdxParentPaths(b []byte) []string {
 	vals := map[string]string{}
 	for i := 0; i < n && 20+12*i+12 <= len(b); i++ {
 		e := b[20+12*i:]
-		ko, vo := int(le32(e, 0)), int(le32(e, 4))
+		ko, vo := num.Len(le32(e, 0)), num.Len(le32(e, 4))
 		kl, vl := int(le16(e, 8)), int(le16(e, 10))
 		// Einzeln gegen die Länge prüfen: ko+kl könnte auf 32 Bit überlaufen, ko/vo dort negativ sein
 		if ko < 0 || vo < 0 || ko > len(b)-kl || vo > len(b)-vl {

@@ -4,6 +4,8 @@ import (
 	"encoding/binary"
 	"strings"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // NTFS-Änderungsjournal ($Extend\$UsnJrnl, Datenstrom $J): Windows vermerkt darin jede Erstellung,
@@ -54,7 +56,7 @@ func ParseUSN(b []byte) []USNRecord {
 	var out []USNRecord
 	lo, hi := time.Date(1995, 1, 1, 0, 0, 0, 0, time.UTC), time.Now().AddDate(5, 0, 0)
 	for p := 0; p+60 <= len(b); {
-		rl := int(binary.LittleEndian.Uint32(b[p:]))
+		rl := num.Len(binary.LittleEndian.Uint32(b[p:]))
 		if rl < 60 || rl > 0x10000 || rl%8 != 0 || p+rl > len(b) {
 			p += 8
 			continue

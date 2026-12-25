@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // ---------- Transport: IF-SEND / IF-RECV ----------
@@ -84,7 +85,7 @@ func ParseDiscovery(b []byte) (*OpalInfo, error) {
 	if len(b) < 48 {
 		return nil, errors.New("Discovery-Antwort zu kurz")
 	}
-	total := int(binary.BigEndian.Uint32(b)) + 4
+	total := num.Len(binary.BigEndian.Uint32(b)) + 4
 	if total > len(b) {
 		total = len(b)
 	}
@@ -305,7 +306,7 @@ func unpack(b []byte) (tsn, hsn uint32, payload []byte, outstanding uint32, err 
 		return 0, 0, nil, outstanding, nil
 	}
 	tsn, hsn = binary.BigEndian.Uint32(b[20:]), binary.BigEndian.Uint32(b[24:])
-	sl := int(binary.BigEndian.Uint32(b[20+24+8:]))
+	sl := num.Len(binary.BigEndian.Uint32(b[20+24+8:]))
 	if sl < 0 || sl > len(b)-56 { // sl < 0: int(uint32) ist auf 32 Bit ab 2³¹ negativ
 		return 0, 0, nil, 0, errors.New("Antwortlänge ungültig")
 	}

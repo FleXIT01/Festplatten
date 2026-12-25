@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // MDInfo ist ein ausgewerteter Linux-md-Superblock (mdadm, auch Synology/QNAP-NAS).
@@ -78,10 +79,10 @@ func parseMD1(b []byte) *MDInfo {
 		return nil
 	}
 	m := &MDInfo{UUID: hex.EncodeToString(b[16:32]), Name: strings.TrimRight(string(b[32:64]), "\x00"),
-		Level: int(int32(le32(72))), Layout: int(le32(76)), Chunk: int64(le32(88)) * 512, RaidDisks: int(le32(92)),
+		Level: int(int32(le32(72))), Layout: num.Len(le32(76)), Chunk: int64(le32(88)) * 512, RaidDisks: num.Len(le32(92)),
 		DataOffset: int64(le64(128)) * 512, DataSize: int64(le64(136)) * 512, Events: le64(200)}
-	devNum := int(le32(160))
-	maxDev := int(le32(220))
+	devNum := num.Len(le32(160))
+	maxDev := num.Len(le32(220))
 	m.Role = -1
 	// Ohne Rechnen gegen die Tabellenlänge prüfen: auf 32 Bit wird int(uint32) ab 2³¹ negativ und
 	// 2*devNum läuft schon ab 2³⁰ über (vom 32-Bit-Fuzzing gefunden).

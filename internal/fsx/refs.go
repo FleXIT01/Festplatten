@@ -5,6 +5,8 @@ import (
 	"io"
 	"sort"
 	"unicode/utf16"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // ReFS 3.x (Windows Server 2016 und neuer, Windows 10/11 „Dev Drive“): nur lesen.
@@ -81,7 +83,7 @@ func OpenReFS(r ReaderAt, off int64) (*ReFS, error) {
 	if len(sb) < 0x80 || string(sb[:4]) != "SUPB" {
 		return nil, fmt.Errorf("ReFS: Superblock nicht gefunden")
 	}
-	co, cc := int(le32(sb, 0x70)), int(le32(sb, 0x74))
+	co, cc := num.Len(le32(sb, 0x70)), num.Len(le32(sb, 0x74))
 	if cc < 1 || cc > 8 || co < 0 || co+8*cc > len(sb) {
 		return nil, fmt.Errorf("ReFS: Checkpoint-Liste unplausibel")
 	}
@@ -95,12 +97,12 @@ func OpenReFS(r ReaderAt, off int64) (*ReFS, error) {
 	if ck == nil {
 		return nil, fmt.Errorf("ReFS: kein gültiger Checkpoint")
 	}
-	n, oo := int(le32(ck, 0x90)), int(le32(ck, 0x94))
+	n, oo := num.Len(le32(ck, 0x90)), num.Len(le32(ck, 0x94))
 	if n < 8 || n > 64 || oo < 0 || oo+4*n > len(ck) {
 		return nil, fmt.Errorf("ReFS: Tabellenliste unplausibel")
 	}
 	ref := func(i int) uint64 {
-		o := int(le32(ck, oo+4*i))
+		o := num.Len(le32(ck, oo+4*i))
 		if o < 0 || o+8 > len(ck) {
 			return 0
 		}
@@ -184,11 +186,11 @@ func refsNode(b []byte, base int) (height byte, ents []refsEnt, ok bool) {
 	if base < 0 || base+4 > len(b) {
 		return 0, nil, false
 	}
-	ih := base + int(le32(b, base))
+	ih := base + num.Len(le32(b, base))
 	if ih < base || ih+40 > len(b) {
 		return 0, nil, false
 	}
-	ks, kc := int(le32(b, ih+16)), int(le32(b, ih+20))
+	ks, kc := num.Len(le32(b, ih+16)), num.Len(le32(b, ih+20))
 	if kc < 0 || kc > 1<<16 || ks < 0 || ih+ks+4*kc > len(b) {
 		return 0, nil, false
 	}
@@ -197,7 +199,7 @@ func refsNode(b []byte, base int) (height byte, ents []refsEnt, ok bool) {
 		if e+16 > len(b) {
 			continue
 		}
-		ko, kl, fl, vo, vl := int(le16(b, e+4)), int(le16(b, e+6)), le16(b, e+8), int(le16(b, e+10)), int(le32(b, e+12))
+		ko, kl, fl, vo, vl := int(le16(b, e+4)), int(le16(b, e+6)), le16(b, e+8), int(le16(b, e+10)), num.Len(le32(b, e+12))
 		if e+ko+kl > len(b) || vl < 0 || e+vo+vl > len(b) || e+vo+vl < e {
 			continue
 		}
@@ -297,7 +299,7 @@ func (f *ReFS) file(e refsEnt, name, path string) *FileEntry {
 	if !ok || len(e.val) < 4 {
 		return nil
 	}
-	root := e.val[:minInt(int(le32(e.val, 0)), len(e.val))]
+	root := e.val[:minInt(num.Len(le32(e.val, 0)), len(e.val))]
 	fe := &FileEntry{Name: name, Path: path, Chance: "vorhanden", fs: f}
 	if len(root) >= 0x68 {
 		fe.Created = filetime(le64(root, 0x28))
@@ -318,8 +320,8 @@ func (f *ReFS) file(e refsEnt, name, path string) *FileEntry {
 			continue
 		}
 		if a.flags&1 == 0 && len(a.key) == 16 && len(a.val) >= 16 {
-			o := int(le32(a.val, 8)) + int(le32(a.val, 12))
-			if o >= 0 && o+int(fe.Size) <= len(a.val) {
+			o := num.Len(le32(a.val, 8)) + num.Len(le32(a.val, 12))
+			if fe.Size >= 0 && o <= len(a.val) && fe.Size <= int64(len(a.val)-o) {
 				fe.Resident = append([]byte{}, a.val[o:o+int(fe.Size)]...)
 				return fe
 			}
@@ -358,11 +360,11 @@ func (f *ReFS) extents(v []byte) []refsExt {
 	if len(v) < 4 {
 		return nil
 	}
-	ih := int(le32(v, 0))
+	ih := num.Len(le32(v, 0))
 	if ih < 0 || ih+24 > len(v) {
 		return nil
 	}
-	ks, kc := int(le32(v, ih+16)), int(le32(v, ih+20))
+	ks, kc := num.Len(le32(v, ih+16)), num.Len(le32(v, ih+20))
 	if kc < 0 || kc > 1<<16 || ks < 0 || ih+ks+4*kc > len(v) {
 		return nil
 	}

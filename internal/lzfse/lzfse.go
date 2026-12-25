@@ -7,6 +7,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"math/bits"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // ErrCorrupt meldet beschädigte oder unvollständige Eingabedaten.
@@ -65,7 +67,7 @@ func Decode(src []byte, sizeHint int) ([]byte, error) {
 			if len(src) < 8 {
 				return out, ErrCorrupt
 			}
-			n := int(binary.LittleEndian.Uint32(src[4:]))
+			n := num.Len(binary.LittleEndian.Uint32(src[4:]))
 			// einzeln gegen die Restlänge prüfen: 8+n liefe auf 32 Bit bei n nahe 2³¹ über
 			if n < 0 || n > len(src)-8 {
 				return out, ErrCorrupt
@@ -76,7 +78,7 @@ func Decode(src []byte, sizeHint int) ([]byte, error) {
 			if len(src) < 12 {
 				return out, ErrCorrupt
 			}
-			raw, pay := int(binary.LittleEndian.Uint32(src[4:])), int(binary.LittleEndian.Uint32(src[8:]))
+			raw, pay := num.Len(binary.LittleEndian.Uint32(src[4:])), num.Len(binary.LittleEndian.Uint32(src[8:]))
 			if pay < 0 || pay > len(src)-12 || raw < 0 || raw > maxOutput-len(out) {
 				return out, ErrCorrupt
 			}

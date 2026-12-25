@@ -16,6 +16,7 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // PV ist ein erkanntes physisches Volume.
@@ -40,7 +41,7 @@ func ReadPV(d disk.Device) (*PV, error) {
 		if string(lb[:8]) != labelMagic || string(lb[24:32]) != "LVM2 001" {
 			continue
 		}
-		off := int(binary.LittleEndian.Uint32(lb[20:]))
+		off := num.Len(binary.LittleEndian.Uint32(lb[20:]))
 		if off < 32 || off+40 > 512 {
 			return nil, errors.New("LVM-Label beschädigt")
 		}

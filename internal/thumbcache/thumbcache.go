@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf16"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 var le = binary.LittleEndian
@@ -93,7 +95,7 @@ func size(kind string, b []byte) (w, h int) {
 		}
 	case "png":
 		if len(b) >= 24 {
-			w, h = int(binary.BigEndian.Uint32(b[16:])), int(binary.BigEndian.Uint32(b[20:]))
+			w, h = num.Len(binary.BigEndian.Uint32(b[16:])), num.Len(binary.BigEndian.Uint32(b[20:]))
 		}
 	case "jpg":
 		for p := 2; p+9 < len(b); {

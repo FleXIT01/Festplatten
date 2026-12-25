@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/lzfse"
+	"github.com/flexit01/festplatten/internal/num"
 	"github.com/flexit01/festplatten/internal/xz"
 )
 
@@ -133,7 +134,7 @@ func openDMG(path string, f *os.File, fsize int64) (dev *Device, err error) {
 	srcSize := fsize
 	var extra []io.Closer
 	segmented := false
-	if sc := int(binary.BigEndian.Uint32(t[60:])); sc > 1 {
+	if sc := num.Len(binary.BigEndian.Uint32(t[60:])); sc > 1 {
 		// mehrteilig (hdiutil segment): NAME.dmg, NAME.002.dmgpart, …; die Datenbereiche
 		// aller Segmente bilden eine fortlaufende Datenspur (RunningDataForkOffset)
 		if sc > 999 || binary.BigEndian.Uint32(t[56:]) != 1 {
@@ -181,8 +182,8 @@ func openDMG(path string, f *os.File, fsize int64) (dev *Device, err error) {
 		}
 		mstart := int64(binary.BigEndian.Uint64(m[8:]))
 		mdata := int64(binary.BigEndian.Uint64(m[24:]))
-		n := int(binary.BigEndian.Uint32(m[200:]))
-		if n < 0 || 204+40*n > len(m) {
+		n := num.Len(binary.BigEndian.Uint32(m[200:]))
+		if n > (len(m)-204)/40 {
 			return nil, fmt.Errorf("DMG: Blocktabelle %q beschädigt", names[bi])
 		}
 		for i := 0; i < n; i++ {
@@ -402,7 +403,7 @@ func openDMGSegments(path string, first *os.File, fsize int64, koly []byte, coun
 		if string(t[:4]) != "koly" {
 			return fmt.Errorf("Segment %d: kein koly-Trailer", n)
 		}
-		if got := int(binary.BigEndian.Uint32(t[56:])); got != n {
+		if got := num.Len(binary.BigEndian.Uint32(t[56:])); got != n {
 			return fmt.Errorf("Segment %d meldet Nummer %d", n, got)
 		}
 		s := dmgSeg{f: f, run: int64(binary.BigEndian.Uint64(t[16:])), off: int64(binary.BigEndian.Uint64(t[24:])), ln: int64(binary.BigEndian.Uint64(t[32:]))}

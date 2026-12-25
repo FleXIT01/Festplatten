@@ -5,6 +5,8 @@ import (
 	"encoding/binary"
 	"fmt"
 	"sort"
+
+	"github.com/flexit01/festplatten/internal/num"
 )
 
 // Zerstückelte MP4/MOV-Videos zusammensetzen.
@@ -165,7 +167,7 @@ func mp4TrackSamples(stbl []byte) ([]mp4Sample, error) {
 	stsc := mp4Child(stbl, "stsc")
 	var chunks []int64
 	if co := mp4Child(stbl, "stco"); len(co) >= 8 {
-		n := int(binary.BigEndian.Uint32(co[4:]))
+		n := num.Len(binary.BigEndian.Uint32(co[4:]))
 		if n > mp4MaxSamples || 8+4*n > len(co) {
 			return nil, fmt.Errorf("stco beschädigt")
 		}
@@ -173,7 +175,7 @@ func mp4TrackSamples(stbl []byte) ([]mp4Sample, error) {
 			chunks = append(chunks, int64(binary.BigEndian.Uint32(co[8+4*i:])))
 		}
 	} else if co := mp4Child(stbl, "co64"); len(co) >= 8 {
-		n := int(binary.BigEndian.Uint32(co[4:]))
+		n := num.Len(binary.BigEndian.Uint32(co[4:]))
 		if n > mp4MaxSamples || 8+8*n > len(co) {
 			return nil, fmt.Errorf("co64 beschädigt")
 		}
@@ -185,7 +187,7 @@ func mp4TrackSamples(stbl []byte) ([]mp4Sample, error) {
 		return nil, nil
 	}
 	fixed := int64(binary.BigEndian.Uint32(stsz[4:]))
-	count := int(binary.BigEndian.Uint32(stsz[8:]))
+	count := num.Len(binary.BigEndian.Uint32(stsz[8:]))
 	if count > mp4MaxSamples || (fixed == 0 && 12+4*count > len(stsz)) {
 		return nil, fmt.Errorf("stsz beschädigt")
 	}
@@ -195,18 +197,18 @@ func mp4TrackSamples(stbl []byte) ([]mp4Sample, error) {
 		}
 		return int64(binary.BigEndian.Uint32(stsz[12+4*i:]))
 	}
-	ne := int(binary.BigEndian.Uint32(stsc[4:]))
-	if ne <= 0 || 8+12*ne > len(stsc) {
+	ne := num.Len(binary.BigEndian.Uint32(stsc[4:]))
+	if ne <= 0 || ne > (len(stsc)-8)/12 {
 		return nil, fmt.Errorf("stsc beschädigt")
 	}
 	var out []mp4Sample
 	si := 0
 	for e := 0; e < ne && si < count; e++ {
-		first := int(binary.BigEndian.Uint32(stsc[8+12*e:])) - 1
-		spc := int(binary.BigEndian.Uint32(stsc[12+12*e:]))
+		first := num.Len(binary.BigEndian.Uint32(stsc[8+12*e:])) - 1
+		spc := num.Len(binary.BigEndian.Uint32(stsc[12+12*e:]))
 		last := len(chunks)
 		if e+1 < ne {
-			last = int(binary.BigEndian.Uint32(stsc[8+12*(e+1):])) - 1
+			last = num.Len(binary.BigEndian.Uint32(stsc[8+12*(e+1):])) - 1
 		}
 		if first < 0 || last > len(chunks) || spc <= 0 || spc > mp4MaxSamples {
 			return nil, fmt.Errorf("stsc beschädigt")
