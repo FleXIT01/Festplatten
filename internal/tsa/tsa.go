@@ -282,13 +282,38 @@ func verifyToken(token, data []byte, roots *x509.CertPool) (*Info, error) {
 	if !ok {
 		return nil, fmt.Errorf("Hashverfahren %v der Signatur nicht unterstützt", si.DigestAlgorithm.Algorithm)
 	}
+	ess, err := readAttrs(si, dh, sd.EncapContentInfo.EContent)
+	if err != nil {
+		return nil, err
+	}
+	signer, certs, err := findSigner(si, dh, sd.Certificates.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	if err := checkSigner(signer, ess); err != nil {
+		return nil, err
+	}
+	inf := &Info{Time: ti.GenTime.UTC(), Serial: ti.SerialNumber.Text(16), Policy: ti.Policy.String(), Signer: signer.Subject.String(), Nonce: ti.Nonce,
+		Accuracy: time.Duration(ti.Accuracy.Seconds)*time.Second + time.Duration(ti.Accuracy.Millis)*time.Millisecond + time.Duration(ti.Accuracy.Micros)*time.Microsecond}
+	// 3. Ist der Dienst vertrauenswürdig?
+	inf.checkTrust(signer, certs, roots)
+	return inf, nil
+}
+
+// essCert nennt das Dienstzertifikat im signierten Attribut (ESS, RFC 5035).
+type essCert struct {
+	hash []byte
+	alg  crypto.Hash
+}
+
+// readAttrs prüft die signierten Attribute: richtiger Inhaltstyp, und der Hash gehört zu content.
+func readAttrs(si signerInfo, dh crypto.Hash, content []byte) (*essCert, error) {
 	var attrs []attribute
 	if _, err := asn1.UnmarshalWithParams(si.SignedAttrs.FullBytes, &attrs, "set,tag:0"); err != nil {
 		return nil, fmt.Errorf("signierte Attribute unlesbar: %v", err)
 	}
 	var gotType, gotDigest bool
-	var essHash []byte // Hash des Dienstzertifikats laut signiertem Attribut (ESS, RFC 5035)
-	var essAlg crypto.Hash
+	var ess *essCert
 	for _, a := range attrs {
 		switch {
 		case a.Type.Equal(oidContentTyp):
@@ -298,44 +323,22 @@ func verifyToken(token, data []byte, roots *x509.CertPool) (*Info, error) {
 			}
 			gotType = true
 		case a.Type.Equal(oidSigningCertV2):
-			var sc struct {
-				Certs []struct {
-					HashAlgorithm pkix.AlgorithmIdentifier `asn1:"optional"`
-					CertHash      []byte
-					IssuerSerial  asn1.RawValue `asn1:"optional"`
-				}
-				Policies asn1.RawValue `asn1:"optional"`
-			}
-			if _, err := asn1.Unmarshal(a.Values.Bytes, &sc); err != nil || len(sc.Certs) == 0 {
-				return nil, errors.New("Angabe des Dienstzertifikats (ESS) unlesbar")
-			}
-			essHash, essAlg = sc.Certs[0].CertHash, crypto.SHA256
-			if alg := sc.Certs[0].HashAlgorithm.Algorithm; len(alg) > 0 {
-				h, ok := hashFor(alg)
-				if !ok {
-					return nil, fmt.Errorf("Hashverfahren %v der ESS-Angabe nicht unterstützt", alg)
-				}
-				essAlg = h
+			var err error
+			if ess, err = essV2(a.Values.Bytes); err != nil {
+				return nil, err
 			}
 		case a.Type.Equal(oidSigningCertV1):
-			var sc struct {
-				Certs []struct {
-					CertHash     []byte
-					IssuerSerial asn1.RawValue `asn1:"optional"`
-				}
-				Policies asn1.RawValue `asn1:"optional"`
+			var err error
+			if ess, err = essV1(a.Values.Bytes); err != nil {
+				return nil, err
 			}
-			if _, err := asn1.Unmarshal(a.Values.Bytes, &sc); err != nil || len(sc.Certs) == 0 {
-				return nil, errors.New("Angabe des Dienstzertifikats (ESS) unlesbar")
-			}
-			essHash, essAlg = sc.Certs[0].CertHash, crypto.SHA1
 		case a.Type.Equal(oidMsgDigest):
 			var md []byte
 			if _, err := asn1.Unmarshal(a.Values.Bytes, &md); err != nil {
 				return nil, errors.New("signierter Hash unlesbar")
 			}
 			e := dh.New()
-			e.Write(sd.EncapContentInfo.EContent)
+			e.Write(content)
 			if !bytes.Equal(md, e.Sum(nil)) {
 				return nil, errors.New("Zeitstempel manipuliert: TSTInfo passt nicht zur Signatur")
 			}
@@ -345,40 +348,81 @@ func verifyToken(token, data []byte, roots *x509.CertPool) (*Info, error) {
 	if !gotType || !gotDigest {
 		return nil, errors.New("signierte Attribute unvollständig (Inhaltstyp/Hash fehlen)")
 	}
+	return ess, nil
+}
+
+func essV2(b []byte) (*essCert, error) {
+	var sc struct {
+		Certs []struct {
+			HashAlgorithm pkix.AlgorithmIdentifier `asn1:"optional"`
+			CertHash      []byte
+			IssuerSerial  asn1.RawValue `asn1:"optional"`
+		}
+		Policies asn1.RawValue `asn1:"optional"`
+	}
+	if _, err := asn1.Unmarshal(b, &sc); err != nil || len(sc.Certs) == 0 {
+		return nil, errors.New("Angabe des Dienstzertifikats (ESS) unlesbar")
+	}
+	e := &essCert{sc.Certs[0].CertHash, crypto.SHA256}
+	if alg := sc.Certs[0].HashAlgorithm.Algorithm; len(alg) > 0 {
+		h, ok := hashFor(alg)
+		if !ok {
+			return nil, fmt.Errorf("Hashverfahren %v der ESS-Angabe nicht unterstützt", alg)
+		}
+		e.alg = h
+	}
+	return e, nil
+}
+
+func essV1(b []byte) (*essCert, error) {
+	var sc struct {
+		Certs []struct {
+			CertHash     []byte
+			IssuerSerial asn1.RawValue `asn1:"optional"`
+		}
+		Policies asn1.RawValue `asn1:"optional"`
+	}
+	if _, err := asn1.Unmarshal(b, &sc); err != nil || len(sc.Certs) == 0 {
+		return nil, errors.New("Angabe des Dienstzertifikats (ESS) unlesbar")
+	}
+	return &essCert{sc.Certs[0].CertHash, crypto.SHA1}, nil
+}
+
+// findSigner sucht unter den mitgelieferten Zertifikaten das, dessen Schlüssel die Attribute signiert hat.
+func findSigner(si signerInfo, dh crypto.Hash, raw []byte) (*x509.Certificate, []*x509.Certificate, error) {
 	signed := append([]byte(nil), si.SignedAttrs.FullBytes...)
 	signed[0] = 0x31 // signiert wird die Kodierung als SET, gespeichert als [0] IMPLICIT
 	algo := sigAlgo(si.SignatureAlgorithm.Algorithm, dh)
 	if algo == x509.UnknownSignatureAlgorithm {
-		return nil, fmt.Errorf("Signaturverfahren %v nicht unterstützt", si.SignatureAlgorithm.Algorithm)
+		return nil, nil, fmt.Errorf("Signaturverfahren %v nicht unterstützt", si.SignatureAlgorithm.Algorithm)
 	}
 	var certs []*x509.Certificate
-	if len(sd.Certificates.Bytes) > 0 {
-		cs, err := x509.ParseCertificates(sd.Certificates.Bytes)
+	if len(raw) > 0 {
+		cs, err := x509.ParseCertificates(raw)
 		if err != nil {
-			return nil, fmt.Errorf("Zertifikate im Zeitstempel unlesbar: %v", err)
+			return nil, nil, fmt.Errorf("Zertifikate im Zeitstempel unlesbar: %v", err)
 		}
 		certs = cs
 	}
-	var signer *x509.Certificate
 	for _, c := range certs {
 		if c.CheckSignature(algo, signed, si.Signature) == nil {
-			signer = c
-			break
+			return c, certs, nil
 		}
 	}
-	if signer == nil {
-		if len(certs) == 0 {
-			return nil, errors.New("Zeitstempel ohne Zertifikat des Dienstes – Signatur nicht prüfbar")
-		}
-		return nil, errors.New("Signatur des Zeitstempels ungültig")
+	if len(certs) == 0 {
+		return nil, nil, errors.New("Zeitstempel ohne Zertifikat des Dienstes – Signatur nicht prüfbar")
 	}
+	return nil, nil, errors.New("Signatur des Zeitstempels ungültig")
+}
+
+func checkSigner(signer *x509.Certificate, ess *essCert) error {
 	// Das signierte Attribut nennt das Zertifikat, mit dem signiert wurde – ein anderes mit demselben
 	// Schlüssel (oder ein untergeschobenes) wird nicht akzeptiert.
-	if essHash != nil {
-		e := essAlg.New()
+	if ess != nil {
+		e := ess.alg.New()
 		e.Write(signer.Raw)
-		if !bytes.Equal(e.Sum(nil), essHash) {
-			return nil, errors.New("Zeitstempel nennt ein anderes Dienstzertifikat als das, mit dem signiert wurde")
+		if !bytes.Equal(e.Sum(nil), ess.hash) {
+			return errors.New("Zeitstempel nennt ein anderes Dienstzertifikat als das, mit dem signiert wurde")
 		}
 	}
 	// RFC 3161 2.3: einziger Verwendungszweck „timeStamping“, als kritische Erweiterung.
@@ -389,11 +433,13 @@ func verifyToken(token, data []byte, roots *x509.CertPool) (*Info, error) {
 		}
 	}
 	if len(signer.ExtKeyUsage) != 1 || signer.ExtKeyUsage[0] != x509.ExtKeyUsageTimeStamping || len(signer.UnknownExtKeyUsage) > 0 || !critical {
-		return nil, fmt.Errorf("Zertifikat %q ist nicht (ausschließlich) für Zeitstempel bestimmt", signer.Subject.CommonName)
+		return fmt.Errorf("Zertifikat %q ist nicht (ausschließlich) für Zeitstempel bestimmt", signer.Subject.CommonName)
 	}
-	inf := &Info{Time: ti.GenTime.UTC(), Serial: ti.SerialNumber.Text(16), Policy: ti.Policy.String(), Signer: signer.Subject.String(), Nonce: ti.Nonce,
-		Accuracy: time.Duration(ti.Accuracy.Seconds)*time.Second + time.Duration(ti.Accuracy.Millis)*time.Millisecond + time.Duration(ti.Accuracy.Micros)*time.Microsecond}
-	// 3. Ist der Dienst vertrauenswürdig? (Kette bis zu einer Stammstelle, zum Zeitpunkt des Stempels)
+	return nil
+}
+
+// checkTrust prüft die Kette bis zu einer Stammstelle, und zwar zum Zeitpunkt des Stempels.
+func (inf *Info) checkTrust(signer *x509.Certificate, certs []*x509.Certificate, roots *x509.CertPool) {
 	inter := x509.NewCertPool()
 	for _, c := range certs {
 		if c != signer {
@@ -406,5 +452,4 @@ func verifyToken(token, data []byte, roots *x509.CertPool) (*Info, error) {
 	} else {
 		inf.Trusted = true
 	}
-	return inf, nil
 }

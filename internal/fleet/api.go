@@ -443,168 +443,190 @@ func (s *Server) apiRecords(p *Principal, r *http.Request) []Record {
 
 func (s *Server) registerV2(mux *http.ServeMux) {
 	mux.HandleFunc("/anmelden", s.handleLogin)
-	mux.HandleFunc("/abmelden", func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost {
-			http.Error(w, "POST erwartet", 405)
-			return
-		}
-		if c, err := r.Cookie(sessionCookie); err == nil {
-			if u, ok := s.sessionUser(c.Value); ok && sameOrigin(r) {
-				s.endSession(c.Value)
-				s.audit(u, "abmeldung", u, "", clientIP(r))
-			}
-		}
-		http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", MaxAge: -1, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
-		http.SetCookie(w, &http.Cookie{Name: "fpt_zentrale", Value: "", MaxAge: -1, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
-		http.Redirect(w, r, "/anmelden", http.StatusSeeOther)
-	})
-	mux.HandleFunc("/export.json", func(w http.ResponseWriter, r *http.Request) {
-		p := s.need(w, r, "ansehen")
-		if p == nil {
-			return
-		}
-		recs := s.apiRecords(p, r)
-		s.audit(p.Name, "export.json", "", fmt.Sprintf("%d Einträge", len(recs)), clientIP(r))
-		w.Header().Set("Content-Disposition", `attachment; filename="fpt-loeschungen.json"`)
-		writeJSON(w, recs)
-	})
+	mux.HandleFunc("/abmelden", s.handleLogout)
+	mux.HandleFunc("/export.json", s.handleExportJSON)
 	mux.HandleFunc("/bericht.pdf", s.handleReportPDF)
 	mux.HandleFunc("/api/v1/bericht.pdf", s.handleReportPDF)
-	mux.HandleFunc("/api/openapi.json", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(openAPI))
-	})
-	mux.HandleFunc("/api/v1/ich", func(w http.ResponseWriter, r *http.Request) {
-		p := s.principal(r)
-		if p == nil {
-			apiError(w, r, 401, "Anmeldung fehlt")
-			return
-		}
-		writeJSON(w, p)
-	})
-	mux.HandleFunc("/api/v1/zertifikate", func(w http.ResponseWriter, r *http.Request) {
-		p := s.need(w, r, "ansehen")
-		if p == nil {
-			return
-		}
-		recs := s.apiRecords(p, r)
-		total := len(recs)
-		off, _ := strconv.Atoi(r.URL.Query().Get("offset"))
-		lim, err := strconv.Atoi(r.URL.Query().Get("limit"))
-		if err != nil || lim <= 0 || lim > 10000 {
-			lim = 1000
-		}
-		if off < 0 || off > total {
-			off = total
-		}
-		end := off + lim
-		if end > total {
-			end = total
-		}
-		writeJSON(w, map[string]interface{}{"anzahl": total, "offset": off, "eintraege": nonNil(recs[off:end])})
-	})
-	mux.HandleFunc("/api/v1/zertifikate/", func(w http.ResponseWriter, r *http.Request) {
-		p := s.need(w, r, "ansehen")
-		if p == nil {
-			return
-		}
-		name := strings.TrimPrefix(r.URL.Path, "/api/v1/zertifikate/")
-		id, ext := name, ".json"
-		if strings.HasSuffix(name, ".pdf") {
-			id, ext = strings.TrimSuffix(name, ".pdf"), ".pdf"
-		} else if strings.HasSuffix(name, ".json") {
-			id = strings.TrimSuffix(name, ".json")
-		}
-		rec, ok := s.record(id)
-		if !safeID.MatchString(id) || !ok || !p.SeesCustomer(rec.Customer) {
-			apiError(w, r, 404, "Zertifikat nicht gefunden")
-			return
-		}
-		b, err := os.ReadFile(filepath.Join(s.Dir, "zertifikate", id+".json"))
-		if err != nil {
-			apiError(w, r, 404, "Zertifikat nicht gefunden")
-			return
-		}
-		if ext == ".pdf" {
-			pl, env, err := cert.VerifyBytes(b, "")
-			if err != nil {
-				apiError(w, r, 500, err.Error())
-				return
-			}
-			w.Header().Set("Content-Type", "application/pdf")
-			w.Write(cert.RenderPDF(pl, env))
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(b)
-	})
-	mux.HandleFunc("/api/v1/auftraege", func(w http.ResponseWriter, r *http.Request) {
-		switch r.Method {
-		case http.MethodGet:
-			p := s.need(w, r, "ansehen")
-			if p == nil {
-				return
-			}
-			var out []Job
-			for _, j := range s.Jobs() {
-				if p.SeesCustomer(j.Customer) {
-					out = append(out, j)
-				}
-			}
-			writeJSON(w, nonNil(out))
-		case http.MethodPost:
-			p := s.need(w, r, "auftrag")
-			if p == nil {
-				return
-			}
-			var in struct {
-				Customer string `json:"kunde"`
-				Title    string `json:"bezeichnung"`
-				Note     string `json:"notiz"`
-				Expected int    `json:"erwartet"`
-			}
-			if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
-				apiError(w, r, 400, "JSON erwartet: {\"kunde\":…, \"bezeichnung\":…}")
-				return
-			}
-			if !p.SeesCustomer(in.Customer) {
-				apiError(w, r, 403, "Kunde gehört nicht zu diesem Zugang")
-				return
-			}
-			j, err := s.AddJob(in.Customer, in.Title, in.Note, in.Expected, p.Name)
-			if err != nil {
-				apiError(w, r, 400, err.Error())
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(201)
-			json.NewEncoder(w).Encode(j)
-		default:
-			apiError(w, r, 405, "GET oder POST")
-		}
-	})
-	mux.HandleFunc("/api/v1/laufend", func(w http.ResponseWriter, r *http.Request) {
-		p := s.need(w, r, "ansehen")
-		if p == nil {
-			return
-		}
-		writeJSON(w, nonNil(s.Live(p)))
-	})
+	mux.HandleFunc("/api/openapi.json", s.handleOpenAPI)
+	mux.HandleFunc("/api/v1/ich", s.handleMe)
+	mux.HandleFunc("/api/v1/zertifikate", s.handleCerts)
+	mux.HandleFunc("/api/v1/zertifikate/", s.handleCert)
+	mux.HandleFunc("/api/v1/auftraege", s.handleJobs)
+	mux.HandleFunc("/api/v1/laufend", s.handleLive)
 	mux.HandleFunc("/api/v1/fortschritt", s.handleProgress)
 	mux.HandleFunc("/v1/progress", s.handleProgress)
 	mux.HandleFunc("/api/v1/meldungen", s.handleReport)
-	mux.HandleFunc("/api/v1/protokoll", func(w http.ResponseWriter, r *http.Request) {
-		p := s.need(w, r, "verwalten")
-		if p == nil {
-			return
+	mux.HandleFunc("/api/v1/protokoll", s.handleAudit)
+}
+
+func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST erwartet", 405)
+		return
+	}
+	if c, err := r.Cookie(sessionCookie); err == nil {
+		if u, ok := s.sessionUser(c.Value); ok && sameOrigin(r) {
+			s.endSession(c.Value)
+			s.audit(u, "abmeldung", u, "", clientIP(r))
 		}
-		res, err := VerifyAudit(s.Dir)
+	}
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", MaxAge: -1, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: "fpt_zentrale", Value: "", MaxAge: -1, Path: "/", HttpOnly: true, Secure: true, SameSite: http.SameSiteStrictMode})
+	http.Redirect(w, r, "/anmelden", http.StatusSeeOther)
+}
+
+func (s *Server) handleExportJSON(w http.ResponseWriter, r *http.Request) {
+	p := s.need(w, r, "ansehen")
+	if p == nil {
+		return
+	}
+	recs := s.apiRecords(p, r)
+	s.audit(p.Name, "export.json", "", fmt.Sprintf("%d Einträge", len(recs)), clientIP(r))
+	w.Header().Set("Content-Disposition", `attachment; filename="fpt-loeschungen.json"`)
+	writeJSON(w, recs)
+}
+
+func (s *Server) handleOpenAPI(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	w.Write([]byte(openAPI))
+}
+
+func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
+	p := s.principal(r)
+	if p == nil {
+		apiError(w, r, 401, "Anmeldung fehlt")
+		return
+	}
+	writeJSON(w, p)
+}
+
+func (s *Server) handleCerts(w http.ResponseWriter, r *http.Request) {
+	p := s.need(w, r, "ansehen")
+	if p == nil {
+		return
+	}
+	recs := s.apiRecords(p, r)
+	total := len(recs)
+	off, _ := strconv.Atoi(r.URL.Query().Get("offset"))
+	lim, err := strconv.Atoi(r.URL.Query().Get("limit"))
+	if err != nil || lim <= 0 || lim > 10000 {
+		lim = 1000
+	}
+	if off < 0 || off > total {
+		off = total
+	}
+	end := off + lim
+	if end > total {
+		end = total
+	}
+	writeJSON(w, map[string]interface{}{"anzahl": total, "offset": off, "eintraege": nonNil(recs[off:end])})
+}
+
+func (s *Server) handleCert(w http.ResponseWriter, r *http.Request) {
+	p := s.need(w, r, "ansehen")
+	if p == nil {
+		return
+	}
+	name := strings.TrimPrefix(r.URL.Path, "/api/v1/zertifikate/")
+	id, ext := name, ".json"
+	if strings.HasSuffix(name, ".pdf") {
+		id, ext = strings.TrimSuffix(name, ".pdf"), ".pdf"
+	} else if strings.HasSuffix(name, ".json") {
+		id = strings.TrimSuffix(name, ".json")
+	}
+	rec, ok := s.record(id)
+	if !safeID.MatchString(id) || !ok || !p.SeesCustomer(rec.Customer) {
+		apiError(w, r, 404, "Zertifikat nicht gefunden")
+		return
+	}
+	b, err := os.ReadFile(filepath.Join(s.Dir, "zertifikate", id+".json"))
+	if err != nil {
+		apiError(w, r, 404, "Zertifikat nicht gefunden")
+		return
+	}
+	if ext == ".pdf" {
+		pl, env, err := cert.VerifyBytes(b, "")
 		if err != nil {
 			apiError(w, r, 500, err.Error())
 			return
 		}
-		writeJSON(w, map[string]interface{}{"intakt": len(res.Problems) == 0, "probleme": nonNil(res.Problems), "kontrollwert": res.Last, "eintraege": nonNil(res.Entries)})
-	})
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Write(cert.RenderPDF(pl, env))
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(b)
+}
+
+func (s *Server) handleJobs(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		p := s.need(w, r, "ansehen")
+		if p == nil {
+			return
+		}
+		var out []Job
+		for _, j := range s.Jobs() {
+			if p.SeesCustomer(j.Customer) {
+				out = append(out, j)
+			}
+		}
+		writeJSON(w, nonNil(out))
+	case http.MethodPost:
+		s.addJob(w, r)
+	default:
+		apiError(w, r, 405, "GET oder POST")
+	}
+}
+
+func (s *Server) handleLive(w http.ResponseWriter, r *http.Request) {
+	p := s.need(w, r, "ansehen")
+	if p == nil {
+		return
+	}
+	writeJSON(w, nonNil(s.Live(p)))
+}
+
+func (s *Server) handleAudit(w http.ResponseWriter, r *http.Request) {
+	p := s.need(w, r, "verwalten")
+	if p == nil {
+		return
+	}
+	res, err := VerifyAudit(s.Dir)
+	if err != nil {
+		apiError(w, r, 500, err.Error())
+		return
+	}
+	writeJSON(w, map[string]interface{}{"intakt": len(res.Problems) == 0, "probleme": nonNil(res.Problems), "kontrollwert": res.Last, "eintraege": nonNil(res.Entries)})
+}
+
+func (s *Server) addJob(w http.ResponseWriter, r *http.Request) {
+	p := s.need(w, r, "auftrag")
+	if p == nil {
+		return
+	}
+	var in struct {
+		Customer string `json:"kunde"`
+		Title    string `json:"bezeichnung"`
+		Note     string `json:"notiz"`
+		Expected int    `json:"erwartet"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&in); err != nil {
+		apiError(w, r, 400, "JSON erwartet: {\"kunde\":…, \"bezeichnung\":…}")
+		return
+	}
+	if !p.SeesCustomer(in.Customer) {
+		apiError(w, r, 403, "Kunde gehört nicht zu diesem Zugang")
+		return
+	}
+	j, err := s.AddJob(in.Customer, in.Title, in.Note, in.Expected, p.Name)
+	if err != nil {
+		apiError(w, r, 400, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	json.NewEncoder(w).Encode(j)
 }
 
 func nonNil[T any](x []T) []T {

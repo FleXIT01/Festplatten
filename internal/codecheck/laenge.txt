@@ -5,8 +5,6 @@
 200 internal/fsx/lzo.go lzo1xDecompress
 191 internal/xz/stream.go streamer.block
 183 internal/carve/zipfrag.go zipPass
-165 internal/fleet/api.go Server.registerV2
-164 internal/tsa/tsa.go verifyToken
 162 internal/zstd/zstd.go frameState.block
 157 internal/fsx/ntfs.go NTFS.list
 157 internal/part/scan.go Scan
