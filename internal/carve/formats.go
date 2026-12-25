@@ -34,6 +34,16 @@ func rd(r Reader, off int64, n int) []byte {
 	return b[:k]
 }
 
+// view ist rd ohne Kopie, wenn die Daten in einem Suchblock liegen. Gilt nur, solange dieser Fund ausgewertet wird.
+func view(r Reader, off int64, n int) []byte {
+	if c, ok := r.(*cacheReader); ok {
+		if b := c.block(off); len(b) >= n {
+			return b[:n]
+		}
+	}
+	return rd(r, off, n)
+}
+
 // scanFor sucht eine Endmarkierung innerhalb von max Bytes.
 // lastIndex liefert dasselbe wie bytes.LastIndex, sucht aber vorwärts mit
 // bytes.Index: das ist in Go per SIMD um ein Vielfaches schneller als das
@@ -139,7 +149,7 @@ func jpegScan(r Reader, off, max int64) (int64, bool) {
 	const chunk = 1 << 20
 	var prev []byte
 	for p := pos; p < off+max; p += chunk - 1 {
-		b := rd(r, p, chunk)
+		b := view(r, p, chunk)
 		if len(b) < 2 {
 			break
 		}
@@ -153,9 +163,11 @@ func jpegScan(r Reader, off, max int64) (int64, bool) {
 		}
 		prev = b
 		for i := 0; i+1 < len(b); i++ {
-			if b[i] != 0xFF {
-				continue
+			k := bytes.IndexByte(b[i:len(b)-1], 0xFF)
+			if k < 0 {
+				break
 			}
+			i += k
 			nx := b[i+1]
 			if nx == 0xD9 {
 				return p + int64(i) + 2 - off, true

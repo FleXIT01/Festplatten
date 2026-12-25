@@ -7,6 +7,8 @@ import (
 	"image/jpeg"
 	"io"
 	"math"
+	"math/bits"
+	"sync"
 )
 
 // Zerstückelte JPEG-Fotos aus beliebig vielen Bruchstücken zusammensetzen.
@@ -27,6 +29,43 @@ type jhuff struct {
 	vals    []byte
 	// fast: zu jedem Byte der Code, mit dem es beginnt (Länge<<8 | Wert); 0 = Code länger als 8 Bit oder ungültig
 	fast [256]uint16
+	skip *[1 << skipBits]uint32 // nur bei Tabellen für Wechselanteile, siehe withSkips
+}
+
+// skipBits: so viele Bits sieht sich ein Blick in die Tabelle skip an.
+const skipBits = 13
+
+// withSkips füllt skip: Ein Eintrag fasst zusammen, was in skipBits Bits vollständig enthalten ist. Der Prüfer braucht die
+// Werte der Koeffizienten nicht, nur ihre Zahl. Aufbau: verbrauchte Bits | Koeffizienten<<8 | Blockende<<16; 0 = einzeln entschlüsseln.
+func (h *jhuff) withSkips() *jhuff {
+	t := new([1 << skipBits]uint32)
+	for i := range t {
+		v := uint32(i) << (32 - skipBits)
+		used, coef, end := uint32(0), uint32(0), uint32(0)
+		for end == 0 {
+			w := v << used
+			f := h.fast[w>>24]
+			if f == 0 {
+				f = h.long(uint16(w >> 16))
+			}
+			n, run, size := uint32(f>>8), uint32(f>>4&15), uint32(f&15)
+			if f == 0 || used+n+size > skipBits || size > 10 {
+				break
+			}
+			switch {
+			case size > 0:
+				coef += run + 1
+			case run == 15:
+				coef += 16
+			default:
+				end = 1
+			}
+			used += n + size
+		}
+		t[i] = used | coef<<8 | end<<16
+	}
+	h.skip = t
+	return h
 }
 
 func newJHuff(counts []byte, vals []byte) *jhuff {
@@ -146,7 +185,7 @@ func parseJPEGHead(get func(off int64, n int) []byte) (*jpegLayout, error) {
 				if tc == 0 {
 					l.dc[th] = h
 				} else {
-					l.ac[th] = h
+					l.ac[th] = h.withSkips()
 				}
 				p += 17 + tot
 			}
@@ -346,8 +385,175 @@ func (d *jdec) huff(h *jhuff) int {
 	return -1
 }
 
+// bitLoader lädt Bilddaten auf Vorrat. Hinter einer Marke liefert er Nullen; wer davon etwas verbraucht hat, merkt es am
+// Schluss an fake.
+type bitLoader struct {
+	b    []byte
+	p    int
+	acc  uint64
+	n    uint
+	skip uint64 // je geladenem Byte ein Bit (das jüngste unten): dahinter stand ein Stopfbyte
+	fake uint   // Nullen hinter der Marke
+}
+
+// load legt 32 Bit nach; false: Das Pufferende ist erreicht.
+func (l *bitLoader) load() bool {
+	if l.p+4 <= len(l.b) {
+		v := binary.BigEndian.Uint32(l.b[l.p:])
+		if v&(v&0x7F7F7F7F+0x01010101)&0x80808080 == 0 { // kein FF dabei
+			l.acc, l.n, l.p, l.skip = l.acc<<32|uint64(v), l.n+32, l.p+4, l.skip<<4
+			return true
+		}
+	}
+	for i := 0; i < 4; i++ {
+		c, stuffed := byte(0), uint64(0)
+		switch {
+		case l.p+1 >= len(l.b):
+			return false
+		case l.b[l.p] != 0xFF:
+			c = l.b[l.p]
+			l.p++
+		case l.b[l.p+1] == 0:
+			c, stuffed = 0xFF, 1
+			l.p += 2
+		default:
+			l.fake++
+		}
+		l.acc, l.n, l.skip = l.acc<<8|uint64(c), l.n+8, l.skip<<1|stuffed
+	}
+	return true
+}
+
+// unread liefert, wie viele Bytes der Datei zu viel geladen sind; false: Es wurde über eine Marke hinaus gelesen.
+func (l *bitLoader) unread() (int64, bool) {
+	k := l.n / 8
+	if k < l.fake {
+		return 0, false
+	}
+	return int64(k-l.fake) + int64(bits.OnesCount64(l.skip&(1<<k-1))), true
+}
+
+// fastMCU prüft einen Bildblock-Verbund aus vorgeladenen Bits. Bei jeder Auffälligkeit (Daten zu Ende, ungültiger Code)
+// liefert es false und lässt den Zustand unberührt; dann entscheidet mcu Byte für Byte.
+func (d *jdec) fastMCU() bool {
+	i := d.s.pos - d.base
+	if i < 0 || i >= int64(len(d.buf)) {
+		return false
+	}
+	pred, luma, nl := d.s.pred, [16]int32{}, 0
+	in := bitLoader{b: d.buf, p: int(i), acc: uint64(d.s.acc) & (1<<uint(d.s.nbits) - 1), n: uint(d.s.nbits)}
+	acc, n := in.acc, in.n
+	for ci := range d.l.comps {
+		dc, ac := d.l.dc[d.l.comps[ci].dc], d.l.ac[d.l.comps[ci].ac]
+		for left := d.l.blocks[ci]; left > 0; left-- {
+			h := dc
+			for k := 0; k < 64; {
+				if n < 32 { // reicht für einen Code (16) samt Wert (11)
+					in.n = n
+					if !in.load() {
+						return false
+					}
+					acc, n = in.acc, in.n
+				}
+				if k > 0 {
+					if e := ac.skip[acc>>(n-skipBits)&(1<<skipBits-1)]; e != 0 && k+int(e>>8&0xFF) < 64 {
+						n -= uint(e & 0xFF)
+						if k += int(e >> 8 & 0xFF); e>>16 != 0 {
+							break
+						}
+						continue
+					}
+				}
+				f := h.fast[byte(acc>>(n-8))]
+				if f == 0 {
+					if f = h.long(uint16(acc >> (n - 16))); f == 0 {
+						return false
+					}
+				}
+				n -= uint(f >> 8)
+				size := uint(f & 15)
+				if k == 0 {
+					if f&0xFF > 11 {
+						return false
+					}
+					n -= size
+					v := int32(acc >> n & (1<<size - 1))
+					if size > 0 && v < 1<<(size-1) {
+						v -= 1<<size - 1
+					}
+					if pred[ci] += v; pred[ci] > 2047 || pred[ci] < -2048 {
+						return false
+					}
+					if ci == 0 {
+						luma[nl] = pred[0]
+						nl++
+					}
+					h, k = ac, 1
+					continue
+				}
+				run := int(f >> 4 & 15)
+				if size == 0 {
+					if run != 15 {
+						break
+					}
+					if k += 16; k > 64 {
+						return false
+					}
+					continue
+				}
+				if k += run; k > 63 || size > 10 {
+					return false
+				}
+				n -= size
+				k++
+			}
+		}
+	}
+	in.n = n
+	back, ok := in.unread()
+	if !ok {
+		return false
+	}
+	end := d.base + int64(in.p) - back
+	if d.dc != nil {
+		if d.stop > 0 && end >= d.stop {
+			return false
+		}
+		for i, v := range luma[:nl] {
+			if !d.dc(d.s.mcu, i, v) {
+				d.jump = true
+				break
+			}
+		}
+	}
+	d.s.pred, d.s.pos, d.s.nbits, d.s.acc = pred, end, int(n&7), uint32(acc>>(n&^7))
+	return true
+}
+
+// long löst einen Code mit mehr als 8 Bit auf (Länge<<8 | Wert); 0: ungültig.
+func (h *jhuff) long(v uint16) uint16 {
+	for l := 9; l <= 16; l++ {
+		if c := int32(v >> uint(16-l)); c <= h.maxcode[l] {
+			i := h.valptr[l] + c - h.mincode[l]
+			if i < 0 || int(i) >= len(h.vals) {
+				return 0
+			}
+			return uint16(l)<<8 | uint16(h.vals[i])
+		}
+	}
+	return 0
+}
+
 // mcu prüft einen Bildblock-Verbund.
 func (d *jdec) mcu() bool {
+	if d.fastMCU() {
+		return !d.jump
+	}
+	return d.slowMCU()
+}
+
+// slowMCU prüft Byte für Byte und findet so die genaue Stelle, ab der die Daten nicht mehr passen.
+func (d *jdec) slowMCU() bool {
 	for ci, c := range d.l.comps {
 		for b := 0; b < d.l.blocks[ci]; b++ {
 			s := d.huff(d.l.dc[c.dc])
@@ -604,6 +810,25 @@ type jpegSearch struct {
 	head   []byte      // Dateiinhalt ab headAt bis zur letzten Grenze
 	headAt int64
 	best   *jpegCand
+	marks  sync.Pool // *dcMarks, je Arbeiter einer
+}
+
+// dcMarks hält die Gleichanteile eines Versuchs. Gültig ist, was die laufende Nummer trägt – so muss zwischen den
+// vielen Versuchen nichts gelöscht werden.
+type dcMarks struct {
+	run  int32
+	seen []int32
+	v    []int32
+}
+
+func (s *jpegSearch) newMarks() *dcMarks {
+	m, _ := s.marks.Get().(*dcMarks)
+	if m == nil {
+		n := s.l.bx * s.l.by
+		m = &dcMarks{seen: make([]int32, n), v: make([]int32, n)}
+	}
+	m.run++
+	return m
 }
 
 type jpegStart struct {
@@ -651,6 +876,9 @@ func (s *jpegSearch) scan(from, to int64) {
 		if h := at(x, 512); len(h) < 512 || (emptyOrText(h) && !bytes.Contains(h, []byte{0xFF, 0xD9})) {
 			return nil
 		}
+		if deadEnd(at(x, fragBlock), s.l.ri > 0) {
+			return nil
+		}
 		for _, a := range s.starts {
 			if x == s.m.disk(a.b) || s.m.used(x, a.b) {
 				continue // gleiche Lage wie bisher: das ist das gescheiterte Stück selbst
@@ -669,11 +897,30 @@ func (s *jpegSearch) scan(from, to int64) {
 	})
 }
 
+// deadEnd: Im ersten Block steht eine Marke, die in den Bilddaten nicht vorkommen darf, und davor kein Bildende. Ab hier
+// käme try nie über diesen Block hinaus und würde verwerfen. Das trifft fast alles, was nicht aus einem JPEG stammt.
+func deadEnd(b []byte, restarts bool) bool {
+	for i := 0; ; i++ {
+		k := bytes.IndexByte(b[i:], 0xFF)
+		if i += k; k < 0 || i+2 >= len(b) || i+2 >= fragBlock {
+			return false
+		}
+		switch n := b[i+1]; {
+		case n == 0 || n == 0xFF || restarts && n >= 0xD0 && n <= 0xD7:
+		case n == 0xD9:
+			return false
+		default:
+			return true
+		}
+	}
+}
+
 // try dekodiert ab der Grenze a.b mit den Daten bei x weiter; nil: passt nicht. Läuft auf mehreren Kernen zugleich.
 func (s *jpegSearch) try(a jpegStart, x int64, at func(off int64, n int) []byte) *jpegCand {
 	b, st, bl := a.b, a.st, a.smooth
 	l := s.l
-	loc := map[int]int32{}
+	loc := s.newMarks()
+	defer s.marks.Put(loc)
 	var sum float64
 	n := 0
 	d := &jdec{l: l, s: st, stop: s.e + 16<<10}
@@ -698,7 +945,7 @@ func (s *jpegSearch) try(a jpegStart, x int64, at func(off int64, n int) []byte)
 		if bx >= l.bx || by >= l.by {
 			return true
 		}
-		loc[by*l.bx+bx] = v
+		loc.seen[by*l.bx+bx], loc.v[by*l.bx+bx] = loc.run, v
 		if a, ok := s.above(st, loc, bx, by); ok && n < 4*l.bx {
 			sum += math.Abs(float64(v - a))
 			n++
@@ -730,13 +977,13 @@ func (s *jpegSearch) try(a jpegStart, x int64, at func(off int64, n int) []byte)
 
 // above: Gleichanteil des Blocks darüber. In echten Fotos ändern sich benachbarte Blöcke wenig, an einer falschen
 // Fortsetzung springen sie.
-func (s *jpegSearch) above(st jstate, loc map[int]int32, x, y int) (int32, bool) {
+func (s *jpegSearch) above(st jstate, loc *dcMarks, x, y int) (int32, bool) {
 	if y == 0 {
 		return 0, false
 	}
 	i := (y-1)*s.l.bx + x
-	if v, ok := loc[i]; ok {
-		return v, true
+	if loc.seen[i] == loc.run {
+		return loc.v[i], true
 	}
 	if s.from[i] >= 0 && int(s.from[i]) < st.mcu {
 		return s.grid[i], true

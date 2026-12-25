@@ -16,12 +16,21 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Schlüsselsuche in RAM-Abbildern (`fpt findkey`):** rund 290-mal so schnell, im Test 1075 statt 3,7 MB/s.
 - **RAID-Suche (`fpt raid detect`):** rund 120-mal weniger Kopfbewegungen. Auf echten Festplatten hätte sie bisher Stunden
   gebraucht, im Test sind es bei vier Platten 0,3 statt 7,8 Sekunden.
+- **Dateien nach Signatur suchen (`fpt carve`)** geht im Test drei- bis fünfmal so schnell, bei kleinen Dateien schneller als
+  mit PhotoRec. Beschädigte Office- und ZIP-Dateien zusammenzusetzen dauert rund ein Zehntel der Zeit.
 - **Zerteilte Fotos zusammensetzen (`fpt carve`)** nutzt alle Kerne: im Test 1,2 statt 5,5 Sekunden, mit genau demselben Ergebnis.
 - **USB-Sticks aus Abbildern:** Entpacken oder Herunterladen, Prüfsumme und Schreiben laufen gleichzeitig. Im Test dauert es
   ein Drittel weniger, wenn das Laufwerk nicht bremst.
 - **Tresore** brauchen kaum noch Arbeitsspeicher. Bisher musste der ganze Ordner mehrfach hineinpassen.
 
 ### Behoben
+- **`fpt carve` und defekte Sektoren:** Ein einziger unlesbarer Sektor löschte in der geretteten Datei bis zu 4 MB. Jetzt fehlt
+  nur noch dieser eine Sektor.
+- **`fpt carve --unaligned`:** Begannen zwei Dateien im selben Sektor, überschrieb die zweite die erste. Solche Funde haben
+  jetzt den Abstand im Namen, etwa `f000000000008-200.bmp`.
+- **`fpt carve` und BMP-Bilder:** Sie galten immer als beschädigt, auch wenn sie heil waren.
+- **`fpt carve --dry-run`** setzte trotzdem Fotos zusammen und dauerte dadurch länger als nötig.
+- **Anhalten bei `fpt carve`** wirkt jetzt auch mitten in einer großen Datei.
 - **Fälschungstest für ganze Ordner (`fpt fakecheck ORDNER`):** Er las die Prüfdateien unter Linux und Windows aus dem
   Arbeitsspeicher zurück. Ein gefälschter Stick, der kleiner war als der Arbeitsspeicher, konnte so als echt gelten. Jetzt
   wird wirklich vom Stick gelesen, und Anhalten räumt die Prüfdateien weg.

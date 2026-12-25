@@ -22,6 +22,7 @@ type cacheReader struct {
 
 	chunkBase int64
 	chunk     []byte
+	ahead     func(pos int64) []byte // vorausgelesene Blöcke (nil: keine)
 
 	loads, hits int64 // für Tests
 }
@@ -66,10 +67,21 @@ func (c *cacheReader) ReadAt(p []byte, off int64) (int, error) {
 	return len(p), nil
 }
 
-// lookup liefert die gepufferten Daten ab pos (nil: nicht vorhanden).
-func (c *cacheReader) lookup(pos int64) []byte {
+// block liefert die Daten ab pos aus dem aktuellen oder einem vorausgelesenen Suchblock (nil: nicht vorhanden).
+func (c *cacheReader) block(pos int64) []byte {
 	if c.chunk != nil && pos >= c.chunkBase && pos < c.chunkBase+int64(len(c.chunk)) {
 		return c.chunk[pos-c.chunkBase:]
+	}
+	if c.ahead != nil && pos >= c.chunkBase {
+		return c.ahead(pos)
+	}
+	return nil
+}
+
+// lookup liefert die gepufferten Daten ab pos (nil: nicht vorhanden).
+func (c *cacheReader) lookup(pos int64) []byte {
+	if b := c.block(pos); b != nil {
+		return b
 	}
 	w := pos / cacheWin
 	if s := c.slots[w]; s != nil {

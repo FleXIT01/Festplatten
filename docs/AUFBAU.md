@@ -32,6 +32,19 @@ beim Laden schon gebraucht wird, muss vorher kommen.
 | `partedit.js`, `certs.js`, `report.js`, `a11y.js` | Partitionseditor, Zertifikate, Melden, Tastatur und Screenreader |
 | `app.js` | Start und Wechsel zwischen den Seiten, immer zuletzt |
 
+### Das Carving
+
+| Datei in `internal/carve` | Aufgabe |
+|---|---|
+| `run.go`, `ahead.go` | Ablauf der Suche; Vorauslesen und Durchsuchen auf allen Kernen |
+| `formats*.go`, `raw.go`, `flac.go`, `zip.go` | Dateitypen: Signatur und genaue Länge |
+| `save.go`, `health.go` | Funde speichern; prüfen, ob die Datei heil ist |
+| `fragrun.go`, `jpegfrag.go`, `zipfrag.go`, `mp4frag.go` | Zerteilte Dateien zusammensetzen |
+| `inflate.go` | Entpacker, der sich seinen Stand merkt und ab dort mit anderen Daten weitermacht |
+
+Übernommen wird immer in der Reihenfolge auf dem Laufwerk, egal welcher Kern zuerst fertig ist. Sonst stimmen Bericht und
+Fortsetzen nicht.
+
 ## Fertige Bausteine
 
 Bitte verwenden, statt es neu zu schreiben. Hinter jedem steckt ein Fehler, der schon einmal passiert ist.

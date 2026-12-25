@@ -300,10 +300,10 @@ func (z *zipJoin) join(k int, fail int64) bool {
 	// Der Eintrag selbst ist mehrteilig: Folgestück über den Entpacker suchen. Ein
 	// falsches Stück fällt beim Entpacken meist nach wenigen hundert Bytes auf; trägt
 	// eines über seinen ganzen ersten Block, liegt die nächste Grenze dahinter.
-	b, x, ok := zipInner(z.src, z.devSize, z.m, e, z.d.size, bs, z.disk0, z.o, z.stop, &z.budget)
+	c, ok := z.inner(e, bs)
 	if ok {
-		z.m.cut(b, x)
-		z.floor = b + fragBlock
+		z.m.cut(c.b, c.x)
+		z.floor = c.b + fragBlock
 	}
 	return ok
 }
@@ -524,60 +524,158 @@ func zipText(r Reader, e zipEnt) bool {
 	return true
 }
 
-// zipInner sucht für einen in sich zerstückelten Deflate-Eintrag das nächste Bruchstück.
-func zipInner(src Reader, devSize int64, m *fragMap, e zipEnt, size int64, bs []int64, disk0 int64, o fragOpts, stop func() bool, budget *int64) (int64, int64, bool) {
-	win := o.window()
-	if win > 64<<20 {
-		win = 64 << 20 // jedes Probieren entpackt den Eintrag ab Anfang
+// zipSplit sucht für einen in sich zerstückelten Deflate-Eintrag das nächste Bruchstück.
+type zipSplit struct {
+	src   Reader
+	m     *fragMap
+	e     zipEnt
+	size  int64
+	data  int64          // Beginn der gepackten Daten in der Datei
+	saves []inflaterSave // mögliche Grenzen, die nächste an der Fehlerstelle zuerst
+}
+
+// inflaterSave ist der Stand des Entpackers vor der Grenze b.
+type inflaterSave struct {
+	b int64
+	d inflater
+}
+
+// zipCand: Fortsetzung ab x (Datenträger) hinter der Grenze b; p: bis hierher sahen die Daten richtig aus.
+type zipCand struct {
+	b, x, p int64
+	ok      bool
+	cost    int64
+}
+
+// maxSaves: weiter als 2 MiB vor der Fehlerstelle wird keine Grenze gesucht; jeder Versuch kostet Zeit.
+const maxSaves = 512
+
+func newZipSplit(src Reader, m *fragMap, e zipEnt, size int64, bs []int64) *zipSplit {
+	fr := &fragReader{src, m}
+	s := &zipSplit{src: src, m: m, e: e, size: size}
+	a, _ := zipData(fr, e)
+	if s.data = a; a < 0 {
+		return s
 	}
-	cur := m.disk(bs[len(bs)-1])
-	text := zipText(&fragReader{src, m}, e)
-	var bestB, bestX, bestP int64
-	bestP = -1
-	done := false
-	look := func(from, to int64) {
-		fragDisk(src, devSize, from, to, disk0, stop, func(x int64, at func(off int64, n int) []byte) bool {
-			if h := at(x, 1024); len(h) < 1024 || emptyOrText(h) || entropy(h) < 6.5 {
-				return false // Deflate-Daten sind dicht
-			}
-			for _, b := range bs {
-				if x == m.disk(b) || m.used(x, b) {
-					continue
-				}
-				mm := m.clone()
-				mm.cut(b, x)
-				fr := &fragReader{src, mm}
-				ok, p := zipProgress(fr, e, size, text)
-				if a, z := zipData(fr, e); !ok && a >= 0 {
-					if q := sparseAt(fr, maxI64(a, b), z); q >= 0 && q < p {
-						p = q
-					}
-				}
-				*budget -= p - e.off
-				if *budget < 0 {
-					done = true
-					return true
-				}
-				if ok {
-					bestB, bestX, bestP, done = b, x, 1<<62, true
-					return true
-				}
-				if p >= b+fragBlock && (p > bestP || (p == bestP && abs64(x-cur) < abs64(bestX-cur))) {
-					bestB, bestX, bestP = b, x, p
-				}
-			}
-			return false
-		})
+	if len(bs) > maxSaves {
+		bs = bs[:maxSaves]
 	}
-	// von der bisherigen Stelle nach außen, abwechselnd dahinter und davor
-	const step = 4 << 20
-	for d := int64(0); d < win && !done && !(stop != nil && stop()); d += step {
-		look(cur+d, cur+d+step)
-		if !done && cur-d > 0 {
-			look(cur-d-step, cur-d)
+	d := inflater{in: func(off int64) []byte { return rd(fr, off, int(minI64(4096, a+e.csize-off))) }, pos: a, isText: zipText(fr, e)}
+	i := len(bs) - 1
+	for i >= 0 && bs[i] < a {
+		i--
+	}
+	for i >= 0 {
+		before := d.save()
+		ok, end := d.step()
+		for ; i >= 0 && d.at() > bs[i]; i-- { // dieser Schritt hat über die Grenze gelesen
+			s.saves = append(s.saves, inflaterSave{bs[i], before})
+		}
+		if !ok || end {
+			break
 		}
 	}
-	return bestB, bestX, bestP >= 0 && *budget >= 0
+	for l, r := 0, len(s.saves)-1; l < r; l, r = l+1, r-1 {
+		s.saves[l], s.saves[r] = s.saves[r], s.saves[l]
+	}
+	return s
+}
+
+// try setzt den Eintrag an jeder möglichen Grenze mit den Daten ab x fort und liefert den besten Versuch (p < 0: keiner).
+func (s *zipSplit) try(x int64, at func(off int64, n int) []byte) zipCand {
+	best := zipCand{p: -1}
+	if h := at(x, 1024); len(h) < 1024 || emptyOrText(h) || entropy(h) < 6.5 {
+		return best // Deflate-Daten sind dicht
+	}
+	end := s.data + s.e.csize
+	for i := range s.saves {
+		b := s.saves[i].b
+		if x == s.m.disk(b) || s.m.used(x, b) {
+			continue
+		}
+		c := zipCand{b: b, x: x}
+		c.p, c.ok = s.follow(&s.saves[i], x, end, at)
+		best.cost += c.p - b
+		if c.ok || c.p >= b+fragBlock && c.p > best.p {
+			c.cost = best.cost
+			best = c
+		}
+		if c.ok {
+			break
+		}
+	}
+	return best
+}
+
+// follow entpackt ab dem gesicherten Stand mit den Daten ab x weiter und liefert, bis wohin (Dateioffset) das gut ging.
+func (s *zipSplit) follow(sv *inflaterSave, x, end int64, at func(off int64, n int) []byte) (int64, bool) {
+	b := sv.b
+	d := sv.d
+	d.out = d.out[:len(d.out):len(d.out)] // gemeinsame Ausgabe nicht überschreiben
+	d.in = func(off int64) []byte {
+		if off < b {
+			return rd(&fragReader{s.src, s.m}, off, int(b-off))
+		}
+		return at(x+off-b, int(minI64(4096, end-off)))
+	}
+	dense := b // bis hierher sind die Blöcke geprüft
+	for {
+		ok, last := d.step()
+		p := d.at()
+		for ; dense+fragBlock <= end && dense < p; dense += fragBlock {
+			if h := at(x+dense-b, fragBlock); len(h) < fragBlock || emptyOrText(h) || entropy(h) < 7 {
+				if s.whole(b, x) { // auch gepackte Daten können einmal so aussehen: Die Prüfsumme entscheidet
+					return end, true
+				}
+				return minI64(p, dense), false
+			}
+		}
+		if last && ok && p == end && d.n == s.e.usize && s.whole(b, x) {
+			return end, true
+		}
+		if !ok || last || d.n > s.e.usize {
+			return p, false
+		}
+	}
+}
+
+// whole: Stimmt der Eintrag mit dieser Grenze samt Prüfsumme?
+func (s *zipSplit) whole(b, x int64) bool {
+	mm := s.m.clone()
+	mm.cut(b, x)
+	ok, _, _ := zipCheck(&fragReader{s.src, mm}, s.e, s.size)
+	return ok
+}
+
+// inner sucht die Fortsetzung von der bisherigen Stelle nach außen, abwechselnd dahinter und davor.
+func (z *zipJoin) inner(e zipEnt, bs []int64) (zipCand, bool) {
+	win := z.o.window()
+	if win > 64<<20 {
+		win = 64 << 20
+	}
+	src := &lockedReader{r: z.src}
+	s := newZipSplit(src, z.m, e, z.d.size, bs)
+	best, cur := zipCand{p: -1}, z.m.disk(bs[len(bs)-1])
+	if len(s.saves) == 0 {
+		return best, false
+	}
+	take := func(c zipCand) {
+		if best.ok || z.budget < 0 {
+			return
+		}
+		z.budget -= c.cost
+		if c.ok || c.p > best.p || c.p >= 0 && c.p == best.p && abs64(c.x-cur) < abs64(best.x-cur) {
+			best = c
+		}
+	}
+	const step = 4 << 20
+	for d := int64(0); d < win && !best.ok && z.budget >= 0 && !(z.stop != nil && z.stop()); d += step {
+		fragDiskAll(src, z.devSize, cur+d, cur+d+step, z.disk0, z.stop, s.try, take)
+		if !best.ok && cur-d > 0 {
+			fragDiskAll(src, z.devSize, cur-d-step, cur-d, z.disk0, z.stop, s.try, take)
+		}
+	}
+	return best, best.p >= 0 && z.budget >= 0
 }
 
 // zipContiguous prüft ein ZIP am Stück: alle Einträge mit CRC-32. ok=false: kein Verzeichnis.

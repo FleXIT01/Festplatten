@@ -1,20 +1,13 @@
 package carve
 
 import (
-	"archive/zip"
 	"bytes"
-	"compress/bzip2"
-	"compress/gzip"
-	"crypto/sha256"
-	"encoding/binary"
-	"encoding/hex"
 	"fmt"
 	"image"
 	_ "image/gif"  // Registrierung
 	_ "image/jpeg" // Registrierung
 	_ "image/png"  // Registrierung
 	"io"
-	"os"
 	"runtime"
 	"strconv"
 	"strings"
@@ -117,8 +110,7 @@ type Stats struct {
 func validateImage(src Reader, off int64, ext string) bool {
 	switch ext {
 	case "jpg", "png", "gif":
-		b := rd(src, off, 256<<10)
-		_, _, err := image.DecodeConfig(bytes.NewReader(b))
+		_, _, err := image.DecodeConfig(io.NewSectionReader(src, off, 256<<10)) // liest nur, so weit der Kopf reicht
 		return err == nil
 	}
 	return true
@@ -129,12 +121,6 @@ var forceIndexScan bool
 
 // noCache schaltet für Tests den Lesepuffer ab (Vergleich).
 var noCache bool
-
-// pendingFound ist ein Fund, dessen Zustandsprüfung noch läuft.
-type pendingFound struct {
-	fd   Found
-	done chan struct{}
-}
 
 // healthWorkers begrenzt die gleichzeitigen Zustandsprüfungen (Speicher: ein
 // dekodiertes Foto belegt einige 10 MB).
@@ -202,32 +188,6 @@ func buildGroups(fs []Format) []magicGroup {
 	return gs
 }
 
-func extract(src Reader, off, l int64, path string) (string, error) {
-	f, err := os.Create(path)
-	if err != nil {
-		return "", err
-	}
-	h := sha256.New()
-	const bs = 4 << 20
-	buf := make([]byte, bs)
-	for p := int64(0); p < l; p += bs {
-		n := int64(bs)
-		if l-p < n {
-			n = l - p
-		}
-		k, _ := src.ReadAt(buf[:n], off+p)
-		for i := k; i < int(n); i++ {
-			buf[i] = 0
-		}
-		h.Write(buf[:n])
-		if _, err := f.Write(buf[:n]); err != nil {
-			f.Close()
-			return "", err
-		}
-	}
-	return hex.EncodeToString(h.Sum(nil)), f.Close()
-}
-
 // FormatList liefert eine lesbare Liste der Formate.
 func FormatList() []string {
 	var out []string
@@ -238,92 +198,6 @@ func FormatList() []string {
 }
 
 var _ = strings.TrimSpace
-
-// checkHealth prüft eine extrahierte Datei auf Unversehrtheit und liefert
-// "heil", "beschädigt" oder "teilweise". Nur für Formate mit billiger Prüfung.
-func checkHealth(path, ext string) string {
-	f, err := os.Open(path)
-	if err != nil {
-		return ""
-	}
-	defer f.Close()
-	st, _ := f.Stat()
-	size := int64(0)
-	if st != nil {
-		size = st.Size()
-	}
-	switch ext {
-	case "jpg", "png", "gif", "bmp":
-		if _, _, err := image.Decode(f); err == nil {
-			return "heil"
-		}
-		f.Seek(0, 0)
-		if _, _, err := image.DecodeConfig(f); err == nil {
-			return "teilweise" // Kopf lesbar, Bilddaten unvollständig
-		}
-		return "beschädigt"
-	case "zip", "docx", "xlsx", "pptx", "odt", "ods", "jar", "apk", "epub":
-		zr, err := zip.NewReader(f, size)
-		if err != nil {
-			return "beschädigt"
-		}
-		bad := 0
-		for _, zf := range zr.File {
-			rc, err := zf.Open()
-			if err != nil {
-				bad++
-				continue
-			}
-			if _, err := io.Copy(io.Discard, rc); err != nil {
-				bad++
-			}
-			rc.Close()
-		}
-		if bad == 0 {
-			return "heil"
-		}
-		if bad < len(zr.File) {
-			return "teilweise"
-		}
-		return "beschädigt"
-	case "gz":
-		zr, err := gzip.NewReader(f)
-		if err != nil {
-			return "beschädigt"
-		}
-		defer zr.Close()
-		if _, err := io.Copy(io.Discard, zr); err != nil {
-			return "teilweise"
-		}
-		return "heil"
-	case "bz2":
-		if _, err := io.Copy(io.Discard, bzip2.NewReader(f)); err != nil {
-			return "teilweise"
-		}
-		return "heil"
-	case "pdf":
-		b := make([]byte, size)
-		n, _ := io.ReadFull(f, b)
-		if bytes.Contains(b[:n], []byte("%%EOF")) {
-			return "heil"
-		}
-		return "teilweise" // kein %%EOF am Ende: abgeschnitten
-	case "sqlite":
-		h := make([]byte, 100)
-		if _, err := io.ReadFull(f, h); err != nil || string(h[:16]) != "SQLite format 3\x00" {
-			return "beschädigt"
-		}
-		ps := int64(binary.BigEndian.Uint16(h[16:]))
-		if ps == 1 {
-			ps = 65536
-		}
-		if ps >= 512 && size >= int64(binary.BigEndian.Uint32(h[28:]))*ps {
-			return "heil"
-		}
-		return "teilweise"
-	}
-	return ""
-}
 
 var zeroBlock [4096]byte
 

@@ -34,8 +34,10 @@ type run struct {
 	o   Options
 	st  *Stats
 
-	cr *cacheReader // Puffer über dem gerade gelesenen Block
-	ar Reader       // zum Auswerten der Funde (cr oder ungepuffert)
+	dev *lockedDev // src für Auswertung und Vorauslesen zugleich
+	ra  *readAhead
+	cr  *cacheReader // Puffer über dem gerade gelesenen Block
+	ar  Reader       // zum Auswerten der Funde (cr oder ungepuffert)
 
 	base      int64 // Anfang des aktuellen Blocks
 	skipUntil int64 // bis hier reicht der letzte Fund; darin wird nicht weitergesucht
@@ -54,10 +56,10 @@ type run struct {
 	lastState   time.Time
 	prevElapsed time.Duration
 
-	// Zustandsprüfung (z. B. Bild vollständig dekodieren) läuft parallel; die Funde
-	// werden trotzdem in der Reihenfolge auf dem Laufwerk übernommen.
-	pend []*pendingFound
-	sem  chan struct{}
+	// Funde, die noch geschrieben oder geprüft werden, in der Reihenfolge auf dem Laufwerk
+	pend []*saving
+	room chan struct{} // Speicher für Stücke, die auf das Schreiben warten
+	sem  chan struct{} // gleichzeitige aufwendige Prüfungen
 
 	// Zerstückelte Dateien
 	geo                fsGeoms
@@ -74,11 +76,14 @@ func Run(src disk.Device, o Options) (*Stats, error) {
 	if r.jr != nil {
 		defer r.jr.close()
 	}
-	defer r.flush(true)
-	if err := r.scan(); err != nil {
+	err = r.scan()
+	r.ra.stop()
+	if ferr := r.flush(true); err == nil {
+		err = ferr
+	}
+	if err != nil {
 		return r.st, err
 	}
-	r.flush(true)
 	if err := r.assemble(); err != nil {
 		return r.st, err
 	}
@@ -95,7 +100,7 @@ func newRun(src disk.Device, o Options) (*run, error) {
 	if o.End <= 0 || o.End > src.Size() {
 		o.End = src.Size()
 	}
-	r := &run{src: src, o: o, st: &Stats{PerType: map[string]int{}}, base: o.Start / 512 * 512, sem: make(chan struct{}, healthWorkers())}
+	r := &run{src: src, o: o, st: &Stats{PerType: map[string]int{}}, base: o.Start / 512 * 512, sem: make(chan struct{}, healthWorkers()), room: make(chan struct{}, savePieces)}
 	if !o.DryRun {
 		if err := os.MkdirAll(o.OutDir, 0o755); err != nil {
 			return nil, err
@@ -104,7 +109,11 @@ func newRun(src disk.Device, o Options) (*run, error) {
 			return nil, err
 		}
 	}
-	r.cr = newCacheReader(src)
+	r.dev = &lockedDev{Device: src}
+	r.ra = newReadAhead(r.dev, o.End, r.search)
+	r.ra.skipTo(r.aheadSkip())
+	r.cr = newCacheReader(r.dev)
+	r.cr.ahead = r.ra.at
 	r.ar = r.cr
 	if noCache {
 		r.ar = disk.NewAlignedReader(src)
@@ -188,7 +197,9 @@ func (r *run) checkpoint() error {
 	if r.jr == nil {
 		return nil
 	}
-	r.flush(true)
+	if err := r.flush(true); err != nil {
+		return err
+	}
 	n, err := r.jr.sync()
 	if err != nil {
 		return fmt.Errorf("Fundliste im Ausgabeordner: %v", err)
@@ -227,28 +238,42 @@ func (r *run) add(fd Found) {
 	r.record(fd)
 }
 
-// flush übernimmt fertig geprüfte Funde; mit wait wartet es auf alle.
-func (r *run) flush(wait bool) {
+// flush übernimmt fertig geschriebene Funde; mit wait wartet es auf alle. Ließ sich einer nicht schreiben, ist dort Schluss.
+func (r *run) flush(wait bool) error {
 	for len(r.pend) > 0 {
+		s := r.pend[0]
 		if wait {
-			<-r.pend[0].done
+			<-s.done
 		} else {
 			select {
-			case <-r.pend[0].done:
+			case <-s.done:
 			default:
-				return
+				return nil
 			}
 		}
-		r.add(r.pend[0].fd)
+		if s.err != nil {
+			return fmt.Errorf("Schreiben von %s: %v", s.fd.Path, s.err)
+		}
+		r.add(s.fd)
 		r.pend = r.pend[1:]
 	}
+	return nil
 }
 
 // skipTo: Bis end gehört alles zu einem Fund.
 func (r *run) skipTo(end int64) {
 	if end > r.skipUntil {
 		r.skipUntil = end
+		r.ra.skipTo(r.aheadSkip())
 	}
+}
+
+// aheadSkip: bis hier muss nicht vorausgelesen werden.
+func (r *run) aheadSkip() int64 {
+	if r.o.NoSkip {
+		return 0
+	}
+	return r.skipUntil
 }
 
 func (r *run) stop() bool { return r.o.Stop != nil && atomic.LoadInt32(r.o.Stop) != 0 }
@@ -260,7 +285,6 @@ func (r *run) fragments() bool { return r.o.Fragments && !r.o.DryRun }
 
 func (r *run) scan() error {
 	o, st := &r.o, r.st
-	buf := disk.AlignedBuf(chunkSize + chunkOverlap)
 	for ; r.base < o.End; r.base += chunkSize {
 		if r.stop() {
 			r.stopped = true
@@ -271,8 +295,7 @@ func (r *run) scan() error {
 				return err
 			}
 		}
-		n := min64(chunkSize+chunkOverlap, r.src.Size()-r.base)
-		lim := min64(chunkSize, n) // Funde ab hier gehören zum nächsten Block
+		_, lim := r.ra.span(r.base) // Funde ab lim gehören zum nächsten Block
 		if !o.NoSkip && r.base+lim <= r.skipUntil {
 			// Der ganze Block liegt in einer bereits gefundenen Datei (z. B. Video): Funde
 			// darin würden ohnehin übersprungen – nicht ein zweites Mal lesen.
@@ -282,15 +305,14 @@ func (r *run) scan() error {
 			}
 			continue
 		}
-		b := buf[:n]
-		if err := r.readChunk(b); err != nil {
+		res, err := r.chunk()
+		if err != nil {
 			return err
 		}
 		moovs, eocds := len(r.state.Moovs), len(r.state.Eocds)
-		if r.fragments() {
-			r.noteDirectories(b, lim)
-		}
-		for _, c := range r.candidates(b, lim) {
+		r.state.Moovs = appendMax(r.state.Moovs, res.moovs)
+		r.state.Eocds = appendMax(r.state.Eocds, res.eocds)
+		for _, c := range res.cs {
 			err := r.examine(c)
 			if err == errStopped {
 				// Der Block wird beim Fortsetzen noch einmal gelesen, ab diesem Treffer
@@ -302,8 +324,10 @@ func (r *run) scan() error {
 				return err
 			}
 		}
-		st.ZeroBytes += zeroBytes(b[:lim])
-		r.flush(false)
+		st.ZeroBytes += res.zero
+		if err := r.flush(false); err != nil {
+			return err
+		}
 		st.Scanned = r.base + lim - o.Start
 		if o.Progress != nil {
 			o.Progress.Set(st.Scanned)
@@ -313,14 +337,32 @@ func (r *run) scan() error {
 	return nil
 }
 
-// readChunk liest den aktuellen Block. Unlesbare Sektoren werden zu Nullen; antwortet das Laufwerk
-// gar nicht mehr, ist das ein Fehler.
-func (r *run) readChunk(b []byte) error {
-	r.cr.setChunk(r.base, b)
-	if disk.ReadFull(r.src, b, r.base) == nil {
-		r.dead, r.errStreak = 0, false
-		return nil
+// chunk liefert das Suchergebnis des aktuellen Blocks: vorausgelesen, nach Lesefehlern einzeln, bis wieder ein Block
+// ganz lesbar ist.
+func (r *run) chunk() (scanned, error) {
+	if !r.errStreak {
+		if c := r.ra.next(r.base); c.ok {
+			r.cr.setChunk(r.base, c.b)
+			r.dead = 0
+			return c.res, nil
+		}
+		r.ra.stop()
 	}
+	n, lim := r.ra.span(r.base)
+	b := r.ra.buffer()[:n]
+	r.cr.setChunk(0, nil) // nur vollständig gelesene Blöcke als Puffer verwenden
+	if r.errStreak && disk.ReadFull(r.dev, b, r.base) == nil {
+		r.dead, r.errStreak = 0, false
+		r.cr.setChunk(r.base, b)
+	} else if err := r.readSectors(b); err != nil {
+		return scanned{}, err
+	}
+	return r.search(r.base, b, lim), nil
+}
+
+// readSectors liest den aktuellen Block Sektor für Sektor. Unlesbare werden zu Nullen; antwortet das Laufwerk gar
+// nicht mehr, ist das ein Fehler.
+func (r *run) readSectors(b []byte) error {
 	if !r.errStreak {
 		// Stand vor dem fehlerhaften Block: stirbt das Laufwerk gerade, geht es hier weiter.
 		if err := r.checkpoint(); err != nil {
@@ -328,12 +370,11 @@ func (r *run) readChunk(b []byte) error {
 		}
 		r.errStreak = true
 	}
-	r.cr.setChunk(0, nil) // nur vollständig gelesene Blöcke als Puffer verwenden
 	good := false
 	ss := r.src.SectorSize()
 	for s := 0; s+ss <= len(b); s += ss {
 		sector := b[s : s+ss]
-		if disk.ReadFull(r.src, sector, r.base+int64(s)) == nil {
+		if disk.ReadFull(r.dev, sector, r.base+int64(s)) == nil {
 			good = true
 			continue
 		}
@@ -350,7 +391,9 @@ func (r *run) readChunk(b []byte) error {
 	}
 	// Laufwerk antwortet gar nicht mehr (abgezogen, abgeschaltet): nicht mit Nullen
 	// „fertig“ werden. Der Stand vor dem ersten fehlerhaften Block bleibt stehen.
-	r.flush(true)
+	if err := r.flush(true); err != nil {
+		return err
+	}
 	r.st.Elapsed = r.elapsed()
 	if r.jr == nil {
 		return fmt.Errorf("Laufwerk antwortet nicht mehr (abgezogen?) – ab %s ist nichts mehr lesbar", ui.SI(r.base))
@@ -358,35 +401,55 @@ func (r *run) readChunk(b []byte) error {
 	return fmt.Errorf("%w (fortsetzbar ab %s)", ErrDeviceGone, ui.SI(r.state.Next-r.o.Start))
 }
 
-// noteDirectories merkt sich Inhaltsverzeichnisse (MP4) und Verzeichnis-Enden (ZIP): Sie liegen bei
-// zerstückelten Dateien oft weit vom Anfang entfernt.
-func (r *run) noteDirectories(b []byte, lim int64) {
-	// über lim hinaus lesen, damit eine Kennung auf der Blockgrenze nicht verloren geht
-	b = b[:min64(lim+8, int64(len(b)))]
-	find := func(want bool, sig string, before int, list *[]int64, ok func([]byte) bool) {
-		for i := 0; want && len(*list) < 1<<16; {
-			k := bytes.Index(b[i:], []byte(sig))
-			if k < 0 || int64(i+k-before) >= lim {
-				return
-			}
-			if p := i + k - before; p >= 0 && ok(b[p:]) {
-				*list = append(*list, r.base+int64(p))
-			}
-			i += k + 1
+// search durchsucht einen Block. Läuft auf mehreren Kernen zugleich und liest nur, was sich im Lauf nicht ändert.
+func (r *run) search(base int64, b []byte, lim int64) (res scanned) {
+	if r.fragments() {
+		// Inhaltsverzeichnisse (MP4) und Verzeichnis-Enden (ZIP) liegen bei zerstückelten Dateien oft weit vom Anfang
+		// entfernt. Über lim hinaus suchen, damit eine Kennung auf der Blockgrenze nicht verloren geht.
+		d := b[:min64(lim+8, int64(len(b)))]
+		if r.wantMoov {
+			res.moovs = findDirs(d, base, lim, "moov", 4, isMoovAt) // davor steht die Länge
+		}
+		if r.wantEocd {
+			res.eocds = findDirs(d, base, lim, "PK\x05\x06", 0, nil)
 		}
 	}
-	find(r.wantMoov, "moov", 4, &r.state.Moovs, isMoovAt) // davor steht die Länge
-	find(r.wantEocd, "PK\x05\x06", 0, &r.state.Eocds, func([]byte) bool { return true })
+	res.cs = r.candidates(base, b, lim)
+	res.zero = zeroBytes(b[:lim])
+	return res
+}
+
+const maxDirs = 1 << 16
+
+func findDirs(b []byte, base, lim int64, sig string, before int, ok func([]byte) bool) (list []int64) {
+	for i := 0; len(list) < maxDirs; {
+		k := bytes.Index(b[i:], []byte(sig))
+		if k < 0 || int64(i+k-before) >= lim {
+			break
+		}
+		if p := i + k - before; p >= 0 && (ok == nil || ok(b[p:])) {
+			list = append(list, base+int64(p))
+		}
+		i += k + 1
+	}
+	return list
+}
+
+func appendMax(list, more []int64) []int64 {
+	if n := maxDirs - len(list); len(more) > n {
+		more = more[:n]
+	}
+	return append(list, more...)
 }
 
 // candidates liefert alle Signaturtreffer im Block, nach Position geordnet.
-func (r *run) candidates(b []byte, lim int64) []cand {
+func (r *run) candidates(base int64, b []byte, lim int64) []cand {
 	var cs []cand
 	if r.aligned {
-		cs = r.scanAligned(b, lim)
+		cs = r.scanAligned(base, b, lim)
 	} else {
 		for fi := range r.o.Formats {
-			cs = r.scanFormat(cs, fi, b, lim)
+			cs = r.scanFormat(cs, fi, base, b, lim)
 		}
 	}
 	sort.Slice(cs, func(a, c int) bool {
@@ -398,8 +461,8 @@ func (r *run) candidates(b []byte, lim int64) []cand {
 	return cs
 }
 
-func (r *run) scanAligned(b []byte, lim int64) (cs []cand) {
-	start, end, align, base, n := r.o.Start, r.o.End, r.o.Align, r.base, int64(len(b))
+func (r *run) scanAligned(base int64, b []byte, lim int64) (cs []cand) {
+	start, end, align, n := r.o.Start, r.o.End, r.o.Align, int64(len(b))
 	groups, formats := r.groups, r.o.Formats
 	for p := (align - base%align) % align; p < lim; p += align {
 		abs := base + p
@@ -424,7 +487,7 @@ func (r *run) scanAligned(b []byte, lim int64) (cs []cand) {
 }
 
 // scanFormat sucht die Signatur eines Formats an jeder Stelle.
-func (r *run) scanFormat(cs []cand, fi int, b []byte, lim int64) []cand {
+func (r *run) scanFormat(cs []cand, fi int, base int64, b []byte, lim int64) []cand {
 	f := &r.o.Formats[fi]
 	// Anker: ab dem ersten Byte, das weder 00 noch FF ist, suchen und den
 	// Anfang davor vergleichen – in Null-/FF-Bereichen sonst Treffer an jeder Stelle.
@@ -450,7 +513,7 @@ func (r *run) scanFormat(cs []cand, fi int, b []byte, lim int64) []cand {
 		if pos >= lim {
 			return cs
 		}
-		abs := r.base + pos
+		abs := base + pos
 		if pos < 0 || abs%r.o.Align != 0 || abs < r.o.Start || abs >= r.o.End {
 			continue
 		}
@@ -483,7 +546,7 @@ func (r *run) examine(c cand) error {
 		r.st.Rejected++
 		return nil
 	}
-	if (o.Bifragment || o.Fragments) && c.f.Ext == "jpg" {
+	if (o.Bifragment || r.fragments()) && c.f.Ext == "jpg" {
 		// Ohne Ende-Marke zuerst zusammensetzen; sonst bleibt das abgeschnittene Bild.
 		if _, whole := jpegScan(r.ar, c.off, max); !whole {
 			if r.splitJPEG(c, max) {
@@ -511,34 +574,11 @@ func (r *run) examine(c cand) error {
 	return nil
 }
 
-// save schreibt den Fund in den Ausgabeordner und prüft ihn im Hintergrund.
-func (r *run) save(fd Found, group string) error {
-	dir := filepath.Join(r.o.OutDir, group, fd.Ext)
-	_ = os.MkdirAll(dir, 0o755)
-	fd.Path = filepath.Join(dir, fmt.Sprintf("f%012d.%s", fd.Offset/512, fd.Ext))
-	h, err := extract(r.ar, fd.Offset, fd.Size, fd.Path)
-	if err != nil {
-		return fmt.Errorf("Schreiben von %s: %v", fd.Path, err)
-	}
-	fd.SHA256 = h
-	pf := &pendingFound{fd: fd, done: make(chan struct{})}
-	r.pend = append(r.pend, pf)
-	r.sem <- struct{}{}
-	go func() {
-		pf.fd.Health = checkHealth(pf.fd.Path, pf.fd.Ext)
-		pf.fd.Proof = healthProof(pf.fd.Health)
-		<-r.sem
-		close(pf.done)
-	}()
-	r.flush(false)
-	return nil
-}
-
-// errStopped: beim Zusammensetzen eines Fotos angehalten – es ist nicht gescheitert, sondern noch offen.
+// errStopped: mitten in einem Fund angehalten – er ist nicht gescheitert, sondern noch offen.
 var errStopped = errors.New("angehalten")
 
 func (r *run) triesSplit(c cand) bool {
-	return (r.o.Bifragment || r.o.Fragments) && c.f.Ext == "jpg" && c.off >= r.skipUntil
+	return (r.o.Bifragment || r.fragments()) && c.f.Ext == "jpg" && c.off >= r.skipUntil
 }
 
 // splitJPEG versucht, ein zerstückelt gespeichertes JPEG zusammenzusetzen – für Treffer, die
@@ -562,6 +602,7 @@ func (r *run) splitJPEG(c cand, max int64) bool {
 			if err != nil {
 				return false
 			}
+			_ = r.flush(true) // Reihenfolge der Fundliste; einen Schreibfehler meldet der nächste Aufruf
 			r.add(fd)
 			r.skipTo(c.off + m.m.ext[0].Len)
 			return true
@@ -571,6 +612,7 @@ func (r *run) splitJPEG(c cand, max int64) bool {
 			return false
 		}
 	}
+	_ = r.flush(true)
 	fd, ok := tryBifragment(r.ar, c.off, max, *o, r.st, r.stop) // zählt den Fund selbst
 	if !ok {
 		return false

@@ -766,7 +766,8 @@ fpt carve /dev/sdb /mnt/ziel/carving --types bilder,office   # Dateien anhand ih
 
 Carving findet Dateien ohne Namen und Ordner; `fpt carve --list-types` zeigt Formate und Gruppen.
 Eigene Formate lassen sich in einer Textdatei beschreiben (`endung:name:hex[:offset[:maxMB[:endsignatur]]]`)
-und mit `fpt carve … --signatures meine.txt` hinzufügen.
+und mit `fpt carve … --signatures meine.txt` hinzufügen. Die Dateien heißen nach dem Sektor, in dem sie beginnen, etwa
+`f000000002048.jpg`. Liegt der Anfang mitten im Sektor (`--unaligned`), folgt der Abstand in Byte: `f000000002048-100.jpg`.
 
 **Zerstückelte Dateien zusammensetzen (Standard).** Auf vollen Datenträgern legt das Dateisystem eine
 Datei in mehreren Bruchstücken ab; am Stück gelesen ist sie dann kaputt. `carve` setzt sie ohne

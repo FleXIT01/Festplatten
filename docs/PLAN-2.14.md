@@ -10,6 +10,7 @@ An der Bedienung ändert sich nichts. Kleine Schritte, nach jedem laufen alle Te
 ## Schneller
 - [x] Messen: Abbild, Klonen, Sichern, Löschen, Retten, Start der Oberfläche
 - [x] Die größten Bremsen beheben und in [BENCHMARKS.md](BENCHMARKS.md) nachmessen
+- [x] Carving: bei kleinen Dateien schneller als PhotoRec, bei großen Fotos bremst nur noch die Prüfung jedes Fotos
 
 ## Leichter zu warten
 - [x] Bauplan [AUFBAU.md](AUFBAU.md) ausbauen: Anleitungen für neue Befehle, Assistenten und Dateisysteme
