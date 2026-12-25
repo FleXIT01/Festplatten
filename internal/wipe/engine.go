@@ -18,6 +18,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -218,11 +219,7 @@ func saveState(path string, st *state, key []byte) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.Write(path, b, 0o600)
 }
 
 func loadState(path string, key []byte) *state {

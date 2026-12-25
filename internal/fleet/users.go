@@ -26,6 +26,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/crypt"
 )
 
@@ -123,11 +124,7 @@ func (s *Server) User(name string) (User, bool) {
 
 func (s *Server) saveUsers(us []User) error {
 	b, _ := json.MarshalIndent(us, "", "  ")
-	tmp := filepath.Join(s.Dir, userFile+".neu")
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(s.Dir, userFile))
+	return atomicfile.Write(filepath.Join(s.Dir, userFile), b, 0o600)
 }
 
 // UserChange beschreibt eine Änderung an einem Benutzer (leere Felder bleiben).
@@ -463,7 +460,7 @@ func (s *Server) Login(name, pw, code, ip string) (string, error) {
 	u, ok := s.User(name)
 	if !ok || u.Disabled || u.Password == "" || !checkPassword(u.Password, pw) {
 		if !ok { // gleich lange rechnen, damit nicht erkennbar ist, ob es den Benutzer gibt
-			checkPassword(dummyHash, pw)
+			checkPassword(dummyHash(), pw)
 		}
 		s.failed(ip)
 		s.audit(name, "anmeldung.fehlgeschlagen", name, "", ip)
@@ -478,7 +475,17 @@ func (s *Server) Login(name, pw, code, ip string) (string, error) {
 	return s.newSession(u.Name), nil
 }
 
-var dummyHash = hashPassword("nicht-vorhanden-0000")
+var dummy struct {
+	once sync.Once
+	hash string
+}
+
+// dummyHash wird erst bei Bedarf berechnet: Argon2 dauert absichtlich lange und würde sonst jeden Start von fpt
+// bremsen, auch ohne Zentrale.
+func dummyHash() string {
+	dummy.once.Do(func() { dummy.hash = hashPassword("nicht-vorhanden-0000") })
+	return dummy.hash
+}
 
 // principal ermittelt, wer eine Anfrage stellt: Sitzung, API-Schlüssel eines Benutzers,
 // Hauptschlüssel der Zentrale, benannter Zugang oder Melde-Schlüssel.

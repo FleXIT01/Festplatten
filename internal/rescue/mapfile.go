@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/atomicfile"
 )
 
 // Status-Zeichen (kompatibel zu GNU ddrescue).
@@ -254,11 +256,7 @@ func (m *Map) Save(path, cmdline string) error {
 	for _, r := range m.Regions {
 		b.WriteString(fmt.Sprintf("0x%08X  0x%08X  %c\n", r.Pos, r.Size, r.Status))
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, []byte(b.String()), 0o644); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.Write(path, []byte(b.String()), 0o644)
 }
 
 // LoadMap liest eine (GNU-ddrescue-)Mapdatei.

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	fpt "github.com/flexit01/festplatten"
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/cert"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
@@ -176,7 +177,7 @@ func wbStart(dev string, targets []string, full bool) error {
 		return err
 	}
 	b, _ := json.MarshalIndent(st, "", "  ")
-	if err := os.WriteFile(wbStatePath(dev), b, 0o600); err != nil {
+	if err := atomicfile.Write(wbStatePath(dev), b, 0o600); err != nil {
 		return err
 	}
 	ui.Info("Schreibschutz-Protokoll läuft – beim Aufheben (fpt writeblock %s --off) entsteht ein signiertes Protokoll.", dev)

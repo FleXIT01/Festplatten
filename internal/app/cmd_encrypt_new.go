@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/fsx"
@@ -84,7 +85,7 @@ func saveRecovery(dir, name, rec string) (string, error) {
 	name = regexp.MustCompile(`[^A-Za-z0-9_-]+`).ReplaceAllString(name, "_")
 	f := filepath.Join(dir, fmt.Sprintf("BitLocker-Schluessel-%s-%s.txt", name, time.Now().Format("2006-01-02-150405")))
 	text := ui.T("BitLocker-Wiederherstellungsschlüssel für Laufwerk") + " " + name + "\r\n" + rec + "\r\n"
-	return f, os.WriteFile(f, []byte(text), 0o600)
+	return f, atomicfile.Write(f, []byte(text), 0o600)
 }
 
 // ---------- Dateisysteme über das System (Linux: cryptsetup und mkfs) ----------

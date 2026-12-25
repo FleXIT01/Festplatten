@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -170,11 +171,11 @@ func LoadOrCreateKey() (ed25519.PrivateKey, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	if err := os.WriteFile(p, []byte(hex.EncodeToString(priv.Seed())+"\n"), 0o600); err != nil {
+	if err := atomicfile.Write(p, []byte(hex.EncodeToString(priv.Seed())+"\n"), 0o600); err != nil {
 		return nil, err
 	}
 	pub := priv.Public().(ed25519.PublicKey)
-	_ = os.WriteFile(filepath.Join(dir, "signing.pub"), []byte(hex.EncodeToString(pub)+"\n"), 0o644)
+	_ = atomicfile.Write(filepath.Join(dir, "signing.pub"), []byte(hex.EncodeToString(pub)+"\n"), 0o644)
 	return priv, nil
 }
 
@@ -275,16 +276,16 @@ func writeSigned(dir string, p *Payload) ([]string, *Envelope, error) {
 	base := filepath.Join(dir, fmt.Sprintf("fpt-zertifikat-%s-%s-%s", p.Created.Format("20060102-150405"), serial, p.CertificateID[:8]))
 	jb, _ := json.MarshalIndent(env, "", "  ")
 	files := []string{base + ".json", base + ".html", base + ".txt"}
-	if err := os.WriteFile(files[0], jb, 0o644); err != nil {
+	if err := atomicfile.Write(files[0], jb, 0o644); err != nil {
 		return nil, nil, err
 	}
-	if err := os.WriteFile(files[1], []byte(RenderHTML(p, env)), 0o644); err != nil {
+	if err := atomicfile.Write(files[1], []byte(RenderHTML(p, env)), 0o644); err != nil {
 		return nil, nil, err
 	}
-	if err := os.WriteFile(files[2], []byte(RenderText(p, env)), 0o644); err != nil {
+	if err := atomicfile.Write(files[2], []byte(RenderText(p, env)), 0o644); err != nil {
 		return nil, nil, err
 	}
-	if err := os.WriteFile(base+".pdf", RenderPDF(p, env), 0o644); err == nil {
+	if err := atomicfile.Write(base+".pdf", RenderPDF(p, env), 0o644); err == nil {
 		files = append(files, base+".pdf")
 	}
 	return files, env, nil

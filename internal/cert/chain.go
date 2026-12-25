@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/flock"
 	"os"
 	"path/filepath"
@@ -85,7 +86,7 @@ func WriteChained(dir string, p *Payload) ([]string, error) {
 	next := chainState{Seq: p.Chain.Seq, Last: Digest(env)}
 	b, err := json.MarshalIndent(next, "", "  ")
 	if err == nil {
-		err = os.WriteFile(chainPath(dir), b, 0o644)
+		err = atomicfile.Write(chainPath(dir), b, 0o644)
 	}
 	if err != nil {
 		// Das Zertifikat selbst ist gültig, aber das nächste Glied würde die Kette unterbrechen.

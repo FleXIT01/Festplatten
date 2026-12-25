@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sync"
 )
 
 // QCOW2 (QEMU/KVM/Proxmox): v2/v3, Basis-Images (backing file), komprimierte
@@ -15,6 +16,7 @@ type qcow2 struct {
 	cbits   uint
 	csize   int64
 	l1      []uint64
+	l2mu    sync.Mutex
 	l2cache map[uint64][]uint64
 	backing io.ReaderAt
 	bsize   int64
@@ -91,6 +93,8 @@ func openQCOW2(path string, f *os.File, fsize int64) (*Device, error) {
 }
 
 func (q *qcow2) l2(off uint64) ([]uint64, error) {
+	q.l2mu.Lock()
+	defer q.l2mu.Unlock()
 	if t, ok := q.l2cache[off]; ok {
 		return t, nil
 	}

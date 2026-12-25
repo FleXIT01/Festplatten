@@ -1,7 +1,6 @@
 # Funktionen über 100 Zeilen aus der Zeit vor 2.14. Die Liste darf nur kürzer werden.
 # Nach dem Aufteilen: go test ./internal/codecheck -update
 249 internal/carve/jpegfrag.go reassembleJPEG
-230 internal/vdisk/e01write.go CreateE01
 201 internal/fsx/zfs.go ZFS.List
 200 internal/fsx/lzo.go lzo1xDecompress
 197 internal/app/gui.go cmdGUI
@@ -17,7 +16,6 @@
 161 internal/app/gui.go guiServer.run
 160 internal/app/cmd_wipe.go cmdCert
 157 internal/part/scan.go Scan
-156 internal/app/cmd_usblinux.go linuxWrite
 155 internal/fsx/format.go FormatFAT32Reserve
 155 internal/raid/detect.go Detect
 152 internal/app/cmd_net.go wlanConnect
@@ -27,10 +25,9 @@
 139 internal/app/cmd_datamap.go cmdDatamap
 137 internal/carve/jpegfrag.go parseJPEGHead
 136 internal/backup/engine.go Repo.Run
-136 internal/imaging/imaging.go createImageTo
 135 internal/xz/xz.go lzmaDec.decode
-134 internal/app/cmd_mobile.go cmdMobile
 134 internal/app/cmd_carve.go cmdCarve
+134 internal/app/cmd_mobile.go cmdMobile
 134 internal/app/cmd_wipe.go cmdSanitize
 134 internal/xz/xz.go decodeStream
 134 internal/zstd/stream.go zstreamer.frame

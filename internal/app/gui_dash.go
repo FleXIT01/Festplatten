@@ -2,6 +2,7 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -15,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/config"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
@@ -225,20 +227,14 @@ func rememberSmart(cur []monSample) {
 		list = list[len(list)-smartHistMax:]
 	}
 	_ = os.MkdirAll(filepath.Dir(p), 0o700)
-	tmp := p + ".neu"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return
-	}
-	enc := json.NewEncoder(f)
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
 	for _, s := range list {
-		if err = enc.Encode(s); err != nil {
-			break
+		if enc.Encode(s) != nil {
+			return
 		}
 	}
-	if cerr := f.Close(); err != nil || cerr != nil || os.Rename(tmp, p) != nil {
-		_ = os.Remove(tmp)
-	}
+	_ = atomicfile.Write(p, b.Bytes(), 0o600)
 }
 
 // allSamples: eigener Verlauf der Oberfläche plus der von „fpt monitor“, zeitlich geordnet.

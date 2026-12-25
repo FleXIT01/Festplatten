@@ -4,7 +4,25 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+### Schneller
+- **E01-Abbilder** entstehen auf allen Prozessorkernen, im Test rund dreimal so schnell. Auch die Kontrolle danach und
+  das Lesen komprimierter E01-, Ex01-, DMG-, QCOW2- und VMDK-Images nutzen alle Kerne.
+- **Komprimierte Abbilder (`.img.gz`):** Prüfen und Zurückspielen gehen rund doppelt so schnell. Das gilt für Abbilder, die
+  mit dieser Version erstellt sind; ältere lassen sich weiterhin lesen.
+- **fpt startet schneller:** 11 statt 80 Millisekunden bei jedem Befehl.
+
 ### Behoben
+- **Halbe `.gz`- und `.bz2`-Dateien galten als vollständig:** War ein Abbild abgeschnitten, zum Beispiel nach einem
+  abgebrochenen Download, spielte `fpt image restore` nur den vorhandenen Teil zurück und meldete Erfolg. Auch
+  `image verify` und das Erstellen von USB-Sticks waren betroffen. Jetzt kommt eine Fehlermeldung.
+- **Beschädigte E01-Abbilder:** Ein kaputter Block wurde beim Lesen still mit Nullen aufgefüllt. Jetzt wird die Prüfsumme
+  jedes Blocks kontrolliert, und fpt sagt, welcher beschädigt ist.
+- **„Anhalten“ beim Schreiben eines Linux-Sticks** hatte keine Wirkung.
+- **Stromausfall oder volle Platte beim Speichern:** Einstellungen, Signaturschlüssel, Zertifikate, BitLocker-Schlüssel,
+  Zwischenstände und die Dateien der Zentrale werden jetzt ganz oder gar nicht ersetzt und vor dem Weitermachen sicher
+  gespeichert. Bisher konnte eine halbe Datei zurückbleiben.
+- **Zentrale:** Konnte ein Zertifikat nicht ins Verzeichnis eingetragen werden, galt es bei der nächsten Zustellung als
+  schon vorhanden und fehlte in der Liste.
 - **`fpt slack --out`:** War das Ziellaufwerk voll, meldete fpt trotzdem „Geschrieben“, und die Dateien waren
   unvollständig. Jetzt bricht es mit einem Fehler ab.
 - **Freien Speicher überschreiben (`fpt freespace`)** galt auch dann als „ERFOLGREICH“, wenn das Laufwerk mittendrin einen

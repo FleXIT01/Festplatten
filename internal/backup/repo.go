@@ -34,6 +34,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/crypt"
 )
 
@@ -124,7 +125,7 @@ func Init(dir string, password string, chunk int) (*Repo, error) {
 		r.Cfg.Encryption = e
 	}
 	b, _ := json.MarshalIndent(r.Cfg, "", "  ")
-	if err := writeAtomic(filepath.Join(dir, ConfigName), b); err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, ConfigName), b, 0o644); err != nil {
 		return nil, err
 	}
 	return r, nil
@@ -286,7 +287,7 @@ func (r *Repo) Put(id string, b []byte) (bool, int, error) {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return false, 0, err
 	}
-	if err := writeAtomic(p, blob); err != nil {
+	if err := atomicfile.Write(p, blob, 0o644); err != nil {
 		return false, 0, err
 	}
 	r.known.Store(id, struct{}{})
@@ -358,35 +359,6 @@ func (r *Repo) Get(id string, max int) ([]byte, error) {
 		return nil, fmt.Errorf("Block %s… beschädigt (Prüfsumme stimmt nicht)", id[:12])
 	}
 	return b, nil
-}
-
-// writeAtomic schreibt über eine vorläufige Datei, sichert sie und benennt sie um.
-func writeAtomic(path string, b []byte) error {
-	tmp := fmt.Sprintf("%s.tmp%x", path, randHex(4))
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o644)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		os.Remove(tmp)
-		return err
-	}
-	if err := f.Close(); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	syncDir(filepath.Dir(path))
-	return nil
 }
 
 func syncDir(dir string) {

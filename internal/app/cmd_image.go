@@ -13,6 +13,7 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/imaging"
+	"github.com/flexit01/festplatten/internal/ordered"
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/vdisk"
 )
@@ -284,22 +285,11 @@ func verifyE01(path string) error {
 	defer d.Close()
 	hm, hs := md5.New(), sha1.New()
 	p := ui.NewProgress("Prüfe E01", d.Size())
-	buf := make([]byte, 4<<20)
-	for off := int64(0); off < d.Size(); {
-		n := int64(len(buf))
-		if d.Size()-off < n {
-			n = d.Size() - off
-		}
-		if err := disk.ReadFull(d, buf[:n], off); err != nil {
-			p.Finish()
-			return fmt.Errorf("Abbild nicht lesbar bei %d: %v", off, err)
-		}
-		hm.Write(buf[:n])
-		hs.Write(buf[:n])
-		off += n
-		p.Add(n)
-	}
+	err = imaging.HashInto(d, d.Size(), 4<<20, ordered.Workers(), p, nil, &Stop, hm, hs)
 	p.Finish()
+	if err != nil {
+		return fmt.Errorf("Abbild nicht lesbar: %v", err)
+	}
 	gotMD5, gotSHA1 := hex.EncodeToString(hm.Sum(nil)), hex.EncodeToString(hs.Sum(nil))
 	ui.Printf("  MD5   gespeichert %s, berechnet %s\n", wantMD5, gotMD5)
 	if wantSHA1 != "" {

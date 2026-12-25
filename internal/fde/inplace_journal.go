@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 )
 
@@ -91,23 +92,9 @@ func syncParent(path string) {
 
 // writeFileSync ersetzt path atomar.
 func writeFileSync(path string, b []byte) error {
-	f, err := os.OpenFile(path+".neu", os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err == nil {
-		_, err = f.Write(b)
-		if e := f.Sync(); err == nil {
-			err = e
-		}
-		if e := f.Close(); err == nil {
-			err = e
-		}
-	}
-	if err == nil {
-		err = os.Rename(path+".neu", path)
-	}
-	if err != nil {
+	if err := atomicfile.Write(path, b, 0o600); err != nil {
 		return fmt.Errorf("Journal schreiben: %w", err)
 	}
-	syncParent(path)
 	return nil
 }
 

@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf16"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 )
 
@@ -545,7 +546,7 @@ func SaveBackup(d disk.Device, path string) (*Backup, error) {
 		}
 	}
 	b, _ := json.MarshalIndent(bk, "", "  ")
-	return bk, os.WriteFile(path, b, 0o644)
+	return bk, atomicfile.Write(path, b, 0o644)
 }
 
 // RestoreBackup schreibt eine Sicherung zurück.

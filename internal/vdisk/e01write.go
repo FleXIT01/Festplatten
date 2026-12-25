@@ -3,23 +3,16 @@ package vdisk
 import (
 	"bytes"
 	"compress/zlib"
-	"crypto/md5"
-	"crypto/rand"
-	"crypto/sha1"
-	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"hash"
 	"hash/adler32"
 	"os"
 	"runtime"
-	"sync/atomic"
 	"time"
 	"unicode/utf16"
 
-	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -78,10 +71,8 @@ type e01Writer struct {
 func le32b(v uint32) []byte { b := make([]byte, 4); binary.LittleEndian.PutUint32(b, v); return b }
 
 func (w *e01Writer) openSegment() error {
-	if w.f != nil {
-		if err := w.f.Close(); err != nil {
-			return err
-		}
+	if err := w.closeFile(); err != nil {
+		return err
 	}
 	w.seg++
 	if w.seg > 14971 { // E01…ZZZ
@@ -97,6 +88,30 @@ func (w *e01Writer) openSegment() error {
 	hdr := append(append([]byte{}, e01Sig...), 0x01, 0, 0, 0, 0)
 	binary.LittleEndian.PutUint16(hdr[9:], uint16(w.seg))
 	return w.write(hdr)
+}
+
+// closeFile sichert und schließt das laufende Segment.
+func (w *e01Writer) closeFile() error {
+	if w.f == nil {
+		return nil
+	}
+	err := w.f.Sync()
+	if cerr := w.f.Close(); err == nil {
+		err = cerr
+	}
+	w.f = nil
+	return err
+}
+
+// discard entfernt nach einem Fehler alle Segmente.
+func (w *e01Writer) discard() {
+	if w.f != nil {
+		w.f.Close()
+		w.f = nil
+	}
+	for _, f := range w.files {
+		os.Remove(f)
+	}
 }
 
 func (w *e01Writer) write(b []byte) error {
@@ -213,239 +228,6 @@ func volumeSection(m E01Meta, chunks, spc, bps int64, sectors int64, level int, 
 	copy(v[64:80], guid)
 	binary.LittleEndian.PutUint32(v[1048:], adler32.Checksum(v[:1048]))
 	return v
-}
-
-// CreateE01 schreibt src als forensisches EnCase-6-Abbild (.E01, .E02 …) mit
-// Fallangaben, MD5 und SHA-1 im Abbild (prüfbar z. B. mit ewfverify oder EnCase).
-func CreateE01(src disk.Device, path string, o E01Options) (*E01Result, error) {
-	t0 := time.Now()
-	if o.SegmentSize <= 0 {
-		o.SegmentSize = e01DefaultSS
-	}
-	if o.SegmentSize < 1<<20 {
-		return nil, errors.New("Segmentgröße mindestens 1 MiB")
-	}
-	if o.SectorsPerChunk <= 0 {
-		o.SectorsPerChunk = 64
-	}
-	if o.Level < 0 {
-		o.Level = 0
-	}
-	bps := int64(src.SectorSize())
-	if bps <= 0 {
-		bps = 512
-	}
-	spc := int64(o.SectorsPerChunk)
-	cs := spc * bps
-	size := src.Size()
-	sectors := size / bps
-	if size%bps != 0 {
-		sectors++
-	}
-	nChunks := (sectors + spc - 1) / spc
-	guid := make([]byte, 16)
-	_, _ = rand.Read(guid)
-	vol := volumeSection(o.Meta, nChunks, spc, bps, sectors, o.Level, guid)
-	h2, h1 := o.Meta.headers(time.Now())
-
-	w := &e01Writer{path: path}
-	res := &E01Result{}
-	fail := func(err error) (*E01Result, error) {
-		if w.f != nil {
-			w.f.Close()
-		}
-		for _, f := range w.files {
-			os.Remove(f)
-		}
-		return nil, err
-	}
-	if err := w.openSegment(); err != nil {
-		return fail(err)
-	}
-	for _, s := range []struct {
-		typ string
-		b   []byte
-	}{{"header2", zlibBytes(h2, 9)}, {"header2", zlibBytes(h2, 9)}, {"header", zlibBytes(h1, 9)}, {"volume", vol}} {
-		if err := w.section(s.typ, s.b); err != nil {
-			return fail(err)
-		}
-	}
-	hMD5, hSHA1, hSHA256 := md5.New(), sha1.New(), sha256.New()
-	hashes := []hash.Hash{hMD5, hSHA1, hSHA256}
-	buf := make([]byte, cs)
-	var errRanges []E01Range
-	// Puffer der laufenden „sectors“-Gruppe
-	var groupStart int64 // Dateiposition des sectors-Abschnitts
-	var entries []uint32
-	var groupBytes int64
-	startGroup := func() error {
-		groupStart = w.off
-		entries, groupBytes = entries[:0], 0
-		return w.write(make([]byte, e01DescSize)) // Kopf wird beim Abschluss geschrieben
-	}
-	endGroup := func() error {
-		if len(entries) == 0 {
-			return nil
-		}
-		end := w.off
-		if _, err := w.f.WriteAt(descriptor("sectors", groupStart, end-groupStart, false), groupStart); err != nil {
-			return err
-		}
-		tb := make([]byte, 24+4*len(entries)+4)
-		binary.LittleEndian.PutUint32(tb[0:], uint32(len(entries)))
-		binary.LittleEndian.PutUint64(tb[8:], uint64(groupStart))
-		binary.LittleEndian.PutUint32(tb[20:], adler32.Checksum(tb[:20]))
-		for i, e := range entries {
-			binary.LittleEndian.PutUint32(tb[24+4*i:], e)
-		}
-		binary.LittleEndian.PutUint32(tb[24+4*len(entries):], adler32.Checksum(tb[24:24+4*len(entries)]))
-		if err := w.section("table", tb); err != nil {
-			return err
-		}
-		return w.section("table2", tb)
-	}
-	if err := startGroup(); err != nil {
-		return fail(err)
-	}
-	for c := int64(0); c < nChunks; c++ {
-		if o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 {
-			return fail(errors.New("abgebrochen"))
-		}
-		off := c * cs
-		n := cs
-		if off+n > size {
-			n = size - off
-		}
-		b := buf[:n]
-		if err := disk.ReadFull(src, b, off); err != nil {
-			if !o.SkipErrors {
-				return fail(fmt.Errorf("Lesefehler bei %d: %v (mit --skip-errors überspringen)", off, err))
-			}
-			for s := int64(0); s < n; s += bps { // sektorweise, Unlesbares mit Nullen
-				e := s + bps
-				if e > n {
-					e = n
-				}
-				if disk.ReadFull(src, b[s:e], off+s) != nil {
-					for i := s; i < e; i++ {
-						b[i] = 0
-					}
-					sec := (off + s) / bps
-					if k := len(errRanges); k > 0 && errRanges[k-1].Start+errRanges[k-1].Count == sec {
-						errRanges[k-1].Count++
-					} else {
-						errRanges = append(errRanges, E01Range{sec, 1})
-					}
-				}
-			}
-		}
-		if n < cs { // letzter Chunk: auf volle Sektoren auffüllen (E01 kennt nur ganze Sektoren)
-			full := ((n + bps - 1) / bps) * bps
-			for i := n; i < full; i++ {
-				buf[i] = 0
-			}
-			b = buf[:full]
-		}
-		for _, h := range hashes { // Hashwerte über den Abbild-Inhalt (inkl. Auffüllung)
-			h.Write(b)
-		}
-		var data []byte
-		compressed := false
-		if o.Level > 0 {
-			z := zlibBytes(b, o.Level)
-			if len(z) < len(b) {
-				data, compressed = z, true
-			}
-		}
-		if !compressed { // unkomprimiert: Daten + Adler-32
-			data = append(append([]byte{}, b...), le32b(adler32.Checksum(b))...)
-		}
-		// neue Gruppe bzw. neues Segment nötig?
-		need := int64(len(data)) + 2*(e01DescSize+24+4*int64(len(entries)+1)+4) + 3*e01DescSize + 2*1128 + 300
-		if len(entries) >= e01MaxTable || w.off-groupStart+int64(len(data)) >= 1<<31-1 || w.off+need > o.SegmentSize {
-			if err := endGroup(); err != nil {
-				return fail(err)
-			}
-			if w.off+need > o.SegmentSize {
-				if err := w.closeSection("next"); err != nil {
-					return fail(err)
-				}
-				if err := w.openSegment(); err != nil {
-					return fail(err)
-				}
-				if err := w.section("data", vol); err != nil {
-					return fail(err)
-				}
-			}
-			if err := startGroup(); err != nil {
-				return fail(err)
-			}
-		}
-		e := uint32(w.off - groupStart)
-		if compressed {
-			e |= 0x80000000
-		}
-		entries = append(entries, e)
-		groupBytes += int64(len(data))
-		if err := w.write(data); err != nil {
-			return fail(err)
-		}
-		res.Bytes += n
-		if o.Progress != nil {
-			o.Progress.Add(n)
-		}
-	}
-	if err := endGroup(); err != nil {
-		return fail(err)
-	}
-	if w.seg == 1 {
-		if err := w.section("data", vol); err != nil {
-			return fail(err)
-		}
-	}
-	if len(errRanges) > 0 { // error2: unlesbare Bereiche
-		hd := make([]byte, 520)
-		binary.LittleEndian.PutUint32(hd[0:], uint32(len(errRanges)))
-		binary.LittleEndian.PutUint32(hd[516:], adler32.Checksum(hd[:516]))
-		ent := make([]byte, 8*len(errRanges))
-		for i, r := range errRanges {
-			binary.LittleEndian.PutUint32(ent[8*i:], uint32(r.Start))
-			binary.LittleEndian.PutUint32(ent[8*i+4:], uint32(r.Count))
-		}
-		pl := append(append(hd, ent...), le32b(adler32.Checksum(ent))...)
-		if err := w.section("error2", pl); err != nil {
-			return fail(err)
-		}
-	}
-	md, sh := hMD5.Sum(nil), hSHA1.Sum(nil)
-	dg := make([]byte, 80)
-	copy(dg, md)
-	copy(dg[16:], sh)
-	binary.LittleEndian.PutUint32(dg[76:], adler32.Checksum(dg[:76]))
-	hs := make([]byte, 36)
-	copy(hs, md)
-	binary.LittleEndian.PutUint32(hs[32:], adler32.Checksum(hs[:32]))
-	for _, s := range []struct {
-		typ string
-		b   []byte
-	}{{"digest", dg}, {"hash", hs}} {
-		if err := w.section(s.typ, s.b); err != nil {
-			return fail(err)
-		}
-	}
-	if err := w.closeSection("done"); err != nil {
-		return fail(err)
-	}
-	if err := w.f.Close(); err != nil {
-		w.f = nil
-		return fail(err)
-	}
-	w.f = nil
-	res.Segments = w.files
-	res.MD5, res.SHA1, res.SHA256 = hex.EncodeToString(md), hex.EncodeToString(sh), hex.EncodeToString(hSHA256.Sum(nil))
-	res.ReadErrors = errRanges
-	res.Elapsed = time.Since(t0)
-	return res, nil
 }
 
 // E01StoredHashes liest die im Abbild gespeicherten Hashwerte (digest/hash-Abschnitt)

@@ -44,14 +44,6 @@ func checkRescuePaths(source, target, mapFile string) error {
 	if same, _ := sameTarget(target, mapFile); same || (targetAbs != "" && targetAbs == mapAbs) {
 		return fmt.Errorf("Die Mapdatei darf nicht dieselbe Datei wie das Ziel sein")
 	}
-	tmp := mapFile + ".tmp"
-	tmpAbs, _ := filepath.Abs(tmp)
-	for _, path := range []string{source, target} {
-		pathAbs, _ := filepath.Abs(disk.ResolvePath(path))
-		if same, _ := sameTarget(path, tmp); same || tmpAbs != "" && tmpAbs == pathAbs {
-			return fmt.Errorf("Die temporäre Mapdatei darf weder Quelle noch Ziel sein")
-		}
-	}
 	return nil
 }
 

@@ -118,6 +118,11 @@ func (w *ewf2) decompress(b []byte, max int64) ([]byte, error) {
 	if err == io.ErrUnexpectedEOF && len(out) > 0 {
 		err = nil
 	}
+	if err == nil && int64(len(out)) == max { // erst am Ende des Stroms wird die Prüfsumme verglichen
+		if _, e := zr.Read(make([]byte, 1)); e == zlib.ErrChecksum {
+			err = e
+		}
+	}
 	return out, err
 }
 

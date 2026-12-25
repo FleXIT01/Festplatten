@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/atomicfile"
 )
 
 // Snapshot (Stand) beschreibt eine vollständige Sicherung.
@@ -88,7 +90,7 @@ func (r *Repo) SaveSnapshot(s *Snapshot) error {
 			return err
 		}
 	}
-	return writeAtomic(filepath.Join(r.snapDir(), s.Name+snapExt), b)
+	return atomicfile.Write(filepath.Join(r.snapDir(), s.Name+snapExt), b, 0o644)
 }
 
 // Snapshots liest alle Stände, älteste zuerst.

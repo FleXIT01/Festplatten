@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/flexit01/festplatten/internal/atomicfile"
 )
 
 // Aktive Fallakte der Oberfläche. Sie wird in fpt gespeichert, nicht nur im Browser: die
@@ -57,7 +59,7 @@ func saveActiveCase(dir string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(p, []byte(dir+"\n"), 0o600)
+	return atomicfile.Write(p, []byte(dir+"\n"), 0o600)
 }
 
 // caseH: GET liefert die aktive Fallakte (mit ?check=ORDNER: ob dort eine Fallakte liegt), POST {"dir": "..."} setzt sie (leer = schließen).

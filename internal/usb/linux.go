@@ -66,6 +66,10 @@ func WriteStream(r io.Reader, dst disk.Device, o WriteOptions) (*imaging.Result,
 			return nil, fmt.Errorf("abgebrochen")
 		}
 		k, rerr := io.ReadFull(r, buf)
+		end := rerr == io.EOF || rerr == io.ErrUnexpectedEOF
+		if rerr != nil && !end {
+			return nil, fmt.Errorf("Abbild lesen: %v", rerr)
+		}
 		if k > 0 {
 			if !dst.IsFile() && off+int64(k) > devSize {
 				return nil, fmt.Errorf("das Abbild ist größer als der Stick (%s) – bitte einen größeren Stick nehmen", ui.SI(devSize))
@@ -86,11 +90,8 @@ func WriteStream(r io.Reader, dst disk.Device, o WriteOptions) (*imaging.Result,
 				o.Progress.Set(off)
 			}
 		}
-		if rerr == io.EOF || rerr == io.ErrUnexpectedEOF {
+		if end {
 			break
-		}
-		if rerr != nil {
-			return nil, fmt.Errorf("Abbild lesen: %v", rerr)
 		}
 	}
 	if off == 0 {
@@ -123,23 +124,31 @@ func WriteStream(r io.Reader, dst disk.Device, o WriteOptions) (*imaging.Result,
 		return res, fmt.Errorf("Prüfsumme des entpackten Abbilds stimmt nicht (erwartet %s, erhalten %s)", o.WantSHA256, res.SHA256)
 	}
 	if o.Verify {
-		if err := disk.FlushCache(dst); err != nil {
-			return res, fmt.Errorf("Cache vor der Verifikation nicht geleert (%v) – die Verifikation wäre nicht aussagekräftig", err)
-		}
-		if o.Progress != nil {
-			o.Progress.Reset("Verifikation", off)
-		}
-		vh, err := imaging.HashDevice(dst, off, bs, o.Progress)
-		if err != nil {
+		if err := verifyStick(dst, res, bs, o.Progress); err != nil {
 			return res, err
-		}
-		res.VerifyHash, res.Verified = vh, vh == res.SHA256
-		if !res.Verified {
-			return res, fmt.Errorf("VERIFIKATION FEHLGESCHLAGEN – der Stick liefert andere Daten zurück, als geschrieben wurden (Stick defekt oder gefälscht?)")
 		}
 	}
 	_ = disk.RereadPartitions(dst)
 	return res, nil
+}
+
+// verifyStick liest das Geschriebene am Cache vorbei zurück und vergleicht es.
+func verifyStick(dst disk.Device, res *imaging.Result, bs int, p *ui.Progress) error {
+	if err := disk.FlushCache(dst); err != nil {
+		return fmt.Errorf("Cache vor der Verifikation nicht geleert (%v) – die Verifikation wäre nicht aussagekräftig", err)
+	}
+	if p != nil {
+		p.Reset("Verifikation", res.Bytes)
+	}
+	vh, err := imaging.HashDevice(dst, res.Bytes, bs, p)
+	if err != nil {
+		return err
+	}
+	res.VerifyHash, res.Verified = vh, vh == res.SHA256
+	if !res.Verified {
+		return fmt.Errorf("VERIFIKATION FEHLGESCHLAGEN – der Stick liefert andere Daten zurück, als geschrieben wurden (Stick defekt oder gefälscht?)")
+	}
+	return nil
 }
 
 // zeroRange nullt n Bytes ab off (auf Sektorgrenzen gerundet, innerhalb des Geräts).

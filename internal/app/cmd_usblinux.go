@@ -157,137 +157,173 @@ func isArchiveName(n string) bool {
 }
 
 func linuxWrite(src, dev string, o linuxOpts) error {
-	local := ""
+	j := &linuxJob{o: o}
 	if st, err := os.Stat(src); err == nil && !st.IsDir() {
-		local = src
-	}
-	var rel distro.Release
-	var e *distro.Entry
-	if local == "" {
-		var err error
-		if rel, e, err = linuxResolve(src, o); err != nil {
+		j.local, j.name = src, filepath.Base(src)
+	} else {
+		if j.rel, j.e, err = linuxResolve(src, o); err != nil {
 			return err
 		}
+		j.name = j.rel.File
 	}
-	name := rel.File
-	if local != "" {
-		name = filepath.Base(local)
-	}
-	archive := isArchiveName(name) || (e != nil && e.Kind == "tar")
+	archive := isArchiveName(j.name) || (j.e != nil && j.e.Kind == "tar")
 	// Abbilder direkt (am Cache vorbei, ausgerichtete Blöcke); Dateien auf FAT32 gepuffert.
 	d, inf, err := openForWrite(dev, false, !archive)
 	if err != nil {
 		return err
 	}
 	defer d.Close()
-	if rel.ExtractSize > 0 && rel.ExtractSize > d.Size() {
-		return fmt.Errorf("%s braucht %s, der Stick hat nur %s", name, ui.SI(rel.ExtractSize), ui.SI(d.Size()))
+	if err := j.checkSize(d.Size()); err != nil {
+		return err
 	}
-	if local != "" {
-		if sz, ok := imaging.UncompressedSize(local); ok && !isArchiveName(local) && sz > d.Size() {
-			return fmt.Errorf("%s braucht %s, der Stick hat nur %s", name, ui.SI(sz), ui.SI(d.Size()))
-		}
-	}
-	what := name
-	if e != nil {
-		what = linuxTitle(e, rel)
+	what := j.name
+	if j.e != nil {
+		what = linuxTitle(j.e, j.rel)
 	}
 	if !ui.ConfirmDestructive(describe(inf)+" wird zum Linux-Stick: "+what, "JA") {
 		return fmt.Errorf("abgebrochen")
 	}
-	label := o.label
-	if label == "" || label == "FPT-BOOT" {
-		label = "LINUX"
-	}
-
-	// Quelle öffnen: lokale Datei, geladene Datei im Zwischenspeicher oder direkter Datenstrom.
-	var in io.ReadCloser
-	var stream *distro.HashedStream
-	var cached string
-	switch {
-	case local != "":
-		f, err := os.Open(local)
-		if err != nil {
-			return err
-		}
-		in = f
-	case o.direct || os.Getenv("FPT_LIVE") == "1":
-		if !o.direct {
-			ui.Info("Live-System: das Abbild wird direkt auf den Stick geladen (kein Platz für eine Zwischendatei).")
-		}
-		c := distroClient()
-		s, err := c.Stream(rel)
-		if err != nil {
-			return err
-		}
-		stream, in = s, s
-	default:
-		cached = filepath.Join(linuxCacheDir(), rel.File)
-		if err := distroClient().Download(rel, cached); err != nil {
-			if strings.Contains(strings.ToLower(err.Error()), "no space") || strings.Contains(err.Error(), "nicht genügend") {
-				return fmt.Errorf("%v\n  Zu wenig Platz für die Zwischendatei – mit --direkt wird ohne Zwischendatei direkt auf den Stick geladen", err)
-			}
-			return err
-		}
-		f, err := os.Open(cached)
-		if err != nil {
-			return err
-		}
-		in = f
+	in, err := j.open()
+	if err != nil {
+		return err
 	}
 	defer in.Close()
-
 	dec, kind, err := imaging.Decompress(in)
 	if err != nil {
 		return fmt.Errorf("Abbild entpacken: %v", err)
 	}
+	defer dec.Close()
 	if kind != "" {
 		ui.Info("Abbild ist %s-komprimiert – wird beim Schreiben entpackt.", kind)
 	}
 	if archive {
-		p := ui.NewProgress("Dateien kopieren", rel.ExtractSize)
-		files, skipped, err := usb.WriteArchive(dec, d, label, p)
-		p.Finish()
-		if err == nil && stream != nil {
-			err = stream.Verify()
-		}
-		if err != nil {
-			return err
-		}
-		if stream != nil {
-			ui.OK("Download stimmt mit der offiziellen Prüfsumme überein (SHA-256 %s)", rel.SHA256)
-		}
-		ui.OK("Stick fertig: FAT32 „%s“ mit %d Dateien", label, files)
-		if skipped > 0 {
-			ui.Warn("%d Einträge (Verknüpfungen/Sonderdateien) kennt FAT32 nicht – übersprungen.", skipped)
-		}
-		if err := linuxBootCheck(d, e); err != nil {
-			return err
-		}
-		in.Close() // vor dem Löschen: Windows löscht keine geöffneten Dateien
-		linuxFinish(e, cached, o.keep)
-		return nil
+		err = j.writeFiles(dec, d)
+	} else {
+		err = j.writeImage(dec, d, kind != "")
 	}
+	if err == nil {
+		err = linuxBootCheck(d, j.e)
+	}
+	if err != nil {
+		return err
+	}
+	in.Close() // vor dem Löschen: Windows löscht keine geöffneten Dateien
+	linuxFinish(j.e, j.cached, o.keep)
+	return nil
+}
 
-	wo := usb.WriteOptions{Verify: !o.noVerify, WantSHA256: rel.ExtractSHA256}
-	switch {
-	case rel.ExtractSize > 0:
-		wo.Size = rel.ExtractSize
-	case local != "":
-		if sz, ok := imaging.UncompressedSize(local); ok {
-			wo.Size = sz
-		}
-	case cached != "":
-		if sz, ok := imaging.UncompressedSize(cached); ok {
-			wo.Size = sz
-		}
-	case kind == "" && stream != nil && stream.Size > 0:
-		wo.Size = stream.Size
+// linuxJob ist ein Linux-Stick aus einer lokalen Datei (local) oder einem Eintrag der Liste (e, rel).
+type linuxJob struct {
+	o      linuxOpts
+	local  string
+	name   string
+	rel    distro.Release
+	e      *distro.Entry
+	stream *distro.HashedStream // direkt aus dem Netz
+	cached string               // geladene Datei im Zwischenspeicher
+}
+
+func (j *linuxJob) checkSize(stick int64) error {
+	need := j.rel.ExtractSize
+	if j.local != "" && !isArchiveName(j.local) {
+		need, _ = imaging.UncompressedSize(j.local)
 	}
+	if need > stick {
+		return fmt.Errorf("%s braucht %s, der Stick hat nur %s", j.name, ui.SI(need), ui.SI(stick))
+	}
+	return nil
+}
+
+// open öffnet die Quelle: lokale Datei, geladene Datei im Zwischenspeicher oder direkter Datenstrom.
+func (j *linuxJob) open() (io.ReadCloser, error) {
+	if j.local != "" {
+		return os.Open(j.local)
+	}
+	if j.o.direct || os.Getenv("FPT_LIVE") == "1" {
+		if !j.o.direct {
+			ui.Info("Live-System: das Abbild wird direkt auf den Stick geladen (kein Platz für eine Zwischendatei).")
+		}
+		s, err := distroClient().Stream(j.rel)
+		if err != nil {
+			return nil, err
+		}
+		j.stream = s
+		return s, nil
+	}
+	j.cached = filepath.Join(linuxCacheDir(), j.rel.File)
+	if err := distroClient().Download(j.rel, j.cached); err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "no space") || strings.Contains(err.Error(), "nicht genügend") {
+			return nil, fmt.Errorf("%v\n  Zu wenig Platz für die Zwischendatei – mit --direkt wird ohne Zwischendatei direkt auf den Stick geladen", err)
+		}
+		return nil, err
+	}
+	return os.Open(j.cached)
+}
+
+// streamOK meldet nach einem direkten Download, dass die offizielle Prüfsumme stimmt.
+func (j *linuxJob) streamOK() {
+	if j.stream != nil {
+		ui.OK("Download stimmt mit der offiziellen Prüfsumme überein (SHA-256 %s)", j.rel.SHA256)
+	}
+}
+
+func (j *linuxJob) writeFiles(r io.Reader, d disk.Device) error {
+	label := j.o.label
+	if label == "" || label == "FPT-BOOT" {
+		label = "LINUX"
+	}
+	p := ui.NewProgress("Dateien kopieren", j.rel.ExtractSize)
+	files, skipped, err := usb.WriteArchive(stopReader{r}, d, label, p)
+	p.Finish()
+	if err == nil && j.stream != nil {
+		err = j.stream.Verify()
+	}
+	if err != nil {
+		return err
+	}
+	j.streamOK()
+	ui.OK("Stick fertig: FAT32 „%s“ mit %d Dateien", label, files)
+	if skipped > 0 {
+		ui.Warn("%d Einträge (Verknüpfungen/Sonderdateien) kennt FAT32 nicht – übersprungen.", skipped)
+	}
+	return nil
+}
+
+// stopReader bricht beim Anhalten ab.
+type stopReader struct{ r io.Reader }
+
+func (s stopReader) Read(p []byte) (int, error) {
+	if stopped() {
+		return 0, fmt.Errorf("abgebrochen")
+	}
+	return s.r.Read(p)
+}
+
+// imageSize ist die Größe des entpackten Abbilds, 0 = unbekannt.
+func (j *linuxJob) imageSize(compressed bool) int64 {
+	file := j.local
+	if file == "" {
+		file = j.cached
+	}
+	switch {
+	case j.rel.ExtractSize > 0:
+		return j.rel.ExtractSize
+	case file != "":
+		n, _ := imaging.UncompressedSize(file)
+		return n
+	case !compressed && j.stream != nil && j.stream.Size > 0:
+		return j.stream.Size
+	}
+	return 0
+}
+
+func (j *linuxJob) writeImage(r io.Reader, d disk.Device, compressed bool) error {
+	wo := usb.WriteOptions{Verify: !j.o.noVerify, WantSHA256: j.rel.ExtractSHA256, Size: j.imageSize(compressed),
+		Stop: stopped}
 	wo.Progress = ui.NewProgress("Schreibe Abbild", wo.Size)
-	res, err := usb.WriteStream(dec, d, wo)
-	if err == nil && stream != nil {
-		if verr := stream.Verify(); verr != nil {
+	res, err := usb.WriteStream(r, d, wo)
+	if err == nil && j.stream != nil {
+		if verr := j.stream.Verify(); verr != nil {
 			err = fmt.Errorf("%v – der Stick ist NICHT brauchbar, bitte erneut schreiben", verr)
 		}
 	}
@@ -295,21 +331,14 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 		return err
 	}
 	ui.OK("Stick geschrieben: %s in %s, SHA-256 %s", ui.SI(res.Bytes), ui.Duration(res.Elapsed), res.SHA256)
-	if stream != nil {
-		ui.OK("Download stimmt mit der offiziellen Prüfsumme überein (SHA-256 %s)", rel.SHA256)
-	}
-	if rel.ExtractSHA256 != "" {
+	j.streamOK()
+	if j.rel.ExtractSHA256 != "" {
 		ui.OK("Entpacktes Abbild stimmt mit der veröffentlichten Prüfsumme überein")
 	}
 	if res.Verified {
 		ui.OK("Verifikation erfolgreich – alles zurückgelesen und verglichen")
 	}
 	ui.Info("Alte Partitionsreste am Stick-Ende wurden entfernt; der Stick wird überall sauber erkannt.")
-	if err := linuxBootCheck(d, e); err != nil {
-		return err
-	}
-	in.Close()
-	linuxFinish(e, cached, o.keep)
 	return nil
 }
 

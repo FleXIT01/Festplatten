@@ -14,6 +14,7 @@ import (
 	_ "image/png"
 	"os"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/carve"
 )
 
@@ -59,7 +60,7 @@ func Repair(in, out string) (*Result, error) {
 		fixed = b
 	}
 	r.OutSize = int64(len(fixed))
-	if err := os.WriteFile(out, fixed, 0o644); err != nil {
+	if err := atomicfile.Write(out, fixed, 0o644); err != nil {
 		return nil, err
 	}
 	if r.Kind == "zip" {

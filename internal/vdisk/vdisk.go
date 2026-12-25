@@ -24,6 +24,16 @@ type impl interface {
 	readAt(p []byte, off int64) error // liest exakt len(p) Bytes innerhalb von [0, size)
 }
 
+// parallelImpl: Leser, die mehrere readAt gleichzeitig vertragen. Wichtig bei komprimierten Formaten, dort
+// rechnet sonst nur ein Kern.
+type parallelImpl interface{ parallelReads() }
+
+func (*ewf) parallelReads()        {}
+func (*ewf2) parallelReads()       {}
+func (*dmg) parallelReads()        {}
+func (*qcow2) parallelReads()      {}
+func (*vmdkSparse) parallelReads() {}
+
 // Device ist ein geöffneter virtueller Datenträger.
 type Device struct {
 	path   string
@@ -52,9 +62,11 @@ func (d *Device) ReadAt(p []byte, off int64) (int, error) {
 		n = int(d.size - off)
 		err = io.EOF
 	}
-	d.mu.Lock()
+	if _, ok := d.r.(parallelImpl); !ok {
+		d.mu.Lock()
+		defer d.mu.Unlock()
+	}
 	rerr := d.r.readAt(p[:n], off)
-	d.mu.Unlock()
 	if rerr != nil {
 		return 0, rerr
 	}
@@ -299,6 +311,7 @@ func siblingFile(child, name string) (string, error) {
 
 // blockCache hält zuletzt entpackte Blöcke (für komprimierte Formate).
 type blockCache struct {
+	mu   sync.Mutex
 	keys []int64
 	vals map[int64][]byte
 	max  int
@@ -306,9 +319,15 @@ type blockCache struct {
 
 func newCache(n int) *blockCache { return &blockCache{vals: map[int64][]byte{}, max: n} }
 
-func (c *blockCache) get(k int64) []byte { return c.vals[k] }
+func (c *blockCache) get(k int64) []byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.vals[k]
+}
 
 func (c *blockCache) put(k int64, v []byte) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	if _, ok := c.vals[k]; ok {
 		return
 	}

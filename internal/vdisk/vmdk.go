@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/flexit01/festplatten/internal/disk"
 )
@@ -23,6 +24,7 @@ type vmdkSparse struct {
 	grain      int64 // Bytes
 	gtes       int64
 	gd         []uint32
+	gtMu       sync.Mutex
 	gtCache    map[uint32][]uint32
 	compressed bool
 	cache      *blockCache
@@ -80,6 +82,8 @@ func (s *vmdkSparse) gt(i int64) ([]uint32, error) {
 	if i >= int64(len(s.gd)) || s.gd[i] == 0 {
 		return nil, nil
 	}
+	s.gtMu.Lock()
+	defer s.gtMu.Unlock()
 	if t, ok := s.gtCache[uint32(i)]; ok {
 		return t, nil
 	}

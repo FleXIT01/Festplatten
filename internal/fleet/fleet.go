@@ -20,6 +20,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/csvsafe"
 	"html"
 	"io"
@@ -108,7 +109,7 @@ func Open(dir string) (*Server, error) {
 		if b, err = newTLS(); err != nil {
 			return nil, err
 		}
-		if err := os.WriteFile(kp, b, 0o600); err != nil {
+		if err := atomicfile.Write(kp, b, 0o600); err != nil {
 			return nil, err
 		}
 	}
@@ -145,7 +146,7 @@ func loadToken(tp string) (string, error) {
 	r := make([]byte, 16)
 	_, _ = rand.Read(r)
 	tok := hex.EncodeToString(r)
-	return tok, os.WriteFile(tp, []byte(tok+"\n"), 0o600)
+	return tok, atomicfile.Write(tp, []byte(tok+"\n"), 0o600)
 }
 
 func newTLS() ([]byte, error) {
@@ -260,7 +261,7 @@ func (s *Server) AddAccess(name string) (string, error) {
 	_, _ = rand.Read(r)
 	m[name] = hex.EncodeToString(r)
 	b, _ := json.MarshalIndent(m, "", "  ")
-	if err := os.WriteFile(filepath.Join(s.Dir, accessFile), b, 0o600); err != nil {
+	if err := atomicfile.Write(filepath.Join(s.Dir, accessFile), b, 0o600); err != nil {
 		return "", err
 	}
 	s.audit("Kommandozeile", "zugang.angelegt", name, "", "")
@@ -278,7 +279,7 @@ func (s *Server) RemoveAccess(name string) error {
 	delete(m, name)
 	b, _ := json.MarshalIndent(m, "", "  ")
 	s.audit("Kommandozeile", "zugang.entfernt", name, "", "")
-	return os.WriteFile(filepath.Join(s.Dir, accessFile), b, 0o600)
+	return atomicfile.Write(filepath.Join(s.Dir, accessFile), b, 0o600)
 }
 
 // Filter grenzt Übersicht, CSV-Export und Sammelbericht ein.
@@ -497,17 +498,13 @@ func (s *Server) StoreAs(b []byte, from string, who *Principal, job string) (*Re
 	if _, err := os.Stat(jp); err == nil {
 		return rec, nil // bereits vorhanden (erneute Zustellung)
 	}
-	if err := os.WriteFile(jp, b, 0o644); err != nil {
+	if err := atomicfile.Write(jp, b, 0o644); err != nil {
 		return nil, err
 	}
-	_ = os.WriteFile(filepath.Join(s.Dir, "zertifikate", p.CertificateID+".html"), []byte(cert.RenderHTML(p, env)), 0o644)
+	_ = atomicfile.Write(filepath.Join(s.Dir, "zertifikate", p.CertificateID+".html"), []byte(cert.RenderHTML(p, env)), 0o644)
 	line, _ := json.Marshal(rec)
-	f, err := os.OpenFile(filepath.Join(s.Dir, "index.jsonl"), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	if _, err = f.Write(append(line, '\n')); err != nil {
+	if err := appendLine(filepath.Join(s.Dir, "index.jsonl"), line); err != nil {
+		_ = os.Remove(jp) // sonst gälte es bei der nächsten Zustellung als vorhanden
 		return nil, err
 	}
 	s.audit(who.Name, "zertifikat.empfangen", rec.ID, strings.TrimSpace(rec.Model+" "+rec.Serial+" – "+rec.Result+" · "+rec.Customer), from)
@@ -879,4 +876,25 @@ func Upload(reportURL string, certJSON []byte) error {
 		}
 	}
 	return last
+}
+
+// appendLine hängt eine Zeile an. Klappt das nicht ganz, bleibt die Datei, wie sie war.
+func appendLine(path string, line []byte) error {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	st, err := f.Stat()
+	if err == nil {
+		if _, err = f.Write(append(line, '\n')); err == nil {
+			err = f.Sync()
+		}
+		if err != nil && st.Mode().IsRegular() {
+			_ = f.Truncate(st.Size())
+		}
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	return err
 }

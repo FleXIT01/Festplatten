@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/flexit01/festplatten/internal/atomicfile"
 )
 
 // Config sind die gespeicherten Einstellungen.
@@ -72,7 +74,7 @@ func (c *Config) Save() error {
 		return err
 	}
 	b, _ := json.MarshalIndent(c, "", "  ")
-	return os.WriteFile(p, b, 0o600)
+	return atomicfile.Write(p, b, 0o600)
 }
 
 // Set ändert einen Wert per Schlüsselname.

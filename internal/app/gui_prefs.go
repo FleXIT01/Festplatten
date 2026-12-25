@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -87,7 +88,7 @@ func (s *guiServer) prefsH(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		if err := os.WriteFile(f, b, 0o600); err != nil {
+		if err := atomicfile.Write(f, b, 0o600); err != nil {
 			http.Error(w, err.Error(), 500)
 			return
 		}

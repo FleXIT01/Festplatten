@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 )
 
@@ -82,23 +83,7 @@ func readState(dir string) (*carveState, error) {
 
 func writeState(dir string, st *carveState) error {
 	b, _ := json.MarshalIndent(st, "", "  ")
-	tmp := filepath.Join(dir, StateFile+".tmp")
-	f, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, filepath.Join(dir, StateFile))
+	return atomicfile.Write(filepath.Join(dir, StateFile), b, 0o644)
 }
 
 func clearState(dir string) {

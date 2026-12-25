@@ -505,7 +505,6 @@ var plPairs = [...][2]string{
 	{"select a file or drive as the source", "wybierz plik lub dysk jako źródło"},
 	{"the map file must differ from the source", "plik mapy musi być inny niż źródło"},
 	{"the map file must differ from the target", "plik mapy musi być inny niż cel"},
-	{"the temporary map file must differ from the source and target", "tymczasowy plik mapy musi być inny niż źródło i cel"},
 	{"read map file %s: %w", "odczyt pliku mapy %s: %w"},
 	{"require an existing target and map file to resume", "wymagaj istniejącego celu i pliku mapy do wznowienia"},
 	{"resuming requires an existing map file", "wznowienie wymaga istniejącego pliku mapy"},
@@ -1456,7 +1455,6 @@ var plPairs = [...][2]string{
 	{"ATA pass-through: %v", "ATA pass-through: %v"},
 	{"ATA: %s, FW %s, %d sectors of %d bytes", "ATA: %s, FW %s, %d sektorów po %d bajtów"},
 	{"image contains no stored hash values", "obraz nie zawiera zapisanych wartości skrótu"},
-	{"image not readable at %d: %v", "obraz nieczytelny na %d: %v"},
 	{"Cancel requested – stopping cleanly (press Ctrl+C again to force an immediate stop) ...", "Zażądano anulowania – czyste zatrzymanie (naciśnij ponownie Ctrl+C, aby wymusić natychmiastowe) ..."},
 	{"Finished with unreadable areas. More attempts: same command with a higher --retries.", "Zakończono z nieczytelnymi obszarami. Więcej prób: to samo polecenie z wyższym --retries."},
 	{"Address of the central server (HTTPS)", "Adres serwera centralnego (HTTPS)"},
@@ -3618,6 +3616,11 @@ var plPairs = [...][2]string{
 	{"nothing can be written to %s although there is free space (quota?)", "nie można nic zapisać w %s, chociaż jest wolne miejsce (limit?)"},
 	{"the image is complete, but the metadata with the checksum (%s.json) could not be written: %v", "obraz jest gotowy, ale nie udało się zapisać metadanych z sumą kontrolną (%s.json): %v"},
 	{"The history %s cannot be written: %v", "Nie można zapisać historii %s: %v"},
+	{"image not readable: %v", "nie można odczytać obrazu: %v"},
+	{"the compressed file is incomplete – it ends in the middle", "skompresowany plik jest niekompletny – kończy się w połowie"},
+	{"E01: damaged chunk %d: %v", "E01: uszkodzony blok %d: %v"},
+	{"length %d", "długość %d"},
+	{"checksum does not match", "suma kontrolna się nie zgadza"},
 }
 
 func init() { register("pl", plPairs[:]) }

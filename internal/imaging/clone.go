@@ -10,10 +10,13 @@ import (
 	"hash"
 	"os"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/ordered"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -69,11 +72,7 @@ func saveCloneState(path string, st *cloneState, key []byte) error {
 	if err != nil {
 		return err
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
+	return atomicfile.Write(path, b, 0o600)
 }
 
 func loadCloneState(path string, key []byte) *cloneState {
@@ -172,104 +171,78 @@ func HashDevice(d disk.Device, size int64, bs int, p *ui.Progress) (string, erro
 	return hashDeviceN(d, size, bs, 4, p, nil, nil)
 }
 
-// hashDeviceN liest mit mehreren gleichzeitigen Aufträgen und hasht streng in Reihenfolge; Blöcke ganz
-// in freien Bereichen zählen als Nullen. Lesefehler werden wie beim Klonen wiederholt.
 func hashDeviceN(d disk.Device, size int64, bs, workers int, p *ui.Progress, unused [][2]int64, stop *int32) (string, error) {
+	h := sha256.New()
+	if err := HashInto(d, size, bs, workers, p, unused, stop, h); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+type hashBlock struct {
+	off int64
+	b   []byte
+	err error
+}
+
+// HashInto rechnet die ersten size Bytes von d in alle hs. Gelesen wird mit mehreren gleichzeitigen Aufträgen,
+// gerechnet streng der Reihe nach; Blöcke ganz im freien Bereich zählen als Nullen, ohne gelesen zu werden.
+func HashInto(d disk.Device, size int64, bs, workers int, p *ui.Progress, unused [][2]int64, stop *int32, hs ...hash.Hash) error {
 	if bs <= 0 {
 		bs = defaultCloneBlock
 	}
-	if workers < 1 {
-		workers = 1
-	}
-	type blk struct {
-		idx int64
-		b   []byte
-		err error
-	}
-	nbuf := workers + 2
-	free := make(chan []byte, nbuf)
-	for i := 0; i < nbuf; i++ {
-		free <- disk.AlignedBuf(bs)
-	}
-	quit := make(chan struct{})
-	defer close(quit)
-	idxCh := make(chan int64)
-	out := make(chan blk, nbuf)
-	nblocks := (size + int64(bs) - 1) / int64(bs)
-	go func() {
-		defer close(idxCh)
-		for i := int64(0); i < nblocks; i++ {
-			select {
-			case idxCh <- i:
-			case <-quit:
-				return
+	hashes := ordered.NewHashes(hs...)
+	defer hashes.Close()
+	free := sync.Pool{New: func() interface{} { return disk.AlignedBuf(bs) }}
+	zero := make([]byte, bs)
+	offsets := func(emit func(int64) bool) error {
+		for off := int64(0); off < size; off += int64(bs) {
+			if stopped(stop) {
+				return ErrStopped
+			}
+			if !emit(off) {
+				return nil
 			}
 		}
-	}()
-	for w := 0; w < workers; w++ {
-		go func() {
-			for {
-				var b []byte
-				select {
-				case b = <-free:
-				case <-quit:
-					return
-				}
-				i, ok := <-idxCh
-				if !ok {
-					return
-				}
-				off := i * int64(bs)
-				n := int64(bs)
-				if size-off < n {
-					n = size - off
-				}
-				b = b[:n]
-				var err error
-				if covered(unused, off, n) {
-					for j := range b {
-						b[j] = 0
-					}
-				} else {
-					var e int64
-					err = readBlock(d, b, off, false, &e)
-				}
-				select {
-				case out <- blk{idx: i, b: b, err: err}:
-				case <-quit:
-					return
-				}
-			}
-		}()
+		return nil
 	}
-	var h hash.Hash = sha256.New()
-	pending := map[int64]blk{}
-	var next int64
-	for next < nblocks {
-		if stopped(stop) {
-			return "", ErrStopped
+	read := func() func(int64) hashBlock {
+		return func(off int64) hashBlock {
+			n := int64(bs)
+			if size-off < n {
+				n = size - off
+			}
+			if covered(unused, off, n) {
+				return hashBlock{off: off, b: zero[:n]}
+			}
+			b := free.Get().([]byte)[:n]
+			return hashBlock{off, b, readBlock(d, b, off, false, nil)}
 		}
-		k := <-out
+	}
+	// Ein Block wird erst wiederverwendet, wenn er in allen Prüfsummen steckt; so lange läuft das Lesen weiter.
+	var prev hashBlock
+	var prevDone *sync.WaitGroup
+	recycle := func() {
+		if prevDone != nil {
+			if prevDone.Wait(); &prev.b[0] != &zero[0] {
+				free.Put(prev.b[:bs])
+			}
+		}
+	}
+	err := ordered.Run(workers, offsets, read, func(k hashBlock) error {
 		if k.err != nil {
-			return "", k.err
+			return fmt.Errorf("Lesefehler bei %d: %v", k.off, k.err)
 		}
-		pending[k.idx] = k
-		for {
-			x, ok := pending[next]
-			if !ok {
-				break
-			}
-			delete(pending, next)
-			h.Write(x.b)
-			next++
-			if p != nil {
-				p.Set(next*int64(bs) - int64(bs) + int64(len(x.b)))
-			}
-			free <- x.b[:cap(x.b)]
+		done := hashes.Write(k.b)
+		recycle()
+		prev, prevDone = k, done
+		if p != nil {
+			p.Set(k.off + int64(len(k.b)))
 		}
-	}
-	if p != nil {
+		return nil
+	})
+	if err == nil && p != nil {
 		p.Finish()
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	return err
 }

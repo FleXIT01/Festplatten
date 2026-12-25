@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"bytes"
 	"compress/bzip2"
-	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,13 +13,12 @@ import (
 	"hash"
 	"io"
 	"os"
-	"runtime"
 	"sort"
 	"strings"
-	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/xz"
@@ -153,128 +151,7 @@ func createImageTo(src disk.Device, path string, o Options) (*Result, error) {
 		}
 		return res, err
 	}
-	if o.BlockSize <= 0 {
-		o.BlockSize = 4 << 20
-	}
-	if o.Level == 0 {
-		o.Level = gzip.DefaultCompression
-	}
-	f, err := os.Create(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	bw := bufio.NewWriterSize(f, 4<<20)
-	size := src.Size()
-	if o.Size > 0 && o.Size < size {
-		size = o.Size
-	}
-	workers := runtime.NumCPU()
-	if workers < 1 {
-		workers = 1
-	}
-	type job struct {
-		idx int64
-		raw []byte
-		out chan []byte
-	}
-	jobs := make(chan job, workers*2)
-	order := make(chan chan []byte, workers*2)
-	var wg sync.WaitGroup
-	for i := 0; i < workers; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			var buf bytes.Buffer
-			for j := range jobs {
-				buf.Reset()
-				zw, _ := gzip.NewWriterLevel(&buf, o.Level)
-				zw.Write(j.raw)
-				zw.Close()
-				out := make([]byte, buf.Len())
-				copy(out, buf.Bytes())
-				j.out <- out
-			}
-		}()
-	}
-	h := sha256.New()
-	var errs, skipped int64
-	var readErr error
-	go func() {
-		defer close(order)
-		defer close(jobs)
-		for off := int64(0); off < size; {
-			if stopped(o.Stop) {
-				readErr = fmt.Errorf("abgebrochen")
-				return
-			}
-			n := int64(o.BlockSize)
-			if size-off < n {
-				n = size - off
-			}
-			b := disk.AlignedBuf(int(n))
-			if covered(o.Unused, off, n) {
-				skipped += n // freier Bereich: Nullen statt Lesen
-			} else if err := readBlock(src, b, off, o.SkipErrors, &errs); err != nil {
-				readErr = fmt.Errorf("Lesefehler bei %d: %v", off, err)
-				return
-			}
-			h.Write(b)
-			out := make(chan []byte, 1)
-			order <- out
-			jobs <- job{idx: off, raw: b, out: out}
-			off += n
-		}
-	}()
-	t0 := time.Now()
-	res := &Result{}
-	var written int64
-	for out := range order {
-		z := <-out
-		if _, err := bw.Write(z); err != nil {
-			return nil, err
-		}
-		written += int64(o.BlockSize)
-		if written > size {
-			written = size
-		}
-		if o.Progress != nil {
-			o.Progress.Set(written)
-			o.Progress.SetExtra(fmt.Sprintf(" | Image %s", ui.SI(fileSize(f)+int64(bw.Buffered()))))
-		}
-	}
-	wg.Wait()
-	if readErr != nil {
-		return nil, readErr
-	}
-	if err := bw.Flush(); err != nil {
-		return nil, err
-	}
-	if err := f.Sync(); err != nil {
-		return nil, err
-	}
-	if o.Progress != nil {
-		o.Progress.Finish()
-	}
-	res.Bytes = size
-	res.SHA256 = hex.EncodeToString(h.Sum(nil))
-	res.ReadErrors = errs
-	res.Skipped = skipped
-	res.Elapsed = time.Since(t0)
-	if o.Verify {
-		if o.Progress != nil {
-			o.Progress.Reset("Image-Verifikation", size)
-		}
-		vh, n, err := HashImage(path, o.Progress)
-		if err != nil {
-			return res, err
-		}
-		res.VerifyHash, res.Verified = vh, vh == res.SHA256 && n == size
-		if !res.Verified {
-			return res, fmt.Errorf("VERIFIKATION FEHLGESCHLAGEN")
-		}
-	}
-	return res, nil
+	return createCompressed(src, path, o)
 }
 
 func fileSize(f *os.File) int64 {
@@ -289,7 +166,7 @@ func fileSize(f *os.File) int64 {
 func WriteMeta(path string, m *Meta) error {
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err == nil {
-		err = os.WriteFile(path+".json", b, 0o644)
+		err = atomicfile.Write(path+".json", b, 0o644)
 	}
 	if err != nil {
 		return fmt.Errorf("das Image ist fertig, aber die Metadaten mit der Prüfsumme (%s.json) ließen sich nicht schreiben: %v", path, err)
@@ -343,12 +220,11 @@ func Decompress(src io.Reader) (io.ReadCloser, string, error) {
 	}
 	switch kind := CompressionKind(magic); kind {
 	case "gz":
-		zr, err := gzip.NewReader(br)
+		zr, err := newGzipReader(br)
 		if err != nil {
 			return nil, kind, err
 		}
-		zr.Multistream(true)
-		return rc{zr, closerFunc(closeSrc)}, kind, nil
+		return rc{zr, closerFunc(func() error { return zr.stop(closeSrc) })}, kind, nil
 	case "xz":
 		xr := xz.NewReader(br)
 		return rc{xr, closerFunc(func() error { xr.Close(); return closeSrc() })}, kind, nil
@@ -356,7 +232,7 @@ func Decompress(src io.Reader) (io.ReadCloser, string, error) {
 		zr := zstd.NewReader(br)
 		return rc{zr, closerFunc(func() error { zr.Close(); return closeSrc() })}, kind, nil
 	case "bz2":
-		return rc{bzip2.NewReader(br), closerFunc(closeSrc)}, kind, nil
+		return rc{wholeReader{bzip2.NewReader(br)}, closerFunc(closeSrc)}, kind, nil
 	}
 	return rc{br, closerFunc(closeSrc)}, "", nil
 }

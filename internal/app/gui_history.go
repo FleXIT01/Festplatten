@@ -2,10 +2,13 @@ package app
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/atomicfile"
 )
 
 // Dauerhafter Auftragsverlauf der Oberfläche: abgeschlossene Aufträge (Titel, Befehl, Zeiten,
@@ -73,23 +76,14 @@ func saveHistory(list []historyEntry) bool {
 		list = list[len(list)-historyMax:]
 	}
 	_ = os.MkdirAll(filepath.Dir(p), 0o700)
-	tmp := p + ".neu"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return false
-	}
-	enc := json.NewEncoder(f)
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
 	for _, e := range list {
 		if err := enc.Encode(e); err != nil {
-			f.Close()
-			_ = os.Remove(tmp)
 			return false
 		}
 	}
-	if f.Close() == nil {
-		return os.Rename(tmp, p) == nil
-	}
-	return false
+	return atomicfile.Write(p, b.Bytes(), 0o600) == nil
 }
 
 // remember nimmt einen abgeschlossenen Auftrag in den Verlauf auf (j ist gesperrt).

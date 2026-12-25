@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/cert"
 )
 
@@ -100,7 +101,7 @@ func (s *Server) AddJob(customer, title, note string, expected int, by string) (
 	}
 	js = append(js, j)
 	out, _ := json.MarshalIndent(js, "", "  ")
-	err := os.WriteFile(filepath.Join(s.Dir, jobFile), out, 0o600)
+	err := atomicfile.Write(filepath.Join(s.Dir, jobFile), out, 0o600)
 	s.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -244,7 +245,7 @@ func (s *Server) AddWebhook(u string, customers []string, by string) (*Webhook, 
 	s.mu.Lock()
 	hs := append(s.Webhooks(), h)
 	out, _ := json.MarshalIndent(hs, "", "  ")
-	err = os.WriteFile(filepath.Join(s.Dir, hookFile), out, 0o600)
+	err = atomicfile.Write(filepath.Join(s.Dir, hookFile), out, 0o600)
 	s.mu.Unlock()
 	if err != nil {
 		return nil, err
@@ -262,7 +263,7 @@ func (s *Server) RemoveWebhook(idOrURL, by string) error {
 		if h.ID == idOrURL || h.URL == idOrURL {
 			hs = append(hs[:i], hs[i+1:]...)
 			out, _ := json.MarshalIndent(hs, "", "  ")
-			if err := os.WriteFile(filepath.Join(s.Dir, hookFile), out, 0o600); err != nil {
+			if err := atomicfile.Write(filepath.Join(s.Dir, hookFile), out, 0o600); err != nil {
 				return err
 			}
 			s.audit(by, "webhook.entfernt", h.ID, h.URL, "")

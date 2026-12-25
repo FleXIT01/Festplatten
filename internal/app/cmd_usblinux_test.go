@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -339,4 +340,48 @@ func readAll(t *testing.T, p string) []byte {
 		t.Fatal(err)
 	}
 	return b
+}
+
+// Ein halber Download darf nie als fertiger Stick gelten.
+func TestUSBLinuxTruncated(t *testing.T) {
+	raw := filepath.Join(t.TempDir(), "x.img")
+	os.WriteFile(raw, diskImage(6<<20), 0o600)
+	for ext, tool := range map[string]string{"gz": "gzip", "bz2": "bzip2", "xz": "xz", "zst": "zstd"} {
+		out, err := exec.Command(tool, "-c", raw).Output()
+		if err != nil {
+			t.Logf("%s: %v", tool, err)
+			continue
+		}
+		half := raw + "." + ext
+		os.WriteFile(half, out[:len(out)/2], 0o600)
+		if code, msg := runFpt(t, "usb", "linux", half, oldStick(t, 16<<20)); code == 0 {
+			t.Errorf("%s: halbe Datei als Erfolg gemeldet:\n%s", ext, msg)
+		} else {
+			t.Logf("%s: %s", ext, lastLine(msg))
+		}
+	}
+}
+
+func TestUSBLinuxStop(t *testing.T) {
+	raw := filepath.Join(t.TempDir(), "x.img")
+	os.WriteFile(raw, diskImage(6<<20), 0o600)
+	d, err := disk.Open(oldStick(t, 96<<20), disk.OpenOptions{Write: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	atomic.StoreInt32(&Stop, 1)
+	defer atomic.StoreInt32(&Stop, 0)
+	f, err := os.Open(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	j := &linuxJob{local: raw}
+	if err := j.writeImage(f, d, false); err == nil || !strings.Contains(err.Error(), "abgebrochen") {
+		t.Errorf("Abbild: %v", err)
+	}
+	if err := j.writeFiles(f, d); err == nil || !strings.Contains(err.Error(), "abgebrochen") {
+		t.Errorf("Dateien: %v", err)
+	}
 }

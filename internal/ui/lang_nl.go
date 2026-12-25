@@ -505,7 +505,6 @@ var nlPairs = [...][2]string{
 	{"select a file or drive as the source", "selecteer een bestand of schijf als bron"},
 	{"the map file must differ from the source", "het mapbestand moet verschillen van de bron"},
 	{"the map file must differ from the target", "het mapbestand moet verschillen van het doel"},
-	{"the temporary map file must differ from the source and target", "het tijdelijke mapbestand moet verschillen van bron en doel"},
 	{"read map file %s: %w", "mapbestand %s lezen: %w"},
 	{"require an existing target and map file to resume", "bestaand doel en mapbestand vereisen om te hervatten"},
 	{"resuming requires an existing map file", "hervatten vereist een bestaand mapbestand"},
@@ -1456,7 +1455,6 @@ var nlPairs = [...][2]string{
 	{"ATA pass-through: %v", "ATA-pass-through: %v"},
 	{"ATA: %s, FW %s, %d sectors of %d bytes", "ATA: %s, FW %s, %d sectoren van %d bytes"},
 	{"image contains no stored hash values", "image bevat geen opgeslagen hashwaarden"},
-	{"image not readable at %d: %v", "image niet leesbaar bij %d: %v"},
 	{"Cancel requested – stopping cleanly (press Ctrl+C again to force an immediate stop) ...", "Annuleren aangevraagd – netjes stoppen (druk nogmaals op Ctrl+C om direct te forceren) ..."},
 	{"Finished with unreadable areas. More attempts: same command with a higher --retries.", "Klaar met onleesbare gebieden. Meer pogingen: zelfde opdracht met hogere --retries."},
 	{"Address of the central server (HTTPS)", "Adres van de centrale server (HTTPS)"},
@@ -3618,6 +3616,11 @@ var nlPairs = [...][2]string{
 	{"nothing can be written to %s although there is free space (quota?)", "er kan niets naar %s worden geschreven, hoewel er ruimte vrij is (quotum?)"},
 	{"the image is complete, but the metadata with the checksum (%s.json) could not be written: %v", "de image is klaar, maar de metagegevens met de controlesom (%s.json) konden niet worden geschreven: %v"},
 	{"The history %s cannot be written: %v", "De geschiedenis %s kan niet worden geschreven: %v"},
+	{"image not readable: %v", "image niet leesbaar: %v"},
+	{"the compressed file is incomplete – it ends in the middle", "het gecomprimeerde bestand is onvolledig – het eindigt halverwege"},
+	{"E01: damaged chunk %d: %v", "E01: beschadigd blok %d: %v"},
+	{"length %d", "lengte %d"},
+	{"checksum does not match", "controlesom klopt niet"},
 }
 
 func init() { register("nl", nlPairs[:]) }

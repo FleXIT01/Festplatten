@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/flock"
 	"io"
 	"os"
@@ -102,7 +103,7 @@ func Create(dir string, c Case) error {
 	}
 	c.Created = time.Now()
 	b, _ := json.MarshalIndent(c, "", "  ")
-	if err := os.WriteFile(filepath.Join(dir, caseFile), b, 0o644); err != nil {
+	if err := atomicfile.Write(filepath.Join(dir, caseFile), b, 0o644); err != nil {
 		return err
 	}
 	s := sha256.Sum256(b)

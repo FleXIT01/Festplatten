@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -120,7 +121,7 @@ Write-Output ($v.KeyProtector | Where-Object { $_.KeyProtectorType -eq 'Recovery
 	}
 	keyFile := filepath.Join(keyDir, fmt.Sprintf("BitLocker-Schluessel-%s-%s.txt", vol[:1], time.Now().Format("2006-01-02-150405")))
 	text := ui.T("BitLocker-Wiederherstellungsschlüssel für Laufwerk") + " " + vol + "\r\n" + rec + "\r\n"
-	if err := os.WriteFile(keyFile, []byte(text), 0o600); err != nil {
+	if err := atomicfile.Write(keyFile, []byte(text), 0o600); err != nil {
 		undo()
 		return fmt.Errorf("Wiederherstellungsschlüssel nicht gespeichert, nichts verschlüsselt: %w", err)
 	}

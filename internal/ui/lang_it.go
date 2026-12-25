@@ -505,7 +505,6 @@ var itPairs = [...][2]string{
 	{"select a file or drive as the source", "seleziona un file o un’unità come origine"},
 	{"the map file must differ from the source", "il file mappa deve essere diverso dall’origine"},
 	{"the map file must differ from the target", "il file mappa deve essere diverso dalla destinazione"},
-	{"the temporary map file must differ from the source and target", "il file mappa temporaneo deve essere diverso da origine e destinazione"},
 	{"read map file %s: %w", "lettura file mappa %s: %w"},
 	{"require an existing target and map file to resume", "richiedi destinazione e file mappa esistenti per riprendere"},
 	{"resuming requires an existing map file", "la ripresa richiede un file mappa esistente"},
@@ -1456,7 +1455,6 @@ var itPairs = [...][2]string{
 	{"ATA pass-through: %v", "ATA pass-through: %v"},
 	{"ATA: %s, FW %s, %d sectors of %d bytes", "ATA: %s, FW %s, %d settori da %d byte"},
 	{"image contains no stored hash values", "l’immagine non contiene valori hash memorizzati"},
-	{"image not readable at %d: %v", "immagine non leggibile a %d: %v"},
 	{"Cancel requested – stopping cleanly (press Ctrl+C again to force an immediate stop) ...", "Annullamento richiesto – arresto pulito (premi di nuovo Ctrl+C per forzare l’arresto immediato) ..."},
 	{"Finished with unreadable areas. More attempts: same command with a higher --retries.", "Terminato con aree illeggibili. Altri tentativi: stesso comando con --retries più alto."},
 	{"Address of the central server (HTTPS)", "Indirizzo del server centrale (HTTPS)"},
@@ -3618,6 +3616,11 @@ var itPairs = [...][2]string{
 	{"nothing can be written to %s although there is free space (quota?)", "impossibile scrivere in %s anche se c’è spazio libero (quota?)"},
 	{"the image is complete, but the metadata with the checksum (%s.json) could not be written: %v", "l’immagine è completa, ma non è stato possibile scrivere i metadati con il checksum (%s.json): %v"},
 	{"The history %s cannot be written: %v", "Impossibile scrivere la cronologia %s: %v"},
+	{"image not readable: %v", "immagine non leggibile: %v"},
+	{"the compressed file is incomplete – it ends in the middle", "il file compresso è incompleto – termina a metà"},
+	{"E01: damaged chunk %d: %v", "E01: blocco %d danneggiato: %v"},
+	{"length %d", "lunghezza %d"},
+	{"checksum does not match", "il checksum non corrisponde"},
 }
 
 func init() { register("it", itPairs[:]) }

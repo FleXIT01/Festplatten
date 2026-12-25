@@ -505,7 +505,6 @@ var esPairs = [...][2]string{
 	{"select a file or drive as the source", "selecciona un archivo o una unidad como origen"},
 	{"the map file must differ from the source", "el archivo de mapa debe ser distinto del origen"},
 	{"the map file must differ from the target", "el archivo de mapa debe ser distinto del destino"},
-	{"the temporary map file must differ from the source and target", "el archivo de mapa temporal debe ser distinto del origen y del destino"},
 	{"read map file %s: %w", "leer archivo de mapa %s: %w"},
 	{"require an existing target and map file to resume", "exigir un destino y un archivo de mapa existentes para reanudar"},
 	{"resuming requires an existing map file", "reanudar requiere un archivo de mapa existente"},
@@ -1456,7 +1455,6 @@ var esPairs = [...][2]string{
 	{"ATA pass-through: %v", "ATA pass-through: %v"},
 	{"ATA: %s, FW %s, %d sectors of %d bytes", "ATA: %s, FW %s, %d sectores de %d bytes"},
 	{"image contains no stored hash values", "la imagen no contiene valores hash guardados"},
-	{"image not readable at %d: %v", "imagen ilegible en %d: %v"},
 	{"Cancel requested – stopping cleanly (press Ctrl+C again to force an immediate stop) ...", "Cancelación solicitada – deteniendo limpiamente (pulsa Ctrl+C otra vez para forzar la detención inmediata) ..."},
 	{"Finished with unreadable areas. More attempts: same command with a higher --retries.", "Terminado con zonas ilegibles. Más intentos: el mismo comando con un --retries mayor."},
 	{"Address of the central server (HTTPS)", "Dirección del servidor central (HTTPS)"},
@@ -3618,6 +3616,11 @@ var esPairs = [...][2]string{
 	{"nothing can be written to %s although there is free space (quota?)", "no se puede escribir nada en %s aunque hay espacio libre (¿cuota?)"},
 	{"the image is complete, but the metadata with the checksum (%s.json) could not be written: %v", "la imagen está completa, pero no se pudieron escribir los metadatos con la suma de verificación (%s.json): %v"},
 	{"The history %s cannot be written: %v", "No se puede escribir el historial %s: %v"},
+	{"image not readable: %v", "imagen no legible: %v"},
+	{"the compressed file is incomplete – it ends in the middle", "el archivo comprimido está incompleto: termina a la mitad"},
+	{"E01: damaged chunk %d: %v", "E01: bloque %d dañado: %v"},
+	{"length %d", "longitud %d"},
+	{"checksum does not match", "la suma de verificación no coincide"},
 }
 
 func init() { register("es", esPairs[:]) }

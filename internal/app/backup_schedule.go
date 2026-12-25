@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/backup"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -183,12 +184,12 @@ func scheduleAdd(args []string) error {
 	restrictDir(jd)
 	b, _ := json.MarshalIndent(job, "", "  ")
 	jf := filepath.Join(jd, name+".json")
-	if err := os.WriteFile(jf, b, 0o600); err != nil {
+	if err := atomicfile.Write(jf, b, 0o600); err != nil {
 		return err
 	}
 	pf := filepath.Join(jd, name+".kennwort")
 	if pw != "" {
-		if err := os.WriteFile(pf, []byte(pw), 0o600); err != nil {
+		if err := atomicfile.Write(pf, []byte(pw), 0o600); err != nil {
 			return err
 		}
 		ui.Warn("Das Kennwort liegt für die nächtlichen Läufe in %s – nur für Administratoren lesbar. Wer Administratorrechte hat, kann es lesen.", pf)
@@ -198,7 +199,7 @@ func scheduleAdd(args []string) error {
 	sf := filepath.Join(jd, name+".smtp")
 	if u, pw := os.Getenv("FPT_SMTP_USER"), os.Getenv("FPT_SMTP_PASSWORD"); job.MailTo != "" && (u != "" || pw != "") {
 		b, _ := json.Marshal(map[string]string{"user": u, "pass": pw})
-		if err := os.WriteFile(sf, b, 0o600); err != nil {
+		if err := atomicfile.Write(sf, b, 0o600); err != nil {
 			return err
 		}
 	} else {

@@ -3,7 +3,9 @@ package vdisk
 import (
 	"bytes"
 	"compress/zlib"
+	"errors"
 	"fmt"
+	"hash/adler32"
 	"io"
 	"os"
 	"path/filepath"
@@ -179,29 +181,70 @@ func (w *ewf) readAt(p []byte, off int64) error {
 			return nil
 		}
 		ch := w.chunks[c]
-		if !ch.compressed {
+		if !ch.compressed && int64(len(q)) < w.chunkSize {
 			return readFull(ch.f, q, ch.off+in)
 		}
 		data := w.cache.get(c)
 		if data == nil {
-			l := ch.end - ch.off
-			if l <= 0 || l > 2*w.chunkSize+1024 {
-				return fmt.Errorf("E01: beschädigter Chunk %d", c)
+			var err error
+			if data, err = ch.read(w.chunkSize); err != nil {
+				return fmt.Errorf("E01: beschädigter Chunk %d: %v", c, err)
 			}
-			comp := make([]byte, l)
-			if err := readFull(ch.f, comp, ch.off); err != nil {
-				return err
-			}
-			zr, err := zlib.NewReader(bytes.NewReader(comp))
-			if err != nil {
-				return fmt.Errorf("E01-Chunk %d entpacken: %v", c, err)
-			}
-			data = make([]byte, w.chunkSize)
-			n, _ := io.ReadFull(zr, data)
-			zero(data[n:])
 			w.cache.put(c, data)
 		}
 		copy(q, data[in:])
 		return nil
 	})
+}
+
+var errChunkSum = errors.New("Prüfsumme stimmt nicht")
+
+// read liest einen ganzen Chunk und prüft ihn. Der letzte darf kürzer sein, der Rest ist dann Null.
+func (ch *ewfChunk) read(size int64) ([]byte, error) {
+	l := ch.end - ch.off
+	if l <= 0 || l > 2*size+1024 {
+		return nil, fmt.Errorf("Länge %d", l)
+	}
+	raw := make([]byte, l)
+	if err := readFull(ch.f, raw, ch.off); err != nil {
+		return nil, err
+	}
+	data := make([]byte, size)
+	if !ch.compressed {
+		copy(data, raw)
+		if l < size { // letzter Chunk: samt seiner Prüfsumme gelesen, dahinter liegt nichts mehr
+			return data, nil
+		}
+		if l == size+4 && adler32.Checksum(raw[:size]) != le32(raw, int(size)) {
+			return nil, errChunkSum
+		}
+		return data, nil
+	}
+	return data, inflateAll(raw, data)
+}
+
+// inflateAll entpackt den zlib-Strom z nach data und prüft ihn bis zum Ende.
+func inflateAll(z, data []byte) error {
+	zr, err := zlib.NewReader(bytes.NewReader(z))
+	if err != nil {
+		return err
+	}
+	for n := 0; ; {
+		var k int
+		if n < len(data) {
+			k, err = zr.Read(data[n:])
+		} else {
+			var rest [1]byte
+			if k, err = zr.Read(rest[:]); k > 0 {
+				return errors.New("Inhalt zu lang")
+			}
+		}
+		n += k
+		if err == io.EOF {
+			return nil // Prüfsumme des Stroms stimmt
+		}
+		if err != nil {
+			return err
+		}
+	}
 }

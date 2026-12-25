@@ -81,7 +81,7 @@ func guiWritePaths(c *command, args []string) []string {
 		if mapFile == "" {
 			mapFile = rescueMapPath(target, disk.IsDeviceTarget(target))
 		}
-		paths := []string{target, mapFile, mapFile + ".tmp"}
+		paths := []string{target, mapFile}
 		if config.wblock {
 			paths = append(paths, pos[0])
 		}
