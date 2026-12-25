@@ -32,20 +32,17 @@ func virtual(t *testing.T, img string, first bool) (dev string, eject func()) {
 		dev = strings.Fields(run("hdiutil", "attach", "-nomount", "-imagekey", "diskimage-class=CRawDiskImage", img))[0]
 		return dev, func() { run("hdiutil", "detach", "-force", dev) }
 	}
-	script := filepath.Join(t.TempDir(), "dp.txt")
-	diskpart := func(cmds string) {
-		if err := os.WriteFile(script, []byte(fmt.Sprintf("select vdisk file=\"%s\"\r\n%s\r\n", img, cmds)), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		run("diskpart", "/s", script)
+	// nicht über diskpart: Dessen Dienst hält das Laufwerk nach dem Neuanstecken manchmal noch für abgesteckt
+	image := func(cmd string) {
+		run("powershell", "-NoProfile", "-NonInteractive", "-Command", "$ErrorActionPreference='Stop'; "+cmd+" -ImagePath '"+img+"' | Out-Null")
 	}
 	before, _ := List()
-	diskpart("attach vdisk")
+	image("Mount-DiskImage -NoDriveLetter")
 	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
 		now, _ := List()
 		for _, d := range now {
 			if d.Virtual && findInfoIn(before, d.Path) == nil {
-				return d.Path, func() { diskpart("detach vdisk") }
+				return d.Path, func() { image("Dismount-DiskImage") }
 			}
 		}
 	}
@@ -56,7 +53,11 @@ func virtual(t *testing.T, img string, first bool) (dev string, eject func()) {
 // Zweimal dasselbe Abbild anstecken: Größe und Name können gleich sein, die Kennung des Ansteckens nie. Solange
 // es steckt, bleibt sie gleich. Ein offener Griff merkt, dass das Laufwerk weg ist.
 func TestAnsteckKennung(t *testing.T) {
-	img := filepath.Join(t.TempDir(), "platte.vhd")
+	dir, err := filepath.EvalSymlinks(t.TempDir()) // Windows: langer statt kurzer Name (RUNNER~1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := filepath.Join(dir, "platte.vhd")
 	if runtime.GOOS == "windows" {
 		s := filepath.Join(t.TempDir(), "neu.txt")
 		_ = os.WriteFile(s, []byte(fmt.Sprintf("create vdisk file=\"%s\" maximum=16 type=fixed\r\n", img)), 0o600)
@@ -78,6 +79,7 @@ func TestAnsteckKennung(t *testing.T) {
 			t.Errorf("neu angesteckt, aber dieselbe Kennung %s", inf.Instance)
 		}
 		seen[inf.Instance] = true
+		t.Logf("Runde %d: %s, Kennung %s", i+1, dev, inf.Instance)
 		d, err := Open(dev, OpenOptions{Raw: true})
 		if err != nil {
 			eject()
@@ -103,6 +105,8 @@ func TestAnsteckKennung(t *testing.T) {
 		}
 		if !Lost(d) {
 			t.Error("Abstecken nicht bemerkt")
+		} else {
+			t.Logf("Runde %d: Abstecken am offenen Griff bemerkt", i+1)
 		}
 		d.Close()
 		// Windows räumt das alte Laufwerk erst weg, wenn der letzte Griff zu ist

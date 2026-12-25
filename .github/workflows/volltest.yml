@@ -29,6 +29,11 @@ jobs:
         with:
           go-version: stable
       - run: go vet ./...
+      - name: Laufwerk nach erneutem Anstecken unterscheiden (virtuelles Laufwerk, darf nicht übersprungen werden)
+        shell: bash
+        run: |
+          go test ./internal/disk -run '^TestAnsteckKennung$' -count=1 -v | tee anstecken.txt
+          grep -q -- '--- PASS: TestAnsteckKennung' anstecken.txt
       - run: go test -timeout 30m ./...
       - name: "macOS: echte DMG-Dateien von hdiutil (alle Kompressionen, mehrteilig)"
         if: runner.os == 'macOS'
