@@ -141,6 +141,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **PDF-Zertifikate und Berichte:** Ein Firmenlogo mit durchsichtigem Hintergrund bekam einen schwarzen Kasten. Im Titel der
   Datei waren Zeichen wie „–“ falsch.
 - **Klonen auf ein kleineres Laufwerk:** Ein Fehler beim Sichern der Partitionstabelle wird jetzt gemeldet.
+- **Anleitung ergänzt:** Was tun, wenn „Smart App Control“ in Windows 11 fpt blockiert (Live-Stick oder Einstellung ändern).
+  Dazu der Hinweis, dass das Chocolatey-Paket `festplatten-toolkit` heißt und `fpt` dort ein fremdes Programm ist.
 
 ## [2.13.1] – 2026-12-25
 

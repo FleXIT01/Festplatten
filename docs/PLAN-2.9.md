@@ -154,7 +154,7 @@ Simulation geprüft.
 - **Windows-Code-Signatur über SignPath:** Für Open Source ist das kostenlos. Danach warnt Windows
   SmartScreen nicht mehr bei jedem Download. 🧑 Den Antrag bei SignPath stellst du, den Rest baue ich
   in den Release-Bau ein.
-- **winget:** `winget install fpt` unter Windows. Das Manifest bereite ich vor, 🧑 eingereicht wird es von
+- **winget:** `winget install FleXIT01.Festplatten-Toolkit` unter Windows. Das Manifest bereite ich vor, 🧑 eingereicht wird es von
   dir bei Microsoft.
 - **Linux-Pakete:** `.deb` und `.rpm` mit Menüeintrag und Handbuchseite (man page) bei jedem Release.
 - **Homebrew (macOS und Linux):** `brew install flexit01/fpt/fpt`. 🧑 Dafür legst du einmal ein zweites
@@ -201,12 +201,13 @@ Damit fpt mehr Leute erreicht.
 | Paketquelle | Stand | Was noch fehlt |
 |---|---|---|
 | apt/dnf (GitHub Pages) | ✅ 2.11.1 veröffentlicht (Index geprüft); Signatur und Paket-Download zuletzt mit 2.10.0 geprüft | am echten Ubuntu/Fedora einmal installieren |
-| winget | ⏳ Vorschläge eingereicht: 2.9.0 (microsoft/winget-pkgs#512614), 2.10.0 (#513632) | Microsoft prüft von Hand (evtl. CLA bestätigen) |
+| winget | ⏳ Vorschläge eingereicht: 2.9.0 (microsoft/winget-pkgs#512614), 2.10.0 (#513632) | Stand 25. 12.: automatische Prüfung bestanden, CLA bestätigt, beide noch offen; nur ein Prüfer von Microsoft fehlt. Bis dahin findet `winget install` nichts |
 | Chocolatey | ⏳ `festplatten-toolkit` 2.11.2: alle automatischen Prüfungen durch (23. 12.). Der Prüfer hat die Programme bestätigt und nur eine andere Adresse für das Symbol verlangt (24. 12.); ist geändert, 2.11.2 muss noch einmal eingereicht werden. 1–5 Virenscanner schlagen an, das verhindert die Freigabe nicht. 2.12.0 wurde deshalb noch nicht angenommen (403) | nach der Freigabe die neueste Version nachreichen: *Actions → Verteilen → Run workflow*, Tag, „chocolatey“ |
 | Homebrew, Scoop | ✅ brauchen keine Zugangsdaten | – |
 | Snap | ⏳ Konto bei Snapcraft wird von Hand freigeschaltet | danach `snapcraft login`, Name „fpt“ reservieren, „classic“ im Forum beantragen, Secret `SNAPCRAFT_STORE_CREDENTIALS`; dann Workflow „Verteilen“ mit dem Tag erneut starten |
 | AUR (fpt-bin) | ⏸ AUR nimmt gerade keine neuen Konten an | Konto anlegen, Schlüssel `~/.ssh/aur-fpt.pub` hinterlegen, Secret `AUR_SSH_PRIVATE_KEY` |
 | SignPath (Windows-Signatur) | ✖ Antrag im Dezember 2026 abgelehnt: Projekt noch zu wenig bekannt (Sterne, Artikel, Diskussionen) | später mit mehr Bekanntheit neu beantragen; nach Zusage Projekt `Festplatten` + Richtlinie `release-signing`, Secret `SIGNPATH_API_TOKEN`, Variable `SIGNPATH_ORGANIZATION_ID` |
+| Smart App Control (Windows 11) | ✖ blockiert fpt ohne Signatur ganz (am echten PC gesehen, 25. 12.). Verlangt eine RSA-Signatur einer Stelle, der Microsoft vertraut | Möglichkeiten: SignPath neu beantragen; Certum „Open Source Code Signing in the Cloud“ (rund 49 €, der echte Name steht im Zertifikat, Ausweisprüfung); Microsoft Store als MSIX (Signatur gratis, ob fpt mit Administratorrechten zugelassen wird, ist offen). Azure Artifact Signing geht für Privatpersonen nur in den USA und Kanada |
 | Flatpak | ✖ bewusst nicht | Sandbox kann keine Laufwerke öffnen |
 
 ## 2.11.0 – einfacher und stabiler

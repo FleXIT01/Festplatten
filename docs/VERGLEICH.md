@@ -116,7 +116,7 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 | ✅ Öffentlich, Releases mit reproduzierbaren Builds, Prüfsummen und Herkunftsnachweis; Selbst-Aktualisierung (Programm, Live-Stick, Android-App) | – |
 | ✅ Signierte Veröffentlichungen (Ed25519 über `SHA256SUMS.txt`, geprüft bei Selbst-Aktualisierung und ISO-Download) | – |
 | ✅ Paketquellen: apt, dnf/zypper, Homebrew, Scoop; winget wartet auf Microsoft; Chocolatey, Snap und AUR brauchen noch Konten | Stand: [PLAN-2.9.md](PLAN-2.9.md) |
-| Code-Signatur für Windows (SignPath, für Open Source kostenlos) | im Dezember 2026 abgelehnt, weil das Projekt noch zu unbekannt ist; später neu beantragen |
+| Code-Signatur für Windows: ohne sie blockiert „Smart App Control“ in Windows 11 fpt ganz | SignPath (kostenlos) im Dezember 2026 abgelehnt, weil das Projekt noch zu unbekannt ist; Möglichkeiten: [PLAN-2.9.md](PLAN-2.9.md) |
 | ✅ Automatische Tests bei jeder Änderung, wöchentlich Volltest auf Windows/macOS und Fuzzing | – |
 
 ## Empfohlene Reihenfolge ab jetzt

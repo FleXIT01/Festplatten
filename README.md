@@ -142,6 +142,8 @@ Gut zu wissen:
   Details stehen in der beiliegenden `LIESMICH.txt`.
 * **Windows SmartScreen:** Bei neu heruntergeladenen Programmen ohne Herausgeber-Zertifikat erscheint
   „Der Computer wurde durch Windows geschützt“ → *Weitere Informationen → Trotzdem ausführen*.
+* **„Smart App Control hat eine App blockiert“ (Windows 11):** Diese strengere Prüfung lässt unbekannte Programme ohne
+  Herausgeber-Zertifikat nicht zu und bietet kein „Trotzdem ausführen“. Was dann geht: [Anleitung](docs/ANLEITUNG.md#smart-app-control).
 * **Linux, Doppelklick:** Manche Dateimanager (z. B. GNOME Dateien) starten Programmdateien nicht per
   Doppelklick – dann einmal im Terminal `./fpt-linux-amd64 install-desktop` ausführen; danach steht
   „Festplatten-Toolkit“ im Anwendungsmenü.
@@ -172,6 +174,9 @@ Paketquellen und Pakete sind signiert (apt/dnf mit eigenem GPG-Schlüssel). wing
 Snap werden nach der ersten Freischaltung durch die jeweiligen Betreiber automatisch bei jeder Version
 aktualisiert; bis dahin gelten die anderen Wege. **Flatpak gibt es bewusst nicht:** Flatpak-Programme
 laufen abgeschottet und dürfen keine Laufwerke direkt öffnen – genau das muss fpt aber können.
+
+⚠️ **Bei Chocolatey heißt das Paket `festplatten-toolkit`, nicht `fpt`:** `choco install fpt` installiert ein ganz anderes
+Programm (Flexera Policy Tool).
 
 ### Alle Dateien
 
@@ -519,7 +524,8 @@ docs/               Anleitung, Praxis-Leitfaden, Funktionsreferenz (erzeugt), Ha
 ## Code-Signatur und Datenschutz
 
 Die Windows-Programme sind derzeit **nicht** mit einem Herausgeber-Zertifikat signiert. Windows SmartScreen
-kann deshalb „Unbekannter Herausgeber“ melden (*Weitere Informationen → Trotzdem ausführen*). Ob ein Download
+kann deshalb „Unbekannter Herausgeber“ melden (*Weitere Informationen → Trotzdem ausführen*), und **Smart App Control**
+(Windows 11) kann fpt ganz blockieren, siehe [Anleitung](docs/ANLEITUNG.md#smart-app-control). Ob ein Download
 echt ist, zeigen die mit Ed25519 signierten Prüfsummen jeder Veröffentlichung, siehe [SECURITY.md](SECURITY.md).
 
 **Datenschutz:** fpt überträgt keine Daten an andere Rechner im Netz, außer der Benutzer verlangt es

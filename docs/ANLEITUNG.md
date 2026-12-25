@@ -121,6 +121,21 @@ Abbilddateien schon).
 **Einrichten** klicken. Danach gibt es „Festplatten-Toolkit“ im **Startmenü** und auf dem
 **Desktop**, und die heruntergeladene Datei kann gelöscht werden.
 
+#### Smart App Control
+
+Meldet Windows 11 „**Smart App Control hat eine App blockiert, die möglicherweise unsicher ist**“, startet fpt auf
+diesem PC nicht. Das ist kein Virenfund: Windows lässt mit dieser Einstellung nur Programme zu, die Microsoft kennt
+oder die mit einem Herausgeber-Zertifikat signiert sind, und fpt hat noch keines. Ein „Trotzdem ausführen“ und eine
+Ausnahme für einzelne Programme gibt es dabei nicht, egal ob fpt heruntergeladen oder mit Chocolatey, winget oder
+Scoop installiert wurde.
+
+* **Empfohlen: fpt vom Live-Stick starten** (`fpt-live.iso`, an einem anderen PC auf einen USB-Stick schreiben). Der PC
+  startet dann vom Stick statt mit Windows, die Einstellung bleibt unverändert, und fpt kann alle Laufwerke bearbeiten.
+* **Smart App Control ausschalten:** *Einstellungen → Datenschutz und Sicherheit → Windows-Sicherheit → App- und
+  Browsersteuerung → Smart App Control*. Das schaltet den Schutz für **alle** Programme ab, und wieder einschalten lässt er
+  sich laut [Microsoft](https://learn.microsoft.com/windows/apps/develop/smart-app-control/overview)
+  nur nach einer Neuinstallation oder dem Zurücksetzen von Windows. Mach das nur, wenn du damit leben kannst.
+
 ### macOS
 
 

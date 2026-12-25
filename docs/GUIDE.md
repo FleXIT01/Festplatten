@@ -98,6 +98,20 @@ dialog, then the **program window** opens. If you decline, fpt keeps running wit
 "Festplatten-Toolkit" then appears in the **Start menu** and on the **desktop** (also when the desktop
 is redirected to OneDrive).
 
+#### Smart App Control
+
+If Windows 11 says "**Smart App Control blocked an app that may be unsafe**", fpt will not start on this PC. This is not a
+virus finding: with this setting Windows only allows programs that Microsoft knows or that are signed with a publisher
+certificate, and fpt does not have one yet. There is no "Run anyway" and no exception for a single program, no matter
+whether fpt was downloaded or installed with Chocolatey, winget or Scoop.
+
+* **Recommended: start fpt from the live stick** (`fpt-live.iso`, write it to a USB stick on another PC). The PC then boots
+  from the stick instead of Windows, the setting stays as it is, and fpt can work on all drives.
+* **Turn off Smart App Control:** *Settings → Privacy & security → Windows Security → App & browser control → Smart App
+  Control*. This removes the protection for **all** programs, and according to
+  [Microsoft](https://learn.microsoft.com/windows/apps/develop/smart-app-control/overview) it can only be turned on
+  again after reinstalling or resetting Windows. Only do this if you can live with that.
+
 ### macOS
 
 1. Download `fpt-macos-app.zip` and extract it (Safari usually does this automatically).

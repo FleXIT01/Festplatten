@@ -92,6 +92,8 @@ Good to know:
 * **macOS, first start:** the app is not notarised by Apple. macOS 15+: *System Settings → Privacy &
   Security → "Open Anyway"*; macOS 11–14: right-click the app → *Open*.
 * **Windows SmartScreen:** "Windows protected your PC" → *More info → Run anyway*.
+* **"Smart App Control blocked an app" (Windows 11):** this stricter check does not allow unknown programs without a
+  publisher certificate and offers no "Run anyway". What you can do: [Guide](docs/GUIDE.md#smart-app-control).
 
 | File | System |
 |---|---|
@@ -134,6 +136,9 @@ Package repositories and packages are signed (apt/dnf with a dedicated GPG key).
 Snap are updated automatically with every version once their operators have approved fpt; until then use the
 other ways. **There is deliberately no Flatpak:** Flatpak apps run sandboxed and may not open drives
 directly – which is exactly what fpt has to do.
+
+⚠️ **On Chocolatey the package is called `festplatten-toolkit`, not `fpt`:** `choco install fpt` installs a completely
+different program (Flexera Policy Tool).
 
 ---
 
@@ -304,7 +309,8 @@ report every missing or outdated translation.
 ## Code signing and privacy
 
 The Windows programs are currently **not** signed with a publisher certificate, so Windows SmartScreen may
-report an "Unknown publisher" (*More info → Run anyway*). To check that a download is genuine, use the
+report an "Unknown publisher" (*More info → Run anyway*), and **Smart App Control** (Windows 11) may block fpt
+completely, see the [Guide](docs/GUIDE.md#smart-app-control). To check that a download is genuine, use the
 Ed25519-signed checksums of every release, see [SECURITY.md](SECURITY.md).
 
 **Privacy:** This program will not transfer any information to other networked systems unless
