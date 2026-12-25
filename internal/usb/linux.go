@@ -8,12 +8,14 @@ import (
 	"io"
 	"path"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/imaging"
+	"github.com/flexit01/festplatten/internal/ordered"
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -58,42 +60,9 @@ func WriteStream(r io.Reader, dst disk.Device, o WriteOptions) (*imaging.Result,
 		o.Progress.Reset("Schreibe Abbild", o.Size)
 	}
 	t0 := time.Now()
-	h := sha256.New()
-	const bs = 4 << 20
-	buf := disk.AlignedBuf(bs)
-	var off int64
-	for {
-		if o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 {
-			return nil, fmt.Errorf("abgebrochen")
-		}
-		k, rerr := io.ReadFull(r, buf)
-		end := rerr == io.EOF || rerr == io.ErrUnexpectedEOF
-		if rerr != nil && !end {
-			return nil, fmt.Errorf("Abbild lesen: %v", rerr)
-		}
-		if k > 0 {
-			if !dst.IsFile() && off+int64(k) > devSize {
-				return nil, fmt.Errorf("das Abbild ist größer als der Stick (%s) – bitte einen größeren Stick nehmen", ui.SI(devSize))
-			}
-			h.Write(buf[:k])
-			w := k
-			if !dst.IsFile() && w%ss != 0 {
-				w = (w + ss - 1) / ss * ss
-				for i := k; i < w; i++ {
-					buf[i] = 0
-				}
-			}
-			if _, err := dst.WriteAt(buf[:w], off); err != nil {
-				return nil, fmt.Errorf("Schreibfehler bei %s: %v", ui.SI(off), err)
-			}
-			off += int64(k)
-			if o.Progress != nil {
-				o.Progress.Set(off)
-			}
-		}
-		if end {
-			break
-		}
+	off, sum, err := copyToStick(r, dst, o, ss)
+	if err != nil {
+		return nil, err
 	}
 	if off == 0 {
 		return nil, fmt.Errorf("das Abbild ist leer")
@@ -120,17 +89,83 @@ func WriteStream(r io.Reader, dst disk.Device, o WriteOptions) (*imaging.Result,
 	if o.Progress != nil {
 		o.Progress.Finish()
 	}
-	res := &imaging.Result{Bytes: off, SHA256: hex.EncodeToString(h.Sum(nil)), Elapsed: time.Since(t0)}
+	res := &imaging.Result{Bytes: off, SHA256: sum, Elapsed: time.Since(t0)}
 	if o.WantSHA256 != "" && !strings.EqualFold(o.WantSHA256, res.SHA256) {
 		return res, fmt.Errorf("Prüfsumme des entpackten Abbilds stimmt nicht (erwartet %s, erhalten %s)", o.WantSHA256, res.SHA256)
 	}
 	if o.Verify {
-		if err := verifyStick(dst, res, bs, o); err != nil {
+		if err := verifyStick(dst, res, streamBlock, o); err != nil {
 			return res, err
 		}
 	}
 	_ = disk.RereadPartitions(dst)
 	return res, nil
+}
+
+const streamBlock = 4 << 20
+
+type streamChunk struct {
+	buf []byte
+	n   int
+}
+
+// copyToStick liest, rechnet die SHA-256 und schreibt gleichzeitig: Der Stick wartet nicht auf das Entpacken oder
+// Herunterladen und umgekehrt.
+func copyToStick(r io.Reader, dst disk.Device, o WriteOptions, ss int) (off int64, sum string, err error) {
+	h := sha256.New()
+	free := sync.Pool{New: func() interface{} { return disk.AlignedBuf(streamBlock) }}
+	stopped := func() bool { return o.Stop != nil && atomic.LoadInt32(o.Stop) != 0 }
+	read := func(emit func(streamChunk) bool) error {
+		for {
+			if stopped() {
+				return fmt.Errorf("abgebrochen")
+			}
+			c := streamChunk{buf: free.Get().([]byte)}
+			var rerr error
+			c.n, rerr = io.ReadFull(r, c.buf)
+			end := rerr == io.EOF || rerr == io.ErrUnexpectedEOF
+			if rerr != nil && !end {
+				return fmt.Errorf("Abbild lesen: %v", rerr)
+			}
+			if c.n > 0 && !emit(c) || end {
+				return nil
+			}
+		}
+	}
+	hash := func() func(streamChunk) streamChunk { // genau ein Arbeiter: der Reihe nach
+		return func(c streamChunk) streamChunk {
+			h.Write(c.buf[:c.n])
+			return c
+		}
+	}
+	write := func(c streamChunk) error {
+		if stopped() {
+			return fmt.Errorf("abgebrochen")
+		}
+		if !dst.IsFile() && off+int64(c.n) > dst.Size() {
+			return fmt.Errorf("das Abbild ist größer als der Stick (%s) – bitte einen größeren Stick nehmen", ui.SI(dst.Size()))
+		}
+		w := c.n
+		if !dst.IsFile() && w%ss != 0 {
+			w = (w + ss - 1) / ss * ss
+			for i := c.n; i < w; i++ {
+				c.buf[i] = 0
+			}
+		}
+		if _, err := dst.WriteAt(c.buf[:w], off); err != nil {
+			return fmt.Errorf("Schreibfehler bei %s: %v", ui.SI(off), err)
+		}
+		off += int64(c.n)
+		free.Put(c.buf)
+		if o.Progress != nil {
+			o.Progress.Set(off)
+		}
+		return nil
+	}
+	if err := ordered.Run(1, read, hash, write); err != nil {
+		return off, "", err
+	}
+	return off, hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // verifyStick liest das Geschriebene am Cache vorbei zurück und vergleicht es.

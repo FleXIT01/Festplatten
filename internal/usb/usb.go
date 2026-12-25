@@ -145,8 +145,11 @@ macOS (Intel):   sudo ./fpt/fpt-macos-amd64    (macOS 10.13–10.15: fpt-macos-l
 Ohne Parameter startet das interaktive Menü. "fpt gui" öffnet die Browser-Oberfläche.
 Ordner "zertifikate": Ablage für Löschzertifikate. Ordner "iso": zusätzliche Images.
 `
-	_ = os.MkdirAll(filepath.Join(dstDir, "iso"), 0o755)
-	_ = os.MkdirAll(filepath.Join(dstDir, "zertifikate"), 0o755)
+	for _, n := range []string{"iso", "zertifikate"} {
+		if err := os.MkdirAll(filepath.Join(dstDir, n), 0o755); err != nil {
+			return copied, err
+		}
+	}
 	if err := os.WriteFile(filepath.Join(dstDir, "LIESMICH.txt"), []byte(strings.ReplaceAll(readme, "\n", "\r\n")), 0o644); err != nil {
 		return copied, err
 	}

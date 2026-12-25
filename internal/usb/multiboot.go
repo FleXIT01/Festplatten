@@ -130,7 +130,9 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 	if err := putGrubModules(w, o.Assets, "i386-pc", "x86_64-efi"); err != nil {
 		return err
 	}
-	_ = w.Mkdir("/iso")
+	if err := w.Mkdir("/iso"); err != nil {
+		return err
+	}
 	for _, iso := range o.ISOs {
 		ui.Info("Kopiere %s ...", filepath.Base(iso))
 		if err := put("/iso/"+filepath.Base(iso), iso); err != nil {
@@ -145,13 +147,17 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 	if ents, err := os.ReadDir(o.BinDir); err == nil {
 		for _, e := range ents {
 			if !e.IsDir() && strings.HasPrefix(e.Name(), "fpt") && !strings.HasSuffix(e.Name(), ".iso") {
-				_ = put("/fpt/"+e.Name(), filepath.Join(o.BinDir, e.Name()))
+				if err := put("/fpt/"+e.Name(), filepath.Join(o.BinDir, e.Name())); err != nil {
+					return fmt.Errorf("%s kopieren: %v", e.Name(), err)
+				}
 			}
 		}
 	}
 	readme := "Festplatten-Toolkit Multiboot-Stick\r\n\r\nISO-Dateien einfach in den Ordner 'iso' kopieren – sie erscheinen beim Start automatisch im Menü.\r\n" +
 		"Start: BIOS und UEFI, auch mit Secure Boot (signierter shim/GRUB; fremde ISOs starten unter Secure Boot nur, wenn ihr Kernel signiert ist).\r\nProgramme für Windows/Linux/macOS: Ordner 'fpt'.\r\n"
-	_ = putBytes("/LIESMICH.txt", []byte(readme))
+	if err := putBytes("/LIESMICH.txt", []byte(readme)); err != nil {
+		return err
+	}
 	if err := w.Close(); err != nil {
 		return err
 	}

@@ -157,7 +157,7 @@ func putGrubModules(w *fsx.FATWriter, assets string, plats ...string) error {
 		}
 	}
 	if lic := filepath.Join(assets, "GRUB-LIZENZ.txt"); fileExists(lic) {
-		_ = putFile(w, "/boot/grub/LIZENZ.txt", lic)
+		return putFile(w, "/boot/grub/LIZENZ.txt", lic)
 	}
 	return nil
 }
@@ -168,7 +168,10 @@ func putFile(w *fsx.FATWriter, dst, src string) error {
 		return err
 	}
 	defer f.Close()
-	st, _ := f.Stat()
+	st, err := f.Stat()
+	if err != nil {
+		return err
+	}
 	return w.WriteFile(dst, f, st.Size())
 }
 
