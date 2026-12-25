@@ -63,7 +63,7 @@ func resumeChaos(t *testing.T, mid string, seed int64) {
 			var stop int32
 			// pro Lauf höchstens einige Durchgänge schaffen, damit viele Abbrüche entstehen
 			d := &stopper{MemDisk: mem, stop: &stop}
-			d.left.Store(int64(rng.Intn(int(size) * 3)))
+			d.left.Store(int64(rng.Intn(int(size)*3)) + 32*16<<10) // dazu die Stichproben vor dem Fortsetzen
 			res = Run(d, Options{Method: m, Verify: VerifyAll, ChunkSize: 16 << 10, StateFile: stateFile, Stop: &stop})
 			if res.Success {
 				break

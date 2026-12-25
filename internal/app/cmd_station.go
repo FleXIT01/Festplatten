@@ -42,7 +42,7 @@ type stationSlot struct {
 	detail             string
 }
 
-func stationKey(d disk.Info) string { return d.Path + "|" + d.Serial }
+func stationKey(d disk.Info) string { return d.Path + "|" + d.Serial + "|" + d.Instance }
 
 // station ist eine laufende Löschstation. mu schützt slots und alles darin.
 type station struct {
@@ -52,6 +52,8 @@ type station struct {
 	settle   int             // Sekunden zwischen Anschließen und Löschen
 	wipeArgs []string        // Optionen für jeden Löschauftrag, ohne das Gerät
 	initial  map[string]bool // beim Start vorhandene und ausgenommene Geräte: nie anfassen
+	guarded  []disk.Info     // dieselben mit Seriennummer und Größe, falls sie neu angesteckt anders heißen
+	told     map[string]bool // geschützte Laufwerke, die schon gemeldet sind
 	tty      bool
 
 	mu       sync.Mutex
@@ -94,7 +96,7 @@ func cmdStation(args []string) error {
 		return err
 	}
 	st := &station{exe: exe, method: *method, certDir: *certDir, settle: *settle,
-		initial: map[string]bool{}, slots: map[string]*stationSlot{}, tty: ui.IsTerminal(os.Stdout) && !ui.JSONProgress}
+		initial: map[string]bool{}, guarded: list, told: map[string]bool{}, slots: map[string]*stationSlot{}, tty: ui.IsTerminal(os.Stdout) && !ui.JSONProgress}
 	for _, d := range list {
 		st.initial[d.Path] = true
 	}
@@ -139,12 +141,45 @@ func (st *station) event(f string, a ...interface{}) {
 	}
 }
 
+// isGuarded: Steckt hier ein Laufwerk, das beim Start schon da war? Nach einem Wackelkontakt oder Umstecken heißt
+// es oft anders. Fehlt eine Seriennummer (manchmal kommt sie erst später), gelten gleiches Modell und gleiche
+// Größe als dasselbe – lieber ein Laufwerk zu wenig löschen als das falsche. Das gilt auch bei anderer
+// Seriennummer, solange das geschützte Laufwerk fehlt: Manche USB-Adapter melden je Buchse eine andere.
+func (st *station) isGuarded(d disk.Info, list []disk.Info) bool {
+	for _, g := range st.guarded {
+		if g.Serial != "" && sameSerial(g.Serial, d.Serial) {
+			return true
+		}
+		if g.Size == d.Size && g.Model == d.Model && (g.Serial == "" || d.Serial == "" || !stillThere(g, list)) {
+			return true
+		}
+	}
+	return false
+}
+
+// stillThere: Ist das beim Start gesehene Laufwerk g noch (oder wieder) erkennbar angeschlossen?
+func stillThere(g disk.Info, list []disk.Info) bool {
+	for _, d := range list {
+		if g.Serial != "" && sameSerial(g.Serial, d.Serial) || d.Path == g.Path && d.Size == g.Size && d.Instance == g.Instance {
+			return true
+		}
+	}
+	return false
+}
+
 // scan gleicht die Plätze mit den angeschlossenen Laufwerken ab und startet fällige Löschungen.
 func (st *station) scan(list []disk.Info) {
 	now := time.Now()
 	present := map[string]disk.Info{}
 	for _, d := range list {
 		if st.initial[d.Path] || d.System || d.Size <= 0 {
+			continue
+		}
+		if st.isGuarded(d, list) {
+			if !st.told[stationKey(d)] {
+				st.told[stationKey(d)] = true
+				st.event("%s: war beim Start schon angeschlossen (%s, %s) – wird nicht gelöscht", d.Path, d.Model, ui.SI(d.Size))
+			}
 			continue
 		}
 		present[stationKey(d)] = d
@@ -188,7 +223,8 @@ func (st *station) scan(list []disk.Info) {
 // wipe löscht ein Laufwerk in einem eigenen Prozess und hält den Fortschritt im Platz fest.
 func (st *station) wipe(s *stationSlot) {
 	defer st.wg.Done()
-	cmd := exec.Command(st.exe, append([]string{"--yes", "--no-color", "wipe", s.info.Path}, st.wipeArgs...)...)
+	// --expect: Gelöscht wird nur dieses eine Laufwerk, nicht was inzwischen unter seinem Namen steckt.
+	cmd := exec.Command(st.exe, append([]string{"--yes", "--no-color", "--expect", expectArg(s.info), "wipe", s.info.Path}, st.wipeArgs...)...)
 	cmd.Env = append(os.Environ(), "FPT_PROGRESS=json", "FPT_NO_ELEVATE=1")
 	hideWindow(cmd)
 	out, _ := cmd.StdoutPipe()

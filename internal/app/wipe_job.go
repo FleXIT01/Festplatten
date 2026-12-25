@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 
@@ -494,10 +495,10 @@ func (w *wipeRun) overwrite() {
 		stateFile := ""
 		if j.resume && j.cert.dir != "" {
 			_ = os.MkdirAll(j.cert.dir, 0o755)
-			stateFile = fmt.Sprintf("%s/.fpt-wipe-%s.state", j.cert.dir, safeName(w.dev.Serial+"-"+w.inf.Name))
+			stateFile = wipeStateFile(j.cert.dir, w.dev.Serial, w.inf.Name)
 		}
 		w.over = wipe.Run(w.d, wipe.Options{Method: *w.used.Overwrite, Verify: w.used.Verify, SamplePct: j.samplePct, ChunkSize: int(j.chunk), Start: j.start, End: j.end,
-			StateFile: stateFile, StateKey: wipeStateKey(), Progress: w.prog, Log: w.logf, Stop: &Stop})
+			StateFile: stateFile, StateKey: wipeStateKey(), DriveID: wipeDriveID(w.dev), Progress: w.prog, Log: w.logf, Stop: &Stop})
 	}
 	if w.used.Trim && w.over != nil && w.over.Success {
 		w.trimNote = trimAll(w.d)
@@ -509,6 +510,32 @@ func (w *wipeRun) overwrite() {
 		}
 		w.sample = sampleContent(w.d)
 	}
+}
+
+// wipeStateFile liefert die Fortsetzungsdatei eines Laufwerks. Heißt es nach dem Anstecken anders (sdb → sdc),
+// wird sein Stand unter dem neuen Namen weitergeführt.
+func wipeStateFile(dir, serial, name string) string {
+	want := filepath.Join(dir, ".fpt-wipe-"+safeName(serial+"-"+name)+".state")
+	if _, err := os.Stat(want); err == nil || safeName(serial) == "" {
+		return want
+	}
+	prefix := ".fpt-wipe-" + safeName(serial) + "-"
+	ents, _ := os.ReadDir(dir) // kein Glob: Der Ordnername darf Sonderzeichen enthalten
+	for _, e := range ents {
+		if strings.HasPrefix(e.Name(), prefix) && strings.HasSuffix(e.Name(), ".state") {
+			_ = os.Rename(filepath.Join(dir, e.Name()), want)
+			break
+		}
+	}
+	return want
+}
+
+// wipeDriveID: Seriennummer und Modell; ohne Seriennummer leer, dann zählt der Gerätename.
+func wipeDriveID(dev *cert.DeviceSection) string {
+	if safeName(dev.Serial) == "" {
+		return ""
+	}
+	return dev.Serial + "|" + dev.Model
 }
 
 // ---------- Zertifikat und Ergebnis ----------

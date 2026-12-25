@@ -3687,6 +3687,10 @@ var plPairs = [...][2]string{
 	{"Name for %s shortened to %d characters: %q → %q", "Nazwa dla %s skrócona do %d znaków: %q → %q"},
 	{"The search in %s is already finished, there is nothing to resume. Report: %s", "Wyszukiwanie w %s jest już zakończone, nie ma czego wznawiać. Raport: %s"},
 	{"the run in the output folder is already finished", "przebieg w folderze wyjściowym jest już zakończony"},
+	{"%s was unplugged and plugged in again – nothing more will be written", "%s odłączono i podłączono ponownie – nic więcej nie zostanie zapisane"},
+	{"%w – unplugged or loose connection? Progress is saved: plug it in again and resume", "%w – odłączony lub słaby styk? Postęp jest zapisany: podłącz ponownie i wznów"},
+	{"Drive no longer reachable – unplugged or loose connection? (%w)", "Dysk nie jest już dostępny – odłączony lub słaby styk? (%w)"},
+	{"Drive no longer reachable – unplugged or loose connection? It is NOT completely erased. Plug it in again and restart the erase", "Dysk nie jest już dostępny – odłączony lub słaby styk? NIE został całkowicie wymazany. Podłącz go ponownie i uruchom wymazywanie jeszcze raz"},
 }
 
 func init() { register("pl", plPairs[:]) }

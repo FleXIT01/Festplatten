@@ -21,7 +21,7 @@ func TestStation(t *testing.T) {
 	var calls int32
 	existing := disk.Info{Path: "sim:ata:vorhanden", Serial: "ALT", Size: 64 << 20, Model: "Alt"}
 	quick := disk.Info{Path: "sim:ata:kurz", Serial: "KURZ", Size: 64 << 20, Model: "Kurz"}
-	neu := disk.Info{Path: "sim:ata:station1", Serial: "SIM-ST1", Size: 64 << 20, Model: "FPT Simulated ata"}
+	neu := disk.Info{Path: "sim:ata:station1", Serial: "SIM0000001", Size: 64 << 20, Model: "FPT Simulated ata"}
 	stationDisks = func() ([]disk.Info, error) {
 		n := atomic.AddInt32(&calls, 1)
 		switch {
@@ -75,7 +75,7 @@ func TestStationVerschont(t *testing.T) {
 	}
 	st.scan([]disk.Info{{Path: "sim:ata:neu", Serial: "D", Size: 1 << 20}})
 	st.wg.Wait()
-	if s := st.slots["sim:ata:neu|D"]; s == nil || s.state != "fehler" {
+	if s := st.slots["sim:ata:neu|D|"]; s == nil || s.state != "fehler" {
 		t.Fatalf("nicht startbarer Löschauftrag nicht als Fehler vermerkt: %+v", s)
 	}
 	if err := st.summary(); err == nil {
@@ -101,5 +101,39 @@ func TestStationExclude(t *testing.T) {
 	out := mustOK(t, "station", "--confirm-station", "--cert-dir", t.TempDir(), "--settle", "0", "--interval", "20ms", "--exclude", "sim:ata:tabu")
 	if strings.Contains(out, "erkannt") || !strings.Contains(out, "0 Laufwerk(e) gelöscht") {
 		t.Fatalf("ausgenommenes Laufwerk angefasst:\n%s", out)
+	}
+}
+
+// Wackelkontakt: Ein beim Start vorhandenes Laufwerk verschwindet kurz und heißt danach anders. Es darf nie gelöscht
+// werden – auch nicht, wenn es keine Seriennummer meldet oder diese erst später kommt.
+func TestStationSchuetztNeuAngestecktes(t *testing.T) {
+	st := &station{initial: map[string]bool{"/dev/sdb": true, "/dev/sdc": true}, told: map[string]bool{}, slots: map[string]*stationSlot{}, settle: 3600,
+		guarded: []disk.Info{{Path: "/dev/sdb", Serial: "WD-1", Model: "Elements", Size: 2000}, {Path: "/dev/sdc", Model: "Flash Disk", Size: 500}}}
+	st.scan([]disk.Info{
+		{Path: "/dev/sdd", Serial: "WD-1", Model: "Elements", Size: 2000, Instance: "s9"},
+		{Path: "/dev/sde", Model: "Elements", Size: 2000, Instance: "s10"}, // Seriennummer noch nicht da
+		{Path: "/dev/sdf", Model: "Flash Disk", Size: 500, Instance: "s11"},
+		{Path: "/dev/sdg", Serial: "WD-2", Model: "Elements", Size: 2000, Instance: "s12"}, // wirklich neu
+	})
+	if len(st.slots) != 1 {
+		t.Fatalf("%d Laufwerke vorgemerkt, erwartet nur das neue: %v", len(st.slots), st.slots)
+	}
+	for k := range st.slots {
+		if !strings.HasPrefix(k, "/dev/sdg|WD-2") {
+			t.Errorf("falsches Laufwerk vorgemerkt: %s", k)
+		}
+	}
+}
+
+// Meldet ein USB-Adapter nach dem Umstecken eine andere Seriennummer, bleibt das vermisste Laufwerk geschützt.
+func TestStationSchuetztBeiWechselnderSeriennummer(t *testing.T) {
+	g := disk.Info{Path: "/dev/sdb", Serial: "PORT-1", Model: "Elements", Size: 2000, Instance: "s5"}
+	d := disk.Info{Path: "/dev/sdc", Serial: "PORT-4", Model: "Elements", Size: 2000, Instance: "s9"}
+	st := &station{guarded: []disk.Info{g}}
+	if !st.isGuarded(d, []disk.Info{d}) {
+		t.Error("vermisstes Laufwerk mit neuer Seriennummer würde gelöscht")
+	}
+	if st.isGuarded(d, []disk.Info{g, d}) {
+		t.Error("baugleiches neues Laufwerk abgelehnt, obwohl das geschützte noch steckt")
 	}
 }

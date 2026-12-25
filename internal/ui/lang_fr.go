@@ -3687,6 +3687,10 @@ var frPairs = [...][2]string{
 	{"Name for %s shortened to %d characters: %q → %q", "Nom pour %s raccourci à %d caractères : %q → %q"},
 	{"The search in %s is already finished, there is nothing to resume. Report: %s", "La recherche dans %s est déjà terminée, il n'y a rien à reprendre. Rapport : %s"},
 	{"the run in the output folder is already finished", "l'exécution dans le dossier de sortie est déjà terminée"},
+	{"%s was unplugged and plugged in again – nothing more will be written", "%s a été débranché puis rebranché – plus rien ne sera écrit"},
+	{"%w – unplugged or loose connection? Progress is saved: plug it in again and resume", "%w – débranché ou faux contact ? La progression est enregistrée : rebranchez et reprenez"},
+	{"Drive no longer reachable – unplugged or loose connection? (%w)", "Lecteur inaccessible – débranché ou faux contact ? (%w)"},
+	{"Drive no longer reachable – unplugged or loose connection? It is NOT completely erased. Plug it in again and restart the erase", "Lecteur inaccessible – débranché ou faux contact ? Il n'est PAS entièrement effacé. Rebranchez-le et relancez l'effacement"},
 }
 
 func init() { register("fr", frPairs[:]) }

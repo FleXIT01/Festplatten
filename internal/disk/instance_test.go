@@ -1,0 +1,106 @@
+package disk
+
+import (
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+)
+
+// virtual steckt eine Image-Datei als virtuelles Laufwerk an und liefert dessen Pfad und das Abstecken.
+func virtual(t *testing.T, img string) (dev string, eject func()) {
+	t.Helper()
+	run := func(name string, args ...string) string {
+		out, err := exec.Command(name, args...).CombinedOutput()
+		if err != nil {
+			t.Skipf("%s %v: %v %s", name, args, err, out)
+		}
+		return string(out)
+	}
+	switch runtime.GOOS {
+	case "linux":
+		dev = strings.TrimSpace(run("losetup", "-f", "--show", img))
+		return dev, func() { run("losetup", "-d", dev) }
+	case "darwin":
+		dev = strings.Fields(run("hdiutil", "attach", "-nomount", "-imagekey", "diskimage-class=CRawDiskImage", img))[0]
+		return dev, func() { run("hdiutil", "detach", "-force", dev) }
+	}
+	script := filepath.Join(t.TempDir(), "dp.txt")
+	diskpart := func(cmds string) {
+		if err := os.WriteFile(script, []byte(fmt.Sprintf("select vdisk file=\"%s\"\r\n%s\r\n", img, cmds)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		run("diskpart", "/s", script)
+	}
+	before, _ := List()
+	diskpart("attach vdisk")
+	for end := time.Now().Add(15 * time.Second); time.Now().Before(end); time.Sleep(200 * time.Millisecond) {
+		now, _ := List()
+		for _, d := range now {
+			if d.Virtual && findInfoIn(before, d.Path) == nil {
+				return d.Path, func() { diskpart("detach vdisk") }
+			}
+		}
+	}
+	t.Fatal("VHD nach dem Anstecken nicht in der Liste")
+	return
+}
+
+// Zweimal dasselbe Abbild anstecken: Größe und Name können gleich sein, die Kennung des Ansteckens nie. Solange
+// es steckt, bleibt sie gleich. Ein offener Griff merkt, dass das Laufwerk weg ist.
+func TestAnsteckKennung(t *testing.T) {
+	img := filepath.Join(t.TempDir(), "platte.vhd")
+	if runtime.GOOS == "windows" {
+		s := filepath.Join(t.TempDir(), "neu.txt")
+		_ = os.WriteFile(s, []byte(fmt.Sprintf("create vdisk file=\"%s\" maximum=16 type=fixed\r\n", img)), 0o600)
+		if out, err := exec.Command("diskpart", "/s", s).CombinedOutput(); err != nil {
+			t.Skipf("diskpart: %v %s", err, out)
+		}
+	} else if err := os.WriteFile(img, make([]byte, 16<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for i := 0; i < 3; i++ {
+		dev, eject := virtual(t, img)
+		inf := FindInfo(dev)
+		if inf == nil || inf.Instance == "" {
+			eject()
+			t.Fatalf("%s: keine Kennung (%+v)", dev, inf)
+		}
+		if seen[inf.Instance] {
+			t.Errorf("neu angesteckt, aber dieselbe Kennung %s", inf.Instance)
+		}
+		seen[inf.Instance] = true
+		d, err := Open(dev, OpenOptions{Raw: true})
+		if err != nil {
+			eject()
+			t.Fatal(err)
+		}
+		if Lost(d) {
+			t.Error("angestecktes Laufwerk gilt als abgesteckt")
+		}
+		if _, err := d.ReadAt(AlignedBuf(4096), 0); err != nil {
+			t.Error(err)
+		}
+		time.Sleep(300 * time.Millisecond)
+		if again := FindInfo(dev); again == nil || again.Instance != inf.Instance {
+			t.Errorf("Kennung ändert sich ohne Umstecken: %+v statt %s", again, inf.Instance)
+		}
+		if runtime.GOOS == "linux" { // ein Loop-Gerät bleibt, solange es offen ist
+			d.Close()
+			eject()
+			continue
+		}
+		eject()
+		for end := time.Now().Add(5 * time.Second); !Lost(d) && time.Now().Before(end); time.Sleep(50 * time.Millisecond) {
+		}
+		if !Lost(d) {
+			t.Error("Abstecken nicht bemerkt")
+		}
+		d.Close()
+	}
+}

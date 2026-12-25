@@ -125,15 +125,15 @@ and points `fpt update` to the right command.
 | **macOS, Linux (Homebrew)** | `brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten`<br>`brew install fpt` | `brew upgrade fpt` |
 | **Windows (winget)** *(once approved by Microsoft)* | `winget install FleXIT01.Festplatten-Toolkit` | `winget upgrade FleXIT01.Festplatten-Toolkit` |
 | **Windows (Scoop)** | `scoop bucket add festplatten https://github.com/FleXIT01/Festplatten`<br>`scoop install fpt` | `scoop update fpt` |
-| **Windows (Chocolatey)** *(coming soon)* | `choco install festplatten-toolkit` | `choco upgrade festplatten-toolkit` |
+| **Windows (Chocolatey)** | `choco install festplatten-toolkit` | `choco upgrade festplatten-toolkit` |
 | **Single packages** | `.deb`, `.rpm`, `.pkg.tar.zst` (Arch) and `.apk` (Alpine) are attached to every release | – |
 
 The packages contain the program, a man page (`man fpt`), tab completion for bash, zsh and fish and the
 application menu entry. Without a package, `fpt completion bash|zsh|fish|powershell` sets up completion
 (see `fpt completion --help`).
 
-Package repositories and packages are signed (apt/dnf with a dedicated GPG key). winget, Chocolatey, AUR and
-Snap are updated automatically with every version once their operators have approved fpt; until then use the
+Package repositories and packages are signed (apt/dnf with a dedicated GPG key). Chocolatey reviews every new
+version and can therefore lag a few days behind. winget, AUR and Snap are updated automatically with every version once their operators have approved fpt; until then use the
 other ways. **There is deliberately no Flatpak:** Flatpak apps run sandboxed and may not open drives
 directly – which is exactly what fpt has to do.
 

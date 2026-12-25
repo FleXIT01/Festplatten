@@ -45,6 +45,9 @@ type Options struct {
 	MaxBadSectors int
 	// StateFile ermöglicht Fortsetzen nach Unterbrechung.
 	StateFile string
+	// DriveID: Seriennummer und Modell. Damit gehört ein Stand auch dann zum Laufwerk, wenn es nach dem
+	// Anstecken anders heißt. Leer: Es zählt der Gerätename.
+	DriveID string
 	// StateKey: Schlüssel für den HMAC über die Fortsetzungsdatei. Gesetzt, wird ein Stand ohne
 	// gültigen HMAC (verändert, fremd, alt) verworfen – das Löschen beginnt dann von vorn, statt
 	// Bereiche als „schon überschrieben“ zu übernehmen.
@@ -182,6 +185,7 @@ func makeGenerators(m Method, keys [][]byte, chunk int) ([]generator, error) {
 
 type state struct {
 	Device    string     `json:"device"`
+	DriveID   string     `json:"drive_id,omitempty"`
 	Size      int64      `json:"size"`
 	MethodID  string     `json:"method"`
 	Start     int64      `json:"start"`
@@ -241,6 +245,10 @@ func loadState(path string, key []byte) *state {
 }
 
 // ---------- Engine ----------
+
+// ErrLost: Das Laufwerk antwortet nicht mehr (abgesteckt, Wackelkontakt, Karte gewechselt). Das sind keine
+// defekten Sektoren – der Stand bleibt gespeichert, nach dem Anstecken geht es dort weiter.
+var ErrLost = errors.New("Laufwerk nicht mehr erreichbar – abgesteckt oder Wackelkontakt? Es ist NICHT vollständig gelöscht. Neu anstecken und das Löschen noch einmal starten")
 
 // ErrAborted signalisiert einen Benutzerabbruch.
 var ErrAborted = errors.New("vom Benutzer abgebrochen")
@@ -328,10 +336,19 @@ func newRun(d disk.Device, o Options) (*run, error) {
 		res: &Result{Device: d.Path(), MethodID: o.Method.ID, MethodName: o.Method.Name, Start: o.Start, End: o.End,
 			SectorSize: sectorSize(d), Started: time.Now(), VerifyMode: string(o.Verify)}}
 	keys := make([][]byte, len(o.Method.Passes))
-	if st := loadState(o.StateFile, o.StateKey); st != nil && st.matches(d, o) {
+	st := loadState(o.StateFile, o.StateKey)
+	if st != nil && st.matches(d, o) {
 		for i, k := range st.Keys {
 			keys[i], _ = hex.DecodeString(k)
 		}
+		if !stillWritten(d, o, st, keys) {
+			o.logf("Auf dem Laufwerk steht nicht, was zuletzt geschrieben wurde – das Löschen beginnt von vorn")
+			st = nil
+		}
+	} else {
+		st = nil
+	}
+	if st != nil {
 		r.resume(st)
 	} else {
 		for i := range keys {
@@ -346,7 +363,7 @@ func newRun(d disk.Device, o Options) (*run, error) {
 		return r, err
 	}
 	r.gens = gens
-	r.st = &state{Device: d.Path(), Size: d.Size(), MethodID: o.Method.ID, Start: o.Start, End: o.End, Result: r.res, Verify: VerifyMode(r.res.VerifyMode),
+	r.st = &state{Device: d.Path(), DriveID: o.DriveID, Size: d.Size(), MethodID: o.Method.ID, Start: o.Start, End: o.End, Result: r.res, Verify: VerifyMode(r.res.VerifyMode),
 		Pass: r.pass, Offset: r.offset}
 	for _, k := range keys {
 		r.st.Keys = append(r.st.Keys, hex.EncodeToString(k))
@@ -357,7 +374,7 @@ func newRun(d disk.Device, o Options) (*run, error) {
 // matches: gehört der Stand zu diesem Laufwerk, Verfahren und Bereich? Eine Stelle außerhalb des Bereichs
 // (fpt bis 2.13, Teillöschung mit zu vielen defekten Sektoren) würde fremde Daten überschreiben.
 func (st *state) matches(d disk.Device, o Options) bool {
-	return st.Device == d.Path() && st.Size == d.Size() && st.MethodID == o.Method.ID &&
+	return (st.Device == d.Path() || o.DriveID != "" && st.DriveID == o.DriveID) && st.Size == d.Size() && st.MethodID == o.Method.ID &&
 		st.Start == o.Start && st.End == o.End && len(st.Keys) == len(o.Method.Passes) && st.Result != nil &&
 		st.Pass >= 0 && st.Pass <= len(o.Method.Passes) && st.Offset >= o.Start && st.Offset <= o.End
 }
@@ -420,6 +437,9 @@ func (r *run) runPass(i int) error {
 		return err
 	}
 	if err := r.d.Sync(); err != nil {
+		if disk.Lost(r.d) {
+			return ErrLost
+		}
 		// Ohne erfolgreiches Sync ist nicht sicher, dass die Daten auf dem Laufwerk angekommen sind.
 		return fmt.Errorf(ui.T("Durchgang %d nicht sicher auf das Laufwerk geschrieben (Sync: %v)"), i+1, err)
 	}
@@ -542,25 +562,22 @@ func writePass(d disk.Device, o Options, gen generator, from int64, pr *PassResu
 	lastCk := time.Now()
 	for j := range jobs {
 		if o.stopped() {
-			checkpoint(j.off)
+			if d.Sync() == nil {
+				checkpoint(j.off)
+			}
 			return written, ErrAborted
 		}
 		if _, err := d.WriteAt(j.buf, j.off); err != nil {
-			// sektorweise nachschreiben, defekte Sektoren protokollieren
-			for s := int64(0); s < int64(len(j.buf)); s += ss {
-				e := s + ss
-				if e > int64(len(j.buf)) {
-					e = int64(len(j.buf))
-				}
-				sec := disk.AlignedBuf(int(e - s))
-				copy(sec, j.buf[s:e])
-				if _, err := d.WriteAt(sec, j.off+s); err != nil {
-					bad[j.off+s] = true
-					pr.WriteErrors = append(pr.WriteErrors, j.off+s)
-					if len(bad) > o.MaxBadSectors {
-						return written, fmt.Errorf("zu viele defekte Sektoren (%d) – Laufwerk physisch vernichten", len(bad))
-					}
-				}
+			broken, err := writeSectors(d, j, ss, o.MaxBadSectors-len(bad))
+			if err != nil {
+				return written, err
+			}
+			for _, b := range broken {
+				bad[b] = true
+			}
+			pr.WriteErrors = append(pr.WriteErrors, broken...)
+			if len(bad) > o.MaxBadSectors {
+				return written, fmt.Errorf("zu viele defekte Sektoren (%d) – Laufwerk physisch vernichten", len(bad))
 			}
 			if o.Progress != nil {
 				o.Progress.SetExtra(ui.Red(fmt.Sprintf(" Fehler: %d", len(bad))))
@@ -572,37 +589,47 @@ func writePass(d disk.Device, o Options, gen generator, from int64, pr *PassResu
 		}
 		free <- j.buf[:cap(j.buf)]
 		if time.Since(lastCk) > 10*time.Second {
-			checkpoint(j.off + int64(len(j.buf)))
+			// Erst sichern, dann merken: Beim Abstecken ginge verloren, was nur im Zwischenspeicher steht.
+			if d.Sync() == nil {
+				checkpoint(j.off + int64(len(j.buf)))
+			}
 			lastCk = time.Now()
 		}
 	}
 	return written, nil
 }
 
+// sampleOffsets wählt die Prüfstellen der Stichproben-Verifikation; nil heißt: alles prüfen.
+func sampleOffsets(o Options, chunk int64) []int64 {
+	if o.Verify != VerifySample || o.SamplePct <= 0 || o.SamplePct >= 100 {
+		return nil
+	}
+	var offsets []int64
+	total := (o.End - o.Start + chunk - 1) / chunk
+	want := int64(float64(total) * o.SamplePct / 100)
+	if want < 1 {
+		want = 1
+	}
+	// Stichproben mit kryptographischem Zufall: die Prüfstellen dürfen nicht
+	// vorhersagbar sein, sonst könnte manipulierte Firmware gezielt nur sie löschen
+	pick := map[int64]bool{0: true, total - 1: true}
+	for int64(len(pick)) < want && int64(len(pick)) < total {
+		pick[RandIndex(total)] = true
+	}
+	for k := range pick {
+		offsets = append(offsets, o.Start+k*chunk)
+	}
+	sort.Slice(offsets, func(a, b int) bool { return offsets[a] < offsets[b] })
+	if o.Progress != nil {
+		o.Progress.Reset(fmt.Sprintf("Stichproben-Verifikation %.0f%%", o.SamplePct), int64(len(offsets))*chunk)
+	}
+	return offsets
+}
+
 func verifyPass(d disk.Device, o Options, gen generator, pr *PassResult, bad map[int64]bool) error {
 	ss := int64(d.SectorSize())
 	chunk := int64(o.ChunkSize)
-	var offsets []int64
-	if o.Verify == VerifySample && o.SamplePct > 0 && o.SamplePct < 100 {
-		total := (o.End - o.Start + chunk - 1) / chunk
-		want := int64(float64(total) * o.SamplePct / 100)
-		if want < 1 {
-			want = 1
-		}
-		// Stichproben mit kryptographischem Zufall: die Prüfstellen dürfen nicht
-		// vorhersagbar sein, sonst könnte manipulierte Firmware gezielt nur sie löschen
-		pick := map[int64]bool{0: true, total - 1: true}
-		for int64(len(pick)) < want && int64(len(pick)) < total {
-			pick[RandIndex(total)] = true
-		}
-		for k := range pick {
-			offsets = append(offsets, o.Start+k*chunk)
-		}
-		sort.Slice(offsets, func(a, b int) bool { return offsets[a] < offsets[b] })
-		if o.Progress != nil {
-			o.Progress.Reset(fmt.Sprintf("Stichproben-Verifikation %.0f%%", o.SamplePct), int64(len(offsets))*chunk)
-		}
-	}
+	offsets := sampleOffsets(o, chunk)
 	expect := disk.AlignedBuf(o.ChunkSize)
 	buf := disk.AlignedBuf(o.ChunkSize)
 	check := func(off int64, n int64) error {
@@ -618,6 +645,9 @@ func verifyPass(d disk.Device, o Options, gen generator, pr *PassResult, bad map
 		if rerr == nil && bytes.Equal(b, e) {
 			pr.VerifiedBytes += n
 			return nil
+		}
+		if rerr != nil && gone(d, off, ss) {
+			return ErrLost
 		}
 		for s := int64(0); s < n; s += ss {
 			end := s + ss

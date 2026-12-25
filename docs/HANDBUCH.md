@@ -52,7 +52,8 @@ fpt cert verify zertifikate/*.json            # 4) Zertifikat prüfen
 
 Was passiert: `--method auto` wählt das zur Laufwerksart passende Verfahren – Festplatten werden
 überschrieben, SSDs/NVMe per Firmware-Löschung (inkl. Reservebereiche) mit Markerkontrolle. fpt fragt
-vor dem Schreiben nach und vergleicht Seriennummer und Größe mit der Anzeige (Verwechslungsschutz).
+vor dem Schreiben nach und vergleicht Seriennummer, Größe und den Zeitpunkt des Ansteckens mit der Anzeige (Verwechslungsschutz).
+Wird ein Laufwerk nach der Auswahl ab- und wieder angesteckt, wählst du es deshalb neu aus.
 Danach liegt in `zertifikate/` ein signiertes Zertifikat (JSON + PDF) mit Einstufung nach NIST SP
 800-88 Rev. 2. Oberfläche: **Sicher löschen → Laufwerk löschen**.
 
@@ -466,7 +467,8 @@ unsignierter GRUB wird von der Firmware abgewiesen.
 Für Löschbetriebe mit Wechselrahmen, Docking-Stationen oder USB-Adaptern: `fpt station` wartet auf neu
 angeschlossene Laufwerke und löscht jedes automatisch – mehrere gleichzeitig, mit Zertifikat, Etikett mit
 QR-Code und optional Meldung an die Zentrale. Laufwerke, die beim Start schon da sind (z. B. das
-Systemlaufwerk), bleiben unberührt. Nach dem Anschließen bleiben `--settle` Sekunden (Standard 10), in
+Systemlaufwerk), bleiben unberührt, auch wenn sie nach einem Wackelkontakt anders heißen. Fehlt so ein Laufwerk gerade,
+löscht die Station auch kein anderes mit gleichem Modell und gleicher Größe. Nach dem Anschließen bleiben `--settle` Sekunden (Standard 10), in
 denen Herausziehen den Vorgang abbricht. Die Anzeige zeigt je Laufwerk Modell, Seriennummer, Fortschritt
 und „fertig – entnehmen“.
 

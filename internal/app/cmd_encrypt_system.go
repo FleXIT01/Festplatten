@@ -69,15 +69,26 @@ func bitlockerVolume(target string) (string, error) {
 	}
 }
 
+// bitlockerTarget liefert den Laufwerksbuchstaben zum Ziel und prüft, ob dahinter das bestätigte Laufwerk steckt.
+func bitlockerTarget(target string) (vol string, inf *disk.Info, err error) {
+	if vol, err = bitlockerVolume(target); err != nil {
+		return
+	}
+	if err = ensureSameDrive(disk.ResolvePath(target), nil, nil); err != nil { // bestätigt war das Laufwerk, nicht der Buchstabe
+		return
+	}
+	if inf, err = checkWritable(vol, false); err != nil {
+		return
+	}
+	return vol, inf, stillSame(inf)
+}
+
 func encryptBitLocker(target, keyDir string, full bool) error {
 	if runtime.GOOS != "windows" {
 		return fmt.Errorf("BitLocker lässt sich nur unter Windows einrichten – für alle Systeme: --type veracrypt")
 	}
-	vol, err := bitlockerVolume(target)
+	vol, inf, err := bitlockerTarget(target)
 	if err != nil {
-		return err
-	}
-	if _, err := checkWritable(vol, false); err != nil {
 		return err
 	}
 	pw, err := askNewPassword("Neues Kennwort (mindestens 8 Zeichen): ")
@@ -85,6 +96,9 @@ func encryptBitLocker(target, keyDir string, full bool) error {
 		return err
 	}
 	ui.Header("Mit BitLocker verschlüsseln")
+	if err := stillSame(inf); err != nil { // während der Kennworteingabe umgesteckt?
+		return err
+	}
 	st, err := blPS(vol, "", `if (-not (Get-Command Enable-BitLocker -ErrorAction SilentlyContinue)) { throw 'BitLocker ist hier nicht vorhanden' }
 $v = Get-BitLockerVolume -MountPoint $m
 Write-Output ([string]$v.VolumeStatus)`)
@@ -189,6 +203,9 @@ func encryptAPFS(target, label string, forceSys bool) error {
 	}
 	if label == "" {
 		label = "Geheim"
+	}
+	if err := stillSame(inf); err != nil {
+		return err
 	}
 	node := strings.TrimPrefix(strings.TrimPrefix(disk.ResolvePath(target), "/dev/"), "r")
 	run := func(stdin string, args ...string) error {

@@ -109,6 +109,9 @@ func deviceGone(err error) bool {
 		strings.Contains(s, "file already closed") || strings.Contains(s, "device does not exist") || strings.Contains(s, "device is not connected")
 }
 
+// errLost: Quelle oder Ziel ist nicht mehr angesteckt. Der Text gehört zu deviceGone (no such device).
+var errLost = fmt.Errorf("Laufwerk nicht mehr erreichbar – abgesteckt oder Wackelkontakt? (%w)", syscall.ENODEV)
+
 var retryDelay = 500 * time.Millisecond
 
 // readBlock liest einen Block. Fehler werden (USB-Aussetzer) wiederholt; bleibt es dabei und ist
@@ -121,6 +124,9 @@ func readBlock(src disk.Device, b []byte, off int64, skip bool, errs *int64) err
 		}
 		if err = disk.ReadFull(src, b, off); err == nil || deviceGone(err) {
 			break
+		}
+		if disk.Lost(src) {
+			return errLost
 		}
 	}
 	if err == nil || !skip || deviceGone(err) {
@@ -151,6 +157,9 @@ func writeBlock(dst disk.Device, b []byte, off int64) error {
 		}
 		if _, err = dst.WriteAt(b, off); err == nil || deviceGone(err) {
 			return err
+		}
+		if disk.Lost(dst) { // Linux meldet beim Schreiben auf ein abgestecktes Laufwerk nur „kein Platz mehr“
+			return errLost
 		}
 	}
 	return err

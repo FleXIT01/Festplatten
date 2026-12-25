@@ -3687,6 +3687,10 @@ var itPairs = [...][2]string{
 	{"Name for %s shortened to %d characters: %q → %q", "Nome per %s abbreviato a %d caratteri: %q → %q"},
 	{"The search in %s is already finished, there is nothing to resume. Report: %s", "La ricerca in %s è già terminata, non c'è nulla da riprendere. Rapporto: %s"},
 	{"the run in the output folder is already finished", "l'esecuzione nella cartella di destinazione è già terminata"},
+	{"%s was unplugged and plugged in again – nothing more will be written", "%s è stato scollegato e ricollegato – non verrà scritto altro"},
+	{"%w – unplugged or loose connection? Progress is saved: plug it in again and resume", "%w – scollegato o contatto difettoso? L'avanzamento è salvato: ricollegare e riprendere"},
+	{"Drive no longer reachable – unplugged or loose connection? (%w)", "Unità non più raggiungibile – scollegata o contatto difettoso? (%w)"},
+	{"Drive no longer reachable – unplugged or loose connection? It is NOT completely erased. Plug it in again and restart the erase", "Unità non più raggiungibile – scollegata o contatto difettoso? NON è stata cancellata completamente. Ricollegarla e riavviare la cancellazione"},
 }
 
 func init() { register("it", itPairs[:]) }

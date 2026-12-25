@@ -179,6 +179,9 @@ func (e *encryptJob) device(target string) error {
 	_ = disk.RereadPartitions(d)
 	if e.system() {
 		d.Close() // das Laufwerk ist sonst belegt
+		if err := stillSame(inf); err != nil {
+			return err
+		}
 		if err := e.systemFormat(target); err != nil {
 			return err
 		}

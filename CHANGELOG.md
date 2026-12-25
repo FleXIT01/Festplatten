@@ -24,6 +24,22 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   ein Drittel weniger, wenn das Laufwerk nicht bremst.
 - **Tresore** brauchen kaum noch Arbeitsspeicher. Bisher musste der ganze Ordner mehrfach hineinpassen.
 
+### Sicherer beim Löschen
+- **Immer das richtige Laufwerk:** fpt merkt sich jetzt auch, wann ein Laufwerk angesteckt wurde. Wird ein Stick zwischen
+  Auswahl und Löschen abgezogen oder gegen einen baugleichen getauscht, schreibt fpt nichts und du wählst neu aus. Bisher
+  ging der falsche Stick durch, wenn Name, Größe und Seriennummer gleich waren. Das gilt jetzt auch für Partitionen und fürs
+  Formatieren und Verschlüsseln.
+- **Löschstation (`fpt station`):** Hatte ein beim Start vorhandenes Laufwerk einen Wackelkontakt und hieß danach anders,
+  galt es als neu und wurde **gelöscht**. Jetzt erkennt fpt es wieder und lässt es in Ruhe.
+- **Wackelkontakt mitten im Löschen:** fpt sagt jetzt, dass das Laufwerk weg ist, statt es für defekt zu halten. Startest du nach dem
+  Anstecken das Löschen neu, macht es dort weiter, wo es war, auch wenn das Laufwerk anders heißt. Vorher prüft fpt, ob
+  wirklich dasselbe steckt.
+- **Wackelkontakt beim Retten (`fpt rescue`):** Wurde die Quelle abgezogen, galt der ganze Rest als defekt und die Rettung als
+  fertig. War das Ziel voll oder abgesteckt, zählten heile Stellen der Quelle als defekt. Jetzt hält fpt an, und du kannst
+  später weitermachen.
+- **macOS:** Direkt nach dem Anstecken konnte die Laufwerksliste kurz leer sein. fpt fragt jetzt nach und schützt das
+  Startlaufwerk auch dann, wenn macOS nicht antwortet.
+
 ### Behoben
 - **Abstürze bei beschädigten Laufwerken und Abbildern:** Unsinnige Längenangaben ließen fpt auf 32-Bit-Systemen abstürzen,
   etwa bei btrfs, F2FS, LVM, Storage Spaces, DMG, Windows-ISOs und Videos. Bei der Suche nach Schattenkopien konnte fpt

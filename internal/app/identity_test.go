@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -122,11 +123,13 @@ func TestParseExpect(t *testing.T) {
 		path   string
 		serial string
 		size   int64
+		inst   string
 		bad    bool
 	}{
 		{in: "/dev/sdb=WD-123:500107862016", path: "/dev/sdb", serial: "WD-123", size: 500107862016},
 		{in: `\\.\PhysicalDrive2=S4EV:NE0:1000204886016`, path: `\\.\PhysicalDrive2`, serial: "S4EV:NE0", size: 1000204886016},
 		{in: "/dev/sdc=:16008609792", path: "/dev/sdc", serial: "", size: 16008609792},
+		{in: "/dev/sdc=:16008609792@s42", path: "/dev/sdc", serial: "", size: 16008609792, inst: "s42"},
 		{in: "/dev/sdb", bad: true},
 		{in: "/dev/sdb=WD:groß", bad: true},
 		{in: "=WD:1", bad: true},
@@ -138,7 +141,7 @@ func TestParseExpect(t *testing.T) {
 			}
 			continue
 		}
-		if err != nil || p != c.path || id.Serial != c.serial || id.Size != c.size {
+		if err != nil || p != c.path || id.Serial != c.serial || id.Size != c.size || id.Instance != c.inst {
 			t.Errorf("%q → %q %+v %v", c.in, p, id, err)
 		}
 	}
@@ -155,5 +158,41 @@ func TestJobEnvAllowsExpect(t *testing.T) {
 	out, err := jobEnvVars(map[string]string{expectEnv: "/dev/sdb=WD:1"})
 	if err != nil || len(out) != 1 || out[0] != expectEnv+"=/dev/sdb=WD:1" {
 		t.Fatalf("%v %v", out, err)
+	}
+}
+
+// Baugleiche Sticks ohne (oder mit derselben) Seriennummer unterscheidet nur die Kennung des Ansteckens.
+func TestBaugleicherStickErkannt(t *testing.T) {
+	for _, serial := range []string{"", "0123456789ABCDEF"} {
+		a := disk.Info{Path: "/dev/sdb", Serial: serial, Size: 16008609792, Instance: "s20"}
+		_, want, err := parseExpect(expectArg(a))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := want.differs(idOf(&a)); diff != "" {
+			t.Errorf("%q: dasselbe Laufwerk abgelehnt: %s", serial, diff)
+		}
+		a.Instance = "s23"
+		if want.differs(idOf(&a)) == "" {
+			t.Errorf("%q: getauschter Stick nicht erkannt", serial)
+		}
+	}
+}
+
+// Nach dem Umstecken heißt das Laufwerk anders: Der Fortsetzungsstand kommt mit, ein fremder bleibt liegen.
+func TestWipeStateFolgtDemLaufwerk(t *testing.T) {
+	dir := t.TempDir()
+	alt := wipeStateFile(dir, "WD-1", "sdb")
+	if err := os.WriteFile(alt, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if f := wipeStateFile(dir, "WD-12", "sdc"); fileExists(f) {
+		t.Error("Stand eines fremden Laufwerks übernommen")
+	}
+	if f := wipeStateFile(dir, "", "sdc"); fileExists(f) {
+		t.Error("ohne Seriennummer übernommen")
+	}
+	if f := wipeStateFile(dir, "WD-1", "sdc"); !fileExists(f) || fileExists(alt) {
+		t.Error("Stand nach dem Umstecken nicht gefunden")
 	}
 }

@@ -2,7 +2,21 @@
 // Laufwerksliste: einlesen und Änderungen (an- und abgesteckt) von selbst erkennen.
 
 // Dasselbe Laufwerk? Der Gerätename allein genügt nicht – nach dem Umstecken kann ein anderes so heißen.
-const sameDisk = (a, b) => a.path === b.path && (a.serial || '') === (b.serial || '') && a.size === b.size && (a.model || '') === (b.model || '');
+// instance ändert sich bei jedem Anstecken; die Seriennummer kommt unter Linux manchmal erst einen Moment später.
+const sameDisk = (a, b) => a.path === b.path && a.size === b.size && (a.model || '') === (b.model || '') && (a.instance || '') === (b.instance || '') && (!!a.instance || (a.serial || '') === (b.serial || ''));
+// Laufwerk zu einem Pfad; bei einer Partition das Laufwerk, auf dem sie liegt, mit ihrer Größe
+function diskOf(path) {
+  for (const d of S.disks) {
+    if (d.path === path) return d;
+    const p = path && (d.partitions || []).find(p => p.path === path || p.name === path);
+    if (p) return { ...d, size: p.size || d.size };
+  }
+}
+// Bestätigte Identität für fpt (FPT_EXPECT)
+function expectOf(path) {
+  const d = diskOf(path);
+  return d ? `${path}=${d.serial || ''}:${d.size}${d.instance ? '@' + d.instance : ''}` : '';
+}
 const partSig = d => JSON.stringify((d.partitions || []).map(p => [p.path, p.start, p.size]));
 const allParam = () => S.showVirtual ? '&all=1' : '';
 
@@ -34,7 +48,7 @@ async function loadDisks(smart) {
 function dropPicked(gone) {
   if (!W || !(location.hash || '').startsWith('#/task/') || !$('#form')) return;
   readForm();
-  const paths = new Set(gone.flatMap(d => [d.path, ...(d.partitions || []).map(p => p.path), ...((d.table && d.table.parts) || []).map(p => p.path)]));
+  const paths = new Set(gone.flatMap(d => [d.path, ...(d.partitions || []).flatMap(p => [p.path, p.name]), ...((d.table && d.table.parts) || []).map(p => p.path)]));
   let hit = false;
   for (const f of W.t.fields) {
     const v = W.val[f.k];
@@ -71,7 +85,7 @@ async function watchDisks() {
     takeDisks(next);
     S.mark = mark; S.reread = null;
     // Die Seriennummer kommt unter Linux manchmal einen Moment später: kein zweiter Hinweis dafür
-    const like = (a, b) => a.path === b.path && a.size === b.size && (a.model || '') === (b.model || '') && (!a.serial || !b.serial || a.serial === b.serial);
+    const like = (a, b) => a.path === b.path && a.size === b.size && (a.model || '') === (b.model || '') && (!a.serial || !b.serial || a.serial === b.serial || !!a.instance && a.instance === b.instance);
     const say = (d, title, kind, go) => { if (!d.virtual && d.size > 0) toast(`<b>${title}</b><br><span class="small">${esc(d.model || d.path)}</span> <span class="mut small">· ${sz(d.size)}</span>`, kind, go); };
     for (const d of next) if (!old.some(o => like(o, d))) say(d, 'Laufwerk angesteckt', 'ok', () => { location.hash = diskURL(d.path); });
     for (const d of old) if (!next.some(o => like(d, o))) say(d, 'Laufwerk entfernt', '');

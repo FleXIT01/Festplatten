@@ -458,6 +458,7 @@ func List() ([]Info, error) {
 		exeDrive = strings.ToUpper(filepath.VolumeName(exe))
 	}
 	var out []Info
+	since := arrivals()
 	misses := 0
 	for n := 0; n < 128 && misses < 16; n++ {
 		path := fmt.Sprintf(`\\.\PhysicalDrive%d`, n)
@@ -467,7 +468,7 @@ func List() ([]Info, error) {
 			continue
 		}
 		misses = 0
-		inf := Info{Path: path, Name: fmt.Sprintf("PhysicalDrive%d", n), Index: n, LogicalSector: 512}
+		inf := Info{Path: path, Name: fmt.Sprintf("PhysicalDrive%d", n), Index: n, LogicalSector: 512, Instance: since[n]}
 		if desc := queryProperty(h, 0, 1024); len(desc) >= 36 {
 			inf.Removable = desc[10] != 0
 			inf.Vendor = cstrAt(desc, binary.LittleEndian.Uint32(desc[12:]))

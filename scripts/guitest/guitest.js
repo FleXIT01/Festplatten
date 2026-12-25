@@ -1028,7 +1028,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     const failsBefore = fails;
     const mk = (path, model, serial, size, media = 'HDD', o = {}) => ({ path, name: base(path), model, serial, size, media, transport: 'sata', removable: false, system: false, partitions: [], ...o });
     const base = p => p.split('/').pop();
-    const A = mk('/dev/a', 'Platte A', 'A1', 1e12), B = mk('/dev/b', 'Stick B', 'B1', 6e10, 'Flash', { transport: 'usb', removable: true }), C = mk('/dev/b', 'Archivplatte C', 'C9', 4e12);
+    const A = mk('/dev/a', 'Platte A', 'A1', 1e12), B = mk('/dev/b', 'Stick B', 'B1', 6e10, 'Flash', { transport: 'usb', removable: true, instance: 's7', partitions: [{ name: 'b1', path: '/dev/b1', size: 5e10, mountpoints: [] }] }), C = mk('/dev/b', 'Archivplatte C', 'C9', 4e12);
     let now = [A], mark = 1, asked = [], runs = [];
     const plug = l => { now = l; mark++; };
     const match = u => ['/api/disks', '/api/disk-mark', '/api/usage', '/api/run', '/api/wipe-plan', '/api/disk'].includes(u.pathname);
@@ -1087,7 +1087,11 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.fill('#confIn', 'LÖSCHEN');
     await page.click('#confOk');
     await until('Auftrag startet nicht', () => /Start fehlgeschlagen/.test($('#toasts').textContent));
-    if (runs.length !== 1 || runs[0].env.FPT_EXPECT !== '/dev/b=B1:60000000000') fail('Erkennung: bestätigtes Laufwerk nicht mitgegeben: ' + JSON.stringify(runs));
+    if (runs.length !== 1 || runs[0].env.FPT_EXPECT !== '/dev/b=B1:60000000000@s7') fail('Erkennung: bestätigtes Laufwerk nicht mitgegeben: ' + JSON.stringify(runs));
+    // Baugleicher Stick mit derselben Seriennummer: Nur die Kennung des Ansteckens ist neu
+    if (await page.evaluate(() => expectOf('/dev/b1')) !== '/dev/b1=B1:50000000000@s7') fail('Erkennung: Partition ohne Identität ihres Laufwerks');
+    plug([A, { ...B, instance: 's9' }]);
+    await until('baugleicher Stick übernimmt die Auswahl', () => $('#form select[data-k=dev]').value === '' && W.val.dev === '');
     // Laufwerksseite
     await page.evaluate(() => { location.hash = diskURL('/dev/b'); });
     await until('Laufwerksseite öffnet nicht', () => /Stick B/.test($('#view h1') && $('#view h1').textContent));

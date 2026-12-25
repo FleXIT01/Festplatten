@@ -667,6 +667,9 @@ func formatPartition(d disk.Device, inf *disk.Info, t *part.Table, p *part.Parti
 	default:
 		return fmt.Errorf("Formatieren auf %s nicht unterstützt", runtime.GOOS)
 	}
+	if err := stillSame(inf); err != nil {
+		return err
+	}
 	ui.Info("Formatiere mit dem Systemformatierer: %s", strings.Join(cmd.Args, " "))
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {

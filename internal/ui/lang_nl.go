@@ -3687,6 +3687,10 @@ var nlPairs = [...][2]string{
 	{"Name for %s shortened to %d characters: %q → %q", "Naam voor %s ingekort tot %d tekens: %q → %q"},
 	{"The search in %s is already finished, there is nothing to resume. Report: %s", "De zoekactie in %s is al klaar, er valt niets te hervatten. Rapport: %s"},
 	{"the run in the output folder is already finished", "de uitvoering in de uitvoermap is al klaar"},
+	{"%s was unplugged and plugged in again – nothing more will be written", "%s is losgekoppeld en opnieuw aangesloten – er wordt niets meer geschreven"},
+	{"%w – unplugged or loose connection? Progress is saved: plug it in again and resume", "%w – losgekoppeld of slecht contact? De voortgang is opgeslagen: opnieuw aansluiten en hervatten"},
+	{"Drive no longer reachable – unplugged or loose connection? (%w)", "Schijf niet meer bereikbaar – losgekoppeld of slecht contact? (%w)"},
+	{"Drive no longer reachable – unplugged or loose connection? It is NOT completely erased. Plug it in again and restart the erase", "Schijf niet meer bereikbaar – losgekoppeld of slecht contact? Hij is NIET volledig gewist. Sluit hem opnieuw aan en start het wissen nog een keer"},
 }
 
 func init() { register("nl", nlPairs[:]) }

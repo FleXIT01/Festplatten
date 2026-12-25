@@ -99,6 +99,7 @@ func openDevice(path string, o OpenOptions) (Device, error) {
 		ps = ss
 	}
 	d.sector, d.phys = int(ss), int(ps)
+	d.mark = openMark(f)
 	return d, nil
 }
 
@@ -110,6 +111,40 @@ func setNoCache(f *os.File) bool {
 	}
 	_, _, e = syscall.Syscall(syscall.SYS_FCNTL, f.Fd(), syscall.F_SETFL, fl|syscall.O_DIRECT)
 	return e == 0
+}
+
+// transportOf leitet die Anbindung aus dem Namen und dem sysfs-Pfad ab.
+func transportOf(name, sys string) string {
+	switch {
+	case strings.HasPrefix(name, "nvme"):
+		return "nvme"
+	case strings.HasPrefix(name, "loop"):
+		return "loop"
+	case strings.HasPrefix(name, "md"):
+		return "raid"
+	case strings.HasPrefix(name, "mmcblk"):
+		return "mmc"
+	case strings.Contains(sys, "/usb"):
+		return "usb"
+	case strings.HasPrefix(name, "vd") || strings.Contains(sys, "virtio"):
+		return "virtio"
+	case strings.Contains(sys, "/ata"):
+		return "sata"
+	case strings.Contains(sys, "/host"):
+		return "scsi"
+	}
+	return "unbekannt"
+}
+
+// usbSerial liest die Seriennummer des USB-Geräts, zu dem der sysfs-Pfad gehört. udev legt seine Verweise erst
+// kurz nach dem Anstecken an, in kleinen Systemen gar nicht.
+func usbSerial(sys string) string {
+	for d := sys; strings.Contains(d, "/usb"); d = filepath.Dir(d) {
+		if _, err := os.Stat(d + "/idVendor"); err == nil {
+			return readStr(d + "/serial")
+		}
+	}
+	return ""
 }
 
 // FlushCache verwirft den Puffer-Cache des Block-Devices (für ehrliche Verifikation).
@@ -404,7 +439,7 @@ func List() ([]Info, error) {
 		if size == 0 {
 			continue
 		}
-		inf := Info{Path: "/dev/" + name, Name: name, Index: idx, Size: size}
+		inf := Info{Path: "/dev/" + name, Name: name, Index: idx, Size: size, Instance: instanceOf(name)}
 		idx++
 		inf.LogicalSector = int(readInt(sys + "/queue/logical_block_size"))
 		inf.PhysicalSector = int(readInt(sys + "/queue/physical_block_size"))
@@ -427,26 +462,9 @@ func List() ([]Info, error) {
 			inf.Firmware = readStr(sys + "/device/rev")
 		}
 		real, _ := filepath.EvalSymlinks(sys)
-		switch {
-		case strings.HasPrefix(name, "nvme"):
-			inf.Transport = "nvme"
-		case strings.HasPrefix(name, "loop"):
-			inf.Transport = "loop"
-		case strings.HasPrefix(name, "md"):
-			inf.Transport = "raid"
-		case strings.HasPrefix(name, "mmcblk"):
-			inf.Transport = "mmc"
+		inf.Transport = transportOf(name, real)
+		if inf.Transport == "mmc" {
 			inf.Model = readStr(sys + "/device/name")
-		case strings.Contains(real, "/usb"):
-			inf.Transport = "usb"
-		case strings.HasPrefix(name, "vd") || strings.Contains(real, "virtio"):
-			inf.Transport = "virtio"
-		case strings.Contains(real, "/ata"):
-			inf.Transport = "sata"
-		case strings.Contains(real, "/host"):
-			inf.Transport = "scsi"
-		default:
-			inf.Transport = "unbekannt"
 		}
 		if m := scsiHostRe.FindStringSubmatch(real); m != nil {
 			inf.Driver = readStr("/sys/class/scsi_host/" + m[1] + "/proc_name")
@@ -462,6 +480,9 @@ func List() ([]Info, error) {
 					}
 				}
 			}
+		}
+		if inf.Serial == "" && inf.Transport == "usb" {
+			inf.Serial = usbSerial(real)
 		}
 		if inf.Transport == "loop" {
 			inf.Virtual = true

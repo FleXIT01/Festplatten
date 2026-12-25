@@ -3687,6 +3687,10 @@ var esPairs = [...][2]string{
 	{"Name for %s shortened to %d characters: %q → %q", "Nombre de %s acortado a %d caracteres: %q → %q"},
 	{"The search in %s is already finished, there is nothing to resume. Report: %s", "La búsqueda en %s ya ha terminado, no hay nada que continuar. Informe: %s"},
 	{"the run in the output folder is already finished", "la ejecución en la carpeta de salida ya ha terminado"},
+	{"%s was unplugged and plugged in again – nothing more will be written", "%s se desconectó y se volvió a conectar: no se escribirá nada más"},
+	{"%w – unplugged or loose connection? Progress is saved: plug it in again and resume", "%w: ¿desconectado o mal contacto? El progreso está guardado: vuelva a conectarlo y continúe"},
+	{"Drive no longer reachable – unplugged or loose connection? (%w)", "La unidad ya no responde: ¿desconectada o mal contacto? (%w)"},
+	{"Drive no longer reachable – unplugged or loose connection? It is NOT completely erased. Plug it in again and restart the erase", "La unidad ya no responde: ¿desconectada o mal contacto? NO se ha borrado por completo. Vuelva a conectarla e inicie el borrado de nuevo"},
 }
 
 func init() { register("es", esPairs[:]) }

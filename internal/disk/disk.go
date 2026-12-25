@@ -49,6 +49,9 @@ type Info struct {
 	Virtual bool `json:"virtual,omitempty"`
 	// Driver: Treiber des Speicher-Controllers (Linux: proc_name des SCSI-Hosts, z. B. megaraid_sas).
 	Driver string `json:"driver,omitempty"`
+	// Instance: Kennung dieses einen Ansteckens. Sie ändert sich, sobald das Laufwerk ab- und wieder angesteckt
+	// wird – so lassen sich auch baugleiche Sticks ohne Seriennummer nicht verwechseln. Leer, wenn unbekannt.
+	Instance string `json:"instance,omitempty"`
 }
 
 // Visible liefert die anzuzeigenden Laufwerke: echte Laufwerke immer, virtuelle (Loop/Snap, eingehängte
@@ -138,8 +141,20 @@ type dev struct {
 	phys     int
 	isFile   bool
 	direct   bool
+	mark     uint64 // Linux: welches Anstecken hinter dem Griff steckt (openMark)
 	releases []func()
 }
+
+// Lost meldet, ob das geöffnete Laufwerk abgesteckt oder die Karte getauscht wurde. Der Griff zeigt dann ins
+// Leere; ein unter demselben Namen neu angestecktes Laufwerk wird über ihn nie beschrieben.
+func Lost(d Device) bool {
+	if l, ok := d.(interface{ Lost() bool }); ok {
+		return l.Lost()
+	}
+	return false
+}
+
+func (d *dev) Lost() bool { return !d.isFile && d.lost() }
 
 func (d *dev) ReadAt(p []byte, off int64) (int, error) { return d.f.ReadAt(p, off) }
 func (d *dev) WriteAt(p []byte, off int64) (int, error) {

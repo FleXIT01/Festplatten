@@ -47,6 +47,7 @@ func TestCarveExactFiles(t *testing.T) {
 	want := map[string]int64{}
 	for _, k := range []string{"jpg", "png", "docx", "gz", "pdf"} {
 		copy(d.Data[off:], files[k])
+		d.Data[off+int64(len(files[k]))] = 0 // ein zufälliger Zeilenumbruch hier gälte als Teil der PDF
 		want[k] = off
 		off += (int64(len(files[k]))/512 + 20) * 512
 	}

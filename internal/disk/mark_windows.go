@@ -30,6 +30,7 @@ func Mark() string {
 		}
 		syscall.CloseHandle(h)
 	}
+	fmt.Fprintf(&b, "%v\n", arrivals()) // dasselbe Laufwerk kurz ab- und wieder angesteckt
 	letters, _, _ := k32.NewProc("GetLogicalDrives").Call()
 	fmt.Fprintf(&b, "%x\n", letters)
 	return b.String()

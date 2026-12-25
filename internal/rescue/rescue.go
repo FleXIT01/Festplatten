@@ -155,6 +155,10 @@ func (e *engine) read(pos int64, n int) ([]byte, time.Duration, error) {
 			e.consec = 0
 			return b, dur, nil
 		}
+		if e.lost == nil && e.o.Recover == nil && disk.Lost(e.src) {
+			e.save(true)
+			e.lost = fmt.Errorf("%w – abgesteckt oder Wackelkontakt? Stand ist gespeichert: neu anstecken und fortsetzen", ErrDeviceLost)
+		}
 		if e.o.Recover == nil || e.lost != nil {
 			return b, dur, err
 		}
@@ -659,6 +663,21 @@ func (w *asyncWriter) close() error {
 	return w.err
 }
 
+// nextBlock liefert den nächsten Block ab pos innerhalb von lo bis hi, rückwärts den davor; n = 0: fertig.
+func nextBlock(pos, lo, hi, bs int64, reverse bool) (cur, n int64) {
+	n = hi - pos
+	if reverse {
+		n = pos - lo
+	}
+	if n > bs {
+		n = bs
+	}
+	if reverse {
+		return pos - n, n
+	}
+	return pos, n
+}
+
 // copyPassIn wie copyPass, aber nur innerhalb von limit (nil = überall).
 func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) (err error) {
 	e.m.CurStatus = NonTried
@@ -689,25 +708,9 @@ func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) (err error) {
 			if e.stopped() {
 				return fmt.Errorf("abgebrochen")
 			}
-			var cur, n int64
-			if !reverse {
-				if pos >= end {
-					break
-				}
-				n = bs
-				if end-pos < n {
-					n = end - pos
-				}
-				cur = pos
-			} else {
-				if pos <= r.Pos {
-					break
-				}
-				n = bs
-				if pos-r.Pos < n {
-					n = pos - r.Pos
-				}
-				cur = pos - n
+			cur, n := nextBlock(pos, r.Pos, end, bs, reverse)
+			if n <= 0 {
+				break
 			}
 			if e.m.StatusAt(cur) != NonTried {
 				if !reverse {
@@ -737,6 +740,9 @@ func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) (err error) {
 					continue
 				}
 			} else {
+				if e.lost != nil {
+					return e.lost
+				}
 				e.readErrs++
 				e.m.Set(cur, n, NonTrimmed)
 				if skip {
@@ -772,11 +778,20 @@ func (e *engine) readSector(pos int64) bool {
 		e.readErrs++
 		return false
 	}
-	if werr := e.write(pos, data); werr != nil {
+	if werr := e.write(pos, data); werr != nil { // Das Ziel ist voll oder weg: Der Sektor der Quelle ist nicht defekt.
+		e.lost = fmt.Errorf("Schreibfehler am Ziel bei %d: %v", pos, werr)
 		return false
 	}
 	e.m.NoteWitness(pos, data, int(e.ss)) // gilt erst mit der nächsten (nach Sync gespeicherten) Map
 	return true
+}
+
+// setBad vermerkt einen defekten Sektor – nicht, wenn das Laufwerk oder das Ziel weg ist (e.lost).
+func (e *engine) setBad(pos int64) {
+	if e.lost == nil {
+		e.m.Set(pos, e.ss, BadSector)
+		e.markBad(pos, e.ss)
+	}
 }
 
 // trimPass liest Fehlerbereiche von beiden Rändern sektorweise ein.
@@ -794,8 +809,9 @@ func (e *engine) trimPass() error {
 				lo += e.ss
 				continue
 			}
-			e.m.Set(lo, e.ss, BadSector)
-			e.markBad(lo, e.ss)
+			if e.setBad(lo); e.lost != nil {
+				return e.lost
+			}
 			lo += e.ss
 			break
 		}
@@ -810,8 +826,9 @@ func (e *engine) trimPass() error {
 				hi = s
 				continue
 			}
-			e.m.Set(s, e.ss, BadSector)
-			e.markBad(s, e.ss)
+			if e.setBad(s); e.lost != nil {
+				return e.lost
+			}
 			hi = s
 			break
 		}
@@ -835,9 +852,8 @@ func (e *engine) scrapePass() error {
 			e.m.CurrentPos = p
 			if e.readSector(p) {
 				e.m.Set(p, e.ss, Finished)
-			} else {
-				e.m.Set(p, e.ss, BadSector)
-				e.markBad(p, e.ss)
+			} else if e.setBad(p); e.lost != nil {
+				return e.lost
 			}
 			e.progress()
 			e.save(false)

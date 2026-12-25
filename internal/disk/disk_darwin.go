@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -120,6 +121,7 @@ func darwinSuspend(path string) func() error {
 		return func() error { return nil }
 	}
 	w.d.f.Sync()
+	before := nodeInstance(path)
 	w.d.f.Close()
 	return func() error {
 		if err := unmountDisk(path); err != nil {
@@ -128,6 +130,10 @@ func darwinSuspend(path string) func() error {
 		f, err := os.OpenFile(w.path, w.flag, 0)
 		if err != nil {
 			return fmt.Errorf("%s wieder öffnen: %v", path, err)
+		}
+		if nodeInstance(path) != before { // inzwischen um- oder neu angesteckt
+			f.Close()
+			return fmt.Errorf("%s wurde ab- und wieder angesteckt – es wird nichts mehr geschrieben", path)
 		}
 		w.d.f = f
 		return nil
@@ -199,17 +205,58 @@ func diskutilPlist(args ...string) map[string]interface{} {
 
 var wholeRe = regexp.MustCompile(`^(disk\d+)`)
 
+// diskutilSure fragt bis zu einer Sekunde lang nach: Gleich nach dem An- oder Abstecken antwortet diskutil manchmal
+// nicht oder mit einer leeren Liste. ok sagt, ob die Antwort brauchbar ist.
+func diskutilSure(ok func(map[string]interface{}) bool, args ...string) map[string]interface{} {
+	for i := 0; ; i++ {
+		if m := diskutilPlist(args...); m != nil && ok(m) {
+			return m
+		}
+		if i == 4 {
+			return nil
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// bootDisk liefert das Laufwerk mit dem laufenden System, notfalls die übliche Nummer: Es ist nie ungeschützt.
+func bootDisk() map[string]string {
+	parent := func(m map[string]interface{}) bool { return PlistString(m, "ParentWholeDisk") != "" }
+	if root := diskutilSure(parent, "info", "/"); root != nil {
+		return map[string]string{PlistString(root, "ParentWholeDisk"): "macOS-Startvolume (/)"}
+	}
+	return map[string]string{"disk0": "vermutlich Startlaufwerk (disk0)"}
+}
+
+// diskParts liest die Partitionen eines Eintrags aus „diskutil list“ und wo sie eingehängt sind.
+func diskParts(m map[string]interface{}) (out []PartInfo, mounts []string) {
+	parts, _ := m["Partitions"].([]interface{})
+	for _, p := range parts {
+		pm, _ := p.(map[string]interface{})
+		if pm == nil {
+			continue
+		}
+		pi := PartInfo{Name: PlistString(pm, "DeviceIdentifier"), Path: "/dev/" + PlistString(pm, "DeviceIdentifier"), Size: PlistInt(pm, "Size")}
+		if mp := PlistString(pm, "MountPoint"); mp != "" {
+			pi.Mountpoints = []string{mp}
+			mounts = append(mounts, mp)
+		}
+		out = append(out, pi)
+	}
+	return out, mounts
+}
+
 // List zählt Laufwerke über diskutil (Teil von macOS) auf.
 func List() ([]Info, error) {
-	lst := diskutilPlist("list")
+	lst := diskutilSure(func(m map[string]interface{}) bool {
+		l, _ := m["AllDisksAndPartitions"].([]interface{})
+		return len(l) > 0
+	}, "list")
 	if lst == nil {
 		return listFallback()
 	}
 	// Systemlaufwerk ermitteln
-	sysDisks := map[string]string{}
-	if root := diskutilPlist("info", "/"); root != nil {
-		sysDisks[PlistString(root, "ParentWholeDisk")] = "macOS-Startvolume (/)"
-	}
+	sysDisks := bootDisk()
 	all, _ := lst["AllDisksAndPartitions"].([]interface{})
 	stores := map[string][]string{} // Container-Disk → physische Speicher
 	entries := map[string]map[string]interface{}{}
@@ -252,16 +299,19 @@ func List() ([]Info, error) {
 	sort.Strings(ids)
 	for i, id := range ids {
 		m := entries[id]
-		info := diskutilPlist("info", id)
-		if info == nil {
-			continue
+		info := diskutilSure(func(map[string]interface{}) bool { return true }, "info", id)
+		if nodeInstance("/dev/"+id) == "" {
+			continue // inzwischen abgesteckt
+		}
+		if info == nil { // lieber mit wenigen Angaben zeigen als verschweigen: Die Löschstation schützt, was hier steht
+			info = map[string]interface{}{"TotalSize": m["Size"]}
 		}
 		// APFS-Container u. Ä. sind nur eine Sicht auf ein anderes Laufwerk. Eingehängte Abbilder meldet
 		// macOS auch als „Virtual“ – die gehören in die Liste.
 		if len(stores[id]) > 0 || PlistString(info, "VirtualOrPhysical") == "Virtual" && !strings.EqualFold(PlistString(info, "BusProtocol"), "Disk Image") {
 			continue
 		}
-		inf := Info{Path: "/dev/" + id, RawPath: "/dev/r" + id, Name: id, Index: i}
+		inf := Info{Path: "/dev/" + id, RawPath: "/dev/r" + id, Name: id, Index: i, Instance: nodeInstance("/dev/" + id)}
 		inf.Model = PlistString(info, "MediaName")
 		if inf.Model == "" {
 			inf.Model = PlistString(info, "IORegistryEntryName")
@@ -293,20 +343,7 @@ func List() ([]Info, error) {
 			inf.Transport = "unbekannt"
 		}
 		inf.Virtual = inf.Transport == "disk image" // eingehängtes DMG/ISO
-		if parts, ok := m["Partitions"].([]interface{}); ok {
-			for _, p := range parts {
-				pm, _ := p.(map[string]interface{})
-				if pm == nil {
-					continue
-				}
-				pi := PartInfo{Name: PlistString(pm, "DeviceIdentifier"), Path: "/dev/" + PlistString(pm, "DeviceIdentifier"), Size: PlistInt(pm, "Size")}
-				if mp := PlistString(pm, "MountPoint"); mp != "" {
-					pi.Mountpoints = []string{mp}
-					inf.Mounts = append(inf.Mounts, mp)
-				}
-				inf.Partitions = append(inf.Partitions, pi)
-			}
-		}
+		inf.Partitions, inf.Mounts = diskParts(m)
 		if r, ok := sysDisks[id]; ok {
 			inf.System, inf.SystemReason = true, r
 		} else if id == exeDisk {
@@ -328,7 +365,7 @@ func listFallback() ([]Info, error) {
 		if !re.MatchString(e.Name()) {
 			continue
 		}
-		inf := Info{Path: "/dev/" + e.Name(), RawPath: "/dev/r" + e.Name(), Name: e.Name(), Index: i, Transport: "unbekannt", LogicalSector: 512, PhysicalSector: 512}
+		inf := Info{Path: "/dev/" + e.Name(), RawPath: "/dev/r" + e.Name(), Name: e.Name(), Index: i, Transport: "unbekannt", LogicalSector: 512, PhysicalSector: 512, Instance: nodeInstance("/dev/" + e.Name())}
 		if d, err := openDevice(inf.Path, OpenOptions{}); err == nil {
 			inf.Size = d.Size()
 			inf.LogicalSector = d.SectorSize()

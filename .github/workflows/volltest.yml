@@ -6,7 +6,7 @@ on:
     - cron: '23 3 * * 2'
   push:
     branches: [main]
-    paths: ['version.go', '.github/workflows/volltest.yml', '**/*_windows.go', '**/*_darwin.go', 'internal/zipaes/**', 'scripts/guismoke/**', 'scripts/macapp/**', 'scripts/dmgcheck.sh', 'Starten-*']
+    paths: ['version.go', '.github/workflows/volltest.yml', '**/*_windows.go', '**/*_darwin.go', 'internal/zipaes/**', 'internal/wipe/**', 'internal/app/identity.go', 'internal/app/cmd_station.go', 'internal/disk/**', 'scripts/replugtest.py', 'scripts/guismoke/**', 'scripts/macapp/**', 'scripts/dmgcheck.sh', 'Starten-*']
   workflow_dispatch:
 
 permissions:
@@ -33,6 +33,23 @@ jobs:
       - name: "macOS: echte DMG-Dateien von hdiutil (alle Kompressionen, mehrteilig)"
         if: runner.os == 'macOS'
         run: go build -o fpt-test ./cmd/fpt && sh scripts/dmgcheck.sh ./fpt-test
+
+  umstecken:
+    # Abziehen, Wackelkontakt und baugleiche Sticks beim Löschen – echter Linux-Kern mit USB-Sticks in einer VM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends qemu-system-x86 busybox-static zstd
+          v=$(apt-cache depends linux-image-generic | grep -oE '[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-generic' | head -1)
+          mkdir k && cd k && apt-get download "linux-image-$v" "linux-modules-$v"
+          for d in *.deb; do dpkg-deb -x "$d" x; done
+          cd .. && CGO_ENABLED=0 go build -o fpt-test ./cmd/fpt
+          python3 scripts/replugtest.py ./fpt-test "k/x/boot/vmlinuz-$v" "k/x/lib/modules/$v"
 
   starter:
     # Starten-…: lädt das Programm der neuesten Veröffentlichung, prüft die Prüfsumme und legt es ab

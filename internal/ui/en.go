@@ -3727,4 +3727,8 @@ var enPairs = [...][2]string{
 	{"Name für %s auf %d Zeichen gekürzt: %q → %q", "Name for %s shortened to %d characters: %q → %q"},
 	{"Die Suche in %s ist schon fertig, es gibt nichts fortzusetzen. Bericht: %s", "The search in %s is already finished, there is nothing to resume. Report: %s"},
 	{"Lauf im Ausgabeordner ist schon fertig", "the run in the output folder is already finished"},
+	{"%s wurde ab- und wieder angesteckt – es wird nichts mehr geschrieben", "%s was unplugged and plugged in again – nothing more will be written"},
+	{"%w – abgesteckt oder Wackelkontakt? Stand ist gespeichert: neu anstecken und fortsetzen", "%w – unplugged or loose connection? Progress is saved: plug it in again and resume"},
+	{"Laufwerk nicht mehr erreichbar – abgesteckt oder Wackelkontakt? (%w)", "Drive no longer reachable – unplugged or loose connection? (%w)"},
+	{"Laufwerk nicht mehr erreichbar – abgesteckt oder Wackelkontakt? Es ist NICHT vollständig gelöscht. Neu anstecken und das Löschen noch einmal starten", "Drive no longer reachable – unplugged or loose connection? It is NOT completely erased. Plug it in again and restart the erase"},
 }

@@ -175,10 +175,10 @@ async function startTask() {
   const danger = typeof t.danger === 'function' ? t.danger(v) : !!t.danger;
   // Bestätigt wird das Laufwerk, das jetzt gewählt ist. Steckt danach unter dem Namen ein anderes, verweigert
   // fpt das Schreiben (FPT_EXPECT) – deshalb hier merken und nicht nach dem Bestätigen neu nachschlagen.
-  const picked = S.disks.find(d => d.path === (v[t.target || 'dev'] || v.dev));
+  const picked = diskOf(v[t.target || 'dev'] || v.dev), expect = expectOf(v[t.target || 'dev'] || v.dev);
   if (danger) {
     const target = t.cat === 'case' ? v.fall || S.fall : v[t.target || 'dev'] || v.dev || v.path || '';
-    const d = S.disks.find(d => d.path === target);
+    const d = diskOf(target);
     if (d && d.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
     const ok = await confirmDanger(t.title, target, d, args[0] === 'wipe' ? args : null, args[0] === 'part' && t.umbau);
     if (!ok || stale()) return;
@@ -189,7 +189,7 @@ async function startTask() {
     if (!await confirmAsk(t.title, v.dev, ask) || stale()) return;
   }
   const env = {};
-  if ((danger || ask) && picked) env.FPT_EXPECT = `${picked.path}=${picked.serial || ''}:${picked.size}`; // fpt prüft vor dem ersten Schreiben, ob es noch dasselbe ist
+  if (expect) env.FPT_EXPECT = expect; // fpt prüft vor dem ersten Schreiben, ob es noch dasselbe ist
   for (const f of t.fields) if (f.env && v[f.k]) env[f.env] = v[f.k];
   if (S.fall && args[0] !== 'fall') env.FPT_FALL = S.fall; // Fallakten-Befehle verwalten die Akte selbst
   try {
