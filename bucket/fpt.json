@@ -1,27 +1,27 @@
 {
-    "version": "2.13.1",
+    "version": "2.14.0",
     "description": "Securely wipe drives, recover data, back up, clone, partition and check drives",
     "homepage": "https://github.com/FleXIT01/Festplatten",
     "license": "Apache-2.0",
     "architecture": {
         "64bit": {
             "url": [
-                "https://github.com/FleXIT01/Festplatten/releases/download/v2.13.1/fpt-windows-amd64.exe#/fpt.exe",
-                "https://github.com/FleXIT01/Festplatten/releases/download/v2.13.1/fpt-gui-windows-amd64.exe#/Festplatten-Toolkit.exe"
+                "https://github.com/FleXIT01/Festplatten/releases/download/v2.14.0/fpt-windows-amd64.exe#/fpt.exe",
+                "https://github.com/FleXIT01/Festplatten/releases/download/v2.14.0/fpt-gui-windows-amd64.exe#/Festplatten-Toolkit.exe"
             ],
             "hash": [
-                "0f5b95ba63f84caa21b58eaf41f8782d7d0488451448d20c4720db3e42158d7c",
-                "8f6c502977e60b3740706286520760bdac64c622cc3134f8e860fdaa6be54c65"
+                "9f0f6167da46c89ad813680b787bf8ef96703e7778dcc8eae28ef2237f31a8fe",
+                "4b8fcfed8e8dfb3ee35719841b56e27645f3085bdffebd322152fa0855f31806"
             ]
         },
         "arm64": {
             "url": [
-                "https://github.com/FleXIT01/Festplatten/releases/download/v2.13.1/fpt-windows-arm64.exe#/fpt.exe",
-                "https://github.com/FleXIT01/Festplatten/releases/download/v2.13.1/fpt-gui-windows-arm64.exe#/Festplatten-Toolkit.exe"
+                "https://github.com/FleXIT01/Festplatten/releases/download/v2.14.0/fpt-windows-arm64.exe#/fpt.exe",
+                "https://github.com/FleXIT01/Festplatten/releases/download/v2.14.0/fpt-gui-windows-arm64.exe#/Festplatten-Toolkit.exe"
             ],
             "hash": [
-                "119cac74e289039894108074cdd47d55d16061a75cb451bb09c1bd3c3d40b8a4",
-                "874d1fdca37276e490ebe6b5bb2a3e7db303015382d38801c36d56c967a9c5ae"
+                "53f1a0c079f59f25a6cf3fc7329df1a0882bc0e51fa829beffe3429ae12b65d1",
+                "8fe8d3735dd39ab81541be14a2519f652d39c2e13494fae7d90874653f2735fd"
             ]
         }
     },
