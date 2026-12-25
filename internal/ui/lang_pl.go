@@ -3678,6 +3678,9 @@ var plPairs = [...][2]string{
 	{"too small to test (%s) – is a medium inserted?", "za mały do sprawdzenia (%s) – czy włożono nośnik?"},
 	{"CAUTION: %d blocks could not be read every time – back up your data and watch the drive", "UWAGA: %d bloków nie dało się odczytać za każdym razem – zabezpiecz dane i obserwuj dysk"},
 	{"Write error after %s: %v", "Błąd zapisu po %s: %v"},
+	{"Download stopped – start again to resume it", "Pobieranie zatrzymane – uruchom ponownie, aby wznowić"},
+	{"The partial file no longer matches – downloading from the start", "Częściowy plik już nie pasuje – pobieranie od początku"},
+	{"The partial file does not match the download", "Częściowy plik nie pasuje do pobieranego"},
 }
 
 func init() { register("pl", plPairs[:]) }

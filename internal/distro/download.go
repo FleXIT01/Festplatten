@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"hash"
 	"io"
@@ -21,9 +22,40 @@ import (
 // stallTimeout: so lange darf ein Download ohne ein einziges Byte stehen, dann wird abgebrochen.
 var stallTimeout = 2 * time.Minute
 
+// ErrStopped: auf Wunsch angehalten; die Teildatei bleibt zum Fortsetzen liegen.
+var ErrStopped = errors.New("Download angehalten – erneut starten setzt ihn fort")
+
+// errRange: Der Server hat ab dieser Stelle nichts mehr – die Teildatei gehört nicht (mehr) dazu.
+var errRange = errors.New("Teildatei passt nicht zum Download")
+
+// errMismatch: vollständig geladen, aber mit falscher Prüfsumme.
+type errMismatch struct{ error }
+
+func (c *Client) stopped() bool { return c.Stop != nil && c.Stop() }
+
+// context endet beim Anhalten, auch wenn gerade nichts über die Leitung kommt.
+func (c *Client) context() (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(context.Background())
+	if c.Stop != nil {
+		go func() {
+			t := time.NewTicker(200 * time.Millisecond)
+			defer t.Stop()
+			for !c.Stop() {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+			}
+			cancel()
+		}()
+	}
+	return ctx, cancel
+}
+
 // open startet eine Anfrage ab Byte from (Range) und überwacht Stillstand.
 func (c *Client) open(url string, from int64) (*http.Response, func(), error) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := c.context()
 	req, err := http.NewRequestWithContext(ctx, "GET", c.u(url), nil)
 	if err != nil {
 		cancel()
@@ -38,7 +70,15 @@ func (c *Client) open(url string, from int64) (*http.Response, func(), error) {
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		cancel()
+		if c.stopped() {
+			err = ErrStopped
+		}
 		return nil, nil, err
+	}
+	if resp.StatusCode == http.StatusRequestedRangeNotSatisfiable && from > 0 {
+		resp.Body.Close()
+		cancel()
+		return nil, nil, errRange
 	}
 	if resp.StatusCode != 200 && resp.StatusCode != 206 {
 		resp.Body.Close()
@@ -47,7 +87,7 @@ func (c *Client) open(url string, from int64) (*http.Response, func(), error) {
 	}
 	w := &watchdog{}
 	w.t = time.AfterFunc(stallTimeout, func() { w.stalled.Store(true); cancel() })
-	resp.Body = &watchBody{ReadCloser: resp.Body, w: w}
+	resp.Body = &watchBody{ReadCloser: resp.Body, w: w, stopped: c.stopped}
 	return resp, func() { w.t.Stop(); cancel() }, nil
 }
 
@@ -58,13 +98,17 @@ type watchdog struct {
 
 type watchBody struct {
 	io.ReadCloser
-	w *watchdog
+	w       *watchdog
+	stopped func() bool
 }
 
 func (b *watchBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	if n > 0 {
 		b.w.t.Reset(stallTimeout)
+	}
+	if err != nil && err != io.EOF && b.stopped() {
+		return n, ErrStopped
 	}
 	if err != nil && err != io.EOF && b.w.stalled.Load() {
 		err = fmt.Errorf("Download steht seit %s still – Netzwerk prüfen und erneut starten (der Download wird fortgesetzt)", stallTimeout)
@@ -110,17 +154,36 @@ func copyProg(w io.Writer, r io.Reader, p *ui.Progress) (int64, error) {
 // Download lädt rel nach dest und prüft die SHA-256. Ein abgebrochener Download (dest.part)
 // wird fortgesetzt; eine vorhandene, korrekte Datei wird nicht erneut geladen.
 func (c *Client) Download(rel Release, dest string) error {
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return err
-	}
 	if st, err := os.Stat(dest); err == nil && !st.IsDir() {
 		got, _, err := FileSHA256(dest, ui.NewProgress("Prüfe vorhandene Datei", st.Size()))
 		if err == nil && got == rel.SHA256 {
 			ui.OK("%s ist schon vorhanden und geprüft", filepath.Base(dest))
 			return nil
 		}
-		_ = os.Remove(dest)
 	}
+	return c.Fetch(rel, dest)
+}
+
+// Fetch ist Download, ohne eine vorhandene Datei anzusehen. Sie bleibt, bis die neue vollständig und geprüft ist.
+func (c *Client) Fetch(rel Release, dest string) error {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	resumed, err := c.fetch(rel, dest)
+	if bad := (errMismatch{}); resumed && (errors.Is(err, errRange) || errors.As(err, &bad)) {
+		// Die Teildatei stammt von einer anderen Fassung (etwa vor einem Update geladen): einmal ganz von vorne.
+		ui.Info("Die Teildatei passt nicht mehr – lade von vorne")
+		_ = os.Remove(dest + ".part")
+		_, err = c.fetch(rel, dest)
+	}
+	if err != nil && c.stopped() {
+		return ErrStopped
+	}
+	return err
+}
+
+// fetch ist ein Versuch; resumed sagt, ob er auf einer Teildatei aufbaut.
+func (c *Client) fetch(rel Release, dest string) (resumed bool, err error) {
 	part := dest + ".part"
 	h := sha256.New()
 	var have int64
@@ -131,26 +194,46 @@ func (c *Client) Download(rel Release, dest string) error {
 			h.Reset()
 		}
 	}
+	if have == 0 || hex.EncodeToString(h.Sum(nil)) != rel.SHA256 { // sonst schon vollständig, nur noch nicht umbenannt
+		resumed, err = c.load(rel, part, have, h)
+		if err != nil {
+			return resumed, err
+		}
+	}
+	if got := hex.EncodeToString(h.Sum(nil)); got != rel.SHA256 {
+		_ = os.Remove(part)
+		return resumed, errMismatch{fmt.Errorf("Prüfsumme von %s stimmt nicht (erwartet %s, erhalten %s) – Datei verworfen", rel.File, rel.SHA256, got)}
+	}
+	_ = os.Remove(dest) // Windows: Rename überschreibt keine vorhandene Datei
+	if err := os.Rename(part, dest); err != nil {
+		return resumed, err
+	}
+	ui.OK("%s geladen und geprüft (SHA-256 %s)", rel.File, rel.SHA256)
+	return resumed, nil
+}
+
+// load hängt den Rest ab Byte have an die Teildatei; h hat den Anfang schon gesehen.
+func (c *Client) load(rel Release, part string, have int64, h hash.Hash) (resumed bool, err error) {
 	resp, done, err := c.open(rel.URL, have)
 	if err != nil {
-		return err
+		return have > 0, err
 	}
 	defer done()
 	defer resp.Body.Close()
 	flag := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
 	if have > 0 && resp.StatusCode == 206 && strings.HasPrefix(resp.Header.Get("Content-Range"), "bytes "+strconv.FormatInt(have, 10)+"-") {
-		flag = os.O_WRONLY | os.O_APPEND
+		flag, resumed = os.O_WRONLY|os.O_APPEND, true
 		ui.Info("Setze abgebrochenen Download fort (%s schon vorhanden)", ui.SI(have))
 	} else {
 		have = 0
 		h.Reset()
 		if resp.StatusCode == 206 {
-			return fmt.Errorf("%s: unerwartete Teilantwort", rel.URL)
+			return false, fmt.Errorf("%s: unerwartete Teilantwort", rel.URL)
 		}
 	}
 	f, err := os.OpenFile(part, flag, 0o644)
 	if err != nil {
-		return err
+		return resumed, err
 	}
 	total := int64(-1)
 	if resp.ContentLength >= 0 {
@@ -161,22 +244,13 @@ func (c *Client) Download(rel Release, dest string) error {
 	_, err = copyProg(io.MultiWriter(f, h), resp.Body, p)
 	cerr := f.Close()
 	if err != nil {
-		return fmt.Errorf("Download abgebrochen: %v (erneut starten setzt fort)", err)
+		return resumed, fmt.Errorf("Download abgebrochen: %v (erneut starten setzt fort)", err)
 	}
 	if cerr != nil {
-		return cerr
+		return resumed, cerr
 	}
 	p.Finish()
-	if got := hex.EncodeToString(h.Sum(nil)); got != rel.SHA256 {
-		_ = os.Remove(part)
-		return fmt.Errorf("Prüfsumme von %s stimmt nicht (erwartet %s, erhalten %s) – Datei verworfen", rel.File, rel.SHA256, got)
-	}
-	_ = os.Remove(dest)
-	if err := os.Rename(part, dest); err != nil {
-		return err
-	}
-	ui.OK("%s geladen und geprüft (SHA-256 %s)", rel.File, rel.SHA256)
-	return nil
+	return resumed, nil
 }
 
 func hashInto(h hash.Hash, path string) (string, int64, error) {

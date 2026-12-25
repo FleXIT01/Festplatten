@@ -4,7 +4,7 @@ An der Bedienung ändert sich nichts. Kleine Schritte, nach jedem laufen alle Te
 
 ## Stabiler
 - [x] Schreibfehler werden nirgends mehr verschluckt (volles Laufwerk, Fehler beim Sichern)
-- [ ] Abbruch und Fehler mitten im Lauf: nichts bleibt hängen, keine halben Ergebnisse
+- [x] Abbruch und Fehler mitten im Lauf: nichts bleibt hängen, keine halben Ergebnisse
 - [x] Tests auf gleichzeitige Zugriffe (Race) und Fuzzing über alle Pakete
 
 ## Schneller

@@ -47,6 +47,7 @@ type Client struct {
 	HTTP    *http.Client
 	Rewrite func(string) string
 	UA      string
+	Stop    func() bool // Anhalten; nil: nicht möglich
 }
 
 // NewClient liefert einen Client mit vernünftigen Zeitgrenzen (ohne Gesamtzeitgrenze –
@@ -73,6 +74,9 @@ func (c *Client) get(url string) ([]byte, error) {
 		if err == nil || !retry {
 			return b, err
 		}
+		if c.stopped() {
+			return nil, ErrStopped
+		}
 		lastErr = err
 		time.Sleep(time.Duration(i+1) * retryPause)
 	}
@@ -82,7 +86,9 @@ func (c *Client) get(url string) ([]byte, error) {
 var retryPause = 2 * time.Second
 
 func (c *Client) getOnce(url string) ([]byte, error, bool) {
-	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	parent, end := c.context()
+	defer end()
+	ctx, cancel := context.WithTimeout(parent, time.Minute)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", c.u(url), nil)
 	if err != nil {

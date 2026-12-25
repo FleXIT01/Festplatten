@@ -16,6 +16,7 @@ import (
 
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/config"
+	"github.com/flexit01/festplatten/internal/distro"
 	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/updsign"
 )
@@ -69,6 +70,9 @@ func secureURL(raw string) error {
 	return nil
 }
 
+const userAgent = "fpt-download" // neutral, ohne Benutzer-/Projektdaten
+
+// httpGet ist für kleine Dateien (Prüfsummen, Signatur).
 func httpGet(url string) (*http.Response, error) {
 	if err := secureURL(url); err != nil {
 		return nil, err
@@ -77,8 +81,10 @@ func httpGet(url string) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "fpt-download") // neutral, ohne Benutzer-/Projektdaten
-	resp, err := dlClient.Do(req)
+	req.Header.Set("User-Agent", userAgent)
+	cl := *dlClient
+	cl.Timeout = time.Minute // nur kleine Dateien; große lädt download
+	resp, err := cl.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -175,6 +181,9 @@ func fetchReleaseFile(name, dest string) (string, error) {
 			return want, nil
 		}
 		if err := download(base+"/"+name, dest, want); err != nil {
+			if stopped() {
+				return "", err // angehalten: nicht noch woanders versuchen
+			}
 			lastErr = err
 			continue
 		}
@@ -184,54 +193,11 @@ func fetchReleaseFile(name, dest string) (string, error) {
 }
 
 func download(url, dest, want string) error {
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+	if err := secureURL(url); err != nil {
 		return err
 	}
-	resp, err := httpGet(url)
-	if err != nil {
-		return err
-	}
-	defer resp.Body.Close()
-	tmp := dest + ".part"
-	f, err := os.Create(tmp)
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp)
-	h := sha256.New()
-	p := ui.NewProgress("Herunterladen", resp.ContentLength)
-	buf := make([]byte, 256<<10)
-	for {
-		n, rerr := resp.Body.Read(buf)
-		if n > 0 {
-			h.Write(buf[:n])
-			if _, err := f.Write(buf[:n]); err != nil {
-				f.Close()
-				return err
-			}
-			p.Add(int64(n))
-		}
-		if rerr == io.EOF {
-			break
-		}
-		if rerr != nil {
-			f.Close()
-			return fmt.Errorf("Download abgebrochen: %v", rerr)
-		}
-	}
-	p.Finish()
-	if err := f.Close(); err != nil {
-		return err
-	}
-	if got := hex.EncodeToString(h.Sum(nil)); got != want {
-		return fmt.Errorf("Prüfsumme von %s stimmt nicht (erwartet %s, erhalten %s) – Datei verworfen", filepath.Base(dest), want, got)
-	}
-	_ = os.Remove(dest) // Windows: Rename überschreibt keine vorhandene Datei
-	if err := os.Rename(tmp, dest); err != nil {
-		return err
-	}
-	ui.OK("%s geladen und geprüft (SHA-256 %s)", filepath.Base(dest), want)
-	return nil
+	c := &distro.Client{HTTP: dlClient, UA: userAgent, Stop: stopped}
+	return c.Fetch(distro.Release{URL: url, File: filepath.Base(dest), SHA256: want}, dest)
 }
 
 func fetchHint(what string, err error) error {
@@ -252,6 +218,9 @@ func ensureLiveISO() (string, error) {
 		ui.Info("Keine fpt-live.iso gefunden – lade sie aus der Veröffentlichung (ca. 65 MB, Prüfsumme wird geprüft) …")
 	}
 	if _, err := fetchReleaseFile("fpt-live.iso", dest); err != nil {
+		if stopped() {
+			return "", err
+		}
 		if st, serr := os.Stat(dest); serr == nil && st.Size() > 0 {
 			ui.Warn("Konnte nicht prüfen, ob es eine neuere gibt (%v) – verwende die früher geladene %s", err, dest)
 			return dest, nil
@@ -277,6 +246,9 @@ func ensureAssets(a string) (string, error) {
 	}
 	sum, err := fetchReleaseFile("boot-assets.tar.gz", tgz)
 	if err != nil {
+		if stopped() {
+			return "", err
+		}
 		if fileExistsApp(filepath.Join(dir, "core.img")) {
 			ui.Warn("Konnte nicht prüfen, ob es neuere gibt (%v) – verwende die früher geladenen in %s", err, dir)
 			return dir, nil

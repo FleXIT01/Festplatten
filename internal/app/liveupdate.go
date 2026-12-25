@@ -54,6 +54,8 @@ func latestLiveISO() (string, error) {
 	ui.Info("Hole die neueste fpt-live.iso aus der Veröffentlichung (Prüfsumme wird geprüft) …")
 	if _, err := fetchReleaseFile("fpt-live.iso", dest); err == nil {
 		return dest, nil
+	} else if stopped() {
+		return "", err
 	} else if fileExistsApp(dest) {
 		ui.Warn("Konnte nicht prüfen, ob es eine neuere gibt (%v) – verwende die früher geladene %s", err, dest)
 		return dest, nil

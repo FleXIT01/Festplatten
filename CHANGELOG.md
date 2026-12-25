@@ -61,6 +61,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   auf allen Systemen vorher auf.
 - **„Anhalten“ wirkt jetzt auch** beim Schreiben von ISO- und Linux-Sticks, beim Prüfen von Abbildern und Sicherungen und
   bei `undelete`, `shred`, `thumbs`, `crack`, `photos`, `repair`, `findkey` und Tresoren.
+- **Downloads** (Live-ISO, Linux-Systeme, Updates): „Anhalten“ wirkt jetzt auch dort, und die Live-ISO wird nach einer
+  Unterbrechung fortgesetzt. Blieb die Verbindung stehen, wartete fpt bei Live-ISO und Update endlos. Die früher geladene
+  Live-ISO bleibt erhalten, bis die neue geprüft ist.
 - **Verlorene Partitionen suchen:** Mit LUKS verschlüsselte Partitionen, LVM, F2FS und ReFS fehlten im Ergebnis. Bei LUKS
   schätzt fpt die Größe, weil sie nirgends steht. Defekte Stellen halten die Suche weniger auf, „Anhalten“ wirkt auch dort,
   und aus einer angehaltenen Suche wird keine Tabelle mehr geschrieben.

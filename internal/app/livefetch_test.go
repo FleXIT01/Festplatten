@@ -17,6 +17,8 @@ import (
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/updsign"
+
+	"github.com/flexit01/festplatten/internal/distro"
 )
 
 type fakeRelease struct {
@@ -174,6 +176,23 @@ func TestExtractAssetsRejectsTraversal(t *testing.T) {
 		}
 		if fileExistsApp(filepath.Join(dir, "boese")) || fileExistsApp(filepath.Join(dir, "x", "boese")) {
 			t.Errorf("%q: Datei außerhalb geschrieben", bad)
+		}
+	}
+}
+
+// Angehalten heißt: nichts auf den Stick schreiben – auch nicht die früher geladene ISO.
+func TestUSBLiveDownloadAnhalten(t *testing.T) {
+	_, raw := fat16Image(t)
+	rel := &fakeRelease{files: map[string][]byte{"fpt-live.iso": raw}}
+	rel.serve(t)
+	dest := filepath.Join(fptCacheDir(), "fpt-live.iso")
+	os.MkdirAll(filepath.Dir(dest), 0o755)
+	os.WriteFile(dest, []byte("alt"), 0o644)
+	atomic.StoreInt32(&Stop, 1)
+	defer atomic.StoreInt32(&Stop, 0)
+	for name, f := range map[string]func() (string, error){"ensureLiveISO": ensureLiveISO, "latestLiveISO": latestLiveISO} {
+		if p, err := f(); err != distro.ErrStopped {
+			t.Fatalf("%s: %q, %v", name, p, err)
 		}
 	}
 }

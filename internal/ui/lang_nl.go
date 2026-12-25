@@ -3678,6 +3678,9 @@ var nlPairs = [...][2]string{
 	{"too small to test (%s) – is a medium inserted?", "te klein voor de test (%s) – is er een medium geplaatst?"},
 	{"CAUTION: %d blocks could not be read every time – back up your data and watch the drive", "LET OP: %d blokken konden niet elke keer worden gelezen – maak een back-up en houd de schijf in de gaten"},
 	{"Write error after %s: %v", "Schrijffout na %s: %v"},
+	{"Download stopped – start again to resume it", "Download gestopt – start opnieuw om verder te gaan"},
+	{"The partial file no longer matches – downloading from the start", "Het deelbestand klopt niet meer – download vanaf het begin"},
+	{"The partial file does not match the download", "Het deelbestand hoort niet bij de download"},
 }
 
 func init() { register("nl", nlPairs[:]) }

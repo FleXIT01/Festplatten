@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -271,6 +272,86 @@ func TestDownloadStall(t *testing.T) {
 	err := c.Download(Release{URL: srv.URL + "/x", File: "x", SHA256: strings.Repeat("0", 64)}, filepath.Join(t.TempDir(), "x"))
 	if err == nil || !strings.Contains(err.Error(), "still") || time.Since(start) > 10*time.Second {
 		t.Fatalf("Hänger nicht erkannt: %v nach %v", err, time.Since(start))
+	}
+}
+
+// Anhalten wirkt auch, wenn gerade nichts über die Leitung kommt. Danach geht es an derselben Stelle weiter.
+func TestDownloadAnhalten(t *testing.T) {
+	data := bytes.Repeat([]byte("0123456789abcdef"), 10000)
+	sum := sha256.Sum256(data)
+	hang := make(chan struct{})
+	first := true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if first {
+			first = false
+			w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+			w.Write(data[:50000])
+			w.(http.Flusher).Flush()
+			<-hang
+			return
+		}
+		http.ServeContent(w, r, "x", time.Time{}, bytes.NewReader(data))
+	}))
+	defer srv.Close()
+	defer close(hang)
+	dest := filepath.Join(t.TempDir(), "x")
+	c := NewClient()
+	stop := time.Now().Add(400 * time.Millisecond)
+	c.Stop = func() bool { return time.Now().After(stop) }
+	rel := Release{URL: srv.URL + "/x", File: "x", SHA256: hex.EncodeToString(sum[:])}
+	start := time.Now()
+	if err := c.Download(rel, dest); err != ErrStopped || time.Since(start) > 5*time.Second {
+		t.Fatalf("Anhalten: %v nach %v", err, time.Since(start))
+	}
+	if st, err := os.Stat(dest + ".part"); err != nil || st.Size() != 50000 {
+		t.Fatalf("Teildatei fehlt: %v", err)
+	}
+	c.Stop = nil
+	if err := c.Download(rel, dest); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Eine Teildatei kann zu einer anderen Fassung gehören, zu lang oder schon vollständig sein. Die vorhandene Datei
+// verschwindet erst, wenn die neue geprüft ist.
+func TestDownloadTeildatei(t *testing.T) {
+	data := bytes.Repeat([]byte("neue fassung "), 10000)
+	sum := sha256.Sum256(data)
+	hits := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits++
+		http.ServeContent(w, r, "x", time.Time{}, bytes.NewReader(data))
+	}))
+	defer srv.Close()
+	rel := Release{URL: srv.URL + "/x", File: "x", SHA256: hex.EncodeToString(sum[:])}
+	for name, tc := range map[string]struct {
+		part []byte
+		hits int
+	}{
+		"andere Fassung": {bytes.Repeat([]byte("alte"), 1000), 2},
+		"zu lang":        {make([]byte, len(data)+100), 2},
+		"vollständig":    {data, 0},
+	} {
+		dest := filepath.Join(t.TempDir(), "x")
+		os.WriteFile(dest, []byte("alt"), 0o644)
+		os.WriteFile(dest+".part", tc.part, 0o644)
+		hits = 0
+		if err := NewClient().Download(rel, dest); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if got, _ := os.ReadFile(dest); !bytes.Equal(got, data) || hits != tc.hits {
+			t.Fatalf("%s: Inhalt falsch oder %d Anfragen", name, hits)
+		}
+	}
+	dest := filepath.Join(t.TempDir(), "x")
+	os.WriteFile(dest, []byte("alt"), 0o644)
+	bad := rel
+	bad.URL = "http://127.0.0.1:1/x"
+	if err := NewClient().Download(bad, dest); err == nil {
+		t.Fatal("kein Fehler ohne Verbindung")
+	}
+	if b, _ := os.ReadFile(dest); string(b) != "alt" {
+		t.Fatal("vorhandene Datei ist weg, obwohl nichts Neues geladen wurde")
 	}
 }
 

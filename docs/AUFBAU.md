@@ -46,6 +46,7 @@ Bitte verwenden, statt es neu zu schreiben. Hinter jedem steckt ein Fehler, der 
 | „Laufwerk voll“ erkennen | `disk.IsFull` |
 | Anhalten | `stopped()` in `internal/app`; Pakete bekommen `stop *int32` oder `func() bool` |
 | Fortschritt mit Anzahl statt Bytes | `ui.NewCount`, `Progress.SetOf` |
+| Große Datei laden: anhalten, fortsetzen, prüfen | `distro.Client` (`Fetch`, `Download`) |
 | Adresse aus dem Netz nur mit Verschlüsselung | `config.SecureURL` |
 | Laufwerk mit defekten Sektoren im Test | `testutil.NewMemDisk` |
 | Test braucht ein fremdes Programm | `testutil.Need`, `testutil.Has` |

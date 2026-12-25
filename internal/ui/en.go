@@ -3718,4 +3718,7 @@ var enPairs = [...][2]string{
 	{"zu klein für die Prüfung (%s) – ist ein Medium eingelegt?", "too small to test (%s) – is a medium inserted?"},
 	{"VORSICHT: %d Blöcke ließen sich nicht jedes Mal lesen – Daten sichern und Laufwerk beobachten", "CAUTION: %d blocks could not be read every time – back up your data and watch the drive"},
 	{"Schreibfehler nach %s: %v", "Write error after %s: %v"},
+	{"Download angehalten – erneut starten setzt ihn fort", "Download stopped – start again to resume it"},
+	{"Die Teildatei passt nicht mehr – lade von vorne", "The partial file no longer matches – downloading from the start"},
+	{"Teildatei passt nicht zum Download", "The partial file does not match the download"},
 }

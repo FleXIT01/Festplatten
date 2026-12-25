@@ -17,7 +17,11 @@ import (
 )
 
 // distroClient ist austauschbar (Tests lenken die Quellen auf einen lokalen Server um).
-var distroClient = distro.NewClient
+var distroClient = func() *distro.Client {
+	c := distro.NewClient()
+	c.Stop = stopped
+	return c
+}
 
 type linuxOpts struct {
 	arch     string

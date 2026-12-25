@@ -3678,6 +3678,9 @@ var itPairs = [...][2]string{
 	{"too small to test (%s) – is a medium inserted?", "troppo piccolo per la verifica (%s): è inserito un supporto?"},
 	{"CAUTION: %d blocks could not be read every time – back up your data and watch the drive", "ATTENZIONE: %d blocchi non sono stati leggibili ogni volta: salvare i dati e tenere d'occhio l'unità"},
 	{"Write error after %s: %v", "Errore di scrittura dopo %s: %v"},
+	{"Download stopped – start again to resume it", "Download interrotto: riavviarlo per riprendere"},
+	{"The partial file no longer matches – downloading from the start", "Il file parziale non corrisponde più: si scarica dall'inizio"},
+	{"The partial file does not match the download", "Il file parziale non corrisponde al download"},
 }
 
 func init() { register("it", itPairs[:]) }

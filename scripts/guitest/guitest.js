@@ -49,7 +49,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
   // Der „Standardbrowser“ dieses Tests schreibt nur auf, was er öffnen soll.
   const opened = path.join(tmp, 'geoeffnet.txt'), fakeBin = path.join(tmp, 'bin');
   fs.mkdirSync(fakeBin);
-  fs.writeFileSync(path.join(fakeBin, 'xdg-open'), `#!/bin/sh\nprintf %s "$1" > '${opened}'\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(fakeBin, 'xdg-open'), `#!/bin/sh\nprintf %s "$1" > '${opened}.neu' && mv '${opened}.neu' '${opened}'\n`, { mode: 0o755 });
   env.PATH = fakeBin + path.delimiter + env.PATH;
   let url = await startGUI();
   const api = async (p, body) => {

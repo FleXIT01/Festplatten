@@ -160,6 +160,8 @@ func installUpdate(info *updateInfo) error {
 	}
 	tmp := p.Exe + ".neu"
 	_ = os.Remove(tmp)
+	_ = os.Remove(tmp + ".part")
+	defer os.Remove(tmp + ".part") // neben dem Programm bleibt nichts liegen
 	if err := download(p.AssetURL, tmp, want); err != nil {
 		return err
 	}
