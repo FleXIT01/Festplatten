@@ -587,33 +587,50 @@ func (s *Server) dashboard(p *Principal, r *http.Request) string {
 <div class="bar"><h1>fpt Zentrale – Löschungen</h1><div>%s %s</div></div><div class="m" style="color:#57606a">Ordner %s · TLS-Fingerabdruck %s · Schnittstelle: <a href="/api/openapi.json">/api/openapi.json</a></div>
 <div class="k"><b>%d</b>Zertifikate</div><div class="k"><b class="ok">%d</b>erfolgreich</div><div class="k"><b class="bad">%d</b>fehlgeschlagen</div>`,
 		pageCSS, who, logout, e(s.Dir), s.Fingerprint[:16]+"…", len(recs), ok, bad)
-	if live := s.Live(p); len(live) > 0 {
-		b.WriteString(`<h2>Laufende Löschungen</h2><table><tr><th>Station</th><th>Laufwerk</th><th>Kunde / Auftrag</th><th>Schritt</th><th>Fortschritt</th><th>Tempo</th><th>Rest</th><th>Stand</th></tr>`)
-		for _, l := range live {
-			pct := 0.0
-			if l.Total > 0 {
-				pct = float64(l.Done) * 100 / float64(l.Total)
-			}
-			state := e(l.Stage)
-			switch l.State {
-			case "fertig":
-				state = `<span class="ok">fertig</span>`
-			case "fehler":
-				state = `<span class="bad">Fehler</span> ` + e(l.Stage)
-			}
-			rest := ""
-			if l.ETA > 0 && l.State == "laeuft" {
-				rest = (time.Duration(l.ETA) * time.Second).Round(time.Minute).String()
-			}
-			rate := ""
-			if l.Rate > 0 {
-				rate = human(int64(l.Rate)) + "/s"
-			}
-			fmt.Fprintf(&b, `<tr><td>%s</td><td>%s<div class="m">%s</div></td><td>%s</td><td>%s</td><td><div class="pb"><i style="width:%.0f%%"></i></div>%.1f %%</td><td>%s</td><td>%s</td><td>%s</td></tr>`,
-				e(l.Station), e(strings.TrimSpace(l.Model+" "+l.Device)), e(l.Serial), e(strings.Trim(l.Customer+" / "+l.Job, " /")), state, pct, pct, rate, rest, l.Updated.Local().Format("15:04:05"))
-		}
-		b.WriteString(`</table>`)
+	dashLive(&b, s.Live(p))
+	s.dashJobs(&b, p)
+	dashFilter(&b, f, job, res, q, customers)
+	dashRecords(&b, recs)
+	b.WriteString(`</table></body></html>`)
+	return b.String()
+}
+
+// dashLive: Tabelle der gerade laufenden Löschungen.
+func dashLive(b *strings.Builder, live []Progress) {
+	if len(live) == 0 {
+		return
 	}
+	e := html.EscapeString
+	b.WriteString(`<h2>Laufende Löschungen</h2><table><tr><th>Station</th><th>Laufwerk</th><th>Kunde / Auftrag</th><th>Schritt</th><th>Fortschritt</th><th>Tempo</th><th>Rest</th><th>Stand</th></tr>`)
+	for _, l := range live {
+		pct := 0.0
+		if l.Total > 0 {
+			pct = float64(l.Done) * 100 / float64(l.Total)
+		}
+		state := e(l.Stage)
+		switch l.State {
+		case "fertig":
+			state = `<span class="ok">fertig</span>`
+		case "fehler":
+			state = `<span class="bad">Fehler</span> ` + e(l.Stage)
+		}
+		rest := ""
+		if l.ETA > 0 && l.State == "laeuft" {
+			rest = (time.Duration(l.ETA) * time.Second).Round(time.Minute).String()
+		}
+		rate := ""
+		if l.Rate > 0 {
+			rate = human(int64(l.Rate)) + "/s"
+		}
+		fmt.Fprintf(b, `<tr><td>%s</td><td>%s<div class="m">%s</div></td><td>%s</td><td>%s</td><td><div class="pb"><i style="width:%.0f%%"></i></div>%.1f %%</td><td>%s</td><td>%s</td><td>%s</td></tr>`,
+			e(l.Station), e(strings.TrimSpace(l.Model+" "+l.Device)), e(l.Serial), e(strings.Trim(l.Customer+" / "+l.Job, " /")), state, pct, pct, rate, rest, l.Updated.Local().Format("15:04:05"))
+	}
+	b.WriteString(`</table>`)
+}
+
+// dashJobs: die neuesten Aufträge, die p sehen darf.
+func (s *Server) dashJobs(b *strings.Builder, p *Principal) {
+	e := html.EscapeString
 	var jobs []Job
 	for _, j := range s.Jobs() {
 		if p.SeesCustomer(j.Customer) {
@@ -630,12 +647,17 @@ func (s *Server) dashboard(p *Principal, r *http.Request) string {
 			if j.Expected > 0 {
 				exp = fmt.Sprintf(" von %d", j.Expected)
 			}
-			fmt.Fprintf(&b, `<tr><td class="m">%s</td><td>%s</td><td>%s</td><td>%d%s</td><td class="ok">%d</td><td>%s</td><td><a href="/?auftrag=%s">anzeigen</a> · <a href="/bericht.pdf?auftrag=%s">Sammel-PDF</a></td></tr>`,
+			fmt.Fprintf(b, `<tr><td class="m">%s</td><td>%s</td><td>%s</td><td>%d%s</td><td class="ok">%d</td><td>%s</td><td><a href="/?auftrag=%s">anzeigen</a> · <a href="/bericht.pdf?auftrag=%s">Sammel-PDF</a></td></tr>`,
 				j.ID, e(j.Customer), e(j.Title), j.Done, exp, j.OK, j.Created.Local().Format("02.01.2006"), j.ID, j.ID)
 		}
 		b.WriteString(`</table>`)
 	}
-	fmt.Fprintf(&b, `<h2>Zertifikate</h2><form method="get" action="/"><label>Kunde/Auftrag <select name="kunde"><option value="">alle</option>`)
+}
+
+// dashFilter: Suchmaske, Exportverweise und Kopf der Zertifikatstabelle.
+func dashFilter(b *strings.Builder, f Filter, job, res, q string, customers map[string]bool) {
+	e := html.EscapeString
+	fmt.Fprintf(b, `<h2>Zertifikate</h2><form method="get" action="/"><label>Kunde/Auftrag <select name="kunde"><option value="">alle</option>`)
 	var cl []string
 	for c := range customers {
 		cl = append(cl, c)
@@ -646,7 +668,7 @@ func (s *Server) dashboard(p *Principal, r *http.Request) string {
 		if c == f.Customer {
 			sel = " selected"
 		}
-		fmt.Fprintf(&b, `<option%s>%s</option>`, sel, e(c))
+		fmt.Fprintf(b, `<option%s>%s</option>`, sel, e(c))
 	}
 	day := func(t time.Time, back int) string {
 		if t.IsZero() {
@@ -660,27 +682,30 @@ func (s *Server) dashboard(p *Principal, r *http.Request) string {
 		}
 		return ""
 	}
-	fmt.Fprintf(&b, `</select></label><label>Ergebnis <select name="ergebnis"><option value="">alle</option><option value="ERFOLGREICH"%s>erfolgreich</option><option value="FEHLGESCHLAGEN"%s>fehlgeschlagen</option></select></label>
+	fmt.Fprintf(b, `</select></label><label>Ergebnis <select name="ergebnis"><option value="">alle</option><option value="ERFOLGREICH"%s>erfolgreich</option><option value="FEHLGESCHLAGEN"%s>fehlgeschlagen</option></select></label>
 <label>von <input type="date" name="von" value="%s"></label><label>bis <input type="date" name="bis" value="%s"></label>
 <label><input name="q" value="%s" placeholder="Seriennummer, Inventarnr., Modell, Rechner …" style="width:260px"></label><input type="hidden" name="auftrag" value="%s"> <button>Anzeigen</button> <a href="/">zurücksetzen</a></form>
 <p>Export: <a href="/export.csv%s">CSV</a> · <a href="/export.json%s">JSON</a> · <a href="/bericht.pdf%s">Sammel-PDF</a> · <a href="/bericht.html%s" target="_blank">Sammelbericht zum Drucken</a> · Etiketten: <a href="/etiketten.html%s" target="_blank">A4-Bogen</a>, <a href="/etiketten.html%s" target="_blank">62 × 29 mm</a> · aktualisiert sich alle 30 s</p>
 <table><tr><th>Empfangen</th><th>Modell</th><th>Seriennummer</th><th>Größe</th><th>Ergebnis</th><th>Verfahren</th><th>Rechner</th><th>Kunde / Inventar</th><th>Zugang</th><th>Zertifikat</th></tr>`,
 		selRes("ERFOLGREICH"), selRes("FEHLGESCHLAGEN"), day(f.From, 0), day(f.To, -1), e(f.Q), e(job), e(q), e(q), e(q), e(q), e(q), e(withParam(q, "format=62x29")))
+}
+
+// dashRecords: die Zeilen der Zertifikatstabelle.
+func dashRecords(b *strings.Builder, recs []Record) {
+	e := html.EscapeString
 	for i, x := range recs {
 		if i == 2000 {
-			fmt.Fprintf(&b, `<tr><td colspan="10">… %d weitere – Filter eingrenzen oder exportieren</td></tr>`, len(recs)-i)
+			fmt.Fprintf(b, `<tr><td colspan="10">… %d weitere – Filter eingrenzen oder exportieren</td></tr>`, len(recs)-i)
 			break
 		}
 		cls := "ok"
 		if x.Result != "ERFOLGREICH" {
 			cls = "bad"
 		}
-		fmt.Fprintf(&b, `<tr><td>%s</td><td>%s</td><td class="m">%s</td><td>%s</td><td class="%s">%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><a href="/zertifikat/%s.html">anzeigen</a> · <a href="/zertifikat/%s.json">JSON</a> · <a href="/api/v1/zertifikate/%s.pdf">PDF</a></td></tr>`,
+		fmt.Fprintf(b, `<tr><td>%s</td><td>%s</td><td class="m">%s</td><td>%s</td><td class="%s">%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td><a href="/zertifikat/%s.html">anzeigen</a> · <a href="/zertifikat/%s.json">JSON</a> · <a href="/api/v1/zertifikate/%s.pdf">PDF</a></td></tr>`,
 			x.Received.Local().Format("02.01.2006 15:04"), e(x.Model), e(x.Serial), human(x.Size), cls, e(x.Result), e(x.Standard),
 			e(strings.Trim(x.Host+" · "+x.PC(), " ·")), e(strings.Trim(x.Customer+" / "+x.Asset, " /")), e(x.Via), x.ID, x.ID, x.ID)
 	}
-	b.WriteString(`</table></body></html>`)
-	return b.String()
 }
 
 // report erzeugt den Sammelbericht für den Zugang p mit den Filtern der Anfrage.

@@ -17,4 +17,4 @@ An der Bedienung ändert sich nichts. Kleine Schritte, nach jedem laufen alle Te
 - [ ] Lange Funktionen aufteilen (Ende 2.13: 106 über 100 Zeilen, 11 über 200), zuerst die schreibenden
 - [ ] `internal/app` und `app.js` nach Themen trennen
 - [ ] Texte je Sprache an einer Stelle, mit einem Skript, das fehlende einträgt
-- [x] Mehr Tests bei Schwachstellen, zuerst `internal/usb` (36 → 78 % des Codes)
+- [x] Mehr Tests bei Schwachstellen, zuerst `internal/usb` (36 → 77 % des Codes)

@@ -43,25 +43,15 @@ func cmdDatamap(args []string) error {
 	if err := need(pos, 1, c); err != nil {
 		return err
 	}
-	start, err := ui.ParseSize(*startS)
-	if err != nil {
-		return err
-	}
-	end, err := ui.ParseSize(*endS)
-	if err != nil {
-		return err
-	}
 	d, err := openRead(pos[0], false)
 	if err != nil {
 		return err
 	}
 	defer d.Close()
 	size := d.Size()
-	if end <= 0 || end > size {
-		end = size
-	}
-	if start < 0 || start >= end {
-		return fmt.Errorf("leerer Bereich (Start %d, Ende %d)", start, end)
+	start, end, err := datamapRange(*startS, *endS, size)
+	if err != nil {
+		return err
 	}
 	var step int64
 	if *quick {
@@ -104,15 +94,8 @@ func cmdDatamap(args []string) error {
 			return err
 		}
 	}
-	if *htmlOut != "" {
-		if err := writeFileWith(*htmlOut, func(f *os.File) error { return m.WriteHTML(f, pos[0], time.Now()) }); err != nil {
-			return err
-		}
-	}
-	if *pngOut != "" {
-		if err := writeFileWith(*pngOut, func(f *os.File) error { return m.WritePNG(f) }); err != nil {
-			return err
-		}
+	if err := writeDatamap(m, pos[0], *htmlOut, *pngOut); err != nil {
+		return err
 	}
 	if *asJSON {
 		printJSON(datamapJSON(pos[0], size, start, end, m))
@@ -131,6 +114,38 @@ func cmdDatamap(args []string) error {
 	}
 	if m.Stopped {
 		return fmt.Errorf("abgebrochen – nur der Anfang wurde ausgewertet")
+	}
+	return nil
+}
+
+// datamapRange liest --start/--end; ein Ende von 0 oder hinter dem Laufwerk heißt „bis zum Schluss“.
+func datamapRange(startS, endS string, size int64) (start, end int64, err error) {
+	if start, err = ui.ParseSize(startS); err != nil {
+		return 0, 0, err
+	}
+	if end, err = ui.ParseSize(endS); err != nil {
+		return 0, 0, err
+	}
+	if end <= 0 || end > size {
+		end = size
+	}
+	if start < 0 || start >= end {
+		return 0, 0, fmt.Errorf("leerer Bereich (Start %d, Ende %d)", start, end)
+	}
+	return start, end, nil
+}
+
+// writeDatamap schreibt die Karte als HTML-Seite und PNG-Bild (leerer Name = nicht gewünscht).
+func writeDatamap(m *datamap.Map, src, htmlOut, pngOut string) error {
+	if htmlOut != "" {
+		if err := writeFileWith(htmlOut, func(f *os.File) error { return m.WriteHTML(f, src, time.Now()) }); err != nil {
+			return err
+		}
+	}
+	if pngOut != "" {
+		if err := writeFileWith(pngOut, func(f *os.File) error { return m.WritePNG(f) }); err != nil {
+			return err
+		}
 	}
 	return nil
 }

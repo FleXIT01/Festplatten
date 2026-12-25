@@ -154,56 +154,13 @@ func scheduleAdd(args []string) error {
 	}
 	job := backupJob{Name: name, Source: pos[1], Dir: dir, Every: ev, At: *at, Day: strings.ToLower(*day), All: *all,
 		Keep: bf.keep, MailTo: bf.mailTo, SMTP: bf.smtp, MailFrm: bf.mailFrm, Exe: exe}
-	// Ordner jetzt anlegen bzw. öffnen – so fallen Kennwortfehler sofort auf, nicht erst nachts
-	var pw string
-	if backup.IsRepo(dir) {
-		r, err := openRepo(dir)
-		if err != nil {
-			return err
-		}
-		if r.Encrypted() {
-			pw = backup.Password()
-			if pw == "" {
-				pw = ui.ReadPassword(ui.T("Kennwort der Sicherung: "))
-			}
-		}
-	} else {
-		if *enc {
-			if pw, err = newPassword(); err != nil {
-				return err
-			}
-		}
-		if _, err := backup.Init(dir, pw, 0); err != nil {
-			return err
-		}
-	}
-	jd := jobDir()
-	if err := os.MkdirAll(jd, 0o700); err != nil {
+	pw, err := schedulePassword(dir, *enc)
+	if err != nil {
 		return err
 	}
-	restrictDir(jd)
-	b, _ := json.MarshalIndent(job, "", "  ")
-	jf := filepath.Join(jd, name+".json")
-	if err := atomicfile.Write(jf, b, 0o600); err != nil {
+	jf, err := writeJobFiles(job, pw)
+	if err != nil {
 		return err
-	}
-	pf := filepath.Join(jd, name+".kennwort")
-	if pw != "" {
-		if err := atomicfile.Write(pf, []byte(pw), 0o600); err != nil {
-			return err
-		}
-		ui.Warn("Das Kennwort liegt für die nächtlichen Läufe in %s – nur für Administratoren lesbar. Wer Administratorrechte hat, kann es lesen.", pf)
-	} else {
-		os.Remove(pf)
-	}
-	sf := filepath.Join(jd, name+".smtp")
-	if u, pw := os.Getenv("FPT_SMTP_USER"), os.Getenv("FPT_SMTP_PASSWORD"); job.MailTo != "" && (u != "" || pw != "") {
-		b, _ := json.Marshal(map[string]string{"user": u, "pass": pw})
-		if err := atomicfile.Write(sf, b, 0o600); err != nil {
-			return err
-		}
-	} else {
-		os.Remove(sf)
 	}
 	if err := installSchedule(job, jf); err != nil {
 		return fmt.Errorf("Zeitplan eintragen: %v", err)
@@ -213,6 +170,66 @@ func scheduleAdd(args []string) error {
 		ui.Warn("fpt liegt unter %s – der Zeitplan ruft genau diese Datei auf. Am besten fpt vorher an einen festen Ort legen.", exe)
 	}
 	return nil
+}
+
+// schedulePassword legt den Sicherungsordner jetzt an bzw. öffnet ihn – so fallen Kennwortfehler sofort auf, nicht
+// erst nachts – und liefert das Kennwort für die geplanten Läufe (leer: unverschlüsselt).
+func schedulePassword(dir string, enc bool) (pw string, err error) {
+	if backup.IsRepo(dir) {
+		r, err := openRepo(dir)
+		if err != nil {
+			return "", err
+		}
+		if r.Encrypted() {
+			pw = backup.Password()
+			if pw == "" {
+				pw = ui.ReadPassword(ui.T("Kennwort der Sicherung: "))
+			}
+		}
+	} else {
+		if enc {
+			if pw, err = newPassword(); err != nil {
+				return "", err
+			}
+		}
+		if _, err := backup.Init(dir, pw, 0); err != nil {
+			return "", err
+		}
+	}
+	return pw, nil
+}
+
+// writeJobFiles schreibt Auftrag, Kennwort und Mail-Zugang so, dass nur Administratoren sie lesen können.
+func writeJobFiles(job backupJob, pw string) (jf string, err error) {
+	jd := jobDir()
+	if err := os.MkdirAll(jd, 0o700); err != nil {
+		return "", err
+	}
+	restrictDir(jd)
+	b, _ := json.MarshalIndent(job, "", "  ")
+	jf = filepath.Join(jd, job.Name+".json")
+	if err := atomicfile.Write(jf, b, 0o600); err != nil {
+		return "", err
+	}
+	pf := filepath.Join(jd, job.Name+".kennwort")
+	if pw != "" {
+		if err := atomicfile.Write(pf, []byte(pw), 0o600); err != nil {
+			return "", err
+		}
+		ui.Warn("Das Kennwort liegt für die nächtlichen Läufe in %s – nur für Administratoren lesbar. Wer Administratorrechte hat, kann es lesen.", pf)
+	} else {
+		os.Remove(pf)
+	}
+	sf := filepath.Join(jd, job.Name+".smtp")
+	if u, pw := os.Getenv("FPT_SMTP_USER"), os.Getenv("FPT_SMTP_PASSWORD"); job.MailTo != "" && (u != "" || pw != "") {
+		b, _ := json.Marshal(map[string]string{"user": u, "pass": pw})
+		if err := atomicfile.Write(sf, b, 0o600); err != nil {
+			return "", err
+		}
+	} else {
+		os.Remove(sf)
+	}
+	return jf, nil
 }
 
 func describeWhen(j backupJob) string {

@@ -317,63 +317,21 @@ func cmdUSB(args []string) error {
 		return cmdUSBUpdate(pos[1:], strings.TrimSpace(*isos), *noVerify)
 	}
 	if len(pos) == 1 && (pos[0] == "fetch" || pos[0] == "laden") {
-		iso, err := ensureLiveISO()
-		if err != nil {
-			return err
-		}
-		a, err := ensureAssets(*assets)
-		if err != nil {
-			return err
-		}
-		ui.OK("Bereit: %s und Bootbausteine in %s", iso, a)
-		return nil
+		return usbFetch(*assets)
 	}
 	if err := need(pos, 2, c); err != nil {
 		return err
 	}
 	switch pos[0] {
 	case "live":
-		iso := strings.TrimSpace(*isos)
-		if iso == "" {
-			if iso, err = ensureLiveISO(); err != nil {
-				return err
-			}
-		}
-		if err := usbWrite(iso, pos[1], *assets, *splitMB, *noVerify, *raw); err != nil {
-			return err
-		}
-		ui.Info("Fertig. So startest du davon: Stick am Ziel-PC anstecken, einschalten und das Startmenü öffnen (meist F12, F11, F8 oder Esc; Mac: Alt-Taste halten) und den USB-Stick wählen. Secure Boot darf eingeschaltet bleiben.")
-		return nil
+		return usbLive(pos[1], strings.TrimSpace(*isos), *assets, *splitMB, *noVerify, *raw)
 	case "write", "schreiben":
 		if err := need(pos, 3, c); err != nil {
 			return err
 		}
 		return usbWrite(pos[1], pos[2], *assets, *splitMB, *noVerify, *raw)
 	case "kit":
-		target := pos[1]
-		if st, err := os.Stat(target); err == nil && st.IsDir() {
-			files, err := usb.CopyKit(target, *bin)
-			if err != nil {
-				return err
-			}
-			ui.OK("Werkzeugstick vorbereitet in %s: %s", target, strings.Join(files, ", "))
-			return nil
-		}
-		d, inf, err := openForWrite(target, false, false)
-		if err != nil {
-			return err
-		}
-		if !ui.ConfirmDestructive(describe(inf)+" wird neu partitioniert und mit FAT32 formatiert", "JA") {
-			d.Close()
-			return fmt.Errorf("abgebrochen")
-		}
-		if _, err := usb.MakeKit(d, *label); err != nil {
-			d.Close()
-			return err
-		}
-		d.Close()
-		ui.OK("Stick partitioniert und formatiert (FAT32 „%s“).", *label)
-		ui.Info("Stick neu einstecken und dann: fpt usb kit <Laufwerksbuchstabe bzw. Einhängepunkt>  – kopiert fpt für Windows, Linux und macOS")
+		return usbKit(pos[1], *bin, *label)
 	case "windows", "win":
 		if err := need(pos, 3, c); err != nil {
 			return err
@@ -386,31 +344,90 @@ func cmdUSB(args []string) error {
 	case "reset", "normal", "format":
 		return cmdUSBReset(pos[1], *label)
 	case "multiboot", "ventoy":
-		a, err := ensureAssets(*assets)
-		if err != nil {
-			return err
-		}
-		d, inf, err := openForWrite(pos[1], false, false)
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		if !ui.ConfirmDestructive(describe(inf)+" wird zum Multiboot-Stick (alle Daten gehen verloren)", "JA") {
-			return fmt.Errorf("abgebrochen")
-		}
-		var list []string
-		for _, x := range strings.Split(*isos, ",") {
-			if x = strings.TrimSpace(x); x != "" {
-				list = append(list, x)
-			}
-		}
-		if err := usb.MakeMultiboot(d, usb.MultibootOptions{Assets: a, ISOs: list, BinDir: *bin, Label: *label}); err != nil {
-			return err
-		}
-		ui.OK("Multiboot-Stick fertig (BIOS + UEFI). Weitere ISOs einfach in den Ordner 'iso' kopieren – das Menü erkennt sie automatisch.")
-	default:
-		return fmt.Errorf("unbekannter Unterbefehl %q (live, linux, write, windows, kit, multiboot, reset, fetch)", pos[0])
+		return usbMultiboot(pos[1], *isos, *assets, *bin, *label)
 	}
+	return fmt.Errorf("unbekannter Unterbefehl %q (live, linux, write, windows, kit, multiboot, reset, fetch)", pos[0])
+}
+
+// usbFetch lädt Live-ISO und Bootbausteine vorab.
+func usbFetch(assets string) error {
+	iso, err := ensureLiveISO()
+	if err != nil {
+		return err
+	}
+	a, err := ensureAssets(assets)
+	if err != nil {
+		return err
+	}
+	ui.OK("Bereit: %s und Bootbausteine in %s", iso, a)
+	return nil
+}
+
+func usbLive(target, iso, assets string, splitMB int, noVerify, raw bool) error {
+	if iso == "" {
+		var err error
+		if iso, err = ensureLiveISO(); err != nil {
+			return err
+		}
+	}
+	if err := usbWrite(iso, target, assets, splitMB, noVerify, raw); err != nil {
+		return err
+	}
+	ui.Info("Fertig. So startest du davon: Stick am Ziel-PC anstecken, einschalten und das Startmenü öffnen (meist F12, F11, F8 oder Esc; Mac: Alt-Taste halten) und den USB-Stick wählen. Secure Boot darf eingeschaltet bleiben.")
+	return nil
+}
+
+// usbKit formatiert einen Stick bzw. kopiert fpt für alle Systeme in den Ordner target.
+func usbKit(target, bin, label string) error {
+	if st, err := os.Stat(target); err == nil && st.IsDir() {
+		files, err := usb.CopyKit(target, bin)
+		if err != nil {
+			return err
+		}
+		ui.OK("Werkzeugstick vorbereitet in %s: %s", target, strings.Join(files, ", "))
+		return nil
+	}
+	d, inf, err := openForWrite(target, false, false)
+	if err != nil {
+		return err
+	}
+	if !ui.ConfirmDestructive(describe(inf)+" wird neu partitioniert und mit FAT32 formatiert", "JA") {
+		d.Close()
+		return fmt.Errorf("abgebrochen")
+	}
+	if _, err := usb.MakeKit(d, label); err != nil {
+		d.Close()
+		return err
+	}
+	d.Close()
+	ui.OK("Stick partitioniert und formatiert (FAT32 „%s“).", label)
+	ui.Info("Stick neu einstecken und dann: fpt usb kit <Laufwerksbuchstabe bzw. Einhängepunkt>  – kopiert fpt für Windows, Linux und macOS")
+	return nil
+}
+
+func usbMultiboot(target, isos, assets, bin, label string) error {
+	a, err := ensureAssets(assets)
+	if err != nil {
+		return err
+	}
+	d, inf, err := openForWrite(target, false, false)
+	if err != nil {
+		return err
+	}
+	defer d.Close()
+	if !ui.ConfirmDestructive(describe(inf)+" wird zum Multiboot-Stick (alle Daten gehen verloren)", "JA") {
+		return fmt.Errorf("abgebrochen")
+	}
+	var list []string
+	for _, x := range strings.Split(isos, ",") {
+		if x = strings.TrimSpace(x); x != "" {
+			list = append(list, x)
+		}
+	}
+	if err := usb.MakeMultiboot(d, usb.MultibootOptions{Assets: a, ISOs: list, BinDir: bin, Label: label}); err != nil {
+		return err
+	}
+	ui.OK("Multiboot-Stick fertig (BIOS + UEFI). Weitere ISOs einfach in den Ordner 'iso' kopieren – das Menü erkennt sie automatisch.")
 	return nil
 }
 

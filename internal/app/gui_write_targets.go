@@ -73,19 +73,7 @@ func guiTargetArgs(command string, args []string) ([]string, map[string]string) 
 
 func guiWritePaths(c *command, args []string) []string {
 	if c.name == "rescue" {
-		pos, config, err := guiRescueArgs(c, args)
-		if err != nil || len(pos) < 2 || config.planOnly {
-			return nil
-		}
-		target, mapFile := disk.ResolvePath(pos[1]), config.mapf
-		if mapFile == "" {
-			mapFile = rescueMapPath(target, disk.IsDeviceTarget(target))
-		}
-		paths := []string{target, mapFile}
-		if config.wblock {
-			paths = append(paths, pos[0])
-		}
-		return paths
+		return rescueWritePaths(c, args)
 	}
 	pos, opts := guiTargetArgs(c.name, args)
 	if len(pos) == 0 {
@@ -125,21 +113,7 @@ func guiWritePaths(c *command, args []string) []string {
 			return at(2)
 		}
 	case "part":
-		switch pos[0] {
-		case "show", "anzeigen", "types":
-		case "backup", "sichern":
-			return at(2)
-		case "scan", "suchen":
-			if opts["write"] != "" {
-				return at(1)
-			}
-		case "convert":
-			if !flag("dry-run") {
-				return at(1)
-			}
-		default:
-			return at(1)
-		}
+		return partWritePaths(pos, opts["write"] != "", flag("dry-run"))
 	case "usb":
 		switch pos[0] {
 		case "write", "windows", "schreiben", "linux":
@@ -181,6 +155,47 @@ func guiWritePaths(c *command, args []string) []string {
 		return []string{opts["out"], opts["files"]}
 	case "repair", "dbrecover", "cert":
 		return []string{opts["out"]}
+	}
+	return nil
+}
+
+func rescueWritePaths(c *command, args []string) []string {
+	pos, config, err := guiRescueArgs(c, args)
+	if err != nil || len(pos) < 2 || config.planOnly {
+		return nil
+	}
+	target, mapFile := disk.ResolvePath(pos[1]), config.mapf
+	if mapFile == "" {
+		mapFile = rescueMapPath(target, disk.IsDeviceTarget(target))
+	}
+	paths := []string{target, mapFile}
+	if config.wblock {
+		paths = append(paths, pos[0])
+	}
+	return paths
+}
+
+func partWritePaths(pos []string, write, dryRun bool) []string {
+	at := func(i int) []string {
+		if i >= len(pos) {
+			return nil
+		}
+		return []string{pos[i]}
+	}
+	switch pos[0] {
+	case "show", "anzeigen", "types":
+	case "backup", "sichern":
+		return at(2)
+	case "scan", "suchen":
+		if write {
+			return at(1)
+		}
+	case "convert":
+		if !dryRun {
+			return at(1)
+		}
+	default:
+		return at(1)
 	}
 	return nil
 }

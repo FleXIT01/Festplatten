@@ -1061,6 +1061,31 @@ func (s *guiServer) certDir(r *http.Request) string {
 	return d
 }
 
+// certRow ist eine Zeile der Zertifikatsliste.
+type certRow struct {
+	File       string    `json:"file"`
+	HTML       string    `json:"html,omitempty"`
+	PDF        string    `json:"pdf,omitempty"`
+	Kind       string    `json:"kind"`
+	Created    time.Time `json:"created"`
+	Result     string    `json:"result"`
+	Standard   string    `json:"standard"`
+	Device     string    `json:"device"`
+	Serial     string    `json:"serial"`
+	Operator   string    `json:"operator"`
+	Customer   string    `json:"customer"`
+	Valid      bool      `json:"valid"`
+	Seq        int       `json:"seq,omitempty"`
+	ChainErr   string    `json:"chain_err,omitempty"`
+	Confidence string    `json:"confidence,omitempty"`
+	Level      string    `json:"level,omitempty"` // Einstufung nach NIST SP 800-88 Rev. 2 / IEEE 2883
+	Timestamp  string    `json:"timestamp,omitempty"`
+	TSBad      bool      `json:"ts_bad,omitempty"`
+	Smart      string    `json:"smart,omitempty"`
+	HPA        string    `json:"hpa,omitempty"`
+	DCO        string    `json:"dco,omitempty"`
+}
+
 func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 	dir := s.certDir(r)
 	if real := realDir(dir); real != "" {
@@ -1076,30 +1101,7 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 	if limit > 0 {
 		files = newestFiles(files, limit)
 	}
-	type row struct {
-		File       string    `json:"file"`
-		HTML       string    `json:"html,omitempty"`
-		PDF        string    `json:"pdf,omitempty"`
-		Kind       string    `json:"kind"`
-		Created    time.Time `json:"created"`
-		Result     string    `json:"result"`
-		Standard   string    `json:"standard"`
-		Device     string    `json:"device"`
-		Serial     string    `json:"serial"`
-		Operator   string    `json:"operator"`
-		Customer   string    `json:"customer"`
-		Valid      bool      `json:"valid"`
-		Seq        int       `json:"seq,omitempty"`
-		ChainErr   string    `json:"chain_err,omitempty"`
-		Confidence string    `json:"confidence,omitempty"`
-		Level      string    `json:"level,omitempty"` // Einstufung nach NIST SP 800-88 Rev. 2 / IEEE 2883
-		Timestamp  string    `json:"timestamp,omitempty"`
-		TSBad      bool      `json:"ts_bad,omitempty"`
-		Smart      string    `json:"smart,omitempty"`
-		HPA        string    `json:"hpa,omitempty"`
-		DCO        string    `json:"dco,omitempty"`
-	}
-	out := []row{}
+	out := []certRow{}
 	// Prüfkette des Ordners einmal auswerten → Nr. und etwaige Bruchstelle je Datei.
 	chainSeq := map[string]int{}
 	chainErr := map[string]string{}
@@ -1115,59 +1117,67 @@ func (s *guiServer) certs(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for _, f := range files {
-		b, err := os.ReadFile(f)
-		if err != nil {
+		rw, ok := readCertRow(f)
+		if !ok {
 			continue
 		}
-		var env cert.Envelope
-		if json.Unmarshal(b, &env) != nil || len(env.Payload) == 0 {
-			continue
-		}
-		var p cert.Payload
-		if json.Unmarshal(env.Payload, &p) != nil {
-			continue
-		}
-		rw := row{File: f, Kind: p.Kind, Created: p.Created, Result: p.Result, Standard: p.Standard, Operator: p.Operator, Customer: p.Customer}
-		if p.Device != nil {
-			rw.Device, rw.Serial = p.Device.Model, p.Device.Serial
-			rw.HPA, rw.DCO = p.Device.HPA, p.Device.DCO
-			if b, a := p.Device.SmartBefore, p.Device.SmartAfter; b != nil && a != nil {
-				rw.Smart = fmt.Sprintf("%s → %s (defekte Sektoren %d/%d → %d/%d)", b.Health, a.Health, b.Reallocated, b.Pending, a.Reallocated, a.Pending)
-			} else if p.Device.SmartHealth != "" {
-				rw.Smart = p.Device.SmartHealth
-			}
-		}
-		for _, kv := range p.Summary {
-			if kv.K == "Statistische Konfidenz" {
-				rw.Confidence = kv.V
-			}
-		}
-		if c := p.Compliance; c != nil && c.Level != "" {
-			rw.Level = c.Level
-			if c.Technique != "" {
-				rw.Level += " – " + c.Technique
-			}
-		}
-		if inf, err := checkTimestamp(f, ""); err != nil {
-			rw.Timestamp, rw.TSBad = err.Error(), true
-		} else if inf != nil {
-			rw.Timestamp = inf.Time.Format("02.01.2006 15:04:05") + " UTC · " + inf.Signer
-		}
-		rw.Seq = chainSeq[f]
-		rw.ChainErr = chainErr[f]
-		if _, _, err := cert.Verify(f, ""); err == nil {
-			rw.Valid = true
-		}
-		if h := strings.TrimSuffix(f, ".json") + ".html"; fileExistsApp(h) {
-			rw.HTML = h
-		}
-		if pf := strings.TrimSuffix(f, ".json") + ".pdf"; fileExistsApp(pf) {
-			rw.PDF = pf
-		}
+		rw.Seq, rw.ChainErr = chainSeq[f], chainErr[f]
 		out = append(out, rw)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
 	writeJSON(w, map[string]interface{}{"dir": dir, "certs": out, "chainIntact": chainIntact, "chainLen": chainLen})
+}
+
+// readCertRow liest und prüft ein Zertifikat; false, wenn die Datei keines ist.
+func readCertRow(f string) (rw certRow, ok bool) {
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return rw, false
+	}
+	var env cert.Envelope
+	if json.Unmarshal(b, &env) != nil || len(env.Payload) == 0 {
+		return rw, false
+	}
+	var p cert.Payload
+	if json.Unmarshal(env.Payload, &p) != nil {
+		return rw, false
+	}
+	rw = certRow{File: f, Kind: p.Kind, Created: p.Created, Result: p.Result, Standard: p.Standard, Operator: p.Operator, Customer: p.Customer}
+	if p.Device != nil {
+		rw.Device, rw.Serial = p.Device.Model, p.Device.Serial
+		rw.HPA, rw.DCO = p.Device.HPA, p.Device.DCO
+		if b, a := p.Device.SmartBefore, p.Device.SmartAfter; b != nil && a != nil {
+			rw.Smart = fmt.Sprintf("%s → %s (defekte Sektoren %d/%d → %d/%d)", b.Health, a.Health, b.Reallocated, b.Pending, a.Reallocated, a.Pending)
+		} else if p.Device.SmartHealth != "" {
+			rw.Smart = p.Device.SmartHealth
+		}
+	}
+	for _, kv := range p.Summary {
+		if kv.K == "Statistische Konfidenz" {
+			rw.Confidence = kv.V
+		}
+	}
+	if c := p.Compliance; c != nil && c.Level != "" {
+		rw.Level = c.Level
+		if c.Technique != "" {
+			rw.Level += " – " + c.Technique
+		}
+	}
+	if inf, err := checkTimestamp(f, ""); err != nil {
+		rw.Timestamp, rw.TSBad = err.Error(), true
+	} else if inf != nil {
+		rw.Timestamp = inf.Time.Format("02.01.2006 15:04:05") + " UTC · " + inf.Signer
+	}
+	if _, _, err := cert.Verify(f, ""); err == nil {
+		rw.Valid = true
+	}
+	if h := strings.TrimSuffix(f, ".json") + ".html"; fileExistsApp(h) {
+		rw.HTML = h
+	}
+	if pf := strings.TrimSuffix(f, ".json") + ".pdf"; fileExistsApp(pf) {
+		rw.PDF = pf
+	}
+	return rw, true
 }
 
 func fileExistsApp(p string) bool {
