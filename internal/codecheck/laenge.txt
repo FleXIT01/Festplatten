@@ -14,14 +14,10 @@
 157 internal/part/scan.go Scan
 155 internal/fsx/format.go FormatFAT32Reserve
 155 internal/raid/detect.go Detect
-152 internal/app/cmd_net.go wlanConnect
 137 internal/carve/jpegfrag.go parseJPEGHead
 135 internal/xz/xz.go lzmaDec.decode
-134 internal/app/cmd_carve.go cmdCarve
-134 internal/app/cmd_mobile.go cmdMobile
 134 internal/xz/xz.go decodeStream
 134 internal/zstd/stream.go zstreamer.frame
-133 internal/app/app.go Run
 133 internal/repair/mp4ref.go RebuildMP4
 132 internal/fsx/apfs.go APFS.List
 132 internal/fsx/zfs.go OpenZFS
@@ -45,7 +41,6 @@
 119 internal/lzfse/lzfse.go lzvnAppend
 119 internal/part/table.go Read
 118 internal/zstd/zstd.go decodeFrame
-116 internal/app/timeline.go writeTimeline
 116 internal/disk/disk_darwin.go List
 116 internal/resize/probe_linux.go Probe
 114 internal/resize/exec.go move

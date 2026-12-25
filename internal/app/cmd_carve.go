@@ -55,22 +55,9 @@ func cmdCarve(args []string) error {
 	}
 	defer src.Close()
 	ssd := warnTrim(pos[0])
-	fm := carve.FormatByExt(listFlag(*types))
-	if *sigFile != "" {
-		sf, err := os.Open(*sigFile)
-		if err != nil {
-			return err
-		}
-		custom, err := carve.ParseCustom(sf)
-		sf.Close()
-		if err != nil {
-			return err
-		}
-		fm = append(fm, custom...)
-		ui.Info("%d eigene Signatur(en) geladen", len(custom))
-	}
-	if len(fm) == 0 {
-		return fmt.Errorf("keine passenden Typen für %q", *types)
+	fm, err := carveFormats(*types, *sigFile)
+	if err != nil {
+		return err
 	}
 	ui.Warn("Ausgabeordner darf NICHT auf dem Quelllaufwerk liegen (sonst werden gesuchte Daten überschrieben).")
 	ui.Info("Suche %d Dateitypen auf %s (%s) → %s", len(fm), src.Path(), ui.SI(src.Size()), out)
@@ -96,47 +83,10 @@ func cmdCarve(args []string) error {
 	}
 	st, err := carve.Run(src, carve.Options{OutDir: out, Formats: fm, Align: align, NoSkip: *noSkip, MinSize: minSize, DryRun: *dry, Bifragment: *bifrag, Fragments: !*noFrag, Progress: p, Stop: &Stop, Resume: *resume, Restart: *restart})
 	if st != nil && known != nil && !*dry {
-		kept := st.Files[:0]
-		removed := 0
-		for _, f := range st.Files {
-			if _, serr := os.Stat(f.Path); os.IsNotExist(serr) { // schon im früheren Teil entfernt
-				st.PerType[f.Ext]--
-				st.Bytes -= f.Size
-				continue
-			}
-			if ok, _ := known.MatchFile(f.Path); ok {
-				if os.Remove(f.Path) == nil {
-					removed++
-					st.PerType[f.Ext]--
-					st.Bytes -= f.Size
-					continue
-				}
-			}
-			kept = append(kept, f)
-		}
-		st.Files = kept
-		ui.Info("%d bekannte Dateien (Hashliste) entfernt", removed)
+		dropKnown(st, known)
 	}
 	if st != nil {
-		ui.Header("Gefundene Dateien")
-		var keys []string
-		for k := range st.PerType {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		for _, k := range keys {
-			ui.Printf("  %-8s %d\n", k, st.PerType[k])
-		}
-		ui.Printf("  Gesamt: %d Dateien, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
-		printClasses(st.Files)
-		if ssd {
-			zeroShareHint(st.ZeroBytes, st.Scanned)
-		}
-		if st.ReportError != "" {
-			ui.Warn("Bericht nicht vollständig geschrieben: %s – die Funde sind gesichert. Ursache beheben (z. B. Platz schaffen) und denselben Befehl mit --resume starten.", st.ReportError)
-		} else if !*dry && (err == nil || st.Unfinished) {
-			ui.OK("Bericht: %s", filepath.Join(out, "fpt-carve-bericht.csv"))
-		}
+		printCarveResult(st, out, ssd, *dry, err == nil)
 		if st.Unfinished || errors.Is(err, carve.ErrDeviceGone) {
 			ui.Warn("Nicht fertig – der Stand ist gesichert. Weitermachen: derselbe Befehl mit --resume (in der Oberfläche: „Fortsetzen“).")
 			if err == nil {
@@ -145,6 +95,74 @@ func cmdCarve(args []string) error {
 		}
 	}
 	return err
+}
+
+// carveFormats wählt die Dateitypen aus, dazu eigene Signaturen aus einer Datei.
+func carveFormats(types, sigFile string) ([]carve.Format, error) {
+	fm := carve.FormatByExt(listFlag(types))
+	if sigFile != "" {
+		sf, err := os.Open(sigFile)
+		if err != nil {
+			return nil, err
+		}
+		custom, err := carve.ParseCustom(sf)
+		sf.Close()
+		if err != nil {
+			return nil, err
+		}
+		fm = append(fm, custom...)
+		ui.Info("%d eigene Signatur(en) geladen", len(custom))
+	}
+	if len(fm) == 0 {
+		return nil, fmt.Errorf("keine passenden Typen für %q", types)
+	}
+	return fm, nil
+}
+
+// dropKnown entfernt Funde, die in der Hashliste stehen.
+func dropKnown(st *carve.Stats, known *hashset.Set) {
+	kept := st.Files[:0]
+	removed := 0
+	for _, f := range st.Files {
+		if _, serr := os.Stat(f.Path); os.IsNotExist(serr) { // schon im früheren Teil entfernt
+			st.PerType[f.Ext]--
+			st.Bytes -= f.Size
+			continue
+		}
+		if ok, _ := known.MatchFile(f.Path); ok {
+			if os.Remove(f.Path) == nil {
+				removed++
+				st.PerType[f.Ext]--
+				st.Bytes -= f.Size
+				continue
+			}
+		}
+		kept = append(kept, f)
+	}
+	st.Files = kept
+	ui.Info("%d bekannte Dateien (Hashliste) entfernt", removed)
+}
+
+func printCarveResult(st *carve.Stats, out string, ssd, dry, ok bool) {
+	ui.Header("Gefundene Dateien")
+	var keys []string
+	for k := range st.PerType {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		ui.Printf("  %-8s %d\n", k, st.PerType[k])
+	}
+	ui.Printf("  Gesamt: %d Dateien, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
+	printClasses(st.Files)
+	if ssd {
+		zeroShareHint(st.ZeroBytes, st.Scanned)
+	}
+	if st.ReportError != "" {
+		ui.Warn("Bericht nicht vollständig geschrieben: %s – die Funde sind gesichert. Ursache beheben (z. B. Platz schaffen) und denselben Befehl mit --resume starten.", st.ReportError)
+	} else if !dry && (ok || st.Unfinished) {
+		ui.OK("Bericht: %s", filepath.Join(out, "fpt-carve-bericht.csv"))
+	}
 }
 
 // printClasses zeigt, wie viele Funde unverändert gelesen, belegt rekonstruiert oder nur

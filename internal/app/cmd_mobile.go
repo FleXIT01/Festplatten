@@ -34,126 +34,142 @@ func cmdMobile(args []string) error {
 	if err := need(pos, 1, c); err != nil {
 		return err
 	}
-	sub := pos[0]
-	// Gerät wählen
-	pick := func() (*mobile.Phone, error) {
-		phones, _ := mobile.Detect()
-		if len(pos) > 1 {
-			for i := range phones {
-				if phones[i].ID == pos[1] {
-					return &phones[i], nil
-				}
-			}
-			return nil, fmt.Errorf("Gerät %q nicht gefunden", pos[1])
-		}
-		if len(phones) == 0 {
-			return nil, noPhonesErr()
-		}
-		if len(phones) > 1 {
-			var ids []string
-			for _, p := range phones {
-				ids = append(ids, p.ID)
-			}
-			return nil, fmt.Errorf("mehrere Geräte – ID angeben: %s", strings.Join(ids, ", "))
-		}
-		return &phones[0], nil
+	id := ""
+	if len(pos) > 1 {
+		id = pos[1]
 	}
-
-	switch sub {
+	switch pos[0] {
 	case "list", "liste":
-		phones, _ := mobile.Detect()
-		if *asJSON {
-			b, _ := json.Marshal(phones)
-			ui.Printf("%s\n", b)
-			return nil
-		}
-		if len(phones) == 0 {
-			return noPhonesErr()
-		}
-		ui.Header("Angeschlossene Smartphones")
-		var rows [][]string
-		for _, p := range phones {
-			rows = append(rows, []string{p.ID, p.Platform, p.Model, p.State})
-		}
-		ui.Table(nil, []string{"ID", "Plattform", "Modell", "Zustand"}, rows)
-		return nil
-
+		return mobileList(*asJSON)
 	case "info":
-		p, err := pick()
-		if err != nil {
-			return err
-		}
-		if err := mobile.Info(p); err != nil {
-			return err
-		}
-		if *asJSON {
-			b, _ := json.Marshal(p)
-			ui.Printf("%s\n", b)
-			return nil
-		}
-		ui.Header(p.Vendor + " " + p.Model)
-		ui.Printf("  Plattform:       %s\n  ID/Seriennummer: %s\n  Betriebssystem:  %s\n", p.Platform, firstNonEmptyS(p.Serial, p.ID), p.OSVersion)
-		if p.IMEI != "" {
-			ui.Printf("  IMEI:            %s\n", p.IMEI)
-		}
-		ui.Printf("  Verschlüsselt:   %s\n", firstNonEmptyS(p.Encrypted, ui.N("unbekannt")))
-		if len(p.Accounts) > 0 {
-			ui.Printf("  Konten:          %s\n", strings.Join(p.Accounts, ", "))
-			ui.Warn("Vor dem Löschen abmelden (Google-/Apple-Konto), sonst Aktivierungs-/FRP-Sperre.")
-		}
-		return nil
-
+		return mobileInfo(id, *asJSON)
 	case "backup", "sichern":
 		if *out == "" {
 			return fmt.Errorf("--out ORDNER angeben")
 		}
-		p, err := pick()
-		if err != nil {
-			return err
-		}
-		_ = mobile.Info(p)
-		ui.Header("Sicherung " + p.Model)
-		ui.Info("Sichere Nutzerdaten nach %s … (am Telefon den Dateizugriff erlauben)", *out)
-		res, err := mobile.Backup(p, *out)
-		if err != nil {
-			return err
-		}
-		for _, l := range res.Log {
-			ui.Info("%s", l)
-		}
-		ui.OK("Sicherung fertig: %d Dateien, %s in %s", res.Files, ui.SI(res.Bytes), res.Dir)
-		return nil
-
+		return mobileBackup(id, *out)
 	case "wipe", "loeschen", "löschen":
-		p, err := pick()
-		if err != nil {
-			return err
+		return mobileWipe(id, getCert)
+	}
+	return fmt.Errorf("unbekannter Unterbefehl %q (list, info, backup, wipe)", pos[0])
+}
+
+// pickPhone sucht das Gerät mit dieser ID. Ohne ID muss genau eines angeschlossen sein.
+func pickPhone(id string) (*mobile.Phone, error) {
+	phones, _ := mobile.Detect()
+	if id != "" {
+		for i := range phones {
+			if phones[i].ID == id {
+				return &phones[i], nil
+			}
 		}
-		_ = mobile.Info(p)
-		ui.Header("Smartphone löschen")
-		ui.Printf("  %s %s (%s, %s)\n", p.Vendor, p.Model, p.OSVersion, p.Platform)
-		if len(p.Accounts) > 0 {
-			ui.Warn("Angemeldete Konten: %s – vorher abmelden (Aktivierungssperre)!", strings.Join(p.Accounts, ", "))
+		return nil, fmt.Errorf("Gerät %q nicht gefunden", id)
+	}
+	if len(phones) == 0 {
+		return nil, noPhonesErr()
+	}
+	if len(phones) > 1 {
+		var ids []string
+		for _, p := range phones {
+			ids = append(ids, p.ID)
 		}
-		if !ui.ConfirmDestructive("ALLE Daten auf "+p.Model+" werden gelöscht", "LÖSCHEN") {
-			return fmt.Errorf("abgebrochen")
-		}
-		res, err := mobile.Wipe(p)
-		if err != nil {
-			return err
-		}
-		for _, l := range res.Log {
-			ui.Info("%s", l)
-		}
-		writeMobileCert(getCert(), p, res)
-		if res.Manual {
-			ui.Warn("Am Gerät bestätigen/abschließen. Danach: fpt mobile info %s prüft den Zustand.", p.ID)
-		} else {
-			ui.OK("Werksreset ausgelöst – das Gerät startet neu und ist danach leer.")
-		}
+		return nil, fmt.Errorf("mehrere Geräte – ID angeben: %s", strings.Join(ids, ", "))
+	}
+	return &phones[0], nil
+}
+
+func mobileList(asJSON bool) error {
+	phones, _ := mobile.Detect()
+	if asJSON {
+		b, _ := json.Marshal(phones)
+		ui.Printf("%s\n", b)
 		return nil
 	}
-	return fmt.Errorf("unbekannter Unterbefehl %q (list, info, backup, wipe)", sub)
+	if len(phones) == 0 {
+		return noPhonesErr()
+	}
+	ui.Header("Angeschlossene Smartphones")
+	var rows [][]string
+	for _, p := range phones {
+		rows = append(rows, []string{p.ID, p.Platform, p.Model, p.State})
+	}
+	ui.Table(nil, []string{"ID", "Plattform", "Modell", "Zustand"}, rows)
+	return nil
+}
+
+func mobileInfo(id string, asJSON bool) error {
+	p, err := pickPhone(id)
+	if err != nil {
+		return err
+	}
+	if err := mobile.Info(p); err != nil {
+		return err
+	}
+	if asJSON {
+		b, _ := json.Marshal(p)
+		ui.Printf("%s\n", b)
+		return nil
+	}
+	ui.Header(p.Vendor + " " + p.Model)
+	ui.Printf("  Plattform:       %s\n  ID/Seriennummer: %s\n  Betriebssystem:  %s\n", p.Platform, firstNonEmptyS(p.Serial, p.ID), p.OSVersion)
+	if p.IMEI != "" {
+		ui.Printf("  IMEI:            %s\n", p.IMEI)
+	}
+	ui.Printf("  Verschlüsselt:   %s\n", firstNonEmptyS(p.Encrypted, ui.N("unbekannt")))
+	if len(p.Accounts) > 0 {
+		ui.Printf("  Konten:          %s\n", strings.Join(p.Accounts, ", "))
+		ui.Warn("Vor dem Löschen abmelden (Google-/Apple-Konto), sonst Aktivierungs-/FRP-Sperre.")
+	}
+	return nil
+}
+
+func mobileBackup(id, out string) error {
+	p, err := pickPhone(id)
+	if err != nil {
+		return err
+	}
+	_ = mobile.Info(p)
+	ui.Header("Sicherung " + p.Model)
+	ui.Info("Sichere Nutzerdaten nach %s … (am Telefon den Dateizugriff erlauben)", out)
+	res, err := mobile.Backup(p, out)
+	if err != nil {
+		return err
+	}
+	for _, l := range res.Log {
+		ui.Info("%s", l)
+	}
+	ui.OK("Sicherung fertig: %d Dateien, %s in %s", res.Files, ui.SI(res.Bytes), res.Dir)
+	return nil
+}
+
+func mobileWipe(id string, getCert func() certMeta) error {
+	p, err := pickPhone(id)
+	if err != nil {
+		return err
+	}
+	_ = mobile.Info(p)
+	ui.Header("Smartphone löschen")
+	ui.Printf("  %s %s (%s, %s)\n", p.Vendor, p.Model, p.OSVersion, p.Platform)
+	if len(p.Accounts) > 0 {
+		ui.Warn("Angemeldete Konten: %s – vorher abmelden (Aktivierungssperre)!", strings.Join(p.Accounts, ", "))
+	}
+	if !ui.ConfirmDestructive("ALLE Daten auf "+p.Model+" werden gelöscht", "LÖSCHEN") {
+		return fmt.Errorf("abgebrochen")
+	}
+	res, err := mobile.Wipe(p)
+	if err != nil {
+		return err
+	}
+	for _, l := range res.Log {
+		ui.Info("%s", l)
+	}
+	writeMobileCert(getCert(), p, res)
+	if res.Manual {
+		ui.Warn("Am Gerät bestätigen/abschließen. Danach: fpt mobile info %s prüft den Zustand.", p.ID)
+	} else {
+		ui.OK("Werksreset ausgelöst – das Gerät startet neu und ist danach leer.")
+	}
+	return nil
 }
 
 func noPhonesErr() error {

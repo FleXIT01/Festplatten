@@ -323,22 +323,8 @@ func wlanConnect(want string) error {
 		return fmt.Errorf("keine WLAN-Karte gefunden (oder ohne Treiber, siehe oben) – USB-Tethering oder Netzwerkkabel verwenden")
 	}
 	iface := ifs[0]
-	if _, err := os.Stat(filepath.Join(wpaCtrl, iface)); err != nil {
-		_ = os.MkdirAll("/tmp", 0o755)
-		conf := "/tmp/wpa_supplicant.conf"
-		if err := os.WriteFile(conf, []byte("ctrl_interface="+wpaCtrl+"\nupdate_config=0\n"), 0o600); err != nil {
-			return err
-		}
-		_ = exec.Command("ip", "link", "set", iface, "up").Run()
-		if out, err := exec.Command("wpa_supplicant", "-B", "-i", iface, "-c", conf, "-D", "nl80211,wext").CombinedOutput(); err != nil {
-			return fmt.Errorf("WLAN-Dienst startet nicht: %v %s", err, strings.TrimSpace(string(out)))
-		}
-		for i := 0; i < 50; i++ {
-			if _, err := os.Stat(filepath.Join(wpaCtrl, iface)); err == nil {
-				break
-			}
-			time.Sleep(100 * time.Millisecond)
-		}
+	if err := startWPA(iface); err != nil {
+		return err
 	}
 	ui.Info("Suche WLAN-Netze (%s) …", iface)
 	var list []wlanNet
@@ -354,33 +340,9 @@ func wlanConnect(want string) error {
 	if len(list) == 0 {
 		return fmt.Errorf("kein WLAN in Reichweite gefunden")
 	}
-	var pick *wlanNet
-	if want != "" {
-		for i := range list {
-			if list[i].SSID == want {
-				pick = &list[i]
-			}
-		}
-		if pick == nil {
-			return fmt.Errorf("WLAN „%s“ nicht gefunden", want)
-		}
-	} else {
-		for i, n := range list {
-			if i >= 20 {
-				break
-			}
-			lock := ""
-			if n.security() != "open" {
-				lock = " 🔒"
-			}
-			ui.Printf("  %2d) %s %s%s\n", i+1, signalBars(n.Signal), n.SSID, lock)
-		}
-		a := ui.Ask("Nummer des WLANs (0 = abbrechen)", "1")
-		k, err := strconv.Atoi(strings.TrimSpace(a))
-		if err != nil || k < 1 || k > len(list) || k > 20 {
-			return fmt.Errorf("abgebrochen")
-		}
-		pick = &list[k-1]
+	pick, err := chooseWLAN(list, want)
+	if err != nil {
+		return err
 	}
 	sec := pick.security()
 	if sec == "eap" || sec == "wep" {
@@ -396,6 +358,71 @@ func wlanConnect(want string) error {
 			return fmt.Errorf("WLAN-Passwörter haben 8 bis 63 Zeichen")
 		}
 	}
+	if err := joinWLAN(iface, pick, pass); err != nil {
+		return err
+	}
+	ui.OK("Mit „%s“ verbunden – frage Adresse an …", pick.SSID)
+	if ip := wlanAddress(iface); ip != nil {
+		ui.OK("WLAN bereit: Adresse %s", ip)
+		return nil
+	}
+	return fmt.Errorf("mit „%s“ verbunden, aber keine Adresse vom Router erhalten", pick.SSID)
+}
+
+// startWPA startet den WLAN-Dienst, falls er noch nicht läuft.
+func startWPA(iface string) error {
+	if _, err := os.Stat(filepath.Join(wpaCtrl, iface)); err == nil {
+		return nil
+	}
+	_ = os.MkdirAll("/tmp", 0o755)
+	conf := "/tmp/wpa_supplicant.conf"
+	if err := os.WriteFile(conf, []byte("ctrl_interface="+wpaCtrl+"\nupdate_config=0\n"), 0o600); err != nil {
+		return err
+	}
+	_ = exec.Command("ip", "link", "set", iface, "up").Run()
+	if out, err := exec.Command("wpa_supplicant", "-B", "-i", iface, "-c", conf, "-D", "nl80211,wext").CombinedOutput(); err != nil {
+		return fmt.Errorf("WLAN-Dienst startet nicht: %v %s", err, strings.TrimSpace(string(out)))
+	}
+	for i := 0; i < 50; i++ {
+		if _, err := os.Stat(filepath.Join(wpaCtrl, iface)); err == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	return nil
+}
+
+// chooseWLAN nimmt das gewünschte Netz oder fragt nach.
+func chooseWLAN(list []wlanNet, want string) (*wlanNet, error) {
+	if want != "" {
+		for i := range list {
+			if list[i].SSID == want {
+				return &list[i], nil
+			}
+		}
+		return nil, fmt.Errorf("WLAN „%s“ nicht gefunden", want)
+	}
+	for i, n := range list {
+		if i >= 20 {
+			break
+		}
+		lock := ""
+		if n.security() != "open" {
+			lock = " 🔒"
+		}
+		ui.Printf("  %2d) %s %s%s\n", i+1, signalBars(n.Signal), n.SSID, lock)
+	}
+	a := ui.Ask("Nummer des WLANs (0 = abbrechen)", "1")
+	k, err := strconv.Atoi(strings.TrimSpace(a))
+	if err != nil || k < 1 || k > len(list) || k > 20 {
+		return nil, fmt.Errorf("abgebrochen")
+	}
+	return &list[k-1], nil
+}
+
+// joinWLAN meldet sich am Netz an und wartet auf die Verbindung.
+func joinWLAN(iface string, pick *wlanNet, pass string) error {
+	sec := pick.security()
 	_, _ = wpaCli(iface, "remove_network", "all")
 	id, err := wpaCli(iface, "add_network")
 	if err != nil {
@@ -424,23 +451,22 @@ func wlanConnect(want string) error {
 		return err
 	}
 	ui.Info("Verbinde mit „%s“ …", pick.SSID)
-	ok := false
 	for i := 0; i < 30; i++ {
 		time.Sleep(time.Second)
 		st, _ := wpaCli(iface, "status")
 		if strings.Contains(st, "wpa_state=COMPLETED") {
-			ok = true
-			break
+			return nil
 		}
 	}
-	if !ok {
-		_, _ = wpaCli(iface, "remove_network", id)
-		if sec == "open" {
-			return fmt.Errorf("Verbindung mit „%s“ kam nicht zustande", pick.SSID)
-		}
-		return fmt.Errorf("Verbindung mit „%s“ kam nicht zustande – Passwort falsch?", pick.SSID)
+	_, _ = wpaCli(iface, "remove_network", id)
+	if sec == "open" {
+		return fmt.Errorf("Verbindung mit „%s“ kam nicht zustande", pick.SSID)
 	}
-	ui.OK("Mit „%s“ verbunden – frage Adresse an …", pick.SSID)
+	return fmt.Errorf("Verbindung mit „%s“ kam nicht zustande – Passwort falsch?", pick.SSID)
+}
+
+// wlanAddress holt eine Adresse vom Router; nil, wenn keine kommt.
+func wlanAddress(iface string) net.IP {
 	if _, err := exec.LookPath("udhcpc"); err == nil {
 		_ = exec.Command("udhcpc", "-n", "-q", "-t", "8", "-T", "2", "-i", iface, "-s", "/usr/share/udhcpc/default.script").Run()
 	}
@@ -449,14 +475,13 @@ func wlanConnect(want string) error {
 			addrs, _ := ifi.Addrs()
 			for _, ad := range addrs {
 				if ipn, ok := ad.(*net.IPNet); ok && ipn.IP.To4() != nil {
-					ui.OK("WLAN bereit: Adresse %s", ipn.IP)
-					return nil
+					return ipn.IP
 				}
 			}
 		}
 		time.Sleep(time.Second)
 	}
-	return fmt.Errorf("mit „%s“ verbunden, aber keine Adresse vom Router erhalten", pick.SSID)
+	return nil
 }
 
 // ---- Neustart/Ausschalten (Live-System) ----

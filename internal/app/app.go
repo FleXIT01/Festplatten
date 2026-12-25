@@ -101,10 +101,59 @@ func Run(args []string) int {
 	if len(args) > 0 && args[0] == "__complete" { // Tab-Vervollständigung der Shell-Skripte
 		return runComplete(args[1:])
 	}
-	var rest []string
 	activeCase = os.Getenv("FPT_FALL")
 	ui.SetLang(ui.StartLang())                                  // FPT_LANG, sonst Systemsprache; Standard Deutsch (Österreich)
 	disk.WriteGuard = rightsWriteGuard(os.Getenv("FPT_RIGHTS")) // Aufträge der Oberfläche mit eingeschränkten Rechten
+	rest, err := parseGlobal(args)
+	if err != nil {
+		ui.Err("%v", err)
+		return 2
+	}
+	installSignal()
+	if len(rest) == 0 && (strings.Contains(strings.ToLower(filepath.Base(os.Args[0])), "gui") || startedByDoubleClick()) {
+		rest = []string{"gui"} // fpt-gui bzw. Doppelklick im Explorer: grafische Oberfläche
+	}
+	if len(rest) == 0 {
+		if err := runMenu(); err != nil {
+			ui.Err("%v", err)
+			return 1
+		}
+		return 0
+	}
+	if printHelpOrVersion(rest) {
+		return 0
+	}
+	c := find(rest[0])
+	if c == nil {
+		ui.Err("unbekannter Befehl %q – 'fpt help' zeigt alle Befehle", rest[0])
+		return 2
+	}
+	run := safeRun
+	if activeCase != "" && c.name != "fall" && c.name != "gui" && c.name != "menu" {
+		run = runInCase
+	}
+	if err := run(c, rest[1:]); err != nil && err != flag.ErrHelp {
+		ui.Err("%v", err)
+		return 1
+	}
+	return 0
+}
+
+// runInCase führt den Befehl aus und hält ihn in der aktiven Fallakte fest.
+func runInCase(c *command, args []string) error {
+	if _, err := fall.Load(activeCase); err != nil {
+		return fmt.Errorf("Fallakte %s: %v", activeCase, err)
+	}
+	t0 := caseCommandStart(c.name, args)
+	err := safeRun(c, args)
+	if err != flag.ErrHelp {
+		caseCommandEnd(c.name, t0, err)
+	}
+	return err
+}
+
+// parseGlobal wertet die Schalter aus, die für alle Befehle gelten, und liefert den Rest.
+func parseGlobal(args []string) (rest []string, err error) {
 	var bases []string
 	if env := os.Getenv("FPT_BASIS"); env != "" {
 		bases = filepath.SplitList(env)
@@ -124,8 +173,7 @@ func Run(args []string) int {
 		}
 		if a == "--expect" && i+1 < len(args) { // bestätigte Identität des Ziels: PFAD=SERIENNUMMER:GRÖSSE
 			if _, _, err := parseExpect(args[i+1]); err != nil {
-				ui.Err("%v", err)
-				return 2
+				return nil, err
 			}
 			os.Setenv(expectEnv, args[i+1])
 			i++
@@ -164,71 +212,34 @@ func Run(args []string) int {
 	}
 	if len(bases) > 0 {
 		if err := vdisk.SetBases(bases); err != nil {
-			ui.Err("%v", err)
-			return 2
+			return nil, err
 		}
 		os.Setenv("FPT_BASIS", strings.Join(bases, string(os.PathListSeparator))) // gilt auch für Unterprozesse
 	}
-	installSignal()
-	if len(rest) == 0 && (strings.Contains(strings.ToLower(filepath.Base(os.Args[0])), "gui") || startedByDoubleClick()) {
-		rest = []string{"gui"} // fpt-gui bzw. Doppelklick im Explorer: grafische Oberfläche
-	}
-	if len(rest) == 0 {
-		if err := runMenu(); err != nil {
-			ui.Err("%v", err)
-			return 1
-		}
-		return 0
-	}
-	name := rest[0]
-	switch name {
+	return rest, nil
+}
+
+// printHelpOrVersion beantwortet help und version.
+func printHelpOrVersion(rest []string) bool {
+	switch rest[0] {
 	case "-h", "--help", "help", "hilfe":
 		if len(rest) > 1 {
 			if c := find(rest[1]); c != nil {
 				printUsage(c)
-				return 0
+				return true
 			}
 		}
 		usage()
-		return 0
+		return true
 	case "-v", "--version", "version":
 		ui.Printf("%s %s (%s/%s, %s)\n", fpt.AppName, fpt.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
 		if src := sourceRevision(); src != "" {
 			ui.Println("Quellcode-Stand: " + src)
 		}
 		ui.Println("Lizenz: Apache-2.0 – https://github.com/FleXIT01/Festplatten")
-		return 0
+		return true
 	}
-	c := find(name)
-	if c == nil {
-		ui.Err("unbekannter Befehl %q – 'fpt help' zeigt alle Befehle", name)
-		return 2
-	}
-	if activeCase != "" && c.name != "fall" && c.name != "gui" && c.name != "menu" {
-		if _, err := fall.Load(activeCase); err != nil {
-			ui.Err("Fallakte %s: %v", activeCase, err)
-			return 1
-		}
-		t0 := caseCommandStart(c.name, rest[1:])
-		err := safeRun(c, rest[1:])
-		if err == flag.ErrHelp {
-			return 0
-		}
-		caseCommandEnd(c.name, t0, err)
-		if err != nil {
-			ui.Err("%v", err)
-			return 1
-		}
-		return 0
-	}
-	if err := safeRun(c, rest[1:]); err != nil {
-		if err == flag.ErrHelp {
-			return 0
-		}
-		ui.Err("%v", err)
-		return 1
-	}
-	return 0
+	return false
 }
 
 // safeRun fängt unerwartete Programmfehler ab, schreibt einen Fehlerbericht
