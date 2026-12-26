@@ -17,6 +17,7 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/num"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // BitLocker-Schutzarten der VMK.
@@ -405,7 +406,7 @@ func OpenBitLocker(d disk.Device, off int64, cr Credentials) (*Volume, error) {
 			if strings.Contains(p, "ungeschützt") {
 				return nil, errors.New("BitLocker angehalten, aber Klarschlüssel nicht nutzbar")
 			}
-			return nil, fmt.Errorf("%v – vorhandene Schutzarten: %s", ErrWrongKey, p)
+			return nil, fmt.Errorf("%v – vorhandene Schutzarten: %s", ErrWrongKey, ui.TList(inf.Protectors))
 		}
 		for _, x := range m.datums {
 			if x.etype == 0x0003 && x.vtype == 0x0005 {
@@ -544,7 +545,7 @@ func bdeVolume(d disk.Device, off int64, m *bdeMeta, method uint16, fvek []byte,
 	v := &Volume{src: d, off: off, size: size, sectorSize: ss, c: bc, kind: "BitLocker", key: fvek,
 		Info: fmt.Sprintf("%s v%d, %s, entsperrt über %s", name, m.version, MethodName(method), prot)}
 	if string(bs[0xA0:0xB0]) == bdeEOWGUID {
-		v.Info += " – Windows war mit dem Verschlüsseln noch nicht fertig, Teile des Inhalts können unlesbar sein"
+		v.Info = fmt.Sprintf("%s – Windows war mit dem Verschlüsseln noch nicht fertig, Teile des Inhalts können unlesbar sein", v.Info)
 	}
 	reserved := [][2]int64{}
 	for _, mo := range m.metaOffsets {

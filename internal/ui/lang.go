@@ -85,8 +85,14 @@ func tlang(lang, s string) string {
 			return s[:i] + other(lang, e) + s[i+len(core):]
 		}
 	}
+	if m := colored.FindStringSubmatch(s); m != nil {
+		return m[1] + tlang(lang, m[2]) + m[3]
+	}
 	return s
 }
+
+// colored: Text, der als Ganzes eingefärbt ist – übersetzt wird, was zwischen den Farbzeichen steht.
+var colored = regexp.MustCompile(`(?s)^((?:\x1b\[[0-9;]*m)+)([^\x1b]+)((?:\x1b\[0m)+)$`)
 
 // other übersetzt einen englischen Text in eine weitere Sprache (sonst bleibt er englisch).
 func other(lang, e string) string {
@@ -99,6 +105,39 @@ func other(lang, e string) string {
 	return e
 }
 
+// kept sind Angaben des Nutzers (Pfade, Namen), die in Meldungen unverändert bleiben.
+var (
+	keptMu sync.RWMutex
+	kept   map[string]bool
+)
+
+// Keep merkt sich die Angaben eines Befehls. Ein Ordner „gerettet“ darf im englischen fpt nicht „recovered“ heißen,
+// sonst sucht man seine Dateien am falschen Ort.
+func Keep(args ...string) {
+	m := map[string]bool{}
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") {
+			i := strings.IndexByte(a, '=')
+			if i < 0 {
+				continue
+			}
+			a = a[i+1:]
+		}
+		if a != "" {
+			m[a] = true
+		}
+	}
+	keptMu.Lock()
+	kept = m
+	keptMu.Unlock()
+}
+
+func isKept(s string) bool {
+	keptMu.RLock()
+	defer keptMu.RUnlock()
+	return kept[s]
+}
+
 // targs übersetzt Argumente: feste deutsche Texte und Fehlermeldungen.
 func targs(a []interface{}) []interface{} {
 	if !English || len(a) == 0 {
@@ -108,6 +147,10 @@ func targs(a []interface{}) []interface{} {
 	for i, v := range a {
 		switch x := v.(type) {
 		case string:
+			if isKept(x) {
+				out[i] = x
+				continue
+			}
 			out[i] = TE(x)
 		case error:
 			out[i] = TE(x.Error())
@@ -116,6 +159,15 @@ func targs(a []interface{}) []interface{} {
 		}
 	}
 	return out
+}
+
+// TList übersetzt jeden Eintrag und verbindet sie mit Komma.
+func TList(l []string) string {
+	out := make([]string, len(l))
+	for i, s := range l {
+		out[i] = TE(s)
+	}
+	return strings.Join(out, ", ")
 }
 
 // Tf ist fmt.Sprintf mit übersetzter Vorlage und übersetzten Argumenten.
@@ -241,11 +293,17 @@ func TFor(lang, s string) string {
 }
 
 func te(lang, msg string, depth int) string {
+	if depth > 0 && isKept(msg) { // Platzhalter mit einer Angabe des Nutzers
+		return msg
+	}
 	if e, ok := en[msg]; ok {
 		return other(lang, e)
 	}
 	if depth > 4 {
 		return msg
+	}
+	if m := colored.FindStringSubmatch(msg); m != nil {
+		return m[1] + te(lang, m[2], depth+1) + m[3]
 	}
 	for _, p := range patternsFor(lang) {
 		if !strings.HasPrefix(msg, p.prefix) {

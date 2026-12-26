@@ -41,8 +41,18 @@ func confirmed(input, token string) bool {
 // ConfirmDestructive verlangt die Eingabe eines Bestätigungswortes. Die Warnung ist eine feste Vorlage, damit sie
 // in jeder Sprache verständlich ist – nie aus Teilen zusammensetzen.
 func ConfirmDestructive(token, format string, a ...interface{}) bool {
-	printRaw("\n%s\n", Red(T("ACHTUNG: ")+Tf(format, a...)))
-	printRaw("%s\n", Red(T("Alle Daten auf dem Ziel gehen unwiderruflich verloren!")))
+	return confirm(token, T("Alle Daten auf dem Ziel gehen unwiderruflich verloren!"), Tf(format, a...))
+}
+
+// ConfirmRisky ist ConfirmDestructive für Eingriffe, die nicht das ganze Ziel löschen (Tabelle ändern, Sektoren
+// auffrischen, Firmware): Wer dort „alle Daten gehen verloren“ liest, glaubt der Warnung beim nächsten Mal nicht mehr.
+func ConfirmRisky(token, format string, a ...interface{}) bool {
+	return confirm(token, T("Geht dabei etwas schief, können Daten verloren gehen – Wichtiges vorher sichern."), Tf(format, a...))
+}
+
+func confirm(token, consequence, what string) bool {
+	printRaw("\n%s\n", Red(T("ACHTUNG: ")+what))
+	printRaw("%s\n", Red(consequence))
 	if AssumeYes {
 		if os.Getenv("FPT_GUI") != "" {
 			printRaw("%s\n", Green(T("✔ In der Oberfläche bestätigt")))

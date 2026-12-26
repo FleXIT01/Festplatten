@@ -176,7 +176,7 @@ func (s *Server) SetUser(name string, ch UserChange, by string) (*UserResult, er
 	res := &UserResult{}
 	if idx < 0 {
 		if ch.Role == "" {
-			return nil, errors.New("neuer Benutzer: Rolle angeben (--rolle " + strings.Join(Roles, "|") + ")")
+			return nil, fmt.Errorf("neuer Benutzer: Rolle angeben (--rolle %s)", strings.Join(Roles, "|"))
 		}
 		if ch.Password == "" && !ch.NewAPIKey {
 			return nil, errors.New("neuer Benutzer: Kennwort oder API-Schlüssel nötig")

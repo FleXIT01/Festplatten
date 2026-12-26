@@ -195,6 +195,10 @@ func (j *wipeJob) preview(paths []string) ([]wipeTarget, error) {
 			_, inf = openSim(p)
 		} else if inf, err = checkWritable(p, j.forceSys); err != nil {
 			return nil, err
+		} else if inf.Transport == "file" { // Tippfehler im Pfad: nicht erst bestätigen lassen
+			if _, err := os.Stat(p); err != nil {
+				return nil, err
+			}
 		}
 		if j.ranged && j.end > inf.Size {
 			return nil, fmt.Errorf("%s: Bereich endet bei Byte %d, das Laufwerk hat nur %d Byte – Bereich prüfen", inf.Path, j.end, inf.Size)
@@ -280,11 +284,11 @@ func (j *wipeJob) printMethod() {
 	case j.auto:
 		ui.Printf("\nVerfahren: %s\n", ui.Bold("automatisch passend zur Laufwerksart"))
 	default:
-		dg := "Durchgänge"
-		if len(j.method.Passes) == 1 {
-			dg = "Durchgang"
+		dg := ui.T("1 Durchgang")
+		if n := len(j.method.Passes); n != 1 {
+			dg = ui.Tf("%d Durchgänge", n)
 		}
-		ui.Printf("\nVerfahren: %s – %d %s (%s), Verifikation: %s\n", ui.Bold(j.method.Name), len(j.method.Passes), dg, passList(j.method), j.verifyArg)
+		ui.Printf("\nVerfahren: %s – %s (%s), Verifikation: %s\n", ui.Bold(j.method.Name), dg, passList(j.method), j.verifyArg)
 	}
 }
 
@@ -387,7 +391,7 @@ func (w *wipeRun) run() (ok bool, msg string) {
 		if err := w.wipeSignatures(); err != nil {
 			return false, err.Error()
 		}
-		return true, "Strukturen gelöscht"
+		return true, ui.T("Strukturen gelöscht")
 	}
 	w.firmware()
 	w.overwrite()

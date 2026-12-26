@@ -272,7 +272,7 @@ func Run(d disk.Device, c *Caps, method string, password string, owPasses int) *
 		r.Log = append(r.Log, time.Now().Format("15:04:05")+" "+fmt.Sprintf(f, a...))
 		ui.Info(f, a...)
 	}
-	prog := ui.NewProgress(opt.Name, 10000)
+	prog := ui.NewPercent(opt.Name)
 	onProg := func(p ata.SanitizeProgress) { prog.Set(int64(p.Percent * 100)) }
 	var err error
 	switch {
@@ -326,7 +326,9 @@ func Run(d disk.Device, c *Caps, method string, password string, owPasses int) *
 	default:
 		err = fmt.Errorf("unbekanntes Verfahren")
 	}
-	prog.Set(10000)
+	if err == nil {
+		prog.Set(10000)
+	}
 	prog.Finish()
 	r.Finished = time.Now()
 	if err != nil {

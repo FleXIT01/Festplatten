@@ -17,6 +17,24 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Sprache des angemeldeten Benutzers. Auch der Text der Abfrage am Mac ist übersetzt.
 - Eine neue Prüfung verhindert, dass wieder deutsche Texte in die anderen Sprachen rutschen.
 
+### Behoben
+- **Seriennummern in Fehlerberichten** werden jetzt in jeder Sprache gekürzt. Bei anderer Einstellung als Deutsch oder
+  Englisch konnten sie vollständig im Bericht stehen.
+- **Partitionstabelle ändern:** fpt überschreibt eine frühere Sicherung der Tabelle nicht mehr, und ohne gelungene Sicherung
+  ändert `part scan --write` nichts.
+- **Dateisystem ohne Partitionen:** `part scan --write mbr` hätte die neue Tabelle mitten in dessen Anfang geschrieben. fpt
+  lehnt das jetzt ab.
+- **Eigene Namen bleiben, wie sie sind:** Hieß der Zielordner „gerettet“, nannte ihn das englische fpt „recovered“.
+- **Unverschlüsseltes Laufwerk öffnen:** `unlock` sagt sofort, dass die Dateien offen liegen, statt bis zu einer Minute nach
+  VeraCrypt zu suchen.
+- **Richtige Warnung:** Beim Umwandeln, Reparieren und Auffrischen stand „Alle Daten gehen verloren“, obwohl die Daten bleiben.
+  Jetzt steht dort, was wirklich passieren kann.
+- **Tippfehler beim Löschen:** Gibt es die angegebene Datei nicht, sagt fpt das vor der Bestätigung.
+- **SMART ohne Werte:** Statt „-1 °C, 0 Betriebsstunden“ steht jetzt, dass das Laufwerk diese Werte nicht meldet.
+- **Fortschritt** zeigte bei der Firmware-Löschung und beim Benchmark teils falsche Prozentwerte.
+- **Nach einem Lesefehler** schlägt die Oberfläche jetzt in jeder Sprache das Retten vor, bisher nur auf Deutsch und Englisch.
+- Viele kurze Meldungen wie „abgebrochen“ waren in den anderen Sprachen noch deutsch.
+
 ## [2.14.0] – 2026-12-25
 
 ### Schneller

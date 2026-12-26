@@ -85,6 +85,9 @@ func UnlockAuto(d disk.Device) (*Volume, Found, error) {
 		}
 		return nil, found[0], first
 	}
+	if fs := plainFS(d); fs != "" && len(unknown) == 0 { // sonst liefe die lange VeraCrypt-Suche auf offenen Daten
+		return nil, Found{}, fmt.Errorf("%s ist nicht verschlüsselt – die Dateien (%s) liegen offen. Trotzdem ein VeraCrypt-Kennwort versuchen: --offset 0", d.Path(), fs)
+	}
 	v, err := Unlock(d, 0)
 	if err == nil {
 		return v, Found{}, nil
@@ -108,7 +111,7 @@ func Unlock(d disk.Device, off int64) (*Volume, error) {
 		return OpenLUKS(d, off, []byte(pw))
 	case IsBitLocker(d, off):
 		if inf, err := InspectBitLocker(d, off); err == nil {
-			ui.Info("BitLocker (%s), Schutz: %s %s", MethodName(inf.Method), strings.Join(inf.Protectors, ", "), inf.Description)
+			ui.Info("BitLocker (%s), Schutz: %s %s", MethodName(inf.Method), ui.TList(inf.Protectors), inf.Description)
 			if m, err := readBDEMeta(d, off); err == nil && m.curState == 1 {
 				return OpenBitLocker(d, off, Credentials{})
 			}

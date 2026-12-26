@@ -69,7 +69,11 @@ func cmdSurface(args []string) error {
 			msg := map[string]string{"write": ui.N("Schreibtest ZERSTÖRT ALLE DATEN auf %s"),
 				"refresh": ui.N("Refresh liest und schreibt jeden Block zurück (Daten bleiben erhalten; Stromausfall riskant) auf %s"),
 				"remap":   ui.N("Remap überschreibt UNLESBARE Sektoren mit Nullen auf %s")}[*mode]
-			if !ui.ConfirmDestructive(strings.ToUpper(*mode), msg, describe(inf)) {
+			ask := ui.ConfirmRisky
+			if *mode == "write" {
+				ask = ui.ConfirmDestructive
+			}
+			if !ask(strings.ToUpper(*mode), msg, describe(inf)) {
 				d.Close()
 				return fmt.Errorf("abgebrochen")
 			}
@@ -149,7 +153,7 @@ func printSurface(r *diag.SurfaceResult, d disk.Device) {
 	} else if !strings.HasPrefix(r.Verdict, "GUT") {
 		verdictColor = ui.Yellow
 	}
-	ui.Println("\n  " + verdictColor(r.Verdict))
+	ui.Println("\n  " + verdictColor(ui.TE(r.Verdict)))
 }
 
 func sparkline(v []float64, width int) string {
@@ -284,9 +288,9 @@ func cmdFake(args []string) error {
 		ui.Printf("  Schreiben: %.1f MB/s   Lesen: %.1f MB/s\n", r.WriteMBs, r.ReadMBs)
 	}
 	if r.Fake {
-		ui.Println("  " + ui.Red("FÄLSCHUNG/DEFEKT: "+r.Detail))
+		ui.Println("  " + ui.Red(ui.Tf("FÄLSCHUNG/DEFEKT: %s", r.Detail)))
 	} else {
-		ui.Println("  " + ui.Green("ECHT: "+r.Detail))
+		ui.Println("  " + ui.Green(ui.Tf("ECHT: %s", r.Detail)))
 	}
 	if r.Lost > 0 {
 		return fmt.Errorf("%d Prüfblöcke ließen sich nicht wiederherstellen – dort sind Daten verloren", r.Lost)

@@ -102,7 +102,7 @@ func opalUnlock(dev string, lock bool, user, rng, hash string, keepMBR bool) err
 	}
 	o.Password = os.Getenv("FPT_OPAL_PASSWORD")
 	if o.Password == "" {
-		o.Password = ui.ReadPassword("Opal-Kennwort für " + user + ": ")
+		o.Password = ui.ReadPassword(ui.Tf("Opal-Kennwort für %s: ", user))
 	}
 	if o.Password == "" {
 		return fmt.Errorf("kein Kennwort angegeben")

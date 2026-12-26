@@ -197,7 +197,7 @@ func cryptInfo(d disk.Device, f fde.Found) error {
 		if err != nil {
 			return err
 		}
-		ui.Printf("  BitLocker v%d\n  Verfahren: %s\n  Beschreibung: %s\n  Schutzarten: %s\n", inf.Version, fde.MethodName(inf.Method), inf.Description, strings.Join(inf.Protectors, ", "))
+		ui.Printf("  BitLocker v%d\n  Verfahren: %s\n  Beschreibung: %s\n  Schutzarten: %s\n", inf.Version, fde.MethodName(inf.Method), inf.Description, ui.TList(inf.Protectors))
 	case fde.IsLUKS(d, f.Offset):
 		inf, err := fde.InspectLUKS(d, f.Offset)
 		if err != nil {

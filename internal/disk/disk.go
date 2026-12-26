@@ -80,7 +80,7 @@ func (i *Info) MediaType() string {
 		return "NVMe-SSD"
 	case i.Transport == "file":
 		return "Image-Datei"
-	case i.Virtual:
+	case i.Virtual, i.Transport == "virtual":
 		return "virtuell"
 	case i.RotationalKnown && i.Rotational:
 		return "HDD"
@@ -500,7 +500,7 @@ func findInfoIn(list []Info, path string) *Info {
 func InfoFor(path string) *Info {
 	for pre := range schemes {
 		if strings.HasPrefix(path, pre) {
-			return &Info{Path: path, Name: path, Model: "virtuell (" + strings.TrimSuffix(pre, ":") + ")", Transport: "virtual", LogicalSector: 512, PhysicalSector: 512}
+			return &Info{Path: path, Name: path, Model: strings.TrimSuffix(pre, ":"), Transport: "virtual", LogicalSector: 512, PhysicalSector: 512}
 		}
 	}
 	path = ResolvePath(path)

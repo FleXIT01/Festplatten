@@ -78,7 +78,8 @@ func clip(s string, n int) string {
 }
 
 // hwSummaryOf baut den gekürzten, datensparsamen Bericht.
-func hwSummaryOf(rep *hwReport, detail int) hwSummary {
+// lang übersetzt die Angaben vor dem Kürzen (danach passt keine Vorlage mehr); leer: deutsch, für den maschinenlesbaren Teil.
+func hwSummaryOf(rep *hwReport, detail int, lang string) hwSummary {
 	s := hwSummary{Format: hwIssueMarker, Version: rep.Version, System: rep.System, Protocol: rep.Protocol,
 		Model: clip(rep.Model, 60), Firmware: clip(rep.Firmware, 20), Serial: shortSerial(rep.Serial),
 		Size: rep.Size, Bridge: clip(rep.Bridge, 60), Destructive: rep.Destructive}
@@ -89,11 +90,11 @@ func hwSummaryOf(rep *hwReport, detail int) hwSummary {
 			if rep.Serial != "" {
 				full = strings.ReplaceAll(full, rep.Serial, shortSerial(rep.Serial))
 			}
-			d = clip(full, detail)
+			d = clip(ui.TEFor(lang, full), detail)
 		}
 		// Das Ergebnis der Gegenprobe ist der eigentliche Nachweis – es bleibt auch im kürzesten Bericht.
-		if i := strings.Index(st.Detail, "Gegenprobe:"); i >= 0 && !strings.Contains(d, "auffindbar") {
-			d = clip(st.Detail[i:], 60)
+		if i := strings.Index(st.Detail, "Gegenprobe:"); i >= 0 && (detail <= 0 || !strings.Contains(clip(st.Detail, detail), "auffindbar")) {
+			d = clip(ui.TEFor(lang, st.Detail[i:]), 60)
 		}
 		s.Steps = append(s.Steps, hwSumStep{Name: st.Name, Status: st.Status, Detail: d})
 	}
@@ -136,9 +137,9 @@ func hwIssue(rep *hwReport) (title, body, link string) {
 	}
 	// Erst den maschinenlesbaren Teil kürzen, dann die Tabelle; -1 = ohne Tabelle.
 	for _, n := range [][2]int{{160, 160}, {160, 0}, {80, 0}, {30, 0}, {0, 0}, {-1, 0}} {
-		body = hwIssueBody(rep, hwSummaryOf(rep, n[0]), hwSummaryOf(rep, n[1]))
+		body = hwIssueBody(rep, hwSummaryOf(rep, n[0], reportLang(ui.Lang)), hwSummaryOf(rep, n[1], ""))
 		if n[0] < 0 {
-			body = hwIssueBody(rep, hwSummary{}, hwSummaryOf(rep, n[1]))
+			body = hwIssueBody(rep, hwSummary{}, hwSummaryOf(rep, n[1], ""))
 		}
 		q := url.Values{}
 		// Kein „labels“: Ohne Schreibrecht im Projekt antwortet GitHub darauf mit 404. Die Vorlage setzt es selbst.
@@ -186,7 +187,7 @@ func hwIssueBody(rep *hwReport, table, s hwSummary) string {
 		b.WriteString(tx.table + "\n|---|---|---|\n")
 	}
 	for _, st := range table.Steps {
-		fmt.Fprintf(&b, "| %s | %s | %s |\n", mdEsc(ui.TEFor(lang, st.Name)), mdEsc(ui.TFor(lang, st.Status)), mdEsc(ui.TEFor(lang, st.Detail)))
+		fmt.Fprintf(&b, "| %s | %s | %s |\n", mdEsc(ui.TEFor(lang, st.Name)), mdEsc(ui.TFor(lang, st.Status)), mdEsc(st.Detail))
 	}
 	b.WriteString("\n" + tx.remarks + "\n\n\n")
 	j, _ := json.Marshal(s)
@@ -236,8 +237,12 @@ func showHWSubmission(rep *hwReport, file string, noOpen bool) {
 	if file != "" {
 		ui.Info("Die JSON-Datei kann zusätzlich angehängt werden: %s", file)
 	}
-	// Feste, nicht übersetzte Zeile: die Oberfläche erkennt daran den Knopf „Auf GitHub einreichen“.
-	ui.Printf("%s%s\n", hwLinkPrefix, link)
+	// In der Oberfläche eine feste, nicht übersetzte Zeile: Sie erkennt daran den Knopf „Auf GitHub einreichen“.
+	if os.Getenv("FPT_GUI") != "" {
+		fmt.Println(hwLinkPrefix + link)
+	} else {
+		ui.Printf("Bericht einreichen: %s\n", link)
+	}
 	if runningLive() || noOpen || os.Getenv("FPT_GUI") != "" || !ui.IsTerminal(os.Stdout) {
 		short := hwRepo + "/issues/new?template=hardware-protokoll.md"
 		if c, err := qr.Encode(short); err == nil && runningLive() {

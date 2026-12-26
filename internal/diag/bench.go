@@ -61,11 +61,15 @@ func Bench(d disk.Device, o BenchOptions) (*BenchResult, error) {
 	buf := disk.AlignedBuf(seqBS)
 	_, _ = rand.Read(buf)
 	rng := mrand.New(mrand.NewSource(time.Now().UnixNano()))
-	p := ui.NewProgress("Benchmark", 4)
+	steps := int64(2)
+	if o.Write {
+		steps = 4
+	}
+	p := ui.NewCount("Benchmark", steps)
 	step := 0
 	next := func(s string) {
 		step++
-		p.Label = s
+		p.Label = ui.TE(s)
 		p.Set(int64(step))
 	}
 	// Sequentiell schreiben

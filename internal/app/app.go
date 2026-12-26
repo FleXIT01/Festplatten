@@ -260,6 +260,7 @@ func safeRun(c *command, args []string) (err error) {
 		// lange Aufträge: kein Ruhezustand, sonst werden USB-Laufwerke zurückgesetzt und der Auftrag bricht ab
 		defer stayAwake("Festplatten-Toolkit: " + c.name)()
 	}
+	ui.Keep(args...)
 	return c.run(args)
 }
 
@@ -422,7 +423,14 @@ func describe(inf *disk.Info) string {
 	if inf == nil {
 		return "?"
 	}
-	s := fmt.Sprintf("%s  %s  %s  %s", inf.Path, ui.SI(inf.Size), inf.MediaType(), inf.Model)
+	s := inf.Path
+	if inf.Size > 0 || inf.Transport != "virtual" { // bei „sicherung:…“, „raid:…“ steht die Größe erst nach dem Öffnen fest
+		s += "  " + ui.SI(inf.Size)
+	}
+	s += "  " + ui.T(inf.MediaType())
+	if inf.Model != "" && inf.Model != inf.MediaType() {
+		s += "  " + inf.Model
+	}
 	if inf.Serial != "" {
 		s += "  SN " + inf.Serial
 	}

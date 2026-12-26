@@ -48,4 +48,3 @@
 103 internal/spaces/spaces.go Pool.record
 101 internal/lzfse/lzfse.go header.decode
 101 internal/part/convert.go Convert
-101 internal/part/write.go writeMBR

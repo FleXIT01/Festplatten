@@ -261,7 +261,7 @@ func (o *partOpts) delete() error {
 	if err := t.Delete(n); err != nil {
 		return err
 	}
-	if !ui.ConfirmDestructive("JA", "Partition %d auf %s entfernen (Daten bleiben bis zum Überschreiben erhalten)", n, inf.Path) {
+	if !ui.ConfirmRisky("JA", "Partition %d auf %s entfernen (Daten bleiben bis zum Überschreiben erhalten)", n, inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := part.Write(d, t); err != nil {
@@ -326,35 +326,47 @@ func (o *partOpts) scan() error {
 		rows = append(rows, []string{fmt.Sprint(c.Start / 512), candSize(c), c.FS.String(), src, fmt.Sprint(c.Score)})
 	}
 	ui.Table(os.Stdout, []string{"Start (LBA512)", "Größe", "Dateisystem", "gefunden über", "Punkte"}, rows)
+	if stopped() { // aus einem halben Ergebnis nie eine Tabelle schreiben
+		return fmt.Errorf("Suche angehalten – das Ergebnis ist unvollständig, es wurde nichts geschrieben")
+	}
 	chosen := part.SelectNonOverlapping(cands)
+	if len(chosen) == 0 {
+		if o.writeKind != "" {
+			return fmt.Errorf("nichts zum Schreiben gefunden")
+		}
+		ui.Info("Keine Partitionen gefunden.")
+		return nil
+	}
 	ui.Header("Vorschlag für neue Partitionstabelle")
 	for i, c := range chosen {
 		ui.Printf("  %d: Start %s, %s, %s\n", i+1, ui.SI(c.Start), candSize(c), c.FS.String())
 	}
-	if stopped() { // aus einem halben Ergebnis nie eine Tabelle schreiben
-		return fmt.Errorf("Suche angehalten – das Ergebnis ist unvollständig, es wurde nichts geschrieben")
+	if chosen[0].Start == 0 {
+		const msg = "Das Dateisystem beginnt ganz am Anfang des Laufwerks und braucht keine Partitionstabelle. Eine neue würde es beschädigen."
+		if o.writeKind != "" {
+			return fmt.Errorf(msg)
+		}
+		ui.Info(msg)
+		return nil
 	}
 	if o.writeKind == "" {
 		ui.Info("Zum Schreiben: fpt part scan %s --write gpt|mbr (vorher 'fpt part backup' empfohlen)", o.dev)
 		return nil
-	}
-	if len(chosen) == 0 {
-		return fmt.Errorf("nichts zum Schreiben gefunden")
 	}
 	wd, inf, err := o.openWrite()
 	if err != nil {
 		return err
 	}
 	defer wd.Close()
-	bk := fmt.Sprintf("fpt-tabelle-vorher-%s.json", time.Now().Format("20060102-150405"))
-	if _, err := part.SaveBackup(wd, bk); err == nil {
-		ui.Info("Bisherige Tabellensektoren gesichert: %s", bk)
+	bk, err := saveTableBefore(wd)
+	if err != nil {
+		return err
 	}
 	nt, err := part.BuildFromCandidates(wd, strings.ToLower(o.writeKind), chosen)
 	if err != nil {
 		return err
 	}
-	if !ui.ConfirmDestructive("JA", "Neue Partitionstabelle auf %s schreiben", describe(inf)) {
+	if !ui.ConfirmRisky("JA", "Neue Partitionstabelle auf %s schreiben", describe(inf)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := part.Write(wd, nt); err != nil {
@@ -362,6 +374,24 @@ func (o *partOpts) scan() error {
 	}
 	ui.OK("Partitionstabelle rekonstruiert (%d Partitionen). Rückgängig: fpt part restore %s %s --force", len(chosen), o.dev, bk)
 	return nil
+}
+
+// saveTableBefore sichert die bisherige Tabelle, bevor sie ersetzt wird. Ohne Sicherung geht es nicht weiter,
+// und eine frühere wird nie überschrieben: Sie ist der einzige Weg zurück.
+func saveTableBefore(d disk.Device) (string, error) {
+	base := "fpt-tabelle-vorher-" + time.Now().Format("20060102-150405")
+	name := base + ".json"
+	for i := 2; ; i++ {
+		if _, err := os.Lstat(name); os.IsNotExist(err) {
+			break
+		}
+		name = fmt.Sprintf("%s-%d.json", base, i)
+	}
+	if _, err := part.SaveBackup(d, name); err != nil {
+		return "", fmt.Errorf("Sicherung der bisherigen Tabelle: %v", err)
+	}
+	ui.Info("Bisherige Tabellensektoren gesichert: %s", name)
+	return name, nil
 }
 
 func candSize(c part.Candidate) string {
@@ -407,12 +437,11 @@ func (o *partOpts) convert() error {
 		ui.OK("Umwandlung möglich – Daten bleiben unverändert (ohne --dry-run ausführen)")
 		return nil
 	}
-	bk := fmt.Sprintf("fpt-tabelle-vorher-%s.json", time.Now().Format("20060102-150405"))
-	if _, err := part.SaveBackup(d, bk); err != nil {
-		return fmt.Errorf("Sicherung der bisherigen Tabelle: %v", err)
+	bk, err := saveTableBefore(d)
+	if err != nil {
+		return err
 	}
-	ui.Info("Bisherige Tabellensektoren gesichert: %s", bk)
-	if !ui.ConfirmDestructive("JA", "Partitionstabelle von %s in %s umwandeln (Partitionen und Daten bleiben erhalten)", describe(inf), strings.ToUpper(to)) {
+	if !ui.ConfirmRisky("JA", "Partitionstabelle von %s in %s umwandeln (Partitionen und Daten bleiben erhalten)", describe(inf), strings.ToUpper(to)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := part.Write(d, nt); err != nil {
@@ -528,7 +557,7 @@ func (o *partOpts) restore() error {
 		return err
 	}
 	defer d.Close()
-	if !ui.ConfirmDestructive("JA", "Partitionstabelle von %s aus %s wiederherstellen", inf.Path, o.pos[2]) {
+	if !ui.ConfirmRisky("JA", "Partitionstabelle von %s aus %s wiederherstellen", inf.Path, o.pos[2]) {
 		return fmt.Errorf("abgebrochen")
 	}
 	bk, err := part.RestoreBackup(d, o.pos[2], o.force)

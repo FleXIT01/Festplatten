@@ -22,6 +22,7 @@ type Progress struct {
 	stopped bool
 	silent  bool
 	count   bool         // zählt Dinge oder Prozent statt Bytes
+	percent bool         // total ist 10000 = 100 %
 	hist    []progSample // für die Restzeit: Stand der jüngeren Vergangenheit
 	base    int64        // beim Fortsetzen schon erledigt (zählt nicht zur Rate)
 	// Callback für GUI/Fernsteuerung (optional)
@@ -47,6 +48,16 @@ func NewProgress(label string, total int64) *Progress {
 func NewCount(label string, total int64) *Progress {
 	p := NewProgress(label, total)
 	p.count = true
+	return p
+}
+
+// percentTotal: Schritte eines Prozentbalkens – Hundertstel, damit die Restzeit auch bei Stunden stimmt.
+const percentTotal = 10000
+
+// NewPercent ist ein Balken, der nur Prozent kennt (Set 0…10000 = 0…100 %).
+func NewPercent(label string) *Progress {
+	p := NewCount(label, percentTotal)
+	p.percent = true
 	return p
 }
 
@@ -128,6 +139,9 @@ func (p *Progress) render(final bool) {
 		p.OnUpdate(done, total, rate, eta, extra)
 	}
 	if JSONProgress && !p.silent {
+		if p.percent { // nach außen: Anzahl von 100
+			done, total, rate = done/100, total/100, rate/100
+		}
 		emitJSON([]progressJSON{{Label: label, Done: done, Total: total, Rate: rate, ETA: int64(eta.Seconds()), Extra: extra, Count: p.count, Final: final}})
 		return
 	}
@@ -147,7 +161,7 @@ func (p *Progress) render(final bool) {
 	line := fmt.Sprintf("\r%s %s %5.1f%%  %s / %s  %s/s  ETA %s %s",
 		label, Cyan(bar), pct, SI(done), SI(total), SI(int64(rate)), Duration(eta), extra)
 	switch {
-	case p.count && total == 100:
+	case p.count && (total == 100 || p.percent):
 		line = fmt.Sprintf("\r%s %s %5.1f%%  ETA %s %s", label, Cyan(bar), pct, Duration(eta), extra)
 	case p.count && total > 0:
 		line = fmt.Sprintf("\r%s %s %5.1f%%  %d / %d  ETA %s %s", label, Cyan(bar), pct, done, total, Duration(eta), extra)
@@ -229,6 +243,9 @@ func (p *Progress) Snapshot() (label string, done, total int64, rate float64, et
 	label, total = p.Label, p.total
 	p.mu.Unlock()
 	done = p.Done()
+	if total > 0 && done > total { // gelesen wird in ganzen Blöcken, die über das Ende reichen können
+		done = total
+	}
 	rate = p.Rate()
 	if total > done {
 		if r := p.recentRate(clock(), done); r > 0 {

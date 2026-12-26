@@ -146,12 +146,12 @@ func cmdInfo(args []string) error {
 	kv := [][]string{
 		{"Modell", inf.Model}, {"Seriennummer", inf.Serial}, {"Firmware", inf.Firmware},
 		{"Kapazität", fmt.Sprintf("%s (%s, %d Bytes)", ui.SI(inf.Size), ui.IEC(inf.Size), inf.Size)},
-		{"Sektoren", fmt.Sprintf("logisch %d B / physisch %d B", d.SectorSize(), d.PhysicalSectorSize())},
-		{"Typ / Bus", inf.MediaType() + " / " + strings.ToUpper(inf.Transport)},
+		{"Sektoren", ui.Tf("logisch %d B / physisch %d B", d.SectorSize(), d.PhysicalSectorSize())},
+		{"Typ / Bus", ui.T(inf.MediaType()) + " / " + strings.ToUpper(inf.Transport)},
 		{"Wechselmedium", jaNein(inf.Removable)},
 	}
 	if inf.System {
-		kv = append(kv, []string{"Schutz", ui.Red("SYSTEMLAUFWERK: " + inf.SystemReason)})
+		kv = append(kv, []string{"Schutz", ui.Red(ui.Tf("SYSTEMLAUFWERK: %s", inf.SystemReason))})
 	}
 	if len(inf.Holders) > 0 {
 		kv = append(kv, []string{"In Benutzung durch", strings.Join(inf.Holders, ", ")})
@@ -171,10 +171,10 @@ func cmdInfo(args []string) error {
 			info = x.Info
 		}
 		kv = append(kv, []string{"Containerformat", vd.Kind() + " – " + info})
-		kv[3][1] = fmt.Sprintf("%s virtuell (%d Bytes)", ui.SI(d.Size()), d.Size())
+		kv[3][1] = ui.Tf("%s virtuell (%d Bytes)", ui.SI(d.Size()), d.Size())
 	}
 	for _, r := range kv {
-		ui.Printf("  %-18s %s\n", r[0]+":", r[1])
+		ui.Printf("  %-18s %s\n", ui.T(r[0])+":", r[1])
 	}
 	if t != nil {
 		printTable(t)
@@ -224,9 +224,9 @@ func printTable(t *part.Table) {
 			flags = "boot"
 		}
 		if p.Logical {
-			flags += " logisch"
+			flags += " " + ui.T("logisch")
 		}
-		rows = append(rows, []string{fmt.Sprint(p.Index), fmt.Sprint(p.StartLBA), ui.SI(int64(p.Sectors()) * ss), trunc(p.TypeName, 34), fsn, p.Name, strings.TrimSpace(flags)})
+		rows = append(rows, []string{fmt.Sprint(p.Index), fmt.Sprint(p.StartLBA), ui.SI(int64(p.Sectors()) * ss), trunc(p.TypeName, 34), fsn, ui.Raw(p.Name), strings.TrimSpace(flags)})
 	}
 	if len(rows) > 0 {
 		ui.Table(os.Stdout, []string{"Nr", "Start-LBA", "Größe", "Typ", "Dateisystem", "Name", "Flags"}, rows)
@@ -549,7 +549,7 @@ func cmdFirmware(args []string) error {
 	ui.Warn("Firmware-Updates können ein Laufwerk unbrauchbar machen, wenn Image oder Modell nicht passen.")
 	ui.Warn("Nur offizielle Images des Herstellers für genau dieses Modell verwenden. Daten vorher sichern!")
 	ui.Printf("  Ziel: %s\n", describe(inf))
-	if !ui.ConfirmDestructive("UPDATE", "Firmware-Update auf %s", inf.Path) {
+	if !ui.ConfirmRisky("UPDATE", "Firmware-Update auf %s", inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	t0 := time.Now()
@@ -659,7 +659,7 @@ func hexWrite(path, hx, at string) error {
 	hexDump(old, off)
 	ui.Println("Nachher:")
 	hexDump(data, off)
-	if !ui.ConfirmDestructive("SCHREIBEN", "%d Bytes bei Offset %d auf %s ändern", len(data), off, inf.Path) {
+	if !ui.ConfirmRisky("SCHREIBEN", "%d Bytes bei Offset %d auf %s ändern", len(data), off, inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := disk.WriteSectors(d, off, data); err != nil {

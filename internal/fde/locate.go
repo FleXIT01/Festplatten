@@ -2,6 +2,7 @@ package fde
 
 import (
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/part"
 )
 
@@ -30,6 +31,9 @@ func Locate(d disk.Device) (found, unknown []Found) {
 	}
 	t, err := part.Read(d)
 	if err != nil || len(t.Partitions) == 0 {
+		if plainFS(d) != "" {
+			return nil, nil
+		}
 		return nil, []Found{{}}
 	}
 	for _, p := range t.Partitions {
@@ -41,4 +45,13 @@ func Locate(d disk.Device) (found, unknown []Found) {
 		}
 	}
 	return found, unknown
+}
+
+// plainFS nennt das Dateisystem eines Laufwerks, das ohne Partitionen offen daliegt. VeraCrypt sieht aus wie
+// Zufall, und kurze Kennungen kommen im Zufall vor – deshalb muss auch die Größe zum Laufwerk passen.
+func plainFS(d disk.Device) string {
+	if inf := fsx.Detect(d, 0); inf != nil && !inf.Encrypted && inf.Size > 0 && inf.Size <= d.Size() {
+		return inf.Type
+	}
+	return ""
 }

@@ -1,12 +1,15 @@
 package app
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // Issues sind öffentlich: nichts Persönliches darf im Vorschlag stehen.
@@ -119,5 +122,27 @@ func TestJobReportSprache(t *testing.T) {
 	}
 	if _, body := jobReport("en", []string{"unlock", "/dev/sda"}, nil, 0, none); strings.ContainsAny(body, "äöüß") {
 		t.Errorf("deutscher Text:\n%s", body)
+	}
+}
+
+// Seriennummern verschwinden auch dann, wenn die Ausgabe in einer anderen Sprache beschriftet ist.
+func TestJobReportSeriennummerInJederSprache(t *testing.T) {
+	const a, b = "WD-WCC4E1234567", "ZA1B2C3D4567"
+	sec := func(h []string) []string { return h }
+	for _, l := range ui.Langs {
+		lang := l[0]
+		lines := []string{ui.TFor(lang, "Seriennummer") + ": " + a, "SN " + a,
+			ui.TEFor(lang, "Seriennummer jetzt "+a+" statt "+b), ui.TEFor(lang, "Laufwerk meldet jetzt Seriennummer "+a+", bestätigt war eines ohne"),
+			ui.TEFor(lang, "Seriennummer "+a+" nicht mehr lesbar")}
+		for _, l := range strings.Split(fmt.Sprintf(ui.TFor(lang, "  Modell:       %s\n  Seriennummer: %s\n  Firmware:     %s\n  Protokoll:    %s\n"), "WDC WD10EZEX", a, "01.01A01", "ATA"), "\n") {
+			lines = append(lines, l)
+		}
+		_, body := jobReport(lang, []string{"firmware", "/dev/sdb"}, lines, 1, sec)
+		if strings.Contains(body, "WCC4E1234567") || strings.Contains(body, b) {
+			t.Errorf("%s: Seriennummer im Bericht:\n%s", lang, body)
+		}
+		if !strings.Contains(body, "WDC WD10EZEX") {
+			t.Errorf("%s: Modell fehlt:\n%s", lang, body)
+		}
 	}
 }

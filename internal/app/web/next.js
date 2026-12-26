@@ -1,6 +1,9 @@
 'use strict';
 // „Wie geht's weiter?“ – passende nächste Schritte nach einem fertigen Auftrag.
 
+// So nennen die Ausgaben einen Lesefehler (de, en, es, fr, it, nl, pl und die Meldung des Systems)
+const READ_ERROR = /Lesefehler|unlesbar|(read|input\/output) error|unreadable|error de lectura|erreur de lecture|errore di lettura|leesfout|błąd odczytu|ilegible|illisible|illeggibil|onleesba|nieczyteln/i;
+
 // Schritt: {icon, col, title, text, href} oder {…, cert} (Zertifikat öffnen)
 function nextSteps(j) {
   const a = j.args || [], [cmd, sub] = a, out = [];
@@ -13,7 +16,7 @@ function nextSteps(j) {
   if (j.code !== 0) {
     // Lesefehler: nicht noch einmal mit Gewalt, sondern schonend. Nur wenn die Ausgabe wirklich davon spricht.
     const src = cmd === 'clone' ? sub : cmd === 'image' && sub === 'create' ? a[2] : '';
-    if (src && isDev(src) && (j.lines || []).some(l => /Lesefehler|read error|unlesbar|unreadable|input\/output error/i.test(l))) add('life', 'q-red', 'Laufwerk hat Lesefehler', 'Jetzt schonend sichern: überspringt defekte Stellen und lässt sich fortsetzen.', link('rescue', { dev: src }));
+    if (src && isDev(src) && (j.lines || []).some(l => READ_ERROR.test(l))) add('life', 'q-red', 'Laufwerk hat Lesefehler', 'Jetzt schonend sichern: überspringt defekte Stellen und lässt sich fortsetzen.', link('rescue', { dev: src }));
     if (cmd === 'encrypt' && (a.includes('--keep') || a.includes('--resume')) && (j.lines || []).some(l => l.includes('--resume') && !/^\s*»/.test(l))) add('refresh', 'q-blue', 'Verschlüsselung fortsetzen', 'fpt macht dort weiter, wo es aufgehört hat. Bis dahin nicht formatieren.', link('encresume', { dev: sub }));
     if (cmd === 'part' && (j.lines || []).some(l => l.includes('--resume') && !/^\s*»/.test(l))) add('refresh', 'q-blue', 'Umbau fortsetzen', 'fpt macht dort weiter, wo es aufgehört hat. Bis dahin die Partitionen nicht benutzen.', link('presume', { dev: a[2] }));
     return out;

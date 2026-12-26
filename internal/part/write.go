@@ -359,6 +359,19 @@ func alignedCopy(b []byte) []byte {
 	return a
 }
 
+// checkMBRRange: Lässt sich jede Partition in einer MBR-Tabelle ausdrücken, ohne sie selbst zu überdecken?
+func checkMBRRange(ps []Partition) error {
+	for _, p := range ps {
+		if p.StartLBA == 0 { // dort steht die Tabelle selbst, sie zerstörte den Anfang des Dateisystems
+			return fmt.Errorf("Partition %d beginnt ganz am Anfang des Laufwerks, dort muss die Partitionstabelle stehen", p.Index)
+		}
+		if p.EndLBA > 0xFFFFFFFF {
+			return fmt.Errorf("MBR unterstützt nur 2 TiB (bei 512-Byte-Sektoren) – GPT verwenden")
+		}
+	}
+	return nil
+}
+
 func writeMBR(d disk.Device, t *Table) error {
 	ss := t.SectorSize
 	mbr := readSector0(d, ss)
@@ -391,10 +404,8 @@ func writeMBR(d disk.Device, t *Table) error {
 	if len(prim) > maxPrim {
 		return fmt.Errorf("MBR erlaubt maximal %d primäre Partitionen", maxPrim)
 	}
-	for _, p := range append(prim, logical...) {
-		if p.EndLBA > 0xFFFFFFFF {
-			return fmt.Errorf("MBR unterstützt nur 2 TiB (bei 512-Byte-Sektoren) – GPT verwenden")
-		}
+	if err := checkMBRRange(append(prim, logical...)); err != nil {
+		return err
 	}
 	slot := 0
 	for _, p := range prim {

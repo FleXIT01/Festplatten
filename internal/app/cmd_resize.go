@@ -341,7 +341,7 @@ func umbauExec(dev string, t *part.Table, size int64, wants []resize.Want, o umb
 	if done != nil {
 		defer done()
 	}
-	if !ui.Confirm(fmt.Sprintf("Umbau von %s jetzt ausführen? (vorher eine Datensicherung wird dringend empfohlen)", dev)) {
+	if !ui.Confirm(ui.Tf("Umbau von %s jetzt ausführen? (vorher eine Datensicherung wird dringend empfohlen)", dev)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := saveTableBackup(dev); err != nil {

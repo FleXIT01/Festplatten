@@ -347,7 +347,7 @@ func (u *undeleteJob) take(f *fsx.FileEntry, kind, key string, off int64) []stri
 	if u.out != "" {
 		u.recover(f)
 	}
-	return []string{trunc(f.Path, 70), ui.SI(f.Size), mt, ch}
+	return []string{ui.Raw(trunc(f.Path, 70)), ui.SI(f.Size), mt, ch}
 }
 
 // recover schreibt eine Datei in den Zielordner.
@@ -466,7 +466,7 @@ func printAPFSSnapshots(a *fsx.APFS, off int64) {
 		if v.Encrypted {
 			enc = ui.T("verschlüsselt")
 		}
-		rows = append(rows, []string{fmt.Sprint(v.Index) + mark, v.Name, ui.T(v.Role), fmt.Sprint(v.Snapshots), enc})
+		rows = append(rows, []string{fmt.Sprint(v.Index) + mark, ui.Raw(v.Name), ui.T(v.Role), fmt.Sprint(v.Snapshots), enc})
 	}
 	ui.Table(os.Stdout, []string{"Nr.", "Volume", "Rolle", "Snapshots", ""}, rows)
 	snaps, err := a.Snapshots()
@@ -481,7 +481,7 @@ func printAPFSSnapshots(a *fsx.APFS, off int64) {
 	ui.Printf("\n%s\n", ui.Tf("Snapshots von %q (älteste zuerst):", a.VolumeName()))
 	rows = nil
 	for _, s := range snaps {
-		rows = append(rows, []string{s.Created.Local().Format("02.01.2006 15:04:05"), fmt.Sprint(s.XID), s.Name})
+		rows = append(rows, []string{s.Created.Local().Format("02.01.2006 15:04:05"), fmt.Sprint(s.XID), ui.Raw(s.Name)})
 	}
 	ui.Table(os.Stdout, []string{"Erstellt", "Transaktion", "Name"}, rows)
 	ui.Info("Inhalt eines Snapshots: fpt undelete QUELLE --snapshot NAME [--out ORDNER]")

@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/flexit01/festplatten/internal/ata"
+	"github.com/flexit01/festplatten/internal/smart"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -170,5 +172,26 @@ func TestHWIssueEnglisch(t *testing.T) {
 	}
 	if !strings.Contains(deutsch, "| FEHLER |") || !strings.Contains(deutsch, "Gegenprobe: 0 von 16") {
 		t.Errorf("deutscher Bericht verändert:\n%s", deutsch)
+	}
+}
+
+// Lange Angaben werden erst übersetzt und dann gekürzt – umgekehrt bliebe der Rest im englischen Bericht deutsch.
+func TestHWIssueUebersetztVorDemKuerzen(t *testing.T) {
+	defer ui.SetLang(ui.Lang)
+	ui.SetLang("en")
+	ataErr := &ata.ATAError{Status: 0x51, Err: 0x04}
+	rep := &hwReport{Tool: "fpt", Version: "2.14.1", Model: "X", Serial: "ABCDEFGH1234", Steps: []hwStep{
+		{Name: "TCG Opal", Status: "NICHT UNTERSTÜTZT", Detail: "Laufwerk unterstützt keine TCG-Sicherheitsbefehle (kein Opal/SED) – PIO: " + ataErr.Error()},
+		{Name: "SMART / Health", Status: "OK", Detail: smartLine(&smart.Report{Health: "UNBEKANNT", TemperatureC: -1})},
+	}}
+	_, body, _ := hwIssue(rep)
+	table := body[:strings.Index(body, "```json")]
+	for _, bad := range []string{"unterstützt", "abgewiesen", "Laufwerk", "-1", "Betriebsstunden"} {
+		if strings.Contains(table, bad) {
+			t.Errorf("%q in der englischen Tabelle:\n%s", bad, table)
+		}
+	}
+	if !strings.Contains(body[len(table):], "Laufwerk unterstützt keine") {
+		t.Error("maschinenlesbarer Teil muss deutsch bleiben")
 	}
 }

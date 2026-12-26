@@ -243,13 +243,24 @@ func (t *hwTest) identify() (string, string, interface{}) {
 	}
 }
 
+// smartLine fasst den Zustand zusammen; was das Laufwerk nicht meldet, steht nicht als Wert da.
+func smartLine(r *smart.Report) string {
+	switch {
+	case r.TemperatureC < 0 && r.PowerOnHours <= 0:
+		return fmt.Sprintf(ui.N("%s, Temperatur und Betriebsstunden meldet das Laufwerk nicht"), r.Health)
+	case r.TemperatureC < 0:
+		return fmt.Sprintf(ui.N("%s, Temperatur unbekannt, %d Betriebsstunden"), r.Health, r.PowerOnHours)
+	}
+	return fmt.Sprintf(ui.N("%s, %d °C, %d Betriebsstunden"), r.Health, r.TemperatureC, r.PowerOnHours)
+}
+
 // smart liest den Zustand.
 func (t *hwTest) smart() (string, string, interface{}) {
 	r, err := smart.Read(t.d)
 	if err != nil {
 		return "NICHT UNTERSTÜTZT", err.Error(), nil
 	}
-	return "OK", fmt.Sprintf(ui.N("%s, %d °C, %d Betriebsstunden"), r.Health, r.TemperatureC, r.PowerOnHours), r
+	return "OK", smartLine(r), r
 }
 
 // eraseMethods fragt ab, welche Löschbefehle das Laufwerk anbietet.

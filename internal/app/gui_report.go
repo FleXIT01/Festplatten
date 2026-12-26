@@ -41,8 +41,11 @@ var (
 	reDevice = regexp.MustCompile(`^(/dev/[A-Za-z0-9/_-]+|\\\\\.\\[A-Za-z0-9]+|sim:[a-z:]+)$`)
 	rePath   = regexp.MustCompile(`(^|[\s"'„“«(=\[…])((?:[A-Za-z]:\\|\\\\|~?/)[^\s"'„“”»,;)\]]+)`)
 	reQuoted = regexp.MustCompile(`["„“«']([^"„“”«»']*[/\\][^"„“”«»']*)["“”»']`) // Pfade mit Leerzeichen stehen meist in Anführungszeichen
-	reSerial = regexp.MustCompile(`(?i)\b(SN|S/N|Seriennummer|Serial(?: number)?)([:=\s]+)([^\s,;)]+)`)
-	reHidden = regexp.MustCompile(`(?i)\d{6}(?:-\d{6}){7}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:[0-9a-f]{2}:){5}[0-9a-f]{2}|\b\d{1,3}(?:\.\d{1,3}){3}\b|[^\s@]+@[^\s@]+\.[a-z]{2,}|\b[0-9a-f]{32,}\b`)
+	// Beschriftungen in allen Sprachen der Ausgabe: Serial number, N° de série, N.º de serie, Serienr., Nr seryjny …
+	reSerial     = regexp.MustCompile(`(?i)(\bSN|\bS/N|\bSerienn?ummer|\bSerienr\.?|\bSerial(?: number| no\.?|e)?|s[ée]rie|\bseryjn\pL*)([:=\s\x{a0}\x{202f}]+)([^\s,;)]+)`)
+	reSerialWord = regexp.MustCompile(`(?i)\b(Serienn?ummer|Serienr|Serial|seryjn)|s[ée]rie`)
+	reSerialLike = regexp.MustCompile(`[^\s,;:()]*\d[^\s,;:()]*`)
+	reHidden     = regexp.MustCompile(`(?i)\d{6}(?:-\d{6}){7}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:[0-9a-f]{2}:){5}[0-9a-f]{2}|\b\d{1,3}(?:\.\d{1,3}){3}\b|[^\s@]+@[^\s@]+\.[a-z]{2,}|\b[0-9a-f]{32,}\b`)
 )
 
 // reportCommand liefert den Befehl ohne persönliche Angaben und die weggelassenen Werte.
@@ -109,6 +112,15 @@ func reportScrub(s string, secrets []string) string {
 		p := reSerial.FindStringSubmatch(m)
 		return p[1] + p[2] + shortSerial(p[3])
 	})
+	// „Seriennummer jetzt X statt Y“: nach dem Wort kann mehr als eine Nummer stehen.
+	if at := reSerialWord.FindStringIndex(s); at != nil {
+		s = s[:at[1]] + reSerialLike.ReplaceAllStringFunc(s[at[1]:], func(w string) string {
+			if len(w) < 6 || strings.Contains(w, "…") { // kurz oder schon gekürzt
+				return w
+			}
+			return shortSerial(w)
+		})
+	}
 	s = strings.ReplaceAll(s, "……", "…")
 	return clip(strings.ReplaceAll(s, "```", "'''"), 200)
 }

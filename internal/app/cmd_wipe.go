@@ -577,7 +577,7 @@ func cmdHPA(args []string) error {
 		ui.OK("HPA entfernt. Laufwerk neu anschließen bzw. Rechner neu starten, damit das System die neue Größe erkennt.")
 	}
 	if *dcoRestore {
-		if !ui.ConfirmDestructive("DCO", "DCO zurücksetzen (Laufwerk danach neu anschließen)") {
+		if !ui.ConfirmRisky("DCO", "DCO zurücksetzen (Laufwerk danach neu anschließen)") {
 			return fmt.Errorf("abgebrochen")
 		}
 		if err := ata.DCORestore(d); err != nil {
