@@ -142,7 +142,7 @@ func cmdInfo(args []string) error {
 		printJSON(out)
 		return nil
 	}
-	ui.Header("Laufwerk " + inf.Path)
+	ui.Header(ui.Tf("Laufwerk %s", inf.Path))
 	kv := [][]string{
 		{"Modell", inf.Model}, {"Seriennummer", inf.Serial}, {"Firmware", inf.Firmware},
 		{"Kapazität", fmt.Sprintf("%s (%s, %d Bytes)", ui.SI(inf.Size), ui.IEC(inf.Size), inf.Size)},
@@ -244,7 +244,7 @@ func printTable(t *part.Table) {
 }
 
 func printCaps(c *sanitize.Caps) {
-	ui.Header("Hardware-Löschverfahren (" + c.Protocol + ")")
+	ui.Header(ui.Tf("Hardware-Löschverfahren (%s)", c.Protocol))
 	var rows [][]string
 	for _, o := range c.Options {
 		st := ui.Green("verfügbar")
@@ -548,8 +548,8 @@ func cmdFirmware(args []string) error {
 	defer d.Close()
 	ui.Warn("Firmware-Updates können ein Laufwerk unbrauchbar machen, wenn Image oder Modell nicht passen.")
 	ui.Warn("Nur offizielle Images des Herstellers für genau dieses Modell verwenden. Daten vorher sichern!")
-	ui.Println("  Ziel: " + describe(inf))
-	if !ui.ConfirmDestructive("Firmware-Update auf "+inf.Path, "UPDATE") {
+	ui.Printf("  Ziel: %s\n", describe(inf))
+	if !ui.ConfirmDestructive("UPDATE", "Firmware-Update auf %s", inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	t0 := time.Now()
@@ -659,7 +659,7 @@ func hexWrite(path, hx, at string) error {
 	hexDump(old, off)
 	ui.Println("Nachher:")
 	hexDump(data, off)
-	if !ui.ConfirmDestructive(fmt.Sprintf("%d Bytes bei Offset %d auf %s ändern", len(data), off, inf.Path), "SCHREIBEN") {
+	if !ui.ConfirmDestructive("SCHREIBEN", "%d Bytes bei Offset %d auf %s ändern", len(data), off, inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := disk.WriteSectors(d, off, data); err != nil {

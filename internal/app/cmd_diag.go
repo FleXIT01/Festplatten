@@ -66,10 +66,10 @@ func cmdSurface(args []string) error {
 		var inf *disk.Info
 		d, inf, err = openForWrite(pos[0], false, true)
 		if err == nil {
-			msg := map[string]string{"write": "Schreibtest ZERSTÖRT ALLE DATEN auf " + describe(inf),
-				"refresh": "Refresh liest und schreibt jeden Block zurück (Daten bleiben erhalten; Stromausfall riskant) auf " + describe(inf),
-				"remap":   "Remap überschreibt UNLESBARE Sektoren mit Nullen auf " + describe(inf)}[*mode]
-			if !ui.ConfirmDestructive(msg, strings.ToUpper(*mode)) {
+			msg := map[string]string{"write": ui.N("Schreibtest ZERSTÖRT ALLE DATEN auf %s"),
+				"refresh": ui.N("Refresh liest und schreibt jeden Block zurück (Daten bleiben erhalten; Stromausfall riskant) auf %s"),
+				"remap":   ui.N("Remap überschreibt UNLESBARE Sektoren mit Nullen auf %s")}[*mode]
+			if !ui.ConfirmDestructive(strings.ToUpper(*mode), msg, describe(inf)) {
 				d.Close()
 				return fmt.Errorf("abgebrochen")
 			}
@@ -107,7 +107,7 @@ func cmdSurface(args []string) error {
 }
 
 func printSurface(r *diag.SurfaceResult, d disk.Device) {
-	ui.Header("Oberflächentest: " + d.Path())
+	ui.Header(ui.Tf("Oberflächentest: %s", d.Path()))
 	var total int64
 	for _, v := range r.Histogram {
 		total += v
@@ -208,7 +208,7 @@ func cmdBench(args []string) error {
 		if *write {
 			var inf *disk.Info
 			d, inf, err = openForWrite(pos[0], false, true)
-			if err == nil && !ui.ConfirmDestructive("Schreib-Benchmark zerstört Daten auf "+describe(inf), "JA") {
+			if err == nil && !ui.ConfirmDestructive("JA", "Schreib-Benchmark zerstört Daten auf %s", describe(inf)) {
 				d.Close()
 				return fmt.Errorf("abgebrochen")
 			}
@@ -228,7 +228,7 @@ func cmdBench(args []string) error {
 		printJSON(r)
 		return nil
 	}
-	ui.Header("Benchmark: " + r.Target)
+	ui.Header(ui.Tf("Benchmark: %s", r.Target))
 	ui.Printf("  %-26s %10.1f MB/s\n", "Sequentiell lesen (1 MiB)", r.SeqReadMB)
 	if r.SeqWriteMB > 0 {
 		ui.Printf("  %-26s %10.1f MB/s\n", "Sequentiell schreiben", r.SeqWriteMB)
@@ -394,7 +394,7 @@ func usbKit(target, bin, label string) error {
 	if err != nil {
 		return err
 	}
-	if !ui.ConfirmDestructive(describe(inf)+" wird neu partitioniert und mit FAT32 formatiert", "JA") {
+	if !ui.ConfirmDestructive("JA", "%s wird neu partitioniert und mit FAT32 formatiert", describe(inf)) {
 		d.Close()
 		return fmt.Errorf("abgebrochen")
 	}
@@ -418,7 +418,7 @@ func usbMultiboot(target, isos, assets, bin, label string) error {
 		return err
 	}
 	defer d.Close()
-	if !ui.ConfirmDestructive(describe(inf)+" wird zum Multiboot-Stick (alle Daten gehen verloren)", "JA") {
+	if !ui.ConfirmDestructive("JA", "%s wird zum Multiboot-Stick (alle Daten gehen verloren)", describe(inf)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	var list []string
@@ -452,7 +452,7 @@ func usbWrite(iso, dev, assets string, splitMB int, noVerify, raw bool) error {
 		return err
 	}
 	defer d.Close()
-	if !ui.ConfirmDestructive(describe(inf)+" wird mit "+iso+" überschrieben", "JA") {
+	if !ui.ConfirmDestructive("JA", "%s wird mit %s überschrieben", describe(inf), iso) {
 		return fmt.Errorf("abgebrochen")
 	}
 	r, err := usb.WriteImage(iso, d, !noVerify, &Stop)
@@ -539,7 +539,7 @@ func usbWindows(iso, dev, assets, label string, splitMB int) error {
 		return err
 	}
 	defer d.Close()
-	if !ui.ConfirmDestructive(describe(dinf)+" wird zum Windows-Installationsstick (alle Daten gehen verloren)", "JA") {
+	if !ui.ConfirmDestructive("JA", "%s wird zum Windows-Installationsstick (alle Daten gehen verloren)", describe(dinf)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	res, err := usb.MakeWindows(d, iso, usb.WindowsOptions{Assets: assets, Label: label, SplitLimit: int64(splitMB) << 20})

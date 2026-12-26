@@ -340,7 +340,7 @@ window.FPT_XL = {
   "Download": "Downloaden",
   "Check failed (no connection?).": "Controle mislukt (geen verbinding?).",
   "The system drive is write-protected.": "De systeemschijf is tegen schrijven beveiligd.",
-  "Destructive actions require typing “LÖSCHEN” (erase).": "Destructieve acties vereisen het typen van „LÖSCHEN” (wissen).",
+  "Destructive actions require typing “ERASE”.": "Destructieve acties vereisen het typen van „WISSEN”.",
   "Recovery functions only read from the source.": "Herstelfuncties lezen alleen van de bron.",
   "Passwords are never passed on command lines.": "Wachtwoorden worden nooit via de opdrachtregel doorgegeven.",
   "The interface is only reachable from this computer.": "De interface is alleen vanaf deze computer bereikbaar.",

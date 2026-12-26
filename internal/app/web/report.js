@@ -7,7 +7,7 @@ function ghLink(title, body) {
   const fits = b => encodeURIComponent(mk(b)).length <= 7400;
   if (fits(body)) return mk(body);
   let n = body.length, b;
-  do { n = Math.floor(n * 0.92); b = body.slice(0, n); b += (b.split('```').length % 2 ? '' : '\n```') + '\n… (gekürzt)'; } while (!fits(b) && n > 50);
+  do { n = Math.floor(n * 0.92); b = body.slice(0, n); b += (b.split('```').length % 2 ? '' : '\n```') + (LANG === 'de' ? '\n… (gekürzt)' : '\n… (shortened)'); } while (!fits(b) && n > 50);
   return mk(b);
 }
 async function copyText(text, ta) {
@@ -35,7 +35,7 @@ function renderReport(box, job) {
     if (!d.open || loaded) return;
     loaded = true;
     try {
-      const r = await api('/api/report' + (job ? '?id=' + encodeURIComponent(job.id) : ''));
+      const r = await api('/api/report?' + new URLSearchParams(job ? { id: job.id, lang: LANG } : { lang: LANG }));
       t.value = r.title; b.value = r.body; upd();
     } catch (e) { loaded = false; toast(esc(e.message), 'bad'); }
   });

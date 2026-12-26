@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 func TestShortSerial(t *testing.T) {
@@ -131,5 +133,42 @@ func TestHWIssueGegenprobeBleibt(t *testing.T) {
 	}
 	if n != 5 {
 		t.Fatalf("Gegenprobe in %d von 5 Verfahren erhalten", n)
+	}
+}
+
+// Läuft fpt nicht auf Deutsch, ist der lesbare Teil englisch. Der maschinenlesbare Teil bleibt gleich,
+// sonst fehlt der Bericht in docs/HARDWARE.md.
+func TestHWIssueEnglisch(t *testing.T) {
+	alt := ui.Lang
+	defer ui.SetLang(alt)
+	rep := &hwReport{Tool: "fpt", Version: "2.14.1", System: "windows/amd64", Model: "EXAMPLE SSD", Firmware: "1", Protocol: "ATA", Size: 1e12, Bridge: "usb", Destructive: true,
+		Steps: []hwStep{{Name: "Identifikation", Status: "OK", Detail: "ATA: EXAMPLE SSD, FW 1, 1953125 Sektoren à 512 Byte"},
+			{Name: "Hardware-Löschverfahren", Status: "WARNUNG", Detail: "kein Verfahren nutzbar (Laufwerk meldet keine Löschbefehle)"},
+			{Name: "HPA / DCO", Status: "NICHT UNTERSTÜTZT", Detail: "nur bei ATA"},
+			{Name: "SMART / Health", Status: "OK", Detail: "GUT, 37 °C, 1473 Betriebsstunden"},
+			{Name: "HPA setzen und wieder entfernen", Status: "ÜBERSPRUNGEN", Detail: "HPA ist bereits aktiv – nichts verändert"},
+			{Name: "Hardware-Löschung ata-secure-erase", Status: "OK", Detail: "in 2m 5s; 320 Stichproben alle verändert; Gegenprobe: 0 von 16 Testdateien auffindbar"},
+			{Name: "Hardware-Löschung ata-sanitize-block", Status: "FEHLER", Detail: "Gegenprobe: 3 von 16 Testdateien nach der Löschung noch auffindbar – Löschung unwirksam"}}}
+	teile := func(lang string) (title, text, machine string) {
+		ui.SetLang(lang)
+		title, body, _ := hwIssue(rep)
+		i := strings.Index(body, "```json")
+		return title, body[:i], body[i:]
+	}
+	_, deutsch, maschine := teile("de")
+	for _, lang := range []string{"en", "fr", "pl"} {
+		title, text, m := teile(lang)
+		if m != maschine {
+			t.Errorf("%s: maschinenlesbarer Teil weicht ab:\n%s", lang, m)
+		}
+		if title != "Hardware check: EXAMPLE SSD" || !strings.Contains(text, "counter-check: 0 of 16 test files found") || !strings.Contains(text, "| FAILED |") {
+			t.Errorf("%s: Bericht nicht englisch: %s\n%s", lang, title, text)
+		}
+		if strings.ContainsAny(text, "äöüÄÖÜß") || strings.Contains(text, "Laufwerk") || strings.Contains(text, "Sektoren") || strings.Contains(text, "GUT,") {
+			t.Errorf("%s: deutscher Text im Bericht:\n%s", lang, text)
+		}
+	}
+	if !strings.Contains(deutsch, "| FEHLER |") || !strings.Contains(deutsch, "Gegenprobe: 0 von 16") {
+		t.Errorf("deutscher Bericht verändert:\n%s", deutsch)
 	}
 }

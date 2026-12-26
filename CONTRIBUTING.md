@@ -10,6 +10,8 @@ Ob fpt auf echter Hardware funktioniert, zeigen nur Tests an echten Laufwerken.
 1. In fpt **Diagnose → Hardware-Prüfung (Protokoll)** öffnen und ein Laufwerk wählen.
 2. Danach **„Auf GitHub einreichen“** anklicken und auf GitHub absenden (kostenloses Konto nötig).
 
+Schritt für Schritt, auch ohne GitHub-Konto: **[docs/TESTEN.md](docs/TESTEN.md)**.
+
 Ohne weiteren Haken wird nur gelesen. **„Auch schreibende Tests“ löscht das Laufwerk** – also nur für
 Laufwerke, die leer sein dürfen. Gerade diese Berichte sind aber am wertvollsten. Die Seriennummer wird
 gekürzt, Dateiinhalte sind nie dabei. Ergebnis: [docs/HARDWARE.md](docs/HARDWARE.md).
@@ -56,7 +58,8 @@ Thanks for helping! What helps most right now:
 1. **Hardware reports.** In fpt open **Diagnostics → Hardware check**, pick a drive, then submit the result to
    GitHub (free account required). By default the test only reads. **Ticking the write tests erases the drive**,
    so use drives that may be empty – those reports are the most valuable ones. Serial numbers are shortened and
-   file contents are never included. Results: [docs/HARDWARE.md](docs/HARDWARE.md).
+   file contents are never included. Step by step, also without a GitHub account: **[docs/TESTING.md](docs/TESTING.md)**.
+   Results: [docs/HARDWARE.md](docs/HARDWARE.md).
 2. **Bugs.** Use [New issue](https://github.com/FleXIT01/Festplatten/issues/new/choose), ideally with the
    diagnostics file from fpt (*Info & help*). Reports in English are welcome. **Please report security issues
    privately**, see [SECURITY.md](SECURITY.md).

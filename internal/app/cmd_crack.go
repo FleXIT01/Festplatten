@@ -70,7 +70,7 @@ func cmdCrack(args []string) error {
 	if err != nil {
 		return err
 	}
-	ui.Header("Kennwortsuche (" + kind + ")")
+	ui.Header(ui.Tf("Kennwortsuche (%s)", kind))
 	ui.Warn("Nur für eigene Laufwerke oder mit Erlaubnis des Besitzers.")
 
 	if *hashOnly {

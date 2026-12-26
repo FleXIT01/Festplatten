@@ -18,7 +18,7 @@ func TestJobReportOhnePersoenliches(t *testing.T) {
 	lines := []string{"$ fpt clone", "Quelle /dev/sdb – Samsung SSD 870, SN: S6PTNM0T123456X, Ziel /home/maxi/Scheidung Anwalt.img",
 		"✖ Lesefehler bei 4096 auf maxi-pc (192.168.1.44, aa:bb:cc:dd:ee:ff) max@example.com", `Datei C:\Users\Maxi\geheim.docx, /home/maxi/x/liste.pdf`,
 		"Seriennummer WD-WCC4E1234567", "Ordner „/mnt/Familie Huber/Fotos“ angelegt", "100 MB/s, 12 / 40", "Schlüssel 111111-222222-333333-444444-555555-666666-777777-888888"}
-	title, body := jobReport(args, lines, 1, sec)
+	title, body := jobReport("de", args, lines, 1, sec)
 	if title != "Fehler: fpt clone" {
 		t.Errorf("Titel %q", title)
 	}
@@ -33,16 +33,16 @@ func TestJobReportOhnePersoenliches(t *testing.T) {
 		}
 	}
 	// Befehle mit Kennwörtern: gar keine Ausgabe
-	_, body = jobReport([]string{"findkey", "/dev/sda"}, []string{"✔ Kennwort gefunden: hunter2"}, 0, sec)
+	_, body = jobReport("de", []string{"findkey", "/dev/sda"}, []string{"✔ Kennwort gefunden: hunter2"}, 0, sec)
 	if strings.Contains(body, "hunter2") {
 		t.Error("Ausgabe eines Schlüsselbefehls im Bericht")
 	}
 	// Datenrettung: Dateinamen nicht übernehmen, Fehler schon
-	_, body = jobReport([]string{"undelete", "/dev/sda1"}, []string{"Urlaub 2024.jpg", "✖ MFT nicht lesbar"}, 1, sec)
+	_, body = jobReport("de", []string{"undelete", "/dev/sda1"}, []string{"Urlaub 2024.jpg", "✖ MFT nicht lesbar"}, 1, sec)
 	if strings.Contains(body, "Urlaub") || !strings.Contains(body, "MFT nicht lesbar") {
 		t.Errorf("Datenrettung:\n%s", body)
 	}
-	if title, body = jobReport(nil, nil, 0, sec); title == "" || !strings.Contains(body, "**System:**") {
+	if title, body = jobReport("de", nil, nil, 0, sec); title == "" || !strings.Contains(body, "**System:**") {
 		t.Error("allgemeine Meldung")
 	}
 }
@@ -105,5 +105,19 @@ func TestOpenExternalLang(t *testing.T) {
 	}
 	if got := <-res; got != long {
 		t.Fatalf("angekommen: %.120s", got)
+	}
+}
+
+// Die Sprache der Meldung richtet sich nach der Oberfläche: deutsch, sonst englisch.
+func TestJobReportSprache(t *testing.T) {
+	none := func([]string) []string { return nil }
+	for lang, want := range map[string]string{"": "Fehler: fpt clone", "de": "Fehler: fpt clone", "en": "Bug: fpt clone", "es": "Bug: fpt clone"} {
+		title, body := jobReport(lang, []string{"clone", "/dev/sda", "/dev/sdb"}, nil, 1, none)
+		if title != want || strings.Contains(body, "What happened?") != strings.HasPrefix(want, "Bug") {
+			t.Errorf("%q: %s\n%s", lang, title, body)
+		}
+	}
+	if _, body := jobReport("en", []string{"unlock", "/dev/sda"}, nil, 0, none); strings.ContainsAny(body, "äöüß") {
+		t.Errorf("deutscher Text:\n%s", body)
 	}
 }

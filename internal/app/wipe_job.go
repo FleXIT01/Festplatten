@@ -69,7 +69,7 @@ func cmdWipe(args []string) error {
 		return nil
 	}
 	j.printMethod()
-	if !ui.ConfirmDestructive(fmt.Sprintf("%d Ziel(e) werden gelöscht", len(targets)), "LÖSCHEN") {
+	if !ui.ConfirmDestructive("LÖSCHEN", "%d Ziel(e) werden gelöscht", len(targets)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	return printOutcomes(j.wipeAll(targets))

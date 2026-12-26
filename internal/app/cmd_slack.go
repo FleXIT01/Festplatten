@@ -77,7 +77,7 @@ func cmdSlack(args []string) error {
 		}
 	}
 	if !s.asJSON {
-		ui.Header("Datei-Slack " + pos[0])
+		ui.Header(ui.Tf("Datei-Slack %s", pos[0]))
 	}
 	err = s.scan(targets)
 	if s.out != nil {

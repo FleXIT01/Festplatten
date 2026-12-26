@@ -241,7 +241,7 @@ const EN = {
   'Prüfe …': 'Checking …', 'Neuerungen': 'What\'s new', 'Herunterladen': 'Download',
   'Prüfung fehlgeschlagen (keine Verbindung?).': 'Check failed (no connection?).',
   'Das Systemlaufwerk ist gegen Schreiben gesperrt.': 'The system drive is write-protected.',
-  'Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“.': 'Destructive actions require typing “LÖSCHEN” (erase).',
+  'Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“.': 'Destructive actions require typing “ERASE”.',
   'Rettungsfunktionen lesen nur von der Quelle.': 'Recovery functions only read from the source.',
   'Kennwörter werden nicht in Befehlszeilen übergeben.': 'Passwords are never passed on command lines.',
   'Die Oberfläche ist nur von diesem Rechner aus erreichbar.': 'The interface is only reachable from this computer.',

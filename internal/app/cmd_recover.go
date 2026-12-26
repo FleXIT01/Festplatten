@@ -229,7 +229,7 @@ func openRescueTarget(path string, device, create bool) (dst disk.Device, isNew 
 	if err != nil {
 		return nil, false, err
 	}
-	if !ui.ConfirmDestructive("Zielgerät "+describe(inf)+" wird überschrieben", "JA") {
+	if !ui.ConfirmDestructive("JA", "Zielgerät %s wird überschrieben", describe(inf)) {
 		dst.Close()
 		return nil, false, fmt.Errorf("abgebrochen")
 	}

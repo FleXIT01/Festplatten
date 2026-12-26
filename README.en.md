@@ -28,6 +28,9 @@ The translations other than English have not yet been reviewed by native speaker
   <br><sub>More: <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-live.iso">live stick (ISO)</a> · <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-fernbedienung.apk">phone app (Android)</a> · <a href="https://github.com/FleXIT01/Festplatten/releases/latest">all files, including ARM, 32-bit and Windows 7/8</a></sub>
 </p>
 
+> 🧪 **Testers wanted!** Show fpt your drive: 2 minutes, nothing gets erased, no prior knowledge needed.
+> **[Here is how →](docs/TESTING.md)** · Already tested: [list of drives](docs/HARDWARE.md)
+
 ## Why fpt?
 
 * **One file instead of ten tools.** Wipe, recover, decrypt, clone, partition, live USB – all implemented
@@ -288,7 +291,7 @@ fpt --lang en raid detect nas1.img nas2.img missing nas4.img
 * **Wi-Fi** in the live system: connect via menu item 25 (WPA2/WPA3, common Intel, Realtek, MediaTek, Atheros and
   Broadcom cards). Whether a particular card works depends on driver and firmware and could only be checked in
   the VM – wired LAN/Ethernet is the safe choice.
-* Certificates and case files are always German (they are legal documents of the operator).
+* Case files (`fpt fall`) and their reports are in German only. Certificates appear in the chosen language.
 
 ## Building
 

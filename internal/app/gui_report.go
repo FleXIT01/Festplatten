@@ -154,28 +154,45 @@ func reportSystem() string {
 	return name + " (" + runtime.GOARCH + ")"
 }
 
+// jobTexts: die festen Texte einer Meldung, auf GitHub deutsch oder englisch (siehe reportLang).
+type jobTexts struct {
+	what, drive, feedback, bug, ok, fail, cmd, result, hidden, output string
+}
+
+var jobTextsFor = map[string]jobTexts{
+	"de": {what: "**Was ist passiert?** (bitte in ein, zwei Sätzen ergänzen)", drive: "Laufwerk und Anschluss", feedback: "Rückmeldung",
+		bug: "Fehler", ok: "erfolgreich", fail: "Fehler %d", cmd: "Befehl", result: "Ergebnis",
+		hidden: "(Ausgabe weggelassen: Sie kann bei diesem Befehl Kennwörter oder Schlüssel enthalten.)",
+		output: "Ausgabe (Auszug, Pfade und Namen entfernt)"},
+	"en": {what: "**What happened?** (please add one or two sentences)", drive: "Drive and connection", feedback: "Feedback",
+		bug: "Bug", ok: "successful", fail: "error %d", cmd: "Command", result: "Result",
+		hidden: "(Output left out: for this command it may contain passwords or keys.)",
+		output: "Output (excerpt, paths and names removed)"},
+}
+
 // jobReport schlägt Titel und Text vor. args leer: allgemeine Meldung ohne Auftrag.
-func jobReport(args, lines []string, code int, secrets func([]string) []string) (title, body string) {
+func jobReport(lang string, args, lines []string, code int, secrets func([]string) []string) (title, body string) {
+	tx := jobTextsFor[reportLang(lang)]
 	var b strings.Builder
-	b.WriteString("**Was ist passiert?** (bitte in ein, zwei Sätzen ergänzen)\n\n\n")
+	b.WriteString(tx.what + "\n\n\n")
 	fmt.Fprintf(&b, "**System:** %s · fpt %s\n", reportSystem(), fpt.Version)
 	if len(args) == 0 {
-		b.WriteString("**Laufwerk und Anschluss:** \n")
+		b.WriteString("**" + tx.drive + ":** \n")
 		return "Problem: ", b.String()
 	}
 	cmd, hidden := reportCommand(args)
-	title = "Rückmeldung: fpt " + args[0]
-	res := "erfolgreich"
+	title = tx.feedback + ": fpt " + args[0]
+	res := tx.ok
 	if code != 0 {
-		title = "Fehler: fpt " + args[0]
-		res = fmt.Sprintf("Fehler %d", code)
+		title = tx.bug + ": fpt " + args[0]
+		res = fmt.Sprintf(tx.fail, code)
 	}
 	if len(args) > 1 && reWord.MatchString(args[1]) && len(args[1]) <= 14 {
 		title += " " + args[1]
 	}
-	fmt.Fprintf(&b, "**Befehl:** `fpt %s`\n**Ergebnis:** %s\n", strings.ReplaceAll(cmd, "`", "'"), res)
+	fmt.Fprintf(&b, "**%s:** `fpt %s`\n**%s:** %s\n", tx.cmd, strings.ReplaceAll(cmd, "`", "'"), tx.result, res)
 	if reportSecret[args[0]] && !(code != 0 && reportErrors[args[0]]) {
-		b.WriteString("\n(Ausgabe weggelassen: Sie kann bei diesem Befehl Kennwörter oder Schlüssel enthalten.)\n")
+		b.WriteString("\n" + tx.hidden + "\n")
 		return title, b.String()
 	}
 	sec := secrets(hidden)
@@ -195,7 +212,7 @@ func jobReport(args, lines []string, code int, secrets func([]string) []string) 
 		keep = keep[len(keep)-25:]
 	}
 	if len(keep) > 0 {
-		b.WriteString("\n**Ausgabe (Auszug, Pfade und Namen entfernt):**\n```\n" + strings.Join(keep, "\n") + "\n```\n")
+		b.WriteString("\n**" + tx.output + ":**\n```\n" + strings.Join(keep, "\n") + "\n```\n")
 	}
 	return title, b.String()
 }
@@ -214,6 +231,6 @@ func (s *guiServer) report(w http.ResponseWriter, r *http.Request) {
 		args, lines, code = append(args, j.Args...), append(lines, j.lines...), j.Code
 		j.mu.Unlock()
 	}
-	title, body := jobReport(args, lines, code, reportSecrets)
+	title, body := jobReport(r.URL.Query().Get("lang"), args, lines, code, reportSecrets)
 	writeJSON(w, map[string]string{"title": title, "body": body})
 }

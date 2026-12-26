@@ -137,22 +137,6 @@ func Confirm(prompt string) bool {
 	return s == "j" || s == "ja" || s == "y" || s == "yes"
 }
 
-// ConfirmDestructive verlangt die Eingabe eines Bestätigungswortes.
-func ConfirmDestructive(what, token string) bool {
-	printRaw("\n%s\n", Red(T("ACHTUNG: ")+TE(what)))
-	printRaw("%s\n", Red(T("Alle Daten auf dem Ziel gehen unwiderruflich verloren!")))
-	if AssumeYes {
-		if os.Getenv("FPT_GUI") != "" {
-			printRaw("%s\n", Green(T("✔ In der Oberfläche bestätigt")))
-		} else {
-			printRaw("%s\n", Yellow(T("(--yes gesetzt, Bestätigung übersprungen)")))
-		}
-		return true
-	}
-	s := ReadLine(fmt.Sprintf(T("Zum Fortfahren %s eintippen: "), Bold(token)))
-	return s == token
-}
-
 // ---------- Größen und Zeiten ----------
 
 // Bytes formatiert eine Byte-Anzahl (SI, wie Hersteller-Angaben) mit IEC in Klammern.

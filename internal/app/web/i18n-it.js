@@ -340,7 +340,7 @@ window.FPT_XL = {
   "Download": "Scarica",
   "Check failed (no connection?).": "Controllo non riuscito (nessuna connessione?).",
   "The system drive is write-protected.": "L'unità di sistema è protetta da scrittura.",
-  "Destructive actions require typing “LÖSCHEN” (erase).": "Le azioni distruttive richiedono di digitare «LÖSCHEN» (cancella).",
+  "Destructive actions require typing “ERASE”.": "Le azioni distruttive richiedono di digitare «CANCELLA».",
   "Recovery functions only read from the source.": "Le funzioni di recupero leggono soltanto dall'origine.",
   "Passwords are never passed on command lines.": "Le password non vengono mai passate sulla riga di comando.",
   "The interface is only reachable from this computer.": "L'interfaccia è raggiungibile solo da questo computer.",

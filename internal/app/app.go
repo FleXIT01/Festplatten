@@ -237,7 +237,7 @@ func printHelpOrVersion(rest []string) bool {
 	case "-v", "--version", "version":
 		ui.Printf("%s %s (%s/%s, %s)\n", fpt.AppName, fpt.Version, runtime.GOOS, runtime.GOARCH, runtime.Version())
 		if src := sourceRevision(); src != "" {
-			ui.Println("Quellcode-Stand: " + src)
+			ui.Println(ui.Tf("Quellcode-Stand: %s", src))
 		}
 		ui.Println("Lizenz: Apache-2.0 – https://github.com/FleXIT01/Festplatten")
 		return true

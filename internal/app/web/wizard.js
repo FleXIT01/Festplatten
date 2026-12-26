@@ -249,8 +249,13 @@ function confirmAsk(title, target, text) {
     $('#modal').onclose = () => res(false);
   });
 }
+// Bestätigungswort [löschen, umbauen] je Sprache. Das deutsche Wort gilt immer auch, Akzente dürfen fehlen.
+const CONFIRM = { de: ['LÖSCHEN', 'UMBAUEN'], en: ['ERASE', 'CHANGE'], es: ['BORRAR', 'CAMBIAR'], fr: ['EFFACER', 'MODIFIER'],
+  it: ['CANCELLA', 'MODIFICA'], nl: ['WISSEN', 'WIJZIGEN'], pl: ['WYMAŻ', 'ZMIEŃ'] };
+const foldWord = s => s.trim().toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 function confirmDanger(title, target, d, planArgs, umbau) {
-  const word = umbau ? 'UMBAUEN' : 'LÖSCHEN';
+  const german = CONFIRM.de[umbau ? 1 : 0], word = (CONFIRM[LANG] || CONFIRM.en)[umbau ? 1 : 0];
+  const valid = [foldWord(word), foldWord(german), german.replace('Ö', 'OE')];
   return new Promise(res => {
     openModal(`<header>${ic(umbau ? 'pie' : 'trash')}<b>${esc(title)}</b></header><div class="mb"><div class="badbox"><b>${umbau ? 'Partitionen werden umgebaut. Daten bleiben erhalten – bei einem Defekt des Laufwerks oder einem Fehler können sie trotzdem verloren gehen. Vorher sichern!' : 'Alle Daten auf dem Ziel gehen unwiderruflich verloren.'}</b></div>
       <div class="kv"><span>Ziel</span><span class="mono">${esc(target)}</span>${d ? `<span>Modell</span><span>${esc(d.model || '')}</span><span>Größe</span><span>${sz(d.size)}</span><span>Seriennummer</span><span class="mono">${esc(d.serial || '–')}</span>` : ''}</div>
@@ -263,7 +268,7 @@ function confirmDanger(title, target, d, planArgs, umbau) {
       if (el) el.innerHTML = (r.lines || []).map(l => `<div>${esc(l)}</div>`).join('');
     }).catch(() => { const el = $('#confPlan'); if (el) el.remove(); });
     i.focus();
-    i.oninput = () => b.disabled = i.value.trim().toUpperCase() !== word;
+    i.oninput = () => b.disabled = !valid.includes(foldWord(i.value));
     b.onclick = () => { $('#modal').onclose = null; closeModal(); res(true); };
     // preventDefault: Der Fokus springt beim Schließen auf „Starten“ zurück – sonst löst derselbe Tastendruck dort noch einmal aus.
     i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!b.disabled && !e.repeat) b.click(); } };

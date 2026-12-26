@@ -2,6 +2,21 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Für Tester und andere Sprachen
+- **Warnungen vor dem Löschen** erscheinen jetzt in jeder Sprache vollständig übersetzt. Bisher waren viele davon auch bei
+  englischer Einstellung deutsch, etwa beim Beschreiben eines USB-Sticks oder beim Klonen.
+- **Bestätigungswort in der eigenen Sprache:** Englisch `ERASE`, Französisch `EFFACER`, Italienisch `CANCELLA` und so weiter.
+  `LÖSCHEN` gilt überall weiter, auch als `LOESCHEN` oder ohne Umlaut.
+- **Hardware-Prüfung, Prüfprotokoll und Meldungen auf dem Terminal** sind vollständig übersetzt.
+- **Berichte für GitHub** sind englisch, wenn fpt nicht auf Deutsch läuft. So können sie alle lesen.
+- **Neue Seite für Tester:** [docs/TESTEN.md](docs/TESTEN.md) und [docs/TESTING.md](docs/TESTING.md). Der schnelle Test dauert rund
+  2 Minuten und löscht nichts. Es geht auch ohne GitHub-Konto.
+- **Sprache bleibt nach der Passwortabfrage erhalten:** Startet fpt mit Administratorrechten neu, übernimmt es jetzt immer die
+  Sprache des angemeldeten Benutzers. Auch der Text der Abfrage am Mac ist übersetzt.
+- Eine neue Prüfung verhindert, dass wieder deutsche Texte in die anderen Sprachen rutschen.
+
 ## [2.14.0] – 2026-12-25
 
 ### Schneller

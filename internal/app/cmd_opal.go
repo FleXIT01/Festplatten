@@ -70,8 +70,8 @@ func cmdOpal(args []string) error {
 		return err
 	}
 	defer d.Close()
-	ui.Println("  Ziel: " + describe(inf))
-	if !ui.ConfirmDestructive("PSID-Werksreset: Laufwerksschlüssel wird vernichtet, alle Daten sind unwiederbringlich weg", "LÖSCHEN") {
+	ui.Printf("  Ziel: %s\n", describe(inf))
+	if !ui.ConfirmDestructive("LÖSCHEN", "PSID-Werksreset: Laufwerksschlüssel wird vernichtet, alle Daten sind unwiederbringlich weg") {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := ata.PSIDRevert(d, *psid); err != nil {

@@ -215,7 +215,7 @@ schließen beendet fpt; laufen dann noch Aufträge, öffnet sich das Fenster ern
   Aufträge, Empfehlungen, Zertifikate und der SMART-Verlauf.
   Ein Klick öffnet die **Laufwerksansicht** mit Partitionstabelle, SMART-Werten und allen Aktionen.
 * **Aufgaben** (linke Leiste): jede Funktion als Assistent. Rechts steht eine Zusammenfassung mit dem
-  entsprechenden Kommandozeilenbefehl. Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“;
+  entsprechenden Kommandozeilenbefehl. Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“ (in anderen Sprachen das angezeigte Wort, z. B. „ERASE“);
   das Systemlaufwerk ist nicht auswählbar.
 * **Dateien und Ordner** wählt der eingebaute Dialog aus (auch Laufwerksbuchstaben bzw. `/media`).
 * **Aufträge**: beliebig viele parallel, jeweils mit Fortschritt, Geschwindigkeit, Restzeit und Ausgabe;

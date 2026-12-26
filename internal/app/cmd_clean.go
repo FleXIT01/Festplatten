@@ -74,7 +74,7 @@ func cmdClean(args []string) error {
 	ui.Header("Platte sicher reinigen")
 	ui.Println("  " + describe(inf))
 	ui.Info("fpt hängt den Datenträger nicht ein und führt nichts von ihm aus – Schadcode kann dabei nicht aktiv werden.")
-	if !ui.ConfirmDestructive("ALLE Daten auf "+inf.Path+" werden unwiederbringlich überschrieben", "REINIGEN") {
+	if !ui.ConfirmDestructive("REINIGEN", "ALLE Daten auf %s werden unwiederbringlich überschrieben", inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	r := &cleanRun{d: d, inf: inf, fs: *fsName, label: *label, keepTable: *keepTable,

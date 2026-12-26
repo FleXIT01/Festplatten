@@ -100,11 +100,39 @@ func hwSummaryOf(rep *hwReport, detail int) hwSummary {
 	return s
 }
 
+// hwTexts: die festen Texte eines Berichts. Auf GitHub gibt es ihn nur deutsch oder englisch, damit ihn alle
+// lesen können; der maschinenlesbare Teil bleibt immer gleich (deutsch), daraus entsteht docs/HARDWARE.md.
+type hwTexts struct {
+	title, unknown, drive, conn, system, writes, yes, no, result, counts, table, remarks, machine string
+}
+
+var hwTextsFor = map[string]hwTexts{
+	"de": {title: "Hardware-Prüfung: ", unknown: "unbekanntes Laufwerk", drive: "Laufwerk", conn: "Anschluss", system: "System",
+		writes: "schreibende Tests", yes: "ja", no: "nein", result: "Ergebnis",
+		counts:  "%d OK · %d Warnung · %d Fehler · %d nicht unterstützt/übersprungen",
+		table:   "| Schritt | Ergebnis | Einzelheiten |",
+		remarks: "**Bemerkungen** (z. B. USB-Adapter, Auffälligkeiten – gern ergänzen):", machine: "Maschinenlesbar (nicht ändern)"},
+	"en": {title: "Hardware check: ", unknown: "unknown drive", drive: "Drive", conn: "Connection", system: "System",
+		writes: "write tests", yes: "yes", no: "no", result: "Result",
+		counts:  "%d OK · %d warnings · %d errors · %d not supported/skipped",
+		table:   "| Step | Result | Details |",
+		remarks: "**Remarks** (e.g. USB adapter, anything unusual – feel free to add):", machine: "Machine-readable (please do not edit)"},
+}
+
+// reportLang ist die Sprache eines Berichts für GitHub: deutsch, sonst englisch.
+func reportLang(lang string) string {
+	if lang = ui.NormLang(lang); lang == "" || lang == "de" {
+		return "de"
+	}
+	return "en"
+}
+
 // hwIssue liefert Titel, Text und die Adresse für ein neues GitHub-Issue.
 func hwIssue(rep *hwReport) (title, body, link string) {
-	title = "Hardware-Prüfung: " + clip(strings.TrimSpace(rep.Model), 60)
+	tx := hwTextsFor[reportLang(ui.Lang)]
+	title = tx.title + clip(strings.TrimSpace(rep.Model), 60)
 	if strings.TrimSpace(rep.Model) == "" {
-		title = "Hardware-Prüfung: unbekanntes Laufwerk"
+		title = tx.title + tx.unknown
 	}
 	// Erst den maschinenlesbaren Teil kürzen, dann die Tabelle; -1 = ohne Tabelle.
 	for _, n := range [][2]int{{160, 160}, {160, 0}, {80, 0}, {30, 0}, {0, 0}, {-1, 0}} {
@@ -133,6 +161,8 @@ func loginURL(link string) string {
 // hwIssueBody: table füllt die lesbare Tabelle (ohne Schritte: keine Tabelle), s den maschinenlesbaren Teil.
 func hwIssueBody(rep *hwReport, table, s hwSummary) string {
 	var b strings.Builder
+	lang := reportLang(ui.Lang)
+	tx := hwTextsFor[lang]
 	ok, warn, fail, na := 0, 0, 0, 0
 	for _, st := range rep.Steps {
 		switch st.Status {
@@ -146,21 +176,21 @@ func hwIssueBody(rep *hwReport, table, s hwSummary) string {
 			na++
 		}
 	}
-	fmt.Fprintf(&b, "**Laufwerk:** %s · %s · %s · FW %s · SN %s\n", mdEsc(s.Model), mdEsc(s.Protocol), ui.SI(s.Size), mdEsc(s.Firmware), mdEsc(s.Serial))
+	fmt.Fprintf(&b, "**%s:** %s · %s · %s · FW %s · SN %s\n", tx.drive, mdEsc(s.Model), mdEsc(s.Protocol), ui.SI(s.Size), mdEsc(s.Firmware), mdEsc(s.Serial))
 	if s.Bridge != "" {
-		fmt.Fprintf(&b, "**Anschluss:** %s\n", mdEsc(s.Bridge))
+		fmt.Fprintf(&b, "**%s:** %s\n", tx.conn, mdEsc(s.Bridge))
 	}
-	fmt.Fprintf(&b, "**System:** %s · fpt %s · schreibende Tests: %s\n", mdEsc(s.System), mdEsc(s.Version), map[bool]string{true: "ja", false: "nein"}[s.Destructive])
-	fmt.Fprintf(&b, "**Ergebnis:** %d OK · %d Warnung · %d Fehler · %d nicht unterstützt/übersprungen\n\n", ok, warn, fail, na)
+	fmt.Fprintf(&b, "**%s:** %s · fpt %s · %s: %s\n", tx.system, mdEsc(s.System), mdEsc(s.Version), tx.writes, map[bool]string{true: tx.yes, false: tx.no}[s.Destructive])
+	fmt.Fprintf(&b, "**%s:** "+tx.counts+"\n\n", tx.result, ok, warn, fail, na)
 	if len(table.Steps) > 0 {
-		b.WriteString("| Schritt | Ergebnis | Einzelheiten |\n|---|---|---|\n")
+		b.WriteString(tx.table + "\n|---|---|---|\n")
 	}
 	for _, st := range table.Steps {
-		fmt.Fprintf(&b, "| %s | %s | %s |\n", mdEsc(st.Name), mdEsc(st.Status), mdEsc(st.Detail))
+		fmt.Fprintf(&b, "| %s | %s | %s |\n", mdEsc(ui.TEFor(lang, st.Name)), mdEsc(ui.TFor(lang, st.Status)), mdEsc(ui.TEFor(lang, st.Detail)))
 	}
-	b.WriteString("\n**Bemerkungen** (z. B. USB-Adapter, Auffälligkeiten – gern ergänzen):\n\n\n")
+	b.WriteString("\n" + tx.remarks + "\n\n\n")
 	j, _ := json.Marshal(s)
-	b.WriteString("<details><summary>Maschinenlesbar (nicht ändern)</summary>\n\n```json\n")
+	b.WriteString("<details><summary>" + tx.machine + "</summary>\n\n```json\n")
 	b.Write(j)
 	b.WriteString("\n```\n</details>\n")
 	return b.String()
@@ -293,7 +323,7 @@ func raidControllerHint(model, vendor string) string {
 	for _, k := range []string{"PERC", "MEGARAID", "LOGICAL VOLUME", "LOGICAL DISK", "SMART ARRAY", "SERVERAID", "ADAPTEC", "ARECA",
 		"MR9", "AVAGO", "LSI ", "LSI\t", "HPE LOGICAL", "RAID"} {
 		if strings.Contains(m, k) {
-			return "Logisches Laufwerk eines RAID-Controllers (" + strings.TrimSpace(vendor+" "+model) + ") – Hardware-Löschung und SMART erreichen die einzelnen Platten nicht. Für einen Nachweis den Controller auf JBOD/HBA (Durchreichen) umstellen oder die Platten direkt anschließen."
+			return fmt.Sprintf(ui.N("Logisches Laufwerk eines RAID-Controllers (%s) – Hardware-Löschung und SMART erreichen die einzelnen Platten nicht. Für einen Nachweis den Controller auf JBOD/HBA (Durchreichen) umstellen oder die Platten direkt anschließen."), strings.TrimSpace(vendor+" "+model))
 		}
 	}
 	return ""

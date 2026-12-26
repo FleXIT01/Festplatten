@@ -89,7 +89,7 @@ func cmdCryptoErase(args []string) error {
 	}
 	x.class, _ = classifyDrive(d, inf)
 	total := x.show()
-	if !ui.ConfirmDestructive(fmt.Sprintf("Schlüssel von %s werden vernichtet – alle Daten darauf sind danach unwiederbringlich verloren", x.kind), "LÖSCHEN") {
+	if !ui.ConfirmDestructive("LÖSCHEN", "Schlüssel von %s werden vernichtet – alle Daten darauf sind danach unwiederbringlich verloren", x.kind) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := x.destroy(); err != nil {

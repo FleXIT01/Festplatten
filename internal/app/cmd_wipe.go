@@ -394,9 +394,9 @@ func cmdSanitize(args []string) error {
 		ui.Warn("HPA aktiv: Security Erase löscht nur den sichtbaren Bereich. Vorher 'fpt hpa %s --remove'.", inf.Path)
 	}
 	dev := deviceSection(d, inf)
-	ui.Println("\n  Ziel: " + describe(inf))
+	ui.Printf("\n  Ziel: %s\n", describe(inf))
 	ui.Printf("  Verfahren: %s\n", ui.Bold(m))
-	if !ui.ConfirmDestructive("Hardware-Löschung von "+inf.Path, "LÖSCHEN") {
+	if !ui.ConfirmDestructive("LÖSCHEN", "Hardware-Löschung von %s", inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	var r *sanitize.Result
@@ -555,7 +555,7 @@ func cmdHPA(args []string) error {
 	}
 	h := sanitize.CheckHPA(d, id)
 	hpa, dco := h.Describe()
-	ui.Header("Versteckte Bereiche: " + id.Model)
+	ui.Header(ui.Tf("Versteckte Bereiche: %s", id.Model))
 	ui.Printf("  Sichtbar:  %d Sektoren (%s)\n", h.UserSectors, ui.SI(int64(h.UserSectors)*int64(id.LogicalSector)))
 	if h.NativeSectors > 0 {
 		ui.Printf("  Nativ:     %d Sektoren (%s)\n", h.NativeSectors, ui.SI(int64(h.NativeSectors)*int64(id.LogicalSector)))
@@ -577,7 +577,7 @@ func cmdHPA(args []string) error {
 		ui.OK("HPA entfernt. Laufwerk neu anschließen bzw. Rechner neu starten, damit das System die neue Größe erkennt.")
 	}
 	if *dcoRestore {
-		if !ui.ConfirmDestructive("DCO zurücksetzen (Laufwerk danach neu anschließen)", "DCO") {
+		if !ui.ConfirmDestructive("DCO", "DCO zurücksetzen (Laufwerk danach neu anschließen)") {
 			return fmt.Errorf("abgebrochen")
 		}
 		if err := ata.DCORestore(d); err != nil {
@@ -610,7 +610,7 @@ func cmdShred(args []string) error {
 		ui.Println("  " + p)
 	}
 	ui.Warn("Auf SSDs, Copy-on-Write-Dateisystemen (btrfs, APFS, ZFS) und mit Schattenkopien kann es Altkopien geben – zusätzlich 'fpt wipe-free' nutzen.")
-	if !ui.ConfirmDestructive("Dateien werden unwiderruflich vernichtet", "LÖSCHEN") {
+	if !ui.ConfirmDestructive("LÖSCHEN", "Dateien werden unwiderruflich vernichtet") {
 		return fmt.Errorf("abgebrochen")
 	}
 	var log []wipe.FileResult

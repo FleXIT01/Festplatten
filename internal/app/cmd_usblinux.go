@@ -184,7 +184,7 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 	if j.e != nil {
 		what = linuxTitle(j.e, j.rel)
 	}
-	if !ui.ConfirmDestructive(describe(inf)+" wird zum Linux-Stick: "+what, "JA") {
+	if !ui.ConfirmDestructive("JA", "%s wird zum Linux-Stick: %s", describe(inf), what) {
 		return fmt.Errorf("abgebrochen")
 	}
 	in, err := j.open()
@@ -416,7 +416,7 @@ func cmdUSBReset(dev, label string) error {
 		return err
 	}
 	defer d.Close()
-	if !ui.ConfirmDestructive(describe(inf)+" wird gelöscht und als normaler Datenstick (FAT32) neu formatiert", "JA") {
+	if !ui.ConfirmDestructive("JA", "%s wird gelöscht und als normaler Datenstick (FAT32) neu formatiert", describe(inf)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if label == "" || label == "FPT-BOOT" {

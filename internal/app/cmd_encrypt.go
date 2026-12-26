@@ -155,7 +155,7 @@ func (e *encryptJob) device(target string) error {
 	defer d.Close()
 	ui.Header("Laufwerk verschlüsseln")
 	ui.Println("  " + describe(inf))
-	if !ui.ConfirmDestructive("ALLE Daten auf "+inf.Path+" werden gelöscht, danach ist es verschlüsselt", "LÖSCHEN") {
+	if !ui.ConfirmDestructive("LÖSCHEN", "ALLE Daten auf %s werden gelöscht, danach ist es verschlüsselt", inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	ui.Info("Schlüssel wird abgeleitet …")

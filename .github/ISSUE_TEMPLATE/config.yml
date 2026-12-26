@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Laufwerk testen / Test your drive
+    url: https://github.com/FleXIT01/Festplatten/blob/main/docs/TESTING.md
+    about: 2 Minuten, es wird nichts gelöscht. / 2 minutes, nothing gets erased. (Deutsch - docs/TESTEN.md)
   - name: Sicherheitslücke melden / Report a vulnerability
     url: https://github.com/FleXIT01/Festplatten/security/policy
     about: Bitte vertraulich, nicht als öffentliches Issue. / Please report privately.

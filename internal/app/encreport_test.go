@@ -11,7 +11,7 @@ func TestReportEncryptError(t *testing.T) {
 	lines := []string{"$ fpt encrypt /dev/sdb", "» Datei /home/anna/Geheime Akte.txt", "⚠ Hinweis zu Anna",
 		"✖ „/home/anna/Geheime Akte.txt“: permission denied", "✖ Kennwort zu kurz – mindestens 8 Zeichen"}
 	none := func([]string) []string { return nil }
-	_, body := jobReport([]string{"encrypt", "/dev/sdb"}, lines, 1, none)
+	_, body := jobReport("de", []string{"encrypt", "/dev/sdb"}, lines, 1, none)
 	if !strings.Contains(body, "Kennwort zu kurz") {
 		t.Errorf("Fehlermeldung fehlt:\n%s", body)
 	}
@@ -20,10 +20,10 @@ func TestReportEncryptError(t *testing.T) {
 			t.Errorf("%q im Bericht:\n%s", x, body)
 		}
 	}
-	if _, body = jobReport([]string{"encrypt", "/dev/sdb"}, lines, 0, none); !strings.Contains(body, "Ausgabe weggelassen") {
+	if _, body = jobReport("de", []string{"encrypt", "/dev/sdb"}, lines, 0, none); !strings.Contains(body, "Ausgabe weggelassen") {
 		t.Errorf("Ausgabe bei Erfolg:\n%s", body)
 	}
-	if _, body = jobReport([]string{"crack", "/dev/sdb"}, lines, 1, none); strings.Contains(body, "Kennwort zu kurz") {
+	if _, body = jobReport("de", []string{"crack", "/dev/sdb"}, lines, 1, none); strings.Contains(body, "Kennwort zu kurz") {
 		t.Errorf("crack mit Ausgabe:\n%s", body)
 	}
 }

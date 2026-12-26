@@ -129,7 +129,7 @@ func mobileBackup(id, out string) error {
 		return err
 	}
 	_ = mobile.Info(p)
-	ui.Header("Sicherung " + p.Model)
+	ui.Header(ui.Tf("Sicherung %s", p.Model))
 	ui.Info("Sichere Nutzerdaten nach %s … (am Telefon den Dateizugriff erlauben)", out)
 	res, err := mobile.Backup(p, out)
 	if err != nil {
@@ -153,7 +153,7 @@ func mobileWipe(id string, getCert func() certMeta) error {
 	if len(p.Accounts) > 0 {
 		ui.Warn("Angemeldete Konten: %s – vorher abmelden (Aktivierungssperre)!", strings.Join(p.Accounts, ", "))
 	}
-	if !ui.ConfirmDestructive("ALLE Daten auf "+p.Model+" werden gelöscht", "LÖSCHEN") {
+	if !ui.ConfirmDestructive("LÖSCHEN", "ALLE Daten auf %s werden gelöscht", p.Model) {
 		return fmt.Errorf("abgebrochen")
 	}
 	res, err := mobile.Wipe(p)

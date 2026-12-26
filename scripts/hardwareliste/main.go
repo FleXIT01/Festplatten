@@ -114,17 +114,17 @@ func erase(s *summary) (methods, proof string) {
 			}
 			ms = append(ms, m+" "+esc(strings.TrimPrefix(st.Name, "Hardware-Löschung ")))
 			if strings.Contains(st.Detail, "Gegenprobe: 0 von") {
-				proof = "✅ bestanden"
+				proof = "✅ bestanden / passed"
 			} else if strings.Contains(st.Detail, "Gegenprobe:") && st.Status == "FEHLER" {
-				proof = "❌ Reste gefunden"
+				proof = "❌ Reste gefunden / data left"
 			}
 		}
 	}
 	if len(ms) == 0 {
 		if s.Destructive {
-			return "keines nutzbar", proof
+			return "keines nutzbar / none usable", proof
 		}
-		return "nur lesend geprüft", proof
+		return "nur lesend geprüft / read-only check", proof
 	}
 	return strings.Join(ms, "<br>"), proof
 }
@@ -211,7 +211,7 @@ func render(w io.Writer, issues []issue, rows ...row) {
 		}
 		return rows[i].is.Number > rows[j].is.Number
 	})
-	fmt.Fprintln(w, "# Geprüfte Hardware")
+	fmt.Fprintln(w, "# Geprüfte Hardware / Tested hardware")
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "Laufwerke, auf denen jemand `fpt hwtest` ausgeführt und das Ergebnis eingereicht hat – in fpt mit")
 	fmt.Fprintln(w, "„Bericht einreichen“ (Oberfläche: *Diagnose → Hardware-Prüfung*, danach *Auf GitHub einreichen*). Die Liste")
@@ -219,14 +219,19 @@ func render(w io.Writer, issues []issue, rows ...row) {
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, "**Gegenprobe:** Vor der Hardware-Löschung schreibt fpt echte Test-Fotos; danach darf die Dateisuche")
 	fmt.Fprintln(w, "an diesen Stellen nichts mehr finden. **Bestätigt** heißt: Der Bericht wurde von Hand gesichtet.")
-	fmt.Fprintln(w, "Ohne diesen Vermerk sind es Angaben der Einreichenden.")
+	fmt.Fprintln(w, "Ohne diesen Vermerk sind es Angaben der Einreichenden. Mitmachen: [So testest du dein Laufwerk](TESTEN.md).")
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, "🇬🇧 Drives on which someone ran `fpt hwtest` and submitted the result. The list is generated from the reports; every")
+	fmt.Fprintln(w, "row links to the full report. **Counter-check:** before a hardware erase fpt writes real test photos; afterwards the")
+	fmt.Fprintln(w, "file search must not find them any more. **Confirmed** means the report was reviewed by hand. Without that mark the")
+	fmt.Fprintln(w, "details are as submitted. Take part: [how to test your drive](TESTING.md).")
 	fmt.Fprintln(w)
 	if len(rows) == 0 {
-		fmt.Fprintln(w, "*Noch keine Berichte – der erste kann von dir kommen.*")
+		fmt.Fprintln(w, "*Noch keine Berichte – der erste kann von dir kommen. / No reports yet – yours can be the first.*")
 		return
 	}
-	fmt.Fprintf(w, "%d Berichte.\n\n", len(rows))
-	fmt.Fprintln(w, "| Laufwerk | Größe | Anschluss | Hardware-Löschung | Gegenprobe | Fehler | fpt | System | Bericht |")
+	fmt.Fprintf(w, "%d Berichte / reports.\n\n", len(rows))
+	fmt.Fprintln(w, "| Laufwerk<br>Drive | Größe<br>Size | Anschluss<br>Connection | Hardware-Löschung<br>Hardware erase | Gegenprobe<br>Counter-check | Fehler<br>Errors | fpt | System | Bericht<br>Report |")
 	fmt.Fprintln(w, "|---|---|---|---|---|---|---|---|---|")
 	for _, r := range rows {
 		s := r.s
@@ -243,7 +248,7 @@ func render(w io.Writer, issues []issue, rows ...row) {
 		}
 		rep := fmt.Sprintf("[#%d](https://github.com/FleXIT01/Festplatten/issues/%d)", r.is.Number, r.is.Number)
 		if has(r.is, "bestätigt") || has(r.is, "confirmed") {
-			rep += " ✔ bestätigt"
+			rep += " ✔ bestätigt / confirmed"
 		}
 		fmt.Fprintf(w, "| %s<br><sub>FW %s</sub> | %s | %s | %s | %s | %d | %s | %s | %s |\n",
 			esc(s.Model), esc(s.Firmware), si(s.Size), conn, methods, proof, fails, esc(s.Version), esc(s.System), rep)

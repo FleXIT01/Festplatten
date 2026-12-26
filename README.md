@@ -25,6 +25,9 @@ Ohne Installation, ohne Abhängigkeiten, Open Source.
   <br><sub>Weitere: <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-live.iso">Live-Stick (ISO)</a> · <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-fernbedienung.apk">Handy-App (Android)</a> · <a href="https://github.com/FleXIT01/Festplatten/releases/latest">alle Dateien, auch ARM, 32 Bit und Windows 7/8</a></sub>
 </p>
 
+> 🧪 **Tester gesucht!** Zeig fpt dein Laufwerk: 2 Minuten, es wird nichts gelöscht, keine Vorkenntnisse nötig.
+> **[So geht es →](docs/TESTEN.md)** · Schon geprüft: [Liste der Laufwerke](docs/HARDWARE.md)
+
 ## Warum fpt?
 
 * **Eine Datei statt zehn Werkzeugen.** Löschen, Retten, Entschlüsseln, Klonen, Partitionieren, Live-USB –
@@ -336,7 +339,7 @@ macOS `disk2`. Überall sind auch Image-Dateien und die Quellen `raid:`, `crypt:
 
 * **Systemlaufwerke sind gesperrt**: laufendes System, Boot-/EFI-/Swap-Partitionen und das Medium,
   von dem fpt läuft, werden nicht beschrieben (nur mit `--force-system`, z. B. vom Live-Stick).
-* Zerstörerische Aktionen verlangen das Eintippen eines Bestätigungsworts (`LÖSCHEN`, `JA`).
+* Zerstörerische Aktionen verlangen das Eintippen eines Bestätigungsworts (`LÖSCHEN`, `JA`; in den anderen Sprachen z. B. `ERASE`, `EFFACER`).
 * Eingehängte Dateisysteme werden vor dem Schreiben ausgehängt bzw. (Windows) gesperrt;
   unter Linux exklusives Öffnen – benutzte LVM/RAID/LUKS-Geräte werden nicht überschrieben.
 * Rettungsfunktionen arbeiten **nur lesend** auf der Quelle.
@@ -438,10 +441,9 @@ Ehrlich aufgeführt, was nicht geht oder nicht an echter Hardware geprüft werde
   auf *Auf GitHub einreichen* (fertig ausgefüllt, nur absenden). Alle Berichte: [Geprüfte Hardware](docs/HARDWARE.md).
 * macOS sperrt direkte Laufwerksbefehle für normale Programme – dafür das Live-System nutzen.
 * APFS: Hardware-Verschlüsselung (T2/Apple Silicon) lässt sich nur auf dem Gerät selbst entsperren.
-* Ex01 (EWF2) und mehrteilige DMG (`.dmgpart`) sind nach Formatbeschreibung bzw. libewf-Quelltext
-  umgesetzt und mit spezifikationsgetreu erzeugten Testdateien geprüft, aber nicht mit Originaldateien
-  aus EnCase bzw. Apple `hdiutil` (beide Werkzeuge gibt es nicht unter Linux). Mehrteilige DMG werden
-  beim Öffnen auf Plausibilität geprüft. Verschlüsselte Ex01 (EnCase-Verschlüsselung) werden nicht gelesen.
+* Ex01 (EWF2) ist nach Formatbeschreibung bzw. libewf-Quelltext umgesetzt und mit spezifikationsgetreu erzeugten
+  Testdateien geprüft, aber nicht mit Originaldateien aus EnCase. Verschlüsselte Ex01 (EnCase-Verschlüsselung) werden
+  nicht gelesen.
 * Windows-Stick: Solid-komprimierte `install.esd` > 4 GiB lassen sich nicht ohne Neukomprimierung
   teilen (kommt bei offiziellen ISOs nicht vor). Der BIOS-Start nutzt GRUB `ntldr`; UEFI ist der
   empfohlene Weg.

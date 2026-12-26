@@ -1,27 +1,25 @@
 ---
-name: Hardware-Prüfprotokoll
-about: Ergebnis von „fpt hwtest“ auf einem echten Laufwerk einreichen
-title: "Hardware-Prüfung: HERSTELLER MODELL"
+name: Hardware-Prüfprotokoll / Hardware report
+about: Ergebnis der Hardware-Prüfung einreichen / Submit the result of a hardware check
+title: "Hardware: "
 labels: hardware
 ---
 
 <!--
-Am einfachsten direkt aus fpt: nach der Hardware-Prüfung auf „Auf GitHub einreichen“ klicken
-(oder „fpt hwtest submit“). Dann ist alles hier schon ausgefüllt – nur noch absenden.
-Der Teil „Maschinenlesbar“ bitte nicht ändern: daraus entsteht docs/HARDWARE.md.
+Am einfachsten direkt aus fpt: nach der Hardware-Prüfung auf „Auf GitHub einreichen“ klicken.
+Dann ist alles schon ausgefüllt. Anleitung: docs/TESTEN.md
+
+Easiest from within fpt: after the hardware check click “Submit on GitHub”.
+Everything is filled in already. Guide: docs/TESTING.md
 -->
 
-**Laufwerk:** Hersteller, Modell, Größe, Anschluss (SATA intern / NVMe / USB-Adapter mit Modell)
+**Laufwerk / Drive:** <!-- Hersteller, Modell, Größe / vendor, model, size -->
 
-**System:** Windows / Linux / macOS / fpt-Live-System, Version
+**Anschluss / Connection:** <!-- SATA, NVMe, USB (Adapter/Gehäuse, enclosure) -->
 
-**Befehl:** z. B. `sudo fpt hwtest /dev/sdb --destructive --all-methods`
+**System:** <!-- Windows / Linux / macOS / fpt-Live-System, fpt-Version -->
 
-**Protokoll:** bitte die `.txt`-Datei hier einfügen und die `.json`-Datei anhängen
-(Seriennummern dürfen unkenntlich gemacht werden)
+**Bericht / Report:** <!-- „Bericht kopieren“ in fpt, hier einfügen / “Copy report” in fpt, paste here -->
 
-```
-PROTOKOLL HIER EINFÜGEN
-```
 
-**Auffälligkeiten / Bemerkungen:**
+**Bemerkungen / Remarks:**

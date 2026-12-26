@@ -70,7 +70,7 @@ func cmdDatamap(args []string) error {
 		csvW.WriteString(datamap.CSVHeader)
 	}
 	if !*asJSON {
-		ui.Header("Datenkarte " + pos[0])
+		ui.Header(ui.Tf("Datenkarte %s", pos[0]))
 	}
 	t0 := time.Now()
 	opt := datamap.Options{Start: start, End: end, Step: step, Stop: stopped}

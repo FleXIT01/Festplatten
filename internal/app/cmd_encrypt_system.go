@@ -198,7 +198,7 @@ func encryptAPFS(target, label string, forceSys bool) error {
 	}
 	ui.Header("Laufwerk verschlüsseln")
 	ui.Println("  " + describe(inf))
-	if !ui.ConfirmDestructive("ALLE Daten auf "+inf.Path+" werden gelöscht, danach ist es verschlüsselt", "LÖSCHEN") {
+	if !ui.ConfirmDestructive("LÖSCHEN", "ALLE Daten auf %s werden gelöscht, danach ist es verschlüsselt", inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if label == "" {

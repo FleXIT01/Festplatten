@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // Die Dateien der Oberfläche: komprimiert für den Browser, unkomprimiert für alle anderen, und beim zweiten Mal
@@ -173,5 +175,18 @@ func TestIndexScripts(t *testing.T) {
 	}
 	if last < 0 || strings.Contains(string(index[last+10:]), "<script src=") {
 		t.Error("app.js muss als Letztes geladen werden")
+	}
+}
+
+// Nach der Passwortabfrage läuft fpt als Administrator neu. Die Sprache muss dabei erhalten bleiben.
+func TestElevatedArgsBehaeltSprache(t *testing.T) {
+	alt := ui.Lang
+	defer ui.SetLang(alt)
+	for _, l := range []string{"de", "en", "pl"} {
+		ui.SetLang(l)
+		got := strings.Join(elevatedArgs([]string{"--port", "0"}), " ")
+		if got != "--lang "+l+" gui --port 0" {
+			t.Errorf("%s: %q", l, got)
+		}
 	}
 }

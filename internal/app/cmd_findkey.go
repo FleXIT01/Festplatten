@@ -170,7 +170,7 @@ func cmdDecrypt(args []string) error {
 		if err != nil {
 			return err
 		}
-		if !ui.ConfirmDestructive(describe(inf)+" wird mit den entschlüsselten Daten überschrieben", "JA") {
+		if !ui.ConfirmDestructive("JA", "%s wird mit den entschlüsselten Daten überschrieben", describe(inf)) {
 			d.Close()
 			return fmt.Errorf("abgebrochen")
 		}

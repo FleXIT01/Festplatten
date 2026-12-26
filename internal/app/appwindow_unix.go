@@ -165,7 +165,8 @@ func relaunchElevated(args []string) bool {
 			sh += " " + shQuote(a)
 		}
 		sh += " </dev/null >/dev/null 2>&1 &"
-		script := `do shell script "` + asEscape(sh) + `" with prompt "Das Festplatten-Toolkit benötigt Administratorrechte, um auf Laufwerke zuzugreifen." with administrator privileges`
+		prompt := ui.T("Das Festplatten-Toolkit benötigt Administratorrechte, um auf Laufwerke zuzugreifen.")
+		script := `do shell script "` + asEscape(sh) + `" with prompt "` + asEscape(prompt) + `" with administrator privileges`
 		return exec.Command(osa, "-e", script).Run() == nil // abgebrochen → ohne Rechte weiter
 	case "linux":
 		pk, err := exec.LookPath("pkexec")

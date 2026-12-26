@@ -269,9 +269,8 @@ func Run(d disk.Device, c *Caps, method string, password string, owPasses int) *
 		return r
 	}
 	logf := func(f string, a ...interface{}) {
-		s := fmt.Sprintf(f, a...)
-		r.Log = append(r.Log, time.Now().Format("15:04:05")+" "+s)
-		ui.Info("%s", s)
+		r.Log = append(r.Log, time.Now().Format("15:04:05")+" "+fmt.Sprintf(f, a...))
+		ui.Info(f, a...)
 	}
 	prog := ui.NewProgress(opt.Name, 10000)
 	onProg := func(p ata.SanitizeProgress) { prog.Set(int64(p.Percent * 100)) }

@@ -16,16 +16,50 @@ import (
 // Aufrufe, deren Text bei --lang en übersetzt wird (Index des Textarguments).
 var translatedCalls = map[string]int{
 	"ui.Info": 0, "ui.OK": 0, "ui.Warn": 0, "ui.Err": 0, "ui.Header": 0, "ui.Printf": 0, "ui.Println": 0,
-	"ui.Ask": 0, "ui.Confirm": 0, "ui.ConfirmDestructive": 0, "ui.ReadLine": 0, "ui.NewProgress": 0,
-	"errors.New": 0, "fmt.Errorf": 0, "ui.T": 0, "ui.Tf": 0, "ui.N": 0,
+	"ui.Ask": 0, "ui.Confirm": 0, "ui.ConfirmDestructive": 1, "ui.ReadLine": 0, "ui.NewProgress": 0,
+	"errors.New": 0, "fmt.Errorf": 0, "ui.T": 0, "ui.Tf": 0, "ui.N": 0, "t.step": 0,
 	"fs.String": 2, "fs.Bool": 2, "fs.Int": 2, "fs.Int64": 2, "fs.Duration": 2, "fs.Float64": 2, "fs.Uint": 2, "fs.Var": 2,
 }
 
 var hasWords = regexp.MustCompile(`[A-Za-zÄÖÜäöüß]{3,}`)
 
+// marked: mit ui.N ausdrücklich zur Übersetzung vorgemerkte Texte – sie brauchen immer eine Fassung.
+var marked map[string]bool
+
+// glued: Aufrufe, deren Text aus Teilen zusammengesetzt ist („Ziel "+x+" wird …“).
+var glued []string
+
+// gluedText liefert den ersten deutschen Teil eines mit + zusammengesetzten Textes.
+func gluedText(e ast.Expr) string {
+	b, ok := e.(*ast.BinaryExpr)
+	if !ok || b.Op != token.ADD {
+		return ""
+	}
+	for _, x := range []ast.Expr{b.X, b.Y} {
+		if bl, ok := x.(*ast.BasicLit); ok && bl.Kind == token.STRING {
+			if s, _ := strconv.Unquote(bl.Value); hasWords.MatchString(s) {
+				return s
+			}
+		} else if s := gluedText(x); s != "" {
+			return s
+		}
+	}
+	return ""
+}
+
+// Zusammengesetzte Texte bleiben in den anderen Sprachen deutsch – bei Warnungen vor dem Löschen gefährlich.
+func TestKeineZusammengesetztenTexte(t *testing.T) {
+	sourceTexts(t)
+	if len(glued) > 0 {
+		sort.Strings(glued)
+		t.Errorf("%d zusammengesetzte Texte – als Vorlage schreiben, z. B. ui.Tf(\"Laufwerk %%s\", x):\n%s", len(glued), strings.Join(glued, "\n"))
+	}
+}
+
 // sourceTexts sammelt alle deutschen Texte aus dem Quellcode, die übersetzt werden sollen.
 func sourceTexts(t *testing.T) map[string]string {
 	texts := map[string]string{}
+	marked, glued = map[string]bool{}, nil
 	root := ".."
 	_ = filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
 		if err != nil || fi.IsDir() || !strings.HasSuffix(p, ".go") || strings.HasSuffix(p, "_test.go") || filepath.Base(p) == "en.go" {
@@ -58,7 +92,7 @@ func sourceTexts(t *testing.T) map[string]string {
 					}
 				}
 			case *ast.CallExpr:
-				if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "pickDevice" || id.Name == "yesNo") && len(x.Args) > 0 {
+				if id, ok := x.Fun.(*ast.Ident); ok && (id.Name == "pickDevice" || id.Name == "yesNo" || id.Name == "logf") && len(x.Args) > 0 {
 					add(x.Args[0])
 					return true
 				}
@@ -76,6 +110,13 @@ func sourceTexts(t *testing.T) map[string]string {
 				}
 				if i, ok := translatedCalls[name]; ok && i < len(x.Args) {
 					add(x.Args[i])
+					if g := gluedText(x.Args[i]); g != "" && strings.HasPrefix(name, "ui.") {
+						glued = append(glued, filepath.ToSlash(p)+": "+name+"("+strconv.Quote(g)+" + …)")
+					}
+					if bl, ok := x.Args[i].(*ast.BasicLit); ok && name == "ui.N" {
+						s, _ := strconv.Unquote(bl.Value)
+						marked[s] = true
+					}
 				}
 			}
 			return true
@@ -97,7 +138,7 @@ func TestAllTextsTranslated(t *testing.T) {
 		if _, ok := en[strings.TrimSpace(s)]; ok {
 			continue
 		}
-		if !strings.ContainsAny(s, "äöüÄÖÜß") && !germanWord.MatchString(s) {
+		if !strings.ContainsAny(s, "äöüÄÖÜß") && !germanWord.MatchString(s) && !marked[s] {
 			continue // technischer bzw. sprachneutraler Text (z. B. „%s: %v“, Aufrufzeile ohne Wörter)
 		}
 		missing = append(missing, "\t"+strconv.Quote(s)+": \"\", // "+filepath.ToSlash(file))
@@ -117,4 +158,4 @@ func TestAllTextsTranslated(t *testing.T) {
 }
 
 // typische deutsche Wörter ohne Umlaut – erkennt deutsche Texte, die nur ASCII enthalten
-var germanWord = regexp.MustCompile(`(?i)\b(der|die|das|und|oder|nicht|kein|keine|mit|ohne|nur|bei|fehlt|ist|wird|werden|auf|von|zum|zur|ein|eine|als|unbekannt\w*|ungültig\w*|Laufwerk\w*|Datei\w*|Ordner|Fehler\w*|Abbild\w*|Zertifikat\w*|Schlüssel\w*|beschädigt|unplausib\w*|unterstützt|Partition\w*|Gerät\w*|Quelle|Ziel|Rechner\w*|Hersteller|Modell|Seriennummer|Ausgabedatei|Standard|Ergebnis|Inventar\w*|Etikett\w*|drucken|Zentrale|Verfahren|anzeigen|Zugang|Vorschau|belegt\w*|Bereich\w*|Abbild|Sicherung|Station|Kennwort)\b`)
+var germanWord = regexp.MustCompile(`(?i)\b(der|die|das|und|oder|nicht|kein|keine|mit|ohne|nur|bei|fehlt|ist|wird|werden|auf|von|zum|zur|ein|eine|als|unbekannt\w*|ungültig\w*|Laufwerk\w*|Datei\w*|Ordner|Fehler\w*|Abbild\w*|Zertifikat\w*|Schlüssel\w*|beschädigt|unplausib\w*|unterstützt|Partition\w*|Gerät\w*|Quelle|Ziel|Rechner\w*|Hersteller|Modell|Seriennummer|Ausgabedatei|Standard|Ergebnis|Inventar\w*|Etikett\w*|drucken|Zentrale|Verfahren|anzeigen|Zugang|Vorschau|belegt\w*|Bereich\w*|Abbild|Sicherung\w*|Station|Kennwort\w*|Sende|Abgeschlossen|Suche|Schreibschutz\w*|Umbau|fortsetzen|gefunden|geschrieben|geplant|lesen|schreiben|kopieren|Warnung|Benutzer\w*|Kunden?|Teile?|Stand|Platte|abgebrochen|fehlen|braucht|Formatieren|Gegenprobe|Inhalt|Schritt|entfernen|Zeitplan|Webhook|Angabe|Neue[rn]?|Mapdatei|Journal)\b`)

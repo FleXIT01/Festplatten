@@ -58,7 +58,7 @@ func cmdClone(args []string) error {
 	if size, err = j.fit(size); err != nil {
 		return err
 	}
-	if j.device && !ui.ConfirmDestructive("Ziel "+j.dstPath+" wird vollständig überschrieben", "KLONEN") {
+	if j.device && !ui.ConfirmDestructive("KLONEN", "Ziel %s wird vollständig überschrieben", j.dstPath) {
 		return fmt.Errorf("abgebrochen")
 	}
 	o := imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Stop: &Stop, TableLast: j.device,

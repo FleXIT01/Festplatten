@@ -220,7 +220,7 @@ func (o *imageOpts) openRestoreTarget(path string) (disk.Device, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !ui.ConfirmDestructive(describe(inf)+" wird mit dem Image überschrieben", "JA") {
+	if !ui.ConfirmDestructive("JA", "%s wird mit dem Image überschrieben", describe(inf)) {
 		d.Close()
 		return nil, fmt.Errorf("abgebrochen")
 	}

@@ -9,7 +9,7 @@ fremden Code einschleusen. Sicherheitsmeldungen haben deshalb Vorrang vor allem 
 
 | Version | Sicherheitskorrekturen |
 |---|---|
-| neueste Version (aktuell 2.8.x) | ✅ |
+| [neueste Version](https://github.com/FleXIT01/Festplatten/releases/latest) | ✅ |
 | ältere Versionen | ❌ – bitte aktualisieren (*Info & Hilfe → Version & Aktualisierung* oder `fpt update --install`) |
 
 Korrekturen erscheinen als neue Version; fpt aktualisiert sich auf Wunsch selbst.
@@ -112,7 +112,7 @@ Dateien in einen Ordner laden, dann im Repository `go run ./scripts/reproduce OR
 
 ### Supported versions
 
-Only the latest release (currently 2.8.x) receives security fixes. Update via
+Only the [latest release](https://github.com/FleXIT01/Festplatten/releases/latest) receives security fixes. Update via
 *Info & Help → Version & Update* or `fpt update --install`.
 
 ### Reporting a vulnerability

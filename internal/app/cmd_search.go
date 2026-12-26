@@ -105,7 +105,7 @@ func cmdSearch(args []string) error {
 		}
 	}
 
-	ui.Header("Suche in " + pos[0])
+	ui.Header(ui.Tf("Suche in %s", pos[0]))
 	const chunk = 8 << 20
 	overlap := int64(64)
 	for i := range pats {

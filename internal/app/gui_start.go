@@ -56,7 +56,7 @@ func cmdGUI(args []string) error {
 	// ohne Administratorrechte: mit der Passwortabfrage des Systems neu starten
 	// (Windows: UAC, macOS: Administratordialog, Linux: pkexec); abgelehnt → eingeschränkt weiter
 	if !isAdmin() && !o.noWindow && os.Getenv("FPT_NO_ELEVATE") == "" {
-		if relaunchElevated(append([]string{"gui"}, args...)) {
+		if relaunchElevated(elevatedArgs(args)) {
 			return nil // erhöhte Instanz übernimmt
 		}
 	}
@@ -328,4 +328,10 @@ func pageGone(now, start time.Time, lastBeat, byeAt int64, beats int32) bool {
 // liefe fpt noch 3 Minuten unsichtbar weiter. Ab der ersten späteren Anfrage gilt wieder pageGone.
 func closedEarly(now time.Time, handoffAt, lastReq int64) bool {
 	return handoffAt > 0 && lastReq < handoffAt+1500 && now.UnixMilli()-handoffAt >= 10000
+}
+
+// elevatedArgs: Aufruf für den Neustart mit Administratorrechten. Die Sprache geht ausdrücklich mit, denn als
+// Administrator gelten andere Einstellungen (macOS: root hat keine Region) – sonst wäre die Oberfläche deutsch.
+func elevatedArgs(args []string) []string {
+	return append([]string{"--lang", ui.Lang, "gui"}, args...)
 }

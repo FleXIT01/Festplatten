@@ -174,7 +174,7 @@ func (o *partOpts) createTable() error {
 		return err
 	}
 	defer d.Close()
-	if !ui.ConfirmDestructive("Neue leere "+strings.ToUpper(kind)+"-Tabelle auf "+describe(inf), "JA") {
+	if !ui.ConfirmDestructive("JA", "Neue leere %s-Tabelle auf %s", strings.ToUpper(kind), describe(inf)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	t := part.NewTable(d, kind)
@@ -229,7 +229,7 @@ func (o *partOpts) add() error {
 	}
 	ss := int64(t.SectorSize)
 	ui.Printf("  Neue Partition %d: LBA %d–%d (%s), %s\n", p.Index, p.StartLBA, p.EndLBA, ui.SI(int64(p.Sectors())*ss), p.TypeName)
-	if !ui.Confirm("Partitionstabelle von " + inf.Path + " schreiben?") {
+	if !ui.Confirm(ui.Tf("Partitionstabelle von %s schreiben?", inf.Path)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	pc := *p
@@ -261,7 +261,7 @@ func (o *partOpts) delete() error {
 	if err := t.Delete(n); err != nil {
 		return err
 	}
-	if !ui.ConfirmDestructive(fmt.Sprintf("Partition %d auf %s entfernen (Daten bleiben bis zum Überschreiben erhalten)", n, inf.Path), "JA") {
+	if !ui.ConfirmDestructive("JA", "Partition %d auf %s entfernen (Daten bleiben bis zum Überschreiben erhalten)", n, inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := part.Write(d, t); err != nil {
@@ -291,7 +291,7 @@ func (o *partOpts) format() error {
 	}
 	for i := range t.Partitions {
 		if t.Partitions[i].Index == n {
-			if !ui.ConfirmDestructive(fmt.Sprintf("Partition %d auf %s mit %s formatieren", n, inf.Path, o.fsType), "JA") {
+			if !ui.ConfirmDestructive("JA", "Partition %d auf %s mit %s formatieren", n, inf.Path, o.fsType) {
 				return fmt.Errorf("abgebrochen")
 			}
 			return formatPartition(d, inf, t, &t.Partitions[i], o.fsType, o.label)
@@ -354,7 +354,7 @@ func (o *partOpts) scan() error {
 	if err != nil {
 		return err
 	}
-	if !ui.ConfirmDestructive("Neue Partitionstabelle auf "+describe(inf)+" schreiben", "JA") {
+	if !ui.ConfirmDestructive("JA", "Neue Partitionstabelle auf %s schreiben", describe(inf)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := part.Write(wd, nt); err != nil {
@@ -412,7 +412,7 @@ func (o *partOpts) convert() error {
 		return fmt.Errorf("Sicherung der bisherigen Tabelle: %v", err)
 	}
 	ui.Info("Bisherige Tabellensektoren gesichert: %s", bk)
-	if !ui.ConfirmDestructive(fmt.Sprintf("Partitionstabelle von %s in %s umwandeln (Partitionen und Daten bleiben erhalten)", describe(inf), strings.ToUpper(to)), "JA") {
+	if !ui.ConfirmDestructive("JA", "Partitionstabelle von %s in %s umwandeln (Partitionen und Daten bleiben erhalten)", describe(inf), strings.ToUpper(to)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := part.Write(d, nt); err != nil {
@@ -444,7 +444,7 @@ func (o *partOpts) fix() error {
 		ui.OK("GPT ist intakt – nichts zu tun")
 		return nil
 	}
-	if !ui.Confirm("GPT auf " + inf.Path + " reparieren?") {
+	if !ui.Confirm(ui.Tf("GPT auf %s reparieren?", inf.Path)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	nt, actions, err := part.Fix(d)
@@ -528,7 +528,7 @@ func (o *partOpts) restore() error {
 		return err
 	}
 	defer d.Close()
-	if !ui.ConfirmDestructive("Partitionstabelle von "+inf.Path+" aus "+o.pos[2]+" wiederherstellen", "JA") {
+	if !ui.ConfirmDestructive("JA", "Partitionstabelle von %s aus %s wiederherstellen", inf.Path, o.pos[2]) {
 		return fmt.Errorf("abgebrochen")
 	}
 	bk, err := part.RestoreBackup(d, o.pos[2], o.force)
