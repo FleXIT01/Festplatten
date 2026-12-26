@@ -4119,6 +4119,10 @@ var plPairs = [...][2]string{
 	{"partition %d starts at the very beginning of the drive, where the partition table has to be", "partycja %d zaczyna się na samym początku dysku, gdzie musi znajdować się tablica partycji"},
 	{"The file system starts at the very beginning of the drive and does not need a partition table. A new one would damage it.", "System plików zaczyna się na samym początku dysku i nie potrzebuje tablicy partycji. Nowa by go uszkodziła."},
 	{"%s – Windows had not finished encrypting, parts of the content may be unreadable", "%s – Windows nie zakończył szyfrowania, część zawartości może być nieczytelna"},
+	{"recovery incomplete, only %d files are finished: %w", "odzyskiwanie niepełne, gotowych plików: tylko %d: %w"},
+	{"recovery incomplete: %d files are missing, see the reasons above", "odzyskiwanie niepełne: brakujących plików: %d, przyczyny podano wyżej"},
+	{"cancelled – %d media files checked, %d repaired: %w", "przerwano – sprawdzone pliki multimedialne: %d, naprawione: %d: %w"},
+	{"%d files could not be processed, see the reasons above", "nie udało się przetworzyć plików: %d, przyczyny podano wyżej"},
 }
 
 func init() { register("pl", plPairs[:]) }

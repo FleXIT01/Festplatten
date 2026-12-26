@@ -232,7 +232,7 @@ func describeInside(v *fde.Volume) string {
 func copyOut(src, dir string) error {
 	l, _ := os.ReadDir(dir)
 	err := cmdUndelete([]string{src, "--existing", "--out", dir})
-	if err == nil && len(l) == 0 { // neuer Ordner: gehört dem angemeldeten Benutzer, auch wenn fpt mit Administratorrechten läuft
+	if len(l) == 0 { // neuer Ordner: gehört dem angemeldeten Benutzer, auch wenn die Rettung unvollständig ist und fpt mit Administratorrechten läuft
 		if uid, gid, ok := deskOwner(); ok {
 			_ = filepath.Walk(dir, func(p string, _ os.FileInfo, err error) error {
 				if err == nil {

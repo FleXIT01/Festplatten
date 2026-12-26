@@ -4119,6 +4119,10 @@ var nlPairs = [...][2]string{
 	{"partition %d starts at the very beginning of the drive, where the partition table has to be", "partitie %d begint helemaal aan het begin van de schijf, waar de partitietabel moet staan"},
 	{"The file system starts at the very beginning of the drive and does not need a partition table. A new one would damage it.", "Het bestandssysteem begint helemaal aan het begin van de schijf en heeft geen partitietabel nodig. Een nieuwe zou het beschadigen."},
 	{"%s – Windows had not finished encrypting, parts of the content may be unreadable", "%s – Windows was nog niet klaar met versleutelen, delen van de inhoud kunnen onleesbaar zijn"},
+	{"recovery incomplete, only %d files are finished: %w", "herstel onvolledig, slechts %d bestanden zijn klaar: %w"},
+	{"recovery incomplete: %d files are missing, see the reasons above", "herstel onvolledig: %d bestanden ontbreken, de redenen staan hierboven"},
+	{"cancelled – %d media files checked, %d repaired: %w", "afgebroken – %d mediabestanden gecontroleerd, %d hersteld: %w"},
+	{"%d files could not be processed, see the reasons above", "%d bestanden konden niet worden verwerkt, de redenen staan hierboven"},
 }
 
 func init() { register("nl", nlPairs[:]) }

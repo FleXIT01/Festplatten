@@ -116,3 +116,41 @@ func TestWipeFehlendeDatei(t *testing.T) {
 		t.Errorf("Datei entstanden: %v", err)
 	}
 }
+
+// Eine unvollständige Rettung darf nie als Erfolg enden.
+func TestRettungUnvollstaendigIstFehler(t *testing.T) {
+	voll := &os.PathError{Op: "write", Path: "x", Err: disk.ErrFull}
+	for _, c := range []struct {
+		name string
+		u    undeleteJob
+		want bool
+	}{
+		{"alles gerettet", undeleteJob{recovered: 3}, false},
+		{"nichts gefunden", undeleteJob{}, false},
+		{"gelöschte Datei unlesbar", undeleteJob{recovered: 3, failed: 1}, false},
+		{"keine einzige gelöschte Datei", undeleteJob{failed: 2}, true},
+		{"vorhandene Datei fehlt", undeleteJob{recovered: 3, failed: 1, existing: true}, true},
+		{"Ziel voll", undeleteJob{recovered: 3, failed: 1, full: voll}, true},
+	} {
+		if err := c.u.incomplete(); (err != nil) != c.want {
+			t.Errorf("%s: %v", c.name, err)
+		} else if c.u.full != nil && !disk.SaysFull(err) {
+			t.Errorf("%s: der Hinweis auf das volle Laufwerk fehlt: %v", c.name, err)
+		}
+	}
+}
+
+// Lässt sich das Ergebnis nicht speichern, muss die Reparatur das melden statt die Datei still zu überspringen.
+func TestRepairMeldetSchreibfehler(t *testing.T) {
+	dir, out := t.TempDir(), t.TempDir()
+	src := filepath.Join(dir, "a.png")
+	if err := os.WriteFile(src, []byte("\x89PNG\r\n\x1a\nabgeschnitten"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(out, "a.png", "belegt"), 0o755); err != nil { // Ziel lässt sich nicht ersetzen
+		t.Fatal(err)
+	}
+	if err := cmdRepair([]string{src, "--out", out}); err == nil || !strings.Contains(err.Error(), "nicht bearbeiten") {
+		t.Fatalf("Schreibfehler nicht gemeldet: %v", err)
+	}
+}

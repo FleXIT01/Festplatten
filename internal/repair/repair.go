@@ -6,6 +6,7 @@ package repair
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"image"
@@ -18,6 +19,9 @@ import (
 	"github.com/flexit01/festplatten/internal/carve"
 	"github.com/flexit01/festplatten/internal/num"
 )
+
+// ErrFormat: keine Datei, die sich hier reparieren lässt – beim Durchsuchen eines Ordners kein Fehler.
+var ErrFormat = errors.New("Format nicht erkannt oder nicht reparierbar (JPEG, PNG, MP4, ZIP/Office)")
 
 // Result beschreibt das Ergebnis einer Reparatur.
 type Result struct {
@@ -55,7 +59,7 @@ func Repair(in, out string) (*Result, error) {
 			return nil, err
 		}
 	default:
-		return nil, fmt.Errorf("Format nicht erkannt oder nicht reparierbar (JPEG, PNG, MP4, ZIP/Office)")
+		return nil, ErrFormat
 	}
 	if fixed == nil {
 		fixed = b

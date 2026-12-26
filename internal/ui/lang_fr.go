@@ -4119,6 +4119,10 @@ var frPairs = [...][2]string{
 	{"partition %d starts at the very beginning of the drive, where the partition table has to be", "la partition %d commence tout au début du disque, là où doit se trouver la table de partitions"},
 	{"The file system starts at the very beginning of the drive and does not need a partition table. A new one would damage it.", "Le système de fichiers commence tout au début du disque et n’a pas besoin de table de partitions. Une nouvelle l’endommagerait."},
 	{"%s – Windows had not finished encrypting, parts of the content may be unreadable", "%s – Windows n’avait pas terminé le chiffrement, des parties du contenu peuvent être illisibles"},
+	{"recovery incomplete, only %d files are finished: %w", "récupération incomplète, seuls %d fichiers sont terminés : %w"},
+	{"recovery incomplete: %d files are missing, see the reasons above", "récupération incomplète : %d fichiers manquent, les raisons figurent plus haut"},
+	{"cancelled – %d media files checked, %d repaired: %w", "interrompu – %d fichiers multimédias vérifiés, %d réparés : %w"},
+	{"%d files could not be processed, see the reasons above", "%d fichiers n’ont pas pu être traités, les raisons figurent plus haut"},
 }
 
 func init() { register("fr", frPairs[:]) }

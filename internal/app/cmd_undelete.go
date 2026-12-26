@@ -36,7 +36,8 @@ type undeleteJob struct {
 	listSnaps     bool
 
 	total, recovered, failed, knownHidden int
-	gaps                                  int // davon gerettet, aber mit nicht lesbaren Stellen
+	full                                  error // Zielordner voll: weitere Dateien kämen nur noch halb an
+	gaps                                  int   // davon gerettet, aber mit nicht lesbaren Stellen
 	opened, listed, apfsSeen              int
 	lastErr                               error
 	entries                               []undeleteEntry
@@ -186,6 +187,9 @@ func (u *undeleteJob) target(tg udTarget) {
 		return
 	}
 	u.opened++
+	if u.full != nil {
+		return
+	}
 	files, ok := u.list(fsys, tg.key)
 	if !ok {
 		return
@@ -201,6 +205,9 @@ func (u *undeleteJob) target(tg udTarget) {
 		}
 		if key, ok := u.wanted(f, tg.key); ok {
 			rows = append(rows, u.take(f, fsys.Kind(), key, tg.key))
+			if u.full != nil {
+				break
+			}
 		}
 	}
 	if len(rows) > 2000 && u.out == "" {
@@ -375,6 +382,10 @@ func (u *undeleteJob) recover(f *fsx.FileEntry) {
 	if err != nil {
 		u.failed++
 		ui.Err("%s: %v", f.Path, err)
+		if disk.SaysFull(err) {
+			u.full = err
+			_ = os.Remove(dst) // nur halb geschrieben
+		}
 	} else {
 		u.recovered++
 		if activeCase != "" {
@@ -421,7 +432,7 @@ func (u *undeleteJob) finish(src disk.Device) error {
 	}
 	ui.Println()
 	if unread == nil {
-		return nil
+		return u.incomplete()
 	}
 	if u.opened > 0 {
 		return fmt.Errorf("Dateisystem nicht lesbar")
@@ -433,6 +444,18 @@ func (u *undeleteJob) finish(src disk.Device) error {
 		return errors.New(h)
 	}
 	return fmt.Errorf("kein unterstütztes Dateisystem gefunden")
+}
+
+// incomplete: Ein voller Zielordner, fehlende vorhandene Dateien oder gar kein Treffer sind ein Fehler – sonst hält man
+// eine halbe Rettung für fertig. Dass sich einzelne gelöschte Dateien nicht mehr lesen lassen, ist dagegen normal.
+func (u *undeleteJob) incomplete() error {
+	switch {
+	case u.full != nil:
+		return fmt.Errorf("Rettung unvollständig, nur %d Dateien sind fertig: %w", u.recovered, u.full)
+	case u.failed > 0 && (u.existing || u.recovered == 0):
+		return fmt.Errorf("Rettung unvollständig: %d Dateien fehlen, die Gründe stehen oben", u.failed)
+	}
+	return nil
 }
 
 // writeHashList legt für die Fallakte eine Hashliste aller geretteten Dateien in den Zielordner.

@@ -20,6 +20,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Behoben
 - **Seriennummern in Fehlerberichten** werden jetzt in jeder Sprache gekürzt. Bei anderer Einstellung als Deutsch oder
   Englisch konnten sie vollständig im Bericht stehen.
+- **Wiederherstellen auf ein volles Laufwerk:** fpt hört jetzt sofort auf und meldet einen Fehler. Bisher endete der Auftrag
+  als erfolgreich, obwohl Dateien fehlten. Dasselbe gilt, wenn beim Herausholen vorhandener Dateien etwas fehlt.
+- **Dateien reparieren:** Ließ sich eine Datei nicht lesen oder das Ergebnis nicht speichern, überging fpt das ohne Hinweis.
+  Jetzt nennt es die Datei und den Grund.
 - **Partitionstabelle ändern:** fpt überschreibt eine frühere Sicherung der Tabelle nicht mehr, und ohne gelungene Sicherung
   ändert `part scan --write` nichts.
 - **Dateisystem ohne Partitionen:** `part scan --write mbr` hätte die neue Tabelle mitten in dessen Anfang geschrieben. fpt

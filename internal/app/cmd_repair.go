@@ -1,11 +1,13 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/repair"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -37,22 +39,9 @@ func cmdRepair(args []string) error {
 	if err := need(pos, 1, c); err != nil {
 		return err
 	}
-	var files []string
-	for _, p := range pos {
-		st, err := os.Stat(p)
-		if err != nil {
-			return err
-		}
-		if st.IsDir() {
-			ents, _ := os.ReadDir(p)
-			for _, e := range ents {
-				if !e.IsDir() {
-					files = append(files, filepath.Join(p, e.Name()))
-				}
-			}
-		} else {
-			files = append(files, p)
-		}
+	files, err := repairInputs(pos)
+	if err != nil {
+		return err
 	}
 	if *out != "" {
 		if err := os.MkdirAll(*out, 0o755); err != nil {
@@ -64,7 +53,7 @@ func cmdRepair(args []string) error {
 			return fmt.Errorf("Referenz: %v", err)
 		}
 	}
-	var ok, rep, fail int
+	var ok, rep, fail, broken int
 	for _, f := range files {
 		if stopped() {
 			return fmt.Errorf("abgebrochen – %d Mediendateien geprüft, %d repariert", ok, rep)
@@ -77,6 +66,9 @@ func cmdRepair(args []string) error {
 			info, err := repair.RebuildMP4(f, *refFile, target)
 			if err != nil {
 				ui.Warn("%s: %v", filepath.Base(f), err)
+				if disk.SaysFull(err) {
+					return fmt.Errorf("abgebrochen – %d Mediendateien geprüft, %d repariert: %w", ok, rep, err)
+				}
 				fail++
 				continue
 			}
@@ -97,8 +89,16 @@ func cmdRepair(args []string) error {
 			continue
 		}
 		r, err := repair.Repair(f, target)
+		if errors.Is(err, repair.ErrFormat) {
+			continue // still überspringen
+		}
 		if err != nil {
-			continue // kein reparierbares Format – still überspringen
+			ui.Err("%s: %v", filepath.Base(f), err)
+			if disk.SaysFull(err) {
+				return fmt.Errorf("abgebrochen – %d Mediendateien geprüft, %d repariert: %w", ok, rep, err)
+			}
+			broken++
+			continue
 		}
 		ok++
 		status := ui.T("unverändert")
@@ -114,9 +114,11 @@ func cmdRepair(args []string) error {
 			fail++
 		}
 		ui.Printf("  %s  [%s] %s  (%s, öffenbar: %s)\n", filepath.Base(f), r.Kind, status, r.Action, openable)
-		_ = target
 	}
 	ui.OK("%d Mediendateien geprüft, %d repariert", ok, rep)
+	if broken > 0 {
+		return fmt.Errorf("%d Dateien ließen sich nicht bearbeiten, die Gründe stehen oben", broken)
+	}
 	if ok == 0 && *refFile != "" && fail > 0 {
 		return fmt.Errorf("Video-Index ließ sich nicht neu aufbauen (siehe oben)")
 	}
@@ -124,4 +126,26 @@ func cmdRepair(args []string) error {
 		return fmt.Errorf("keine reparierbare Datei gefunden (JPEG, PNG, MP4, ZIP/Office)")
 	}
 	return nil
+}
+
+// repairInputs liefert die angegebenen Dateien, bei Ordnern deren Dateien (ohne Unterordner).
+func repairInputs(pos []string) ([]string, error) {
+	var files []string
+	for _, p := range pos {
+		st, err := os.Stat(p)
+		if err != nil {
+			return nil, err
+		}
+		if st.IsDir() {
+			ents, _ := os.ReadDir(p)
+			for _, e := range ents {
+				if !e.IsDir() {
+					files = append(files, filepath.Join(p, e.Name()))
+				}
+			}
+		} else {
+			files = append(files, p)
+		}
+	}
+	return files, nil
 }

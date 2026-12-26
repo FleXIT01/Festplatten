@@ -50,7 +50,7 @@ async function route() {
     else if (parts[0] === 'certs') await viewCerts(v);
     else if (parts[0] === 'about') viewAbout(v);
     else v.innerHTML = '<div class="empty">Seite nicht gefunden</div>';
-  } catch (e) { if (stillShown(g)) v.innerHTML = `<h1>Fehler</h1><div class="badbox">Fehler: ${esc(e.message)}</div>`; }
+  } catch (e) { if (stillShown(g)) v.innerHTML = `<h1>Fehler</h1><div class="badbox">${tr('Fehler')}: ${esc(e.message)}</div>`; }
   if (stillShown(g)) { pageShown(routed && [from, document.body].includes(document.activeElement)); routed = true; }
 }
 

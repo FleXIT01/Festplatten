@@ -1,6 +1,7 @@
 package repair
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -151,25 +152,30 @@ func RebuildMP4(brokenPath, refPath, outPath string) (*RebuildInfo, error) {
 	moovLen := int64(len(build(0)))
 	payloadStart := int64(len(ftyp)) + moovLen + 16
 	moov := build(payloadStart)
-	out, err := os.Create(outPath)
-	if err != nil {
-		return nil, err
-	}
 	hdr := make([]byte, 16)
 	binary.BigEndian.PutUint32(hdr, 1)
 	copy(hdr[4:], "mdat")
 	binary.BigEndian.PutUint64(hdr[8:], uint64(16+last-first))
-	for _, b := range [][]byte{ftyp, moov, hdr} {
-		if _, err := out.Write(b); err != nil {
-			out.Close()
-			return nil, err
-		}
-	}
-	if _, err := io.Copy(out, io.NewSectionReader(f, first, last-first)); err != nil {
-		out.Close()
+	if err := writeParts(outPath, bytes.NewReader(ftyp), bytes.NewReader(moov), bytes.NewReader(hdr), io.NewSectionReader(f, first, last-first)); err != nil {
 		return nil, err
 	}
-	return info, out.Close()
+	return info, nil
+}
+
+// writeParts schreibt die Teile hintereinander nach path. Bei einem Fehler bleibt keine halbe Datei liegen.
+func writeParts(path string, parts ...io.Reader) error {
+	out, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, io.MultiReader(parts...))
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+	}
+	return err
 }
 
 // ---------- Referenz ----------

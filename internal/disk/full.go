@@ -5,6 +5,9 @@ import (
 	"strings"
 )
 
+// ErrFull ist der Fehler des Systems für ein volles Laufwerk.
+var ErrFull error = fullErrors[0]
+
 // IsFull: Das Dateisystem (oder das Kontingent) ist voll – beim Füllen das erwartete Ende.
 func IsFull(err error) bool {
 	for _, n := range fullErrors {

@@ -4163,4 +4163,8 @@ var enPairs = [...][2]string{
 	{"Partition %d beginnt ganz am Anfang des Laufwerks, dort muss die Partitionstabelle stehen", "partition %d starts at the very beginning of the drive, where the partition table has to be"},
 	{"Das Dateisystem beginnt ganz am Anfang des Laufwerks und braucht keine Partitionstabelle. Eine neue würde es beschädigen.", "The file system starts at the very beginning of the drive and does not need a partition table. A new one would damage it."},
 	{"%s – Windows war mit dem Verschlüsseln noch nicht fertig, Teile des Inhalts können unlesbar sein", "%s – Windows had not finished encrypting, parts of the content may be unreadable"},
+	{"Rettung unvollständig, nur %d Dateien sind fertig: %w", "recovery incomplete, only %d files are finished: %w"},
+	{"Rettung unvollständig: %d Dateien fehlen, die Gründe stehen oben", "recovery incomplete: %d files are missing, see the reasons above"},
+	{"abgebrochen – %d Mediendateien geprüft, %d repariert: %w", "cancelled – %d media files checked, %d repaired: %w"},
+	{"%d Dateien ließen sich nicht bearbeiten, die Gründe stehen oben", "%d files could not be processed, see the reasons above"},
 }

@@ -4119,6 +4119,10 @@ var itPairs = [...][2]string{
 	{"partition %d starts at the very beginning of the drive, where the partition table has to be", "la partizione %d inizia proprio all’inizio dell’unità, dove deve trovarsi la tabella delle partizioni"},
 	{"The file system starts at the very beginning of the drive and does not need a partition table. A new one would damage it.", "Il file system inizia proprio all’inizio dell’unità e non ha bisogno di una tabella delle partizioni. Una nuova lo danneggerebbe."},
 	{"%s – Windows had not finished encrypting, parts of the content may be unreadable", "%s – Windows non aveva finito di cifrare, parti del contenuto potrebbero essere illeggibili"},
+	{"recovery incomplete, only %d files are finished: %w", "recupero incompleto, solo %d file sono completi: %w"},
+	{"recovery incomplete: %d files are missing, see the reasons above", "recupero incompleto: mancano %d file, i motivi sono indicati sopra"},
+	{"cancelled – %d media files checked, %d repaired: %w", "interrotto – %d file multimediali controllati, %d riparati: %w"},
+	{"%d files could not be processed, see the reasons above", "non è stato possibile elaborare %d file, i motivi sono indicati sopra"},
 }
 
 func init() { register("it", itPairs[:]) }
