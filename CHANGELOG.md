@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.14.1] – 2026-12-26
 
 ### Für Tester und andere Sprachen
 - **Warnungen vor dem Löschen** erscheinen jetzt in jeder Sprache vollständig übersetzt. Bisher waren viele davon auch bei
