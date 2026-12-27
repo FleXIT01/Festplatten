@@ -396,7 +396,7 @@ func shotTime(path string) (time.Time, bool) {
 	if head := readRange(f, 4, 4, 4); isBMFF(string(head)) {
 		return bmffTime(f, fi.Size())
 	}
-	return exifTime(exifText(f))
+	return exifTime(exifText(f, fi.Size()))
 }
 
 // exifTime versteht das Datum aus Exif („2006:01:02 15:04:05“, Uhrzeit am Aufnahmeort).
@@ -408,8 +408,16 @@ func exifTime(s string) (time.Time, bool) {
 	return t, true
 }
 
-// exifText erkennt JPEG und TIFF am Anfang und liefert ihr Datum als Exif-Text oder "".
-func exifText(f *os.File) string {
+// exifText erkennt JPEG, TIFF, RAF, PNG und WebP am Anfang und liefert ihr Datum als Exif-Text oder "".
+func exifText(f *os.File, size int64) string {
+	switch start := string(readRange(f, 0, 12, 12)); {
+	case strings.HasPrefix(start, "FUJIFILMCCD"):
+		return exifDateTime(rafExif(f, size))
+	case strings.HasPrefix(start, "\x89PNG\r\n"):
+		return exifDateTime(pngExif(f, size))
+	case len(start) == 12 && start[:4] == "RIFF" && start[8:] == "WEBP":
+		return exifDateTime(webpExif(f, size))
+	}
 	br := bufio.NewReader(f)
 	head := make([]byte, 2)
 	if _, err := io.ReadFull(br, head); err != nil {

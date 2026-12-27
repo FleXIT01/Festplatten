@@ -174,3 +174,51 @@ func aufnahmeWand(t *testing.T, name string, inhalt []byte) string {
 	}
 	return when.Format("2006-01-02 15:04:05")
 }
+
+// exifJPEG ist der Exif-Teil eines JPEG samt „Exif“-Kennung, wie ihn manche Programme ablegen.
+func exifJPEG(dt string) []byte { j := jpegWithExif(dt); return j[6 : len(j)-2] }
+
+func rafMit(dt string) []byte {
+	jpg := jpegWithExif(dt)
+	head := make([]byte, 160)
+	copy(head, "FUJIFILMCCD-RAW 0201FF383501")
+	copy(head[84:], be32(160))
+	copy(head[88:], be32(uint32(len(jpg))))
+	return append(head, jpg...)
+}
+
+func pngMit(exif []byte) []byte {
+	chunk := func(typ string, data []byte) []byte {
+		return bytes.Join([][]byte{be32(uint32(len(data))), []byte(typ), data, be32(0)}, nil)
+	}
+	return bytes.Join([][]byte{[]byte("\x89PNG\r\n\x1a\n"), chunk("IHDR", make([]byte, 13)), chunk("IDAT", make([]byte, 33)),
+		chunk("eXIf", exif), chunk("IEND", nil)}, nil)
+}
+
+func webpMit(exif []byte) []byte {
+	chunk := func(typ string, data []byte) []byte {
+		n := len(data)
+		b := append([]byte(typ), byte(n), byte(n>>8), byte(n>>16), byte(n>>24))
+		return append(append(b, data...), make([]byte, n&1)...) // Stücke beginnen an geraden Stellen
+	}
+	body := bytes.Join([][]byte{[]byte("WEBP"), chunk("VP8X", make([]byte, 10)), chunk("VP8 ", make([]byte, 31)), chunk("EXIF", exif)}, nil)
+	return append(append([]byte("RIFF"), byte(len(body)), byte(len(body)>>8), 0, 0), body...)
+}
+
+func TestShotTimeRAFPNGWebP(t *testing.T) {
+	const dt, want = "2018:03:04 05:06:07", "2018-03-04 05:06:07"
+	for name, inhalt := range map[string][]byte{
+		"a.raf":  rafMit(dt),
+		"a.png":  pngMit(tiffMit(0x9003, dt)),
+		"b.png":  pngMit(exifJPEG(dt)),
+		"a.webp": webpMit(tiffMit(0x9003, dt)),
+		"b.webp": webpMit(exifJPEG(dt)),
+	} {
+		if got := aufnahme(t, name, inhalt); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
+		for n := 0; n < len(inhalt); n += 5 {
+			aufnahme(t, name, inhalt[:n])
+		}
+	}
+}
