@@ -1,6 +1,7 @@
 package app
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -88,8 +89,11 @@ func safeExt(p string) string {
 	return e
 }
 
-// reportScrub ersetzt in einer Ausgabezeile alles, was Person, Rechner oder einzelnes Gerät verrät.
-func reportScrub(s string, secrets []string) string {
+// reportScrub ersetzt in einer Ausgabezeile alles, was Person, Rechner oder einzelnes Gerät verrät, und kürzt sie.
+func reportScrub(s string, secrets []string) string { return clip(reportClean(s, secrets), 200) }
+
+// reportClean ist der Filter ohne das Kürzen.
+func reportClean(s string, secrets []string) string {
 	for _, x := range secrets {
 		s = strings.ReplaceAll(s, x, "…"+safeExt(x))
 	}
@@ -122,7 +126,7 @@ func reportScrub(s string, secrets []string) string {
 		})
 	}
 	s = strings.ReplaceAll(s, "……", "…")
-	return clip(strings.ReplaceAll(s, "```", "'''"), 200)
+	return strings.ReplaceAll(s, "```", "'''")
 }
 
 // reportSecrets: Werte, die nie in einem Bericht stehen dürfen, längste zuerst.
@@ -168,25 +172,47 @@ func reportSystem() string {
 
 // jobTexts: die festen Texte einer Meldung, auf GitHub deutsch oder englisch (siehe reportLang).
 type jobTexts struct {
-	what, drive, feedback, bug, ok, fail, cmd, result, hidden, output string
+	what, drive, feedback, bug, ok, fail, cmd, result, hidden, output, wanted, got string
 }
 
 var jobTextsFor = map[string]jobTexts{
 	"de": {what: "**Was ist passiert?** (bitte in ein, zwei Sätzen ergänzen)", drive: "Laufwerk und Anschluss", feedback: "Rückmeldung",
 		bug: "Fehler", ok: "erfolgreich", fail: "Fehler %d", cmd: "Befehl", result: "Ergebnis",
 		hidden: "(Ausgabe weggelassen: Sie kann bei diesem Befehl Kennwörter oder Schlüssel enthalten.)",
-		output: "Ausgabe (Auszug, Pfade und Namen entfernt)"},
+		output: "Ausgabe (Auszug, Pfade und Namen entfernt)",
+		wanted: "**Was wolltest du tun?**", got: "**Was ist stattdessen passiert?**"},
 	"en": {what: "**What happened?** (please add one or two sentences)", drive: "Drive and connection", feedback: "Feedback",
 		bug: "Bug", ok: "successful", fail: "error %d", cmd: "Command", result: "Result",
 		hidden: "(Output left out: for this command it may contain passwords or keys.)",
-		output: "Output (excerpt, paths and names removed)"},
+		output: "Output (excerpt, paths and names removed)",
+		wanted: "**What did you want to do?**", got: "**What happened instead?**"},
+}
+
+// reportNotes ist der Anfang des Berichts: die beiden Antworten des Nutzers, durch denselben Filter wie die
+// Ausgabe. Sind beide leer, steht dort die Bitte, es zu ergänzen.
+func reportNotes(lang, want, got string, secrets []string) string {
+	tx := jobTextsFor[reportLang(lang)]
+	var b strings.Builder
+	for _, n := range [][2]string{{tx.wanted, want}, {tx.got, got}} {
+		var lines []string
+		for _, l := range strings.Split(strings.TrimSpace(n[1]), "\n") {
+			lines = append(lines, reportClean(strings.TrimRight(l, " \r"), secrets))
+		}
+		if text := strings.Join(lines, "\n"); text != "" {
+			b.WriteString(n[0] + "\n" + clip(text, 1500) + "\n\n")
+		}
+	}
+	if b.Len() == 0 {
+		return tx.what + "\n\n\n"
+	}
+	return b.String()
 }
 
 // jobReport schlägt Titel und Text vor. args leer: allgemeine Meldung ohne Auftrag.
 func jobReport(lang string, args, lines []string, code int, secrets func([]string) []string) (title, body string) {
 	tx := jobTextsFor[reportLang(lang)]
 	var b strings.Builder
-	b.WriteString(tx.what + "\n\n\n")
+	b.WriteString(reportNotes(lang, "", "", nil))
 	fmt.Fprintf(&b, "**System:** %s · fpt %s\n", reportSystem(), fpt.Version)
 	if len(args) == 0 {
 		b.WriteString("**" + tx.drive + ":** \n")
@@ -230,6 +256,7 @@ func jobReport(lang string, args, lines []string, code int, secrets func([]strin
 }
 
 // report (GET ?id=…) liefert den Vorschlag für einen Auftrag, ohne id eine allgemeine Meldung.
+// POST {"want": …, "got": …} liefert nur den Anfang mit den gefilterten Antworten.
 func (s *guiServer) report(w http.ResponseWriter, r *http.Request) {
 	var args, lines []string
 	code := 0
@@ -243,6 +270,20 @@ func (s *guiServer) report(w http.ResponseWriter, r *http.Request) {
 		args, lines, code = append(args, j.Args...), append(lines, j.lines...), j.Code
 		j.mu.Unlock()
 	}
-	title, body := jobReport(r.URL.Query().Get("lang"), args, lines, code, reportSecrets)
-	writeJSON(w, map[string]string{"title": title, "body": body})
+	lang := r.URL.Query().Get("lang")
+	if r.Method != http.MethodPost {
+		title, body := jobReport(lang, args, lines, code, reportSecrets)
+		writeJSON(w, map[string]string{"title": title, "body": body, "head": reportNotes(lang, "", "", nil)})
+		return
+	}
+	var note struct{ Want, Got string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&note); err != nil {
+		http.Error(w, "ungültige Anfrage", 400)
+		return
+	}
+	var hidden []string
+	if len(args) > 0 {
+		_, hidden = reportCommand(args)
+	}
+	writeJSON(w, map[string]string{"head": reportNotes(lang, note.Want, note.Got, reportSecrets(hidden))})
 }

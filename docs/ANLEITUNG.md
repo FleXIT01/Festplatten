@@ -530,8 +530,9 @@ In `Dokumente/fpt-Zertifikate` und `Dokumente/fpt-Rettung` (in jedem Assistenten
 genauen Pfad zeigt **Info & Hilfe**.
 
 **Ein Auftrag ist fehlgeschlagen, oder ich will eine Rückmeldung geben.**
-Unter jedem fertigen Auftrag steht **Auf GitHub melden**. Aufklappen, den vorgeschlagenen Text kurz durchlesen und
-ergänzen, was passiert ist, dann **Auf GitHub öffnen** und dort absenden (kostenloses Konto). Pfade, Namen und
+Unter einem fehlgeschlagenen Auftrag steht **Auf GitHub melden** (nach einem Erfolg klein: **Etwas Unerwartetes
+bemerkt?**). Aufklappen, bei **Gibt es das schon?** kurz nachsehen, die zwei Fragen beantworten (was du wolltest, was
+stattdessen passiert ist), den Text darunter durchlesen, dann **Auf GitHub öffnen** und dort absenden (kostenloses Konto). Pfade, Namen und
 Seriennummern entfernt fpt vorher. Geöffnet wird der eingestellte Standardbrowser, egal welcher.
 
 **Etwas anderes klappt nicht (Netzwerk, WLAN, Laufwerk wird nicht erkannt …).**

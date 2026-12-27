@@ -230,6 +230,7 @@ table.disks tbody tr{cursor:pointer}table.disks tbody tr:last-child td{border-bo
 .trend polyline{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.trend circle{fill:var(--acc);stroke:var(--panel);stroke-width:2}
 .trend .tip{position:absolute;top:0;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);border-radius:7px;padding:3px 9px;white-space:nowrap;pointer-events:none;box-shadow:var(--shadow)}
 .trend-tab{max-height:180px;overflow:auto;margin-top:6px}details summary{cursor:pointer;color:var(--mut)}
+.report summary{padding:6px 0}
 /* Suche */
 .modal-box:has(.sbox){align-self:start;margin-top:11vh;width:min(620px,94vw)}
 .sin{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line)}.sin svg{color:var(--mut);flex:none}.sin input{border:0;outline:0;font-size:16px;padding:6px 0;background:none}

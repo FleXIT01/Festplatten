@@ -808,7 +808,14 @@ const EN = {
   "Laufwerk lässt sich nicht öffnen": "The drive cannot be opened",
   "Der Grund steht in der Meldung darunter.": "The message below gives the reason.",
   "Das System verweigert den Zugriff, obwohl fpt mit Administratorrechten läuft.": "The system denies access although fpt is running with administrator rights.",
-  "Erneut versuchen": "Retry"
+  "Erneut versuchen": "Retry",
+  "Etwas Unerwartetes bemerkt?": "Noticed something unexpected?",
+  "Gibt es das schon?": "Has this been reported already?",
+  "Offene Meldungen ansehen": "View open reports",
+  "Was wolltest du tun?": "What did you want to do?",
+  "Was ist stattdessen passiert?": "What happened instead?",
+  "Bitte keine Kennwörter oder Schlüssel hineinschreiben.": "Please do not type any passwords or keys here.",
+  "Magst du noch kurz dazuschreiben, was du wolltest und was passiert ist? Ein Satz reicht. Noch ein Klick schickt es auch so.": "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is."
 };
 
 // Texte mit eingesetzten Werten

@@ -1267,5 +1267,12 @@ window.FPT_XL = {
   "The drive cannot be opened": "Nie można otworzyć dysku",
   "The message below gives the reason.": "Przyczynę podaje komunikat poniżej.",
   "The system denies access although fpt is running with administrator rights.": "System odmawia dostępu, mimo że fpt działa z uprawnieniami administratora.",
-  "Retry": "Spróbuj ponownie"
+  "Retry": "Spróbuj ponownie",
+  "Noticed something unexpected?": "Zauważono coś nieoczekiwanego?",
+  "Has this been reported already?": "Czy to już zgłoszono?",
+  "View open reports": "Zobacz otwarte zgłoszenia",
+  "What did you want to do?": "Co miało zostać zrobione?",
+  "What happened instead?": "Co się stało zamiast tego?",
+  "Please do not type any passwords or keys here.": "Nie wpisuj tu haseł ani kluczy.",
+  "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.": "Czy możesz dopisać, co miało zostać zrobione i co się stało? Wystarczy jedno zdanie. Kolejne kliknięcie wyśle zgłoszenie bez tego."
 };

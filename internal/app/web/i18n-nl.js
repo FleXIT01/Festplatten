@@ -1267,5 +1267,12 @@ window.FPT_XL = {
   "The drive cannot be opened": "De schijf kan niet worden geopend",
   "The message below gives the reason.": "De reden staat in de melding hieronder.",
   "The system denies access although fpt is running with administrator rights.": "Het systeem weigert de toegang, hoewel fpt met beheerdersrechten draait.",
-  "Retry": "Opnieuw proberen"
+  "Retry": "Opnieuw proberen",
+  "Noticed something unexpected?": "Iets onverwachts gemerkt?",
+  "Has this been reported already?": "Is dit al gemeld?",
+  "View open reports": "Openstaande meldingen bekijken",
+  "What did you want to do?": "Wat wilde je doen?",
+  "What happened instead?": "Wat gebeurde er in plaats daarvan?",
+  "Please do not type any passwords or keys here.": "Typ hier geen wachtwoorden of sleutels.",
+  "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.": "Wil je nog even opschrijven wat je wilde doen en wat er gebeurde? Eén zin is genoeg. Nog een klik verstuurt het zo."
 };

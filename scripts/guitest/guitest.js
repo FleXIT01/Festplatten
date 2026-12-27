@@ -1434,12 +1434,22 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       await page.locator(box + ' .rbody').fill(body + '\nÄnderung von mir ' + 'x'.repeat(9000));
       fs.rmSync(opened, { force: true });
       const pages = page.context().pages().length;
+      if (!await page.locator(box + ' a[href*="/issues?q="]').isVisible()) fail(`Melden (${was}): kein Link „Gibt es das schon?“`);
+      // beide Felder leer: erst freundlich nachfragen
+      await page.locator(box + ' .rgo').click();
+      await page.waitForTimeout(500);
+      if (!await page.locator(box + ' .rask').isVisible() || fs.existsSync(opened)) fail(`Melden (${was}): bei leeren Feldern nicht nachgefragt`);
+      // ausfüllen und sofort klicken: hinaus geht erst, was fpt gefiltert hat
+      await page.locator(box + ' .rwant').fill(`Liste aus "${geheim}" sichern`);
+      await page.locator(box + ' .rgot').fill('Nichts kam an, SN: WD-WCC4E1234567');
       await page.locator(box + ' .rgo').click();
       for (let i = 0; i < 50 && !fs.existsSync(opened); i++) await page.waitForTimeout(100);
       if (!fs.existsSync(opened)) return fail(`Melden (${was}): Standardbrowser nicht geöffnet`);
       const r = await fetch(fs.readFileSync(opened, 'utf8'), { redirect: 'manual' });
       const to = new URL(r.headers.get('location') || 'about:blank');
       if (to.origin + to.pathname !== 'https://github.com/FleXIT01/Festplatten/issues/new' || to.searchParams.get('title') !== 'Mein Titel' || !to.searchParams.get('body').includes('Änderung von mir')) fail(`Melden (${was}): falsche Adresse ${String(to).slice(0, 200)}`);
+      else if (!/^\*\*Was wolltest du tun\?\*\*\nListe aus [^\n]*sichern\n\n\*\*Was ist stattdessen passiert\?\*\*\nNichts kam an/.test(to.searchParams.get('body'))) fail(`Melden (${was}): Antworten fehlen oben: ${to.searchParams.get('body').slice(0, 300)}`);
+      else if (/Huber|WCC4E1234567/.test(to.searchParams.get('body'))) fail(`Melden (${was}): Antworten ungefiltert: ${to.searchParams.get('body').slice(0, 300)}`);
       else if (encodeURIComponent(String(to)).length > 7500) fail(`Melden (${was}): Adresse zu lang für die Anmeldung bei GitHub`);
       else if (page.context().pages().length !== pages) fail(`Melden (${was}): zusätzliches Fenster im App-Profil`);
       else ok(`Auf GitHub melden (${was}): geändertes Formular im Standardbrowser, ohne Pfade`);
@@ -1449,11 +1459,38 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       await waitJob(id);
       await page.goto(url + '#/job/' + id); await page.reload();
       await page.locator('#jreport summary').waitFor();
+      const [titel, karte] = [await page.locator('#jreport summary').innerText(), await page.locator('#jreport section.card').count()];
+      if (was === 'Erfolg' ? titel.trim() !== 'Etwas Unerwartetes bemerkt?' || karte : !/nicht geklappt/.test(titel) || !karte) fail(`Melden (${was}): Kasten „${titel}“, Karte ${karte}`);
       await melden('#jreport', was, soll);
     }
     await page.goto(url + '#/about'); await page.reload(); await ready();
     await page.locator('#aboutReport summary').waitFor();
     await melden('#aboutReport', 'Info & Hilfe', /System:/);
+    // in allen Sprachen und am Handy
+    const vp = page.viewportSize();
+    const sprache = async l => { // wie ein Mensch über die Klappliste (speichert in fpt)
+      await page.setViewportSize(vp);
+      await page.goto(url); await ready();
+      if (await page.evaluate(() => LANG) !== l) await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.selectOption('#langSel', l)]);
+      await page.waitForFunction(l => typeof LANG !== 'undefined' && LANG === l, l, { timeout: 20000 });
+      await ready();
+    };
+    for (const l of ['de', 'en', 'fr', 'it', 'es', 'nl', 'pl']) {
+      await sprache(l);
+      await page.setViewportSize({ width: 375, height: 800 });
+      await page.goto(url + '#/about'); await page.reload(); await ready();
+      await page.locator('#aboutReport summary').click();
+      await page.waitForFunction(() => document.querySelector('#aboutReport .rbody').value);
+      await page.locator('#aboutReport .rgo').click();
+      await page.locator('#aboutReport .rask').waitFor();
+      const breit = await page.evaluate(() => document.documentElement.scrollWidth);
+      if (breit > 375) fail(`[${l}] Melden am Handy: ${breit} px breit`);
+      const deutsch = l === 'de' ? [] : germanLines(await visibleText('#aboutReport')).filter(x => !/[ąćęłńóśźżàâçéèêëîïôùûœ¿¡ñ]/i.test(x) || /\b(und|oder|nicht|bitte)\b/.test(x));
+      if (deutsch.length) fail(`[${l}] Melden:\n     ` + deutsch.join('\n     '));
+      if (process.env.SHOTS) await page.locator('#aboutReport').screenshot({ path: path.join(process.env.SHOTS, `melden-${l}.png`) });
+    }
+    ok('Melden: Nachfrage, kleiner Kasten nach Erfolg, 7 Sprachen am Handy');
+    await sprache('de');
   }
 
   // Selbst aktualisieren wie ein Anwender: „Auf neue Version prüfen“ → „Jetzt aktualisieren“.

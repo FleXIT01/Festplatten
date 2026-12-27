@@ -6,6 +6,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Neu
 
+- **Bessere Rückmeldungen:** „Auf GitHub melden“ fragt, was du wolltest und was stattdessen passiert ist, und
+  verlinkt die offenen Meldungen. Nach einem Erfolg ist der Kasten nur noch eine kleine Zeile.
 - **Camcorder-Videos finden:** `fpt carve` erkennt jetzt MPEG-Transportströme (`.ts`, AVCHD `.mts`/`.m2ts`).
 - **MPEG-Videos finden** (`.mpg`, `.vob`): DVDs und ältere Kameras.
 - **DjVu-Dokumente finden** (eingescannte Bücher).
