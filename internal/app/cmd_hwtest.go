@@ -109,7 +109,7 @@ func cmdHWTest(args []string) error {
 	ui.Info("Bitte gern einreichen – so wird fpt auf weiterer Hardware bestätigt (später erneut: fpt hwtest submit).")
 	showHWSubmission(t.rep, jp, *noOpen)
 	if failed > 0 {
-		return fmt.Errorf("%d Prüfschritt(e) fehlgeschlagen", failed)
+		return fmt.Errorf("Fehlgeschlagene Prüfschritte: %d", failed)
 	}
 	return nil
 }

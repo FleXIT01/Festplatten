@@ -307,7 +307,7 @@ func (o *partOpts) scan() error {
 		return err
 	}
 	if old, err := part.Read(d); err == nil && len(old.Partitions) > 0 {
-		ui.Info("Aktuelle Tabelle (%s) mit %d Partitionen – Suche läuft trotzdem über das ganze Laufwerk", old.Kind, len(old.Partitions))
+		ui.Info("Aktuelle Tabelle (%s), Partitionen: %d – Suche läuft trotzdem über das ganze Laufwerk", old.Kind, len(old.Partitions))
 	}
 	p := ui.NewProgress("Suche", d.Size())
 	cands, err := part.Scan(d, part.ScanOptions{Deep: o.deep, Progress: p, Stop: &Stop})
@@ -372,7 +372,7 @@ func (o *partOpts) scan() error {
 	if err := part.Write(wd, nt); err != nil {
 		return err
 	}
-	ui.OK("Partitionstabelle rekonstruiert (%d Partitionen). Rückgängig: fpt part restore %s %s --force", len(chosen), o.dev, bk)
+	ui.OK("Partitionstabelle rekonstruiert (Partitionen: %d). Rückgängig: fpt part restore %s %s --force", len(chosen), o.dev, bk)
 	return nil
 }
 
@@ -453,7 +453,7 @@ func (o *partOpts) convert() error {
 	if err := d.Sync(); err != nil {
 		return fmt.Errorf("Umwandlung nicht sicher geschrieben (Sync: %v) – Rückgängig: fpt part restore %s %s --force", err, o.dev, bk)
 	}
-	ui.OK("In %s umgewandelt (%d Partitionen). Rückgängig: fpt part restore %s %s --force", strings.ToUpper(to), len(nt.Partitions), o.dev, bk)
+	ui.OK("In %s umgewandelt (Partitionen: %d). Rückgängig: fpt part restore %s %s --force", strings.ToUpper(to), len(nt.Partitions), o.dev, bk)
 	return nil
 }
 
@@ -543,7 +543,7 @@ func (o *partOpts) backup() error {
 	if err != nil {
 		return err
 	}
-	ui.OK("Tabelle (%s, %d Bereiche) gesichert: %s", bk.Kind, len(bk.Chunks), o.pos[2])
+	ui.OK("Tabelle (%s, Bereiche: %d) gesichert: %s", bk.Kind, len(bk.Chunks), o.pos[2])
 	return nil
 }
 
@@ -616,7 +616,7 @@ func capLabel(fsName, label string) string {
 		return label
 	}
 	short := strings.TrimSpace(string(r[:max]))
-	ui.Warn("Name für %s auf %d Zeichen gekürzt: %q → %q", strings.ToUpper(fsName), max, label, short)
+	ui.Warn("Name für %s gekürzt, höchste Zeichenzahl %d: %q → %q", strings.ToUpper(fsName), max, label, short)
 	return short
 }
 

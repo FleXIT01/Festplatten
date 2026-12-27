@@ -138,7 +138,7 @@ func mobileBackup(id, out string) error {
 	for _, l := range res.Log {
 		ui.Info("%s", l)
 	}
-	ui.OK("Sicherung fertig: %d Dateien, %s in %s", res.Files, ui.SI(res.Bytes), res.Dir)
+	ui.OK("Sicherung fertig: Dateien: %d, %s in %s", res.Files, ui.SI(res.Bytes), res.Dir)
 	return nil
 }
 

@@ -111,7 +111,7 @@ func opalUnlock(dev string, lock bool, user, rng, hash string, keepMBR bool) err
 	res, err := ata.OpalUnlock(d, o)
 	if err != nil {
 		if res != nil && res.Attempts > 1 {
-			ui.Info("%d Kennwortkodierungen versucht (sedutil-Hash und Klartext).", res.Attempts)
+			ui.Info("Versuchte Kennwortkodierungen: %d (sedutil-Hash und Klartext).", res.Attempts)
 		}
 		return err
 	}

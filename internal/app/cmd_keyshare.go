@@ -56,7 +56,7 @@ func cmdKeyshare(args []string) error {
 			return err
 		}
 		ui.Header("Schlüsselteilung")
-		ui.Printf("  %d Teile, %d genügen zur Wiederherstellung. Teile getrennt aufbewahren!\n\n", *n, *k)
+		ui.Printf("  Teile: %d, zur Wiederherstellung genügen: %d. Teile getrennt aufbewahren!\n\n", *n, *k)
 		for i, sh := range shares {
 			line := fmt.Sprintf("%s%d-%d:%s", shardPrefix, *k, i+1, base64.StdEncoding.EncodeToString(sh))
 			ui.Printf("  Teil %d/%d:\n  %s\n", i+1, *n, line)

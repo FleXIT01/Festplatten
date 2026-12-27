@@ -15,7 +15,7 @@ func TestPhotosCommand(t *testing.T) {
 	os.WriteFile(filepath.Join(src, "a.jpg"), a, 0o644)
 	os.WriteFile(filepath.Join(src, "b.jpg"), a, 0o644)
 	os.WriteFile(filepath.Join(src, "c.jpg"), append(a, 9), 0o644)
-	if o := mustOK(t, "photos", "dups", src); !strings.Contains(o, "1 Gruppen") && !strings.Contains(o, "1 group") {
+	if o := mustOK(t, "photos", "dups", src); !strings.Contains(o, "Gruppen: 1,") && !strings.Contains(o, "Groups: 1,") {
 		t.Fatalf("dups: %s", o)
 	}
 	dst := t.TempDir()

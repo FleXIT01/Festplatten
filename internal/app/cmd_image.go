@@ -151,13 +151,13 @@ func (o *imageOpts) createE01(src disk.Device, srcPath, dst string, inf *disk.In
 	if err != nil {
 		return err
 	}
-	ui.OK("E01-Abbild erstellt: %d Segment(e), %s in %s", len(res.Segments), ui.SI(res.Bytes), ui.Duration(res.Elapsed))
+	ui.OK("E01-Abbild erstellt: Segmente: %d, %s in %s", len(res.Segments), ui.SI(res.Bytes), ui.Duration(res.Elapsed))
 	caseLog("ergebnis", "E01-Abbild erstellt: "+dst, map[string]string{"quelle": srcPath, "modell": inf.Model, "seriennr": inf.Serial,
 		"md5": res.MD5, "sha1": res.SHA1, "sha256": res.SHA256, "segmente": strings.Join(res.Segments, ", "),
 		"lesefehler": fmt.Sprint(len(res.ReadErrors))})
 	ui.Printf("  MD5:     %s\n  SHA-1:   %s\n  SHA-256: %s\n", res.MD5, res.SHA1, res.SHA256)
 	if len(res.ReadErrors) > 0 {
-		ui.Warn("%d unlesbare Bereiche (im Abbild vermerkt, mit Nullen gefüllt)", len(res.ReadErrors))
+		ui.Warn("Unlesbare Bereiche: %d (im Abbild vermerkt, mit Nullen gefüllt)", len(res.ReadErrors))
 	}
 	if o.verify {
 		return verifyE01(dst)

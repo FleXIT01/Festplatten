@@ -219,7 +219,7 @@ func (m *monitor) notify() {
 		return
 	}
 	host := hostnameOr("?")
-	subj := fmt.Sprintf("fpt: Laufwerkswarnung auf %s (%d Laufwerk(e))", host, len(m.alerts))
+	subj := fmt.Sprintf("fpt: Laufwerkswarnung auf %s (Laufwerke: %d)", host, len(m.alerts))
 	if err := sendMail(m.mail, subj, alertBody(host, m.alerts, m.samples)); err != nil {
 		ui.Err("Warn-E-Mail nicht verschickt: %v", err)
 		return

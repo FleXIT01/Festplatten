@@ -63,25 +63,25 @@ func photosSort(src, dst string, move, dedup bool) error {
 		ui.Warn(photoWarnings[p.Art], p.Path, p.Err)
 	})
 	if errors.Is(err, photos.ErrStopped) {
-		return fmt.Errorf("abgebrochen – %d Fotos sind schon einsortiert", r.Moved)
+		return fmt.Errorf("abgebrochen – schon einsortierte Fotos: %d", r.Moved)
 	}
 	if err != nil {
 		return fmt.Errorf("abgebrochen, das Ziel ist voll oder nicht beschreibbar (schon einsortiert: %d): %w", r.Moved, err)
 	}
-	verb := "kopiert"
+	done := ui.N("Fotos kopiert: %d, nach %s")
 	if move {
-		verb = "verschoben"
+		done = ui.N("Fotos verschoben: %d, nach %s")
 	}
 	report := ui.OK
 	if n != [len(photoWarnings)]int{} {
 		report = ui.Info // kein Haken, wenn etwas fehlt
 	}
-	report("%d Fotos %s nach %s", r.Moved, verb, dst)
+	report(done, r.Moved, dst)
 	if r.NoDate > 0 {
-		ui.Info("%d ohne EXIF-Datum – nach Dateidatum einsortiert", r.NoDate)
+		ui.Info("Ohne EXIF-Datum, nach Dateidatum einsortiert: %d", r.NoDate)
 	}
 	if r.Skipped > 0 {
-		ui.Info("%d Duplikate übersprungen", r.Skipped)
+		ui.Info("Übersprungene Duplikate: %d", r.Skipped)
 	}
 	for _, e := range r.Examples {
 		ui.Printf("  z. B. %s\n", e)
@@ -144,9 +144,9 @@ func photosDups(root string, del bool) error {
 	case len(groups) == 0:
 		report("Keine Duplikate gefunden.")
 	default:
-		report("%d Gruppen, %s mehrfach belegt", len(groups), ui.SI(wasted))
+		report("Gruppen: %d, %s mehrfach belegt", len(groups), ui.SI(wasted))
 		if del {
-			report("%d Duplikate gelöscht (je Gruppe die erste Datei behalten)", deleted)
+			report("Duplikate gelöscht: %d (je Gruppe die erste Datei behalten)", deleted)
 		} else {
 			ui.Info("Mit --delete werden je Gruppe alle bis auf die erste Datei gelöscht.")
 		}
