@@ -124,65 +124,102 @@ func fleetServer(c *command, args []string) error {
 	ui.Printf("  (selbstsigniertes Zertifikat, Fingerabdruck %s)\n\n", srv.Fingerprint)
 	ui.Info("Löschungen melden:  fpt wipe GERÄT --report '%s'", reportURL)
 	if *iso != "" {
-		k, err := fleet.ReadISOFile(*iso, "boot/vmlinuz")
-		if err != nil {
-			return fmt.Errorf("--iso: %v", err)
-		}
-		ird, err := fleet.ReadISOFile(*iso, "boot/initrd.img")
-		if err != nil {
-			return fmt.Errorf("--iso: %v", err)
-		}
-		srv.SetBootFiles(k, ird)
-		_, bport, _ := net.SplitHostPort(*bootListen)
-		base := "http://" + net.JoinHostPort(ip, bport)
-		cmdline := fmt.Sprintf("quiet initramfs_options=size=90%% fpt.auto=wipe fpt.method=%s fpt.countdown=%d fpt.report=%s", *method, *countdown, reportURL)
-		if *poweroff {
-			cmdline += " fpt.poweroff=1"
-		}
-		for k, v := range map[string]string{"fpt.operator": *operator, "fpt.customer": *customer} {
-			if v != "" {
-				cmdline += " " + k + "=" + strings.ReplaceAll(v, " ", "_")
-			}
-		}
-		// Secure Boot: signierter shim + Netz-GRUB aus dem ISO (boot/net/…)
-		loaders := map[string][]byte{}
-		for _, n := range []string{"bootx64.efi", "grubx64.efi", "mmx64.efi"} {
-			if b, err := fleet.ReadISOFile(*iso, "boot/net/"+n); err == nil {
-				loaders[n] = b
-			}
-		}
-		for _, n := range []string{"undionly.kpxe", "ipxe.efi"} { // ältere Rechner ohne Secure Boot
-			if b, err := os.ReadFile(filepath.Join(*ipxeDir, n)); err == nil {
-				loaders[n] = b
-			}
-		}
-		srv.SetNetBoot(loaders, cmdline)
-		bln, err := net.Listen("tcp", *bootListen)
-		if err != nil {
+		o := netBootOpts{iso: *iso, listen: *bootListen, tftpListen: *tftpListen, ipxeDir: *ipxeDir,
+			method: *method, countdown: *countdown, poweroff: *poweroff, operator: *operator, customer: *customer}
+		if err := startNetBoot(srv, o, ip, reportURL); err != nil {
 			return err
 		}
-		go func() {
-			_ = (&http.Server{Handler: srv.BootHandler(base, cmdline), ReadHeaderTimeout: 20 * time.Second}).Serve(bln)
-		}()
-		tftpOK := false
-		if *tftpListen != "" {
-			if pc, err := net.ListenPacket("udp", *tftpListen); err != nil {
-				ui.Warn("TFTP (%s) nicht möglich: %v – Netzwerkstart dann nur per iPXE/HTTP", *tftpListen, err)
-			} else {
-				tftpOK = true
-				go func() { _ = fleet.ServeTFTP(pc, srv.BootFile, func(f string, a ...interface{}) { ui.Info(f, a...) }) }()
-			}
-		}
-		ui.Info("Netzwerkstart (iPXE):  %s/boot.ipxe", base)
-		if srv.HasNetBoot() {
-			ui.OK("Netzwerkstart mit Secure Boot: signierter shim + GRUB aus dem ISO (bootx64.efi)")
-		} else {
-			ui.Warn("ISO ohne boot/net/bootx64.efi – Netzwerkstart nur ohne Secure Boot (iPXE); ISO mit aktuellem scripts/build-live.sh bauen")
-		}
-		fmt.Print(netbootHelp(ip, base, *countdown, tftpOK, srv.HasNetBoot(), loaders["undionly.kpxe"] != nil))
 	}
 	ui.Info("Beenden mit Strg+C")
 	return srv.ServeTLS(ln)
+}
+
+// netBootOpts sind die Angaben für den Netzwerkstart der Zentrale.
+type netBootOpts struct {
+	iso, listen, tftpListen, ipxeDir string
+	method, operator, customer       string
+	countdown                        int
+	poweroff                         bool
+}
+
+// startNetBoot lädt die Startdateien aus der ISO, startet HTTP und TFTP für den Netzwerkstart
+// und zeigt, wie dnsmasq dazu einzustellen ist.
+func startNetBoot(srv *fleet.Server, o netBootOpts, ip, reportURL string) error {
+	k, err := fleet.ReadISOFile(o.iso, "boot/vmlinuz")
+	if err != nil {
+		return fmt.Errorf("--iso: %v", err)
+	}
+	ird, err := fleet.ReadISOFile(o.iso, "boot/initrd.img")
+	if err != nil {
+		return fmt.Errorf("--iso: %v", err)
+	}
+	srv.SetBootFiles(k, ird)
+	_, bport, _ := net.SplitHostPort(o.listen)
+	base := "http://" + net.JoinHostPort(ip, bport)
+	cmdline := o.cmdline(reportURL)
+	loaders := o.loaders()
+	srv.SetNetBoot(loaders, cmdline)
+	bln, err := net.Listen("tcp", o.listen)
+	if err != nil {
+		return err
+	}
+	go func() {
+		_ = (&http.Server{Handler: srv.BootHandler(base, cmdline), ReadHeaderTimeout: 20 * time.Second}).Serve(bln)
+	}()
+	tftpOK := startTFTP(srv, o.tftpListen)
+	ui.Info("Netzwerkstart (iPXE):  %s/boot.ipxe", base)
+	if srv.HasNetBoot() {
+		ui.OK("Netzwerkstart mit Secure Boot: signierter shim + GRUB aus dem ISO (bootx64.efi)")
+	} else {
+		ui.Warn("ISO ohne boot/net/bootx64.efi – Netzwerkstart nur ohne Secure Boot (iPXE); ISO mit aktuellem scripts/build-live.sh bauen")
+	}
+	fmt.Print(netbootHelp(ip, base, o.countdown, tftpOK, srv.HasNetBoot(), loaders["undionly.kpxe"] != nil))
+	return nil
+}
+
+// cmdline sind die Startparameter der Rechner, die per Netzwerk starten.
+func (o netBootOpts) cmdline(reportURL string) string {
+	cmdline := fmt.Sprintf("quiet initramfs_options=size=90%% fpt.auto=wipe fpt.method=%s fpt.countdown=%d fpt.report=%s", o.method, o.countdown, reportURL)
+	if o.poweroff {
+		cmdline += " fpt.poweroff=1"
+	}
+	for k, v := range map[string]string{"fpt.operator": o.operator, "fpt.customer": o.customer} {
+		if v != "" {
+			cmdline += " " + k + "=" + strings.ReplaceAll(v, " ", "_")
+		}
+	}
+	return cmdline
+}
+
+// loaders liest die Startprogramme: signierte aus der ISO, ältere aus dem iPXE-Ordner.
+func (o netBootOpts) loaders() map[string][]byte {
+	// Secure Boot: signierter shim + Netz-GRUB aus dem ISO (boot/net/…)
+	loaders := map[string][]byte{}
+	for _, n := range []string{"bootx64.efi", "grubx64.efi", "mmx64.efi"} {
+		if b, err := fleet.ReadISOFile(o.iso, "boot/net/"+n); err == nil {
+			loaders[n] = b
+		}
+	}
+	for _, n := range []string{"undionly.kpxe", "ipxe.efi"} { // ältere Rechner ohne Secure Boot
+		if b, err := os.ReadFile(filepath.Join(o.ipxeDir, n)); err == nil {
+			loaders[n] = b
+		}
+	}
+	return loaders
+}
+
+// startTFTP startet TFTP unter addr (leer = aus) und meldet, ob es läuft.
+func startTFTP(srv *fleet.Server, addr string) bool {
+	if addr == "" {
+		return false
+	}
+	pc, err := net.ListenPacket("udp", addr)
+	if err != nil {
+		ui.Warn("TFTP (%s) nicht möglich: %v – Netzwerkstart dann nur per iPXE/HTTP", addr, err)
+		return false
+	}
+	go func() { _ = fleet.ServeTFTP(pc, srv.BootFile, func(f string, a ...interface{}) { ui.Info(f, a...) }) }()
+	return true
 }
 
 // netbootHelp beschreibt die dnsmasq-Einstellungen (Proxy-DHCP neben dem vorhandenen Router).
