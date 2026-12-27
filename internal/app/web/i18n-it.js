@@ -1258,5 +1258,14 @@ window.FPT_XL = {
   "Verify a single certificate": "Verificare un singolo certificato",
   "Verify a single erasure certificate (JSON) – for example one you received by email. fpt checks the signature and shows the key details. With the organization's public key it also proves the certificate came from that source.": "Verificare un singolo certificato di cancellazione (JSON), ad esempio ricevuto via e-mail. fpt controlla la firma e mostra i dati principali. Con la chiave pubblica dell'organizzazione dimostra anche che proviene da quella fonte.",
   "Certificate file (.json)": "File del certificato (.json)",
-  "Show all files": "Mostra tutti i file"
+  "Show all files": "Mostra tutti i file",
+  "No permission for this drive": "Nessun permesso per questa unità",
+  "Drive not found": "Unità non trovata",
+  "It was probably unplugged or switched off. Plug it in again, then retry.": "Probabilmente è stata scollegata o spenta. Ricollegala e riprova.",
+  "Drive does not respond": "L’unità non risponde",
+  "Opening it returned an error or no answer. Check the cable, port and power supply.": "All’apertura si è verificato un errore o non c’è stata risposta. Controlla il cavo, la porta e l’alimentazione.",
+  "The drive cannot be opened": "Impossibile aprire l’unità",
+  "The message below gives the reason.": "Il motivo è indicato nel messaggio qui sotto.",
+  "The system denies access although fpt is running with administrator rights.": "Il sistema nega l’accesso anche se fpt è in esecuzione con diritti di amministratore.",
+  "Retry": "Riprova"
 };

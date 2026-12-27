@@ -8,6 +8,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Fotos sortieren verschweigt nichts mehr:** Lässt sich ein Ordner oder ein Foto nicht lesen, nennt fpt den Namen und
   den Grund, macht mit den anderen weiter und meldet am Ende, was fehlt. Bisher fehlten Fotos ohne Hinweis, oder die
   Sortierung brach beim ersten unlesbaren Foto ab.
+- **Seite eines Laufwerks, das sich nicht öffnen lässt:** Statt nur einer technischen Meldung zeigt sie Modell, Größe
+  und Anschluss, sagt in einfachen Worten, ob Rechte fehlen, das Laufwerk weg ist oder nicht antwortet, und hat einen
+  Knopf „Erneut versuchen“.
 - **Ziel voll oder gesperrt:** fpt hört sofort auf. Bei einem gesperrten Zielordner blieb es bisher endlos hängen.
 - **Verschieben (`--move`):** Das Original wird erst gelöscht, wenn die Kopie vollständig und sicher gespeichert ist.
   Lässt es sich nicht löschen, sagt fpt das.

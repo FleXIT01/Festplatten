@@ -1258,5 +1258,14 @@ window.FPT_XL = {
   "Verify a single certificate": "Eén certificaat verifiëren",
   "Verify a single erasure certificate (JSON) – for example one you received by email. fpt checks the signature and shows the key details. With the organization's public key it also proves the certificate came from that source.": "Eén wiscertificaat (JSON) verifiëren, bijvoorbeeld een dat je per e-mail hebt gekregen. fpt controleert de handtekening en toont de kerngegevens. Met de publieke sleutel van de organisatie bewijst het ook dat het certificaat van die bron komt.",
   "Certificate file (.json)": "Certificaatbestand (.json)",
-  "Show all files": "Alle bestanden tonen"
+  "Show all files": "Alle bestanden tonen",
+  "No permission for this drive": "Geen toestemming voor deze schijf",
+  "Drive not found": "Schijf niet gevonden",
+  "It was probably unplugged or switched off. Plug it in again, then retry.": "Waarschijnlijk is hij losgekoppeld of uitgeschakeld. Sluit hem weer aan en probeer opnieuw.",
+  "Drive does not respond": "Schijf reageert niet",
+  "Opening it returned an error or no answer. Check the cable, port and power supply.": "Bij het openen kwam er een fout of geen antwoord. Controleer de kabel, de aansluiting en de voeding.",
+  "The drive cannot be opened": "De schijf kan niet worden geopend",
+  "The message below gives the reason.": "De reden staat in de melding hieronder.",
+  "The system denies access although fpt is running with administrator rights.": "Het systeem weigert de toegang, hoewel fpt met beheerdersrechten draait.",
+  "Retry": "Opnieuw proberen"
 };

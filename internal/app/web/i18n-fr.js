@@ -1258,5 +1258,14 @@ window.FPT_XL = {
   "Verify a single certificate": "Vérifier un certificat isolé",
   "Verify a single erasure certificate (JSON) – for example one you received by email. fpt checks the signature and shows the key details. With the organization's public key it also proves the certificate came from that source.": "Vérifier un certificat d'effacement isolé (JSON), par exemple reçu par e-mail. fpt contrôle la signature et affiche les informations clés. Avec la clé publique de l'organisation, il prouve aussi que le certificat provient de cette source.",
   "Certificate file (.json)": "Fichier de certificat (.json)",
-  "Show all files": "Afficher tous les fichiers"
+  "Show all files": "Afficher tous les fichiers",
+  "No permission for this drive": "Pas d’autorisation pour ce lecteur",
+  "Drive not found": "Lecteur introuvable",
+  "It was probably unplugged or switched off. Plug it in again, then retry.": "Il a probablement été débranché ou éteint. Rebranchez-le, puis réessayez.",
+  "Drive does not respond": "Le lecteur ne répond pas",
+  "Opening it returned an error or no answer. Check the cable, port and power supply.": "L’ouverture a provoqué une erreur ou n’a donné aucune réponse. Vérifiez le câble, le port et l’alimentation.",
+  "The drive cannot be opened": "Impossible d’ouvrir le lecteur",
+  "The message below gives the reason.": "La raison est indiquée dans le message ci-dessous.",
+  "The system denies access although fpt is running with administrator rights.": "Le système refuse l’accès alors que fpt s’exécute avec les droits d’administrateur.",
+  "Retry": "Réessayer"
 };

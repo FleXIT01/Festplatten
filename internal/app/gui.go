@@ -412,6 +412,7 @@ func (s *guiServer) diskDetail(w http.ResponseWriter, r *http.Request) {
 	p := r.URL.Query().Get("path")
 	dev, err := openRead(p, false)
 	if err != nil {
+		w.Header().Set("X-FPT-Grund", diskProblem(err))
 		http.Error(w, err.Error(), 400)
 		return
 	}

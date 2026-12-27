@@ -10,7 +10,7 @@ const S = { fall: localStorage.getItem('fptFall') || '', info: {}, disks: [], di
 async function api(path, opts = {}) {
   opts.headers = Object.assign({ 'X-FPT-Token': T }, opts.headers || {});
   const r = await fetch(path, opts);
-  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  if (!r.ok) throw Object.assign(new Error((await r.text()) || r.statusText), { reason: r.headers.get('X-FPT-Grund') || '' });
   return (r.headers.get('content-type') || '').includes('json') ? r.json() : r.text();
 }
 const post = (p, body) => {
@@ -26,9 +26,13 @@ function dur(s) { s = Math.max(0, Math.round(s)); if (s < 60) return s + ' s'; i
 const fmtDate = d => { if (!d || d.startsWith('0001')) return ''; const x = new Date(d); return x.toLocaleDateString('de-AT') + ' ' + x.toLocaleTimeString('de-AT', { hour: '2-digit', minute: '2-digit' }); };
 const base = p => String(p || '').split(/[\\/]/).filter(Boolean).pop() || p;
 const qs = h => Object.fromEntries(new URLSearchParams((h.split('?')[1]) || ''));
+// Was bei fehlenden Rechten hilft – für das Banner und die Seite eines Laufwerks.
+const ADMIN_HINT = 'fpt läuft ohne Administrator-/Root-Rechte – Laufwerke können nicht gelesen oder geschrieben werden. Unter Windows „Als Administrator ausführen“, sonst mit <span class="mono">sudo fpt gui</span> starten.';
+
 // Klicks/Änderungen in erzeugtem HTML laufen über data-click/data-change und diese Tabelle –
 // so kommt die Oberfläche ohne Inline-Skripte aus (CSP ohne 'unsafe-inline' für Skripte).
 const ACTS = {
+  retry: () => route(),
   nav: el => { location.hash = el.dataset.href; },
   skip: () => focusContent(),
   more: () => drawer(true),

@@ -295,10 +295,36 @@ function pageStats() {
     stat('clock', 'q-cyan', 'Betriebsstunden', wait || (s && s.power_on_hours ? s.power_on_hours.toLocaleString('de-AT') + ' h' : '–')));
   if (u && u.known) $('#pUse').innerHTML = `<div class="use"><div class="meter ${u.used / u.known >= .95 ? 'bad' : u.used / u.known >= .85 ? 'warn' : ''}"><i style="width:${Math.min(100, u.used / u.known * 100).toFixed(1)}%"></i></div></div><span class="mut small">${sz(u.used)} von ${sz(u.known)}</span>`;
 }
+// Lässt sich ein Laufwerk nicht öffnen – je Grund, den der Server nennt.
+const DISK_PROBLEMS = {
+  rechte: ['Keine Berechtigung für dieses Laufwerk', ''],
+  weg: ['Laufwerk nicht gefunden', 'Vermutlich wurde es abgezogen oder ausgeschaltet. Wieder anstecken, dann erneut versuchen.'],
+  antwort: ['Laufwerk antwortet nicht', 'Beim Öffnen kam ein Fehler oder keine Antwort. Kabel, Anschluss und Stromversorgung prüfen.'],
+  '': ['Laufwerk lässt sich nicht öffnen', 'Der Grund steht in der Meldung darunter.'],
+};
+
+// Zeigt, was aus der Laufwerksliste bekannt ist, was los ist und was hilft.
+async function viewDiskProblem(v, path, e, g) {
+  S.knownDisks = S.knownDisks || {}; // nach dem Abziehen fehlt das Laufwerk in der Liste
+  let k = S.disks.find(d => d.path === path) || S.knownDisks[path];
+  if (!k) k = ((await api('/api/disks?' + allParam()).catch(() => [])) || []).find(d => d.path === path);
+  if (!stillShown(g)) return;
+  if (k) S.knownDisks[path] = k;
+  k = k || {};
+  const [title, text] = DISK_PROBLEMS[e.reason] || DISK_PROBLEMS[''];
+  const help = e.reason !== 'rechte' ? text : S.info.admin ? 'Das System verweigert den Zugriff, obwohl fpt mit Administratorrechten läuft.' : ADMIN_HINT;
+  v.innerHTML = `<div class="row dhead"><a href="#/" class="btn ghost sm">← Übersicht</a></div>
+  <div class="row pdisk"><i class="qi ${isExternal(k) ? 'q-amber' : /SSD/.test(k.media) ? 'q-blue' : 'q-violet'}">${ic(mediaIcon({ media: k.media || '', removable: k.removable }), 24)}</i><div class="pname"><h1>${esc(k.model || base(path))}</h1><div class="mut mono small">${esc(path)}</div></div>${k.size ? `<b class="psize">${sz(k.size)}</b>` : ''}</div>
+  <div class="row pchips">${k.media ? `<span class="chip">${esc(k.media)}</span>` : ''}${k.transport ? `<span class="chip">${esc(k.transport.toUpperCase())}</span>` : ''}</div>
+  <div class="${e.reason === 'rechte' ? 'warnbox drights' : 'badbox'} dproblem" role="alert"><h2>${title}</h2><p>${help}</p><p class="small mono">${esc(e.message)}</p></div>
+  <button type="button" class="primary" data-click="retry">Erneut versuchen</button>`;
+}
+
 async function viewDisk(v, path) {
   v.innerHTML = '<h1>Laufwerk</h1><div class="empty">Laufwerk wird gelesen …</div>';
   const g = routeGen, enc = encodeURIComponent(path);
-  const d = await api('/api/disk?path=' + enc);
+  let d;
+  try { d = await api('/api/disk?path=' + enc); } catch (e) { await viewDiskProblem(v, path, e, g); return; }
   if (!stillShown(g)) return;
   S.shownDisk = path;
   if (!S.usage) S.usage = {};

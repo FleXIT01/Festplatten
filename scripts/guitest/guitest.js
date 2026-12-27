@@ -922,6 +922,68 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (fails === failsBefore) ok('Laufwerksseite: Zustand, Belegung, Verlauf, Verschlechterung, Aktionen, 3 Breiten, 7 Sprachen');
   }
 
+  // Laufwerk lässt sich nicht öffnen: Bekanntes bleibt sichtbar, je Grund ein Text, „Erneut versuchen“ per Tastatur.
+  {
+    const failsBefore = fails;
+    const pfad = '/dev/gesperrt', fake = { path: pfad, model: 'Testplatte', size: 2e12, transport: 'sata', media: 'HDD' };
+    const liste = u => u.pathname === '/api/disks', eins = u => u.pathname === '/api/disk';
+    let grund = 'rechte';
+    await page.route(liste, r => r.fulfill({ json: [fake] }));
+    await page.route(eins, r => grund === null ? r.fulfill({ json: { size: 2e12, sector: 512, media: 'HDD', info: fake } })
+      : r.fulfill({ status: 400, headers: { 'X-FPT-Grund': grund, 'content-type': 'text/plain' }, body: 'open /dev/gesperrt: operation not permitted' }));
+    await page.goto(url);
+    await ready();
+    const zeige = async (p, admin = true) => {
+      await page.evaluate(() => { location.hash = '#/jobs'; });
+      await page.waitForFunction(() => !$('.dproblem'));
+      await page.evaluate(([p, a]) => { S.info.admin = a; location.hash = '#/disk/' + encodeURIComponent(p); }, [p, admin]);
+      await page.waitForSelector('.dproblem', { timeout: 10000 });
+      return page.evaluate(() => $('#view').innerText);
+    };
+    const vp = page.viewportSize();
+    for (const [g, admin, muss] of [['rechte', false, 'sudo fpt gui'], ['rechte', true, 'obwohl fpt mit Administratorrechten läuft'], ['weg', true, 'Laufwerk nicht gefunden'], ['antwort', true, 'Laufwerk antwortet nicht'], ['', true, 'lässt sich nicht öffnen']]) {
+      grund = g;
+      const t = await zeige(pfad, admin);
+      for (const teil of [muss, 'Testplatte', '2.00 TB', 'SATA', 'operation not permitted', 'Erneut versuchen']) if (!t.includes(teil)) fail(`Laufwerk nicht offen (${g || 'unbekannt'}): „${teil}“ fehlt: ` + t.replace(/\n/g, ' | '));
+      await page.setViewportSize({ width: 375, height: 800 });
+      const o = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+      if (o > 0) fail(`Laufwerk nicht offen (${g}): ${o} px zu breit am Handy`);
+      await page.setViewportSize(vp);
+    }
+    for (const lang of ['en', 'fr', 'it', 'es', 'nl', 'pl', 'de']) {
+      await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.evaluate(l => { location.hash = '#/about'; setLang(l); }, lang)]);
+      await page.waitForFunction(l => typeof S !== 'undefined' && LANG === l && S.info && $('#view h1'), lang, { timeout: 20000 }).catch(() => fail(`[${lang}] Seite lädt nicht`));
+      if (lang === 'de') break;
+      for (const [g, admin] of [['rechte', false], ['rechte', true], ['weg', true], ['antwort', true], ['', true]]) {
+        grund = g;
+        await zeige(pfad, admin);
+        const de = germanLines(await visibleText('#view'));
+        const offen = lang === 'en' ? [] : await page.evaluate(() => { const v = new Set(Object.values(FPT_XL)); return [...new Set($('#view').innerText.split('\n').map(x => x.trim()))].filter(l => FPT_XL[l] !== undefined && FPT_XL[l] !== l && !v.has(l)); });
+        if (de.length || offen.length) fail(`[${lang}] Laufwerk nicht offen (${g}): unübersetzt: ` + [...de, ...offen].join(' | '));
+      }
+    }
+    // Nur Tastatur: bis zum Knopf, Eingabe – danach ist die Seite da
+    grund = 'rechte';
+    await zeige(pfad);
+    let da = false;
+    for (let n = 0; n < 40 && !da; n++) {
+      await page.keyboard.press('Tab');
+      da = await page.evaluate(() => document.activeElement.dataset.click === 'retry');
+    }
+    if (!da) fail('Laufwerk nicht offen: „Erneut versuchen“ mit Tab nicht erreichbar');
+    grund = null;
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#pStats', { timeout: 10000 }).catch(() => fail('Laufwerk nicht offen: „Erneut versuchen“ lädt die Seite nicht'));
+    await page.unroute(eins);
+    // Ohne Vortäuschen: fpt selbst nennt für ein fehlendes Laufwerk den Grund
+    const t = await zeige('/dev/gibtsnicht');
+    if (!t.includes('Laufwerk nicht gefunden')) fail('Laufwerk nicht offen: fehlendes Gerät: ' + t.replace(/\n/g, ' | '));
+    await page.unroute(liste);
+    await page.goto(url);
+    await ready();
+    if (fails === failsBefore) ok('Laufwerk lässt sich nicht öffnen: 4 Gründe, 7 Sprachen, Handybreite, Tastatur');
+  }
+
   // „Wie geht's weiter?“: Die Schritte entstehen aus den echten Argumenten der Assistenten; jeder führt in einen
   // Assistenten, der die Angaben (Laufwerk, Ordner, Datei) wirklich übernimmt.
   {

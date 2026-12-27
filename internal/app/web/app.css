@@ -241,6 +241,8 @@ table.disks tbody tr{cursor:pointer}table.disks tbody tr:last-child td{border-bo
 .next{margin-top:12px}.next h2{margin:0 0 6px;font-size:15.5px}.nexts{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:4px 20px}button.dtip{border:0;background:none;text-align:left;font:inherit;align-items:flex-start;width:calc(100% + 16px);justify-content:flex-start}div.dtip:hover{background:none}
 /* Laufwerksseite */
 .dstat b .t-bad{color:var(--bad)}.chg{display:block}.dtip small b{font-size:inherit;color:var(--fg);white-space:nowrap}.dtip small>span{display:block}.dtip small .chg>span{display:inline}
+body:has(.drights) #noAdmin{display:none}
+.dproblem h2{margin:0 0 6px;font-size:16px}.dproblem p{margin:6px 0 0;overflow-wrap:anywhere}
 .dhead{margin-bottom:8px}.pdisk{flex-wrap:nowrap;gap:12px}.pdisk .qi{width:46px;height:46px}.pname{flex:1;min-width:0}.pname h1{margin:0;overflow-wrap:anywhere}.psize{font-size:20px;white-space:nowrap}.pchips{margin:10px 0 14px}
 .pdash{grid-template-columns:minmax(0,1fr) 320px}.scroll{overflow-x:auto;margin-top:10px}#pUse{margin-top:10px;display:flex;align-items:center;gap:10px}#pUse:empty{display:none}#pUse .use{flex:1}
 .acts{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px}.actg h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:13.5px}.actg .qi{width:26px;height:26px;border-radius:7px}.actg .row{gap:6px}

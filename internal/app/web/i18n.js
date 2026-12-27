@@ -799,7 +799,16 @@ const EN = {
   "Einzelnes Zertifikat prüfen": "Verify a single certificate",
   "Ein einzelnes Löschzertifikat (JSON) prüfen – etwa eines, das du per Mail bekommen hast. fpt prüft die Signatur und zeigt die Eckdaten. Mit dem öffentlichen Schlüssel der Organisation wird auch belegt, dass es von dieser Stelle stammt.": "Verify a single erasure certificate (JSON) – for example one you received by email. fpt checks the signature and shows the key details. With the organization's public key it also proves the certificate came from that source.",
   "Zertifikatsdatei (.json)": "Certificate file (.json)",
-  "Alle Dateien anzeigen": "Show all files"
+  "Alle Dateien anzeigen": "Show all files",
+  "Keine Berechtigung für dieses Laufwerk": "No permission for this drive",
+  "Laufwerk nicht gefunden": "Drive not found",
+  "Vermutlich wurde es abgezogen oder ausgeschaltet. Wieder anstecken, dann erneut versuchen.": "It was probably unplugged or switched off. Plug it in again, then retry.",
+  "Laufwerk antwortet nicht": "Drive does not respond",
+  "Beim Öffnen kam ein Fehler oder keine Antwort. Kabel, Anschluss und Stromversorgung prüfen.": "Opening it returned an error or no answer. Check the cable, port and power supply.",
+  "Laufwerk lässt sich nicht öffnen": "The drive cannot be opened",
+  "Der Grund steht in der Meldung darunter.": "The message below gives the reason.",
+  "Das System verweigert den Zugriff, obwohl fpt mit Administratorrechten läuft.": "The system denies access although fpt is running with administrator rights.",
+  "Erneut versuchen": "Retry"
 };
 
 // Texte mit eingesetzten Werten
