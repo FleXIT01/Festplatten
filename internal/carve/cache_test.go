@@ -76,6 +76,33 @@ func TestCacheReaderMatchesDirect(t *testing.T) {
 	}
 }
 
+// cacheMagics: feste Liste der Anfänge, die TestCarveCacheSameResults ausstreut. Bewusst nicht aus Formats
+// gezogen: sonst verschiebt jeder neue Dateityp die Zufallszahlen und damit, wo die Lesefehler liegen.
+// Nur Formate ohne Riesen-Fehlalarme (z. B. FLAC/LZ4 reichen weit und verdeckten die Testbilder).
+var cacheMagics = []struct {
+	ext, magic string
+	at         int
+}{
+	{"jpg", "\xff\xd8\xff", 0}, {"png", "\x89PNG\r\n\x1a\n", 0}, {"gif", "GIF89a", 0}, {"gif", "GIF87a", 0}, {"bmp", "BM", 0},
+	{"tif", "II*\x00", 0}, {"tif", "MM\x00*", 0}, {"mp4", "ftyp", 4}, {"mkv", "\x1a\x45\xdf\xa3", 0}, {"riff", "RIFF", 0},
+	{"mp3", "ID3", 0}, {"ogg", "OggS\x00\x02", 0}, {"pdf", "%PDF-", 0}, {"zip", "PK\x03\x04", 0},
+	{"doc", "\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1", 0}, {"sqlite", "SQLite format 3\x00", 0},
+	{"7z", "7z\xbc\xaf\x27\x1c", 0}, {"gz", "\x1f\x8b\x08", 0}, {"exe", "MZ", 0},
+}
+
+// Die feste Liste muss zu den Dateitypen passen, sonst streut der Test ins Leere.
+func TestCacheMagicsKnown(t *testing.T) {
+	for _, c := range cacheMagics {
+		ok := false
+		for _, f := range Formats {
+			ok = ok || f.Ext == c.ext && string(f.Magic) == c.magic && f.MagicAt == c.at
+		}
+		if !ok {
+			t.Errorf("%s %q ab %d: so kein Dateityp mehr", c.ext, c.magic, c.at)
+		}
+	}
+}
+
 // Mit und ohne Lesepuffer (und mit paralleler Zustandsprüfung) müssen dieselben
 // Dateien in derselben Reihenfolge mit demselben Inhalt herauskommen.
 func TestCarveCacheSameResults(t *testing.T) {
@@ -83,14 +110,10 @@ func TestCarveCacheSameResults(t *testing.T) {
 	size := int64(48 << 20)
 	m := testutil.NewMemDisk(size)
 	r.Read(m.Data)
-	for i := 0; i < 300; i++ {
-		f := Formats[r.Intn(len(Formats))]
-		// nur Formate ohne Riesen-Fehlalarme (z. B. FLAC/LZ4 reichen weit und verdeckten die Testbilder)
-		if !strings.Contains(" jpg png gif bmp tif mp4 mkv riff mp3 ogg pdf zip doc sqlite 7z gz exe ", " "+f.Ext+" ") {
-			continue
-		}
+	for i := 0; i < 112; i++ {
+		f := cacheMagics[r.Intn(len(cacheMagics))]
 		off := int64(r.Intn(int(size-1<<20))) &^ 511
-		copy(m.Data[off+int64(f.MagicAt):], f.Magic)
+		copy(m.Data[off+int64(f.at):], f.magic)
 	}
 	// echte Dateien, teils über 16-MiB-Blockgrenzen
 	jpg := testJPEG(t, 900, 700)
