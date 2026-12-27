@@ -4137,6 +4137,14 @@ var plPairs = [...][2]string{
 	{"Reallocated (defective) sectors: %d – they cannot be overwritten; for the highest protection also use ATA Security Erase (fpt sanitize) or destroy physically.", "Realokowane (uszkodzone) sektory: %d – nie można ich nadpisać; dla najwyższej ochrony użyj też ATA Security Erase (fpt sanitize) lub zniszcz fizycznie."},
 	{"%s is flash memory: passes: %d, data written %s (%d × %s), but no security benefit – no overwrite reaches the spare areas.", "%s to pamięć flash: przebiegi: %d, zapisywane jest %s (%d × %s), ale bez korzyści dla bezpieczeństwa – żadne nadpisanie nie sięga obszarów zapasowych."},
 	{"With capture date: %d", "Z datą wykonania: %d"},
+	{"CDs and ISO images hold no deleted files – --existing shows all files.", "Na płytach CD i w obrazach ISO nie ma usuniętych plików – --existing pokazuje wszystkie pliki."},
+	{"Folder not completely readable, files may be missing there: %s", "Nie można w całości odczytać folderu, mogą tam brakować pliki: %s"},
+	{"ISO9660: block size %d is not possible", "ISO9660: niemożliwy rozmiar bloku %d"},
+	{"ISO9660: root directory damaged", "ISO9660: uszkodzony katalog główny"},
+	{"ISO9660: root directory not readable", "ISO9660: nie można odczytać katalogu głównego"},
+	{"ISO9660: header not readable: %w", "ISO9660: nie można odczytać nagłówka: %w"},
+	{"ISO9660: not a file", "ISO9660: to nie jest plik"},
+	{"not an ISO9660 file system", "to nie jest system plików ISO9660"},
 }
 
 func init() { register("pl", plPairs[:]) }

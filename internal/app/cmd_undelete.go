@@ -271,6 +271,9 @@ func (u *undeleteJob) list(fsys fsx.Lister, off int64) ([]*fsx.FileEntry, bool) 
 			ui.Warn("%s", ui.TE(w))
 		}
 	}
+	if iso, ok := fsys.(*fsx.ISO9660); ok {
+		u.isoNotes(iso)
+	}
 	if stopped() {
 		return nil, false
 	}
@@ -280,6 +283,16 @@ func (u *undeleteJob) list(fsys fsx.Lister, off int64) ([]*fsx.FileEntry, bool) 
 		return nil, false
 	}
 	return files, true
+}
+
+// isoNotes sagt, was auf einer CD anders ist oder fehlt.
+func (u *undeleteJob) isoNotes(iso *fsx.ISO9660) {
+	if !u.all {
+		ui.Info("Auf CDs und ISO-Abbildern gibt es keine gelöschten Dateien – alle Dateien zeigt --existing.")
+	}
+	for _, p := range iso.Unlesbar {
+		ui.Warn("Ordner nicht vollständig lesbar, dort können Dateien fehlen: %s", p)
+	}
 }
 
 // readJournal nimmt das NTFS-Änderungsjournal in die Zeitachse auf.

@@ -4137,6 +4137,14 @@ var nlPairs = [...][2]string{
 	{"Reallocated (defective) sectors: %d – they cannot be overwritten; for the highest protection also use ATA Security Erase (fpt sanitize) or destroy physically.", "Omgewisselde (defecte) sectoren: %d – ze kunnen niet worden overschreven; gebruik voor de hoogste bescherming ook ATA Security Erase (fpt sanitize) of vernietig fysiek."},
 	{"%s is flash memory: passes: %d, data written %s (%d × %s), but no security benefit – no overwrite reaches the spare areas.", "%s is flashgeheugen: doorgangen: %d, er wordt %s geschreven (%d × %s), maar zonder beveiligingswinst – geen enkele overschrijving bereikt de reservegebieden."},
 	{"With capture date: %d", "Met opnamedatum: %d"},
+	{"CDs and ISO images hold no deleted files – --existing shows all files.", "Op cd’s en ISO-images staan geen verwijderde bestanden – --existing toont alle bestanden."},
+	{"Folder not completely readable, files may be missing there: %s", "Map niet volledig leesbaar, daar kunnen bestanden ontbreken: %s"},
+	{"ISO9660: block size %d is not possible", "ISO9660: blokgrootte %d is niet mogelijk"},
+	{"ISO9660: root directory damaged", "ISO9660: hoofdmap beschadigd"},
+	{"ISO9660: root directory not readable", "ISO9660: hoofdmap niet leesbaar"},
+	{"ISO9660: header not readable: %w", "ISO9660: kop niet leesbaar: %w"},
+	{"ISO9660: not a file", "ISO9660: geen bestand"},
+	{"not an ISO9660 file system", "geen ISO9660-bestandssysteem"},
 }
 
 func init() { register("nl", nlPairs[:]) }

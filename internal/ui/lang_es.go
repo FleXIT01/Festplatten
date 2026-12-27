@@ -4137,6 +4137,14 @@ var esPairs = [...][2]string{
 	{"Reallocated (defective) sectors: %d – they cannot be overwritten; for the highest protection also use ATA Security Erase (fpt sanitize) or destroy physically.", "Sectores reasignados (defectuosos): %d – no se pueden sobrescribir; para la máxima protección usa también ATA Security Erase (fpt sanitize) o destruye físicamente."},
 	{"%s is flash memory: passes: %d, data written %s (%d × %s), but no security benefit – no overwrite reaches the spare areas.", "%s es memoria flash: pasadas: %d, se escriben %s (%d × %s), pero sin aportar seguridad – ninguna sobrescritura llega a las zonas de reserva."},
 	{"With capture date: %d", "Con fecha de captura: %d"},
+	{"CDs and ISO images hold no deleted files – --existing shows all files.", "En los CD e imágenes ISO no hay archivos borrados; --existing muestra todos los archivos."},
+	{"Folder not completely readable, files may be missing there: %s", "La carpeta no se puede leer por completo, allí pueden faltar archivos: %s"},
+	{"ISO9660: block size %d is not possible", "ISO9660: tamaño de bloque %d imposible"},
+	{"ISO9660: root directory damaged", "ISO9660: directorio raíz dañado"},
+	{"ISO9660: root directory not readable", "ISO9660: no se puede leer el directorio raíz"},
+	{"ISO9660: header not readable: %w", "ISO9660: no se puede leer la cabecera: %w"},
+	{"ISO9660: not a file", "ISO9660: no es un archivo"},
+	{"not an ISO9660 file system", "no es un sistema de archivos ISO9660"},
 }
 
 func init() { register("es", esPairs[:]) }

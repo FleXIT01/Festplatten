@@ -4181,4 +4181,12 @@ var enPairs = [...][2]string{
 	{"Umgeleitete (defekte) Sektoren: %d – sie können nicht überschrieben werden; für höchsten Schutzbedarf zusätzlich ATA Security Erase (fpt sanitize) oder physisch vernichten.", "Reallocated (defective) sectors: %d – they cannot be overwritten; for the highest protection also use ATA Security Erase (fpt sanitize) or destroy physically."},
 	{"%s ist Flash-Speicher: Durchgänge: %d, geschrieben werden %s (%d × %s), bringen aber keinen Sicherheitsgewinn – die Reservebereiche erreicht kein Überschreiben.", "%s is flash memory: passes: %d, data written %s (%d × %s), but no security benefit – no overwrite reaches the spare areas."},
 	{"Mit Aufnahmedatum: %d", "With capture date: %d"},
+	{"Auf CDs und ISO-Abbildern gibt es keine gelöschten Dateien – alle Dateien zeigt --existing.", "CDs and ISO images hold no deleted files – --existing shows all files."},
+	{"Ordner nicht vollständig lesbar, dort können Dateien fehlen: %s", "Folder not completely readable, files may be missing there: %s"},
+	{"ISO9660: Blockgröße %d nicht möglich", "ISO9660: block size %d is not possible"},
+	{"ISO9660: Hauptverzeichnis beschädigt", "ISO9660: root directory damaged"},
+	{"ISO9660: Hauptverzeichnis nicht lesbar", "ISO9660: root directory not readable"},
+	{"ISO9660: Kopf nicht lesbar: %w", "ISO9660: header not readable: %w"},
+	{"ISO9660: keine Datei", "ISO9660: not a file"},
+	{"kein ISO9660-Dateisystem", "not an ISO9660 file system"},
 }
