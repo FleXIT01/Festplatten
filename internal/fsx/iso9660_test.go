@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -180,6 +181,20 @@ func FuzzISO9660(f *testing.F) {
 	copy(img[18*isoSector:], append(append(rec("\x00", 18, isoSector, 2), rec("A.TXT;1", 20, 5, 0)...), rec("D", 19, isoSector, 2)...))
 	copy(img[19*isoSector:], rec("SCHLEIFE", 18, isoSector, 2))
 	f.Add(img)
+	// dasselbe mit Rock-Ridge-Feldern: Kennzeichen, langer Name, Verknüpfung, Fortsetzung, verlegter Ordner
+	rr := append([]byte(nil), img...)
+	mit := func(r []byte, fields string) []byte {
+		r = append(append([]byte(nil), r...), fields...)
+		r[0] = byte(len(r))
+		return r
+	}
+	root := rr[18*isoSector:]
+	copy(root[:isoSector], make([]byte, isoSector))
+	copy(root, bytes.Join([][]byte{mit(rec("\x00", 18, isoSector, 2), "SP\x07\x01\xbe\xef\x00"),
+		mit(rec("A.TXT;1", 20, 5, 0), "NM\x0a\x01\x00langnSL\x0a\x01\x00\x00\x03abc"),
+		mit(rec("B", 20, 5, 0), "CL\x0c\x01\x13\x00\x00\x00\x00\x00\x00\x13"),
+		mit(rec("C", 20, 5, 0), "CE\x1c\x01\x14\x00\x00\x00\x00\x00\x00\x14\x00\x00\x00\x00\x00\x00\x00\x00\x40\x00\x00\x00\x00\x00\x00\x40")}, nil))
+	f.Add(rr)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		fs, err := OpenISO9660(bytes.NewReader(b), 0)
 		if err != nil {
@@ -195,4 +210,43 @@ func FuzzISO9660(f *testing.F) {
 			}
 		}
 	})
+}
+
+// Lange Namen: Rock Ridge (Linux), Joliet (Windows) und beides zusammen.
+func TestISO9660LangeNamen(t *testing.T) {
+	want := map[string][]byte{
+		"Liesmich zum Projekt.txt":                      []byte("hallo"),
+		"Ärger mit Umlauten – später.md":                []byte("ö"),
+		"gemischt/GroSS und klein/a.TXT":                []byte("a"),
+		"gemischt/GroSS und klein/A.txt.bak":            muster(5000),
+		"tief/1/2/3/4/5/6/7/8/9/zehn Ebenen darunter.x": []byte("tief"),
+	}
+	for i := 0; i < 80; i++ {
+		want["viele Dateien/ein recht langer Dateiname Nummer "+strconv.Itoa(1000+i)+".dat"] = muster(i)
+	}
+	dir := isoBaum(t, want)
+	for _, c := range []struct {
+		name string
+		args []string
+	}{
+		{"Rock Ridge", []string{"-R"}},
+		{"Joliet", []string{"-J", "-joliet-long"}},
+		{"beides", []string{"-R", "-J", "-joliet-long"}},
+		{"Rock Ridge mit verlegten Ordnern", []string{"-R", "-rr_reloc_dir", "rr_moved"}},
+	} {
+		t.Run(c.name, func(t *testing.T) { isoVergleich(t, want, isoLesen(t, isoBild(t, dir, c.args...))) })
+	}
+	// sehr lange Namen stehen bei Rock Ridge in einem Fortsetzungsblock
+	lang := map[string][]byte{strings.Repeat("langer Name ", 19) + ".txt": []byte("x")}
+	isoVergleich(t, lang, isoLesen(t, isoBild(t, isoBaum(t, lang), "-R")))
+}
+
+// Verknüpfungen werden nie aufgelöst und nicht als leere Datei ausgegeben (wie bei ext).
+func TestISO9660Verknuepfung(t *testing.T) {
+	dir := isoBaum(t, map[string][]byte{"echt.txt": []byte("x")})
+	if err := os.Symlink("/etc/passwd", filepath.Join(dir, "zeiger")); err != nil {
+		t.Skip("keine Verknüpfungen möglich:", err)
+	}
+	// wie bei ext: gezeigt und wiederhergestellt wird nur das Ziel der Verknüpfung als Text
+	isoVergleich(t, map[string][]byte{"echt.txt": []byte("x"), "zeiger": []byte("/etc/passwd")}, isoLesen(t, isoBild(t, dir, "-R")))
 }

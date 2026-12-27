@@ -29,6 +29,9 @@ type ISO9660 struct {
 	bs   int64
 	root isoRecord
 
+	rockRidge, joliet bool
+	skip              int // so viele Bytes gehen den Rock-Ridge-Feldern voran
+
 	// Unlesbar nennt nach List die Ordner, in denen Einträge fehlen können.
 	Unlesbar []string
 }
@@ -46,7 +49,10 @@ type isoRecord struct {
 // isoExtent ist ein zusammenhängendes Stück einer Datei.
 type isoExtent struct{ pos, size int64 }
 
-type isoFile struct{ extents []isoExtent }
+type isoFile struct {
+	extents     []isoExtent
+	interleaved bool
+}
 
 func parseISORecord(b []byte) (isoRecord, bool) {
 	if len(b) < 34 || int(b[0]) < 34 || int(b[0]) > len(b) {
@@ -91,6 +97,7 @@ func OpenISO9660(r ReaderAt, off int64) (*ISO9660, error) {
 		return nil, errors.New("ISO9660: Hauptverzeichnis beschädigt")
 	}
 	f.root = root
+	f.chooseNames()
 	return f, nil
 }
 
@@ -143,15 +150,6 @@ func (f *ISO9660) records(b []byte) (out []isoRecord) {
 	return out
 }
 
-// name ist der Dateiname ohne Versionsnummer („;1“).
-func (f *ISO9660) name(rec isoRecord) string {
-	n := string(rec.name)
-	if i := strings.LastIndexByte(n, ';'); i >= 0 {
-		n = n[:i]
-	}
-	return isoClean(strings.TrimSuffix(n, "."))
-}
-
 // isoClean macht aus einem Namen vom Datenträger einen, der keinen Pfad verlassen kann.
 func isoClean(n string) string {
 	n = strings.Map(func(r rune) rune {
@@ -166,79 +164,146 @@ func isoClean(n string) string {
 	return n
 }
 
+// isoList sammelt die Einträge beim Durchgehen der Ordner.
+type isoList struct {
+	f      *ISO9660
+	out    []*FileEntry
+	queue  []isoJob
+	seen   map[uint32]bool // gegen Schleifen
+	hidden map[*FileEntry]bool
+	budget int64
+}
+
+type isoJob struct {
+	dir   isoRecord
+	entry *FileEntry // nil beim Hauptverzeichnis
+	depth int
+}
+
 // List liefert alle Dateien und Ordner. deletedOnly: auf CDs gibt es nichts Gelöschtes.
 func (f *ISO9660) List(deletedOnly bool, progress func(done, total int64)) ([]*FileEntry, error) {
 	f.Unlesbar = nil
 	if deletedOnly {
 		return nil, nil
 	}
-	var out []*FileEntry
-	type job struct {
-		dir   isoRecord
-		path  string
-		depth int
-	}
-	queue := []job{{f.root, "", 0}}
-	seen := map[uint32]bool{f.root.lba: true} // gegen Schleifen
-	budget := int64(isoMaxDirs)
-	for len(queue) > 0 && len(out) < isoMaxFiles {
-		j := queue[0]
-		queue = queue[1:]
-		b, whole := f.dirBytes(j.dir, &budget)
-		records := f.records(b)
-		if !whole {
-			if j.depth == 0 && len(records) == 0 {
-				return nil, errors.New("ISO9660: Hauptverzeichnis nicht lesbar")
-			}
-			f.Unlesbar = append(f.Unlesbar, "/"+strings.TrimPrefix(j.path, "/"))
-		}
-		var last *FileEntry // Datei, die im nächsten Eintrag weitergeht
-		for _, rec := range records {
-			if rec.flags&isoAssocFlag != 0 {
-				continue
-			}
-			name := f.name(rec)
-			e := &FileEntry{ID: uint64(rec.lba), Name: name, Path: j.path + "/" + name, Modified: rec.modified, Chance: "vorhanden", fs: f}
-			if rec.flags&isoDirFlag != 0 {
-				e.Dir = true
-				out = append(out, e)
-				if !seen[rec.lba] && j.depth < isoMaxDepth {
-					seen[rec.lba] = true
-					queue = append(queue, job{rec, e.Path, j.depth + 1})
-				}
-				continue
-			}
-			if last != nil && last.Name == name {
-				e = last
-			} else {
-				e.extra = &isoFile{}
-				out = append(out, e)
-			}
-			fi := e.extra.(*isoFile)
-			fi.extents = append(fi.extents, isoExtent{f.off + int64(rec.lba)*f.bs, int64(rec.size)})
-			e.Size += int64(rec.size)
-			if rec.unit != 0 {
-				e.Note = "verschachtelt abgelegt – nicht lesbar"
-			}
-			last = nil
-			if rec.flags&isoMoreFlag != 0 {
-				last = e
-			}
+	l := &isoList{f: f, queue: []isoJob{{dir: f.root}}, seen: map[uint32]bool{f.root.lba: true}, hidden: map[*FileEntry]bool{}, budget: isoMaxDirs}
+	for len(l.queue) > 0 && len(l.out) < isoMaxFiles {
+		j := l.queue[0]
+		l.queue = l.queue[1:]
+		if err := l.directory(j); err != nil {
+			return nil, err
 		}
 		if progress != nil {
-			progress(int64(len(out)), int64(len(out)+len(queue)))
+			progress(int64(len(l.out)), int64(len(l.out)+len(l.queue)))
+		}
+	}
+	out := l.out[:0]
+	for _, e := range l.out {
+		if !l.hidden[e] {
+			out = append(out, e)
 		}
 	}
 	return out, nil
 }
 
+// directory liest einen Ordner und nimmt seine Einträge auf.
+func (l *isoList) directory(j isoJob) error {
+	path := ""
+	if j.entry != nil {
+		path = j.entry.Path
+	}
+	b, whole := l.f.dirBytes(j.dir, &l.budget)
+	records := l.f.records(b)
+	if !whole {
+		if j.entry == nil && len(records) == 0 {
+			return errors.New("ISO9660: Hauptverzeichnis nicht lesbar")
+		}
+		l.f.Unlesbar = append(l.f.Unlesbar, "/"+strings.TrimPrefix(path, "/"))
+	}
+	var last *FileEntry // Datei, die im nächsten Eintrag weitergeht
+	moved := 0
+	for _, rec := range records {
+		x := l.f.extra(rec)
+		if x.relocated { // gehört an eine andere Stelle, dort steht ein Verweis
+			moved++
+			continue
+		}
+		if rec.flags&isoAssocFlag != 0 || isoSpecial(x.mode) {
+			continue
+		}
+		last = l.entry(j, path, rec, x, last)
+	}
+	if moved > 0 && moved == len(records) && j.entry != nil {
+		l.hidden[j.entry] = true // nur der Ablageplatz für verlegte Ordner
+	}
+	return nil
+}
+
+// isoSpecial: Geräte, Pipes und Sockets sind keine Dateien.
+func isoSpecial(mode uint32) bool {
+	switch mode & 0xF000 {
+	case 0x1000, 0x2000, 0x6000, 0xC000:
+		return true
+	}
+	return false
+}
+
+// entry nimmt einen Eintrag auf. Rückgabe: die Datei, falls sie im nächsten Eintrag weitergeht.
+func (l *isoList) entry(j isoJob, path string, rec isoRecord, x isoExtra, last *FileEntry) *FileEntry {
+	name := l.f.name(rec, x)
+	e := &FileEntry{ID: uint64(rec.lba), Name: name, Path: path + "/" + name, Modified: rec.modified, Chance: "vorhanden", fs: l.f}
+	if x.child != 0 {
+		if dir, ok := l.f.movedDir(x.child); ok {
+			dir.modified = rec.modified
+			rec, e.ID = dir, uint64(dir.lba)
+		} else {
+			l.f.Unlesbar = append(l.f.Unlesbar, e.Path)
+		}
+	}
+	if rec.flags&isoDirFlag != 0 {
+		e.Dir = true
+		l.out = append(l.out, e)
+		if !l.seen[rec.lba] && j.depth < isoMaxDepth {
+			l.seen[rec.lba] = true
+			l.queue = append(l.queue, isoJob{rec, e, j.depth + 1})
+		}
+		return nil
+	}
+	if x.link != "" { // nie folgen: gezeigt und gerettet wird nur das Ziel als Text
+		e.Resident, e.Size, e.Note = []byte(x.link), int64(len(x.link)), "Verknüpfung → "+x.link
+		l.out = append(l.out, e)
+		return nil
+	}
+	if last != nil && last.Name == name {
+		e = last
+	} else {
+		e.extra = &isoFile{}
+		l.out = append(l.out, e)
+	}
+	fi := e.extra.(*isoFile)
+	fi.extents = append(fi.extents, isoExtent{l.f.off + int64(rec.lba)*l.f.bs, int64(rec.size)})
+	e.Size += int64(rec.size)
+	if rec.unit != 0 {
+		fi.interleaved = true
+		e.Note = "verschachtelt abgelegt – nicht lesbar"
+	}
+	if rec.flags&isoMoreFlag != 0 {
+		return e
+	}
+	return nil
+}
+
 // Recover schreibt den Inhalt einer Datei nach w.
 func (f *ISO9660) Recover(fe *FileEntry, w io.Writer) error {
+	if fe.Resident != nil {
+		_, err := w.Write(fe.Resident)
+		return err
+	}
 	fi, _ := fe.extra.(*isoFile)
 	if fi == nil {
 		return errors.New("ISO9660: keine Datei")
 	}
-	if fe.Note != "" {
+	if fi.interleaved {
 		return fmt.Errorf("ISO9660: %s", fe.Note)
 	}
 	c := newContent(w, fe.Size)
