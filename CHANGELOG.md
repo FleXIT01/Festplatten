@@ -27,6 +27,15 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Aufnahmedatum hatten.
 
 ### Behoben
+- **Fälschungstest bei gefälschten Sticks und Karten:** Lese- oder Schreibfehler brechen die Prüfung nicht mehr ab,
+  sie sind das Ergebnis. Steigt das Laufwerk aus, sagt fpt das. Die schnelle Prüfung schreibt jetzt von hinten nach
+  vorne – bisher konnten dabei echte Daten verloren gehen, wenn ein Stick beim Schreiben ausstieg.
+- **Volle Fälschungsprüfung unter Linux mit NTFS oder exFAT (FUSE):** Sie las aus dem Arbeitsspeicher zurück und
+  konnte eine Fälschung als „echt“ melden. Geht das Lesen vom Laufwerk nicht (ohne Administratorrechte), steht jetzt
+  „unklar“ da.
+- **Fälschung erkannt ist kein Erfolg:** Der Befehl endet mit Fehler, die Oberfläche zeigt keinen grünen Haken.
+- **Hinweis bei anderen Befehlen:** Scheitert etwas an Lese- oder Schreibfehlern eines USB-Sticks oder einer Karte,
+  weist fpt auf den Fälschungstest hin.
 - **Beschädigte Fotos nicht mehr als „heil“:** Stand in einer JPEG-Datei schon am Anfang eine Ende-Marke, konnte die
   Dateisuche sie trotzdem als heil führen, obwohl kein Programm sie öffnet.
 - **Kein „1 Dateien“ mehr:** In Meldungen steht die Zahl jetzt hinten („Dateien gefunden: 1“), in allen Sprachen.

@@ -341,7 +341,9 @@ has that the current state no longer has.
 * **Check a drive:** the overview already shows the health. For details use **Diagnostics** → **Health / SMART**
   (you can also start the drive's self-test there). **Surface scan** reads the whole drive and shows slow or bad
   spots; the mode **Read (safe)** changes nothing. **Fake-capacity test USB/SD** checks whether a cheap stick really
-  is as big as it says (the data on the stick is kept).
+  is as big as it says (the data on the stick is kept). If it reports **FAKE/DEFECTIVE**, do not trust the stick with
+  any data. If the stick drops out during the check, unplug it, plug it in again and repeat. The full check
+  (`fpt fakecheck FOLDER-ON-THE-STICK`) is the thorough one, but it takes long.
 * **Which operating system is on a drive?** **Diagnostics** → **Which operating system is installed?** (or
   `fpt os DEVICE`, menu item 27) shows per partition: Windows with version, edition, build and computer name
   (read from the registry), Linux distribution with host name and kernel, macOS and Android version, the EFI
