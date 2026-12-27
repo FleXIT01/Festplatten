@@ -83,15 +83,15 @@ func cmdThumbs(args []string) error {
 	if werr := t.w.Error(); werr != nil && err == nil {
 		err = werr
 	}
-	ui.Printf("  %d Vorschaubilder gefunden, %d verschiedene gespeichert in %s (%d doppelt)\n", t.total, len(t.seen), out, t.dups)
+	ui.Printf("  Vorschaubilder gefunden: %d, verschiedene gespeichert: %d, in %s (doppelt: %d)\n", t.total, len(t.seen), out, t.dups)
 	if t.total > t.origs {
 		ui.Info("Vorschaubilder aus Windows zeigen den Inhalt, nicht den Dateinamen. Die Kennung im Dateinamen verbindet Bilder derselben Datei in verschiedenen Größen.")
 	}
 	if t.origs > 0 {
-		ui.Info("%d Vorschaubilder aus Linux nennen Pfad und Änderungszeit des Originals (Spalten kennung und original_geaendert in fpt-vorschaubilder.csv).", t.origs)
+		ui.Info("Vorschaubilder aus Linux mit Pfad und Änderungszeit des Originals: %d (Spalten kennung und original_geaendert in fpt-vorschaubilder.csv).", t.origs)
 	}
 	if errors.Is(err, errThumbsStopped) {
-		return fmt.Errorf("abgebrochen nach %d Vorschaubildern", t.total)
+		return fmt.Errorf("abgebrochen, Vorschaubilder bis dahin: %d", t.total)
 	}
 	return err
 }

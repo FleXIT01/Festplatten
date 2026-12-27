@@ -92,7 +92,7 @@ func cmdUndelete(args []string) error {
 		if u.known, err = hashset.Load(*knownS); err != nil {
 			return err
 		}
-		ui.Info("Hashliste: %d bekannte Werte – bekannte Dateien werden ausgeblendet (liest jede Datei einmal)", u.known.Len())
+		ui.Info("Hashliste: bekannte Werte: %d – bekannte Dateien werden ausgeblendet (liest jede Datei einmal)", u.known.Len())
 	}
 	if *limitS != "" {
 		if u.limit, err = ui.ParseSize(*limitS); err != nil {
@@ -148,7 +148,7 @@ func cmdUndelete(args []string) error {
 		if u.out == "" {
 			return fmt.Errorf("abgebrochen – die Suche war noch nicht fertig")
 		}
-		return fmt.Errorf("abgebrochen – %d Dateien sind schon wiederhergestellt", u.recovered)
+		return fmt.Errorf("abgebrochen – schon wiederhergestellte Dateien: %d", u.recovered)
 	}
 	if err := writeTimeline(u.tl, u.usn, u.body, u.csv, u.htm); err != nil {
 		return err
@@ -292,7 +292,7 @@ func (u *undeleteJob) readJournal(nt *fsx.NTFS, off int64) {
 	if len(recs) == 0 {
 		return
 	}
-	ui.Info("Änderungsjournal ($UsnJrnl): %d Einträge – kommen in die Zeitachse", len(recs))
+	ui.Info("Änderungsjournal ($UsnJrnl): Einträge: %d – kommen in die Zeitachse", len(recs))
 	for _, r := range recs {
 		u.usn = append(u.usn, usnEntry{r: r, off: off})
 	}
@@ -415,12 +415,12 @@ func (u *undeleteJob) finish(src disk.Device) error {
 	if u.listSnaps {
 		return unread
 	}
-	ui.Printf("\n%d Dateien gefunden", u.total)
+	ui.Printf("\nDateien gefunden: %d", u.total)
 	if u.knownHidden > 0 {
-		ui.Printf(" (%d bekannte Dateien laut Hashliste ausgeblendet)", u.knownHidden)
+		ui.Printf(" (laut Hashliste bekannte, ausgeblendete Dateien: %d)", u.knownHidden)
 	}
 	if u.out != "" {
-		ui.Printf(", %d wiederhergestellt nach %s, %d Fehler", u.recovered, u.out, u.failed)
+		ui.Printf(", wiederhergestellt: %d, nach %s, Fehler: %d", u.recovered, u.out, u.failed)
 		if u.gaps > 0 {
 			ui.Printf(" – %d davon mit Lücken (nicht lesbare Stellen)", u.gaps)
 		}
@@ -451,9 +451,9 @@ func (u *undeleteJob) finish(src disk.Device) error {
 func (u *undeleteJob) incomplete() error {
 	switch {
 	case u.full != nil:
-		return fmt.Errorf("Rettung unvollständig, nur %d Dateien sind fertig: %w", u.recovered, u.full)
+		return fmt.Errorf("Rettung unvollständig, fertige Dateien: %d: %w", u.recovered, u.full)
 	case u.failed > 0 && (u.existing || u.recovered == 0):
-		return fmt.Errorf("Rettung unvollständig: %d Dateien fehlen, die Gründe stehen oben", u.failed)
+		return fmt.Errorf("Rettung unvollständig, fehlende Dateien: %d, die Gründe stehen oben", u.failed)
 	}
 	return nil
 }

@@ -241,7 +241,7 @@ func TestUSBLinuxArchiveToFAT32(t *testing.T) {
 	})
 	stick := oldStick(t, 80<<20)
 	out := mustOK(t, "usb", "linux", "alpine-rpi", stick)
-	if !strings.Contains(out, "mit 4 Dateien") || !strings.Contains(out, "1 Einträge") || !strings.Contains(out, "Startfähigkeit geprüft") {
+	if !strings.Contains(out, "Dateien: 4") || !strings.Contains(out, "(Verknüpfungen/Sonderdateien): 1") || !strings.Contains(out, "Startfähigkeit geprüft") {
 		t.Fatalf("alpine-rpi:\n%s", out)
 	}
 	got, _ := os.ReadFile(stick)

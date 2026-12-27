@@ -39,7 +39,7 @@ func TestStation(t *testing.T) {
 	}
 	atomic.StoreInt32(&calls, 0)
 	out := mustOK(t, "station", "--confirm-station", "--cert-dir", dir, "--method", "zero", "--settle", "1", "--interval", "200ms", "--count", "1")
-	for _, want := range []string{"sim:ata:kurz entfernt – nicht gelöscht", "sim:ata:station1 erkannt", "Löschen beginnt", "1 Laufwerk(e) gelöscht"} {
+	for _, want := range []string{"sim:ata:kurz entfernt – nicht gelöscht", "sim:ata:station1 erkannt", "Löschen beginnt", "gelöschte Laufwerke: 1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("fehlt %q:\n%s", want, out)
 		}
@@ -99,7 +99,7 @@ func TestStationExclude(t *testing.T) {
 	}
 	defer atomic.StoreInt32(&Stop, 0)
 	out := mustOK(t, "station", "--confirm-station", "--cert-dir", t.TempDir(), "--settle", "0", "--interval", "20ms", "--exclude", "sim:ata:tabu")
-	if strings.Contains(out, "erkannt") || !strings.Contains(out, "0 Laufwerk(e) gelöscht") {
+	if strings.Contains(out, "erkannt") || !strings.Contains(out, "gelöschte Laufwerke: 0") {
 		t.Fatalf("ausgenommenes Laufwerk angefasst:\n%s", out)
 	}
 }

@@ -319,9 +319,9 @@ func (st *station) summary() error {
 	}
 	st.mu.Unlock()
 	n := atomic.LoadInt32(&st.finished)
-	ui.OK("Löschstation beendet: %d Laufwerk(e) gelöscht", n)
+	ui.OK("Löschstation beendet, gelöschte Laufwerke: %d", n)
 	if bad > 0 {
-		return fmt.Errorf("%d Laufwerk(e) nicht erfolgreich gelöscht – Zertifikate und Ausgabe prüfen", bad)
+		return fmt.Errorf("Nicht erfolgreich gelöschte Laufwerke: %d – Zertifikate und Ausgabe prüfen", bad)
 	}
 	if labels, _ := filepath.Glob(filepath.Join(st.certDir, "fpt-etikett-*.html")); len(labels) > 0 && ok > 0 {
 		ui.Info("Etiketten: %s (alle zusammen: fpt cert label %s)", filepath.Join(st.certDir, "fpt-etikett-….html"), filepath.Join(st.certDir, "*.json"))

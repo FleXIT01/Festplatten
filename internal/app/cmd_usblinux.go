@@ -286,9 +286,9 @@ func (j *linuxJob) writeFiles(r io.Reader, d disk.Device) error {
 		return err
 	}
 	j.streamOK()
-	ui.OK("Stick fertig: FAT32 „%s“ mit %d Dateien", label, files)
+	ui.OK("Stick fertig: FAT32 „%s“, Dateien: %d", label, files)
 	if skipped > 0 {
-		ui.Warn("%d Einträge (Verknüpfungen/Sonderdateien) kennt FAT32 nicht – übersprungen.", skipped)
+		ui.Warn("Übersprungen, weil FAT32 sie nicht kennt (Verknüpfungen/Sonderdateien): %d", skipped)
 	}
 	return nil
 }
