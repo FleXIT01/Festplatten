@@ -518,21 +518,12 @@ Weitere Fälle: [Handbuch, Kapitel 13](HANDBUCH.md#13-fehlerbehebung) und
 
 ## 13. Für Betreuer: neue Version herausbringen
 
-Geprüft und gebaut wird lokal auf einem Linux-Rechner mit Go. GitHub prüft nach dem Hochladen alles noch
-einmal und baut nach dem Tag die Veröffentlichung.
+Die Schritte – welche Stellen die Versionsnummer bekommen, die Gesamtprüfung, wann der Tag gesetzt wird und wie man
+das Release danach prüft – stehen in den [Arbeitsregeln](ARBEITSREGELN.md#eine-version-vorbereiten). Ergänzend dazu:
 
 ```bash
-# 1. Versionsnummer in version.go erhöhen, CHANGELOG.md ergänzen
-# 2. Alles prüfen (Format, vet für 9 Systeme, alle Tests, GUI-Test) – muss grün sein
-scripts/check.sh
-git commit -am "…" 
-
-# 3. Live-ISO bauen und testen (optional, für Live-Sticks)
+# Live-ISO selbst bauen und testen (freiwillig, für Live-Sticks)
 sudo -E env "PATH=$PATH" VERSION=X.Y.Z ./scripts/build-live.sh
-
-# 4. Hochladen und veröffentlichen – GitHub baut, prüft und signiert dann alles
-git push origin main
-git tag vX.Y.Z && git push origin vX.Y.Z
 ```
 
 * **Zum Ausprobieren vor dem Tag** baut `scripts/programm.sh` Windows-, Linux- und Mac-Programm nach `Programm/`.
@@ -541,7 +532,7 @@ git tag vX.Y.Z && git push origin vX.Y.Z
   `main`, „Volltest Windows und macOS“ und „Fuzzing“ jede Woche. Alle drei gibt es auch auf Knopfdruck
   (*Actions → Workflow → Run workflow*). **Vor dem Tag** nachsehen, ob „Test und Build“ grün ist.
 * **Release mit Live-ISO:** Ein Tag `vX.Y.Z` (`git tag v2.5.0 && git push origin v2.5.0`) startet
-  `release.yml`. Das dauert rund 30 Minuten und legt alle Programme, das Live-ISO, die Android-App und die
+  `release.yml`. Das dauert rund 35 Minuten und legt alle Programme, das Live-ISO, die Android-App und die
   signierten Prüfsummen in ein GitHub-Release. Danach verteilt `verteilen.yml` an die Paketquellen.
 * **Schlüssel sichern:** `scripts/schluessel-pruefen.sh` prüft, ob die gesicherten Signierschlüssel
   vollständig sind und zu den veröffentlichten Versionen passen.

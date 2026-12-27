@@ -6,6 +6,13 @@ fpt starts in **German** by default. Switch the language (German, English, Frenc
 (the choice is remembered); on the command line use `fpt --lang en …` or set `FPT_LANG=en`.
 The screenshots below show the German interface; the layout is identical in English.
 
+**What fpt can do:** securely erase hard disks, SSDs, USB sticks and memory cards (with a certificate), bring back
+deleted files, rescue failing drives, clone, check and repair drives, open encrypted drives and create bootable USB
+sticks.
+
+> **Important:** erasing, cloning and partitioning overwrite data **for good**. fpt asks first and makes you type a
+> confirmation word (`ERASE` for erasing). Still, always check which drive is selected (model and size).
+
 ## Quick help: which problem?
 
 Find your situation on the left; the right-hand columns say what to do. The "Command" column is for the
@@ -21,16 +28,19 @@ command line; in the interface use the path shown in the middle column.
 | Deleted document already overwritten – are there remnants left? | Data recovery → **Analyse file slack** – remnants behind the end of existing files | `fpt slack` |
 | Photos deleted and already overwritten (Windows/Linux) | Data recovery → **Recover thumbnails (Windows/Linux)** | `fpt thumbs` |
 | Carving was interrupted (power cut, stick pulled) | Job → **Resume carving** | `fpt carve … --resume` |
-| Laptop/PC broken, get the data off it | Data recovery → **Back up a failing drive**, then find files | `fpt rescue`, then `fpt undelete` |
-| Drive is clicking or very slow | **Back up a failing drive** (gentle, direct) – stop accessing it normally | `fpt rescue --direct --fs-first` |
-| Selling or disposing of a PC/drive | Secure erase → **Erase drive** (with certificate) | `fpt wipe --method auto` |
-| Remove individual files for good | Secure erase → **Erase files/folders** | `fpt shred` |
-| Move to a new, larger SSD | Clone & images → **Clone drive** | `fpt clone` |
+| Laptop/PC broken, get the data off it | Data recovery → **Image failing drive**, then find files | `fpt rescue`, then `fpt undelete` |
+| Drive is clicking or very slow | **Image failing drive** (gentle, direct) – stop accessing it normally | `fpt rescue --direct --fs-first` |
+| Selling or disposing of a PC/drive | Secure erase → **Securely erase drive** (with certificate) | `fpt wipe --method auto` |
+| Remove individual files for good | Secure erase → **Securely delete files/folders** | `fpt shred` |
+| Move to a new, larger SSD | Clone & images → **Clone drive** (tick “extend the main partition”) | `fpt clone --extend` |
+| C: is too small and there is free space behind it | Partitions → **Extend C:** | `fpt part ausdehnen` |
+| Make room for a second system (e.g. Linux) | Partitions → **Make room for Linux** | `fpt part platz` |
+| Move or resize partitions | Partitions → **Edit partitions** | `fpt part umbau` |
 | Open an encrypted drive (BitLocker/LUKS/VeraCrypt/FileVault) | Encryption → **Open encrypted drive** | `fpt unlock` |
 | Encrypt a USB stick or drive | Encryption → **Encrypt a drive or USB stick** | `fpt encrypt` |
 | Send files encrypted | Encryption → **Encrypt files or folders (ZIP)** | `fpt encrypt … --zip` |
-| Forgot your own password | Encryption → **Find password** | `fpt crack` |
-| Is the cheap stick really that big? | Diagnostics → **Fake check USB/SD** | `fpt fakecheck` |
+| Forgot your own password | Encryption → **Find a forgotten password** | `fpt crack` |
+| Is the cheap stick really that big? | Diagnostics → **Fake-capacity test USB/SD** | `fpt fakecheck` |
 | Is the drive still healthy? | Diagnostics → **Health / SMART** | `fpt smart` |
 | Windows won't boot after cloning/rebuild | USB & start → **Windows boot repair** | `fpt bootrepair` |
 | Create a bootable USB stick | USB & start → **Create stick** | `fpt usb` |
@@ -96,7 +106,7 @@ dialog, then the **program window** opens. If you decline, fpt keeps running wit
 
 **Permanent setup (recommended):** in the program **Info & help** → card **Set up** → **Set up**.
 "Festplatten-Toolkit" then appears in the **Start menu** and on the **desktop** (also when the desktop
-is redirected to OneDrive).
+is redirected to OneDrive), and you can delete the downloaded file.
 
 #### Smart App Control
 
@@ -125,6 +135,8 @@ whether fpt was downloaded or installed with Chocolatey, winget or Scoop.
 4. fpt asks for the **administrator password**.
 5. The window opens (Chrome, Edge, Chromium or Brave; otherwise Safari).
 
+From then on start fpt like any other app, from Launchpad or the Applications folder.
+
 > macOS does not allow direct access to drive firmware for normal programs (e.g. SMART on some drives,
 > hardware erase). For those use the [live system](#computer-no-longer-boots-live-system) on a PC or Intel Mac.
 
@@ -137,25 +149,33 @@ whether fpt was downloaded or installed with Chocolatey, winget or Scoop.
    run once in a terminal: `~/Downloads/fpt-linux-amd64 install-desktop` – "Festplatten-Toolkit" then
    appears in the **application menu**.
 4. The password prompt comes from the system (polkit): enter your own password.
+5. The program window opens (Chrome, Chromium, Edge or Brave; otherwise your default browser).
 
 In a terminal this also works: `sudo ./fpt-linux-amd64 --lang en gui`.
 
-**Prefer your package manager?** apt (Ubuntu, Debian, Mint), dnf/zypper, AUR, Snap, Homebrew, winget, Scoop
-and Chocolatey are described in the [README](../README.en.md#install-with-a-package-manager-from-290);
-updates then come through the package manager.
+**Prefer your package manager?** Ubuntu and Debian (Mint too) – once in a terminal:
+```
+curl -fsSL https://flexit01.github.io/Festplatten/fpt.gpg | sudo tee /usr/share/keyrings/fpt.gpg >/dev/null
+echo "deb [signed-by=/usr/share/keyrings/fpt.gpg] https://flexit01.github.io/Festplatten/apt stable main" | sudo tee /etc/apt/sources.list.d/fpt.list
+sudo apt update && sudo apt install fpt
+```
+"Festplatten-Toolkit" then appears in the application menu and is updated with your normal updates
+(`sudo apt update && sudo apt upgrade`). Fedora, openSUSE, Arch, Snap, Homebrew, winget, Scoop and Chocolatey are
+described in the [README](../README.en.md#install-with-a-package-manager-from-290).
 
 ### Computer no longer boots (live system)
 
 1. On a working computer (with internet) start fpt.
 2. **USB & boot** → **Create fpt live stick** → just choose the USB stick → **Run** (the stick is erased).
    fpt downloads `fpt-live.iso` itself (about 65 MB) and verifies it; an ISO already at hand is used
-   automatically.
+   automatically. **New fpt version?** Do not create the stick again: choose **USB & boot** → **Update fpt live
+   stick**, fpt replaces only what has changed (also inside the live system, menu item 13 → 7).
 3. Plug the stick into the broken computer and open the **boot menu** when switching on (depending on
    the vendor **F12**, **F11**, **F8**, **Esc** or **F9**), then choose the USB stick.
 4. The live system starts straight into fpt (text menu, German keyboard). For English with a US keyboard
    choose the boot menu entry **"English, US keyboard"** (UEFI) or type `us` at the `boot:` prompt (BIOS)
    – this sets `kbd=us fpt.lang=en`.
-5. **Operate it from your phone:** choose the boot entry **"Remote control via phone/laptop"** or menu item
+5. **Operate it from your phone:** choose the boot entry **"Fernbedienung per Handy/Laptop (QR-Code)"** (remote control) or menu item
    **20** and scan the QR code. Connect the phone by network cable/Wi-Fi to the same router, or via USB
    tethering. The interface has its own phone layout. On Android, the app **“fpt Remote”**
    (`fpt-fernbedienung.apk` on the release page) scans the code itself, connects without a certificate
@@ -165,52 +185,106 @@ updates then come through the package manager.
 
 ## 3. The interface
 
+### Overview
+
 ![Overview with all drives](bilder/01-uebersicht-en.png)
 
-At the top are the **quick actions** (wipe, recover, clone, back up, check, create a stick). Below them you
-see **all connected drives** in a table: name, device name (Windows `\\.\PhysicalDrive1`, Linux `/dev/sdb`,
-Mac `/dev/disk2`), type, size, **health** – **GOOD**, **CAUTION** (first warning signs – back up!) or
-**BAD** (failure imminent) – and how full the drive is. The drive your system runs on is marked **System**
-and cannot be erased by fpt. On the right are active jobs, recommendations and the latest certificates, below
-the SMART history. **Search** (Ctrl+K) finds every function and drive.
+At the top are the **quick actions** (erase, recover, clone, back up, check, create a stick). Below them you see **all
+connected drives** in a table:
 
-On the left is the **sidebar** with all tasks, the **Jobs** (running and finished operations), the
-**Certificates** and **Info & help**. At the bottom: **Theme** (light/dark), the **language list** and **Quit**.
+* **Name**, below it the device name (Windows `\\.\PhysicalDrive1`, Linux `/dev/sdb`, Mac `/dev/disk2`), plus
+  **type** and **size**.
+* **Health:** **GOOD**, **WARNING** (first warning signs – back up your data!) or **BAD** (failure imminent – back up
+  now), with the temperature. The command line says CAUTION instead of WARNING.
+* **Used:** how full the drive is. Encrypted or unknown drives show "unknown".
+* The drive your system runs on is marked **System**. fpt cannot erase or overwrite it – a protection against
+  mistakes.
 
-* **Drive view:** click a drive for partitions, all actions for this drive and the SMART values.
-* **Wizards:** every task opens a wizard. On the right a **summary** shows exactly what will happen,
-  including the matching command line. Only **Run** starts it.
-* **Jobs:** every started operation shows progress, speed and remaining time; several can run at once.
-  Messages of the jobs appear in the language of the interface. Finished jobs stay in the list after a
-  restart (the last 200, marked with their start time); passwords are never stored.
+On the right are **active jobs**, **recommendations** and the latest **certificates**, below them the **SMART
+history**, which fills up over time. **Search** (Ctrl+K) finds every function and drive. On a phone everything is
+stacked:
+
+<img src="bilder/08-handy.png" width="280" alt="Overview on a phone (German)">
+
+On the left is the **sidebar** with all tasks, the **Jobs** (running and finished operations), the **Certificates** and
+**Info & help**. At the bottom: **Theme** (light/dark), the **language list** and **Quit**.
+
+### Drive view
+
+Click a drive to see its details:
+
+![Drive view with partitions and actions (German)](bilder/02-laufwerk.png)
+
+You find the **partitions**, the **SMART history**, **recommendations**, **all actions** for this drive and its
+**health** with the values of the drive's self-monitoring (SMART):
+
+![Health of the drive (German)](bilder/02b-gesundheit.png)
+
+In this example the disk has already replaced bad spots ("reallocated sectors") – a typical warning sign. Important
+data should be backed up now.
+
+### Tasks and wizards
+
+Every task in the sidebar opens a list of matching wizards:
+
+![Tasks under "Secure erase" (German)](bilder/03-aufgaben.png)
+
+A **wizard** asks for all settings. On the right a **summary** shows exactly what will happen, including the matching
+command line. Only **Run** starts it. Fields marked "(optional)" may stay empty.
+
+### Jobs
+
+Every started operation is a **job** with progress, speed and remaining time; several can run at once. Messages of
+the jobs appear in the language of the interface. If you close the window while something is still running, it opens
+again – fpt does not abort anything unnoticed. Finished jobs stay in the list after a restart (the last 200, marked
+with their start time); passwords are never stored.
 
 ---
 
 ## 4. Securely erase a drive
 
-Before selling, giving away or disposing of a drive, normal deleting or formatting is **not enough**.
+Before selling, giving away or disposing of a drive, normal deleting or formatting is **not enough** – the data can
+easily be recovered.
 
 1. Connect the drive (USB stick, external disk); for built-in drives use the
    [live system](#computer-no-longer-boots-live-system).
 2. **Secure erase** → **Securely erase drive**.
 3. Choose the **drive** – recognise the right one by **model and size**.
+
+   ![Wizard "Securely erase drive" (German)](bilder/04-assistent-loeschen.png)
+
 4. **Method:** keep **Automatic – suited to the drive type**. fpt recognises the drive: hard disks are
    overwritten; SSDs and NVMe drives are erased by their own firmware (this also reaches the spare areas
    that no overwrite can reach) and checked with markers written beforehand; USB sticks and memory cards
    are overwritten once, fully verified and trimmed. More passes bring nothing on flash memory and only wear
-   it out, so fpt asks for an explicit confirmation there.
-5. **Operator**, **customer/order** and **asset number** are optional and appear in the certificate. Asset and serial number
+   it out, so fpt asks for an explicit confirmation there. Methods with several passes, e.g. "US DoD 5220.22-M (ECE)"
+   with 7 passes, only take longer and are not safer; pick one if an authority or a customer demands it.
+5. **Examiner**, **Customer / order** and **Asset tag** are optional and appear in the certificate. Asset and serial number
    are also printed as **Code 128 barcodes** for hand scanners; **Certificate list (CSV/JSON)** exports all
    certificates of a folder for Excel or an asset system (`fpt cert export FOLDER --out list.csv`).
 6. Click **Run**, check the details – the dialog also shows the procedure and the **estimated duration**
-   (measured read speed, passes and verification) – and type the confirmation word.
+   (measured read speed, passes and verification) – and type the confirmation word `ERASE`.
+
+   ![Confirmation before erasing (German)](bilder/04b-bestaetigen.png)
+
+   The progress is shown. A USB stick takes a few minutes, a large hard disk several hours.
+
+   ![Erase job running (German)](bilder/05-auftrag-laeuft.png)
+
 7. Afterwards the **wipe certificate** (signed JSON plus **PDF**, HTML and text) is in
    `Documents/fpt-Zertifikate` and under **Certificates** in the sidebar. Certificates are
    written in the language of the interface.
 8. All certificates in a folder form a **proof chain**. **Certificates** → **Verify proof chain** shows whether
    all of them are complete and unchanged – if one is missing or altered, fpt names the position.
 
-**Tips:** the certificate states honestly what was covered (NIST Clear or Purge, spare areas yes/no).
+**Tips:**
+
+* **SSDs and NVMe drives:** **Secure erase** → **Hardware erase (SSD/NVMe)** is more thorough and much faster than
+  overwriting: the drive erases itself, including spare areas no program can reach.
+* Single files or folders: **Securely delete files/folders**. Remains of files deleted earlier: **Overwrite free
+  space**.
+
+The certificate states honestly what was covered (NIST Clear or Purge, spare areas yes/no).
 Drives encrypted with BitLocker or LUKS can be erased in seconds with **Crypto erase** (the key areas are
 destroyed). An interrupted wipe simply continues when started again with the
 same settings. Many computers at once: see "Fleet wipe" in the [Handbuch](HANDBUCH.md#viele-rechner-löschen-flottenlöschung)
@@ -220,12 +294,24 @@ same settings. Many computers at once: see "Fleet wipe" in the [Handbuch](HANDBU
 
 ## 5. Recover deleted files
 
-Stop writing to the drive **immediately** (do not save or install anything on it).
+Deleted a file by mistake, emptied the recycle bin, formatted a memory card? Chances are good if you **stop writing
+to that drive immediately** (do not save or install anything, take no more photos). Every new file can overwrite
+deleted data.
 
 1. **Data recovery** → **Find deleted files**.
 2. Choose the **drive, partition or image** and **Run**. The search only reads.
-3. The **list of files found** shows folder, size, date and **chance**: *good* (very likely complete),
-   *partly overwritten*, *unknown* or *present* (not deleted).
+3. The **list of files found** shows folder, size, date and **chance**:
+
+   ![Deleted files found (German)](bilder/06-geloeschte-dateien.png)
+
+   * *good:* very likely complete.
+   * *partly overwritten:* parts are already used by new data – try anyway, text documents are often still partly
+     readable.
+   * *unknown:* the file system gives no reliable answer – just try.
+   * *existing:* not deleted at all.
+
+   The search box and the filter (**deleted only**, **deleted, good chance**, **existing only**, **all**) help you find
+   your files. On FAT (e.g. memory cards) the first letter of the name is missing and shown as "_".
    The **eye** next to a file opens a **preview** (images, videos, music, PDF, text; otherwise the start of
    the file in hex) – the drive is not changed.
 4. Tick the files → **Recover …** → choose a target folder on **another drive** (default
@@ -249,8 +335,10 @@ has that the current state no longer has.
 
 ## 6. Other common tasks
 
-* **Check a drive:** **Diagnostics** → **Health / SMART**, **Surface scan** (read mode changes nothing),
-  **Fake-capacity test USB/SD**.
+* **Check a drive:** the overview already shows the health. For details use **Diagnostics** → **Health / SMART**
+  (you can also start the drive's self-test there). **Surface scan** reads the whole drive and shows slow or bad
+  spots; the mode **Read (safe)** changes nothing. **Fake-capacity test USB/SD** checks whether a cheap stick really
+  is as big as it says (the data on the stick is kept).
 * **Which operating system is on a drive?** **Diagnostics** → **Which operating system is installed?** (or
   `fpt os DEVICE`, menu item 27) shows per partition: Windows with version, edition, build and computer name
   (read from the registry), Linux distribution with host name and kernel, macOS and Android version, the EFI
@@ -260,31 +348,38 @@ has that the current state no longer has.
   disk; optionally encrypt on the first run – keep the password, there is no restore without it). Every
   run creates a complete snapshot but stores only changes. **Schedule backup** runs it daily, weekly or
   hourly as a system service (Windows Task Scheduler, systemd, launchd) with a retention rule and an
-  optional email. **Get files from backup** and **Restore drive** bring data back; on the command line:
+  optional email. For scheduled runs the computer must be on and the disk connected; on Linux fpt catches up on
+  missed runs at the next start. **Show snapshots** lists what is there. **Get files from backup** and **Restore
+  drive** bring data back; on the command line:
   `fpt backup run|list|files|restore|export|check|prune|schedule`.
-* **Rescue a failing drive:** **Data recovery** → **Image failing drive** → target is an image file on
-  another drive. Good areas are read first, difficult spots last; can be cancelled and resumed. Then
-  search the **image file** for deleted files.
+* **Rescue a failing drive:** is the disk clicking, very slow, or does it show **WARNING/BAD**? **Make a copy first
+  and work on the copy afterwards – every further access can damage the drive more.** **Data recovery** → **Image
+  failing drive** → target is an image file on another, large enough drive. Good areas are read first, difficult
+  spots last; it can be cancelled and resumed. Then search the **image file** for deleted files.
 * **Move to a new disk/SSD:** **Clone & images** → **Clone drive** (the target is overwritten; the copy is
   verified with SHA-256; “Used areas only” is preselected and skips free space; the computer does not go
   to sleep while cloning, and if it is interrupted, starting the same job again continues where it
-  stopped). Or **Create image** to save the whole drive as a file – tick **Encrypt** for a
+  stopped). If the new disk is larger, tick **On a larger target, extend the main partition**: fpt gives the extra
+  space to the largest partition (usually C:). This works on Linux and in the fpt live system; on Windows or macOS use
+  Disk Management or Disk Utility afterwards. Or **Create / convert image** to save the whole drive as a file – tick **Encrypt** for a
   password-protected image (LUKS2, AES-256; also opens with `cryptsetup` on Linux). Without the password
   the image cannot be restored.
 * **Resize or move partitions:** **Partitions** → **Edit partitions** (drag the bar to move, the handle to
-  resize; every step is listed before anything happens), **Extend C:** and **Make space for Linux**. Best
-  run from the **fpt live system** with a second USB stick for the journal (`--journal /dev/sdX`) – after a
+  resize; every step is listed before anything happens), **Extend C:** and **Make room for Linux**. Nothing changes
+  until you click **Run** and type the word `CHANGE`. Best run from the **fpt live system** with a second USB stick for the journal (`--journal /dev/sdX`) – after a
   power cut, **Partitions** → **Resume an interrupted partition change** (or `fpt part umbau DEVICE --resume
   --journal /dev/sdX`) continues exactly where it stopped. fpt
-  checks every file system first, tries the whole plan on a snapshot and checks again. Back up first anyway.
-  When cloning to a larger disk, tick **extend afterwards**.
+  checks every file system first, tries the whole plan on a snapshot and checks again.
+  **Back up first anyway** (**Clone & images** → **Create / convert image**). Encrypted partitions (BitLocker, LUKS)
+  can only be moved as a whole; to change their size, turn BitLocker off in Windows first.
 * **Forensic work:** **Clone & images** → **Write protection** sets a drive to read-only in the operating
   system (Linux, Windows) before you examine or image it; the E01 and rescue wizards have the same switch.
   When you release it, fpt compares a fingerprint and writes a signed protocol (“drive unchanged”).
   A hardware write blocker is still the safest choice.
+* **Windows install stick:** download the Windows ISO from Microsoft, then **USB & boot** → **Windows install stick**.
 * **Bootable USB sticks:** **Create Linux stick** (Ubuntu, Mint, Debian, Fedora, Raspberry Pi OS … for PCs
   and ARM – fpt downloads the current version itself, verifies it and checks the whole stick at the end),
-  **Windows install stick**, **Write ISO/image to stick**, **Multiboot stick**.
+  **Write ISO/image to stick** (your own file), **Multiboot stick** (several systems on one stick).
 * **Use the stick normally again afterwards:** **Make stick normally usable again** – one FAT32 partition over
   the whole stick (also when Windows only shows a tiny part or asks to format it).
 * **Encrypted drives:** **Encryption** → **Open encrypted drive** opens BitLocker, FileVault, LUKS and VeraCrypt/TrueCrypt
@@ -297,7 +392,7 @@ has that the current state no longer has.
   ext4. The drive cannot be used until fpt has finished. If it is unplugged or the power fails, choose **Resume an
   interrupted encryption** on the same computer and **never format it**, even if Windows suggests it. A backup of
   important files is still advisable. “Erase and set up the drive anew” empties the drive.
-* **Clean an infected disk:** **Secure wipe** → **Clean infected disk**, or `fpt clean DEVICE --proof`.
+* **Clean an infected disk:** **Secure erase** → **Safely clean an infected drive**, or `fpt clean DEVICE --proof`.
   fpt mounts and runs nothing; it overwrites the whole drive (boot sectors, EFI partition, HPA included),
   checks that nothing is recoverable and creates a fresh partition. Never plug an infected disk into a
   running Windows. For a laptop whose disk is hard to remove, boot it from the **fpt live stick** and use
@@ -317,6 +412,11 @@ has that the current state no longer has.
   restart fpt and confirm it (Windows: right-click → "Run as administrator"; Linux/macOS: `sudo fpt gui`).
 * **A drive is missing:** newly connected drives appear on their own after about 2 seconds, otherwise click **Refresh**; connect USB drives directly, not via a passive hub.
 * **A drive cannot be selected:** the system drive is locked on purpose – use the live system.
+* **Linux: double-click does nothing:** make the file executable (see [Linux](#linux)) or use `fpt install-desktop`.
+* **An operation was interrupted:** secure erase and "Image failing drive" continue where they stopped when you start
+  them again with the same settings.
+* **Where are certificates and recovered files?** In `Documents/fpt-Zertifikate` and `Documents/fpt-Rettung` (you can
+  change the folder in every wizard). **Info & help** shows the exact path.
 * **macOS: "is damaged and can't be opened":** `xattr -dr com.apple.quarantine "/Applications/Festplatten-Toolkit.app"`
 * **Antivirus warning:** new unsigned programs with drive access are sometimes flagged. Check the
   checksums (`SHA256SUMS.txt`, `BUILDINFO.txt`) or rebuild bit-identically with `go run ./scripts/reproduce FOLDER`.
@@ -328,7 +428,7 @@ has that the current state no longer has.
 * **A job failed, or you want to give feedback:** below every finished job there is **Report on GitHub**. Read the
   suggested text, add what happened, then **Open on GitHub** and send it there (free account). fpt removes paths,
   names and serial numbers first and opens your default browser, whichever it is.
-* **Help confirm fpt on real drives:** **Diagnostics → Hardware test**, then **Submit on GitHub** – the
+* **Help confirm fpt on real drives:** **Diagnostics → Hardware check (report)**, then **Submit on GitHub** – the
   report is pre-filled (serial number shortened), you only sign in and send it. All reports end up in
   [tested hardware](HARDWARE.md).
 
@@ -338,9 +438,10 @@ has that the current state no longer has.
 
 fpt leaves nothing behind except `Documents/fpt-Zertifikate` and `Documents/fpt-Rettung`.
 
-* **Windows:** after "Set up": `"%LOCALAPPDATA%\Programs\fpt\fpt.exe" install-desktop --remove`
+* **Windows:** after "Set up": `"%LOCALAPPDATA%\Programs\fpt\fpt.exe" install-desktop --remove` – otherwise just
+  delete the downloaded file.
 * **macOS:** drag "Festplatten-Toolkit.app" to the Bin.
 * **Linux:** `~/.local/bin/fpt install-desktop --remove` (all users: `sudo … --system --remove`); installed as
-  a package: `sudo apt remove fpt` (or `dnf remove`, `zypper remove`, `pacman -R fpt-bin`, `snap remove`)
+  a package: `sudo apt remove fpt` (or `dnf remove`, `zypper remove`, `pacman -R fpt-bin`, `snap remove`); otherwise just delete the file
 * **Homebrew, winget, Scoop, Chocolatey:** `brew uninstall fpt`, `winget uninstall FleXIT01.Festplatten-Toolkit`,
   `scoop uninstall fpt`, `choco uninstall festplatten-toolkit`

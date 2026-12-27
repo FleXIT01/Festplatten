@@ -11,6 +11,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Seite eines Laufwerks, das sich nicht öffnen lässt:** Statt nur einer technischen Meldung zeigt sie Modell, Größe
   und Anschluss, sagt in einfachen Worten, ob Rechte fehlen, das Laufwerk weg ist oder nicht antwortet, und hat einen
   Knopf „Erneut versuchen“.
+- **Englische Anleitung:** Sie ist jetzt so vollständig wie die deutsche, mit allen Warnungen. Knöpfe heißen darin wie
+  in der Oberfläche.
 - **Ziel voll oder gesperrt:** fpt hört sofort auf. Bei einem gesperrten Zielordner blieb es bisher endlos hängen.
 - **Verschieben (`--move`):** Das Original wird erst gelöscht, wenn die Kopie vollständig und sicher gespeichert ist.
   Lässt es sich nicht löschen, sagt fpt das.

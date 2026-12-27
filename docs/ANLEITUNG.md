@@ -37,7 +37,7 @@ die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte
 | Festplatte klickt oder ist sehr langsam | **Defektes Laufwerk sichern** (schonend, direkt) – nicht mehr normal zugreifen | `fpt rescue --direct --fs-first` |
 | PC/Platte verkaufen oder entsorgen | Sicher löschen → **Laufwerk löschen** (mit Zertifikat) | `fpt wipe --method auto` |
 | Einzelne Dateien spurlos entfernen | Sicher löschen → **Dateien/Ordner löschen** | `fpt shred` |
-| Auf eine neue, größere SSD umziehen | Klonen & Images → **Laufwerk klonen** (Häkchen „danach ausdehnen“) | `fpt clone --extend` |
+| Auf eine neue, größere SSD umziehen | Klonen & Images → **Laufwerk klonen** (Häkchen „Hauptpartition ausdehnen“) | `fpt clone --extend` |
 | C: ist zu klein, dahinter ist Platz | Partitionen → **C: vergrößern** | `fpt part ausdehnen` |
 | Platz für ein zweites System (z. B. Linux) | Partitionen → **Platz für Linux schaffen** | `fpt part platz` |
 | Partitionen verschieben oder in der Größe ändern | Partitionen → **Partitionen bearbeiten** | `fpt part umbau` |
@@ -403,7 +403,7 @@ weiter schädigen.
    Bereiche“ ist vorausgewählt und spart viel Zeit – freier Platz wird nicht kopiert.
    Während des Klonens geht der Rechner nicht in den Ruhezustand. Bricht es trotzdem ab (Kabel, Strom),
    starten Sie denselben Auftrag einfach noch einmal – fpt macht dort weiter, wo es aufgehört hat.
-4. Ist das Ziel größer, setzen Sie das Häkchen **„danach ausdehnen“**: fpt schlägt den zusätzlichen Platz
+4. Ist das Ziel größer, setzen Sie das Häkchen **„Auf größerem Ziel die Hauptpartition ausdehnen“**: fpt schlägt den zusätzlichen Platz
    gleich der größten Partition (meist C:) zu. Das geht unter Linux und im fpt-Live-System; unter Windows
    und am Mac nehmen Sie dafür danach die Datenträgerverwaltung bzw. das Festplattendienstprogramm.
 
