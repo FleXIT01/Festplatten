@@ -113,7 +113,7 @@ func (x *isoExtra) addLink(b []byte) {
 // name ist der Dateiname: aus Rock Ridge, sonst ohne Versionsnummer („;1“).
 func (f *ISO9660) name(rec isoRecord, x isoExtra) string {
 	if x.name != "" {
-		return isoClean(strings.ToValidUTF8(x.name, "_"))
+		return discName(strings.ToValidUTF8(x.name, "_"))
 	}
 	n := string(rec.name)
 	if f.joliet {
@@ -129,7 +129,7 @@ func (f *ISO9660) name(rec isoRecord, x isoExtra) string {
 	if !f.joliet {
 		n = strings.TrimSuffix(n, ".")
 	}
-	return isoClean(n)
+	return discName(n)
 }
 
 // movedDir liefert den Eintrag eines verlegten Ordners: seine Länge steht in seinem eigenen „.“.

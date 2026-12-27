@@ -4148,6 +4148,16 @@ var itPairs = [...][2]string{
 	{"This disc also has a UDF directory with more files – that one is shown.", "Questo disco ha anche una directory UDF con più file – viene mostrata quella."},
 	{"UDF directory not completely readable, files may be missing there: %v", "Directory UDF non leggibile per intero, lì possono mancare dei file: %v"},
 	{"ISO9660: implausible file size", "ISO9660: dimensione del file non plausibile"},
+	{"SquashFS images hold no deleted files – --existing shows all files.", "Nelle immagini SquashFS non ci sono file cancellati – --existing mostra tutti i file."},
+	{"This image is packed with an additional xz filter (BCJ) that fpt cannot read – parts of files, mostly programs, stay empty.", "Questa immagine è compressa con un filtro xz aggiuntivo (BCJ) che fpt non sa leggere – parti di file, soprattutto di programmi, restano vuote."},
+	{"SquashFS: data damaged", "SquashFS: dati danneggiati"},
+	{"SquashFS: header not readable: %w", "SquashFS: intestazione non leggibile: %w"},
+	{"not a SquashFS file system", "non è un file system SquashFS"},
+	{"SquashFS: version %d.%d is not supported (only 4.0)", "SquashFS: la versione %d.%d non è supportata (solo 4.0)"},
+	{"SquashFS: block size %d is not possible", "SquashFS: dimensione di blocco %d impossibile"},
+	{"SquashFS: unknown compression %d", "SquashFS: compressione sconosciuta %d"},
+	{"SquashFS: root directory not readable", "SquashFS: directory principale non leggibile"},
+	{"SquashFS: not a file", "SquashFS: non è un file"},
 }
 
 func init() { register("it", itPairs[:]) }

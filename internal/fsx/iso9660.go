@@ -153,8 +153,8 @@ func (f *ISO9660) records(b []byte) (out []isoRecord) {
 	return out
 }
 
-// isoClean macht aus einem Namen vom Datenträger einen, der keinen Pfad verlassen kann.
-func isoClean(n string) string {
+// discName macht aus einem Namen vom Datenträger einen, der keinen Pfad verlassen kann.
+func discName(n string) string {
 	n = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == '/' || r == '\\' {
 			return '_'

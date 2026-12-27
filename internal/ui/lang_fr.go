@@ -4148,6 +4148,16 @@ var frPairs = [...][2]string{
 	{"This disc also has a UDF directory with more files – that one is shown.", "Ce disque a aussi un répertoire UDF avec plus de fichiers – c’est celui-ci qui est affiché."},
 	{"UDF directory not completely readable, files may be missing there: %v", "Répertoire UDF pas entièrement lisible, des fichiers peuvent y manquer : %v"},
 	{"ISO9660: implausible file size", "ISO9660 : taille de fichier invraisemblable"},
+	{"SquashFS images hold no deleted files – --existing shows all files.", "Les images SquashFS ne contiennent pas de fichiers supprimés – --existing affiche tous les fichiers."},
+	{"This image is packed with an additional xz filter (BCJ) that fpt cannot read – parts of files, mostly programs, stay empty.", "Cette image est compressée avec un filtre xz supplémentaire (BCJ) que fpt ne sait pas lire – des parties de fichiers, surtout de programmes, restent vides."},
+	{"SquashFS: data damaged", "SquashFS : données endommagées"},
+	{"SquashFS: header not readable: %w", "SquashFS : en-tête illisible : %w"},
+	{"not a SquashFS file system", "pas un système de fichiers SquashFS"},
+	{"SquashFS: version %d.%d is not supported (only 4.0)", "SquashFS : la version %d.%d n’est pas prise en charge (seulement 4.0)"},
+	{"SquashFS: block size %d is not possible", "SquashFS : taille de bloc %d impossible"},
+	{"SquashFS: unknown compression %d", "SquashFS : compression inconnue %d"},
+	{"SquashFS: root directory not readable", "SquashFS : répertoire racine illisible"},
+	{"SquashFS: not a file", "SquashFS : pas un fichier"},
 }
 
 func init() { register("fr", frPairs[:]) }

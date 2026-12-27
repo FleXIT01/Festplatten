@@ -740,6 +740,12 @@ gibt es dort nicht – mit `--existing` (im Assistenten: *Auch vorhandene Dateie
 heraus. Steht im UDF-Verzeichnis derselben Disc mehr (etwa bei Windows-ISOs), zeigt fpt dieses.
 Unlesbare Ordner und Stellen werden gemeldet.
 
+**SquashFS (Live-Sticks, Snaps, Router):** nur lesen, Version 4.0 mit gzip, xz, zstd, LZ4, LZO und LZMA, ebenfalls
+mit `--existing`. Verknüpfungen werden nicht verfolgt (gerettet wird ihr Ziel als Text), Geräte-Dateien
+übersprungen. Den xz-Zusatzfilter (BCJ), den manche Live-Systeme verwenden, kann fpt nicht: das wird gemeldet,
+die betroffenen Teile bleiben leer. In AppImage-Dateien beginnt das SquashFS erst hinter dem Programmteil – die
+öffnet fpt nicht.
+
 **F2FS (Android, SD-Karten):** fpt liest vorhandene und gelöschte Dateien samt Ordnern; komprimierte
 Dateien (LZ4, Zstd, LZO, LZO-RLE) werden entpackt. Gelöschte Dateien findet es über ältere Fassungen der
 Inode-Knoten, die F2FS liegen lässt, bis das Segment wiederverwendet wird – je länger nach dem Löschen

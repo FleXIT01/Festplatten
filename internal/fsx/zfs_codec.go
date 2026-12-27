@@ -171,8 +171,17 @@ func zleDecompress(src []byte, lsize int) ([]byte, error) {
 	return dst, nil
 }
 
-// lz4Block entpackt einen LZ4-Block (ohne Rahmen).
+// lz4Block entpackt einen LZ4-Block (ohne Rahmen) auf genau lsize Bytes (Rest: Nullen).
 func lz4Block(src []byte, lsize int) ([]byte, error) {
+	dst, err := lz4Raw(src, lsize)
+	if err == nil && len(dst) < lsize {
+		dst = append(dst, make([]byte, lsize-len(dst))...)
+	}
+	return dst, err
+}
+
+// lz4Raw liefert nur, was im Block steht (höchstens lsize Bytes).
+func lz4Raw(src []byte, lsize int) ([]byte, error) {
 	dst := make([]byte, 0, lsize)
 	s := 0
 	bad := errors.New("lz4: Daten beschädigt")
@@ -228,9 +237,6 @@ func lz4Block(src []byte, lsize int) ([]byte, error) {
 		for i := 0; i < ml; i++ {
 			dst = append(dst, dst[c+i])
 		}
-	}
-	if len(dst) < lsize {
-		dst = append(dst, make([]byte, lsize-len(dst))...)
 	}
 	return dst, nil
 }

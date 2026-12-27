@@ -367,7 +367,7 @@ keine Fotos mehr aufnehmen). Jede neue Datei kann gelöschte Daten überschreibe
 Unterstützt werden NTFS, FAT, exFAT (Windows, USB-Sticks, Kameras), APFS und HFS+ (Mac),
 ext2/3/4, XFS, btrfs und ZFS (Linux, NAS wie Synology, TrueNAS, Proxmox).
 
-Auch aus CDs und ISO-Abbildern lassen sich Dateien holen. Dort gibt es nichts Gelöschtes, also
+Auch aus CDs, ISO-Abbildern und SquashFS-Dateien lassen sich Dateien holen. Dort gibt es nichts Gelöschtes, also
 **Auch vorhandene Dateien anzeigen** ankreuzen.
 
 ---

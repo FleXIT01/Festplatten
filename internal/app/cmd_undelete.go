@@ -274,6 +274,9 @@ func (u *undeleteJob) list(fsys fsx.Lister, off int64) ([]*fsx.FileEntry, bool) 
 	if iso, ok := fsys.(*fsx.ISO9660); ok {
 		u.isoNotes(iso)
 	}
+	if sq, ok := fsys.(*fsx.SquashFS); ok {
+		u.squashNotes(sq)
+	}
 	if stopped() {
 		return nil, false
 	}
@@ -297,6 +300,19 @@ func (u *undeleteJob) isoNotes(iso *fsx.ISO9660) {
 		ui.Warn("UDF-Verzeichnis nicht vollständig lesbar, dort können Dateien fehlen: %v", iso.UDFFehler)
 	}
 	for _, p := range iso.Unlesbar {
+		ui.Warn("Ordner nicht vollständig lesbar, dort können Dateien fehlen: %s", p)
+	}
+}
+
+// squashNotes sagt, was bei einem SquashFS-Abbild anders ist oder fehlt.
+func (u *undeleteJob) squashNotes(sq *fsx.SquashFS) {
+	if !u.all {
+		ui.Info("In SquashFS-Abbildern gibt es keine gelöschten Dateien – alle Dateien zeigt --existing.")
+	}
+	if sq.XZFilter {
+		ui.Warn("Dieses Abbild ist mit einem xz-Zusatzfilter (BCJ) gepackt, den fpt nicht kann – Teile von Dateien, vor allem von Programmen, bleiben leer.")
+	}
+	for _, p := range sq.Unlesbar {
 		ui.Warn("Ordner nicht vollständig lesbar, dort können Dateien fehlen: %s", p)
 	}
 }

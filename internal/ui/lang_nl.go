@@ -4148,6 +4148,16 @@ var nlPairs = [...][2]string{
 	{"This disc also has a UDF directory with more files – that one is shown.", "Deze schijf heeft ook een UDF-map met meer bestanden – die wordt getoond."},
 	{"UDF directory not completely readable, files may be missing there: %v", "UDF-map niet volledig leesbaar, daar kunnen bestanden ontbreken: %v"},
 	{"ISO9660: implausible file size", "ISO9660: onwaarschijnlijke bestandsgrootte"},
+	{"SquashFS images hold no deleted files – --existing shows all files.", "In SquashFS-images staan geen verwijderde bestanden – --existing toont alle bestanden."},
+	{"This image is packed with an additional xz filter (BCJ) that fpt cannot read – parts of files, mostly programs, stay empty.", "Deze image is ingepakt met een extra xz-filter (BCJ) dat fpt niet kan lezen – delen van bestanden, vooral van programma’s, blijven leeg."},
+	{"SquashFS: data damaged", "SquashFS: gegevens beschadigd"},
+	{"SquashFS: header not readable: %w", "SquashFS: kop niet leesbaar: %w"},
+	{"not a SquashFS file system", "geen SquashFS-bestandssysteem"},
+	{"SquashFS: version %d.%d is not supported (only 4.0)", "SquashFS: versie %d.%d wordt niet ondersteund (alleen 4.0)"},
+	{"SquashFS: block size %d is not possible", "SquashFS: blokgrootte %d is niet mogelijk"},
+	{"SquashFS: unknown compression %d", "SquashFS: onbekende compressie %d"},
+	{"SquashFS: root directory not readable", "SquashFS: hoofdmap niet leesbaar"},
+	{"SquashFS: not a file", "SquashFS: geen bestand"},
 }
 
 func init() { register("nl", nlPairs[:]) }

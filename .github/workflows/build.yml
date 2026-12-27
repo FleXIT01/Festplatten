@@ -36,7 +36,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq --no-install-recommends 7zip bzip2 cryptsetup-bin dosfstools e2fsprogs ewf-tools \
             exfatprogs fdisk ffmpeg gdisk genisoimage groff gzip lzfse mtools ntfs-3g openssl poppler-utils python3 \
-            qemu-utils sqlite3 wimtools xorriso xz-utils zbar-tools zip zstd
+            qemu-utils sqlite3 squashfs-tools wimtools xorriso xz-utils zbar-tools zip zstd
       - run: go test ./...
         env:
           FPT_NEED_TOOLS: "1" # kein Vergleich darf still ausfallen

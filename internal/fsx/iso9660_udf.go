@@ -42,7 +42,7 @@ func (f *ISO9660) fuller(iso []*FileEntry) []*FileEntry {
 	for i, e := range entries {
 		parts := strings.Split(e.Path, "/")
 		for k := range parts {
-			parts[k] = isoClean(parts[k])
+			parts[k] = discName(parts[k])
 		}
 		fe := &FileEntry{ID: uint64(i + 1), Name: parts[len(parts)-1], Path: "/" + strings.Join(parts, "/"), Dir: e.Dir, Chance: "vorhanden", fs: f}
 		if !e.Dir {
