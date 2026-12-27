@@ -84,7 +84,7 @@ func cmdList(args []string) error {
 	}
 	ui.Table(os.Stdout, []string{"Gerät", "Größe", "Typ", "Bus", "Modell", "Seriennr.", "Zustand", "Eingehängt", ""}, rows)
 	if hidden > 0 {
-		ui.Info("%d virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) ausgeblendet – anzeigen mit „fpt list --all“", hidden)
+		ui.Info("Ausgeblendete virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder): %d – anzeigen mit „fpt list --all“", hidden)
 	}
 	return nil
 }
@@ -376,7 +376,7 @@ func printSmart(r *smart.Report) {
 			rows = append(rows, []string{fmt.Sprint(e.Count), art, ui.T(e.Text), lba})
 		}
 		ui.Println()
-		ui.Printf("  %s\n", ui.Tf("Fehlerprotokoll (%d Einträge, neueste zuerst):", len(r.NVMeErrors)))
+		ui.Printf("  %s\n", ui.Tf("Fehlerprotokoll (Einträge: %d, neueste zuerst):", len(r.NVMeErrors)))
 		ui.Table(os.Stdout, []string{"Nr.", "Befehl", "Fehler", "Block"}, rows)
 		ui.Info("Einträge zu Verwaltungsbefehlen („ungültiges Feld“) entstehen oft durch Abfragen des Systems und sind harmlos.")
 	}
@@ -659,7 +659,7 @@ func hexWrite(path, hx, at string) error {
 	hexDump(old, off)
 	ui.Println("Nachher:")
 	hexDump(data, off)
-	if !ui.ConfirmRisky("SCHREIBEN", "%d Bytes bei Offset %d auf %s ändern", len(data), off, inf.Path) {
+	if !ui.ConfirmRisky("SCHREIBEN", "Bytes ändern: %d, ab Offset %d auf %s", len(data), off, inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
 	if err := disk.WriteSectors(d, off, data); err != nil {

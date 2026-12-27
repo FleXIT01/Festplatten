@@ -377,9 +377,9 @@ func encryptZip(srcs []string, out string) error {
 		return fmt.Errorf("Gegenprobe: %w", err)
 	}
 	if m != n {
-		return fmt.Errorf("Gegenprobe: %d von %d Dateien gefunden", m, n)
+		return fmt.Errorf("Gegenprobe: gefundene Dateien: %d von %d", m, n)
 	}
-	ui.OK("Verschlüsselt und geprüft: %d Dateien in %s", n, out)
+	ui.OK("Verschlüsselt und geprüft: Dateien: %d, in %s", n, out)
 	ui.Info("Öffnen: mit 7-Zip, WinRAR oder Keka (macOS), oder mit fpt decrypt. Der Windows-Explorer kann AES-ZIP nicht öffnen.")
 	ui.Warn("Dateinamen und Größen sind in einer ZIP-Datei ohne Kennwort sichtbar. Sollen auch die Namen geheim bleiben: Datei-Tresor oder Container verwenden.")
 	ui.Warn("Die Originale liegen unverschlüsselt weiter da. Nicht mehr gebraucht: mit „fpt shred“ sicher löschen.")
@@ -436,7 +436,7 @@ func cmdVault(args []string) error {
 		if wasHidden {
 			which = "verborgener Tresor"
 		}
-		ui.OK("%s geöffnet: %d Dateien nach %s", which, n, pos[2])
+		ui.OK("%s geöffnet: Dateien: %d, nach %s", which, n, pos[2])
 		return nil
 	}
 	return fmt.Errorf("unbekannter Unterbefehl %q (create, open)", pos[0])

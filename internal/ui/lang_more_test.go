@@ -22,7 +22,7 @@ func TestOtherLanguageFallback(t *testing.T) {
 	if got := TE("Lesefehler bei 4096: Laufwerk reagiert nicht mehr"); got != "erreur de lecture à 4096 : le disque ne répond plus" {
 		t.Fatalf("TE: %q", got)
 	}
-	if got := Tf("Alle %d Laufwerke gelöscht", 3); got != "All 3 drives wiped" { // ohne Übersetzung: Englisch
+	if got := Tf("Alle Laufwerke gelöscht: %d", 3); got != "All drives wiped: 3" { // ohne Übersetzung: Englisch
 		t.Fatalf("Rückfall Englisch: %q", got)
 	}
 	if got := TEFor("de", "Bericht: x"); got != "Bericht: x" {

@@ -150,7 +150,7 @@ func fallShow(dir string, list bool) error {
 	if err != nil {
 		return err
 	}
-	ui.Printf("Fallakte %s – %s (%d Einträge)\n\n", r.Case.ID, r.Case.Title, len(r.Entries))
+	ui.Printf("Fallakte %s – %s (Einträge: %d)\n\n", r.Case.ID, r.Case.Title, len(r.Entries))
 	if list {
 		for _, e := range r.Entries {
 			ui.Printf("%3d  %s  %-9s %s\n", e.Seq, e.Time.Local().Format("02.01.2006 15:04:05"), e.Type, e.Text)
@@ -198,7 +198,7 @@ func fallSeal(dir string) error {
 	if err != nil {
 		return err
 	}
-	ui.OK("Fallakte abgeschlossen und signiert (%d Einträge, Endstand %s…)", s.Entries, s.LastHash[:16])
+	ui.OK("Fallakte abgeschlossen und signiert (Einträge: %d, Endstand %s…)", s.Entries, s.LastHash[:16])
 	ui.Info("Schlüssel-Fingerabdruck: %s", cert.Fingerprint(key.Public().(ed25519.PublicKey)))
 	return nil
 }

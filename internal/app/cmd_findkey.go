@@ -66,7 +66,7 @@ func cmdFindkey(args []string) error {
 	for {
 		if stopped() {
 			p.Finish()
-			return fmt.Errorf("abgebrochen – %d Schlüssel bis dahin, der Rest ist nicht durchsucht", found)
+			return fmt.Errorf("abgebrochen – Schlüssel bis dahin: %d, der Rest ist nicht durchsucht", found)
 		}
 		n, rerr := fullRead(r, buf[carry:])
 		total := carry + n
@@ -107,7 +107,7 @@ func cmdFindkey(args []string) error {
 	if found == 0 {
 		return fmt.Errorf("keine AES-Schlüssel gefunden (bei zerfallenem RAM-Abbild --tolerance erhöhen)")
 	}
-	ui.OK("%d mögliche Schlüssel gefunden.", found)
+	ui.OK("Mögliche Schlüssel gefunden: %d", found)
 	return nil
 }
 
@@ -207,6 +207,6 @@ func decryptZip(p, dir string) error {
 	if err != nil {
 		return err
 	}
-	ui.OK("%d Dateien entschlüsselt und geprüft: %s", n, dir)
+	ui.OK("Dateien entschlüsselt und geprüft: %d (%s)", n, dir)
 	return nil
 }

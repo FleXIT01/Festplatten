@@ -271,9 +271,9 @@ func fleetAudit(c *command, args []string) error {
 		for _, p := range res.Problems {
 			ui.Err("%s", p)
 		}
-		return fmt.Errorf("Protokoll wurde verändert (%d Auffälligkeiten)", len(res.Problems))
+		return fmt.Errorf("Protokoll wurde verändert (Auffälligkeiten: %d)", len(res.Problems))
 	}
-	ui.OK("Hash-Kette intakt: %d Einträge", len(res.Entries))
+	ui.OK("Hash-Kette intakt, Einträge: %d", len(res.Entries))
 	ui.Info("Kontrollwert (notieren – damit fällt auch das Abschneiden der letzten Einträge auf): %s", res.Last)
 	return nil
 }

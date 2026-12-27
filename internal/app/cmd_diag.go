@@ -552,7 +552,7 @@ func usbWindows(iso, dev, assets, label string, splitMB int) error {
 	}
 	ui.OK("Windows-Installationsstick fertig (FAT32, UEFI%s).", map[bool]string{true: " + BIOS", false: ""}[res.BIOS])
 	if res.Parts > 0 {
-		ui.Info("install.wim liegt als %d Teile (install.swm, install2.swm, …) vor – Windows Setup liest sie direkt.", res.Parts)
+		ui.Info("install.wim liegt in Teilen vor: %d (install.swm, install2.swm, …) – Windows Setup liest sie direkt.", res.Parts)
 	}
 	return nil
 }

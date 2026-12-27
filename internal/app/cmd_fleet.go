@@ -352,7 +352,7 @@ func fleetAgent(c *command, args []string) error {
 		}
 	}()
 	for i := *countdown; i > 0; i-- {
-		ui.Printf("\r  %s in %3d s – Abbrechen mit Eingabetaste oder Strg+C ", ui.Bold(fmt.Sprintf("Löschen von %d Laufwerk(en) beginnt", len(targets))), i)
+		ui.Printf("\r  %s in %3d s – Abbrechen mit Eingabetaste oder Strg+C ", ui.Bold(fmt.Sprintf("Löschen beginnt, Laufwerke: %d", len(targets))), i)
 		select {
 		case <-cancel:
 			ui.Println()
@@ -384,7 +384,7 @@ func fleetAgent(c *command, args []string) error {
 	if werr != nil {
 		ui.Err("Löschen: %v", werr)
 	} else {
-		ui.OK("Alle %d Laufwerke gelöscht", len(targets))
+		ui.OK("Alle Laufwerke gelöscht: %d", len(targets))
 	}
 	if *poweroff && runtime.GOOS == "linux" {
 		ui.Info("Rechner wird in 30 s ausgeschaltet (Abbrechen mit Strg+C)")

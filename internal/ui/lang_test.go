@@ -36,7 +36,7 @@ func TestLang(t *testing.T) {
 	if got := TE(err.Error()); got != "read error at 4096: drive no longer responds" {
 		t.Fatalf("TE: %q", got)
 	}
-	if got := Tf("Alle %d Laufwerke gelöscht", 3); got != "All 3 drives wiped" {
+	if got := Tf("Alle Laufwerke gelöscht: %d", 3); got != "All drives wiped: 3" {
 		t.Fatalf("Tf: %q", got)
 	}
 	if got := TE("etwas ganz Unbekanntes"); got != "etwas ganz Unbekanntes" {
