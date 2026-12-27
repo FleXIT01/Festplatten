@@ -8,6 +8,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 - **Aufnahmedatum aus viel mehr Formaten:** „Fotos sortieren“ liest das Datum jetzt auch aus HEIC/HEIF, CR3, RAF,
   PNG, WebP, MP4 und MOV.
+- **Unsinnige Aufnahmedaten** (vor 1990 oder in der Zukunft) zählen nicht mehr; am Ende steht, wie viele Fotos ein
+  Aufnahmedatum hatten.
 
 ### Behoben
 - **Kein „1 Dateien“ mehr:** In Meldungen steht die Zahl jetzt hinten („Dateien gefunden: 1“), in allen Sprachen.

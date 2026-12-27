@@ -166,7 +166,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Gelöschte Dateien suchen | NTFS, FAT, exFAT, ext2/3/4, XFS, btrfs, ZFS, HFS+, APFS – Ergebnisse auswählen und retten. | `fpt undelete` |
 | Bilder/Videos reparieren | Abgeschnittene oder beschädigte Aufnahmen und Archive wieder öffenbar machen (JPEG, PNG, MP4, ZIP/Office) – heile Teile bleiben unverändert. | `fpt repair` |
 | Frühere Versionen (Schattenkopien) | Windows-Schattenkopien eines NTFS-Laufwerks auflisten. Danach als Quelle „vss:LAUFWERK#Nr“ in „Gelöschte Dateien suchen“ verwenden (Feld „Datei…“ bzw. eintippen). | `fpt vss list` |
-| Fotos nach Datum sortieren | Gerettete Fotos nach Aufnahmedatum (EXIF) in Jahr/Monat-Ordner einsortieren, Duplikate überspringen. | `fpt photos sort` |
+| Fotos nach Datum sortieren | Gerettete Fotos und Videos nach Aufnahmedatum in Jahr/Monat-Ordner einsortieren, Duplikate überspringen. | `fpt photos sort` |
 | Doppelte Dateien finden | Inhaltsgleiche Dateien in einem Ordner finden und auf Wunsch löschen (je Gruppe eine behalten). | `fpt photos dups` |
 | Datenkarte | Zeigt, wo auf dem Datenträger Text, Fotos/Videos/Archive, Verschlüsseltes und Leeres liegt – ohne Dateisystem, auch nach Formatieren oder Löschen. Hilft zu entscheiden, ob sich Carving lohnt, und findet verschlüsselte Bereiche. Liest nur. | `fpt datamap` |
 | Datei-Slack auswerten | Hinter dem Ende jeder Datei bleibt der Rest ihres letzten Clusters ungenutzt – dort stehen oft noch Reste gelöschter, längst überschriebener Dateien (Text, Fotoanfänge). Findet, was undelete und Carving nicht mehr finden. Liest nur. | `fpt slack` |

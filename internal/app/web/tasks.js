@@ -175,7 +175,7 @@ const TASKS = [
     args: v => ['repair', v.src, '--out', v.out].concat(v.ref ? ['--ref', v.ref] : []) },
   { id: 'vss', cat: 'rescue', icon: 'refresh', title: 'Frühere Versionen (Schattenkopien)', desc: 'Windows-Schattenkopien eines NTFS-Laufwerks auflisten. Danach als Quelle „vss:LAUFWERK#Nr“ in „Gelöschte Dateien suchen“ verwenden (Feld „Datei…“ bzw. eintippen).',
     fields: [{ k: 'dev', type: 'disk', label: 'NTFS-Laufwerk, Partition oder Image', allowFile: 1 }], args: v => ['vss', 'list', v.dev] },
-  { id: 'photosort', cat: 'rescue', icon: 'file', title: 'Fotos nach Datum sortieren', desc: 'Gerettete Fotos nach Aufnahmedatum (EXIF) in Jahr/Monat-Ordner einsortieren, Duplikate überspringen.',
+  { id: 'photosort', cat: 'rescue', icon: 'file', title: 'Fotos nach Datum sortieren', desc: 'Gerettete Fotos und Videos nach Aufnahmedatum in Jahr/Monat-Ordner einsortieren, Duplikate überspringen.',
     fields: [{ k: 'src', type: 'dir', label: 'Quellordner (gerettete Fotos)' }, { k: 'dst', type: 'dir', label: 'Zielordner', def: () => S.info.outDir + S.info.sep + 'fotos-sortiert' }, { k: 'move', type: 'check', label: 'Verschieben statt kopieren' }],
     target: 'none', args: v => { const a = ['photos', 'sort', v.src, v.dst]; if (v.move) a.push('--move'); return a; } },
   { id: 'photodups', cat: 'rescue', icon: 'copy', title: 'Doppelte Dateien finden', desc: 'Inhaltsgleiche Dateien in einem Ordner finden und auf Wunsch löschen (je Gruppe eine behalten).',

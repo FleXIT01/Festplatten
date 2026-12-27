@@ -780,7 +780,7 @@ window.FPT_XL = {
   "Measurement interval (seconds)": "Meetinterval (seconden)",
   "Warn from temperature (°C)": "Waarschuwen vanaf temperatuur (°C)",
   "Sort photos by date": "Foto’s op datum sorteren",
-  "Sort recovered photos by capture date (EXIF) into year/month folders, skipping duplicates.": "Herstelde foto’s op opnamedatum (EXIF) in jaar/maand-mappen sorteren, dubbele overslaan.",
+  "Sort recovered photos and videos by capture date into year/month folders, skipping duplicates.": "Herstelde foto’s en video’s op opnamedatum in jaar/maand-mappen sorteren en duplicaten overslaan.",
   "Source folder (recovered photos)": "Bronmap (herstelde foto’s)",
   "Move instead of copy": "Verplaatsen in plaats van kopiëren",
   "Find duplicate files": "Dubbele bestanden zoeken",

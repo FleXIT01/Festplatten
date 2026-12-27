@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // box baut eine Box wie in HEIC, CR3, MP4 und MOV: Länge, Art, Inhalt.
@@ -220,5 +221,36 @@ func TestShotTimeRAFPNGWebP(t *testing.T) {
 		for n := 0; n < len(inhalt); n += 5 {
 			aufnahme(t, name, inhalt[:n])
 		}
+	}
+}
+
+// Daten vor 1990 oder mehr als einen Tag in der Zukunft sind Unsinn (leere Kamerauhr, kaputte Datei).
+func TestShotTimeUnsinn(t *testing.T) {
+	exif := func(tm time.Time) []byte { return jpegWithExif(tm.Format("2006:01:02 15:04:05")) }
+	film := func(tm time.Time) []byte {
+		return append(mkBox("ftyp", []byte("isom")), mkBox("moov", mvhd(1, uint64(tm.Unix()+2082844800)))...)
+	}
+	for _, c := range []struct {
+		name string
+		tm   time.Time
+		gut  bool
+	}{
+		{"1980", time.Date(1980, 1, 1, 0, 0, 0, 0, time.UTC), false},
+		{"1989", time.Date(1989, 6, 1, 0, 0, 0, 0, time.UTC), false},
+		{"1990", time.Date(1990, 6, 1, 0, 0, 0, 0, time.UTC), true},
+		{"gerade eben", time.Now().Add(-time.Hour), true},
+		{"in drei Tagen", time.Now().Add(72 * time.Hour), false},
+		{"2090", time.Date(2090, 1, 1, 0, 0, 0, 0, time.UTC), false},
+	} {
+		for datei, inhalt := range map[string][]byte{"a.jpg": exif(c.tm), "a.mp4": film(c.tm)} {
+			if got := aufnahme(t, datei, inhalt); (got != "") != c.gut {
+				t.Errorf("%s %s: %q", c.name, datei, got)
+			}
+		}
+	}
+	// unsinnige Angabe von Apple: dann zählt der Filmkopf
+	v := append(mkBox("ftyp", []byte("qt  ")), mkBox("moov", mvhd(0, seit1904), appleMeta(false, "1970-01-01T00:00:00+0000"))...)
+	if got := aufnahme(t, "a.mov", v); got != "2021-07-15 10:30:00" {
+		t.Errorf("Rückfall auf den Filmkopf: %q", got)
 	}
 }

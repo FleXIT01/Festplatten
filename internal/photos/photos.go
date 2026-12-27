@@ -198,7 +198,8 @@ func hashFile(p string) (string, error) {
 // SortResult hält das Ergebnis einer Sortierung.
 type SortResult struct {
 	Moved    int // vollständig kopiert bzw. verschoben
-	NoDate   int
+	Dated    int // davon mit Aufnahmedatum aus der Datei selbst
+	NoDate   int // nach Dateidatum einsortiert
 	Skipped  int // Duplikate übersprungen
 	Examples []string
 }
@@ -212,8 +213,8 @@ type sorter struct {
 	r           SortResult
 }
 
-// SortByDate sortiert Bilddateien aus src in dst/JJJJ/MM nach Aufnahmedatum (EXIF, sonst
-// Dateidatum). move=true verschiebt, sonst kopieren. dedup=true überspringt inhaltsgleiche Dateien.
+// SortByDate sortiert Bilder und Videos aus src in dst/JJJJ/MM nach Aufnahmedatum (aus der Datei,
+// sonst Dateidatum). move=true verschiebt, sonst kopieren. dedup=true überspringt inhaltsgleiche Dateien.
 // Was sich nicht lesen oder unter diesem Namen speichern lässt, geht an melde, dann kommt das nächste.
 // Ist das Ziel voll oder nicht beschreibbar, endet die Sortierung mit diesem Fehler.
 func SortByDate(src, dst string, move, dedup bool, stop func() bool, melde func(Problem)) (*SortResult, error) {
@@ -274,7 +275,9 @@ func (s *sorter) photo(p string, fi os.FileInfo) error {
 	if s.dedup {
 		s.seen[hash] = true // erst jetzt: eine gleiche Datei darf nur fehlen, wenn diese angekommen ist
 	}
-	if !dated {
+	if dated {
+		s.r.Dated++
+	} else {
 		s.r.NoDate++
 	}
 	if kept != nil {
@@ -382,6 +385,12 @@ func copyFile(src, dst string, size int64, sync bool) error {
 	return err
 }
 
+// plausible weist Unsinn ab: Aufnahmen vor 1990 oder mehr als einen Tag in der Zukunft
+// (nicht gestellte Kamerauhr, beschädigte Datei).
+func plausible(t time.Time) bool {
+	return t.Year() >= 1990 && t.Before(time.Now().Add(24*time.Hour))
+}
+
 // shotTime liest das Aufnahmedatum aus der Datei. ok=false, wenn keins gefunden wird.
 func shotTime(path string) (time.Time, bool) {
 	f, err := os.Open(path)
@@ -402,7 +411,7 @@ func shotTime(path string) (time.Time, bool) {
 // exifTime versteht das Datum aus Exif („2006:01:02 15:04:05“, Uhrzeit am Aufnahmeort).
 func exifTime(s string) (time.Time, bool) {
 	t, err := time.Parse("2006:01:02 15:04:05", s)
-	if err != nil {
+	if err != nil || !plausible(t) {
 		return time.Time{}, false
 	}
 	return t, true

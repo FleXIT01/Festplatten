@@ -12,7 +12,7 @@ import (
 func init() {
 	register(&command{name: "photos", aliases: []string{"fotos"}, group: "Datenrettung",
 		short: "Gerettete Fotos nach Aufnahmedatum sortieren und Duplikate finden",
-		usage: `photos sort QUELLE ZIEL [--move] [--keep-dups]   (Fotos nach Jahr/Monat aus EXIF einsortieren)
+		usage: `photos sort QUELLE ZIEL [--move] [--keep-dups]   (Fotos nach Aufnahmedatum in Jahr/Monat einsortieren)
        photos dups ORDNER [--delete]                   (inhaltsgleiche Dateien finden, optional löschen)
        „sort“ kopiert standardmäßig (–-move verschiebt) und überspringt Duplikate (--keep-dups behält sie).`,
 		run: cmdPhotos})
@@ -56,7 +56,7 @@ func photosSort(src, dst string, move, dedup bool) error {
 	if _, err := os.Stat(src); err != nil {
 		return err
 	}
-	ui.Info("Lese Aufnahmedatum (EXIF) und ordne nach Jahr/Monat …")
+	ui.Info("Lese Aufnahmedatum und ordne nach Jahr/Monat …")
 	var n [len(photoWarnings)]int
 	r, err := photos.SortByDate(src, dst, move, dedup, stopped, func(p photos.Problem) {
 		n[p.Art]++
@@ -77,8 +77,11 @@ func photosSort(src, dst string, move, dedup bool) error {
 		report = ui.Info // kein Haken, wenn etwas fehlt
 	}
 	report(done, r.Moved, dst)
+	if r.Dated > 0 {
+		ui.Info("Mit Aufnahmedatum: %d", r.Dated)
+	}
 	if r.NoDate > 0 {
-		ui.Info("Ohne EXIF-Datum, nach Dateidatum einsortiert: %d", r.NoDate)
+		ui.Info("Ohne Aufnahmedatum, nach Dateidatum einsortiert: %d", r.NoDate)
 	}
 	if r.Skipped > 0 {
 		ui.Info("Übersprungene Duplikate: %d", r.Skipped)

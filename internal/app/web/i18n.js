@@ -482,7 +482,7 @@ const EN = {
   'Dauerüberwachung': 'Continuous monitoring',
   'Temperatur, defekte Sektoren und Zustand fortlaufend überwachen, mit Verlauf und Warnung. Läuft bis „Abbrechen“.': 'Continuously monitor temperature, bad sectors and health, with history and warnings. Runs until “Cancel”.',
   'Laufwerk (leer = alle)': 'Drive (empty = all)', 'Messabstand (Sekunden)': 'Measurement interval (seconds)', 'Warnung ab Temperatur (°C)': 'Warn from temperature (°C)',
-  'Fotos nach Datum sortieren': 'Sort photos by date', 'Gerettete Fotos nach Aufnahmedatum (EXIF) in Jahr/Monat-Ordner einsortieren, Duplikate überspringen.': 'Sort recovered photos by capture date (EXIF) into year/month folders, skipping duplicates.',
+  'Fotos nach Datum sortieren': 'Sort photos by date', 'Gerettete Fotos und Videos nach Aufnahmedatum in Jahr/Monat-Ordner einsortieren, Duplikate überspringen.': 'Sort recovered photos and videos by capture date into year/month folders, skipping duplicates.',
   'Quellordner (gerettete Fotos)': 'Source folder (recovered photos)', 'Zielordner': 'Target folder', 'Verschieben statt kopieren': 'Move instead of copy',
   'Doppelte Dateien finden': 'Find duplicate files', 'Inhaltsgleiche Dateien in einem Ordner finden und auf Wunsch löschen (je Gruppe eine behalten).': 'Find files with identical content in a folder and optionally delete them (keep one per group).',
   'Ordner': 'Folder', 'Duplikate löschen (je Gruppe die erste behalten)': 'Delete duplicates (keep the first of each group)',

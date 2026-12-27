@@ -780,7 +780,7 @@ window.FPT_XL = {
   "Measurement interval (seconds)": "Intervalo de medición (segundos)",
   "Warn from temperature (°C)": "Avisar desde la temperatura (°C)",
   "Sort photos by date": "Ordenar fotos por fecha",
-  "Sort recovered photos by capture date (EXIF) into year/month folders, skipping duplicates.": "Ordena las fotos recuperadas por fecha de captura (EXIF) en carpetas año/mes, omitiendo duplicados.",
+  "Sort recovered photos and videos by capture date into year/month folders, skipping duplicates.": "Ordenar las fotos y los vídeos recuperados por fecha de captura en carpetas de año/mes y omitir duplicados.",
   "Source folder (recovered photos)": "Carpeta de origen (fotos recuperadas)",
   "Move instead of copy": "Mover en lugar de copiar",
   "Find duplicate files": "Buscar archivos duplicados",

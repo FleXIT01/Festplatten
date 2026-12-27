@@ -29,7 +29,8 @@ func movieTime(r io.ReaderAt, moov box) (time.Time, bool) {
 	if f.bad || secs == 0 || secs > 1<<40 {
 		return time.Time{}, false
 	}
-	return time.Unix(int64(secs)-zeit1904, 0), true // Ordner nach der Ortszeit dieses Rechners
+	t := time.Unix(int64(secs)-zeit1904, 0) // Ordner nach der Ortszeit dieses Rechners
+	return t, plausible(t)
 }
 
 // appleTime liest „com.apple.quicktime.creationdate“: die Uhrzeit am Aufnahmeort samt Zeitzone.
@@ -70,7 +71,7 @@ func appleTime(r io.ReaderAt, moov box) (time.Time, bool) {
 		return false
 	})
 	for _, layout := range []string{"2006-01-02T15:04:05-0700", time.RFC3339} {
-		if t, err := time.Parse(layout, value); err == nil {
+		if t, err := time.Parse(layout, value); err == nil && plausible(t) {
 			return t, true
 		}
 	}

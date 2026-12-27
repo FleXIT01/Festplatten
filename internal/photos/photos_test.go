@@ -64,6 +64,9 @@ func TestExifSortAndDedup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if r.Dated != 2 || r.NoDate != 0 {
+		t.Fatalf("mit Aufnahmedatum: %+v", r)
+	}
 	if r.Moved != 2 || r.Skipped != 1 {
 		t.Fatalf("erwartet 2 verschoben, 1 Duplikat: %+v", r)
 	}

@@ -1930,9 +1930,13 @@ Windows selbst neu auf – in der Wiederherstellung: `bcdboot C:\Windows /s S: /
 ### Fotos sortieren und Duplikate finden
 
 ```bash
-fpt photos sort /mnt/rettung/fotos ~/Bilder-sortiert   # nach EXIF-Datum in Jahr/Monat, Duplikate weg
+fpt photos sort /mnt/rettung/fotos ~/Bilder-sortiert   # nach Aufnahmedatum in Jahr/Monat, Duplikate weg
 fpt photos dups ~/Downloads --delete                   # doppelte Dateien finden und bereinigen
 ```
+
+Das Aufnahmedatum liest fpt aus der Datei selbst: JPEG, TIFF und viele RAW-Formate, HEIC/HEIF, CR3, RAF,
+PNG, WebP, MP4 und MOV. Fehlt es oder ist es unsinnig (vor 1990 oder in der Zukunft), zählt das
+Dateidatum. Am Ende steht, wie viele Dateien ein Aufnahmedatum hatten.
 
 ### Forensische Sicherung (E01)
 
