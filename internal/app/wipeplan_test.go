@@ -63,7 +63,7 @@ func TestWipeAutoPerDriveType(t *testing.T) {
 // Mehrfachdurchgänge auf Flash nur mit ausdrücklicher Freigabe; auf Festplatten wie bisher.
 func TestWipeFlashPassesGuard(t *testing.T) {
 	code, out := runFpt(t, "wipe", "sim:ata:fg1", "--method", "dod-7", "--cert-dir", "")
-	if code == 0 || !strings.Contains(out, "--flash-passes") || !strings.Contains(out, "7 Durchgänge schreiben") {
+	if code == 0 || !strings.Contains(out, "--flash-passes") || !strings.Contains(out, "Durchgänge: 7, geschrieben werden") {
 		t.Fatalf("Mehrfachdurchgang auf SSD nicht aufgehalten: %s", out)
 	}
 	mustOK(t, "wipe", "sim:ata:fg2", "--method", "dod-3", "--flash-passes", "--cert-dir", "")

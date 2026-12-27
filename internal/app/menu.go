@@ -28,7 +28,7 @@ func pickDevice(prompt string) string {
 		ui.Printf("  %2d) %-22s %10s  %-8s %s%s\n", i+1, d.Path, ui.SI(d.Size), d.MediaType(), trunc(d.Model, 30), sys)
 	}
 	if hidden > 0 {
-		ui.Info("%d virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder) ausgeblendet – Gerätepfad direkt eingeben oder „fpt config set show-virtual ja“", hidden)
+		ui.Info("Ausgeblendete virtuelle Laufwerke (Loop/Snap, eingehängte Abbilder): %d – Gerätepfad direkt eingeben oder „fpt config set show-virtual ja“", hidden)
 	}
 	s := ui.Ask(ui.T(prompt)+ui.T(" (Nummer, Gerätepfad oder Image-Datei)"), "")
 	if n, err := strconv.Atoi(s); err == nil && n >= 1 && n <= len(list) {

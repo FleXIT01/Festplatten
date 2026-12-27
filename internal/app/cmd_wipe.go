@@ -639,10 +639,10 @@ func cmdShred(args []string) error {
 	p.Details, _ = json.Marshal(log)
 	writeCert(getCert(), p)
 	if stopped() {
-		return fmt.Errorf("abgebrochen – %d Datei(en) vernichtet, die übrigen sind noch da", ok)
+		return fmt.Errorf("abgebrochen – vernichtete Dateien: %d, die übrigen sind noch da", ok)
 	}
 	if fail > 0 {
-		return fmt.Errorf("%d Fehler", fail)
+		return fmt.Errorf("Fehler: %d", fail)
 	}
 	return nil
 }
@@ -844,7 +844,7 @@ func certLabels(files []string, pub, out, format string) error {
 	if err := writeOutput(out, []byte(cert.RenderLabels(ps, format)), 0o644); err != nil {
 		return err
 	}
-	ui.OK("%d Etikett(en) mit QR-Code: %s (im Browser öffnen und drucken)", len(ps), out)
+	ui.OK("Etiketten mit QR-Code: %d (%s, im Browser öffnen und drucken)", len(ps), out)
 	return nil
 }
 
@@ -871,7 +871,7 @@ func certChain(dir, pub string) error {
 		}
 	}
 	if intact {
-		ui.OK("Prüfkette lückenlos und unverändert – %d Glieder", len(entries))
+		ui.OK("Prüfkette lückenlos und unverändert – Glieder: %d", len(entries))
 		return nil
 	}
 	return fmt.Errorf("Prüfkette unterbrochen oder verändert – siehe Meldungen oben")

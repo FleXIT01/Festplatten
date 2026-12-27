@@ -193,7 +193,7 @@ func makeAutoPlan(d disk.Device, inf *disk.Info, vm wipe.VerifyMode) *wipePlan {
 		p.Overwrite = &secure
 		p.Notes = append(p.Notes, "Festplatte: Überschreiben erfasst den ganzen Nutzbereich; Mehrfachdurchgänge bringen bei heutigen Platten keinen Gewinn.")
 		if p.reallocated > 0 {
-			p.Notes = append(p.Notes, fmt.Sprintf("%d umgeleitete (defekte) Sektoren können nicht überschrieben werden – für höchsten Schutzbedarf zusätzlich ATA Security Erase (fpt sanitize) oder physisch vernichten.", p.reallocated))
+			p.Notes = append(p.Notes, fmt.Sprintf("Umgeleitete (defekte) Sektoren: %d – sie können nicht überschrieben werden; für höchsten Schutzbedarf zusätzlich ATA Security Erase (fpt sanitize) oder physisch vernichten.", p.reallocated))
 		}
 	case "sshd":
 		p.Hardware, p.HardwareN, p.NoHWReason = hwUsable(p.caps, []string{"ata-enhanced-erase", "ata-secure-erase", "ata-sanitize-crypto", "ata-sanitize-block", "ata-sanitize-overwrite"})
@@ -339,7 +339,7 @@ func flashWear(p *wipePlan, size int64) (string, bool) {
 		return "", false
 	}
 	n := len(p.Overwrite.Passes)
-	msg := ui.Tf("%s ist Flash-Speicher: %d Durchgänge schreiben %s (%d × %s), bringen aber keinen Sicherheitsgewinn – die Reservebereiche erreicht kein Überschreiben.",
+	msg := ui.Tf("%s ist Flash-Speicher: Durchgänge: %d, geschrieben werden %s (%d × %s), bringen aber keinen Sicherheitsgewinn – die Reservebereiche erreicht kein Überschreiben.",
 		p.Class.Name, n, ui.SI(int64(n)*size), n, ui.SI(size))
 	if p.written > 0 {
 		msg += " " + ui.Tf("Bisher hat das Laufwerk insgesamt %s geschrieben.", ui.SI(p.written))

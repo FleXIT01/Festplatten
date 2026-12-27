@@ -157,7 +157,7 @@ func TestWipeWithComputerAndLabels(t *testing.T) {
 		t.Fatal("Rechnerdaten fehlen im Zertifikat")
 	}
 	sheet := filepath.Join(dir, "bogen.html")
-	if out := mustOK(t, "cert", "label", certs[0], certs[1], "--out", sheet, "--format", "62x29"); !strings.Contains(out, "2 Etikett(en)") {
+	if out := mustOK(t, "cert", "label", certs[0], certs[1], "--out", sheet, "--format", "62x29"); !strings.Contains(out, "Etiketten mit QR-Code: 2") {
 		t.Fatalf("cert label:\n%s", out)
 	}
 	h, _ := os.ReadFile(sheet)

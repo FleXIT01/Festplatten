@@ -69,7 +69,7 @@ func cmdWipe(args []string) error {
 		return nil
 	}
 	j.printMethod()
-	if !ui.ConfirmDestructive("LÖSCHEN", "%d Ziel(e) werden gelöscht", len(targets)) {
+	if !ui.ConfirmDestructive("LÖSCHEN", "Ziele, die gelöscht werden: %d", len(targets)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	return printOutcomes(j.wipeAll(targets))
@@ -286,7 +286,7 @@ func (j *wipeJob) printMethod() {
 	default:
 		dg := ui.T("1 Durchgang")
 		if n := len(j.method.Passes); n != 1 {
-			dg = ui.Tf("%d Durchgänge", n)
+			dg = ui.Tf("Durchgänge: %d", n)
 		}
 		ui.Printf("\nVerfahren: %s – %s (%s), Verifikation: %s\n", ui.Bold(j.method.Name), dg, passList(j.method), j.verifyArg)
 	}
@@ -621,7 +621,7 @@ func (w *wipeRun) addEvidence(p *cert.Payload) {
 	case found == 0:
 		w.logf("Gegenprobe bestanden: keine Datei mehr auffindbar")
 	default:
-		w.logf("Gegenprobe: %d Reste gefunden", found)
+		w.logf("Gegenprobe: gefundene Reste: %d", found)
 	}
 }
 
@@ -654,7 +654,7 @@ func printOutcomes(results []wipeOutcome) error {
 		}
 	}
 	if failed > 0 {
-		return fmt.Errorf("%d Ziel(e) nicht erfolgreich gelöscht", failed)
+		return fmt.Errorf("Nicht erfolgreich gelöschte Ziele: %d", failed)
 	}
 	return nil
 }

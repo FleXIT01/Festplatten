@@ -80,7 +80,7 @@ func writeBodyfile(tl []tlEntry, bodyfile string) error {
 	if err := writeOutput(bodyfile, []byte(b.String()), 0o644); err != nil {
 		return err
 	}
-	ui.OK("Bodyfile mit %d Einträgen: %s (z. B. mactime -b %s -d > zeitachse.csv)", len(tl), bodyfile, bodyfile)
+	ui.OK("Bodyfile, Einträge: %d, %s (z. B. mactime -b %s -d > zeitachse.csv)", len(tl), bodyfile, bodyfile)
 	caseFile("Bodyfile (Zeitstempel) erstellt", bodyfile, nil)
 	return nil
 }
@@ -144,7 +144,7 @@ func writeTimelineCSV(evs []tlEvent, csvPath string) error {
 	if err := writeOutput(csvPath, []byte(b.String()), 0o644); err != nil {
 		return err
 	}
-	ui.OK("Zeitachse mit %d Ereignissen: %s (m = ge\u00e4ndert, a = Zugriff, c = Metadaten, b = erstellt)", len(evs), csvPath)
+	ui.OK("Zeitachse, Ereignisse: %d, %s (m = geändert, a = Zugriff, c = Metadaten, b = erstellt)", len(evs), csvPath)
 	caseFile("Zeitachse (CSV) erstellt", csvPath, nil)
 	return nil
 }
@@ -172,7 +172,7 @@ func writeTimelineHTML(evs []tlEvent, htmlPath string) error {
 	if err := writeOutput(htmlPath, []byte(html), 0o644); err != nil {
 		return err
 	}
-	ui.OK("Durchsuchbare Zeitachse mit %d Ereignissen: %s (im Browser \u00f6ffnen)", len(evs), htmlPath)
+	ui.OK("Durchsuchbare Zeitachse, Ereignisse: %d, %s (im Browser öffnen)", len(evs), htmlPath)
 	caseFile("Zeitachse (HTML) erstellt", htmlPath, nil)
 	return nil
 }

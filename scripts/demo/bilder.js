@@ -74,7 +74,7 @@ const certs = () => ({ dir: '/x', chainIntact: true, chainLen: 3, certs: ['WDC W
   // Der 64-MB-Stick ist in einem Wimpernschlag gelöscht – für „läuft“ deshalb ein erfundener Auftrag
   const lauf = { id: 'lauf', title: 'Laufwerk sicher löschen – WDC WD40EFRX-68N32N0', args: ['wipe', '/dev/sda', '--method', 'auto', '--verify', 'last', '--remove-hpa'], done: false, code: 0, started: at(3),
     progress: [{ name: '/dev/sda', label: 'Durchgang 1/1 (Zufall)', done: 1685 * GB, total: 4001 * GB, rate: 152e6, eta: 15240 }] };
-  const zeilen = ['$ fpt ' + lauf.args.join(' '), '', 'Verfahren: automatisch passend zur Laufwerksart', '', 'ACHTUNG: 1 Ziel(e) werden gelöscht', 'Alle Daten auf dem Ziel gehen unwiderruflich verloren!', '✔ In der Oberfläche bestätigt', '» /dev/sda: Durchgang 1/1 (Zufall) startet'];
+  const zeilen = ['$ fpt ' + lauf.args.join(' '), '', 'Verfahren: automatisch passend zur Laufwerksart', '', 'ACHTUNG: Ziele, die gelöscht werden: 1', 'Alle Daten auf dem Ziel gehen unwiderruflich verloren!', '✔ In der Oberfläche bestätigt', '» /dev/sda: Durchgang 1/1 (Zufall) startet'];
   await page.route(u => u.pathname === '/api/job' && u.searchParams.get('id') === 'lauf', r => r.fulfill({ json: lauf }));
   await page.route(u => u.pathname === '/api/stream' && u.searchParams.get('id') === 'lauf', r => r.fulfill({ contentType: 'text/event-stream', body: 'retry: 100000\n\n' + zeilen.map(z => `event: line\ndata: ${JSON.stringify(z)}\n\n`).join('') }));
   await page.keyboard.press('Escape');

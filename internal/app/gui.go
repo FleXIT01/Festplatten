@@ -1323,7 +1323,7 @@ func (s *guiServer) restartH(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if n := s.activeJobs(); n > 0 {
-		writeJSON(w, map[string]string{"error": fmt.Sprintf(ui.T("Es läuft noch %d Auftrag – Neustart danach."), n)})
+		writeJSON(w, map[string]string{"error": fmt.Sprintf(ui.T("Neustart danach. Noch laufende Aufträge: %d"), n)})
 		return
 	}
 	writeJSON(w, map[string]bool{"ok": true})

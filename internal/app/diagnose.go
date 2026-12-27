@@ -380,7 +380,7 @@ func diagKernel() string {
 	if len(tail) > 400 {
 		tail = tail[len(tail)-400:]
 	}
-	fmt.Fprintf(&b, "\nLetzte %d Kernel-Meldungen:\n%s\n", len(tail), strings.Join(tail, "\n"))
+	fmt.Fprintf(&b, "\nLetzte Kernel-Meldungen (%d):\n%s\n", len(tail), strings.Join(tail, "\n"))
 	return b.String()
 }
 
