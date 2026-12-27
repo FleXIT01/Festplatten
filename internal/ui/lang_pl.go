@@ -4168,6 +4168,14 @@ var plPairs = [...][2]string{
 	{"From %s on nothing can be read or written – there is no memory there", "Od %s nie można nic odczytać ani zapisać – nie ma tam pamięci"},
 	{"Test spots that cannot be read or written: %d (first at %s). The drive is defective – back up your data and replace it.", "Miejsca testowe, których nie można odczytać lub zapisać: %d (pierwsze przy %s). Dysk jest uszkodzony – zabezpiecz dane i wymień go."},
 	{"Is this a cheap USB stick or memory card? Fake capacity causes exactly this kind of error. Check with: fpt fakecheck %s", "Czy to tani pendrive lub karta pamięci? Fałszywa pojemność powoduje właśnie takie błędy. Sprawdź poleceniem: fpt fakecheck %s"},
+	{"%s is a partition. Erasing by firmware always hits the whole drive with all partitions – name the drive itself for that, or overwrite only this partition (fpt wipe %s)", "%s to partycja. Kasowanie przez oprogramowanie dysku zawsze obejmuje cały dysk ze wszystkimi partycjami – w tym celu wskaż sam dysk albo nadpisz tylko tę partycję (fpt wipe %s)"},
+	{"%s is a partition: --sanitize-first and --remove-hpa affect the whole drive and are not allowed here", "%s to partycja: --sanitize-first i --remove-hpa działają na cały dysk i nie są tu dozwolone"},
+	{"This partition only: firmware erase and HPA removal affect the whole drive and are therefore left out (NIST \"Clear\").", "Tylko ta partycja: kasowanie przez oprogramowanie dysku i usuwanie HPA działają na cały dysk i dlatego są wykluczone (NIST „Clear”)."},
+	{"%s is a partition. The hardware test always checks a whole drive – name the drive itself", "%s to partycja. Test sprzętowy zawsze sprawdza cały dysk – wskaż sam dysk"},
+	{"unknown erase method %q – possible: auto, %s", "nieznana metoda kasowania %q – możliwe: auto, %s"},
+	{"Saving at %d: %v", "Zapis przy %d: %v"},
+	{"Surface test failed – the drive is defective", "Test powierzchni niezaliczony – dysk jest uszkodzony"},
+	{"Folders that could not be read: %d, the reasons are shown above", "Foldery, których nie można odczytać: %d, przyczyny podano powyżej"},
 }
 
 func init() { register("pl", plPairs[:]) }

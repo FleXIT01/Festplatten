@@ -129,6 +129,9 @@ func (p *Probe) Unchanged(d disk.Device) (unchanged, checked int) {
 // RunVerified führt Run aus und prüft danach die Stichproben. Meldet die Firmware
 // Erfolg, obwohl Daten unverändert sind, wird das Ergebnis auf FEHLGESCHLAGEN gesetzt.
 func RunVerified(d disk.Device, c *Caps, method, password string, owPasses int) *Result {
+	if _, err := Usable(c, method); err != nil || CheckWholeDrive(d) != nil {
+		return Run(d, c, method, password, owPasses) // lehnt ab, bevor Marker geschrieben werden
+	}
 	probe := TakeProbe(d, 256)
 	probe.AddMarkers(d, 64)
 	r := Run(d, c, method, password, owPasses)

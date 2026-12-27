@@ -4168,6 +4168,14 @@ var frPairs = [...][2]string{
 	{"From %s on nothing can be read or written – there is no memory there", "À partir de %s, rien ne peut être lu ni écrit – il n'y a pas de mémoire à cet endroit"},
 	{"Test spots that cannot be read or written: %d (first at %s). The drive is defective – back up your data and replace it.", "Points de test illisibles ou non inscriptibles : %d (le premier à %s). Le lecteur est défectueux – sauvegardez les données et remplacez-le."},
 	{"Is this a cheap USB stick or memory card? Fake capacity causes exactly this kind of error. Check with: fpt fakecheck %s", "S'agit-il d'une clé USB ou d'une carte mémoire bon marché ? Une fausse capacité provoque exactement ce genre d'erreurs. À vérifier avec : fpt fakecheck %s"},
+	{"%s is a partition. Erasing by firmware always hits the whole drive with all partitions – name the drive itself for that, or overwrite only this partition (fpt wipe %s)", "%s est une partition. L'effacement par le firmware touche toujours le lecteur entier avec toutes ses partitions : indiquez le lecteur lui-même, ou écrasez seulement cette partition (fpt wipe %s)"},
+	{"%s is a partition: --sanitize-first and --remove-hpa affect the whole drive and are not allowed here", "%s est une partition : --sanitize-first et --remove-hpa agissent sur le lecteur entier et ne sont pas autorisés ici"},
+	{"This partition only: firmware erase and HPA removal affect the whole drive and are therefore left out (NIST \"Clear\").", "Cette partition seulement : l'effacement par le firmware et la suppression de la HPA agissent sur le lecteur entier et sont donc exclus (NIST « Clear »)."},
+	{"%s is a partition. The hardware test always checks a whole drive – name the drive itself", "%s est une partition. Le test matériel vérifie toujours un lecteur entier : indiquez le lecteur lui-même"},
+	{"unknown erase method %q – possible: auto, %s", "méthode d'effacement inconnue %q – possibles : auto, %s"},
+	{"Saving at %d: %v", "Enregistrement à %d : %v"},
+	{"Surface test failed – the drive is defective", "Test de surface échoué – le lecteur est défectueux"},
+	{"Folders that could not be read: %d, the reasons are shown above", "Dossiers illisibles : %d, les raisons sont indiquées ci-dessus"},
 }
 
 func init() { register("fr", frPairs[:]) }

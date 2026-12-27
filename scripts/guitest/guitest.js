@@ -922,6 +922,27 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (fails === failsBefore) ok('Laufwerksseite: Zustand, Belegung, Verlauf, Verschlechterung, Aktionen, 3 Breiten, 7 Sprachen');
   }
 
+  // Hardware-Prüfung: Nur lesend ist auch das Systemlaufwerk wählbar, mit schreibenden Tests nicht.
+  {
+    const failsBefore = fails;
+    const liste = u => u.pathname === '/api/disks';
+    await page.route(liste, r => r.fulfill({ json: [{ path: '/dev/sys', model: 'Systemplatte', size: 1e12, transport: 'sata', media: 'SSD', system: true }] }));
+    await page.goto(url);
+    await ready();
+    await page.evaluate(() => { location.hash = '#/task/hwtest'; });
+    await page.waitForSelector('#f-dev option[value="/dev/sys"]', { state: 'attached', timeout: 10000 });
+    const gesperrt = () => page.$eval('#f-dev option[value="/dev/sys"]', o => o.disabled);
+    if (await gesperrt()) fail('Hardware-Prüfung: Systemlaufwerk auch fürs reine Lesen gesperrt');
+    await page.check('#f-destr');
+    if (!await gesperrt()) fail('Hardware-Prüfung: Systemlaufwerk mit schreibenden Tests wählbar');
+    await page.uncheck('#f-destr');
+    if (await gesperrt()) fail('Hardware-Prüfung: Systemlaufwerk bleibt nach dem Abwählen gesperrt');
+    await page.unroute(liste);
+    await page.goto(url);
+    await ready();
+    if (fails === failsBefore) ok('Hardware-Prüfung: Systemlaufwerk nur lesend wählbar');
+  }
+
   // Laufwerk lässt sich nicht öffnen: Bekanntes bleibt sichtbar, je Grund ein Text, „Erneut versuchen“ per Tastatur.
   {
     const failsBefore = fails;

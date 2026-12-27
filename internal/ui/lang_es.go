@@ -4168,6 +4168,14 @@ var esPairs = [...][2]string{
 	{"From %s on nothing can be read or written – there is no memory there", "A partir de %s no se puede leer ni escribir nada: ahí no hay memoria"},
 	{"Test spots that cannot be read or written: %d (first at %s). The drive is defective – back up your data and replace it.", "Puntos de prueba que no se pueden leer o escribir: %d (el primero en %s). La unidad está defectuosa: haga una copia de los datos y sustitúyala."},
 	{"Is this a cheap USB stick or memory card? Fake capacity causes exactly this kind of error. Check with: fpt fakecheck %s", "¿Es una memoria USB o una tarjeta barata? Una capacidad falsa provoca justo estos errores. Compruébelo con: fpt fakecheck %s"},
+	{"%s is a partition. Erasing by firmware always hits the whole drive with all partitions – name the drive itself for that, or overwrite only this partition (fpt wipe %s)", "%s es una partición. El borrado por firmware afecta siempre a toda la unidad con todas las particiones: indique la unidad, o sobrescriba solo esta partición (fpt wipe %s)"},
+	{"%s is a partition: --sanitize-first and --remove-hpa affect the whole drive and are not allowed here", "%s es una partición: --sanitize-first y --remove-hpa afectan a toda la unidad y no están permitidos aquí"},
+	{"This partition only: firmware erase and HPA removal affect the whole drive and are therefore left out (NIST \"Clear\").", "Solo esta partición: el borrado por firmware y la eliminación de HPA afectan a toda la unidad y por eso quedan excluidos (NIST «Clear»)."},
+	{"%s is a partition. The hardware test always checks a whole drive – name the drive itself", "%s es una partición. La prueba de hardware siempre comprueba una unidad entera: indique la unidad"},
+	{"unknown erase method %q – possible: auto, %s", "método de borrado desconocido %q; posibles: auto, %s"},
+	{"Saving at %d: %v", "Guardar en %d: %v"},
+	{"Surface test failed – the drive is defective", "Prueba de superficie no superada: la unidad está defectuosa"},
+	{"Folders that could not be read: %d, the reasons are shown above", "Carpetas que no se pudieron leer: %d, los motivos se muestran arriba"},
 }
 
 func init() { register("es", esPairs[:]) }

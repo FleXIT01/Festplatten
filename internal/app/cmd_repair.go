@@ -39,7 +39,7 @@ func cmdRepair(args []string) error {
 	if err := need(pos, 1, c); err != nil {
 		return err
 	}
-	files, err := repairInputs(pos)
+	files, unreadable, err := repairInputs(pos)
 	if err != nil {
 		return err
 	}
@@ -115,7 +115,11 @@ func cmdRepair(args []string) error {
 		}
 		ui.Printf("  %s  [%s] %s  (%s, öffenbar: %s)\n", filepath.Base(f), r.Kind, status, r.Action, openable)
 	}
-	return repairResult(ok, rep, fail, broken, *refFile != "")
+	err = repairResult(ok, rep, fail, broken, *refFile != "")
+	if unreadable > 0 { // was darin liegt, wurde nicht geprüft
+		return fmt.Errorf("Nicht lesbare Ordner: %d, die Gründe stehen oben", unreadable)
+	}
+	return err
 }
 
 // repairResult meldet das Ergebnis; ohne eine einzige geprüfte Datei gibt es keinen Haken.
@@ -135,16 +139,20 @@ func repairResult(ok, rep, fail, broken int, withRef bool) error {
 	return nil
 }
 
-// repairInputs liefert die angegebenen Dateien, bei Ordnern deren Dateien (ohne Unterordner).
-func repairInputs(pos []string) ([]string, error) {
-	var files []string
+// repairInputs liefert die angegebenen Dateien, bei Ordnern deren Dateien (ohne Unterordner), und die Zahl der
+// Ordner, die sich nicht (vollständig) lesen ließen.
+func repairInputs(pos []string) (files []string, unreadable int, err error) {
 	for _, p := range pos {
 		st, err := os.Stat(p)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if st.IsDir() {
-			ents, _ := os.ReadDir(p)
+			ents, err := os.ReadDir(p)
+			if err != nil {
+				ui.Err("Ordner nicht lesbar: %s (%v)", p, err)
+				unreadable++
+			}
 			for _, e := range ents {
 				if !e.IsDir() {
 					files = append(files, filepath.Join(p, e.Name()))
@@ -154,5 +162,5 @@ func repairInputs(pos []string) ([]string, error) {
 			files = append(files, p)
 		}
 	}
-	return files, nil
+	return files, unreadable, nil
 }

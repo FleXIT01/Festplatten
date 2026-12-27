@@ -8,6 +8,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/ata"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/sanitize"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -70,6 +71,9 @@ func cmdOpal(args []string) error {
 		return err
 	}
 	defer d.Close()
+	if err := sanitize.CheckWholeDrive(d); err != nil {
+		return err
+	}
 	ui.Printf("  Ziel: %s\n", describe(inf))
 	if !ui.ConfirmDestructive("LÖSCHEN", "PSID-Werksreset: Laufwerksschlüssel wird vernichtet, alle Daten sind unwiederbringlich weg") {
 		return fmt.Errorf("abgebrochen")

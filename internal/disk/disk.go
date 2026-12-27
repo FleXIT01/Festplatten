@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -440,6 +441,15 @@ func GuardOutput(p string) error {
 // ResolvePath wandelt Kurzformen in echte Pfade um:
 // "sda" → /dev/sda, "1"/"PhysicalDrive1" → \\.\PhysicalDrive1, "disk2" → /dev/disk2.
 func ResolvePath(p string) string {
+	// Verknüpfung auf ein Gerät (/dev/disk/by-id/…, /dev/mapper/…): das Gerät selbst nehmen. Sonst gälte z. B. die
+	// Systemplatte über die Verknüpfung als Image-Datei und wäre nicht geschützt.
+	if runtime.GOOS != "windows" {
+		if st, err := os.Lstat(p); err == nil && st.Mode()&os.ModeSymlink != 0 {
+			if real, err := filepath.EvalSymlinks(p); err == nil && isDeviceFile(real) {
+				return real
+			}
+		}
+	}
 	if _, err := os.Stat(p); err == nil && !strings.HasPrefix(p, `\\.\`) {
 		if runtime.GOOS != "windows" || !isAllDigits(p) {
 			return p

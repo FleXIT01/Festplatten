@@ -178,6 +178,9 @@ func hwUsable(c *sanitize.Caps, prefer []string) (id, name, why string) {
 // makeAutoPlan wählt das Vorgehen passend zur Laufwerksart.
 func makeAutoPlan(d disk.Device, inf *disk.Info, vm wipe.VerifyMode) *wipePlan {
 	cl, _ := classifyDrive(d, inf)
+	if !d.IsFile() && disk.IsPartition(d.Path()) {
+		return partitionPlan(cl, vm)
+	}
 	p := &wipePlan{Class: cl, Verify: vm, RemoveHPA: true}
 	if !d.IsFile() {
 		p.caps, _ = sanitize.Detect(d)
@@ -228,6 +231,19 @@ func makeAutoPlan(d disk.Device, inf *disk.Info, vm wipe.VerifyMode) *wipePlan {
 	return p
 }
 
+// partitionPlan: Nur überschreiben. Was die Firmware erledigt, träfe das ganze Laufwerk mit allen Partitionen.
+func partitionPlan(cl driveKind, vm wipe.VerifyMode) *wipePlan {
+	m := wipe.Methods["nist-random"]
+	if cl.ID == "hdd" {
+		m = wipe.Methods["fpt-secure"]
+	}
+	if cl.Flash {
+		vm = wipe.VerifyAll
+	}
+	return &wipePlan{Class: cl, Overwrite: &m, Verify: vm, Trim: cl.Flash, Notes: []string{
+		"Nur diese Partition: Firmware-Löschung und HPA-Entfernung wirken auf das ganze Laufwerk und sind deshalb ausgeschlossen (NIST „Clear“)."}}
+}
+
 // raidVolumeNotes erklärt, was beim Löschen eines logischen RAID-Laufwerks fehlt und wie man es besser macht.
 func raidVolumeNotes(inf *disk.Info) []string {
 	rc := disk.DetectRAIDController(inf)
@@ -267,8 +283,9 @@ func flashHints(d disk.Device, inf *disk.Info, why string) []string {
 // manualPlan: ausdrücklich gewähltes Verfahren (wie bisher), optional mit Hardware-Löschung zuerst.
 func manualPlan(d disk.Device, inf *disk.Info, m wipe.Method, vm wipe.VerifyMode, sanFirst, removeHPA bool) *wipePlan {
 	cl, _ := classifyDrive(d, inf)
-	p := &wipePlan{Class: cl, Overwrite: &m, Verify: vm, RemoveHPA: removeHPA}
-	if !d.IsFile() {
+	part := !d.IsFile() && disk.IsPartition(d.Path())
+	p := &wipePlan{Class: cl, Overwrite: &m, Verify: vm, RemoveHPA: removeHPA && !part}
+	if !d.IsFile() && !part {
 		if r, err := smart.Read(d); err == nil {
 			p.reallocated, p.written = r.Reallocated, r.BytesWritten
 		}

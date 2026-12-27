@@ -53,7 +53,7 @@ function diskOptions(f, cur) {
   let o = `<option value="">– bitte wählen –</option>`;
   for (const d of S.disks) {
     if (f.removable && !d.removable && !/USB|SD/i.test(d.transport + d.media)) continue;
-    const lock = f.write && d.system;
+    const lock = (typeof f.write === 'function' ? f.write(W.val) : f.write) && d.system; // Hardware-Prüfung: nur lesend ist auch das Systemlaufwerk wählbar
     o += `<option value="${esc(d.path)}" ${d.path === cur ? 'selected' : ''} ${lock ? 'disabled' : ''}>${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}${lock ? ' (Systemlaufwerk, gesperrt)' : ''}</option>`;
     if (f.parts && !lock) for (const p of d.partitions || []) { // Windows: mit Buchstaben („E:“), sonst /dev/sdb1
       const v = S.info.os === 'windows' ? (/^[A-Z]:$/i.test(p.name) ? p.name : '') : p.path;
@@ -123,7 +123,9 @@ function renderTask(v) {
   const upd = () => { readForm(); let txt; try { txt = 'fpt ' + taskArgs().map(a => /\s/.test(a) ? `"${a}"` : a).join(' '); } catch (e) { txt = '…'; } $('#sum').innerHTML = summaryHTML() + `<div class="cmd" style="margin-top:10px">${esc(txt)}</div>`; };
   $('#form').addEventListener('input', upd);
   W.rendered = JSON.stringify(W.val); // Stand beim Zeichnen: abhängige Felder/Hilfetexte neu zeichnen, wenn sich etwas geändert hat
-  $('#form').addEventListener('change', e => { upd(); if (t.fields.some(f => f.show || typeof f.help === 'function') && W.rendered !== JSON.stringify(W.val) && e.target.tagName !== 'INPUT') renderTask(v); });
+  $('#form').addEventListener('change', e => { upd(); // Häkchen, das die Laufwerksauswahl sperrt, zeichnet ebenfalls neu
+    const redraw = t.fields.some(f => typeof f.write === 'function') || t.fields.some(f => f.show || typeof f.help === 'function') && e.target.tagName !== 'INPUT';
+    if (redraw && W.rendered !== JSON.stringify(W.val)) renderTask(v); });
   $('#startBtn').onclick = startTask;
   upd();
   if (pf) peMount(val.dev, pf.k, upd);

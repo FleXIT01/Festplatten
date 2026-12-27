@@ -36,6 +36,19 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Fälschung erkannt ist kein Erfolg:** Der Befehl endet mit Fehler, die Oberfläche zeigt keinen grünen Haken.
 - **Hinweis bei anderen Befehlen:** Scheitert etwas an Lese- oder Schreibfehlern eines USB-Sticks oder einer Karte,
   weist fpt auf den Fälschungstest hin.
+- **Partition angegeben, ganze Platte gelöscht:** `fpt wipe`, `fpt sanitize`, `fpt hwtest --destructive` und der
+  Opal-Werksreset konnten bei einer Partition (z. B. `/dev/sda2`) die Löschung der Firmware auslösen, die immer das
+  ganze Laufwerk trifft. Jetzt wird eine Partition nur überschrieben bzw. mit Meldung abgelehnt.
+- **Gesperrtes Löschverfahren schrieb trotzdem:** Bevor `fpt sanitize` ablehnte („frozen“, nicht vorhanden), waren
+  schon Prüfmarken auf das Laufwerk geschrieben.
+- **Hardware-Prüfung:** Ein Laufwerk mit Zustand „SCHLECHT“ gilt als nicht bestanden, „VORSICHT“ als Warnung. Schlägt
+  das Speichern beim Schreibtest fehl, ist das ein Fehler. Gesperrte Verfahren stehen mit Grund als übersprungen da,
+  ein falsch geschriebenes `--method` bricht sofort ab. In der Oberfläche ist das Systemlaufwerk für die reine
+  (lesende) Prüfung wählbar.
+- **Schutz der Systemplatte über Verknüpfungen:** Wurde ein Laufwerk über eine Verknüpfung angegeben
+  (z. B. `/dev/disk/by-id/…`), galt es als Image-Datei – auch die Systemplatte war dann nicht geschützt.
+- **Oberflächentest mit Defekten:** endet jetzt mit Fehler, die Oberfläche zeigt keinen grünen Haken mehr.
+- **`fpt repair`:** Ein Ordner, der sich nicht lesen lässt, wird genannt und endet mit Fehler statt still übergangen.
 - **Beschädigte Fotos nicht mehr als „heil“:** Stand in einer JPEG-Datei schon am Anfang eine Ende-Marke, konnte die
   Dateisuche sie trotzdem als heil führen, obwohl kein Programm sie öffnet.
 - **Kein „1 Dateien“ mehr:** In Meldungen steht die Zahl jetzt hinten („Dateien gefunden: 1“), in allen Sprachen.

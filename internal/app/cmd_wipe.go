@@ -373,11 +373,17 @@ func cmdSanitize(args []string) error {
 	if *info {
 		return sanitizeInfo(pos[0])
 	}
+	if err := sanitize.CheckMethod(*method); err != nil && *method != "trim" {
+		return err
+	}
 	d, inf, err := openForWrite(pos[0], *forceSys, false)
 	if err != nil {
 		return err
 	}
 	defer d.Close()
+	if err := sanitize.CheckWholeDrive(d); err != nil {
+		return err
+	}
 	caps, err := sanitize.Detect(d)
 	if err != nil {
 		return err
@@ -389,6 +395,9 @@ func cmdSanitize(args []string) error {
 		if m == "" {
 			return fmt.Errorf("kein Hardware-Löschverfahren nutzbar – Alternative: fpt wipe %s", inf.Path)
 		}
+	}
+	if _, err := sanitize.Usable(caps, m); err != nil {
+		return err // vor der Rückfrage: gesperrt oder nicht vorhanden
 	}
 	if caps.HPA != nil && caps.HPA.HPAActive && strings.HasPrefix(m, "ata-secure") {
 		ui.Warn("HPA aktiv: Security Erase löscht nur den sichtbaren Bereich. Vorher 'fpt hpa %s --remove'.", inf.Path)

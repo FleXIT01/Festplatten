@@ -4212,4 +4212,12 @@ var enPairs = [...][2]string{
 	{"Ab %s lässt sich nichts lesen oder schreiben – dort ist kein Speicher", "From %s on nothing can be read or written – there is no memory there"},
 	{"Unlesbare oder nicht beschreibbare Prüfstellen: %d (erste bei %s). Das Laufwerk ist defekt – Daten sichern und ersetzen.", "Test spots that cannot be read or written: %d (first at %s). The drive is defective – back up your data and replace it."},
 	{"Ist das ein billiger USB-Stick oder eine Speicherkarte? Gefälschte Kapazität führt genau zu solchen Fehlern. Prüfen mit: fpt fakecheck %s", "Is this a cheap USB stick or memory card? Fake capacity causes exactly this kind of error. Check with: fpt fakecheck %s"},
+	{"%s ist eine Partition. Eine Löschung durch die Firmware trifft immer das ganze Laufwerk mit allen Partitionen – dafür das Laufwerk selbst angeben, oder nur diese Partition überschreiben (fpt wipe %s)", "%s is a partition. Erasing by firmware always hits the whole drive with all partitions – name the drive itself for that, or overwrite only this partition (fpt wipe %s)"},
+	{"%s ist eine Partition: --sanitize-first und --remove-hpa wirken auf das ganze Laufwerk und sind hier nicht erlaubt", "%s is a partition: --sanitize-first and --remove-hpa affect the whole drive and are not allowed here"},
+	{"Nur diese Partition: Firmware-Löschung und HPA-Entfernung wirken auf das ganze Laufwerk und sind deshalb ausgeschlossen (NIST „Clear“).", "This partition only: firmware erase and HPA removal affect the whole drive and are therefore left out (NIST \"Clear\")."},
+	{"%s ist eine Partition. Der Hardware-Test prüft immer ein ganzes Laufwerk – das Laufwerk selbst angeben", "%s is a partition. The hardware test always checks a whole drive – name the drive itself"},
+	{"unbekanntes Löschverfahren %q – möglich sind: auto, %s", "unknown erase method %q – possible: auto, %s"},
+	{"Speichern bei %d: %v", "Saving at %d: %v"},
+	{"Oberflächentest nicht bestanden – das Laufwerk ist defekt", "Surface test failed – the drive is defective"},
+	{"Nicht lesbare Ordner: %d, die Gründe stehen oben", "Folders that could not be read: %d, the reasons are shown above"},
 }

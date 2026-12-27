@@ -4168,6 +4168,14 @@ var nlPairs = [...][2]string{
 	{"From %s on nothing can be read or written – there is no memory there", "Vanaf %s kan niets worden gelezen of geschreven – daar zit geen geheugen"},
 	{"Test spots that cannot be read or written: %d (first at %s). The drive is defective – back up your data and replace it.", "Testplekken die niet gelezen of beschreven kunnen worden: %d (eerste bij %s). Het station is defect – maak een back-up en vervang het."},
 	{"Is this a cheap USB stick or memory card? Fake capacity causes exactly this kind of error. Check with: fpt fakecheck %s", "Is dit een goedkope USB-stick of geheugenkaart? Een valse capaciteit veroorzaakt precies zulke fouten. Controleer met: fpt fakecheck %s"},
+	{"%s is a partition. Erasing by firmware always hits the whole drive with all partitions – name the drive itself for that, or overwrite only this partition (fpt wipe %s)", "%s is een partitie. Wissen door de firmware treft altijd het hele station met alle partities – geef daarvoor het station zelf op, of overschrijf alleen deze partitie (fpt wipe %s)"},
+	{"%s is a partition: --sanitize-first and --remove-hpa affect the whole drive and are not allowed here", "%s is een partitie: --sanitize-first en --remove-hpa werken op het hele station en zijn hier niet toegestaan"},
+	{"This partition only: firmware erase and HPA removal affect the whole drive and are therefore left out (NIST \"Clear\").", "Alleen deze partitie: firmwarewissen en HPA-verwijdering werken op het hele station en zijn daarom uitgesloten (NIST „Clear”)."},
+	{"%s is a partition. The hardware test always checks a whole drive – name the drive itself", "%s is een partitie. De hardwaretest controleert altijd een heel station – geef het station zelf op"},
+	{"unknown erase method %q – possible: auto, %s", "onbekende wismethode %q – mogelijk: auto, %s"},
+	{"Saving at %d: %v", "Opslaan bij %d: %v"},
+	{"Surface test failed – the drive is defective", "Oppervlaktetest niet geslaagd – het station is defect"},
+	{"Folders that could not be read: %d, the reasons are shown above", "Onleesbare mappen: %d, de redenen staan hierboven"},
 }
 
 func init() { register("nl", nlPairs[:]) }

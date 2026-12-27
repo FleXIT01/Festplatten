@@ -76,6 +76,12 @@ func cmdHWTest(args []string) error {
 	if len(pos) != 1 {
 		return fmt.Errorf("genau ein Gerät angeben")
 	}
+	if err := sanitize.CheckMethod(*method); err != nil {
+		return err
+	}
+	if disk.IsPartition(pos[0]) {
+		return fmt.Errorf("%s ist eine Partition. Der Hardware-Test prüft immer ein ganzes Laufwerk – das Laufwerk selbst angeben", pos[0])
+	}
 	adminHint()
 	var d disk.Device
 	var inf *disk.Info
@@ -173,15 +179,14 @@ func (t *hwTest) readTests() {
 func (t *hwTest) writeTests(method string, allMethods bool) {
 	t.step("Schreiben und Zurücklesen", t.writeRead)
 	t.step("HPA setzen und wieder entfernen", t.setHPA)
-	var methods []string
-	if t.caps != nil {
-		for _, o := range t.caps.Options {
-			if o.Available && o.Blocked == "" && o.ID != "trim" && (allMethods || o.ID == method || (method == "auto" && o.ID == t.caps.Recommend)) {
-				methods = append(methods, o.ID)
-			}
-		}
+	methods, blocked := selectMethods(t.caps, method, allMethods)
+	for _, o := range blocked { // vorhanden, aber gesperrt (meist „frozen“): nicht geprüft, mit Grund
+		o := o
+		t.step(fmt.Sprintf(ui.N("Hardware-Löschung %s"), o.ID), func() (string, string, interface{}) {
+			return "ÜBERSPRUNGEN", o.Blocked, nil
+		})
 	}
-	if len(methods) == 0 {
+	if len(methods) == 0 && len(blocked) == 0 {
 		t.step("Hardware-Löschung", func() (string, string, interface{}) {
 			return "NICHT UNTERSTÜTZT", ui.N("kein nutzbares Verfahren"), nil
 		})
@@ -190,6 +195,25 @@ func (t *hwTest) writeTests(method string, allMethods bool) {
 		m := m
 		t.step(fmt.Sprintf(ui.N("Hardware-Löschung %s"), m), func() (string, string, interface{}) { return t.erase(m) })
 	}
+}
+
+// selectMethods liefert die zu prüfenden Löschverfahren und die gewünschten, aber gesperrten.
+func selectMethods(c *sanitize.Caps, method string, all bool) (run []string, blocked []sanitize.Option) {
+	if c == nil {
+		return nil, nil
+	}
+	for _, o := range c.Options {
+		want := all || o.ID == method ||
+			method == "auto" && (o.ID == c.Recommend || c.Recommend == "" && o.Blocked != "")
+		switch {
+		case !want || !o.Available || o.ID == "trim":
+		case o.Blocked != "":
+			blocked = append(blocked, o)
+		default:
+			run = append(run, o.ID)
+		}
+	}
+	return run, blocked
 }
 
 // save schreibt das Protokoll als JSON und Text nach outDir und liefert die JSON-Datei und die Zahl der Fehler.
@@ -260,7 +284,18 @@ func (t *hwTest) smart() (string, string, interface{}) {
 	if err != nil {
 		return "NICHT UNTERSTÜTZT", err.Error(), nil
 	}
-	return "OK", smartLine(r), r
+	return healthStatus(r.Health), smartLine(r), r
+}
+
+// healthStatus: Ein krankes Laufwerk besteht die Prüfung nicht.
+func healthStatus(health string) string {
+	switch health {
+	case "SCHLECHT":
+		return "FEHLER"
+	case "VORSICHT":
+		return "WARNUNG"
+	}
+	return "OK"
 }
 
 // eraseMethods fragt ab, welche Löschbefehle das Laufwerk anbietet.
@@ -451,7 +486,9 @@ func fillRandom(d disk.Device, n int) (int, error) {
 		if _, err := d.WriteAt(w, off); err != nil {
 			return i, fmt.Errorf("Schreiben bei %d: %v", off, err)
 		}
-		_ = d.Sync()
+		if err := d.Sync(); err != nil {
+			return i, fmt.Errorf("Speichern bei %d: %v", off, err)
+		}
 		if _, err := d.ReadAt(r, off); err != nil {
 			return i, fmt.Errorf("Lesen bei %d: %v", off, err)
 		}

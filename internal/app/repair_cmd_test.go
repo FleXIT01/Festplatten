@@ -34,3 +34,21 @@ func TestRepairCommand(t *testing.T) {
 		t.Fatalf("repariertes JPEG fehlt/ohne EOI: %v", err)
 	}
 }
+
+// Ein nicht lesbarer Ordner wird genannt und endet nicht als Erfolg.
+func TestRepairUnreadableFolder(t *testing.T) {
+	if os.Getuid() == 0 || os.PathSeparator == '\\' {
+		t.Skip("Dateirechte wirken hier nicht")
+	}
+	dir := filepath.Join(t.TempDir(), "zu")
+	if err := os.Mkdir(dir, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+	if _, unreadable, err := repairInputs([]string{dir}); err != nil || unreadable != 1 {
+		t.Fatal(unreadable, err)
+	}
+	if err := cmdRepair([]string{dir}); err == nil || !strings.Contains(err.Error(), "Ordner") {
+		t.Fatal(err)
+	}
+}

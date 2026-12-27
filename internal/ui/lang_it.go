@@ -4168,6 +4168,14 @@ var itPairs = [...][2]string{
 	{"From %s on nothing can be read or written – there is no memory there", "Da %s in poi non si può leggere né scrivere nulla: lì non c'è memoria"},
 	{"Test spots that cannot be read or written: %d (first at %s). The drive is defective – back up your data and replace it.", "Punti di prova non leggibili o non scrivibili: %d (il primo a %s). L'unità è difettosa: salvare i dati e sostituirla."},
 	{"Is this a cheap USB stick or memory card? Fake capacity causes exactly this kind of error. Check with: fpt fakecheck %s", "È una chiavetta USB o una scheda di memoria economica? Una capacità falsa causa proprio errori come questi. Controllare con: fpt fakecheck %s"},
+	{"%s is a partition. Erasing by firmware always hits the whole drive with all partitions – name the drive itself for that, or overwrite only this partition (fpt wipe %s)", "%s è una partizione. La cancellazione tramite firmware colpisce sempre l'intera unità con tutte le partizioni: indicare l'unità, oppure sovrascrivere solo questa partizione (fpt wipe %s)"},
+	{"%s is a partition: --sanitize-first and --remove-hpa affect the whole drive and are not allowed here", "%s è una partizione: --sanitize-first e --remove-hpa agiscono sull'intera unità e qui non sono consentiti"},
+	{"This partition only: firmware erase and HPA removal affect the whole drive and are therefore left out (NIST \"Clear\").", "Solo questa partizione: la cancellazione tramite firmware e la rimozione dell'HPA agiscono sull'intera unità e sono quindi escluse (NIST «Clear»)."},
+	{"%s is a partition. The hardware test always checks a whole drive – name the drive itself", "%s è una partizione. Il test hardware controlla sempre un'unità intera: indicare l'unità"},
+	{"unknown erase method %q – possible: auto, %s", "metodo di cancellazione sconosciuto %q – possibili: auto, %s"},
+	{"Saving at %d: %v", "Salvataggio a %d: %v"},
+	{"Surface test failed – the drive is defective", "Test della superficie non superato: l'unità è difettosa"},
+	{"Folders that could not be read: %d, the reasons are shown above", "Cartelle non leggibili: %d, i motivi sono indicati sopra"},
 }
 
 func init() { register("it", itPairs[:]) }

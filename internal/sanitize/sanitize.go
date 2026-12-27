@@ -244,28 +244,65 @@ type Result struct {
 }
 
 // Run führt das gewählte Verfahren aus.
+// CheckWholeDrive lehnt Partitionen ab: Löschbefehle der Firmware treffen immer das ganze Laufwerk.
+func CheckWholeDrive(d disk.Device) error {
+	if d.IsFile() || !disk.IsPartition(d.Path()) {
+		return nil
+	}
+	return fmt.Errorf("%s ist eine Partition. Eine Löschung durch die Firmware trifft immer das ganze Laufwerk mit allen Partitionen – dafür das Laufwerk selbst angeben, oder nur diese Partition überschreiben (fpt wipe %s)", d.Path(), d.Path())
+}
+
+// Usable prüft, ob das Verfahren auf diesem Laufwerk laufen kann – bevor irgendetwas geschrieben wird.
+func Usable(c *Caps, method string) (*Option, error) {
+	if method == "auto" || method == "" {
+		method = c.Recommend
+	}
+	for i := range c.Options {
+		if o := &c.Options[i]; o.ID == method {
+			switch {
+			case !o.Available:
+				return o, errors.New(o.Name + " wird vom Laufwerk nicht unterstützt")
+			case o.Blocked != "":
+				return o, errors.New(o.Blocked)
+			}
+			return o, nil
+		}
+	}
+	return nil, fmt.Errorf("Verfahren %q für dieses Laufwerk nicht verfügbar", method)
+}
+
+// methodIDs sind alle Namen, die Detect vergibt (ohne TRIM).
+var methodIDs = []string{"nvme-sanitize-crypto", "nvme-sanitize-block", "nvme-sanitize-overwrite", "nvme-format-crypto", "nvme-format-erase",
+	"ata-sanitize-crypto", "ata-sanitize-block", "ata-sanitize-overwrite", "ata-enhanced-erase", "ata-secure-erase",
+	"scsi-sanitize-crypto", "scsi-sanitize-block", "scsi-sanitize-overwrite"}
+
+// CheckMethod lehnt Verfahrensnamen ab, die es nicht gibt (Tippfehler).
+func CheckMethod(id string) error {
+	if id == "auto" {
+		return nil
+	}
+	for _, m := range methodIDs {
+		if m == id {
+			return nil
+		}
+	}
+	return fmt.Errorf("unbekanntes Löschverfahren %q – möglich sind: auto, %s", id, strings.Join(methodIDs, ", "))
+}
+
 func Run(d disk.Device, c *Caps, method string, password string, owPasses int) *Result {
+	if err := CheckWholeDrive(d); err != nil {
+		return &Result{Method: method, Started: time.Now(), Finished: time.Now(), Error: err.Error()}
+	}
 	if method == "auto" || method == "" {
 		method = c.Recommend
 	}
 	r := &Result{Method: method, Started: time.Now()}
-	var opt *Option
-	for i := range c.Options {
-		if c.Options[i].ID == method {
-			opt = &c.Options[i]
-		}
+	opt, err := Usable(c, method)
+	if opt != nil {
+		r.Name = opt.Name
 	}
-	if opt == nil {
-		r.Error = fmt.Sprintf("Verfahren %q für dieses Laufwerk nicht verfügbar", method)
-		return r
-	}
-	r.Name = opt.Name
-	if !opt.Available {
-		r.Error = opt.Name + " wird vom Laufwerk nicht unterstützt"
-		return r
-	}
-	if opt.Blocked != "" {
-		r.Error = opt.Blocked
+	if err != nil {
+		r.Error = err.Error()
 		return r
 	}
 	logf := func(f string, a ...interface{}) {
@@ -274,7 +311,6 @@ func Run(d disk.Device, c *Caps, method string, password string, owPasses int) *
 	}
 	prog := ui.NewPercent(opt.Name)
 	onProg := func(p ata.SanitizeProgress) { prog.Set(int64(p.Percent * 100)) }
-	var err error
 	switch {
 	case strings.HasPrefix(method, "nvme-sanitize-"):
 		kind := strings.TrimPrefix(method, "nvme-sanitize-")

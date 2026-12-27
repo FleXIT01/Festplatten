@@ -98,16 +98,25 @@ func cmdSurface(args []string) error {
 	if err != nil {
 		return err
 	}
-	var stopErr error
-	if r.Stopped {
-		stopErr = fmt.Errorf("abgebrochen – nicht das ganze Laufwerk ist geprüft")
-	}
+	stopErr := surfaceError(r)
 	if *asJSON {
 		printJSON(r)
 		return stopErr
 	}
 	printSurface(r, d)
 	return stopErr
+}
+
+// surfaceError: Ein abgebrochener Test und ein defektes Laufwerk sind kein Erfolg (sonst zeigt die Oberfläche
+// einen grünen Haken).
+func surfaceError(r *diag.SurfaceResult) error {
+	switch {
+	case r.Stopped:
+		return fmt.Errorf("abgebrochen – nicht das ganze Laufwerk ist geprüft")
+	case strings.HasPrefix(r.Verdict, "DEFEKT"):
+		return fmt.Errorf("Oberflächentest nicht bestanden – das Laufwerk ist defekt")
+	}
+	return nil
 }
 
 func printSurface(r *diag.SurfaceResult, d disk.Device) {

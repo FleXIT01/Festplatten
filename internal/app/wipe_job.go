@@ -155,6 +155,13 @@ func (j *wipeJob) setRange(rangeArg string, partNo int, pos []string) (err error
 		ui.Info("Teillöschung: nur Partition %d (Byte %d–%d, %s)", partNo, j.start, j.end, ui.SI(j.end-j.start))
 	}
 	j.ranged = rangeArg != "" || partNo > 0
+	if j.sanFirst || j.removeHPA {
+		for _, p := range pos {
+			if disk.IsPartition(p) {
+				return fmt.Errorf("%s ist eine Partition: --sanitize-first und --remove-hpa wirken auf das ganze Laufwerk und sind hier nicht erlaubt", p)
+			}
+		}
+	}
 	switch {
 	case j.ranged && j.quick:
 		return fmt.Errorf("--quick löscht Signaturen aller Partitionen und ist bei einer Teillöschung (--range/--part) nicht erlaubt")
