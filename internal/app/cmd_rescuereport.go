@@ -367,50 +367,11 @@ func cmdRescueReport(args []string) error {
 	}
 	r := &rescueReport{Created: time.Now(), Org: cfg.Organization, Examiner: *exam, Customer: *cust, Order: *order, Note: *note}
 	if *dev != "" || *model != "" || *serial != "" {
-		r.Device = &reportDevice{Model: *model, Serial: *serial}
-		if *dev != "" {
-			var inf *disk.Info
-			if simEnabled(*dev) {
-				_, inf = openSim(*dev)
-			} else {
-				inf = disk.InfoFor(*dev)
-			}
-			if inf != nil {
-				if r.Device.Model == "" {
-					r.Device.Model = inf.Model
-				}
-				if r.Device.Serial == "" {
-					r.Device.Serial = inf.Serial
-				}
-				r.Device.Size, r.Device.Media = inf.Size, inf.MediaType()
-			}
-			if d, err := openRead(*dev, false); err == nil {
-				if rep, err := smart.Read(d); err == nil && rep != nil {
-					r.Device.Health, r.Device.Reasons = rep.Health, rep.Reasons
-				}
-				if r.Device.Size == 0 {
-					r.Device.Size = d.Size()
-				}
-				d.Close()
-			}
-		}
+		r.Device = readReportDevice(*dev, *model, *serial)
 	}
 	if *mapFile != "" {
-		m, err := rescue.LoadMap(*mapFile, 0)
-		if err != nil {
-			return fmt.Errorf("Mapdatei: %v", err)
-		}
-		if m.Size == 0 && len(m.Regions) > 0 {
-			m.Size = m.Regions[len(m.Regions)-1].End()
-		}
-		if err := m.ValidateLayout(); err != nil {
-			return fmt.Errorf("Mapdatei %s: %v", *mapFile, err)
-		}
-		r.Map = mapSummary(m)
-		if r.Device == nil {
-			r.Device = &reportDevice{Size: m.Size}
-		} else if r.Device.Size == 0 {
-			r.Device.Size = m.Size
+		if err := r.addMap(*mapFile); err != nil {
+			return err
 		}
 	}
 	if *files != "" {
@@ -425,10 +386,7 @@ func cmdRescueReport(args []string) error {
 		printJSON(r)
 		return nil
 	}
-	var logo []byte
-	if i := strings.Index(cfg.LogoDataURI, ","); strings.HasPrefix(cfg.LogoDataURI, "data:") && i > 0 {
-		logo, _ = base64.StdEncoding.DecodeString(cfg.LogoDataURI[i+1:])
-	}
+	logo := logoFromDataURI(cfg.LogoDataURI)
 	if err := writeOutput(*out, renderRescueReport(r, logo), 0o644); err != nil {
 		return err
 	}
@@ -437,6 +395,70 @@ func cmdRescueReport(args []string) error {
 		ui.Info("%s", s)
 	}
 	return nil
+}
+
+// readReportDevice stellt die Angaben zum Datenträger zusammen; dev (falls angegeben) wird nur
+// gelesen, model und serial gehen den gelesenen Werten vor.
+func readReportDevice(dev, model, serial string) *reportDevice {
+	r := &reportDevice{Model: model, Serial: serial}
+	if dev == "" {
+		return r
+	}
+	var inf *disk.Info
+	if simEnabled(dev) {
+		_, inf = openSim(dev)
+	} else {
+		inf = disk.InfoFor(dev)
+	}
+	if inf != nil {
+		if r.Model == "" {
+			r.Model = inf.Model
+		}
+		if r.Serial == "" {
+			r.Serial = inf.Serial
+		}
+		r.Size, r.Media = inf.Size, inf.MediaType()
+	}
+	if d, err := openRead(dev, false); err == nil {
+		if rep, err := smart.Read(d); err == nil && rep != nil {
+			r.Health, r.Reasons = rep.Health, rep.Reasons
+		}
+		if r.Size == 0 {
+			r.Size = d.Size()
+		}
+		d.Close()
+	}
+	return r
+}
+
+// addMap übernimmt den Stand des Rettungsvorgangs aus der Mapdatei.
+func (r *rescueReport) addMap(mapFile string) error {
+	m, err := rescue.LoadMap(mapFile, 0)
+	if err != nil {
+		return fmt.Errorf("Mapdatei: %v", err)
+	}
+	if m.Size == 0 && len(m.Regions) > 0 {
+		m.Size = m.Regions[len(m.Regions)-1].End()
+	}
+	if err := m.ValidateLayout(); err != nil {
+		return fmt.Errorf("Mapdatei %s: %v", mapFile, err)
+	}
+	r.Map = mapSummary(m)
+	if r.Device == nil {
+		r.Device = &reportDevice{Size: m.Size}
+	} else if r.Device.Size == 0 {
+		r.Device.Size = m.Size
+	}
+	return nil
+}
+
+// logoFromDataURI liefert die Bilddaten des Firmenlogos aus der Einstellung (leer, wenn keines).
+func logoFromDataURI(uri string) []byte {
+	var logo []byte
+	if i := strings.Index(uri, ","); strings.HasPrefix(uri, "data:") && i > 0 {
+		logo, _ = base64.StdEncoding.DecodeString(uri[i+1:])
+	}
+	return logo
 }
 
 // renderRescueReport setzt den Bericht als A4-PDF.

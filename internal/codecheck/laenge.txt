@@ -34,7 +34,6 @@
 106 internal/disk/disk_darwin.go List
 106 internal/vdisk/ewf2.go openEWF2
 106 internal/zstd/zstd.go readHuffman
-105 internal/app/cmd_rescuereport.go cmdRescueReport
 104 internal/fde/inplace.go StartInPlace
 104 internal/fsx/fat.go FAT.List
 104 internal/repair/mp4ref.go RebuildMP4

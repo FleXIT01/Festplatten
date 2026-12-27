@@ -143,3 +143,37 @@ func TestRescueReportNeedsInput(t *testing.T) {
 		t.Fatalf("überlappende Map angenommen:\n%s", out)
 	}
 }
+
+// Die Abbrüche von „fpt rescue-report“ und ein Bericht nur aus einer Mapdatei.
+func TestRescueReportAbbrueche(t *testing.T) {
+	dir := t.TempDir()
+	map1, _ := reportFixture(t)
+	kaputt := filepath.Join(dir, "kaputt.map")
+	if err := os.WriteFile(kaputt, []byte("keine Mapdatei\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pdf := filepath.Join(dir, "b.pdf")
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"extra", "--map", map1, "--out", pdf}, `unerwartete Angabe "extra"`},
+		{[]string{"--map", map1}, "--out BERICHT.pdf angeben"},
+		{[]string{"--map", kaputt, "--out", pdf}, "Mapdatei"},
+		{[]string{"--map", filepath.Join(dir, "fehlt.map"), "--out", pdf}, "Mapdatei: "},
+		{[]string{"--files", filepath.Join(dir, "fehlt"), "--out", pdf}, "fehlt"},
+	} {
+		code, out := runFpt(t, append([]string{"rescue-report"}, c.args...)...)
+		if code == 0 || !strings.Contains(out, c.want) {
+			t.Errorf("%v: Exit %d, ohne %q:\n%s", c.args, code, c.want, out)
+		}
+	}
+	out := mustOK(t, "rescue-report", "--map", map1, "--json")
+	var r rescueReport
+	if err := json.Unmarshal([]byte(out[strings.Index(out, "{"):]), &r); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if r.Device == nil || r.Device.Size == 0 || r.Device.Size != r.Map.Size || r.Files != nil {
+		t.Errorf("Größe aus der Mapdatei: %+v %+v", r.Device, r.Map)
+	}
+}
