@@ -130,10 +130,10 @@ func certExport(args []string, pub, out string) error {
 		return err
 	}
 	if out != "-" {
-		ui.OK("%d Zertifikate exportiert: %s", len(recs)-invalid, out)
+		ui.OK("Zertifikate exportiert: %d (%s)", len(recs)-invalid, out)
 	}
 	if invalid > 0 {
-		ui.Warn("%d Datei(en) mit ungültiger Signatur – nur mit Dateiname und Grund aufgeführt", invalid)
+		ui.Warn("Dateien mit ungültiger Signatur: %d – nur mit Dateiname und Grund aufgeführt", invalid)
 	}
 	return nil
 }

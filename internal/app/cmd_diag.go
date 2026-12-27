@@ -293,7 +293,7 @@ func cmdFake(args []string) error {
 		ui.Println("  " + ui.Green(ui.Tf("ECHT: %s", r.Detail)))
 	}
 	if r.Lost > 0 {
-		return fmt.Errorf("%d Prüfblöcke ließen sich nicht wiederherstellen – dort sind Daten verloren", r.Lost)
+		return fmt.Errorf("Nicht wiederherstellbare Prüfblöcke: %d – dort sind Daten verloren", r.Lost)
 	}
 	return nil
 }
@@ -530,7 +530,7 @@ func usbWindows(iso, dev, assets, label string, splitMB int) error {
 	if err != nil {
 		return err
 	}
-	ui.Printf("  Medium: %s – %d Dateien, %s\n", inf.Label, inf.Files, ui.SI(inf.Bytes))
+	ui.Printf("  Medium: %s – Dateien: %d, %s\n", inf.Label, inf.Files, ui.SI(inf.Bytes))
 	if inf.Image != "" {
 		ui.Printf("  Abbild: %s (%s)%s\n", inf.Image, ui.SI(inf.ImageSize), map[bool]string{true: " – wird für FAT32 geteilt (.swm)", false: ""}[inf.NeedsSplit])
 	}

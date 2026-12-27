@@ -166,7 +166,7 @@ func datamapJSON(source string, size, start, end int64, m *datamap.Map) map[stri
 func printDatamap(m *datamap.Map) {
 	scanned := m.Scanned()
 	if m.Step > datamap.Block {
-		ui.Info("Stichprobe: %d Blöcke, je %s einer – Anteile hochgerechnet", m.Blocks, ui.Bytes(m.Step))
+		ui.Info("Stichprobe: Blöcke: %d, je %s einer – Anteile hochgerechnet", m.Blocks, ui.Bytes(m.Step))
 	}
 	if scanned == 0 {
 		return

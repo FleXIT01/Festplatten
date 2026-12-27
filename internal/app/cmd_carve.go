@@ -157,7 +157,7 @@ func printCarveResult(st *carve.Stats, out string, ssd, dry, ok bool) {
 	for _, k := range keys {
 		ui.Printf("  %-8s %d\n", k, st.PerType[k])
 	}
-	ui.Printf("  Gesamt: %d Dateien, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
+	ui.Printf("  Gesamt: Dateien: %d, %s, Dauer %s (verworfene Fehlalarme: %d)\n", len(st.Files), ui.SI(st.Bytes), ui.Duration(st.Elapsed), st.Rejected)
 	printClasses(st.Files)
 	if ssd {
 		zeroShareHint(st.ZeroBytes, st.Scanned)
@@ -179,7 +179,7 @@ func printClasses(fs []carve.Found) {
 	if len(fs) == 0 {
 		return
 	}
-	ui.Printf("  Herkunft: %d Originaldaten · %d rekonstruiert (belegt) · %d Hypothese (unbelegt)\n",
+	ui.Printf("  Herkunft: Originaldaten: %d · rekonstruiert (belegt): %d · Hypothese (unbelegt): %d\n",
 		n[carve.ClassOriginal]+n[""], n[carve.ClassReconstructed], n[carve.ClassHypothesis])
 	if n[carve.ClassHypothesis] > 0 {
 		ui.Warn("Hypothesen sind plausibel zusammengesetzt, aber nicht bewiesen – Spalte „nachweis“ im Bericht nennt die unsicheren Stellen.")

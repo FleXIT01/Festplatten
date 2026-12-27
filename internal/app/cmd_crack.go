@@ -92,15 +92,15 @@ func cmdCrack(args []string) error {
 	})
 	switch {
 	case ok:
-		ui.OK("Kennwort gefunden: %q (nach %d Versuchen, %s)", pw, tried, ui.Duration(time.Since(t0)))
+		ui.OK("Kennwort gefunden: %q (Versuche: %d, %s)", pw, tried, ui.Duration(time.Since(t0)))
 		ui.Info("Öffnen: FPT_KEY=%q fpt unlock %s …", pw, pos[0])
 		return nil
 	case stopped():
-		return fmt.Errorf("abgebrochen – %d Kennwörter probiert, keines passt bisher", tried)
+		return fmt.Errorf("abgebrochen – probierte Kennwörter: %d, keines passt bisher", tried)
 	case *wordlist == "" && *mask == "":
 		return fmt.Errorf("weder --wordlist noch --mask angegeben")
 	}
-	return fmt.Errorf("kein Kennwort gefunden (%d probiert). Mit größerer Wortliste/Regeln oder GPU (--hash) erneut versuchen", tried)
+	return fmt.Errorf("kein Kennwort gefunden (probiert: %d). Mit größerer Wortliste/Regeln oder GPU (--hash) erneut versuchen", tried)
 }
 
 func crackKind(d disk.Device, off int64, veracrypt bool) (string, error) {
@@ -177,7 +177,7 @@ func crackSearch(jobs int, try func(string) bool, gen func(emit func(string) boo
 				return
 			case <-t.C:
 				n := tried.Load()
-				ui.Printf("\r  %d Kennwörter probiert (%.0f/s) …", n, float64(n)/time.Since(t0).Seconds())
+				ui.Printf("\r  Kennwörter probiert: %d (%.0f/s) …", n, float64(n)/time.Since(t0).Seconds())
 			}
 		}
 	}()

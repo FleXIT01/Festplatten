@@ -25,7 +25,7 @@ func TestCertExport(t *testing.T) {
 
 	csvOut := filepath.Join(t.TempDir(), "liste.csv")
 	out := mustOK(t, "cert", "export", dir, "--out", csvOut)
-	if !strings.Contains(out, "2 Zertifikate exportiert") || !strings.Contains(out, "1 Datei(en) mit ungültiger Signatur") {
+	if !strings.Contains(out, "Zertifikate exportiert: 2") || !strings.Contains(out, "Dateien mit ungültiger Signatur: 1") {
 		t.Fatalf("Ausgabe:\n%s", out)
 	}
 	raw, _ := os.ReadFile(csvOut)

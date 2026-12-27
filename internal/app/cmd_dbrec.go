@@ -61,7 +61,7 @@ func cmdDBRecover(args []string) error {
 		}); err != nil {
 			return err
 		}
-		ui.OK("%d Datensätze nach %s geschrieben (Spalten: Seite, RowID, Werte …)", len(res.Rows), *out)
+		ui.OK("Datensätze geschrieben: %d, nach %s (Spalten: Seite, RowID, Werte …)", len(res.Rows), *out)
 		return nil
 	}
 	shown := 0

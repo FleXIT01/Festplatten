@@ -91,7 +91,7 @@ func cmdClean(args []string) error {
 	if !r.result.Success {
 		return fmt.Errorf("Überschreiben fehlgeschlagen: %s", r.result.Error)
 	}
-	ui.OK("Ganzes Laufwerk überschrieben (%s, %d nicht beschreibbare Sektoren).", method.Name, len(r.result.BadSectors))
+	ui.OK("Ganzes Laufwerk überschrieben (%s, nicht beschreibbare Sektoren: %d).", method.Name, len(r.result.BadSectors))
 	if *proof {
 		r.prove()
 	}

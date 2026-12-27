@@ -157,7 +157,7 @@ func (j *cloneJob) copy(o imaging.Options) error {
 		ui.OK("Verifikation erfolgreich")
 	}
 	if res.ReadErrors > 0 {
-		ui.Warn("%d unlesbare Sektoren wurden mit Nullen gefüllt", res.ReadErrors)
+		ui.Warn("Unlesbare Sektoren mit Nullen gefüllt: %d", res.ReadErrors)
 	}
 	return nil
 }

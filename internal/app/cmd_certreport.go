@@ -75,9 +75,9 @@ func certReport(args []string, pub, out string) error {
 	if err := writeOutput(out, pdf, 0o644); err != nil {
 		return err
 	}
-	ui.OK("Sammel-Löschbericht: %s (%d Zertifikate)", out, len(ps))
+	ui.OK("Sammel-Löschbericht: %s (Zertifikate: %d)", out, len(ps))
 	if invalid > 0 {
-		ui.Warn("%d Datei(en) ohne gültige Signatur ausgelassen", invalid)
+		ui.Warn("Ohne gültige Signatur ausgelassene Dateien: %d", invalid)
 	}
 	return nil
 }
