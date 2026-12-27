@@ -24,7 +24,6 @@
 116 internal/resize/probe_linux.go Probe
 111 internal/disk/disk_linux.go List
 110 internal/carve/flac.go parseFlacFrame
-110 internal/cert/pdf.go RenderPDF
 110 internal/fsx/btrfs.go Btrfs.List
 109 internal/fde/bitlocker.go OpenBitLocker
 108 internal/fsx/apfs.go apIndex.addRecord
