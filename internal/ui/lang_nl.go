@@ -4123,6 +4123,19 @@ var nlPairs = [...][2]string{
 	{"recovery incomplete: %d files are missing, see the reasons above", "herstel onvolledig: %d bestanden ontbreken, de redenen staan hierboven"},
 	{"cancelled – %d media files checked, %d repaired: %w", "afgebroken – %d mediabestanden gecontroleerd, %d hersteld: %w"},
 	{"%d files could not be processed, see the reasons above", "%d bestanden konden niet worden verwerkt, de redenen staan hierboven"},
+	{"File not saved: %s (%v)", "Bestand niet opgeslagen: %s (%v)"},
+	{"File cannot be read: %s (%v)", "Bestand niet leesbaar: %s (%v)"},
+	{"content is not identical", "inhoud is niet gelijk"},
+	{"copy is incomplete", "de kopie is onvolledig"},
+	{"Copied, but the original was not deleted: %s (%v)", "Gekopieerd, maar het origineel is niet gewist: %s (%v)"},
+	{"Not deleted, the same file under a second name: %s", "Niet gewist, hetzelfde bestand onder een tweede naam: %s"},
+	{"Not deleted: %s (%v)", "Niet gewist: %s (%v)"},
+	{"Folder cannot be read: %s (%v)", "Map niet leesbaar: %s (%v)"},
+	{"stopped – duplicates deleted: %d", "gestopt – duplicaten gewist: %d"},
+	{"stopped, the destination is full or not writable (already sorted: %d): %w", "gestopt, het doel is vol of niet beschrijfbaar (al gesorteerd: %d): %w"},
+	{"the same file", "hetzelfde bestand"},
+	{"incomplete, the reasons are shown above – folders not read: %d, files not read or saved: %d, originals not deleted: %d", "onvolledig, de redenen staan hierboven – mappen niet gelezen: %d, bestanden niet gelezen of opgeslagen: %d, originelen niet gewist: %d"},
+	{"incomplete, the reasons are shown above – folders not read: %d, files not read: %d, duplicates not deleted: %d", "onvolledig, de redenen staan hierboven – mappen niet gelezen: %d, bestanden niet gelezen: %d, duplicaten niet gewist: %d"},
 }
 
 func init() { register("nl", nlPairs[:]) }

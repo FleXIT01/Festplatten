@@ -4123,6 +4123,19 @@ var plPairs = [...][2]string{
 	{"recovery incomplete: %d files are missing, see the reasons above", "odzyskiwanie niepełne: brakujących plików: %d, przyczyny podano wyżej"},
 	{"cancelled – %d media files checked, %d repaired: %w", "przerwano – sprawdzone pliki multimedialne: %d, naprawione: %d: %w"},
 	{"%d files could not be processed, see the reasons above", "nie udało się przetworzyć plików: %d, przyczyny podano wyżej"},
+	{"File not saved: %s (%v)", "Nie zapisano pliku: %s (%v)"},
+	{"File cannot be read: %s (%v)", "Nie można odczytać pliku: %s (%v)"},
+	{"content is not identical", "zawartość nie jest identyczna"},
+	{"copy is incomplete", "kopia jest niepełna"},
+	{"Copied, but the original was not deleted: %s (%v)", "Skopiowano, ale nie usunięto oryginału: %s (%v)"},
+	{"Not deleted, the same file under a second name: %s", "Nie usunięto, to ten sam plik pod drugą nazwą: %s"},
+	{"Not deleted: %s (%v)", "Nie usunięto: %s (%v)"},
+	{"Folder cannot be read: %s (%v)", "Nie można odczytać folderu: %s (%v)"},
+	{"stopped – duplicates deleted: %d", "przerwano – usunięte duplikaty: %d"},
+	{"stopped, the destination is full or not writable (already sorted: %d): %w", "przerwano, miejsce docelowe jest pełne lub tylko do odczytu (już posortowane: %d): %w"},
+	{"the same file", "ten sam plik"},
+	{"incomplete, the reasons are shown above – folders not read: %d, files not read or saved: %d, originals not deleted: %d", "niepełne, przyczyny powyżej – nieodczytane foldery: %d, pliki nieodczytane lub niezapisane: %d, nieusunięte oryginały: %d"},
+	{"incomplete, the reasons are shown above – folders not read: %d, files not read: %d, duplicates not deleted: %d", "niepełne, przyczyny powyżej – nieodczytane foldery: %d, nieodczytane pliki: %d, nieusunięte duplikaty: %d"},
 }
 
 func init() { register("pl", plPairs[:]) }

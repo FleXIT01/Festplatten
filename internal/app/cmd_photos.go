@@ -36,68 +36,124 @@ func cmdPhotos(args []string) error {
 		if err := need(pos, 3, c); err != nil {
 			return err
 		}
-		ui.Header("Fotos sortieren")
-		ui.Info("Lese Aufnahmedatum (EXIF) und ordne nach Jahr/Monat …")
-		r, err := photos.SortByDate(pos[1], pos[2], *move, !*keepDups, stopped)
-		if errors.Is(err, photos.ErrStopped) {
-			return fmt.Errorf("abgebrochen – %d Fotos sind schon einsortiert", r.Moved)
-		}
-		if err != nil {
-			return err
-		}
-		verb := "kopiert"
-		if *move {
-			verb = "verschoben"
-		}
-		ui.OK("%d Fotos %s nach %s", r.Moved, verb, pos[2])
-		if r.NoDate > 0 {
-			ui.Info("%d ohne EXIF-Datum – nach Dateidatum einsortiert", r.NoDate)
-		}
-		if r.Skipped > 0 {
-			ui.Info("%d Duplikate übersprungen", r.Skipped)
-		}
-		for _, e := range r.Examples {
-			ui.Printf("  z. B. %s\n", e)
-		}
-		return nil
-
+		return photosSort(pos[1], pos[2], *move, !*keepDups)
 	case "dups", "duplikate":
-		ui.Header("Doppelte Dateien")
-		p := ui.NewCount("Prüfe", 0)
-		groups, err := photos.FindDuplicates(pos[1], func(done, total int) {
-			if total > 0 {
-				p.SetOf("Prüfe", int64(done), int64(total))
+		return photosDups(pos[1], *del)
+	}
+	return fmt.Errorf("unbekannter Unterbefehl %q (sort, dups)", pos[0])
+}
+
+// photoWarnings: eine Meldung je Art von photos.Problem.
+var photoWarnings = [...]string{
+	photos.Ordner:    ui.N("Ordner nicht lesbar: %s (%v)"),
+	photos.Datei:     ui.N("Datei nicht lesbar: %s (%v)"),
+	photos.Speichern: ui.N("Datei nicht gespeichert: %s (%v)"),
+	photos.Original:  ui.N("Kopiert, aber Original nicht gelöscht: %s (%v)"),
+}
+
+func photosSort(src, dst string, move, dedup bool) error {
+	ui.Header("Fotos sortieren")
+	if _, err := os.Stat(src); err != nil {
+		return err
+	}
+	ui.Info("Lese Aufnahmedatum (EXIF) und ordne nach Jahr/Monat …")
+	var n [len(photoWarnings)]int
+	r, err := photos.SortByDate(src, dst, move, dedup, stopped, func(p photos.Problem) {
+		n[p.Art]++
+		ui.Warn(photoWarnings[p.Art], p.Path, p.Err)
+	})
+	if errors.Is(err, photos.ErrStopped) {
+		return fmt.Errorf("abgebrochen – %d Fotos sind schon einsortiert", r.Moved)
+	}
+	if err != nil {
+		return fmt.Errorf("abgebrochen, das Ziel ist voll oder nicht beschreibbar (schon einsortiert: %d): %w", r.Moved, err)
+	}
+	verb := "kopiert"
+	if move {
+		verb = "verschoben"
+	}
+	report := ui.OK
+	if n != [len(photoWarnings)]int{} {
+		report = ui.Info // kein Haken, wenn etwas fehlt
+	}
+	report("%d Fotos %s nach %s", r.Moved, verb, dst)
+	if r.NoDate > 0 {
+		ui.Info("%d ohne EXIF-Datum – nach Dateidatum einsortiert", r.NoDate)
+	}
+	if r.Skipped > 0 {
+		ui.Info("%d Duplikate übersprungen", r.Skipped)
+	}
+	for _, e := range r.Examples {
+		ui.Printf("  z. B. %s\n", e)
+	}
+	if n != [len(photoWarnings)]int{} {
+		return fmt.Errorf("unvollständig, die Gründe stehen oben – Ordner nicht gelesen: %d, Dateien nicht gelesen oder gespeichert: %d, Originale nicht gelöscht: %d",
+			n[photos.Ordner], n[photos.Datei]+n[photos.Speichern], n[photos.Original])
+	}
+	return nil
+}
+
+func photosDups(root string, del bool) error {
+	ui.Header("Doppelte Dateien")
+	p := ui.NewCount("Prüfe", 0)
+	var problems []photos.Problem
+	var n [len(photoWarnings)]int
+	groups, err := photos.FindDuplicates(root, func(done, total int) {
+		if total > 0 {
+			p.SetOf("Prüfe", int64(done), int64(total))
+		}
+	}, stopped, func(pr photos.Problem) { problems = append(problems, pr) })
+	p.Finish()
+	for _, pr := range problems { // erst nach der Fortschrittsanzeige
+		n[pr.Art]++
+		ui.Warn(photoWarnings[pr.Art], pr.Path, pr.Err)
+	}
+	if err != nil {
+		return err
+	}
+	var wasted int64
+	var deleted, left int
+	for _, g := range groups {
+		wasted += g.Size * int64(len(g.Files)-1)
+		ui.Printf("  %s × %d (%s je)\n", trunc(g.Files[0], 60), len(g.Files), ui.SI(g.Size))
+		for _, f := range g.Files[1:] {
+			ui.Printf("      = %s\n", f)
+			if !del {
+				continue
 			}
-		}, stopped)
-		p.Finish()
-		if err != nil {
-			return err
-		}
-		if len(groups) == 0 {
-			ui.OK("Keine Duplikate gefunden.")
-			return nil
-		}
-		var wasted int64
-		var deleted int
-		for _, g := range groups {
-			wasted += g.Size * int64(len(g.Files)-1)
-			ui.Printf("  %s × %d (%s je)\n", trunc(g.Files[0], 60), len(g.Files), ui.SI(g.Size))
-			for _, f := range g.Files[1:] {
-				ui.Printf("      = %s\n", f)
-				if *del {
-					if err := os.Remove(f); err == nil {
-						deleted++
-					}
-				}
+			if stopped() {
+				return fmt.Errorf("abgebrochen – Duplikate gelöscht: %d", deleted)
+			}
+			switch err := photos.RemoveDuplicate(g.Files[0], f); {
+			case err == nil:
+				deleted++
+			case errors.Is(err, photos.ErrSameFile):
+				ui.Info("Nicht gelöscht, dieselbe Datei unter zweitem Namen: %s", f)
+			default:
+				left++
+				ui.Warn("Nicht gelöscht: %s (%v)", f, err)
 			}
 		}
-		ui.OK("%d Gruppen, %s mehrfach belegt", len(groups), ui.SI(wasted))
-		if *del {
-			ui.OK("%d Duplikate gelöscht (je Gruppe die erste Datei behalten)", deleted)
+	}
+	complete := len(problems) == 0 && left == 0
+	report := ui.OK
+	if !complete {
+		report = ui.Info
+	}
+	switch {
+	case len(groups) == 0:
+		report("Keine Duplikate gefunden.")
+	default:
+		report("%d Gruppen, %s mehrfach belegt", len(groups), ui.SI(wasted))
+		if del {
+			report("%d Duplikate gelöscht (je Gruppe die erste Datei behalten)", deleted)
 		} else {
 			ui.Info("Mit --delete werden je Gruppe alle bis auf die erste Datei gelöscht.")
 		}
-		return nil
 	}
-	return fmt.Errorf("unbekannter Unterbefehl %q (sort, dups)", pos[0])
+	if !complete {
+		return fmt.Errorf("unvollständig, die Gründe stehen oben – Ordner nicht gelesen: %d, Dateien nicht gelesen: %d, Duplikate nicht gelöscht: %d",
+			n[photos.Ordner], n[photos.Datei], left)
+	}
+	return nil
 }

@@ -14,7 +14,11 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/atomicfile"
+	"github.com/flexit01/festplatten/internal/disk"
 )
 
 // FileInfo beschreibt eine Datei.
@@ -34,15 +38,45 @@ type DupGroup struct {
 // ErrStopped: vom Benutzer abgebrochen.
 var ErrStopped = errors.New("abgebrochen")
 
+// Art sagt, was nicht geklappt hat.
+type Art int
+
+const (
+	Ordner    Art = iota // Ordner nicht lesbar – was darin liegt, fehlt
+	Datei                // Datei nicht lesbar
+	Speichern            // das Ziel nimmt diese eine Datei nicht an (Name)
+	Original             // kopiert, aber das Original ließ sich nicht löschen
+)
+
+// Problem ist eine Datei oder ein Ordner, der nicht bearbeitet werden konnte.
+type Problem struct {
+	Art  Art
+	Path string
+	Err  error
+}
+
+func walkProblem(p string, fi os.FileInfo, err error) Problem {
+	art := Ordner
+	if (fi == nil && isPhoto(strings.ToLower(filepath.Ext(p)))) || (fi != nil && !fi.IsDir()) {
+		art = Datei
+	}
+	return Problem{art, p, err}
+}
+
 // FindDuplicates sucht inhaltsgleiche Dateien unter root (rekursiv). Erst nach Größe gruppieren,
-// dann nur bei gleicher Größe hashen (schnell).
-func FindDuplicates(root string, progress func(done, total int), stop func() bool) ([]DupGroup, error) {
+// dann nur bei gleicher Größe hashen (schnell). Was sich nicht lesen lässt, geht an melde.
+func FindDuplicates(root string, progress func(done, total int), stop func() bool, melde func(Problem)) ([]DupGroup, error) {
+	if _, err := os.Stat(root); err != nil {
+		return nil, err
+	}
 	bySize := map[int64][]string{}
-	var all []string
+	total := 0
 	filepath.Walk(root, func(p string, fi os.FileInfo, err error) error {
-		if err == nil && fi.Mode().IsRegular() && fi.Size() > 0 {
+		if err != nil {
+			melde(walkProblem(p, fi, err))
+		} else if fi.Mode().IsRegular() && fi.Size() > 0 {
 			bySize[fi.Size()] = append(bySize[fi.Size()], p)
-			all = append(all, p)
+			total++
 		}
 		return nil
 	})
@@ -60,9 +94,10 @@ func FindDuplicates(root string, progress func(done, total int), stop func() boo
 			h, err := hashFile(f)
 			done++
 			if progress != nil {
-				progress(done, len(all))
+				progress(done, total)
 			}
 			if err != nil {
+				melde(Problem{Datei, f, err})
 				continue
 			}
 			key := fmt.Sprintf("%d:%s", size, h)
@@ -85,6 +120,68 @@ func FindDuplicates(root string, progress func(done, total int), stop func() boo
 	return out, nil
 }
 
+// ErrSameFile: beide Namen zeigen auf dieselbe Datei. ErrDiffers: der Inhalt ist nicht (mehr) gleich.
+var (
+	ErrSameFile = errors.New("dieselbe Datei")
+	ErrDiffers  = errors.New("Inhalt nicht gleich")
+)
+
+// RemoveDuplicate löscht dup nur, wenn keep eine andere Datei mit genau demselben Inhalt ist. Verglichen wird
+// unmittelbar vor dem Löschen, Byte für Byte.
+func RemoveDuplicate(keep, dup string) error {
+	a, err := os.Lstat(keep)
+	if err != nil {
+		return err
+	}
+	b, err := os.Lstat(dup)
+	if err != nil {
+		return err
+	}
+	if !a.Mode().IsRegular() || !b.Mode().IsRegular() {
+		return ErrDiffers
+	}
+	if os.SameFile(a, b) {
+		return ErrSameFile
+	}
+	gleich, err := sameContent(keep, dup)
+	if err != nil {
+		return err
+	}
+	if !gleich {
+		return ErrDiffers
+	}
+	return os.Remove(dup)
+}
+
+func sameContent(a, b string) (bool, error) {
+	fa, err := os.Open(a)
+	if err != nil {
+		return false, err
+	}
+	defer fa.Close()
+	fb, err := os.Open(b)
+	if err != nil {
+		return false, err
+	}
+	defer fb.Close()
+	x, y := make([]byte, 64<<10), make([]byte, 64<<10)
+	for {
+		n, errA := io.ReadFull(fa, x)
+		m, errB := io.ReadFull(fb, y)
+		for _, err := range []error{errA, errB} {
+			if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
+				return false, err
+			}
+		}
+		if !bytes.Equal(x[:n], y[:m]) {
+			return false, nil
+		}
+		if errA != nil {
+			return true, nil
+		}
+	}
+}
+
 func hashFile(p string) (string, error) {
 	f, err := os.Open(p)
 	if err != nil {
@@ -100,69 +197,129 @@ func hashFile(p string) (string, error) {
 
 // SortResult hält das Ergebnis einer Sortierung.
 type SortResult struct {
-	Moved    int
+	Moved    int // vollständig kopiert bzw. verschoben
 	NoDate   int
 	Skipped  int // Duplikate übersprungen
 	Examples []string
 }
 
+type sorter struct {
+	dst         string
+	move, dedup bool
+	stop        func() bool
+	melde       func(Problem)
+	seen        map[string]bool
+	r           SortResult
+}
+
 // SortByDate sortiert Bilddateien aus src in dst/JJJJ/MM nach Aufnahmedatum (EXIF, sonst
 // Dateidatum). move=true verschiebt, sonst kopieren. dedup=true überspringt inhaltsgleiche Dateien.
-func SortByDate(src, dst string, move, dedup bool, stop func() bool) (*SortResult, error) {
-	r := &SortResult{}
-	seen := map[string]bool{}
-	err := filepath.Walk(src, func(p string, fi os.FileInfo, err error) error {
-		if stop != nil && stop() {
-			return ErrStopped
-		}
-		if err != nil || !fi.Mode().IsRegular() {
-			return nil
-		}
-		ext := strings.ToLower(filepath.Ext(p))
-		if !isPhoto(ext) {
-			return nil
-		}
-		when, ok := shotTime(p)
-		if !ok {
-			when = fi.ModTime()
-			r.NoDate++
-		}
-		sub := filepath.Join(dst, fmt.Sprintf("%04d", when.Year()), fmt.Sprintf("%02d", int(when.Month())))
-		if dedup {
-			if h, err := hashFile(p); err == nil {
-				if seen[h] {
-					r.Skipped++
-					return nil
-				}
-				seen[h] = true
-			}
-		}
-		if err := os.MkdirAll(sub, 0o755); err != nil {
-			return err
-		}
-		target := uniqueName(filepath.Join(sub, filepath.Base(p)))
-		var e error
-		if move {
-			e = os.Rename(p, target)
-			if e != nil { // über Dateisystemgrenzen: kopieren + löschen
-				if e = copyFile(p, target); e == nil {
-					os.Remove(p)
-				}
-			}
-		} else {
-			e = copyFile(p, target)
-		}
-		if e != nil {
-			return e
-		}
-		r.Moved++
-		if len(r.Examples) < 5 {
-			rel, _ := filepath.Rel(dst, target)
-			r.Examples = append(r.Examples, rel)
-		}
+// Was sich nicht lesen oder unter diesem Namen speichern lässt, geht an melde, dann kommt das nächste.
+// Ist das Ziel voll oder nicht beschreibbar, endet die Sortierung mit diesem Fehler.
+func SortByDate(src, dst string, move, dedup bool, stop func() bool, melde func(Problem)) (*SortResult, error) {
+	s := &sorter{dst: dst, move: move, dedup: dedup, stop: stop, melde: melde, seen: map[string]bool{}}
+	err := filepath.Walk(src, s.visit)
+	return &s.r, err
+}
+
+func (s *sorter) visit(p string, fi os.FileInfo, err error) error {
+	if s.stop != nil && s.stop() {
+		return ErrStopped
+	}
+	if err != nil {
+		s.melde(walkProblem(p, fi, err))
 		return nil
-	})
-	return r, err
+	}
+	if !fi.Mode().IsRegular() || !isPhoto(strings.ToLower(filepath.Ext(p))) {
+		return nil
+	}
+	return s.photo(p, fi)
+}
+
+// photo sortiert eine Datei ein. Ein Fehler als Rückgabe beendet die ganze Sortierung.
+func (s *sorter) photo(p string, fi os.FileInfo) error {
+	when, dated := shotTime(p)
+	if !dated {
+		when = fi.ModTime()
+	}
+	var hash string
+	if s.dedup {
+		h, err := hashFile(p)
+		if err != nil {
+			s.melde(Problem{Datei, p, err})
+			return nil
+		}
+		if s.seen[h] {
+			s.r.Skipped++
+			return nil
+		}
+		hash = h
+	}
+	sub := filepath.Join(s.dst, fmt.Sprintf("%04d", when.Year()), fmt.Sprintf("%02d", int(when.Month())))
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		return err
+	}
+	var kept error // Original ließ sich nicht löschen
+	target, err := uniqueName(filepath.Join(sub, filepath.Base(p)))
+	if err == nil {
+		if s.move {
+			kept, err = moveFile(p, target, fi.Size())
+		} else {
+			err = copyFile(p, target, fi.Size(), false)
+		}
+	}
+	if err != nil {
+		return s.failed(p, err)
+	}
+	if s.dedup {
+		s.seen[hash] = true // erst jetzt: eine gleiche Datei darf nur fehlen, wenn diese angekommen ist
+	}
+	if !dated {
+		s.r.NoDate++
+	}
+	if kept != nil {
+		s.melde(Problem{Original, p, kept})
+	} else {
+		s.r.Moved++
+	}
+	if len(s.r.Examples) < 5 {
+		rel, _ := filepath.Rel(s.dst, target)
+		s.r.Examples = append(s.r.Examples, rel)
+	}
+	return nil
+}
+
+// failed entscheidet nach einem Fehler beim Speichern: liegt es an dieser einen Datei (nicht lesbar, Name), geht es
+// mit der nächsten weiter, sonst liegt es am Ziel.
+func (s *sorter) failed(p string, err error) error {
+	if disk.SaysFull(err) {
+		return err
+	}
+	if errors.Is(err, errIncomplete) {
+		s.melde(Problem{Datei, p, err})
+		return nil
+	}
+	if _, readErr := hashFile(p); readErr != nil {
+		s.melde(Problem{Datei, p, readErr})
+		return nil
+	}
+	if errors.Is(err, syscall.ENAMETOOLONG) || errors.Is(err, syscall.EINVAL) {
+		s.melde(Problem{Speichern, p, err})
+		return nil
+	}
+	return err
+}
+
+// moveFile benennt um. Über Dateisystemgrenzen wird kopiert und das Original erst gelöscht, wenn die Kopie
+// vollständig auf dem Datenträger liegt. kept: die Kopie ist da, das Original ließ sich nicht löschen.
+func moveFile(src, dst string, size int64) (kept, err error) {
+	if os.Rename(src, dst) == nil {
+		return nil, nil
+	}
+	if err := copyFile(src, dst, size, true); err != nil {
+		return nil, err
+	}
+	return os.Remove(src), nil
 }
 
 func isPhoto(ext string) bool {
@@ -174,40 +331,55 @@ func isPhoto(ext string) bool {
 	return false
 }
 
-func uniqueName(p string) string {
-	if _, err := os.Stat(p); os.IsNotExist(err) {
-		return p
-	}
+func uniqueName(p string) (string, error) {
 	ext := filepath.Ext(p)
 	base := strings.TrimSuffix(p, ext)
+	c := p
 	for i := 2; ; i++ {
-		c := fmt.Sprintf("%s-%d%s", base, i, ext)
-		if _, err := os.Stat(c); os.IsNotExist(err) {
-			return c
+		_, err := os.Stat(c)
+		if os.IsNotExist(err) {
+			return c, nil
 		}
+		if err != nil { // z. B. keine Rechte: sonst würde hier endlos weitergezählt
+			return "", err
+		}
+		c = fmt.Sprintf("%s-%d%s", base, i, ext)
 	}
 }
 
-func copyFile(src, dst string) error {
+var errIncomplete = errors.New("Kopie unvollständig")
+
+// copyFile kopiert ganz oder gar nicht. sync: erst zurückkehren, wenn die Kopie auf dem Datenträger liegt.
+func copyFile(src, dst string, size int64, sync bool) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	out, err := os.Create(dst)
-	if err != nil {
+	err = atomicfile.Create(dst, func(tmp string) error {
+		out, err := os.Create(tmp)
+		if err != nil {
+			return err
+		}
+		n, err := io.Copy(out, in)
+		if err == nil && n < size {
+			err = errIncomplete
+		}
+		if err == nil && sync {
+			err = out.Sync()
+		}
+		if e := out.Close(); err == nil {
+			err = e
+		}
 		return err
+	})
+	if err == nil && sync {
+		if d, e := os.Open(filepath.Dir(dst)); e == nil {
+			_ = d.Sync() // auch der neue Verzeichniseintrag; unter Windows nicht möglich
+			d.Close()
+		}
 	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		_ = os.Remove(dst) // keine halbe Datei
-		return err
-	}
-	if err := out.Close(); err != nil {
-		_ = os.Remove(dst)
-		return err
-	}
-	return nil
+	return err
 }
 
 // shotTime liest das Aufnahmedatum aus EXIF (JPEG/TIFF). Liefert ok=false, wenn keins gefunden wird.

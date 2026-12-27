@@ -115,11 +115,18 @@ func cmdRepair(args []string) error {
 		}
 		ui.Printf("  %s  [%s] %s  (%s, öffenbar: %s)\n", filepath.Base(f), r.Kind, status, r.Action, openable)
 	}
-	ui.OK("%d Mediendateien geprüft, %d repariert", ok, rep)
+	return repairResult(ok, rep, fail, broken, *refFile != "")
+}
+
+// repairResult meldet das Ergebnis; ohne eine einzige geprüfte Datei gibt es keinen Haken.
+func repairResult(ok, rep, fail, broken int, withRef bool) error {
+	if ok > 0 {
+		ui.OK("%d Mediendateien geprüft, %d repariert", ok, rep)
+	}
 	if broken > 0 {
 		return fmt.Errorf("%d Dateien ließen sich nicht bearbeiten, die Gründe stehen oben", broken)
 	}
-	if ok == 0 && *refFile != "" && fail > 0 {
+	if ok == 0 && withRef && fail > 0 {
 		return fmt.Errorf("Video-Index ließ sich nicht neu aufbauen (siehe oben)")
 	}
 	if ok == 0 {

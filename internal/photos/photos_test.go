@@ -9,6 +9,10 @@ import (
 	"time"
 )
 
+func keinProblem(t *testing.T) func(Problem) {
+	return func(p Problem) { t.Errorf("%s: %v", p.Path, p.Err) }
+}
+
 // jpegWithExif baut ein winziges JPEG mit APP1-Exif und DateTimeOriginal.
 func jpegWithExif(dt string) []byte {
 	// TIFF (little endian), IFD0 mit einem Eintrag: Exif-Sub-IFD-Zeiger (0x8769)
@@ -56,7 +60,7 @@ func TestExifSortAndDedup(t *testing.T) {
 	os.WriteFile(filepath.Join(src, "c.jpg"), jpegWithExif("2019:01:02 08:00:00"), 0o644)
 	os.WriteFile(filepath.Join(src, "notiz.txt"), []byte("x"), 0o644)
 
-	r, err := SortByDate(src, dst, false, true, nil)
+	r, err := SortByDate(src, dst, false, true, nil, keinProblem(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,8 +90,48 @@ func TestFindDuplicates(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "1.bin"), bytes.Repeat([]byte("A"), 1000), 0o644)
 	os.WriteFile(filepath.Join(dir, "2.bin"), bytes.Repeat([]byte("A"), 1000), 0o644)
 	os.WriteFile(filepath.Join(dir, "3.bin"), bytes.Repeat([]byte("B"), 1000), 0o644)
-	g, err := FindDuplicates(dir, nil, nil)
+	g, err := FindDuplicates(dir, nil, nil, keinProblem(t))
 	if err != nil || len(g) != 1 || len(g[0].Files) != 2 {
 		t.Fatalf("Duplikate: %v %+v", err, g)
+	}
+}
+
+// Gelöscht wird nur, was eine andere Datei mit genau gleichem Inhalt ist – geprüft direkt vor dem Löschen.
+func TestRemoveDuplicate(t *testing.T) {
+	dir := t.TempDir()
+	keep, dup := filepath.Join(dir, "1"), filepath.Join(dir, "2")
+	inhalt := bytes.Repeat([]byte("A"), 200<<10)
+	anders := append(append([]byte(nil), inhalt[:len(inhalt)-1]...), 'B')
+	os.WriteFile(keep, inhalt, 0o644)
+	for _, b := range [][]byte{anders, inhalt[:100], append(append([]byte(nil), inhalt...), 'x')} {
+		os.WriteFile(dup, b, 0o644)
+		if err := RemoveDuplicate(keep, dup); err != ErrDiffers {
+			t.Fatalf("ungleich: %v", err)
+		}
+	}
+	if err := RemoveDuplicate(keep, keep); err != ErrSameFile {
+		t.Fatalf("selbe Datei: %v", err)
+	}
+	if err := RemoveDuplicate(filepath.Join(dir, "weg"), dup); err == nil {
+		t.Fatal("ohne die erste Datei darf nichts gelöscht werden")
+	}
+	os.WriteFile(dup, inhalt, 0o644)
+	if err := RemoveDuplicate(keep, dup); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dup); !os.IsNotExist(err) {
+		t.Fatal("Duplikat ist noch da")
+	}
+}
+
+func TestCopyFileUnvollstaendig(t *testing.T) {
+	dir := t.TempDir()
+	src, dst := filepath.Join(dir, "a.jpg"), filepath.Join(dir, "b.jpg")
+	os.WriteFile(src, []byte("kurz"), 0o644)
+	if err := copyFile(src, dst, 100, true); err != errIncomplete {
+		t.Fatalf("erwartet unvollständig: %v", err)
+	}
+	if e, _ := os.ReadDir(dir); len(e) != 1 {
+		t.Fatalf("Reste: %v", e)
 	}
 }

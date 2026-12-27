@@ -4123,6 +4123,19 @@ var itPairs = [...][2]string{
 	{"recovery incomplete: %d files are missing, see the reasons above", "recupero incompleto: mancano %d file, i motivi sono indicati sopra"},
 	{"cancelled – %d media files checked, %d repaired: %w", "interrotto – %d file multimediali controllati, %d riparati: %w"},
 	{"%d files could not be processed, see the reasons above", "non è stato possibile elaborare %d file, i motivi sono indicati sopra"},
+	{"File not saved: %s (%v)", "File non salvato: %s (%v)"},
+	{"File cannot be read: %s (%v)", "File non leggibile: %s (%v)"},
+	{"content is not identical", "il contenuto non è identico"},
+	{"copy is incomplete", "la copia è incompleta"},
+	{"Copied, but the original was not deleted: %s (%v)", "Copiato, ma l’originale non è stato eliminato: %s (%v)"},
+	{"Not deleted, the same file under a second name: %s", "Non eliminato, è lo stesso file con un secondo nome: %s"},
+	{"Not deleted: %s (%v)", "Non eliminato: %s (%v)"},
+	{"Folder cannot be read: %s (%v)", "Cartella non leggibile: %s (%v)"},
+	{"stopped – duplicates deleted: %d", "interrotto – duplicati eliminati: %d"},
+	{"stopped, the destination is full or not writable (already sorted: %d): %w", "interrotto, la destinazione è piena o non scrivibile (già ordinati: %d): %w"},
+	{"the same file", "lo stesso file"},
+	{"incomplete, the reasons are shown above – folders not read: %d, files not read or saved: %d, originals not deleted: %d", "incompleto, i motivi sono indicati sopra – cartelle non lette: %d, file non letti o non salvati: %d, originali non eliminati: %d"},
+	{"incomplete, the reasons are shown above – folders not read: %d, files not read: %d, duplicates not deleted: %d", "incompleto, i motivi sono indicati sopra – cartelle non lette: %d, file non letti: %d, duplicati non eliminati: %d"},
 }
 
 func init() { register("it", itPairs[:]) }

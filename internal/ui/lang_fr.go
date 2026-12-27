@@ -4123,6 +4123,19 @@ var frPairs = [...][2]string{
 	{"recovery incomplete: %d files are missing, see the reasons above", "récupération incomplète : %d fichiers manquent, les raisons figurent plus haut"},
 	{"cancelled – %d media files checked, %d repaired: %w", "interrompu – %d fichiers multimédias vérifiés, %d réparés : %w"},
 	{"%d files could not be processed, see the reasons above", "%d fichiers n’ont pas pu être traités, les raisons figurent plus haut"},
+	{"File not saved: %s (%v)", "Fichier non enregistré : %s (%v)"},
+	{"File cannot be read: %s (%v)", "Fichier illisible : %s (%v)"},
+	{"content is not identical", "le contenu n’est pas identique"},
+	{"copy is incomplete", "la copie est incomplète"},
+	{"Copied, but the original was not deleted: %s (%v)", "Copié, mais l’original n’a pas été supprimé : %s (%v)"},
+	{"Not deleted, the same file under a second name: %s", "Non supprimé, c’est le même fichier sous un second nom : %s"},
+	{"Not deleted: %s (%v)", "Non supprimé : %s (%v)"},
+	{"Folder cannot be read: %s (%v)", "Dossier illisible : %s (%v)"},
+	{"stopped – duplicates deleted: %d", "interrompu – doublons supprimés : %d"},
+	{"stopped, the destination is full or not writable (already sorted: %d): %w", "interrompu, la destination est pleine ou non accessible en écriture (déjà classés : %d) : %w"},
+	{"the same file", "le même fichier"},
+	{"incomplete, the reasons are shown above – folders not read: %d, files not read or saved: %d, originals not deleted: %d", "incomplet, les raisons sont indiquées ci-dessus – dossiers non lus : %d, fichiers non lus ou non enregistrés : %d, originaux non supprimés : %d"},
+	{"incomplete, the reasons are shown above – folders not read: %d, files not read: %d, duplicates not deleted: %d", "incomplet, les raisons sont indiquées ci-dessus – dossiers non lus : %d, fichiers non lus : %d, doublons non supprimés : %d"},
 }
 
 func init() { register("fr", frPairs[:]) }

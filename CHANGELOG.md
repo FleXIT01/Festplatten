@@ -2,6 +2,20 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Behoben
+- **Fotos sortieren verschweigt nichts mehr:** Lässt sich ein Ordner oder ein Foto nicht lesen, nennt fpt den Namen und
+  den Grund, macht mit den anderen weiter und meldet am Ende, was fehlt. Bisher fehlten Fotos ohne Hinweis, oder die
+  Sortierung brach beim ersten unlesbaren Foto ab.
+- **Ziel voll oder gesperrt:** fpt hört sofort auf. Bei einem gesperrten Zielordner blieb es bisher endlos hängen.
+- **Verschieben (`--move`):** Das Original wird erst gelöscht, wenn die Kopie vollständig und sicher gespeichert ist.
+  Lässt es sich nicht löschen, sagt fpt das.
+- **Doppelte Dateien:** Nicht lesbare Ordner und fehlgeschlagenes Löschen werden gemeldet. Vor jedem Löschen wird der
+  Inhalt noch einmal Byte für Byte verglichen. Ein zweiter Name derselben Datei wird nicht gelöscht.
+- **Falscher Quellordner:** Gibt es ihn nicht, meldet fpt einen Fehler statt „0 Fotos kopiert“.
+- **Dateien reparieren:** Wurde keine einzige Datei geprüft, erscheint kein Haken mehr.
+
 ## [2.14.1] – 2026-12-26
 
 ### Für Tester und andere Sprachen

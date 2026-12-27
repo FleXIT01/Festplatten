@@ -4123,6 +4123,19 @@ var esPairs = [...][2]string{
 	{"recovery incomplete: %d files are missing, see the reasons above", "recuperación incompleta: faltan %d archivos, los motivos figuran arriba"},
 	{"cancelled – %d media files checked, %d repaired: %w", "cancelado – %d archivos multimedia comprobados, %d reparados: %w"},
 	{"%d files could not be processed, see the reasons above", "no se pudieron procesar %d archivos, los motivos figuran arriba"},
+	{"File not saved: %s (%v)", "Archivo no guardado: %s (%v)"},
+	{"File cannot be read: %s (%v)", "No se puede leer el archivo: %s (%v)"},
+	{"content is not identical", "el contenido no es idéntico"},
+	{"copy is incomplete", "la copia está incompleta"},
+	{"Copied, but the original was not deleted: %s (%v)", "Copiado, pero el original no se borró: %s (%v)"},
+	{"Not deleted, the same file under a second name: %s", "No borrado, es el mismo archivo con otro nombre: %s"},
+	{"Not deleted: %s (%v)", "No borrado: %s (%v)"},
+	{"Folder cannot be read: %s (%v)", "No se puede leer la carpeta: %s (%v)"},
+	{"stopped – duplicates deleted: %d", "detenido – duplicados borrados: %d"},
+	{"stopped, the destination is full or not writable (already sorted: %d): %w", "detenido, el destino está lleno o no admite escritura (ya ordenados: %d): %w"},
+	{"the same file", "el mismo archivo"},
+	{"incomplete, the reasons are shown above – folders not read: %d, files not read or saved: %d, originals not deleted: %d", "incompleto, los motivos están arriba – carpetas sin leer: %d, archivos sin leer o sin guardar: %d, originales no borrados: %d"},
+	{"incomplete, the reasons are shown above – folders not read: %d, files not read: %d, duplicates not deleted: %d", "incompleto, los motivos están arriba – carpetas sin leer: %d, archivos sin leer: %d, duplicados no borrados: %d"},
 }
 
 func init() { register("es", esPairs[:]) }
