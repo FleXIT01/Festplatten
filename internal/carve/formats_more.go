@@ -595,6 +595,7 @@ var moreFormats = []Format{
 	{Ext: "flv", Name: "Flash-Video", Group: "Video", Magic: []byte("FLV"), Max: 8 << 30, Length: flvLen},
 	{Ext: "ts", Name: "MPEG-Transportstrom (TS)", Group: "Video", Magic: []byte{0x47, 0x40}, Max: 64 << 30, Length: tsLen},
 	{Ext: "mts", Name: "Camcorder-Video (AVCHD, MTS/M2TS)", Group: "Video", Magic: []byte{0x47, 0x40}, MagicAt: 4, Max: 64 << 30, Length: mtsLen},
+	{Ext: "mpg", Name: "MPEG-Video (MPG, DVD-VOB)", Group: "Video", Magic: []byte{0, 0, 1, 0xBA}, Max: 64 << 30, Length: mpegPSLen},
 	{Ext: "aif", Name: "AIFF-Audio", Group: "Audio", Magic: []byte("FORM"), Max: 2 << 30, Length: aiffLen},
 	{Ext: "mid", Name: "MIDI-Musik", Group: "Audio", Magic: []byte("MThd\x00\x00\x00\x06"), Max: 64 << 20, Length: midiLen},
 	{Ext: "amr", Name: "AMR-Sprachaufnahme", Group: "Audio", Magic: []byte("#!AMR"), Max: 200 << 20, Length: amrLen},
