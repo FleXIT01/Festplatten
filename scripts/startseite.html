@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Festplatten-Toolkit (fpt) – sicher löschen, Daten retten, Partitionen umbauen</title>
+<meta name="description" content="Eine Programmdatei für Windows, Mac und Linux: Laufwerke sicher löschen, Daten retten, Partitionen umbauen. Open Source.">
+<style>
+:root{--bg:#fbfbfc;--fg:#16181d;--muted:#5b616e;--card:#fff;--line:#e3e5ea;--acc:#0b63ce;--warn-bg:#fff6dc;--warn:#6b4e00}
+@media (prefers-color-scheme:dark){:root{--bg:#111317;--fg:#e8eaf0;--muted:#a2a9b8;--card:#1a1d23;--line:#2c313b;--acc:#6db2ff;--warn-bg:#332a10;--warn:#f2dc9b}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+a{color:var(--acc)} a:focus-visible,label:focus-visible,input:focus-visible+label{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:60rem;margin:0 auto;padding-left:1.1rem;padding-right:1.1rem}
+header{display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1rem 0}
+.name{font-weight:700}
+.lang{white-space:nowrap;flex:none}.lang input{position:absolute;opacity:0}
+.lang label{display:inline-block;padding:.3rem .7rem;border:1px solid var(--line);cursor:pointer;background:var(--card)}
+.lang label:first-of-type{border-radius:8px 0 0 8px}.lang label:last-of-type{border-radius:0 8px 8px 0;border-left:0}
+#de:checked+label,#en:checked+label{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+body:has(#de:checked) [lang=en],body:has(#en:checked) [lang=de]{display:none}
+h1{font-size:clamp(1.7rem,4.5vw,2.6rem);line-height:1.2;margin:1.4rem 0 .6rem;text-wrap:balance}
+h2{font-size:1.35rem;margin:2.6rem 0 .8rem}
+.sub{color:var(--muted);margin:0 0 1.4rem}
+.dl{display:flex;flex-wrap:wrap;gap:.7rem;margin:0 0 .7rem}
+.dl a{flex:1 1 12rem;display:block;text-align:center;text-decoration:none;background:var(--acc);color:var(--bg);border-radius:10px;padding:.85rem 1rem;font-weight:650}
+.small{color:var(--muted);font-size:.92rem}
+code{font-size:.95em;overflow-wrap:anywhere}
+img{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:12px;margin:1.6rem 0 0}
+.tasks{display:grid;grid-template-columns:repeat(auto-fit,minmax(17rem,1fr));gap:.8rem;padding:0;margin:0;list-style:none}
+.tasks li{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:1rem 1.1rem}
+.tasks h3{margin:0 0 .3rem;font-size:1.05rem}
+.tasks p{margin:0;color:var(--muted);font-size:.95rem}
+.warn{background:var(--warn-bg);color:var(--warn);border-radius:10px;padding:.8rem 1rem}
+footer{border-top:1px solid var(--line);margin-top:3rem;padding:1.2rem 0 2.5rem}
+</style>
+</head>
+<body>
+<header class="wrap">
+<span class="name">Festplatten-Toolkit (fpt)</span>
+<span class="lang" role="radiogroup" aria-label="Sprache / Language"><input type="radio" name="l" id="de" checked><label for="de">Deutsch</label><input type="radio" name="l" id="en"><label for="en">English</label></span>
+</header>
+<main lang="de" class="wrap">
+<h1>Sicher löschen, Daten retten, Partitionen umbauen</h1>
+<p class="sub">Eine Programmdatei für Windows, Mac und Linux. Ohne Installation, ohne Abhängigkeiten, Open Source.</p>
+<p class="dl"><a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe">Für Windows laden</a><a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip">Für Mac laden</a><a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64">Für Linux laden</a></p>
+<p class="small">Linux starten: <code>chmod +x fpt-linux-amd64 &amp;&amp; ./fpt-linux-amd64 gui</code></p>
+<p class="small">Weitere: <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-live.iso">Live-Stick (ISO)</a> · <a href="https://github.com/FleXIT01/Festplatten/releases/latest">alle Dateien, auch ARM, 32 Bit und Windows 7/8</a> · <a href="pakete.html">über die Paketverwaltung installieren</a></p>
+<p class="small">Beim ersten Start warnen Windows (SmartScreen: <em>Weitere Informationen → Trotzdem ausführen</em>) und macOS, weil das Programm keine Herausgeber-Signatur hat.</p>
+<p class="small">Unter Windows 11 kann <strong>Smart App Control</strong> fpt ganz blockieren. Dann gibt es kein „Trotzdem ausführen“: <a href="https://github.com/FleXIT01/Festplatten/blob/main/docs/ANLEITUNG.md#smart-app-control">was du dann tun kannst</a>.</p>
+<img src="01-uebersicht.png" width="2560" height="1760" alt="Die Oberfläche von fpt mit der Übersicht der Laufwerke">
+<h2>Die sechs wichtigsten Aufgaben</h2>
+<ul class="tasks"><li><h3>Sicher löschen</h3><p>Vor Verkauf, Rückgabe oder Entsorgung, mit Löschzertifikat.</p></li><li><h3>Gelöschte Dateien zurückholen</h3><p>Von Platte, USB-Stick oder Speicherkarte. Gelesen wird nur.</p></li><li><h3>Defekte Platte retten</h3><p>Abbild ziehen, Lesefehler umgehen, später fortsetzen.</p></li><li><h3>Auf eine neue SSD umziehen</h3><p>Das ganze Laufwerk klonen.</p></li><li><h3>Partitionen ändern</h3><p>C: vergrößern, verschieben, verkleinern.</p></li><li><h3>Regelmäßig sichern</h3><p>Nur Änderungen, auf Wunsch verschlüsselt, nach Zeitplan.</p></li></ul>
+<p class="warn"><strong>Löschen, Klonen und Partitionieren lassen sich nicht rückgängig machen.</strong> Vorher sichern und das Laufwerk genau prüfen.</p>
+<h2>So kannst du testen</h2>
+<p>2 Minuten, es wird nichts gelöscht, keine Vorkenntnisse nötig.</p>
+<ol><li>fpt herunterladen und starten.</li><li>Links <strong>Diagnose</strong> öffnen, dann <strong>Hardware-Prüfung (Protokoll)</strong>.</li><li>Laufwerk auswählen. Den Haken bei <strong>„Auch schreibende Tests“ nicht setzen.</strong></li><li><strong>Starten</strong> klicken und warten, bis „abgeschlossen“ dasteht.</li><li>Mit GitHub-Konto <strong>Auf GitHub einreichen</strong>, sonst <strong>Bericht kopieren</strong> und dort einfügen, wo du von fpt gelesen hast.</li></ol>
+<p class="small"><a href="https://github.com/FleXIT01/Festplatten/blob/main/docs/TESTEN.md">Alles zum Testen, auch was im Bericht steht</a> · <a href="https://github.com/FleXIT01/Festplatten/blob/main/docs/HARDWARE.md">schon geprüfte Laufwerke</a></p>
+<h2>Grenzen</h2>
+<ul><li><strong>Löschen über die Firmware</strong> (ATA Secure Erase, Sanitize) ist an echter Hardware noch nicht nachgewiesen.</li><li>macOS sperrt direkte Laufwerksbefehle für normale Programme. Dafür gibt es den Live-Stick.</li><li>Verschlüsselte ZFS-Datasets und dRAID werden nicht gelesen.</li></ul>
+<p class="small"><a href="https://github.com/FleXIT01/Festplatten#grenzen">Alle Grenzen</a></p>
+<footer class="small"><a href="https://github.com/FleXIT01/Festplatten">Projekt auf GitHub</a> · <a href="https://github.com/FleXIT01/Festplatten/blob/main/docs/ANLEITUNG.md">Anleitung</a> · <a href="pakete.html">Paketquellen</a></footer>
+</main>
+<main lang="en" class="wrap">
+<h1>Securely wipe, recover data, resize partitions</h1>
+<p class="sub">One program file for Windows, Mac and Linux. No installation, no dependencies, open source.</p>
+<p class="dl"><a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe">Download for Windows</a><a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip">Download for Mac</a><a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64">Download for Linux</a></p>
+<p class="small">Start on Linux: <code>chmod +x fpt-linux-amd64 &amp;&amp; ./fpt-linux-amd64 gui</code></p>
+<p class="small">More: <a href="https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-live.iso">live stick (ISO)</a> · <a href="https://github.com/FleXIT01/Festplatten/releases/latest">all files, including ARM, 32-bit and Windows 7/8</a> · <a href="pakete.html">install with a package manager (page in German)</a></p>
+<p class="small">On first start Windows (SmartScreen: <em>More info → Run anyway</em>) and macOS show a warning because the program has no publisher signature.</p>
+<p class="small">On Windows 11, <strong>Smart App Control</strong> can block fpt completely. There is no “Run anyway” then: <a href="https://github.com/FleXIT01/Festplatten/blob/main/docs/GUIDE.md#smart-app-control">what you can do instead</a>.</p>
+<img src="01-uebersicht-en.png" width="2560" height="1760" alt="The fpt interface with the drive overview">
+<h2>The six main tasks</h2>
+<ul class="tasks"><li><h3>Wipe securely</h3><p>Before selling, returning or disposing of a drive, with a certificate.</p></li><li><h3>Recover deleted files</h3><p>From disks, USB sticks or memory cards. The source is only read.</p></li><li><h3>Rescue a failing drive</h3><p>Copy it to an image, skip read errors, resume later.</p></li><li><h3>Move to a new SSD</h3><p>Clone the whole drive.</p></li><li><h3>Change partitions</h3><p>Make C: bigger, move, shrink.</p></li><li><h3>Back up regularly</h3><p>Only changes, encrypted if you like, on a schedule.</p></li></ul>
+<p class="warn"><strong>Wiping, cloning and partitioning cannot be undone.</strong> Back up first and check which drive you picked.</p>
+<h2>How to test</h2>
+<p>2 minutes, nothing gets erased, no prior knowledge needed.</p>
+<ol><li>Download and start fpt.</li><li>Open <strong>Diagnostics</strong> on the left, then <strong>Hardware check (report)</strong>.</li><li>Select your drive. <strong>Do not tick “Also write tests”.</strong></li><li>Click <strong>Start</strong> and wait until it is finished.</li><li>With a GitHub account click <strong>Submit on GitHub</strong>, otherwise <strong>Copy report</strong> and paste it wherever you read about fpt.</li></ol>
+<p class="small"><a href="https://github.com/FleXIT01/Festplatten/blob/main/docs/TESTING.md">All about testing, including what the report contains</a> · <a href="https://github.com/FleXIT01/Festplatten/blob/main/docs/HARDWARE.md">drives already tested</a></p>
+<h2>Limits</h2>
+<ul><li><strong>Erasing through the drive firmware</strong> (ATA Secure Erase, Sanitize) has not yet been proven on real hardware.</li><li>macOS blocks direct drive commands for normal programs. Use the live stick for that.</li><li>Encrypted ZFS datasets and dRAID are not read.</li></ul>
+<p class="small"><a href="https://github.com/FleXIT01/Festplatten/blob/main/README.en.md">More about fpt</a></p>
+<footer class="small"><a href="https://github.com/FleXIT01/Festplatten">Project on GitHub</a> · <a href="https://github.com/FleXIT01/Festplatten/blob/main/docs/GUIDE.md">Guide</a> · <a href="pakete.html">Package sources</a></footer>
+</main>
+<script>
+var de=document.getElementById('de'),en=document.getElementById('en'),titel=document.title;
+function sprache(){document.documentElement.lang=en.checked?'en':'de';document.title=en.checked?'Festplatten-Toolkit (fpt) – securely wipe, recover data, resize partitions':titel}
+de.onchange=en.onchange=sprache;
+if(!/^de/i.test(navigator.language||'de'))en.checked=true;
+sprache()
+</script>
+</body>
+</html>

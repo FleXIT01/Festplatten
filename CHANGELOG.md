@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Neu
 
+- **Neue Startseite** unter https://flexit01.github.io/Festplatten/: was fpt kann, Download für Windows, Mac und
+  Linux, die wichtigsten Aufgaben und wie man testet (Deutsch und Englisch). Die Befehle für die Paketverwaltung
+  stehen jetzt auf [pakete.html](https://flexit01.github.io/Festplatten/pakete.html), die Quellen selbst sind gleich.
 - **Bessere Rückmeldungen:** „Auf GitHub melden“ fragt, was du wolltest und was stattdessen passiert ist, und
   verlinkt die offenen Meldungen. Nach einem Erfolg ist der Kasten nur noch eine kleine Zeile.
 - **Camcorder-Videos finden:** `fpt carve` erkennt jetzt MPEG-Transportströme (`.ts`, AVCHD `.mts`/`.m2ts`).

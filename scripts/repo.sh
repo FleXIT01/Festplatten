@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Paketquellen für apt (Debian, Ubuntu, Mint …) und dnf/zypper (Fedora, openSUSE …) aus den
 # Paketen einer Veröffentlichung – signiert mit GPG, zum Bereitstellen über GitHub Pages.
+# Dazu die Startseite (scripts/startseite.html); die Befehle zum Einrichten stehen auf pakete.html.
 # Aufruf: scripts/repo.sh PAKETORDNER ZIELORDNER GPG-SCHLÜSSEL BASIS-URL
 #   z. B. scripts/repo.sh dist/pakete site ABCD1234 https://flexit01.github.io/Festplatten
 set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
 in=$(cd "$1" && pwd); mkdir -p "$2"; out=$(cd "$2" && pwd); key=$3; base=${4%/}
 gpgs() { gpg --batch --yes --pinentry-mode loopback --local-user "$key" "$@"; }
 
@@ -50,7 +52,7 @@ EOF
 gpg --batch --export "$key" > "$out/fpt.gpg"
 gpg --batch --armor --export "$key" > "$out/fpt.asc"
 fp=$(gpg --batch --with-colons --fingerprint "$key" | awk -F: '/^fpr/ {print $10; exit}')
-cat > "$out/index.html" <<EOF
+cat > "$out/pakete.html" <<EOF
 <!DOCTYPE html>
 <html lang="de"><head><meta charset="utf-8"><title>Festplatten-Toolkit – Paketquellen</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -73,5 +75,8 @@ sudo zypper install fpt</pre>
 <p><a href="https://github.com/FleXIT01/Festplatten">Projekt auf GitHub</a></p>
 </body></html>
 EOF
+# --- Startseite ------------------------------------------------------------------------------
+cp "$here/startseite.html" "$out/index.html"
+cp "$here/../docs/bilder/01-uebersicht.png" "$here/../docs/bilder/01-uebersicht-en.png" "$out/"
 touch "$out/.nojekyll"
 echo "Paketquellen in $out (Schlüssel $fp)"
