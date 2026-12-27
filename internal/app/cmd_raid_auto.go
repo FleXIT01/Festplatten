@@ -70,9 +70,9 @@ func raidAuto(members []string) error {
 		case missing == 0:
 			ui.OK("Vollständig – zusammensetzbar.")
 		case missing <= tol:
-			ui.Warn("%d Mitglied(er) fehlen – RAID %d verkraftet bis zu %d. Degradiert lesbar.", missing, md.Level, tol)
+			ui.Warn("Fehlende Mitglieder: %d – RAID %d verkraftet bis zu %d. Degradiert lesbar.", missing, md.Level, tol)
 		default:
-			ui.Err("%d Mitglied(er) fehlen – RAID %d verkraftet nur %d. Nicht vollständig rekonstruierbar.", missing, md.Level, tol)
+			ui.Err("Fehlende Mitglieder: %d – RAID %d verkraftet nur %d. Nicht vollständig rekonstruierbar.", missing, md.Level, tol)
 		}
 		ui.Printf("\n  Zusammensetzen/retten:\n    %s\n", ui.Cyan(spec))
 		ui.Printf("    fpt undelete \"%s\" --out gerettet\n    fpt image create \"%s\" verbund.img\n", spec, spec)

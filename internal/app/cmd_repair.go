@@ -56,7 +56,7 @@ func cmdRepair(args []string) error {
 	var ok, rep, fail, broken int
 	for _, f := range files {
 		if stopped() {
-			return fmt.Errorf("abgebrochen – %d Mediendateien geprüft, %d repariert", ok, rep)
+			return fmt.Errorf("abgebrochen – Mediendateien geprüft: %d, repariert: %d", ok, rep)
 		}
 		target := strings.TrimSuffix(f, filepath.Ext(f)) + "-repariert" + filepath.Ext(f)
 		if *out != "" {
@@ -67,7 +67,7 @@ func cmdRepair(args []string) error {
 			if err != nil {
 				ui.Warn("%s: %v", filepath.Base(f), err)
 				if disk.SaysFull(err) {
-					return fmt.Errorf("abgebrochen – %d Mediendateien geprüft, %d repariert: %w", ok, rep, err)
+					return fmt.Errorf("abgebrochen – Mediendateien geprüft: %d, repariert: %d: %w", ok, rep, err)
 				}
 				fail++
 				continue
@@ -78,7 +78,7 @@ func cmdRepair(args []string) error {
 			if info.Reordered {
 				reorder = ui.T(", B-Frames geordnet")
 			}
-			ui.Printf("  %s  [%s] %s\n", filepath.Base(f), info.Codec, ui.Tf("Index neu aufgebaut: %d Bilder (%d Schlüsselbilder), %.1f s%s", info.Frames, info.Keyframes, info.Seconds, reorder))
+			ui.Printf("  %s  [%s] %s\n", filepath.Base(f), info.Codec, ui.Tf("Index neu aufgebaut: Bilder: %d (Schlüsselbilder: %d), %.1f s%s", info.Frames, info.Keyframes, info.Seconds, reorder))
 			switch {
 			case info.AudioSamples > 0:
 				ui.Printf("      %s\n", ui.T("Ton (PCM) übernommen"))
@@ -121,10 +121,10 @@ func cmdRepair(args []string) error {
 // repairResult meldet das Ergebnis; ohne eine einzige geprüfte Datei gibt es keinen Haken.
 func repairResult(ok, rep, fail, broken int, withRef bool) error {
 	if ok > 0 {
-		ui.OK("%d Mediendateien geprüft, %d repariert", ok, rep)
+		ui.OK("Mediendateien geprüft: %d, repariert: %d", ok, rep)
 	}
 	if broken > 0 {
-		return fmt.Errorf("%d Dateien ließen sich nicht bearbeiten, die Gründe stehen oben", broken)
+		return fmt.Errorf("Nicht bearbeitbare Dateien: %d, die Gründe stehen oben", broken)
 	}
 	if ok == 0 && withRef && fail > 0 {
 		return fmt.Errorf("Video-Index ließ sich nicht neu aufbauen (siehe oben)")

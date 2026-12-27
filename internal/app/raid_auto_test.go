@@ -53,7 +53,7 @@ func TestRaidAuto(t *testing.T) {
 	c := filepath.Join(dir, "c.img")
 	mdMember(t, c, u2, 5, 3, 0, 0)
 	out = mustOK(t, "raid", "auto", c)
-	if !strings.Contains(out, "fehlen") {
+	if !strings.Contains(out, "Fehlende Mitglieder: 2") {
 		t.Fatalf("RAID5 degradiert: %s", out)
 	}
 }

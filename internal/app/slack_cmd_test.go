@@ -43,7 +43,7 @@ func TestSlackCommand(t *testing.T) {
 	os.WriteFile(src, img, 0o644)
 	out := filepath.Join(dir, "slack")
 	o := mustOK(t, "slack", src, "--out", out)
-	for _, s := range []string{"4 Dateien geprüft, 3 mit Slack-Inhalt", "Kontoauszug geheim", "JPEG"} {
+	for _, s := range []string{"Dateien geprüft: 4, mit Slack-Inhalt: 3", "Kontoauszug geheim", "JPEG"} {
 		if !strings.Contains(o, s) {
 			t.Errorf("Ausgabe ohne %q:\n%s", s, o)
 		}

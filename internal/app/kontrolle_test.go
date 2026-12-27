@@ -150,7 +150,7 @@ func TestRepairMeldetSchreibfehler(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(out, "a.png", "belegt"), 0o755); err != nil { // Ziel lässt sich nicht ersetzen
 		t.Fatal(err)
 	}
-	if err := cmdRepair([]string{src, "--out", out}); err == nil || !strings.Contains(err.Error(), "nicht bearbeiten") {
+	if err := cmdRepair([]string{src, "--out", out}); err == nil || !strings.Contains(err.Error(), "Nicht bearbeitbare Dateien: 1") {
 		t.Fatalf("Schreibfehler nicht gemeldet: %v", err)
 	}
 }

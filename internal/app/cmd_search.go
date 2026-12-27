@@ -150,12 +150,12 @@ func cmdSearch(args []string) error {
 	}
 	p.Finish()
 	if stopped() {
-		return fmt.Errorf("abgebrochen – %d Fundstelle(n) bis dahin, der Rest ist nicht durchsucht", found)
+		return fmt.Errorf("abgebrochen – Fundstellen bis dahin: %d, der Rest ist nicht durchsucht", found)
 	}
 	if found == 0 {
 		ui.Info("Keine Fundstelle.")
 	} else {
-		ui.OK("%d Fundstelle(n)%s", found, map[bool]string{true: " (Obergrenze erreicht – mit --max erhöhen)", false: ""}[found >= *max])
+		ui.OK("Fundstellen: %d%s", found, map[bool]string{true: " (Obergrenze erreicht – mit --max erhöhen)", false: ""}[found >= *max])
 	}
 	return nil
 }

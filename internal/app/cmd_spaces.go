@@ -58,7 +58,7 @@ func cmdSpaces(args []string) error {
 		name = p.GUID
 	}
 	ui.Header(ui.Tf("Speicherpool %s", name))
-	ui.Printf("  %s\n", ui.Tf("%d von %d Platten angegeben", len(p.Members), len(p.Members)+len(p.Missing())))
+	ui.Printf("  %s\n", ui.Tf("Angegebene Platten: %d von %d", len(p.Members), len(p.Members)+len(p.Missing())))
 	if m := p.Missing(); len(m) > 0 {
 		ui.Warn("fehlende Platten: %s", strings.Join(m, ", "))
 	}

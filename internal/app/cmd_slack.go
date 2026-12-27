@@ -140,7 +140,7 @@ func (s *slackRun) scanTarget(tg udTarget) error {
 	s.areas += len(res.Areas)
 	var p *ui.Progress
 	if !s.asJSON {
-		ui.Info("%s: %s, Cluster %s – %d Dateien, %d mit Slack", tgLabel(tg), res.FS, ui.Bytes(res.Unit), res.Files, len(res.Areas))
+		ui.Info("%s: %s, Cluster %s – Dateien: %d, mit Slack: %d", tgLabel(tg), res.FS, ui.Bytes(res.Unit), res.Files, len(res.Areas))
 		p = ui.NewCount("Slack lesen", int64(len(res.Areas)))
 		defer p.Finish()
 	}
@@ -276,9 +276,9 @@ func (o *slackOut) close() error {
 
 func (s *slackRun) report() {
 	ui.Printf("\n")
-	ui.OK("%d Dateien geprüft, %d mit Slack-Inhalt (%s von %s Slack nicht leer)", s.files, len(s.hits), ui.Bytes(s.used), ui.Bytes(s.bytes))
+	ui.OK("Dateien geprüft: %d, mit Slack-Inhalt: %d (%s von %s Slack nicht leer)", s.files, len(s.hits), ui.Bytes(s.used), ui.Bytes(s.bytes))
 	if s.skipped > 0 {
-		ui.Info("%d Dateien übersprungen (komprimiert, sparse oder mit Lücken – letzter Cluster nicht eindeutig)", s.skipped)
+		ui.Info("Übersprungene Dateien: %d (komprimiert, sparse oder mit Lücken – letzter Cluster nicht eindeutig)", s.skipped)
 	}
 	kinds := map[string]int{}
 	for _, h := range s.hits {

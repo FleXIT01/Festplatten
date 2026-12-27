@@ -116,7 +116,7 @@ func cmdStation(args []string) error {
 		}
 	}
 	ui.Header("Löschstation")
-	ui.Warn("Jedes NEU angeschlossene Laufwerk wird nach %d s gelöscht (%s). Vorhandene %d Laufwerke bleiben unberührt.", *settle, *method, len(list))
+	ui.Warn("Jedes NEU angeschlossene Laufwerk wird gelöscht, Wartezeit %d s (%s). Vorhandene Laufwerke bleiben unberührt: %d", *settle, *method, len(list))
 	ui.Info("Zertifikate: %s · Beenden mit Strg+C", *certDir)
 	for atomic.LoadInt32(&Stop) == 0 {
 		if *count > 0 && int(atomic.LoadInt32(&st.finished)) >= *count {

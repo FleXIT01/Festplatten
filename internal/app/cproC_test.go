@@ -15,13 +15,13 @@ func TestSearchCommand(t *testing.T) {
 	copy(buf[1<<20:], []byte("VERTRAULICH-2026"))
 	copy(buf[2<<20:], []byte{0x50, 0x4b, 0x03, 0x04})
 	os.WriteFile(img, buf, 0o644)
-	if o := mustOK(t, "search", img, "VERTRAULICH-2026"); !strings.Contains(o, "1 Fundstelle") || !strings.Contains(o, "1048576") {
+	if o := mustOK(t, "search", img, "VERTRAULICH-2026"); !strings.Contains(o, "Fundstellen: 1") || !strings.Contains(o, "1048576") {
 		t.Fatalf("Text: %s", o)
 	}
 	if o := mustOK(t, "search", img, "504b0304", "--hex"); !strings.Contains(o, "2097152") {
 		t.Fatalf("Hex: %s", o)
 	}
-	if o := mustOK(t, "search", img, "vertraulich-2026", "--ignore-case"); !strings.Contains(o, "1 Fundstelle") {
+	if o := mustOK(t, "search", img, "vertraulich-2026", "--ignore-case"); !strings.Contains(o, "Fundstellen: 1") {
 		t.Fatalf("ignore-case: %s", o)
 	}
 	if o := mustOK(t, "search", img, "GIBTESNICHT"); !strings.Contains(o, "Keine Fundstelle") {
