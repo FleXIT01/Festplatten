@@ -813,7 +813,7 @@ const EN = {
 
 // Texte mit eingesetzten Werten
 const EN_RE = [
-  [/^(\d+) ausgewählt · (.+)$/, '$1 selected · $2'], [/^Alle (\d+) Attribute$/, 'All $1 attributes'], [/^Fehlerprotokoll \((\d+)\)$/, 'Error log ($1)'], [/^(\d+) gelöscht$/, '$1 deleted'],
+  [/^(\d+) ausgewählt · (.+)$/, '$1 selected · $2'], [/^Alle Attribute \((\d+)\)$/, 'All attributes ($1)'], [/^Fehlerprotokoll \((\d+)\)$/, 'Error log ($1)'], [/^(\d+) gelöscht$/, '$1 deleted'],
   [/^(\d+) auffällig$/, '$1 suspicious'], [/^Lebensdauer (\d+) %$/, '$1 % life left'], [/^seit ([\d.]+)$/, 'since $1'], [/^Fehler (\d+)$/, 'Error $1'],
   [/^([\d.,]+(?: \S*B)?) von ([\d.,]+(?: \S*B)?)(| · .*)$/, (m, a, b, c) => { // „a von b · Tempo · noch Zeit · Zusatz“
     const [rate, rest] = c.split(' · noch ');
@@ -830,7 +830,7 @@ const EN_RE = [
   [/^Neue Version (\S+) verfügbar$/, 'New version $1 available'], [/^\(installiert: (\S+)\)\.$/, '(installed: $1).'],
   [/^Lädt (\S+), prüft die Prüfsumme, testet die neue Fassung und startet fpt neu\.$/, 'Downloads $1, verifies the checksum, tests the new build and restarts fpt.'],
   [/^Aktualisieren nicht möglich: (.*)$/, 'Update not possible: $1'], [/^Prüfung nicht möglich: (.*)$/, 'Check not possible: $1'], [/^fpt ist aktuell \((\S+)\)\.$/, 'fpt is up to date ($1).'],
-  [/^Es laufen noch (\d+) Aufträge – sie werden abgebrochen\. Beenden\?$/, '$1 jobs are still running – they will be cancelled. Quit?'], [/^fpt beenden\?$/, 'Quit fpt?'],
+  [/^Noch laufende Aufträge: (\d+)\. Sie werden abgebrochen\. Beenden\?$/, 'Jobs still running: $1. They will be cancelled. Quit?'], [/^fpt beenden\?$/, 'Quit fpt?'],
 ];
 
 // Teilersetzungen für Texte, die vom Programm kommen (z. B. Namen der Löschverfahren)

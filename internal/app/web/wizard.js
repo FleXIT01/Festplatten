@@ -12,7 +12,7 @@ function renderSmart(box, x) {
     <span>Neu zugewiesen</span><span>${s.reallocated_sectors || 0}</span><span>Schwebend</span><span>${s.pending_sectors || 0}</span><span>Unkorrigierbar</span><span>${s.uncorrectable_sectors || 0}</span></div>
    <div style="flex:1">${(s.reasons || []).map(r => `<div class="warnbox" style="margin:0 0 6px">${esc(r)}</div>`).join('')}${s.note ? `<div class="mut small">${esc(s.note)}</div>` : ''}</div></div>`;
   if (s.attributes && s.attributes.length) {
-    h += `<details style="margin-top:12px"><summary>Alle ${s.attributes.length} Attribute</summary><table style="margin-top:8px"><thead><tr><th>ID</th><th>Attribut</th><th>Wert</th><th>Schlechtester</th><th>Schwelle</th><th>Rohwert</th></tr></thead><tbody>`;
+    h += `<details style="margin-top:12px"><summary>Alle Attribute (${s.attributes.length})</summary><table style="margin-top:8px"><thead><tr><th>ID</th><th>Attribut</th><th>Wert</th><th>Schlechtester</th><th>Schwelle</th><th>Rohwert</th></tr></thead><tbody>`;
     for (const a of s.attributes) h += `<tr><td>${a.id}</td><td>${esc(a.name)}</td><td>${a.current}</td><td>${a.worst}</td><td>${a.threshold}</td><td class="mono">${esc(a.raw_text || a.raw)}</td></tr>`;
     h += '</tbody></table></details>';
   }

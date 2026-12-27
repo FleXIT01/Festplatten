@@ -131,7 +131,7 @@ function renderUndelete(box, j) {
       if (m.sector) args.push('--sector-size=' + m.sector);
       if (m.snapshot) args.push('--snapshot', m.snapshot);
       if (m.apfsvol) args.push('--apfs-volume', m.apfsvol);
-      const r = await post('/api/run', { args, env: S.jobEnv[j.id] || {}, title: `${m.open ? 'Kopieren' : 'Wiederherstellen'} (${st.sel.size} Dateien) – ${base(m.dev)}` });
+      const r = await post('/api/run', { args, env: S.jobEnv[j.id] || {}, title: `${m.open ? 'Kopieren' : 'Wiederherstellen'} (Dateien: ${st.sel.size}) – ${base(m.dev)}` });
       refreshJobs();
       location.hash = '#/job/' + r.id;
     };

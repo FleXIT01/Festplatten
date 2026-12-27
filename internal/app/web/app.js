@@ -91,7 +91,7 @@ function renderBanner() {
 // ---------- Start ----------
 function applyTheme() { const t = S.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); document.documentElement.dataset.theme = t; }
 $('#themeBtn').onclick = () => { S.theme = (document.documentElement.dataset.theme === 'dark') ? 'light' : 'dark'; localStorage.setItem('fptTheme', S.theme); post('/api/prefs', { theme: S.theme }).catch(() => { }); applyTheme(); };
-$('#quitBtn').onclick = async () => { const n = S.jobs.filter(j => !j.done).length; if (!confirm(n ? `Es laufen noch ${n} Aufträge – sie werden abgebrochen. Beenden?` : 'fpt beenden?')) return; await post('/api/quit', {}); document.body.innerHTML = '<div class="empty" style="padding-top:30vh">fpt wurde beendet. Dieses Fenster kann geschlossen werden.</div>'; setTimeout(() => window.close(), 400); };
+$('#quitBtn').onclick = async () => { const n = S.jobs.filter(j => !j.done).length; if (!confirm(n ? `Noch laufende Aufträge: ${n}. Sie werden abgebrochen. Beenden?` : 'fpt beenden?')) return; await post('/api/quit', {}); document.body.innerHTML = '<div class="empty" style="padding-top:30vh">fpt wurde beendet. Dieses Fenster kann geschlossen werden.</div>'; setTimeout(() => window.close(), 400); };
 async function livePower(what) {
   const n = S.jobs.filter(j => !j.done).length;
   const q = (what === 'reboot' ? 'Rechner jetzt neu starten?' : 'Rechner jetzt ausschalten?');
