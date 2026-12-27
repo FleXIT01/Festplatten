@@ -183,7 +183,7 @@ func scanESP(path string) error {
 		}
 	}
 	sort.Strings(loaders)
-	ui.OK("EFI-Systempartition gefunden – %d Bootloader-Datei(en):", len(loaders))
+	ui.OK("EFI-Systempartition gefunden – Bootloader-Dateien: %d", len(loaders))
 	for _, p := range loaders {
 		mark := ""
 		if !knownEFILoaders[strings.ToLower(baseName(p))] {
@@ -192,7 +192,7 @@ func scanESP(path string) error {
 		ui.Printf("    %s%s\n", p, mark)
 	}
 	if len(suspicious) > 0 {
-		ui.Warn("%d unbekannte .efi-Datei(en) – das kann ein Bootkit sein. „fpt clean“ entfernt die ganze EFI-Partition.", len(suspicious))
+		ui.Warn("Unbekannte .efi-Dateien: %d – das kann ein Bootkit sein. „fpt clean“ entfernt die ganze EFI-Partition.", len(suspicious))
 	} else if len(loaders) > 0 {
 		ui.OK("Nur bekannte Bootloader-Namen – unauffällig (keine Garantie; nur eine Namensprüfung).")
 	}

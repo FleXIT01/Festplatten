@@ -269,7 +269,7 @@ func doBackup(srcPath, dir, note string, all, enc, noVSS bool, bf backupFlags) (
 		return err
 	}
 	st := s.Stats
-	sum := fmt.Sprintf(ui.T("Stand %s gesichert: %s gelesen, %s neu gespeichert (%d neue Blöcke), %s schon vorhanden, %s frei übersprungen – %.0f s"),
+	sum := fmt.Sprintf(ui.T("Stand %s gesichert: %s gelesen, %s neu gespeichert (neue Blöcke: %d), %s schon vorhanden, %s frei übersprungen – %.0f s"),
 		s.Name, ui.SI(st.ReadBytes), ui.SI(st.NewBytes), st.NewChunks, ui.SI(st.ReusedBytes), ui.SI(st.SkipBytes), st.Seconds)
 	ui.OK("%s", sum)
 	lastBackupSummary = sum + "\n"
@@ -279,14 +279,14 @@ func doBackup(srcPath, dir, note string, all, enc, noVSS bool, bf backupFlags) (
 			return err
 		}
 		if n > 0 {
-			line := fmt.Sprintf(ui.T("Aufbewahrung: %d alte Stände entfernt, %s frei"), n, ui.SI(freed))
+			line := fmt.Sprintf(ui.T("Aufbewahrung: alte Stände entfernt: %d, %s frei"), n, ui.SI(freed))
 			ui.Info("%s", line)
 			lastBackupSummary += line + "\n"
 		}
 	}
 	cnt, size := r.RepoUsage()
 	all2, _ := r.Snapshots()
-	line := fmt.Sprintf(ui.T("Sicherungsordner: %d Stände, %d Blöcke, %s"), len(all2), cnt, ui.SI(size))
+	line := fmt.Sprintf(ui.T("Sicherungsordner: Stände: %d, Blöcke: %d, %s"), len(all2), cnt, ui.SI(size))
 	ui.Info("%s", line)
 	lastBackupSummary += line + "\n"
 	return nil
@@ -407,10 +407,10 @@ func backupCheck(args []string) error {
 		if *full {
 			how = ui.T("alle Blöcke gelesen und Prüfsummen korrekt")
 		}
-		ui.OK("Sicherung in Ordnung: %d Stände, %d Blöcke – %s", res.Snapshots, res.Chunks, how)
+		ui.OK("Sicherung in Ordnung: Stände: %d, Blöcke: %d – %s", res.Snapshots, res.Chunks, how)
 		return nil
 	}
-	ui.Err("Sicherung beschädigt: %d Blöcke fehlen, %d beschädigt", len(res.Missing), len(res.Damaged))
+	ui.Err("Sicherung beschädigt: fehlende Blöcke: %d, beschädigte: %d", len(res.Missing), len(res.Damaged))
 	for _, s := range res.Affected {
 		ui.Printf("  %s %s\n", ui.T("betroffener Stand:"), s)
 	}
@@ -445,7 +445,7 @@ func backupPrune(args []string) error {
 		if err != nil {
 			return err
 		}
-		ui.OK("%d nicht mehr benötigte Blöcke%s (%s)", n, map[bool]string{true: ui.T(" würden entfernt"), false: ui.T(" entfernt")}[*dry], ui.SI(b))
+		ui.OK("Nicht mehr benötigte Blöcke%s: %d (%s)", map[bool]string{true: ui.T(" würden entfernt"), false: ui.T(" entfernt")}[*dry], n, ui.SI(b))
 		return nil
 	}
 	n, freed, err := applyRetention(r, bf.keep, *dry)
@@ -453,9 +453,9 @@ func backupPrune(args []string) error {
 		return err
 	}
 	if *dry {
-		ui.Info("%d Stände würden entfernt", n)
+		ui.Info("Stände, die entfernt würden: %d", n)
 	} else {
-		ui.OK("%d Stände entfernt, %s frei", n, ui.SI(freed))
+		ui.OK("Stände entfernt: %d, %s frei", n, ui.SI(freed))
 	}
 	return nil
 }

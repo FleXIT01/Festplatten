@@ -41,7 +41,7 @@ func TestSicherungBefehle(t *testing.T) {
 	f.Close()
 	second, _ := os.ReadFile(img)
 	out = mustOK(t, "backup", "run", img, repo, "--keep-last", "5")
-	if !strings.Contains(out, "neu gespeichert (1 neue Blöcke)") {
+	if !strings.Contains(out, "neu gespeichert (neue Blöcke: 1)") {
 		t.Fatalf("zweiter Lauf sollte genau 1 neuen Block speichern:\n%s", out)
 	}
 
@@ -77,10 +77,10 @@ func TestSicherungBefehle(t *testing.T) {
 	}
 	// Aufbewahrung: nur den letzten behalten
 	out = mustOK(t, "backup", "prune", repo, "--keep-last", "1")
-	if !strings.Contains(out, "1 Stände entfernt") {
+	if !strings.Contains(out, "Stände entfernt: 1") {
 		t.Fatalf("Aufräumen:\n%s", out)
 	}
-	if out := mustOK(t, "backup", "check", repo, "--full"); !strings.Contains(out, "1 Stände") {
+	if out := mustOK(t, "backup", "check", repo, "--full"); !strings.Contains(out, "Stände: 1,") {
 		t.Fatalf("nach Aufräumen:\n%s", out)
 	}
 	// alter Aufruf „backup create“ = image create

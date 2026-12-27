@@ -60,7 +60,7 @@ func cmdCarve(args []string) error {
 		return err
 	}
 	ui.Warn("Ausgabeordner darf NICHT auf dem Quelllaufwerk liegen (sonst werden gesuchte Daten überschrieben).")
-	ui.Info("Suche %d Dateitypen auf %s (%s) → %s", len(fm), src.Path(), ui.SI(src.Size()), out)
+	ui.Info("Gesuchte Dateitypen: %d, auf %s (%s) → %s", len(fm), src.Path(), ui.SI(src.Size()), out)
 	align := int64(0)
 	if *unaligned {
 		align = 1
@@ -71,7 +71,7 @@ func cmdCarve(args []string) error {
 		if known, err = hashset.Load(*knownS); err != nil {
 			return err
 		}
-		ui.Info("Hashliste: %d bekannte Werte – bekannte Dateien werden entfernt", known.Len())
+		ui.Info("Hashliste: bekannte Werte: %d – bekannte Dateien werden entfernt", known.Len())
 	}
 	if !*dry {
 		ui.Info("Der Stand wird laufend im Zielordner gesichert – nach einem Abbruch geht es mit --resume dort weiter.")
@@ -115,7 +115,7 @@ func carveFormats(types, sigFile string) ([]carve.Format, error) {
 			return nil, err
 		}
 		fm = append(fm, custom...)
-		ui.Info("%d eigene Signatur(en) geladen", len(custom))
+		ui.Info("Eigene Signaturen geladen: %d", len(custom))
 	}
 	if len(fm) == 0 {
 		return nil, fmt.Errorf("keine passenden Typen für %q", types)
@@ -144,7 +144,7 @@ func dropKnown(st *carve.Stats, known *hashset.Set) {
 		kept = append(kept, f)
 	}
 	st.Files = kept
-	ui.Info("%d bekannte Dateien (Hashliste) entfernt", removed)
+	ui.Info("Bekannte Dateien (Hashliste) entfernt: %d", removed)
 }
 
 func printCarveResult(st *carve.Stats, out string, ssd, dry, ok bool) {

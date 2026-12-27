@@ -51,7 +51,7 @@ func certSave(target, srcDir string, force bool) error {
 	if done != nil {
 		shown = "USB-Stick: " + filepath.Base(dest) // der vorübergehende Einhängeort sagt dem Anwender nichts
 	}
-	ui.OK("%d Datei(en) gesichert und geprüft: %s", len(files), shown)
+	ui.OK("Dateien gesichert und geprüft: %d (%s)", len(files), shown)
 	if done != nil {
 		ui.OK("Stick ist ausgehängt und kann abgezogen werden.")
 	}
@@ -111,7 +111,7 @@ func copyCertFiles(files []string, dest string) error {
 	case err != nil:
 		ui.Warn("Prüfkette am Ziel nicht prüfbar: %v", err)
 	case intact:
-		ui.OK("Prüfkette am Ziel lückenlos – %d Zertifikat(e)", len(entries))
+		ui.OK("Prüfkette am Ziel lückenlos – Zertifikate: %d", len(entries))
 	default:
 		ui.Warn("Prüfkette am Ziel unterbrochen – im Ziel lagen schon fremde Zertifikate? „fpt cert chain %s“ zeigt die Stelle.", dest)
 	}

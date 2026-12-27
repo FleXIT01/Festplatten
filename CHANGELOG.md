@@ -5,6 +5,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ## [Unveröffentlicht]
 
 ### Behoben
+- **Kein „1 Dateien“ mehr:** In Meldungen steht die Zahl jetzt hinten („Dateien gefunden: 1“), in allen Sprachen.
 - **Fotos sortieren verschweigt nichts mehr:** Lässt sich ein Ordner oder ein Foto nicht lesen, nennt fpt den Namen und
   den Grund, macht mit den anderen weiter und meldet am Ende, was fehlt. Bisher fehlten Fotos ohne Hinweis, oder die
   Sortierung brach beim ersten unlesbaren Foto ab.
