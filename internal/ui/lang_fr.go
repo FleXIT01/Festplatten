@@ -2401,7 +2401,6 @@ var frPairs = [...][2]string{
 	{"write: also write Windows ISOs 1:1 (instead of an installation stick)", "write : écrire aussi les ISO Windows 1:1 (au lieu d’une clé d’installation)"},
 	{"xz: CRC32 wrong", "xz : CRC32 incorrect"},
 	{"xz: CRC64 wrong", "xz : CRC64 incorrect"},
-	{"xz: filter 0x%X is not supported (LZMA2 only)", "xz : le filtre 0x%X n’est pas pris en charge (LZMA2 uniquement)"},
 	{"xz: SHA-256 wrong", "xz : SHA-256 incorrect"},
 	{"xz: damaged data", "xz : données endommagées"},
 	{"xz: not an xz stream", "xz : pas un flux xz"},
@@ -4158,6 +4157,9 @@ var frPairs = [...][2]string{
 	{"SquashFS: unknown compression %d", "SquashFS : compression inconnue %d"},
 	{"SquashFS: root directory not readable", "SquashFS : répertoire racine illisible"},
 	{"SquashFS: not a file", "SquashFS : pas un fichier"},
+	{"SquashFS: incomplete, zeros stand there: %w", "SquashFS : incomplet, des zéros se trouvent à cet endroit : %w"},
+	{"xz: additional filter %s is not supported", "xz : le filtre supplémentaire %s n’est pas pris en charge"},
+	{"recovery incomplete: %w", "récupération incomplète : %w"},
 }
 
 func init() { register("fr", frPairs[:]) }

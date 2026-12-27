@@ -1,7 +1,7 @@
 // Package xz dekomprimiert xz-Container (LZMA2) und LZMA-Daten („.lzma“) –
 // eigene, rein lesende Implementierung, z. B. für LZMA-komprimierte Apple-DMG
 // (ULMO). Unterstützt CRC32/CRC64/SHA-256-Prüfungen, mehrere Streams und
-// Stream-Auffüllung; Filterketten außer LZMA2 (z. B. BCJ) werden abgelehnt.
+// Stream-Auffüllung. Von den Zusatzfiltern kann Decode den für x86 (bcj.go), der Strom-Leser nur LZMA2.
 package xz
 
 import (
@@ -9,7 +9,6 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
-	"fmt"
 	"hash/crc32"
 	"hash/crc64"
 )
@@ -109,23 +108,10 @@ func decodeStream(out, src []byte, limit int) ([]byte, int, error) {
 				return out, 0, err
 			}
 		}
-		var dictProps byte
-		for f := 0; f < nf; f++ {
-			id, err := varint(h, &q)
-			if err != nil {
-				return out, 0, err
-			}
-			ps, err := varint(h, &q)
-			if err != nil || q+int(ps) > hs-4 {
-				return out, 0, ErrCorrupt
-			}
-			if id != 0x21 || f != nf-1 || ps != 1 {
-				return out, 0, fmt.Errorf("xz: Filter 0x%X wird nicht unterstützt (nur LZMA2)", id)
-			}
-			dictProps = h[q]
-			q += int(ps)
+		_, starts, err := filterChain(h, q, nf)
+		if err != nil {
+			return out, 0, err
 		}
-		_ = dictProps
 		p += hs
 		start := len(out)
 		n, o, err := decodeLZMA2(out, src[p:], limit)
@@ -150,6 +136,9 @@ func decodeStream(out, src []byte, limit int) ([]byte, int, error) {
 			return out, 0, ErrCorrupt
 		}
 		data := out[start:]
+		for i := len(starts) - 1; i >= 0; i-- { // Zusatzfilter zurückrechnen, erst dann stimmt die Prüfsumme
+			x86Decode(data, starts[i])
+		}
 		switch check {
 		case 1:
 			if crc32.ChecksumIEEE(data) != binary.LittleEndian.Uint32(src[p:]) {

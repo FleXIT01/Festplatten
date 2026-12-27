@@ -262,21 +262,12 @@ func (s *streamer) block(first byte, check byte, checkSize int) (blockRec, error
 			return blockRec{}, err
 		}
 	}
-	var dictProps byte
-	for f := 0; f < nf; f++ {
-		id, err := varint(h, &q)
-		if err != nil {
-			return blockRec{}, err
-		}
-		ps, err := varint(h, &q)
-		if err != nil || q+int(ps) > hs-4 {
-			return blockRec{}, ErrCorrupt
-		}
-		if id != 0x21 || f != nf-1 || ps != 1 {
-			return blockRec{}, fmt.Errorf("xz: Filter 0x%X wird nicht unterstützt (nur LZMA2)", id)
-		}
-		dictProps = h[q]
-		q += int(ps)
+	dictProps, starts, err := filterChain(h, q, nf)
+	if err != nil {
+		return blockRec{}, err
+	}
+	if len(starts) > 0 { // der Strom-Leser hält nur das Wörterbuch im Speicher und kann nicht zurückrechnen
+		return blockRec{}, &FilterError{filterX86}
 	}
 	if dictProps > 40 {
 		return blockRec{}, ErrCorrupt

@@ -2370,7 +2370,6 @@ var enPairs = [...][2]string{
 	{"write: auch Windows-ISOs 1:1 schreiben (statt Installationsstick)", "write: also write Windows ISOs 1:1 (instead of an installation stick)"},
 	{"xz: CRC32 falsch", "xz: CRC32 wrong"},
 	{"xz: CRC64 falsch", "xz: CRC64 wrong"},
-	{"xz: Filter 0x%X wird nicht unterstützt (nur LZMA2)", "xz: filter 0x%X is not supported (LZMA2 only)"},
 	{"xz: SHA-256 falsch", "xz: SHA-256 wrong"},
 	{"xz: beschädigte Daten", "xz: damaged data"},
 	{"xz: kein xz-Stream", "xz: not an xz stream"},
@@ -4202,4 +4201,7 @@ var enPairs = [...][2]string{
 	{"SquashFS: unbekanntes Packverfahren %d", "SquashFS: unknown compression %d"},
 	{"SquashFS: Hauptverzeichnis nicht lesbar", "SquashFS: root directory not readable"},
 	{"SquashFS: keine Datei", "SquashFS: not a file"},
+	{"SquashFS: unvollständig, dort stehen Nullen: %w", "SquashFS: incomplete, zeros stand there: %w"},
+	{"xz: Zusatzfilter %s wird nicht unterstützt", "xz: additional filter %s is not supported"},
+	{"Rettung unvollständig: %w", "recovery incomplete: %w"},
 }

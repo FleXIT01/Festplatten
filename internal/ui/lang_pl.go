@@ -2401,7 +2401,6 @@ var plPairs = [...][2]string{
 	{"write: also write Windows ISOs 1:1 (instead of an installation stick)", "write: zapisuj także ISO Windows 1:1 (zamiast pendrive’a instalacyjnego)"},
 	{"xz: CRC32 wrong", "xz: błędne CRC32"},
 	{"xz: CRC64 wrong", "xz: błędne CRC64"},
-	{"xz: filter 0x%X is not supported (LZMA2 only)", "xz: filtr 0x%X nie jest obsługiwany (tylko LZMA2)"},
 	{"xz: SHA-256 wrong", "xz: błędne SHA-256"},
 	{"xz: damaged data", "xz: uszkodzone dane"},
 	{"xz: not an xz stream", "xz: to nie jest strumień xz"},
@@ -4158,6 +4157,9 @@ var plPairs = [...][2]string{
 	{"SquashFS: unknown compression %d", "SquashFS: nieznana kompresja %d"},
 	{"SquashFS: root directory not readable", "SquashFS: nie można odczytać katalogu głównego"},
 	{"SquashFS: not a file", "SquashFS: to nie jest plik"},
+	{"SquashFS: incomplete, zeros stand there: %w", "SquashFS: niekompletne, w tym miejscu są zera: %w"},
+	{"xz: additional filter %s is not supported", "xz: dodatkowy filtr %s nie jest obsługiwany"},
+	{"recovery incomplete: %w", "odzyskiwanie niekompletne: %w"},
 }
 
 func init() { register("pl", plPairs[:]) }
