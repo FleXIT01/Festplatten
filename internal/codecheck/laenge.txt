@@ -41,7 +41,6 @@
 104 internal/repair/mp4ref.go RebuildMP4
 103 internal/app/cmd_destroy.go cmdDestroy
 103 internal/app/cmd_encrypt_keep.go keepJob.start
-103 internal/app/cmd_fleet2.go fleetUsers
 103 internal/resize/plan.go NewPlan
 103 internal/spaces/spaces.go Pool.record
 101 internal/lzfse/lzfse.go header.decode

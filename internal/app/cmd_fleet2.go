@@ -47,31 +47,7 @@ func fleetUsers(c *command, args []string) error {
 		return err
 	}
 	if len(pos) == 0 {
-		us := srv.Users()
-		ui.Header("Benutzer der Zentrale")
-		if len(us) == 0 {
-			ui.Info("noch keine Benutzer – anlegen: fpt fleet benutzer NAME --rolle verwaltung --dir %s", *dir)
-			return nil
-		}
-		var rows [][]string
-		for _, u := range us {
-			k := ui.T("alle")
-			if len(u.Customers) > 0 {
-				k = strings.Join(u.Customers, ", ")
-			}
-			var extra []string
-			if u.TOTP != "" {
-				extra = append(extra, ui.T("Code-App"))
-			}
-			if u.APIHash != "" {
-				extra = append(extra, ui.T("API-Schlüssel"))
-			}
-			if u.Disabled {
-				extra = append(extra, ui.T("gesperrt"))
-			}
-			rows = append(rows, []string{ui.Raw(u.Name), u.Role, ui.Raw(k), strings.Join(extra, ", ")})
-		}
-		ui.Table(os.Stdout, []string{"Name", "Rolle", "Kunden", "Anmeldung"}, rows)
+		listFleetUsers(srv, *dir)
 		return nil
 	}
 	name := strings.Join(pos, " ")
@@ -108,6 +84,41 @@ func fleetUsers(c *command, args []string) error {
 	if err != nil {
 		return err
 	}
+	showUserResult(res)
+	return nil
+}
+
+// listFleetUsers zeigt die Benutzer der Zentrale als Tabelle.
+func listFleetUsers(srv *fleet.Server, dir string) {
+	us := srv.Users()
+	ui.Header("Benutzer der Zentrale")
+	if len(us) == 0 {
+		ui.Info("noch keine Benutzer – anlegen: fpt fleet benutzer NAME --rolle verwaltung --dir %s", dir)
+		return
+	}
+	var rows [][]string
+	for _, u := range us {
+		k := ui.T("alle")
+		if len(u.Customers) > 0 {
+			k = strings.Join(u.Customers, ", ")
+		}
+		var extra []string
+		if u.TOTP != "" {
+			extra = append(extra, ui.T("Code-App"))
+		}
+		if u.APIHash != "" {
+			extra = append(extra, ui.T("API-Schlüssel"))
+		}
+		if u.Disabled {
+			extra = append(extra, ui.T("gesperrt"))
+		}
+		rows = append(rows, []string{ui.Raw(u.Name), u.Role, ui.Raw(k), strings.Join(extra, ", ")})
+	}
+	ui.Table(os.Stdout, []string{"Name", "Rolle", "Kunden", "Anmeldung"}, rows)
+}
+
+// showUserResult meldet Anlage oder Änderung und zeigt neue Geheimnisse (nur jetzt sichtbar).
+func showUserResult(res *fleet.UserResult) {
 	if res.Created {
 		ui.OK("Benutzer %q angelegt (Rolle %s)", res.User.Name, res.User.Role)
 	} else {
@@ -125,7 +136,6 @@ func fleetUsers(c *command, args []string) error {
 		ui.Info("API-Schlüssel (nur jetzt sichtbar, als „Authorization: Bearer …“ senden):")
 		ui.Printf("  %s\n", res.APIKey)
 	}
-	return nil
 }
 
 func fleetJobs(c *command, args []string) error {
