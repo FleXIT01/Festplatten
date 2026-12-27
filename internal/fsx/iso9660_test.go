@@ -250,3 +250,40 @@ func TestISO9660Verknuepfung(t *testing.T) {
 	// wie bei ext: gezeigt und wiederhergestellt wird nur das Ziel der Verknüpfung als Text
 	isoVergleich(t, map[string][]byte{"echt.txt": []byte("x"), "zeiger": []byte("/etc/passwd")}, isoLesen(t, isoBild(t, dir, "-R")))
 }
+
+// Eine Datei aus zwei Teilen (so liegen Dateien über 4 GB im Abbild), und ein abgeschnittenes Abbild.
+func TestISO9660TeileUndAbgeschnitten(t *testing.T) {
+	img := make([]byte, 24*isoSector)
+	pvd := img[16*isoSector:]
+	copy(pvd, "\x01CD001\x01")
+	pvd[129] = 8
+	rec := func(name string, lba, size int, flags byte) []byte {
+		r := make([]byte, 33+len(name)+(len(name)+1)%2)
+		r[0], r[25], r[32] = byte(len(r)), flags, byte(len(name))
+		r[2], r[10], r[11] = byte(lba), byte(size), byte(size>>8)
+		copy(r[33:], name)
+		return r
+	}
+	copy(pvd[156:], rec("\x00", 18, isoSector, 2))
+	copy(img[18*isoSector:], bytes.Join([][]byte{
+		rec("GROSS.BIN;1", 20, isoSector, isoMoreFlag), rec("GROSS.BIN;1", 22, 100, 0), rec("B.TXT;1", 23, 5, 0)}, nil))
+	want := muster(isoSector + 100)
+	copy(img[20*isoSector:], want[:isoSector])
+	copy(img[22*isoSector:], want[isoSector:])
+	copy(img[23*isoSector:], "hallo")
+	isoVergleich(t, map[string][]byte{"GROSS.BIN": want, "B.TXT": []byte("hallo")}, isoLesen(t, img))
+
+	f, err := OpenISO9660(bytes.NewReader(img[:22*isoSector+10]), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := f.List(false, nil)
+	if err != nil || len(files) != 2 {
+		t.Fatalf("%d, %v", len(files), err)
+	}
+	var b bytes.Buffer
+	var gap *GapError
+	if err := f.Recover(files[0], &b); !errors.As(err, &gap) || gap.Missing != 90 || b.Len() != len(want) {
+		t.Fatalf("abgeschnitten: %v, %d Bytes", err, b.Len())
+	}
+}
