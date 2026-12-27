@@ -173,11 +173,37 @@ func PlanSplit(r ReaderAt, size, limit int64, base string) ([]Part, error) {
 	if w.solid {
 		return nil, errors.New("WIM/ESD mit Solid-Kompression (LZMS) kann nicht ohne Neukomprimierung geteilt werden")
 	}
-	overhead := int64(headerSize + len(w.xml))
-	type partState struct {
-		entries []*entry
-		size    int64
+	parts, err := distribute(w, limit)
+	if err != nil {
+		return nil, err
 	}
+	total := len(parts)
+	ext := ".swm"
+	stem := base
+	if len(base) > 4 && base[len(base)-4:] == ".swm" {
+		stem = base[:len(base)-4]
+	}
+	var out []Part
+	for i, ps := range parts {
+		pn := i + 1
+		name := base
+		if pn > 1 {
+			name = fmt.Sprintf("%s%d%s", stem, pn, ext)
+		}
+		segs, size := w.layoutPart(ps, pn, total)
+		out = append(out, Part{Name: name, Size: size, Segments: segs})
+	}
+	return out, nil
+}
+
+type partState struct {
+	entries []*entry
+	size    int64
+}
+
+// distribute verteilt die Ressourcen auf Teile mit höchstens limit Bytes.
+func distribute(w *wimFile, limit int64) ([]*partState, error) {
+	overhead := int64(headerSize + len(w.xml))
 	parts := []*partState{{size: overhead}}
 	// Teil 1: alle Metadaten-Ressourcen (Abbild-Verzeichnisbäume)
 	for _, e := range w.entries {
@@ -207,65 +233,55 @@ func PlanSplit(r ReaderAt, size, limit int64, base string) ([]Part, error) {
 		cur.entries = append(cur.entries, e)
 		cur.size += need
 	}
-	total := len(parts)
-	ext := ".swm"
-	stem := base
-	if len(base) > 4 && base[len(base)-4:] == ".swm" {
-		stem = base[:len(base)-4]
+	return parts, nil
+}
+
+// layoutPart legt Teil pn von total an: Kopf, Ressourcen, Tabelle und XML, dazu die Gesamtlänge.
+func (w *wimFile) layoutPart(ps *partState, pn, total int) ([]Segment, int64) {
+	var segs []Segment
+	pos := int64(headerSize)
+	var tab []byte
+	for _, e := range ps.entries {
+		e.nOff = uint64(pos)
+		segs = append(segs, Segment{SrcOff: int64(e.res.off), Len: int64(e.res.size)})
+		pos += int64(e.res.size)
+		ne := append([]byte(nil), e.raw...)
+		r := e.res
+		r.off = e.nOff
+		r.put(ne)
+		binary.LittleEndian.PutUint16(ne[24:], uint16(pn))
+		tab = append(tab, ne...)
 	}
-	var out []Part
-	for i, ps := range parts {
-		pn := i + 1
-		name := base
-		if pn > 1 {
-			name = fmt.Sprintf("%s%d%s", stem, pn, ext)
-		}
-		var segs []Segment
-		pos := int64(headerSize)
-		var tab []byte
+	h := append([]byte(nil), w.hdr...)
+	fl := binary.LittleEndian.Uint32(h[16:]) | flagSpanned
+	binary.LittleEndian.PutUint32(h[16:], fl)
+	binary.LittleEndian.PutUint16(h[40:], uint16(pn))
+	binary.LittleEndian.PutUint16(h[42:], uint16(total))
+	lt := reshdr{size: uint64(len(tab)), flags: w.ltRes.flags, off: uint64(pos), orig: uint64(len(tab))}
+	lt.put(h[48:])
+	pos += int64(len(tab))
+	xr := w.xmlRes
+	xr.off = uint64(pos)
+	xr.put(h[72:])
+	pos += int64(len(w.xml))
+	// Boot-Metadaten (boot.wim) zeigen in Teil 1 auf die verschobene Ressource
+	var br reshdr
+	if pn == 1 && w.boot.size != 0 {
 		for _, e := range ps.entries {
-			e.nOff = uint64(pos)
-			segs = append(segs, Segment{SrcOff: int64(e.res.off), Len: int64(e.res.size)})
-			pos += int64(e.res.size)
-			ne := append([]byte(nil), e.raw...)
-			r := e.res
-			r.off = e.nOff
-			r.put(ne)
-			binary.LittleEndian.PutUint16(ne[24:], uint16(pn))
-			tab = append(tab, ne...)
-		}
-		h := append([]byte(nil), w.hdr...)
-		fl := binary.LittleEndian.Uint32(h[16:]) | flagSpanned
-		binary.LittleEndian.PutUint32(h[16:], fl)
-		binary.LittleEndian.PutUint16(h[40:], uint16(pn))
-		binary.LittleEndian.PutUint16(h[42:], uint16(total))
-		lt := reshdr{size: uint64(len(tab)), flags: w.ltRes.flags, off: uint64(pos), orig: uint64(len(tab))}
-		lt.put(h[48:])
-		pos += int64(len(tab))
-		xr := w.xmlRes
-		xr.off = uint64(pos)
-		xr.put(h[72:])
-		pos += int64(len(w.xml))
-		// Boot-Metadaten (boot.wim) zeigen in Teil 1 auf die verschobene Ressource
-		var br reshdr
-		if pn == 1 && w.boot.size != 0 {
-			for _, e := range ps.entries {
-				if e.res.off == w.boot.off {
-					br = w.boot
-					br.off = e.nOff
-				}
+			if e.res.off == w.boot.off {
+				br = w.boot
+				br.off = e.nOff
 			}
 		}
-		br.put(h[96:])
-		if pn != 1 {
-			binary.LittleEndian.PutUint32(h[120:], 0)
-		}
-		(reshdr{}).put(h[124:]) // keine Integritätstabelle
-		segs = append([]Segment{{Data: h, Len: headerSize}}, segs...)
-		segs = append(segs, Segment{Data: tab, Len: int64(len(tab))}, Segment{Data: w.xml, Len: int64(len(w.xml))})
-		out = append(out, Part{Name: name, Size: pos, Segments: segs})
 	}
-	return out, nil
+	br.put(h[96:])
+	if pn != 1 {
+		binary.LittleEndian.PutUint32(h[120:], 0)
+	}
+	(reshdr{}).put(h[124:]) // keine Integritätstabelle
+	segs = append([]Segment{{Data: h, Len: headerSize}}, segs...)
+	segs = append(segs, Segment{Data: tab, Len: int64(len(tab))}, Segment{Data: w.xml, Len: int64(len(w.xml))})
+	return segs, pos
 }
 
 // Reader liefert den Inhalt eines Teils als fortlaufenden Datenstrom.

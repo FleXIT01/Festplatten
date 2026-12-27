@@ -22,7 +22,6 @@
 119 internal/part/table.go Read
 118 internal/zstd/zstd.go decodeFrame
 116 internal/resize/probe_linux.go Probe
-115 internal/repair/mp4ref.go RebuildMP4
 111 internal/disk/disk_linux.go List
 110 internal/carve/flac.go parseFlacFrame
 110 internal/cert/pdf.go RenderPDF
@@ -37,10 +36,10 @@
 106 internal/vdisk/ewf2.go openEWF2
 106 internal/zstd/zstd.go readHuffman
 105 internal/app/cmd_rescuereport.go cmdRescueReport
-105 internal/wim/wim.go PlanSplit
 104 internal/app/cmd_fleet.go fleetServer
 104 internal/fde/inplace.go StartInPlace
 104 internal/fsx/fat.go FAT.List
+104 internal/repair/mp4ref.go RebuildMP4
 103 internal/app/cmd_destroy.go cmdDestroy
 103 internal/app/cmd_encrypt_keep.go keepJob.start
 103 internal/app/cmd_fleet2.go fleetUsers
