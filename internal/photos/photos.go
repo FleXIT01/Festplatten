@@ -382,17 +382,34 @@ func copyFile(src, dst string, size int64, sync bool) error {
 	return err
 }
 
-// shotTime liest das Aufnahmedatum aus EXIF (JPEG/TIFF). Liefert ok=false, wenn keins gefunden wird.
+// shotTime liest das Aufnahmedatum aus der Datei. ok=false, wenn keins gefunden wird.
 func shotTime(path string) (time.Time, bool) {
 	f, err := os.Open(path)
 	if err != nil {
 		return time.Time{}, false
 	}
 	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return time.Time{}, false
+	}
+	// Format „2006:01:02 15:04:05“
+	t, err := time.Parse("2006:01:02 15:04:05", dateText(f, fi.Size()))
+	if err != nil {
+		return time.Time{}, false
+	}
+	return t, true
+}
+
+// dateText erkennt die Art der Datei am Anfang und liefert ihr Datum als Exif-Text oder "".
+func dateText(f *os.File, size int64) string {
+	if head := readRange(f, 4, 4, 4); string(head) == "ftyp" {
+		return bmffDate(f, size)
+	}
 	br := bufio.NewReader(f)
 	head := make([]byte, 2)
 	if _, err := io.ReadFull(br, head); err != nil {
-		return time.Time{}, false
+		return ""
 	}
 	var tiff []byte
 	switch {
@@ -402,16 +419,7 @@ func shotTime(path string) (time.Time, bool) {
 		rest, _ := io.ReadAll(io.LimitReader(br, 256<<10))
 		tiff = append(head, rest...)
 	}
-	if tiff == nil {
-		return time.Time{}, false
-	}
-	if s := exifDateTime(tiff); s != "" {
-		// Format „2006:01:02 15:04:05“
-		if t, err := time.Parse("2006:01:02 15:04:05", s); err == nil {
-			return t, true
-		}
-	}
-	return time.Time{}, false
+	return exifDateTime(tiff)
 }
 
 func jpegExif(br *bufio.Reader) []byte {
