@@ -139,13 +139,15 @@ func TestSquashFSBeschaedigt(t *testing.T) {
 	}
 }
 
-// Den xz-Zusatzfilter (BCJ) kann fpt nicht: das muss schon beim Öffnen feststehen, damit es gesagt wird.
+// Von den xz-Zusatzfiltern (BCJ) kann fpt nur x86. Ist ein anderer erlaubt gewesen, muss das schon beim Öffnen
+// feststehen, damit es gesagt wird.
 func TestSquashFSFilter(t *testing.T) {
 	dir := isoBaum(t, map[string][]byte{"a.txt": []byte("x")})
 	for _, c := range []struct {
 		args []string
 		want bool
-	}{{[]string{"-comp", "xz", "-Xbcj", "x86"}, true}, {[]string{"-comp", "xz"}, false}, {[]string{"-comp", "xz", "-Xdict-size", "8192"}, false}} {
+	}{{[]string{"-comp", "xz", "-Xbcj", "x86"}, false}, {[]string{"-comp", "xz", "-Xbcj", "arm"}, true},
+		{[]string{"-comp", "xz", "-Xbcj", "x86,powerpc"}, true}, {[]string{"-comp", "xz"}, false}, {[]string{"-comp", "xz", "-Xdict-size", "8192"}, false}} {
 		f, err := OpenSquashFS(bytes.NewReader(squashBild(t, dir, c.args...)), 0)
 		if err != nil || f.XZFilter != c.want {
 			t.Fatalf("%v: %v, %v", c.args, f.XZFilter, err)
@@ -161,7 +163,7 @@ func FuzzSquashFS(f *testing.F) {
 		os.Mkdir(filepath.Join(dir, "d"), 0o755)
 		os.WriteFile(filepath.Join(dir, "d", "b"), []byte("b"), 0o644)
 		os.Symlink("a", filepath.Join(dir, "l"))
-		for _, args := range [][]string{{"-no-compression", "-b", "4096"}, {"-comp", "gzip", "-b", "4096"}} {
+		for _, args := range [][]string{{"-no-compression", "-b", "4096"}, {"-comp", "gzip", "-b", "4096"}, {"-comp", "xz", "-Xbcj", "x86", "-b", "4096"}, {"-comp", "xz", "-Xbcj", "arm", "-b", "4096"}} {
 			img := filepath.Join(f.TempDir(), "s")
 			if exec.Command("mksquashfs", append([]string{dir, img, "-quiet", "-noappend", "-no-progress", "-nopad"}, args...)...).Run() == nil {
 				b, _ := os.ReadFile(img)

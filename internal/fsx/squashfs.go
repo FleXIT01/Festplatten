@@ -44,8 +44,10 @@ type SquashFS struct {
 
 	// Unlesbar nennt nach List die Ordner, in denen Einträge fehlen können.
 	Unlesbar []string
-	// XZFilter: gepackt mit einem xz-Zusatzfilter (BCJ), den fpt nicht kann.
+	// XZFilter: beim Packen war ein xz-Zusatzfilter (BCJ) erlaubt, den fpt nicht kann (alle außer x86).
 	XZFilter bool
+	// FilterFehlt: ein Stück ließ sich deswegen wirklich nicht entpacken.
+	FilterFehlt error
 }
 
 type squashMeta struct {
@@ -83,14 +85,15 @@ func OpenSquashFS(r ReaderAt, off int64) (*SquashFS, error) {
 		}
 		*t.dst = int64(t.v)
 	}
-	f.XZFilter = f.comp == 4 && le16(sb, 24)&squashOptions != 0 && f.hasFilter()
+	f.XZFilter = f.comp == 4 && le16(sb, 24)&squashOptions != 0 && f.otherFilter()
 	return f, nil
 }
 
-// hasFilter liest die Angaben zum Packverfahren hinter dem Kopf: Wörterbuchgröße und gewählte Filter.
-func (f *SquashFS) hasFilter() bool {
+// otherFilter liest die Angaben zum Packverfahren hinter dem Kopf: Wörterbuchgröße und erlaubte Filter,
+// je ein Bit (Bit 0 ist x86).
+func (f *SquashFS) otherFilter() bool {
 	m, err := f.metaBlock(96)
-	return err == nil && len(m.data) >= 8 && le32(m.data, 4) != 0
+	return err == nil && len(m.data) >= 8 && le32(m.data, 4)&^1 != 0
 }
 
 // Kind nennt das Dateisystem.
@@ -110,6 +113,9 @@ func (f *SquashFS) unpack(src []byte, limit int) (out []byte, err error) {
 		out, err = lzo1xDecompress(src, limit)
 	case 4:
 		out, err = xz.Decode(src, limit)
+		if isFilterError(err) {
+			f.FilterFehlt = err
+		}
 	case 5:
 		out, err = lz4Raw(src, limit)
 	case 6:
@@ -119,6 +125,11 @@ func (f *SquashFS) unpack(src []byte, limit int) (out []byte, err error) {
 		err = errSquash
 	}
 	return out, err
+}
+
+func isFilterError(err error) bool {
+	var fe *xz.FilterError
+	return errors.As(err, &fe)
 }
 
 // readAt liest genau n Bytes ab pos (vom Anfang des Dateisystems).

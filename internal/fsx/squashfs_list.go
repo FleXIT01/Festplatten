@@ -4,6 +4,7 @@ package fsx
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"time"
@@ -104,9 +105,15 @@ func (f *SquashFS) Recover(fe *FileEntry, w io.Writer) error {
 	if err != nil {
 		return err
 	}
+	file := f.file(in)
 	c := newContent(w, in.size)
-	if err := c.copy(f.file(in), 0, in.size); err != nil {
+	if err := c.copy(file, 0, in.size); err != nil {
 		return err
 	}
-	return c.finish(false)
+	err = c.finish(false)
+	var gap *GapError
+	if file.filter != nil && (err == nil || errors.As(err, &gap)) { // kein Lesefehler, sondern fpt kann es nicht
+		return fmt.Errorf("SquashFS: unvollständig, dort stehen Nullen: %w", file.filter)
+	}
+	return err
 }

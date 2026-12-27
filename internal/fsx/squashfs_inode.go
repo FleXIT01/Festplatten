@@ -145,6 +145,8 @@ type squashReader struct {
 	last int64   // zuletzt entpackter Block
 	data []byte
 	err  error
+	// filter: ein Block dieser Datei braucht einen Filter, den fpt nicht kann.
+	filter error
 }
 
 func (f *SquashFS) file(in squashInode) *squashReader {
@@ -160,6 +162,11 @@ func (f *SquashFS) file(in squashInode) *squashReader {
 // load entpackt den Block i; er muss genau want Bytes ergeben.
 func (r *squashReader) load(i, want int64) {
 	r.last = i
+	defer func() {
+		if isFilterError(r.err) {
+			r.filter = r.err
+		}
+	}()
 	if i < int64(len(r.in.blocks)) {
 		if r.in.blocks[i] == 0 { // Lücke
 			r.data, r.err = make([]byte, want), nil

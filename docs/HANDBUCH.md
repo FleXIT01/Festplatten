@@ -742,8 +742,9 @@ Unlesbare Ordner und Stellen werden gemeldet.
 
 **SquashFS (Live-Sticks, Snaps, Router):** nur lesen, Version 4.0 mit gzip, xz, zstd, LZ4, LZO und LZMA, ebenfalls
 mit `--existing`. Verknüpfungen werden nicht verfolgt (gerettet wird ihr Ziel als Text), Geräte-Dateien
-übersprungen. Den xz-Zusatzfilter (BCJ), den manche Live-Systeme verwenden, kann fpt nicht: das wird gemeldet,
-die betroffenen Teile bleiben leer. In AppImage-Dateien beginnt das SquashFS erst hinter dem Programmteil – die
+übersprungen. Von den xz-Zusatzfiltern (BCJ), die manche Live-Systeme verwenden, kann fpt den für x86. Bei den
+anderen (ARM, PowerPC …) wird das gemeldet, die betroffenen Teile bleiben leer und der Befehl endet mit einem
+Fehler. In AppImage-Dateien beginnt das SquashFS erst hinter dem Programmteil – die
 öffnet fpt nicht.
 
 **F2FS (Android, SD-Karten):** fpt liest vorhandene und gelöschte Dateien samt Ordnern; komprimierte

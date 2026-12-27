@@ -16,7 +16,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **DjVu-Dokumente finden** (eingescannte Bücher).
 - **DICOM-Dateien finden** (`.dcm`, Röntgenbilder).
 - **Dateien aus SquashFS holen** (Live-Sticks, Snaps, Router), mit `--existing`. Abbilder mit dem
-  xz-Zusatzfilter (BCJ) werden gemeldet, dort bleiben Teile leer.
+  xz-Zusatzfilter für x86 (BCJ) werden gelesen. Andere Zusatzfilter (etwa ARM) werden gemeldet, die betroffenen
+  Dateien zählen als Fehler.
 - **Dateien aus ISO-Abbildern und CDs holen:** „Gelöschte Dateien suchen“ mit `--existing` liest jetzt ISO9660,
   auch mit langen Namen (Rock Ridge und Joliet).
   Hat die Disc im UDF-Verzeichnis mehr Dateien (Windows-ISOs), werden diese gezeigt.

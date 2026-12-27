@@ -16,6 +16,7 @@ import (
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/hashset"
 	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/xz"
 )
 
 // undeleteJob ist ein Aufruf von 'fpt undelete': Optionen, Auswahl und Zwischenstand über alle Dateisysteme.
@@ -44,6 +45,7 @@ type undeleteJob struct {
 	tl                                    []tlEntry
 	usn                                   []usnEntry  // NTFS-Änderungsjournal für die Zeitachse
 	rescued                               [][2]string // bei aktiver Fallakte: gerettete Datei, Originalpfad
+	filterFehlt                           error       // ein Zusatzfilter, den fpt nicht kann: beim Retten ein Fehler
 }
 
 // undeleteEntry ist eine Datei in der JSON-Liste (--json) für Skripte und die Oberfläche.
@@ -309,6 +311,9 @@ func (u *undeleteJob) squashNotes(sq *fsx.SquashFS) {
 	if !u.all {
 		ui.Info("In SquashFS-Abbildern gibt es keine gelöschten Dateien – alle Dateien zeigt --existing.")
 	}
+	if sq.FilterFehlt != nil { // schon beim Auflisten: dann fehlen ganze Ordner
+		u.filterFehlt = sq.FilterFehlt
+	}
 	if sq.XZFilter {
 		ui.Warn("Dieses Abbild ist mit einem xz-Zusatzfilter (BCJ) gepackt, den fpt nicht kann – Teile von Dateien, vor allem von Programmen, bleiben leer.")
 	}
@@ -416,6 +421,10 @@ func (u *undeleteJob) recover(f *fsx.FileEntry) {
 	}
 	if err != nil {
 		u.failed++
+		var filter *xz.FilterError
+		if errors.As(err, &filter) {
+			u.filterFehlt = filter
+		}
 		ui.Err("%s: %v", f.Path, err)
 		if disk.SaysFull(err) {
 			u.full = err
@@ -442,6 +451,9 @@ func (u *undeleteJob) finish(src disk.Device) error {
 		}
 		b, _ := json.Marshal(u.entries)
 		os.Stdout.Write(append(b, '\n'))
+		if unread == nil && u.filterFehlt != nil {
+			return u.incomplete()
+		}
 		return unread
 	}
 	if (u.snap != "" || u.listSnaps || u.apfsVol != "") && u.apfsSeen == 0 && u.opened > 0 {
@@ -489,6 +501,8 @@ func (u *undeleteJob) incomplete() error {
 		return fmt.Errorf("Rettung unvollständig, fertige Dateien: %d: %w", u.recovered, u.full)
 	case u.failed > 0 && (u.existing || u.recovered == 0):
 		return fmt.Errorf("Rettung unvollständig, fehlende Dateien: %d, die Gründe stehen oben", u.failed)
+	case u.filterFehlt != nil && u.out != "":
+		return fmt.Errorf("Rettung unvollständig: %w", u.filterFehlt)
 	}
 	return nil
 }
