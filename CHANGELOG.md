@@ -9,6 +9,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Camcorder-Videos finden:** `fpt carve` erkennt jetzt MPEG-Transportströme (`.ts`, AVCHD `.mts`/`.m2ts`).
 - **MPEG-Videos finden** (`.mpg`, `.vob`): DVDs und ältere Kameras.
 - **DjVu-Dokumente finden** (eingescannte Bücher).
+- **DICOM-Dateien finden** (`.dcm`, Röntgenbilder).
 - **Dateien aus SquashFS holen** (Live-Sticks, Snaps, Router), mit `--existing`. Abbilder mit dem
   xz-Zusatzfilter (BCJ) werden gemeldet, dort bleiben Teile leer.
 - **Dateien aus ISO-Abbildern und CDs holen:** „Gelöschte Dateien suchen“ mit `--existing` liest jetzt ISO9660,

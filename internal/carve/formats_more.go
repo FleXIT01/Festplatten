@@ -598,6 +598,7 @@ var moreFormats = []Format{
 	{Ext: "mpg", Name: "MPEG-Video (MPG, DVD-VOB)", Group: "Video", Magic: []byte{0, 0, 1, 0xBA}, Max: 64 << 30, Length: mpegPSLen},
 	{Ext: "aif", Name: "AIFF-Audio", Group: "Audio", Magic: []byte("FORM"), Max: 2 << 30, Length: aiffLen},
 	{Ext: "djvu", Name: "DjVu-Dokument", Group: "Dokumente", Magic: []byte("AT&TFORM"), Max: 2 << 30, Length: djvuLen},
+	{Ext: "dcm", Name: "DICOM (Röntgenbilder)", Group: "Bilder", Magic: []byte("DICM"), MagicAt: 128, Max: 4 << 30, Length: dicomLen},
 	{Ext: "mid", Name: "MIDI-Musik", Group: "Audio", Magic: []byte("MThd\x00\x00\x00\x06"), Max: 64 << 20, Length: midiLen},
 	{Ext: "amr", Name: "AMR-Sprachaufnahme", Group: "Audio", Magic: []byte("#!AMR"), Max: 200 << 20, Length: amrLen},
 	{Ext: "pcap", Name: "Netzwerkmitschnitt (pcap)", Group: "Daten", Magic: []byte{0xD4, 0xC3, 0xB2, 0xA1}, Max: 8 << 30, Length: pcapLen},
