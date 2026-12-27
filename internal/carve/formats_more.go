@@ -593,6 +593,8 @@ var moreFormats = []Format{
 	{Ext: "x3f", Name: "Sigma-RAW", Group: "Bilder", Magic: []byte("FOVb"), Max: 500 << 20, Length: x3fLen},
 	{Ext: "wmv", Name: "ASF/WMV/WMA", Group: "Video", Magic: []byte{0x30, 0x26, 0xB2, 0x75}, Max: 16 << 30, Length: asfLen},
 	{Ext: "flv", Name: "Flash-Video", Group: "Video", Magic: []byte("FLV"), Max: 8 << 30, Length: flvLen},
+	{Ext: "ts", Name: "MPEG-Transportstrom (TS)", Group: "Video", Magic: []byte{0x47, 0x40}, Max: 64 << 30, Length: tsLen},
+	{Ext: "mts", Name: "Camcorder-Video (AVCHD, MTS/M2TS)", Group: "Video", Magic: []byte{0x47, 0x40}, MagicAt: 4, Max: 64 << 30, Length: mtsLen},
 	{Ext: "aif", Name: "AIFF-Audio", Group: "Audio", Magic: []byte("FORM"), Max: 2 << 30, Length: aiffLen},
 	{Ext: "mid", Name: "MIDI-Musik", Group: "Audio", Magic: []byte("MThd\x00\x00\x00\x06"), Max: 64 << 20, Length: midiLen},
 	{Ext: "amr", Name: "AMR-Sprachaufnahme", Group: "Audio", Magic: []byte("#!AMR"), Max: 200 << 20, Length: amrLen},
