@@ -27,6 +27,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Aufnahmedatum hatten.
 
 ### Behoben
+- **Beschädigte Fotos nicht mehr als „heil“:** Stand in einer JPEG-Datei schon am Anfang eine Ende-Marke, konnte die
+  Dateisuche sie trotzdem als heil führen, obwohl kein Programm sie öffnet.
 - **Kein „1 Dateien“ mehr:** In Meldungen steht die Zahl jetzt hinten („Dateien gefunden: 1“), in allen Sprachen.
 - **Fotos sortieren verschweigt nichts mehr:** Lässt sich ein Ordner oder ein Foto nicht lesen, nennt fpt den Namen und
   den Grund, macht mit den anderen weiter und meldet am Ende, was fehlt. Bisher fehlten Fotos ohne Hinweis, oder die

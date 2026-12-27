@@ -92,6 +92,21 @@ func TestIntactJPEG(t *testing.T) {
 	}
 }
 
+// Steht gleich am Anfang eine Ende-Marke, hört der vollständige Dekoder dort auf: Das Foto ist nicht heil, auch wenn
+// dahinter alles stimmt.
+func TestIntactJPEGFrueheEndeMarke(t *testing.T) {
+	for _, b := range testJPEGs(t, rand.New(rand.NewSource(13))) {
+		// die Ende-Marke mit einer „Länge“ dahinter: Der schnelle Kopfleser überspringt sie wie einen Abschnitt
+		m := append([]byte{0xFF, 0xD8, 0xFF, 0xD9, 0, 4, 0, 0}, b[2:]...)
+		if _, err := jpeg.Decode(bytes.NewReader(m)); err == nil {
+			t.Fatal("der vollständige Dekoder öffnet das Foto, der Fall prüft nichts")
+		}
+		if intactJPEG(m) {
+			t.Errorf("Ende-Marke am Anfang (%d Bytes) gilt als heil", len(m))
+		}
+	}
+}
+
 func TestIntactPNG(t *testing.T) {
 	r := rand.New(rand.NewSource(12))
 	var b bytes.Buffer

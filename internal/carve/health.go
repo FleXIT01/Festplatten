@@ -231,12 +231,20 @@ func intactJPEG(b []byte) bool {
 			}
 		}
 	}
-	// Den Kopf beurteilt der vollständige Dekoder selbst: Ohne Bilddaten darf ihm nur noch deren Anfang fehlen.
-	head := append(append([]byte(nil), b[:sos]...), 0xFF, 0xD9)
-	if _, err := jpeg.Decode(bytes.NewReader(head)); err != jpeg.FormatError("missing SOS marker") {
-		return false
+	return decoderAccepts(b[:sos]) && photos.check(newPhotoScan(l, b[l.scan:]))
+}
+
+// decoderAccepts lässt den Kopf (alles vor den Bilddaten) den vollständigen Dekoder selbst beurteilen.
+func decoderAccepts(head []byte) bool {
+	ends := func(tail []byte, want string) bool {
+		_, err := jpeg.Decode(bytes.NewReader(append(append([]byte(nil), head...), tail...)))
+		return err == jpeg.FormatError(want)
 	}
-	return photos.check(newPhotoScan(l, b[l.scan:]))
+	// Ohne Bilddaten darf ihm nur noch deren Anfang fehlen. Das meldet er aber auch, wenn er schon an einer früheren
+	// Ende-Marke aufgehört hat. Deshalb zusätzlich ein zweiter Bildkopf am Schluss: Über den muss er sich beschweren,
+	// sonst ist er gar nicht bis dorthin gekommen.
+	sof := []byte{0xFF, 0xC0, 0, 11, 8, 0, 1, 0, 1, 1, 1, 0x11, 0}
+	return ends([]byte{0xFF, 0xD9}, "missing SOS marker") && ends(sof, "multiple SOF markers")
 }
 
 // plain: eine widerspruchsfreie Huffman-Tabelle nur mit Werten, die in einem gewöhnlichen JPEG vorkommen.
