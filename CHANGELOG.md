@@ -8,6 +8,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 - **Dateien aus ISO-Abbildern und CDs holen:** „Gelöschte Dateien suchen“ mit `--existing` liest jetzt ISO9660,
   auch mit langen Namen (Rock Ridge und Joliet).
+  Hat die Disc im UDF-Verzeichnis mehr Dateien (Windows-ISOs), werden diese gezeigt.
 - **Aufnahmedatum aus viel mehr Formaten:** „Fotos sortieren“ liest das Datum jetzt auch aus HEIC/HEIF, CR3, RAF,
   PNG, WebP, MP4 und MOV.
 - **Unsinnige Aufnahmedaten** (vor 1990 oder in der Zukunft) zählen nicht mehr; am Ende steht, wie viele Fotos ein

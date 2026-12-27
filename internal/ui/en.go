@@ -4189,4 +4189,7 @@ var enPairs = [...][2]string{
 	{"ISO9660: Kopf nicht lesbar: %w", "ISO9660: header not readable: %w"},
 	{"ISO9660: keine Datei", "ISO9660: not a file"},
 	{"kein ISO9660-Dateisystem", "not an ISO9660 file system"},
+	{"Diese CD hat auch ein UDF-Verzeichnis mit mehr Dateien – gezeigt wird dieses.", "This disc also has a UDF directory with more files – that one is shown."},
+	{"UDF-Verzeichnis nicht vollständig lesbar, dort können Dateien fehlen: %v", "UDF directory not completely readable, files may be missing there: %v"},
+	{"ISO9660: unplausible Dateigröße", "ISO9660: implausible file size"},
 }

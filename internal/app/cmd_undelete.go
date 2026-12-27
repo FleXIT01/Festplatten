@@ -290,6 +290,12 @@ func (u *undeleteJob) isoNotes(iso *fsx.ISO9660) {
 	if !u.all {
 		ui.Info("Auf CDs und ISO-Abbildern gibt es keine gelöschten Dateien – alle Dateien zeigt --existing.")
 	}
+	if iso.AusUDF {
+		ui.Info("Diese CD hat auch ein UDF-Verzeichnis mit mehr Dateien – gezeigt wird dieses.")
+	}
+	if iso.UDFFehler != nil {
+		ui.Warn("UDF-Verzeichnis nicht vollständig lesbar, dort können Dateien fehlen: %v", iso.UDFFehler)
+	}
 	for _, p := range iso.Unlesbar {
 		ui.Warn("Ordner nicht vollständig lesbar, dort können Dateien fehlen: %s", p)
 	}

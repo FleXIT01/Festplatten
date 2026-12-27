@@ -735,6 +735,11 @@ fpt undelete bild.img --only-good --out ziel
 Unterstützt: NTFS, FAT12/16/32, exFAT, ext2/3/4, XFS, btrfs, ZFS, F2FS, HFS+, APFS. Die Spalte „Chance“ zeigt,
 ob die Daten noch vollständig vorhanden sind (gut / teilweise überschrieben / überschrieben).
 
+**CDs, DVDs und ISO-Abbilder (ISO9660):** nur lesen, auch mit langen Namen (Rock Ridge, Joliet). Gelöschte Dateien
+gibt es dort nicht – mit `--existing` (im Assistenten: *Auch vorhandene Dateien anzeigen*) holt fpt alle Dateien
+heraus. Steht im UDF-Verzeichnis derselben Disc mehr (etwa bei Windows-ISOs), zeigt fpt dieses.
+Unlesbare Ordner und Stellen werden gemeldet.
+
 **F2FS (Android, SD-Karten):** fpt liest vorhandene und gelöschte Dateien samt Ordnern; komprimierte
 Dateien (LZ4, Zstd, LZO, LZO-RLE) werden entpackt. Gelöschte Dateien findet es über ältere Fassungen der
 Inode-Knoten, die F2FS liegen lässt, bis das Segment wiederverwendet wird – je länger nach dem Löschen

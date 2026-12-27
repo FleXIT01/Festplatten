@@ -4145,6 +4145,9 @@ var esPairs = [...][2]string{
 	{"ISO9660: header not readable: %w", "ISO9660: no se puede leer la cabecera: %w"},
 	{"ISO9660: not a file", "ISO9660: no es un archivo"},
 	{"not an ISO9660 file system", "no es un sistema de archivos ISO9660"},
+	{"This disc also has a UDF directory with more files – that one is shown.", "Este disco también tiene un directorio UDF con más archivos; se muestra ese."},
+	{"UDF directory not completely readable, files may be missing there: %v", "El directorio UDF no se puede leer por completo, allí pueden faltar archivos: %v"},
+	{"ISO9660: implausible file size", "ISO9660: tamaño de archivo inverosímil"},
 }
 
 func init() { register("es", esPairs[:]) }

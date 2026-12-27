@@ -326,6 +326,9 @@ a check) or **hypothesis** (plausible but unproven – look at it before handing
 
 Supported: NTFS, FAT, exFAT, APFS, HFS+, ext2/3/4, XFS, btrfs, F2FS and ZFS (single disk, mirror, stripe, RAID-Z1/2/3 – also with missing disks).
 
+You can also copy files out of CDs and ISO images. They hold no deleted files, so tick
+**Also show existing files (full copy possible)**.
+
 **Mac (APFS):** local Time Machine snapshots and snapshots taken before macOS updates still hold files
 that have since been deleted or changed. `fpt undelete SOURCE --snapshots` lists them; enter a snapshot
 name in the wizard's **APFS snapshot** field (or `--snapshot NAME`) to see and recover what the snapshot

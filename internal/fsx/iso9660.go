@@ -32,8 +32,11 @@ type ISO9660 struct {
 	rockRidge, joliet bool
 	skip              int // so viele Bytes gehen den Rock-Ridge-Feldern voran
 
-	// Unlesbar nennt nach List die Ordner, in denen Einträge fehlen können.
-	Unlesbar []string
+	// Unlesbar nennt nach List die Ordner, in denen Einträge fehlen können. AusUDF: gezeigt wird das
+	// UDF-Verzeichnis, weil dort mehr steht; UDFFehler: es gibt eines, es war aber nicht ganz lesbar.
+	Unlesbar  []string
+	AusUDF    bool
+	UDFFehler error
 }
 
 // isoRecord ist ein Verzeichniseintrag.
@@ -182,7 +185,7 @@ type isoJob struct {
 
 // List liefert alle Dateien und Ordner. deletedOnly: auf CDs gibt es nichts Gelöschtes.
 func (f *ISO9660) List(deletedOnly bool, progress func(done, total int64)) ([]*FileEntry, error) {
-	f.Unlesbar = nil
+	f.Unlesbar, f.AusUDF, f.UDFFehler = nil, false, nil
 	if deletedOnly {
 		return nil, nil
 	}
@@ -203,7 +206,7 @@ func (f *ISO9660) List(deletedOnly bool, progress func(done, total int64)) ([]*F
 			out = append(out, e)
 		}
 	}
-	return out, nil
+	return f.fuller(out), nil
 }
 
 // directory liest einen Ordner und nimmt seine Einträge auf.
@@ -298,6 +301,9 @@ func (f *ISO9660) Recover(fe *FileEntry, w io.Writer) error {
 	if fe.Resident != nil {
 		_, err := w.Write(fe.Resident)
 		return err
+	}
+	if u, ok := fe.extra.(*udfFile); ok {
+		return f.recoverUDF(fe, u, w)
 	}
 	fi, _ := fe.extra.(*isoFile)
 	if fi == nil {

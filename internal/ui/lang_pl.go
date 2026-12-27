@@ -4145,6 +4145,9 @@ var plPairs = [...][2]string{
 	{"ISO9660: header not readable: %w", "ISO9660: nie można odczytać nagłówka: %w"},
 	{"ISO9660: not a file", "ISO9660: to nie jest plik"},
 	{"not an ISO9660 file system", "to nie jest system plików ISO9660"},
+	{"This disc also has a UDF directory with more files – that one is shown.", "Ta płyta ma też katalog UDF z większą liczbą plików – pokazywany jest ten."},
+	{"UDF directory not completely readable, files may be missing there: %v", "Nie można w całości odczytać katalogu UDF, mogą tam brakować pliki: %v"},
+	{"ISO9660: implausible file size", "ISO9660: nieprawdopodobny rozmiar pliku"},
 }
 
 func init() { register("pl", plPairs[:]) }

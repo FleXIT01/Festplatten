@@ -244,7 +244,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
 | Image von sterbenden Laufwerken | `fpt rescue` | 5 Phasen, **ddrescue-kompatible Mapdatei**, fortsetzbar; **Direktmodus** (`--direct`): ATA/NVMe/SCSI-Lesebefehle mit eigenen kurzen Timeouts und Geräte-Reset |
-| **Gelöschte Dateien mit Namen** | `fpt undelete` | **NTFS, FAT12/16/32, exFAT, ext2/3/4** (auch über das Journal), **XFS, btrfs, ZFS, F2FS, HFS+, APFS** – bei btrfs, ZFS und APFS auch **frühere Dateiversionen** (Copy-on-Write, ZFS: Snapshots und ältere Transaktionen, per Prüfsumme bestätigt); Bewertung der Wiederherstellungschance |
+| **Gelöschte Dateien mit Namen** | `fpt undelete` | **NTFS, FAT12/16/32, exFAT, ext2/3/4** (auch über das Journal), **XFS, btrfs, ZFS, F2FS, HFS+, APFS** – aus **CDs/ISO-Abbildern** (ISO9660) alle Dateien – bei btrfs, ZFS und APFS auch **frühere Dateiversionen** (Copy-on-Write, ZFS: Snapshots und ältere Transaktionen, per Prüfsumme bestätigt); Bewertung der Wiederherstellungschance |
 | Komprimierte Dateien | automatisch | APFS (zlib, LZVN, LZFSE), btrfs (zlib, LZO, **zstd**), ZFS (lz4, lzjb, gzip, zle, zstd) – alle Decoder selbst implementiert |
 | File Carving | `fpt carve` | über 60 Dateitypen (Fotos, **Kamera-RAW aller großen Hersteller** mit richtiger Endung, Video, Audio, Office alt und neu, Visio, MSI, PDF, Archive, SQLite, Outlook-PST, EXE, Schriften …) mit **exakten Dateilängen**, ca. 1 s pro GiB; `--unaligned` auch für Dateien mitten im Sektor; **fortsetzbar** nach Abbruch (`--resume`) |
 | Datei-Slack | `fpt slack` | Reste überschriebener Dateien hinter dem Ende vorhandener Dateien (NTFS, FAT, exFAT, ext): Text auch UTF-16, Dateianfänge als Bruchstücke |

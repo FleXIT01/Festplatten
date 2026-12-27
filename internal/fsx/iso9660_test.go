@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/testutil"
+	"github.com/flexit01/festplatten/internal/udf"
 )
 
 // isoBaum legt Testdateien an: Name → Inhalt ("/" trennt Ordner).
@@ -285,5 +286,58 @@ func TestISO9660TeileUndAbgeschnitten(t *testing.T) {
 	var gap *GapError
 	if err := f.Recover(files[0], &b); !errors.As(err, &gap) || gap.Missing != 90 || b.Len() != len(want) {
 		t.Fatalf("abgeschnitten: %v, %d Bytes", err, b.Len())
+	}
+}
+
+// genisoBild erzeugt ein Abbild mit UDF und ISO9660.
+func genisoBild(t *testing.T, dir string, args ...string) []byte {
+	t.Helper()
+	testutil.Need(t, "genisoimage")
+	iso := filepath.Join(t.TempDir(), "u.iso")
+	a := append(append([]string{"-quiet", "-udf", "-o", iso}, args...), dir)
+	if out, err := exec.Command("genisoimage", a...).CombinedOutput(); err != nil {
+		t.Fatalf("genisoimage: %v\n%s", err, out)
+	}
+	b, err := os.ReadFile(iso)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// Wie bei Windows-ISOs steht im ISO9660-Teil nur ein Hinweis, alles andere im UDF-Teil.
+func TestISO9660MitUDF(t *testing.T) {
+	want := map[string][]byte{"README.TXT": []byte("hinweis"), "sources/install.wim": muster(300000)}
+	dir := isoBaum(t, want)
+	img := genisoBild(t, dir, "-hide", "sources", "-hide", "install.wim")
+	isoVergleich(t, want, isoLesen(t, img))
+
+	// gleich viele Dateien in beiden: es bleibt bei ISO9660 mit seinen Angaben
+	gleich := map[string][]byte{"Ein langer Name.txt": []byte("x")}
+	img = genisoBild(t, isoBaum(t, gleich), "-R")
+	f, err := OpenISO9660(bytes.NewReader(img), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := f.List(false, nil)
+	if err != nil || len(files) != 1 || f.AusUDF || files[0].Modified.IsZero() {
+		t.Fatalf("%d, %v, aus UDF %v", len(files), err, f.AusUDF)
+	}
+
+	// auch hinter einem Versatz (Partition) und auf den bisherigen Wegen lesbar
+	img = genisoBild(t, dir, "-hide", "sources", "-hide", "install.wim")
+	f, err = OpenISO9660(bytes.NewReader(append(make([]byte, 1<<20), img...)), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if files, err = f.List(false, nil); err != nil || !f.AusUDF || len(files) != 3 {
+		t.Fatalf("mit Versatz: %d, %v, aus UDF %v", len(files), err, f.AusUDF)
+	}
+	u, err := udf.Open(bytes.NewReader(img))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if es, err := u.Files(); err != nil || len(es) != 3 {
+		t.Fatalf("UDF allein: %d, %v", len(es), err)
 	}
 }

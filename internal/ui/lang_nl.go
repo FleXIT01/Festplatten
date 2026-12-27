@@ -4145,6 +4145,9 @@ var nlPairs = [...][2]string{
 	{"ISO9660: header not readable: %w", "ISO9660: kop niet leesbaar: %w"},
 	{"ISO9660: not a file", "ISO9660: geen bestand"},
 	{"not an ISO9660 file system", "geen ISO9660-bestandssysteem"},
+	{"This disc also has a UDF directory with more files – that one is shown.", "Deze schijf heeft ook een UDF-map met meer bestanden – die wordt getoond."},
+	{"UDF directory not completely readable, files may be missing there: %v", "UDF-map niet volledig leesbaar, daar kunnen bestanden ontbreken: %v"},
+	{"ISO9660: implausible file size", "ISO9660: onwaarschijnlijke bestandsgrootte"},
 }
 
 func init() { register("nl", nlPairs[:]) }
