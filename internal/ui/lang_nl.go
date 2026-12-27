@@ -3564,7 +3564,6 @@ var nlPairs = [...][2]string{
 	{"%d missing (being reconstructed)", "%d ontbreekt (wordt gereconstrueerd)"},
 	{" ← best", " ← beste"},
 	{"%v; %d test blocks could not be restored", "%v; %d testblokken konden niet worden hersteld"},
-	{"The file system does not allow reading past the memory cache – a fake could go undetected", "Het bestandssysteem staat geen lezen buiten het cachegeheugen om toe – een vervalsing kan onopgemerkt blijven"},
 	{"Written data is not safely on the drive (sync: %v)", "Geschreven gegevens staan niet veilig op de schijf (sync: %v)"},
 	{"Writing test file: %v", "Testbestand schrijven: %v"},
 	{"Test files in %s could not be deleted: %v", "Testbestanden in %s konden niet worden verwijderd: %v"},
@@ -4160,6 +4159,15 @@ var nlPairs = [...][2]string{
 	{"SquashFS: incomplete, zeros stand there: %w", "SquashFS: onvolledig, daar staan nullen: %w"},
 	{"xz: additional filter %s is not supported", "xz: het extra filter %s wordt niet ondersteund"},
 	{"recovery incomplete: %w", "herstel onvolledig: %w"},
+	{"Check failed – do not trust this drive with data", "Test niet geslaagd – vertrouw geen gegevens aan dit station toe"},
+	{"Check without a result", "Test zonder resultaat"},
+	{"UNCLEAR: %s", "ONDUIDELIJK: %s"},
+	{"%s written and read – but possibly only from memory. Run again with administrator rights.", "%s geschreven en gelezen – maar misschien alleen uit het werkgeheugen. Herhaal met beheerdersrechten."},
+	{"After %s the drive stopped responding. That is typical of fake sticks and cards; a defect or a loose contact is also possible. Unplug it, plug it in again and repeat the check.", "Na %s reageerde het station niet meer. Dat is typisch voor nagemaakte sticks en kaarten; een defect of slecht contact is ook mogelijk. Verwijder het, steek het opnieuw in en test nogmaals."},
+	{"On accessing %s the drive stopped responding. That is typical of fake sticks and cards; a defect or a loose contact is also possible. Unplug it, plug it in again and repeat the check.", "Bij de toegang op %s reageerde het station niet meer. Dat is typisch voor nagemaakte sticks en kaarten; een defect of slecht contact is ook mogelijk. Verwijder het, steek het opnieuw in en test nogmaals."},
+	{"From %s on nothing can be read or written – there is no memory there", "Vanaf %s kan niets worden gelezen of geschreven – daar zit geen geheugen"},
+	{"Test spots that cannot be read or written: %d (first at %s). The drive is defective – back up your data and replace it.", "Testplekken die niet gelezen of beschreven kunnen worden: %d (eerste bij %s). Het station is defect – maak een back-up en vervang het."},
+	{"Is this a cheap USB stick or memory card? Fake capacity causes exactly this kind of error. Check with: fpt fakecheck %s", "Is dit een goedkope USB-stick of geheugenkaart? Een valse capaciteit veroorzaakt precies zulke fouten. Controleer met: fpt fakecheck %s"},
 }
 
 func init() { register("nl", nlPairs[:]) }

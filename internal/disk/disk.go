@@ -9,6 +9,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"unsafe"
 )
 
@@ -156,11 +157,20 @@ func Lost(d Device) bool {
 
 func (d *dev) Lost() bool { return !d.isFile && d.lost() }
 
-func (d *dev) ReadAt(p []byte, off int64) (int, error) { return d.f.ReadAt(p, off) }
+func (d *dev) ReadAt(p []byte, off int64) (int, error) {
+	n, err := d.f.ReadAt(p, off)
+	if err != nil && err != io.EOF {
+		d.trouble()
+	}
+	return n, err
+}
 func (d *dev) WriteAt(p []byte, off int64) (int, error) {
 	n, err := d.f.WriteAt(p, off)
 	if err != nil && retryWrite != nil {
-		return retryWrite(d, p, off, n, err)
+		n, err = retryWrite(d, p, off, n, err)
+	}
+	if err != nil {
+		d.trouble()
 	}
 	return n, err
 }
@@ -181,7 +191,30 @@ func (d *dev) Fd() uintptr {
 	}
 	return d.f.Fd()
 }
-func (d *dev) Sync() error { return syncDev(d) }
+func (d *dev) Sync() error {
+	err := syncDev(d)
+	if err != nil {
+		d.trouble()
+	}
+	return err
+}
+
+var ioTrouble atomic.Value // Pfad des Laufwerks, das zuletzt einen Lese- oder Schreibfehler gemeldet hat
+
+func (d *dev) trouble() {
+	if !d.isFile {
+		NoteTrouble(d.path)
+	}
+}
+
+// NoteTrouble merkt sich, dass ein Laufwerk Daten nicht richtig gelesen oder gespeichert hat.
+func NoteTrouble(path string) { ioTrouble.Store(path) }
+
+// Trouble liefert das Laufwerk mit dem letzten solchen Fehler („“: keines).
+func Trouble() string {
+	p, _ := ioTrouble.Load().(string)
+	return p
+}
 func (d *dev) Close() error {
 	err := d.f.Close()
 	for i := len(d.releases) - 1; i >= 0; i-- {

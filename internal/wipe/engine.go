@@ -487,6 +487,7 @@ func (r *run) finish() {
 	for _, pr := range res.Passes {
 		if pr.VerifyFailures > 0 {
 			res.Error = "Verifikation fehlgeschlagen"
+			disk.NoteTrouble(r.d.Path()) // zurückgelesen kam etwas anderes: auch das ist ein Fall für den Fälschungstest
 		}
 	}
 	if len(res.BadSectors) > 0 && res.Error == "" {

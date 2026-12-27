@@ -3564,7 +3564,6 @@ var esPairs = [...][2]string{
 	{"%d missing (being reconstructed)", "faltan %d (se reconstruye)"},
 	{" ← best", " ← la mejor"},
 	{"%v; %d test blocks could not be restored", "%v; no se pudieron restaurar %d bloques de prueba"},
-	{"The file system does not allow reading past the memory cache – a fake could go undetected", "El sistema de archivos no permite leer sin pasar por la memoria caché: una falsificación podría pasar inadvertida"},
 	{"Written data is not safely on the drive (sync: %v)", "Los datos escritos no están guardados de forma segura en la unidad (sync: %v)"},
 	{"Writing test file: %v", "Escribir archivo de prueba: %v"},
 	{"Test files in %s could not be deleted: %v", "No se pudieron eliminar los archivos de prueba en %s: %v"},
@@ -4160,6 +4159,15 @@ var esPairs = [...][2]string{
 	{"SquashFS: incomplete, zeros stand there: %w", "SquashFS: incompleto, allí hay ceros: %w"},
 	{"xz: additional filter %s is not supported", "xz: el filtro adicional %s no es compatible"},
 	{"recovery incomplete: %w", "recuperación incompleta: %w"},
+	{"Check failed – do not trust this drive with data", "Prueba no superada: no confíe datos a esta unidad"},
+	{"Check without a result", "Prueba sin resultado"},
+	{"UNCLEAR: %s", "NO CONCLUYENTE: %s"},
+	{"%s written and read – but possibly only from memory. Run again with administrator rights.", "%s escritos y leídos, pero quizá solo desde la memoria. Repita con derechos de administrador."},
+	{"After %s the drive stopped responding. That is typical of fake sticks and cards; a defect or a loose contact is also possible. Unplug it, plug it in again and repeat the check.", "Después de %s la unidad dejó de responder. Es típico de memorias y tarjetas falsas; también puede ser un defecto o un mal contacto. Desconéctela, vuelva a conectarla y repita la prueba."},
+	{"On accessing %s the drive stopped responding. That is typical of fake sticks and cards; a defect or a loose contact is also possible. Unplug it, plug it in again and repeat the check.", "Al acceder a %s la unidad dejó de responder. Es típico de memorias y tarjetas falsas; también puede ser un defecto o un mal contacto. Desconéctela, vuelva a conectarla y repita la prueba."},
+	{"From %s on nothing can be read or written – there is no memory there", "A partir de %s no se puede leer ni escribir nada: ahí no hay memoria"},
+	{"Test spots that cannot be read or written: %d (first at %s). The drive is defective – back up your data and replace it.", "Puntos de prueba que no se pueden leer o escribir: %d (el primero en %s). La unidad está defectuosa: haga una copia de los datos y sustitúyala."},
+	{"Is this a cheap USB stick or memory card? Fake capacity causes exactly this kind of error. Check with: fpt fakecheck %s", "¿Es una memoria USB o una tarjeta barata? Una capacidad falsa provoca justo estos errores. Compruébelo con: fpt fakecheck %s"},
 }
 
 func init() { register("es", esPairs[:]) }

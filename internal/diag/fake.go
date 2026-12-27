@@ -28,6 +28,13 @@ type FakeResult struct {
 	Detail   string  `json:"detail"`
 	FirstBad int64   `json:"first_bad_offset"`
 	Lost     int     `json:"lost_blocks,omitempty"` // schnelle Probe: Prüfblöcke, die sich nicht wiederherstellen ließen
+	// Defect: Prüfstellen lassen sich nicht lesen oder beschreiben, dahinter geht es aber weiter – kein Hinweis auf
+	// gefälschte Kapazität, trotzdem kaputt.
+	Defect bool `json:"defect,omitempty"`
+	// Silent: Das Laufwerk antwortet nach einem Zugriff gar nicht mehr. Wie groß es wirklich ist, bleibt offen.
+	Silent bool `json:"unresponsive,omitempty"`
+	// Unsure (volle Prüfung): Alles stimmt, kam aber vielleicht nur aus dem Arbeitsspeicher.
+	Unsure bool `json:"unproven,omitempty"`
 }
 
 // blockPattern füllt b mit einem eindeutigen, aus dem Offset abgeleiteten
@@ -73,43 +80,43 @@ func probePoints(size int64) []int64 {
 
 // ProbeRaw prüft ein Rohgerät schnell auf gefälschte Kapazität (wie f3probe).
 // Die getesteten Blöcke werden vorher gesichert und danach wiederhergestellt.
+//
+// Gefälschte Sticks und Karten scheitern hinter ihrer echten Größe auf viele Arten: Sie melden Lese- oder
+// Schreibfehler, verschlucken Daten, legen Adressen übereinander oder steigen ganz aus. Nichts davon bricht die
+// Prüfung ab – es ist gerade das Ergebnis. Was sich nicht lesen lässt, wird nicht beschrieben.
 func ProbeRaw(d disk.Device) (res *FakeResult, err error) {
 	size := d.Size()
 	if size < 1<<20 {
 		return nil, fmt.Errorf("zu klein für die Prüfung (%s) – ist ein Medium eingelegt?", ui.SI(size))
 	}
 	res = &FakeResult{Claimed: size, Real: size, FirstBad: -1}
-	offs := probePoints(size)
-	backup := map[int64][]byte{}
-	ui.Info("Sichere %d Prüfblöcke ...", len(offs))
-	for _, o := range offs {
-		b := disk.AlignedBuf(probeBlock)
-		if err := disk.ReadFull(d, b, o); err != nil {
-			return nil, fmt.Errorf("Lesen bei %d: %v", o, err)
-		}
-		backup[o] = b
+	p := &probe{d: d, offs: probePoints(size), backup: map[int64][]byte{}, bad: map[int64]bool{}, ref: -1}
+	ui.Info("Sichere %d Prüfblöcke ...", len(p.offs))
+	if err := p.save(); err != nil {
+		return nil, err
 	}
-	written := 0
+	if p.dead >= 0 {
+		res.silent(p.dead)
+		return res, nil
+	}
 	defer func() {
-		res.Lost = restoreBlocks(d, offs[:written], backup, res)
+		if p.dead >= 0 {
+			p.alive() // vielleicht ist es inzwischen wieder da
+		}
+		res.Lost = restoreBlocks(d, p.written, p.failed, p.backup, res)
 		if err != nil && res.Lost > 0 {
 			err = fmt.Errorf("%v; %d Prüfblöcke ließen sich nicht wiederherstellen", err, res.Lost)
 		}
 	}()
 	ui.Info("Schreibe eindeutige Prüfmuster ...")
 	nonce := uint64(time.Now().UnixNano())
-	pat := disk.AlignedBuf(probeBlock)
-	for i, o := range offs {
-		blockPattern(pat, o, nonce)
-		written = i + 1
-		if _, err := d.WriteAt(pat, o); err != nil {
-			if i == 0 {
-				return res, fmt.Errorf("Schreiben nicht möglich (schreibgeschützt oder defekt?): %v", err)
-			}
-			res.Fake, res.Real, res.FirstBad = true, o, o
-			res.Detail = fmt.Sprintf("Schreibfehler ab %s – Speicher dahinter existiert nicht", ui.SI(o))
-			return res, nil
-		}
+	writeErr := p.write(nonce)
+	if p.dead >= 0 {
+		res.silent(p.dead)
+		return res, nil
+	}
+	if len(p.written) == 0 {
+		return res, fmt.Errorf("Schreiben nicht möglich (schreibgeschützt oder defekt?): %v", writeErr)
 	}
 	if err := d.Sync(); err != nil {
 		return res, fmt.Errorf("Testmuster nicht vollständig geschrieben (Sync: %v)", err)
@@ -119,8 +126,149 @@ func ProbeRaw(d disk.Device) (res *FakeResult, err error) {
 		return res, fmt.Errorf("Cache nicht geleert (%v) – Ergebnis wäre nicht aussagekräftig", err)
 	}
 	ui.Info("Lese zurück und vergleiche ...")
-	res.judge(probeLimit(d, offs, nonce))
+	limit, detail := probeLimit(d, p.written, nonce)
+	res.verdict(p, limit, detail)
 	return res, nil
+}
+
+// probe ist eine laufende schnelle Prüfung.
+type probe struct {
+	d       disk.Device
+	offs    []int64          // Prüfstellen, aufsteigend
+	backup  map[int64][]byte // gesicherter Inhalt
+	bad     map[int64]bool   // nicht lesbar oder nicht beschreibbar
+	written []int64          // Muster vollständig geschrieben, aufsteigend
+	failed  []int64          // Schreiben gescheitert, aufsteigend
+	ref     int64            // eine Stelle, die sich lesen ließ (-1: noch keine)
+	dead    int64            // ab diesem Zugriff keine Antwort mehr (-1: antwortet)
+}
+
+// reviveWait: so lange bekommt ein Laufwerk Zeit, sich nach einem Fehler wieder zu melden.
+var reviveWait = time.Second
+
+// alive fragt nach einem Fehler nach, ob das Laufwerk überhaupt noch antwortet. USB-Geräte setzen sich dabei oft
+// kurz zurück, deshalb mehrere Versuche.
+func (p *probe) alive() bool {
+	if p.ref < 0 {
+		return true
+	}
+	b := disk.AlignedBuf(probeBlock)
+	for i := 0; ; i++ {
+		if disk.ReadFull(p.d, b, p.ref) == nil {
+			return true
+		}
+		if i == 5 {
+			return false
+		}
+		time.Sleep(reviveWait)
+	}
+}
+
+// save sichert die Prüfstellen. Nach drei Fehlern in Folge wird nur noch die letzte Stelle versucht: Ist auch die
+// unlesbar, ist dahinter nichts mehr zu holen, und jeder weitere Versuch könnte Minuten dauern.
+func (p *probe) save() error {
+	p.dead = -1
+	run := 0
+	var first error
+	for i, o := range p.offs {
+		b := disk.AlignedBuf(probeBlock)
+		err := disk.ReadFull(p.d, b, o)
+		if err == nil {
+			p.backup[o], run = b, 0
+			if p.ref < 0 {
+				p.ref = o
+			}
+			continue
+		}
+		if first == nil {
+			first = fmt.Errorf("Lesen bei %d: %v", o, err)
+		}
+		p.bad[o] = true
+		if !p.alive() {
+			p.dead = o
+			return nil
+		}
+		if run++; run == 3 {
+			if p.ref < 0 {
+				return first
+			}
+			last := p.offs[len(p.offs)-1]
+			if i+1 < len(p.offs) && disk.ReadFull(p.d, disk.AlignedBuf(probeBlock), last) != nil {
+				for _, rest := range p.offs[i+1:] {
+					p.bad[rest] = true
+				}
+				if !p.alive() {
+					p.dead = last
+				}
+				return nil
+			}
+		}
+	}
+	if p.ref < 0 {
+		return first
+	}
+	return nil
+}
+
+// write schreibt die Muster von hinten nach vorne: Steigt ein gefälschter Stick beim Schreiben hinter seiner
+// echten Größe aus, ist vorne noch nichts verändert.
+func (p *probe) write(nonce uint64) (first error) {
+	pat := disk.AlignedBuf(probeBlock)
+	for i := len(p.offs) - 1; i >= 0; i-- {
+		o := p.offs[i]
+		if p.backup[o] == nil {
+			continue
+		}
+		blockPattern(pat, o, nonce)
+		if _, err := p.d.WriteAt(pat, o); err != nil {
+			if first == nil {
+				first = err
+			}
+			p.bad[o] = true
+			p.failed = append([]int64{o}, p.failed...)
+			if !p.alive() {
+				p.dead = o
+				return first
+			}
+			continue
+		}
+		p.written = append([]int64{o}, p.written...)
+	}
+	return first
+}
+
+// silent: Das Laufwerk ist beim Zugriff auf off verstummt.
+func (r *FakeResult) silent(off int64) {
+	r.Silent, r.Fake, r.Real, r.FirstBad = true, true, 0, off
+	r.Detail = fmt.Sprintf("Beim Zugriff bei %s hat das Laufwerk aufgehört zu antworten. Das ist typisch für gefälschte Sticks und Karten, möglich sind auch ein Defekt oder ein Wackelkontakt. Abziehen, neu einstecken und noch einmal prüfen.", ui.SI(off))
+}
+
+// verdict fasst zusammen: limit ist die erste Stelle mit falschen Daten (< 0: keine), dazu kommen die Stellen, die
+// sich nicht lesen oder beschreiben ließen.
+func (r *FakeResult) verdict(p *probe, limit int64, detail string) {
+	first, n, tail := int64(-1), 0, true
+	for _, o := range p.offs {
+		switch {
+		case p.bad[o]:
+			if first < 0 {
+				first = o
+			}
+			n++
+		case first >= 0:
+			tail = false // dahinter geht es wieder: einzelne kaputte Stelle, keine fehlende Kapazität
+		}
+	}
+	switch {
+	case first >= 0 && tail && (limit < 0 || first < limit):
+		r.judge(first, fmt.Sprintf("Ab %s lässt sich nichts lesen oder schreiben – dort ist kein Speicher", ui.SI(first)))
+	case limit >= 0:
+		r.judge(limit, detail)
+	case first >= 0:
+		r.Defect, r.FirstBad = true, first
+		r.Detail = fmt.Sprintf("Unlesbare oder nicht beschreibbare Prüfstellen: %d (erste bei %s). Das Laufwerk ist defekt – Daten sichern und ersetzen.", n, ui.SI(first))
+	default:
+		r.judge(-1, "")
+	}
 }
 
 // judge trägt das Urteil ein: Ab limit gehen Daten verloren (< 0: nirgends).
@@ -136,23 +284,36 @@ func (r *FakeResult) judge(limit int64, detail string) {
 }
 
 // restoreBlocks schreibt die gesicherten Blöcke zurück, prüft sie und liefert, wie viele nicht mehr stimmen. Hinter
-// der echten Kapazität einer Fälschung zählt nichts: Dort lagen nie Daten.
-func restoreBlocks(d disk.Device, offs []int64, backup map[int64][]byte, res *FakeResult) (lost int) {
-	failed := map[int64]bool{}
-	for _, o := range offs {
-		if _, err := d.WriteAt(backup[o], o); err != nil {
-			failed[o] = true
-		}
-	}
-	synced := d.Sync() == nil
-	_ = disk.FlushCache(d)
+// der echten Kapazität einer Fälschung zählt nichts: Dort lagen nie Daten. Zuerst kommen die wirklich beschriebenen
+// Stellen (written), erst danach die, an denen das Schreiben scheiterte (failed): Ein Versuch dort kann das Laufwerk
+// verstummen lassen, und dann muss der Rest schon zurück und geprüft sein.
+func restoreBlocks(d disk.Device, written, failed []int64, backup map[int64][]byte, res *FakeResult) (lost int) {
 	got := disk.AlignedBuf(probeBlock)
-	for _, o := range offs {
-		if res.Fake && o >= res.Real {
-			break
+	for group, offs := range [][]int64{written, failed} {
+		if len(offs) == 0 {
+			continue
 		}
-		if failed[o] || !synced || disk.ReadFull(d, got, o) != nil || !bytes.Equal(got, backup[o]) {
-			lost++
+		refused := map[int64]bool{}
+		for _, o := range offs {
+			if _, err := d.WriteAt(backup[o], o); err != nil {
+				refused[o] = true
+			}
+		}
+		synced := d.Sync() == nil
+		_ = disk.FlushCache(d)
+		for _, o := range offs {
+			if res.Fake && !res.Silent && o >= res.Real {
+				break
+			}
+			err := disk.ReadFull(d, got, o)
+			switch {
+			case group == 1 && res.Silent && err != nil:
+				// Der Zugriff, an dem das Laufwerk verstummt ist: Ob dahinter je Speicher war, weiß niemand.
+			case err != nil || !bytes.Equal(got, backup[o]):
+				lost++
+			case group == 0 && (refused[o] || !synced): // Muster stand da, das Zurückschreiben ging nicht
+				lost++
+			}
 		}
 	}
 	return lost
@@ -262,16 +423,19 @@ func (t *fillTest) run(keep bool) (*FakeResult, error) {
 	if el := time.Since(t0).Seconds(); el > 0 {
 		res.ReadMBs = float64(t.total) / el / 1e6
 	}
-	if !t.raw {
-		ui.Warn("Das Dateisystem lässt kein Lesen am Arbeitsspeicher vorbei zu – eine Fälschung könnte unentdeckt bleiben")
-	}
 	res.Real, res.BadBytes, res.FirstBad = good, t.total-good, firstBad
 	res.Fake = res.BadBytes > 0 || t.ioErr != nil
 	switch {
+	case good == 0 && t.ioErr != nil: // nichts kommt zurück, nicht einmal der Anfang: Das Laufwerk ist weg
+		res.Silent, res.Real = true, 0
+		res.Detail = fmt.Sprintf("Nach %s hat das Laufwerk aufgehört zu antworten. Das ist typisch für gefälschte Sticks und Karten, möglich sind auch ein Defekt oder ein Wackelkontakt. Abziehen, neu einstecken und noch einmal prüfen.", ui.SI(t.total))
 	case res.BadBytes > 0:
 		res.Detail = fmt.Sprintf("%s von %s fehlerhaft – Medium defekt oder gefälscht (echte Kapazität ca. %s)", ui.SI(res.BadBytes), ui.SI(t.total), ui.SI(good))
 	case t.ioErr != nil:
 		res.Detail = fmt.Sprintf("Schreibfehler nach %s: %v", ui.SI(t.total), t.ioErr)
+	case !t.raw:
+		res.Unsure = true
+		res.Detail = fmt.Sprintf("%s geschrieben und gelesen – aber vielleicht nur aus dem Arbeitsspeicher. Mit Administratorrechten wiederholen.", ui.SI(t.total))
 	default:
 		res.Detail = fmt.Sprintf("%s geschrieben und fehlerfrei gelesen", ui.SI(t.total))
 	}
@@ -333,12 +497,20 @@ func (t *fillTest) writeFile(i int, prog *ui.Progress) (n int64, err error) {
 
 const fillBlock = 1 << 20
 
+// dropBacking: in Tests ersetzbar.
+var dropBacking = func(dir string) bool {
+	if abs, err := filepath.Abs(dir); err == nil {
+		dir = abs
+	}
+	return disk.DropBackingCache(dir)
+}
+
 // verify liest alles zurück. Fehlende und unlesbare Teile zählen als verloren.
 func (t *fillTest) verify() (good, firstBad int64, err error) {
 	prog := ui.NewProgress("Prüfen", t.total)
 	defer prog.Finish()
 	buf, exp := disk.AlignedBuf(fillBlock), make([]byte, fillBlock)
-	firstBad, t.raw = -1, true
+	firstBad, t.raw = -1, dropBacking(t.dir)
 	pos := int64(0)
 	for i, size := range t.sizes {
 		f, uncached, err := disk.OpenUncached(t.name(i))

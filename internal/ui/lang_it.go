@@ -3564,7 +3564,6 @@ var itPairs = [...][2]string{
 	{"%d missing (being reconstructed)", "%d mancanti (in ricostruzione)"},
 	{" ← best", " ← la migliore"},
 	{"%v; %d test blocks could not be restored", "%v; impossibile ripristinare %d blocchi di prova"},
-	{"The file system does not allow reading past the memory cache – a fake could go undetected", "Il file system non consente di leggere aggirando la memoria cache: un falso potrebbe non essere rilevato"},
 	{"Written data is not safely on the drive (sync: %v)", "I dati scritti non sono al sicuro sull'unità (sync: %v)"},
 	{"Writing test file: %v", "Scrittura del file di prova: %v"},
 	{"Test files in %s could not be deleted: %v", "Impossibile eliminare i file di prova in %s: %v"},
@@ -4160,6 +4159,15 @@ var itPairs = [...][2]string{
 	{"SquashFS: incomplete, zeros stand there: %w", "SquashFS: incompleto, lì ci sono zeri: %w"},
 	{"xz: additional filter %s is not supported", "xz: il filtro aggiuntivo %s non è supportato"},
 	{"recovery incomplete: %w", "recupero incompleto: %w"},
+	{"Check failed – do not trust this drive with data", "Verifica non superata – non affidare dati a questa unità"},
+	{"Check without a result", "Verifica senza risultato"},
+	{"UNCLEAR: %s", "INCERTO: %s"},
+	{"%s written and read – but possibly only from memory. Run again with administrator rights.", "%s scritti e riletti, ma forse solo dalla memoria. Ripetere con diritti di amministratore."},
+	{"After %s the drive stopped responding. That is typical of fake sticks and cards; a defect or a loose contact is also possible. Unplug it, plug it in again and repeat the check.", "Dopo %s l'unità ha smesso di rispondere. È tipico di chiavette e schede contraffatte; sono possibili anche un difetto o un falso contatto. Scollegarla, ricollegarla e ripetere la verifica."},
+	{"On accessing %s the drive stopped responding. That is typical of fake sticks and cards; a defect or a loose contact is also possible. Unplug it, plug it in again and repeat the check.", "Accedendo a %s l'unità ha smesso di rispondere. È tipico di chiavette e schede contraffatte; sono possibili anche un difetto o un falso contatto. Scollegarla, ricollegarla e ripetere la verifica."},
+	{"From %s on nothing can be read or written – there is no memory there", "Da %s in poi non si può leggere né scrivere nulla: lì non c'è memoria"},
+	{"Test spots that cannot be read or written: %d (first at %s). The drive is defective – back up your data and replace it.", "Punti di prova non leggibili o non scrivibili: %d (il primo a %s). L'unità è difettosa: salvare i dati e sostituirla."},
+	{"Is this a cheap USB stick or memory card? Fake capacity causes exactly this kind of error. Check with: fpt fakecheck %s", "È una chiavetta USB o una scheda di memoria economica? Una capacità falsa causa proprio errori come questi. Controllare con: fpt fakecheck %s"},
 }
 
 func init() { register("it", itPairs[:]) }

@@ -3564,7 +3564,6 @@ var plPairs = [...][2]string{
 	{"%d missing (being reconstructed)", "brakuje: %d (odtwarzane)"},
 	{" ← best", " ← najlepsza"},
 	{"%v; %d test blocks could not be restored", "%v; nie udało się przywrócić %d bloków testowych"},
-	{"The file system does not allow reading past the memory cache – a fake could go undetected", "System plików nie pozwala na odczyt z pominięciem pamięci podręcznej – podróbka może pozostać niewykryta"},
 	{"Written data is not safely on the drive (sync: %v)", "Zapisane dane nie są bezpiecznie na dysku (sync: %v)"},
 	{"Writing test file: %v", "Zapis pliku testowego: %v"},
 	{"Test files in %s could not be deleted: %v", "Nie udało się usunąć plików testowych w %s: %v"},
@@ -4160,6 +4159,15 @@ var plPairs = [...][2]string{
 	{"SquashFS: incomplete, zeros stand there: %w", "SquashFS: niekompletne, w tym miejscu są zera: %w"},
 	{"xz: additional filter %s is not supported", "xz: dodatkowy filtr %s nie jest obsługiwany"},
 	{"recovery incomplete: %w", "odzyskiwanie niekompletne: %w"},
+	{"Check failed – do not trust this drive with data", "Test niezaliczony – nie powierzaj temu dyskowi danych"},
+	{"Check without a result", "Test bez wyniku"},
+	{"UNCLEAR: %s", "NIEPEWNE: %s"},
+	{"%s written and read – but possibly only from memory. Run again with administrator rights.", "%s zapisano i odczytano – ale być może tylko z pamięci operacyjnej. Powtórz z uprawnieniami administratora."},
+	{"After %s the drive stopped responding. That is typical of fake sticks and cards; a defect or a loose contact is also possible. Unplug it, plug it in again and repeat the check.", "Po %s dysk przestał odpowiadać. To typowe dla podrabianych pendrive'ów i kart; możliwa jest też usterka lub luźny styk. Odłącz go, podłącz ponownie i powtórz test."},
+	{"On accessing %s the drive stopped responding. That is typical of fake sticks and cards; a defect or a loose contact is also possible. Unplug it, plug it in again and repeat the check.", "Przy dostępie do %s dysk przestał odpowiadać. To typowe dla podrabianych pendrive'ów i kart; możliwa jest też usterka lub luźny styk. Odłącz go, podłącz ponownie i powtórz test."},
+	{"From %s on nothing can be read or written – there is no memory there", "Od %s nie można nic odczytać ani zapisać – nie ma tam pamięci"},
+	{"Test spots that cannot be read or written: %d (first at %s). The drive is defective – back up your data and replace it.", "Miejsca testowe, których nie można odczytać lub zapisać: %d (pierwsze przy %s). Dysk jest uszkodzony – zabezpiecz dane i wymień go."},
+	{"Is this a cheap USB stick or memory card? Fake capacity causes exactly this kind of error. Check with: fpt fakecheck %s", "Czy to tani pendrive lub karta pamięci? Fałszywa pojemność powoduje właśnie takie błędy. Sprawdź poleceniem: fpt fakecheck %s"},
 }
 
 func init() { register("pl", plPairs[:]) }

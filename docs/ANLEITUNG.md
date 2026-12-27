@@ -381,7 +381,9 @@ Auch aus CDs, ISO-Abbildern und SquashFS-Dateien lassen sich Dateien holen. Dort
 * **Oberflächentest** (Diagnose): liest das ganze Laufwerk und zeigt langsame oder defekte Stellen.
   Der Modus „Lesen (sicher)“ verändert nichts.
 * **Fälschungstest USB/SD:** prüft, ob ein günstiger Stick wirklich so groß ist wie angegeben
-  (die Daten auf dem Stick bleiben erhalten).
+  (die Daten auf dem Stick bleiben erhalten). Bei **FÄLSCHUNG/DEFEKT** dem Stick keine Daten anvertrauen. Steigt er
+  während der Prüfung aus, abziehen, neu einstecken und noch einmal prüfen. Ganz sicher ist die volle Prüfung
+  (`fpt fakecheck ORDNER-AUF-DEM-STICK`), sie dauert aber lange.
 * **Welches Betriebssystem ist drauf?** (Diagnose): zeigt je Partition, ob Windows (mit Version,
   Edition und Rechnername), Linux, macOS oder Android installiert ist – praktisch bei unbekannten
   Platten oder vor dem Löschen. Verändert nichts.

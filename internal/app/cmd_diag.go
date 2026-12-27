@@ -283,17 +283,30 @@ func cmdFake(args []string) error {
 		}
 	}
 	ui.Header("Echtheitsprüfung")
-	ui.Printf("  Angegeben: %s\n  Echt:      %s\n", ui.SI(r.Claimed), ui.SI(r.Real))
+	real := ui.SI(r.Real)
+	if r.Silent {
+		real = ui.T("unbekannt")
+	}
+	ui.Printf("  Angegeben: %s\n  Echt:      %s\n", ui.SI(r.Claimed), real)
 	if r.WriteMBs > 0 {
 		ui.Printf("  Schreiben: %.1f MB/s   Lesen: %.1f MB/s\n", r.WriteMBs, r.ReadMBs)
 	}
-	if r.Fake {
+	if r.Fake || r.Defect {
 		ui.Println("  " + ui.Red(ui.Tf("FÄLSCHUNG/DEFEKT: %s", r.Detail)))
+	} else if r.Unsure {
+		ui.Println("  " + ui.Yellow(ui.Tf("UNKLAR: %s", r.Detail)))
 	} else {
 		ui.Println("  " + ui.Green(ui.Tf("ECHT: %s", r.Detail)))
 	}
 	if r.Lost > 0 {
 		return fmt.Errorf("Nicht wiederherstellbare Prüfblöcke: %d – dort sind Daten verloren", r.Lost)
+	}
+	if r.Fake || r.Defect {
+		// Ein Fund ist kein Erfolg: Die Oberfläche darf hier keinen grünen Haken zeigen.
+		return fmt.Errorf("Prüfung nicht bestanden – diesem Laufwerk keine Daten anvertrauen")
+	}
+	if r.Unsure {
+		return fmt.Errorf("Prüfung ohne Ergebnis")
 	}
 	return nil
 }

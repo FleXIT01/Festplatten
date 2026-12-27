@@ -137,9 +137,25 @@ func Run(args []string) int {
 		if disk.SaysFull(err) {
 			ui.Info("Das Ziellaufwerk ist voll – dort Platz schaffen oder ein größeres Laufwerk nehmen.")
 		}
+		if h := fakeHint(c.name, disk.Trouble(), disk.FindInfo); h != "" {
+			ui.Info("%s", h)
+		}
 		return 1
 	}
 	return 0
+}
+
+// fakeHint: Scheitert etwas an Lese- oder Schreibfehlern eines Sticks oder einer Karte, ist oft die Kapazität
+// gefälscht. Dann brechen alle Befehle ab, und nur der Fälschungstest sagt, warum.
+func fakeHint(cmd, path string, find func(string) *disk.Info) string {
+	if path == "" || cmd == "fakecheck" {
+		return ""
+	}
+	inf := find(path)
+	if inf == nil || inf.System || !inf.Removable && inf.Transport != "usb" && inf.Transport != "mmc" {
+		return ""
+	}
+	return ui.Tf("Ist das ein billiger USB-Stick oder eine Speicherkarte? Gefälschte Kapazität führt genau zu solchen Fehlern. Prüfen mit: fpt fakecheck %s", path)
 }
 
 // runInCase führt den Befehl aus und hält ihn in der aktiven Fallakte fest.
