@@ -393,19 +393,23 @@ func shotTime(path string) (time.Time, bool) {
 	if err != nil {
 		return time.Time{}, false
 	}
-	// Format „2006:01:02 15:04:05“
-	t, err := time.Parse("2006:01:02 15:04:05", dateText(f, fi.Size()))
+	if head := readRange(f, 4, 4, 4); isBMFF(string(head)) {
+		return bmffTime(f, fi.Size())
+	}
+	return exifTime(exifText(f))
+}
+
+// exifTime versteht das Datum aus Exif („2006:01:02 15:04:05“, Uhrzeit am Aufnahmeort).
+func exifTime(s string) (time.Time, bool) {
+	t, err := time.Parse("2006:01:02 15:04:05", s)
 	if err != nil {
 		return time.Time{}, false
 	}
 	return t, true
 }
 
-// dateText erkennt die Art der Datei am Anfang und liefert ihr Datum als Exif-Text oder "".
-func dateText(f *os.File, size int64) string {
-	if head := readRange(f, 4, 4, 4); string(head) == "ftyp" {
-		return bmffDate(f, size)
-	}
+// exifText erkennt JPEG und TIFF am Anfang und liefert ihr Datum als Exif-Text oder "".
+func exifText(f *os.File) string {
 	br := bufio.NewReader(f)
 	head := make([]byte, 2)
 	if _, err := io.ReadFull(br, head); err != nil {

@@ -1,12 +1,13 @@
 package photos
 
-// Aufnahmedatum aus Dateien, die aus „Boxen“ bestehen (ISO-BMFF): HEIC/HEIF und Canon CR3.
+// Aufnahmedatum aus Dateien, die aus „Boxen“ bestehen (ISO-BMFF): HEIC/HEIF, Canon CR3, MP4 und MOV.
 // Längen stammen aus der Datei: jede wird gegen das Ende geprüft, gelesen wird nur wenig.
 
 import (
 	"bytes"
 	"encoding/binary"
 	"io"
+	"time"
 
 	"github.com/flexit01/festplatten/internal/num"
 )
@@ -84,17 +85,33 @@ func readRange(r io.ReaderAt, off, n, max int64) []byte {
 	return buf[:got]
 }
 
-// bmffDate liefert das Aufnahmedatum einer HEIC- oder CR3-Datei als Exif-Text oder "".
-func bmffDate(r io.ReaderAt, size int64) string {
+// isBMFF sagt, ob eine Datei so anfängt: meist „ftyp“, ältere QuickTime-Filme auch ohne.
+func isBMFF(typ string) bool {
+	switch typ {
+	case "ftyp", "moov", "mdat", "wide", "free", "skip", "pnot":
+		return true
+	}
+	return false
+}
+
+// bmffTime liefert das Aufnahmedatum einer HEIC-, CR3-, MP4- oder MOV-Datei.
+func bmffTime(r io.ReaderAt, size int64) (time.Time, bool) {
 	if meta, ok := findBox(r, 0, size, "meta"); ok {
 		if tiff := heifExif(r, meta); tiff != nil {
-			return exifDateTime(tiff)
+			return exifTime(exifDateTime(tiff))
 		}
 	}
-	if moov, ok := findBox(r, 0, size, "moov"); ok {
-		return canonDate(r, moov)
+	moov, ok := findBox(r, 0, size, "moov")
+	if !ok {
+		return time.Time{}, false
 	}
-	return ""
+	if t, ok := exifTime(canonDate(r, moov)); ok {
+		return t, true
+	}
+	if t, ok := appleTime(r, moov); ok {
+		return t, true
+	}
+	return movieTime(r, moov)
 }
 
 // canonUUID kennzeichnet in CR3-Dateien die Box mit den Aufnahmedaten.

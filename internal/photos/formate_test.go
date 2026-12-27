@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -95,4 +96,81 @@ func TestShotTimeCR3(t *testing.T) {
 	for n := 0; n < len(cr3); n += 7 {
 		aufnahme(t, "a.cr3", cr3[:n])
 	}
+}
+
+// mvhd baut den Filmkopf mit dem Erstellzeitpunkt (Sekunden seit 1904), Version 0 oder 1.
+func mvhd(version byte, secs uint64) []byte {
+	t := be32(uint32(secs))
+	if version == 1 {
+		t = append(be32(uint32(secs>>32)), t...)
+	}
+	return mkBox("mvhd", []byte{version, 0, 0, 0}, t, make([]byte, 80))
+}
+
+// appleMeta baut die QuickTime-Angaben von Apple mit dem Aufnahmedatum (samt Zeitzone).
+func appleMeta(fullbox bool, datum string) []byte {
+	key := func(name string) []byte {
+		return append(append(be32(uint32(8+len(name))), "mdta"...), name...)
+	}
+	parts := [][]byte{
+		mkBox("hdlr", make([]byte, 8), []byte("mdta"), make([]byte, 14)),
+		mkBox("keys", make([]byte, 4), be32(2), key("com.apple.quicktime.make"), key("com.apple.quicktime.creationdate")),
+		mkBox("ilst",
+			mkBox(string(be32(1)), mkBox("data", be32(1), be32(0), []byte("Apple"))),
+			mkBox(string(be32(2)), mkBox("data", be32(1), be32(0), []byte(datum)))),
+	}
+	if fullbox {
+		parts = append([][]byte{make([]byte, 4)}, parts...)
+	}
+	return mkBox("meta", parts...)
+}
+
+// seit1904 sind die Sekunden vom 1. 1. 1904 bis 15. 7. 2021 10:30:00 UTC.
+const seit1904 = 1626345000 + 2082844800
+
+func TestShotTimeVideo(t *testing.T) {
+	film := func(moov ...[]byte) []byte {
+		return bytes.Join([][]byte{mkBox("ftyp", []byte("isom"), be32(0)), mkBox("mdat", make([]byte, 100)), mkBox("moov", moov...)}, nil)
+	}
+	alt := bytes.Join([][]byte{mkBox("wide"), mkBox("mdat", make([]byte, 100)), mkBox("moov", mvhd(0, seit1904))}, nil)
+	for _, c := range []struct {
+		name, datei, want string
+		inhalt            []byte
+	}{
+		{"mvhd", "a.mp4", "2021-07-15 10:30:00", film(mvhd(0, seit1904))},
+		{"mvhd 64 Bit", "a.mp4", "2021-07-15 10:30:00", film(mvhd(1, seit1904))},
+		{"MOV ohne ftyp", "a.mov", "2021-07-15 10:30:00", alt},
+		{"mvhd leer", "a.mp4", "", film(mvhd(0, 0))},
+		{"ohne mvhd", "a.mp4", "", film()},
+		// Apple geht vor, und es zählt die Ortszeit der Aufnahme
+		{"Apple", "a.mov", "2019-12-31 23:15:00", film(mvhd(0, seit1904), appleMeta(false, "2019-12-31T23:15:00+0200"))},
+		{"Apple in MP4", "a.mp4", "2019-12-31 23:15:00", film(appleMeta(true, "2019-12-31T23:15:00+02:00"), mvhd(0, seit1904))},
+		{"Apple unter udta", "a.mp4", "2019-12-31 23:15:00", film(mvhd(0, 0), mkBox("udta", appleMeta(true, "2019-12-31T23:15:00+0200")))},
+		{"Apple unlesbar", "a.mov", "2021-07-15 10:30:00", film(mvhd(0, seit1904), appleMeta(false, "gestern"))},
+	} {
+		got := aufnahme(t, c.datei, c.inhalt)
+		if strings.HasPrefix(c.name, "Apple") && c.name != "Apple unlesbar" {
+			got = aufnahmeWand(t, c.datei, c.inhalt)
+		}
+		if got != c.want {
+			t.Errorf("%s: %q, erwartet %q", c.name, got, c.want)
+		}
+		for n := 0; n < len(c.inhalt); n += 5 {
+			aufnahme(t, c.datei, c.inhalt[:n])
+		}
+	}
+}
+
+// aufnahmeWand liefert das Datum so, wie es als Ordner verwendet wird (Uhrzeit am Aufnahmeort).
+func aufnahmeWand(t *testing.T, name string, inhalt []byte) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), name)
+	if err := os.WriteFile(p, inhalt, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	when, ok := shotTime(p)
+	if !ok {
+		return ""
+	}
+	return when.Format("2006-01-02 15:04:05")
 }

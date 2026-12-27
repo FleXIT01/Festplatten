@@ -6,7 +6,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Neu
 
-- **Aufnahmedatum von iPhone- und Canon-Fotos:** „Fotos sortieren“ liest das Datum jetzt auch aus HEIC/HEIF und CR3.
+- **Aufnahmedatum von iPhone-, Canon-Fotos und Videos:** „Fotos sortieren“ liest das Datum jetzt auch aus HEIC/HEIF,
+  CR3, MP4 und MOV.
 
 ### Behoben
 - **Kein „1 Dateien“ mehr:** In Meldungen steht die Zahl jetzt hinten („Dateien gefunden: 1“), in allen Sprachen.
