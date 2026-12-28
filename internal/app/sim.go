@@ -17,6 +17,7 @@ import (
 //	hpa     64 Sektoren per HPA versteckt
 //	hpalock wie hpa, aber das Entfernen wird vom Laufwerk abgelehnt
 //	frozen  ATA-Security „frozen“ (BIOS-Sperre)
+//	eis     wie frozen, die Sperre bleibt auch nach einem Standby
 //	nosan   kein Sanitize (nur Security Erase bzw. Format)
 //	nohw    gar keine Hardware-Löschung (weder Sanitize noch Security Erase)
 //	hdd     Festplatte (drehend)
@@ -60,6 +61,8 @@ func openSim(path string) (disk.Device, *disk.Info) {
 				s.HPASectors, s.HPALocked = 64, true
 			case "frozen":
 				s.Frozen = true
+			case "eis": // Sperre bleibt auch nach dem Standby
+				s.Frozen, s.FrozenForever = true, true
 			case "nosan":
 				s.SanCrypto, s.SanBlock, s.SanOverwrite = false, false, false
 			case "nohw":

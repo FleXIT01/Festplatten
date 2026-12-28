@@ -248,6 +248,9 @@ func printCaps(c *sanitize.Caps) {
 	var rows [][]string
 	for _, o := range c.Options {
 		st := ui.Green("verfügbar")
+		if o.Unverified {
+			st = ui.Yellow("unbestätigt")
+		}
 		if !o.Available {
 			st = ui.Dim("nicht unterstützt")
 		} else if o.Blocked != "" {

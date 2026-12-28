@@ -1291,5 +1291,6 @@ window.FPT_XL = {
   "System default browser": "Standaardbrowser van het systeem",
   "Try it": "Uitproberen",
   "Saved.": "Opgeslagen.",
-  "Browser not found": "Browser niet gevonden"
+  "Browser not found": "Browser niet gevonden",
+  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Als de schijf door het BIOS is vergrendeld: opheffen met 5 seconden stand-by (Linux)"
 };

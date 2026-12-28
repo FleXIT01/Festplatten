@@ -4237,6 +4237,22 @@ var esPairs = [...][2]string{
 	{"reliability degraded (media/controller errors)", "fiabilidad reducida (errores de medio/controlador)"},
 	{"drive is in read-only mode", "unidad en modo de solo lectura"},
 	{"volatile backup memory failed", "fallo de la memoria volátil de respaldo"},
+	{"Drive is 'frozen' (BIOS) – lift it with --unfreeze (Linux: standby) or by hot-plugging", "La unidad está bloqueada por el BIOS ('frozen') – se quita con --unfreeze (Linux: suspensión) o reconectándola en marcha"},
+	{"This computer cannot go into standby. %s", "Este ordenador no puede suspenderse. %s"},
+	{"This computer's standby keeps the drive powered, so the lock would remain. %s", "La suspensión de este ordenador mantiene la unidad con corriente, así que el bloqueo seguiría. %s"},
+	{"The screen will now go black for a moment: the computer goes into standby for %d s to lift the drive's lock ...", "La pantalla se pondrá negra un momento: el ordenador se suspende %d s para quitar el bloqueo de la unidad ..."},
+	{"The computer could not go into standby (%s). Nothing was erased. %s", "El ordenador no pudo suspenderse (%s). No se ha borrado nada. %s"},
+	{"How to do it by hand: put the computer into standby from its menu and wake it up, then erase again. Or overwrite the drive with “Secure erase”.", "Para hacerlo a mano: suspenda el ordenador desde el menú y reactívelo, luego borre de nuevo. O sobrescriba la unidad con «Borrado seguro»."},
+	{"This drive is not locked by the BIOS, no standby needed", "Esta unidad no está bloqueada por el BIOS, no hace falta suspender"},
+	{"unconfirmed", "sin confirmar"},
+	{"%s was NOT erased: the drive does not know this erase command (common with USB sticks). A few spots have already been overwritten for the check. To erase it, overwrite the drive: “Secure erase” or fpt wipe %s", "%s NO se ha borrado: la unidad no conoce esta orden de borrado (habitual en memorias USB). Algunos puntos ya se han sobrescrito para la comprobación. Para borrarla, sobrescríbala: «Borrado seguro» o fpt wipe %s"},
+	{"This drive has no usable erase method in its firmware. To erase it, overwrite the drive: “Secure erase” or fpt wipe %s", "Esta unidad no tiene un método de borrado utilizable en su firmware. Para borrarla, sobrescríbala: «Borrado seguro» o fpt wipe %s"},
+	{"after standby a different drive is connected as %s – nothing was erased", "tras la suspensión hay otra unidad conectada en %s – no se ha borrado nada"},
+	{"SCSI error: status 0x%02X, sense key 0x%X, ASC/ASCQ 0x%02X/0x%02X %s%s", "Error SCSI: estado 0x%02X, sense key 0x%X, ASC/ASCQ 0x%02X/0x%02X %s%s"},
+	{"(unknown command)", "(comando desconocido)"},
+	{"(invalid field in CDB)", "(campo no válido en el CDB)"},
+	{"(device not ready / operation in progress)", "(dispositivo no preparado / operación en curso)"},
+	{"(data protected)", "(datos protegidos)"},
 }
 
 func init() { register("es", esPairs[:]) }

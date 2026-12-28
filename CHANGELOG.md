@@ -12,6 +12,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 - **Falscher Browser unter Linux:** Läuft fpt mit Administratorrechten, fand es als Snap oder Flatpak installierte
   Browser nicht und nahm einen anderen, zum Beispiel Chrome statt des Standardbrowsers Firefox unter Ubuntu.
+- **Hardware-Löschung: Bildschirm kurz schwarz, dann Fehler (#33):** Mit dem Haken zum Aufheben der BIOS-Sperre ging der
+  Rechner immer in den Standby, auch bei USB-Sticks, die diese Sperre gar nicht kennen. Jetzt nur noch, wenn das Laufwerk
+  wirklich gesperrt ist, der Standby die Sperre aufheben kann und das Löschen bestätigt ist. Danach prüft fpt, ob es
+  noch dasselbe Laufwerk ist.
+- **Hardware-Löschung abgelehnt:** Kennt ein Laufwerk den Löschbefehl nicht, steht jetzt klar da, dass es **nicht**
+  gelöscht wurde und wie es geht, statt nur „SCSI-Fehler: Status 0x02“. In der Liste heißt so ein Verfahren „unbestätigt“.
+- **Gesperrtes ATA Sanitize** erkennt fpt schon vor dem Start.
 
 ## [2.15.0] – 2026-12-28
 

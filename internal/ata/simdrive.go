@@ -26,6 +26,7 @@ type SimDrive struct {
 	RPM    int  // Drehzahl im IDENTIFY (1 = SSD, Standard)
 	// ATA-Eigenschaften
 	SecuritySupported, Enhanced, Frozen bool
+	FrozenForever                       bool // Sperre bleibt auch nach einem Standby
 	SanCrypto, SanBlock, SanOverwrite   bool
 	HPASectors                          uint64 // versteckte Sektoren am Ende (HPA)
 	HPALocked                           bool   // SET MAX wird abgelehnt (z. B. USB-Brücke, gesperrte HPA)
@@ -380,11 +381,7 @@ func (s *SimDrive) SimATA(r *Regs, ext bool, dir Dir, data []byte) error {
 		s.secOn, s.secPW = false, nil
 	case 0xB4: // SANITIZE
 		if r.Feature == 0x0000 { // SANITIZE STATUS EXT
-			r.Count = 0
-			if s.sanDone {
-				r.Count = 1 << 15
-			}
-			r.LBA = 0xFFFF
+			s.sanitizeStatus(r)
 			return nil
 		}
 		if s.Frozen {
@@ -581,4 +578,14 @@ func (s *SimDrive) SimNVMeFormat(nsid, lbaf, ses uint32) error {
 		return fmt.Errorf("NVMe: SES %d ungültig", ses)
 	}
 	return nil
+}
+
+func (s *SimDrive) sanitizeStatus(r *Regs) {
+	r.Count, r.LBA = 0, 0xFFFF
+	if s.sanDone {
+		r.Count = 1 << 15
+	}
+	if s.Frozen {
+		r.Count |= 1 << 13
+	}
 }

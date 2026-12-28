@@ -1291,5 +1291,6 @@ window.FPT_XL = {
   "System default browser": "Browser predefinito del sistema",
   "Try it": "Prova",
   "Saved.": "Salvato.",
-  "Browser not found": "Browser non trovato"
+  "Browser not found": "Browser non trovato",
+  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Se l'unità è bloccata dal BIOS: togliere il blocco con 5 secondi di standby (Linux)"
 };

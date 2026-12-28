@@ -661,8 +661,11 @@ verwenden“ → USB*.
 ```bash
 sudo fpt sanitize /dev/nvme0n1 --info       # verfügbare Verfahren
 sudo fpt sanitize /dev/nvme0n1              # bestes Verfahren automatisch
-sudo fpt sanitize /dev/sda --unfreeze       # SATA-SSD „frozen“: Standby-Trick (Linux)
+sudo fpt sanitize /dev/sda --unfreeze       # SATA-SSD vom BIOS gesperrt („frozen“): kurzer Standby (Linux)
 ```
+
+`--unfreeze` schickt den Rechner für 5 Sekunden in den Standby, der Bildschirm wird dabei schwarz. Das macht fpt nur,
+wenn das Laufwerk wirklich gesperrt ist, und erst nach der Bestätigung. USB-Sticks kennen diese Sperre nicht.
 
 Ist eine SATA-SSD dauerhaft „frozen“, hilft oft: Rechner in den Standby und wieder aufwecken,
 oder das Laufwerk im laufenden Betrieb kurz abziehen (nur bei Hot-Plug-fähigen Anschlüssen).

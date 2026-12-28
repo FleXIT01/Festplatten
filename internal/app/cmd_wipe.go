@@ -365,11 +365,6 @@ func cmdSanitize(args []string) error {
 		return fmt.Errorf("--passes %d ist nicht möglich: erlaubt sind 1 bis 16 (ATA/NVMe) bzw. 1 bis 31 (SCSI)", *passes)
 	}
 	adminHint()
-	if *unfreeze {
-		if err := sanitize.Unfreeze(5); err != nil {
-			return err
-		}
-	}
 	if *info {
 		return sanitizeInfo(pos[0])
 	}
@@ -380,7 +375,7 @@ func cmdSanitize(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer d.Close()
+	defer func() { _ = d.Close() }()
 	if err := sanitize.CheckWholeDrive(d); err != nil {
 		return err
 	}
@@ -389,15 +384,16 @@ func cmdSanitize(args []string) error {
 		return err
 	}
 	printCaps(caps)
-	m := *method
-	if m == "auto" {
-		m = caps.Recommend
-		if m == "" {
-			return fmt.Errorf("kein Hardware-Löschverfahren nutzbar – Alternative: fpt wipe %s", inf.Path)
-		}
+	frozen := caps.Frozen(*method)
+	if *unfreeze && !frozen {
+		ui.Info("Dieses Laufwerk ist nicht vom BIOS gesperrt, ein Standby ist nicht nötig")
 	}
-	if _, err := sanitize.Usable(caps, m); err != nil {
-		return err // vor der Rückfrage: gesperrt oder nicht vorhanden
+	standby := *unfreeze && frozen
+	m := *method
+	if !standby {
+		if m, err = chooseSanitize(caps, m, inf); err != nil {
+			return err // vor der Rückfrage: gesperrt oder nicht vorhanden
+		}
 	}
 	if caps.HPA != nil && caps.HPA.HPAActive && strings.HasPrefix(m, "ata-secure") {
 		ui.Warn("HPA aktiv: Security Erase löscht nur den sichtbaren Bereich. Vorher 'fpt hpa %s --remove'.", inf.Path)
@@ -408,6 +404,15 @@ func cmdSanitize(args []string) error {
 	if !ui.ConfirmDestructive("LÖSCHEN", "Hardware-Löschung von %s", inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
+	if standby {
+		_ = d.Close()
+		if d, caps, err = thaw(inf, *forceSys); err != nil {
+			return err
+		}
+		if m, err = chooseSanitize(caps, m, inf); err != nil {
+			return err
+		}
+	}
 	var r *sanitize.Result
 	if *check { // vorher Fingerabdrücke, nachher Vergleich: entlarvt Firmware, die nur Erfolg meldet
 		r = sanitize.RunVerified(d, caps, m, *pw, *passes)
@@ -415,6 +420,9 @@ func cmdSanitize(args []string) error {
 		r = sanitize.Run(d, caps, m, *pw, *passes)
 	}
 	_ = disk.RereadPartitions(d)
+	if r.Refused {
+		r.Error = ui.Tf("%s wurde NICHT gelöscht: Das Laufwerk kennt diesen Löschbefehl nicht (bei USB-Sticks üblich). Einzelne Stellen sind für die Kontrolle schon überschrieben. Zum Löschen das Laufwerk überschreiben: „Sicher löschen“ oder fpt wipe %s", inf.Path, inf.Path)
+	}
 	p, noProof := sanitizeCert(d, dev, caps, r, m, *check)
 	writeCert(getCert(), p)
 	if !r.Success {

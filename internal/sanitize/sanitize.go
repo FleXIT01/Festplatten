@@ -6,7 +6,6 @@ package sanitize
 import (
 	"errors"
 	"fmt"
-	"os"
 	"runtime"
 	"strings"
 	"time"
@@ -106,18 +105,24 @@ func Detect(d disk.Device) (*Caps, error) {
 		blocked := ""
 		switch {
 		case sec.Frozen:
-			blocked = "Laufwerk ist 'frozen' (BIOS) – mit --unfreeze (Linux: Standby) oder Hot-Plug aufheben"
+			blocked = frozenText
 		case sec.Locked:
 			blocked = "Laufwerk ist gesperrt (Passwort nötig)"
 		case sec.CountExpired:
 			blocked = "Passwortversuche aufgebraucht – Stromzyklus nötig"
 		}
+		sanBlocked := "" // eigene Sperre, unabhängig von der für Security Erase
+		if id.Sanitize.Crypto || id.Sanitize.Block || id.Sanitize.Overwrite {
+			if st, err := ata.ATASanitizeStatus(d); err == nil && st.Frozen {
+				sanBlocked = frozenText
+			}
+		}
 		c.Options = []Option{
-			{ID: "ata-sanitize-crypto", Name: "ATA Sanitize – Crypto Scramble", Available: id.Sanitize.Crypto, NIST: "Purge",
+			{ID: "ata-sanitize-crypto", Name: "ATA Sanitize – Crypto Scramble", Available: id.Sanitize.Crypto, Blocked: sanBlocked, NIST: "Purge",
 				Description: "Wechselt den internen Schlüssel (Sekunden)"},
-			{ID: "ata-sanitize-block", Name: "ATA Sanitize – Block Erase", Available: id.Sanitize.Block, NIST: "Purge",
+			{ID: "ata-sanitize-block", Name: "ATA Sanitize – Block Erase", Available: id.Sanitize.Block, Blocked: sanBlocked, NIST: "Purge",
 				Description: "Löscht alle Flash-Blöcke inkl. Reserve"},
-			{ID: "ata-sanitize-overwrite", Name: "ATA Sanitize – Overwrite", Available: id.Sanitize.Overwrite, NIST: "Purge",
+			{ID: "ata-sanitize-overwrite", Name: "ATA Sanitize – Overwrite", Available: id.Sanitize.Overwrite, Blocked: sanBlocked, NIST: "Purge",
 				Description: "Firmware überschreibt alle Sektoren inkl. Reserve"},
 			{ID: "ata-enhanced-erase", Name: "ATA Enhanced Security Erase", Available: sec.Supported && sec.EnhancedSupported, Blocked: blocked, NIST: "Purge",
 				Description: fmt.Sprintf("Löscht inkl. neu zugewiesener Sektoren (geschätzt %s)", minutes(sec.EnhancedEraseMin))},
@@ -203,27 +208,6 @@ func RemoveHPA(d disk.Device, id *ata.Identify, h *HPAInfo, permanent bool) erro
 		return nil
 	}
 	return ata.SetMaxSectors(d, id, h.NativeSectors, permanent)
-}
-
-// Unfreeze versucht unter Linux, den Frozen-Zustand per kurzem Suspend-to-RAM aufzuheben.
-func Unfreeze(seconds int) error {
-	if runtime.GOOS != "linux" {
-		return fmt.Errorf("automatisches Entfrieren nur unter Linux; alternativ SATA-Kabel im Betrieb kurz ab- und anstecken (Hot-Plug)")
-	}
-	if seconds < 3 {
-		seconds = 5
-	}
-	wa := "/sys/class/rtc/rtc0/wakealarm"
-	_ = os.WriteFile(wa, []byte("0"), 0)
-	if err := os.WriteFile(wa, []byte(fmt.Sprintf("+%d", seconds)), 0); err != nil {
-		return fmt.Errorf("RTC-Weckzeit setzen: %v", err)
-	}
-	ui.Info("System geht für %d s in Standby, um den Frozen-Zustand aufzuheben ...", seconds)
-	if err := os.WriteFile("/sys/power/state", []byte("mem"), 0); err != nil {
-		return fmt.Errorf("Standby fehlgeschlagen: %v", err)
-	}
-	time.Sleep(3 * time.Second)
-	return nil
 }
 
 // Result eines Hardware-Löschvorgangs.

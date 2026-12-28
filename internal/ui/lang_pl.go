@@ -4237,6 +4237,22 @@ var plPairs = [...][2]string{
 	{"reliability degraded (media/controller errors)", "obniżona niezawodność (błędy nośnika/kontrolera)"},
 	{"drive is in read-only mode", "dysk w trybie tylko do odczytu"},
 	{"volatile backup memory failed", "awaria ulotnej pamięci podtrzymującej"},
+	{"Drive is 'frozen' (BIOS) – lift it with --unfreeze (Linux: standby) or by hot-plugging", "Dysk jest zablokowany przez BIOS ('frozen') – można to znieść przez --unfreeze (Linux: uśpienie) lub ponowne podłączenie w trakcie pracy"},
+	{"This computer cannot go into standby. %s", "Tego komputera nie można uśpić. %s"},
+	{"This computer's standby keeps the drive powered, so the lock would remain. %s", "Uśpienie tego komputera pozostawia dysk pod napięciem, więc blokada by pozostała. %s"},
+	{"The screen will now go black for a moment: the computer goes into standby for %d s to lift the drive's lock ...", "Ekran na chwilę zgaśnie: komputer zostanie uśpiony na %d s, aby znieść blokadę dysku ..."},
+	{"The computer could not go into standby (%s). Nothing was erased. %s", "Nie udało się uśpić komputera (%s). Nic nie zostało usunięte. %s"},
+	{"How to do it by hand: put the computer into standby from its menu and wake it up, then erase again. Or overwrite the drive with “Secure erase”.", "Ręcznie: uśpij komputer z menu i wybudź go, a potem usuń ponownie. Albo nadpisz dysk funkcją „Bezpieczne kasowanie”."},
+	{"This drive is not locked by the BIOS, no standby needed", "Ten dysk nie jest zablokowany przez BIOS, uśpienie nie jest potrzebne"},
+	{"unconfirmed", "niepotwierdzone"},
+	{"%s was NOT erased: the drive does not know this erase command (common with USB sticks). A few spots have already been overwritten for the check. To erase it, overwrite the drive: “Secure erase” or fpt wipe %s", "%s NIE został usunięty: dysk nie zna tego polecenia (typowe dla pendrive'ów). Kilka miejsc nadpisano już na potrzeby kontroli. Aby go wymazać, nadpisz dysk: „Bezpieczne kasowanie” lub fpt wipe %s"},
+	{"This drive has no usable erase method in its firmware. To erase it, overwrite the drive: “Secure erase” or fpt wipe %s", "Ten dysk nie ma użytecznej metody usuwania w oprogramowaniu układowym. Aby go wymazać, nadpisz dysk: „Bezpieczne kasowanie” lub fpt wipe %s"},
+	{"after standby a different drive is connected as %s – nothing was erased", "po uśpieniu pod %s podłączony jest inny dysk – nic nie zostało usunięte"},
+	{"SCSI error: status 0x%02X, sense key 0x%X, ASC/ASCQ 0x%02X/0x%02X %s%s", "Błąd SCSI: status 0x%02X, sense key 0x%X, ASC/ASCQ 0x%02X/0x%02X %s%s"},
+	{"(unknown command)", "(nieznane polecenie)"},
+	{"(invalid field in CDB)", "(nieprawidłowe pole w CDB)"},
+	{"(device not ready / operation in progress)", "(urządzenie niegotowe / operacja w toku)"},
+	{"(data protected)", "(dane chronione)"},
 }
 
 func init() { register("pl", plPairs[:]) }

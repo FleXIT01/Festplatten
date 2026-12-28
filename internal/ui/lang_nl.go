@@ -4237,6 +4237,22 @@ var nlPairs = [...][2]string{
 	{"reliability degraded (media/controller errors)", "betrouwbaarheid verminderd (media-/controllerfouten)"},
 	{"drive is in read-only mode", "schijf in alleen-lezenmodus"},
 	{"volatile backup memory failed", "vluchtig back-upgeheugen uitgevallen"},
+	{"Drive is 'frozen' (BIOS) – lift it with --unfreeze (Linux: standby) or by hot-plugging", "Schijf is vergrendeld door het BIOS ('frozen') – op te heffen met --unfreeze (Linux: stand-by) of door hot-pluggen"},
+	{"This computer cannot go into standby. %s", "Deze computer kan niet in stand-by gaan. %s"},
+	{"This computer's standby keeps the drive powered, so the lock would remain. %s", "De stand-by van deze computer houdt de schijf onder spanning, dus de vergrendeling zou blijven. %s"},
+	{"The screen will now go black for a moment: the computer goes into standby for %d s to lift the drive's lock ...", "Het scherm wordt nu even zwart: de computer gaat %d s in stand-by om de vergrendeling van de schijf op te heffen ..."},
+	{"The computer could not go into standby (%s). Nothing was erased. %s", "De computer kon niet in stand-by gaan (%s). Er is niets gewist. %s"},
+	{"How to do it by hand: put the computer into standby from its menu and wake it up, then erase again. Or overwrite the drive with “Secure erase”.", "Met de hand: zet de computer via het menu in stand-by, maak hem weer wakker en wis opnieuw. Of overschrijf de schijf met ‘Veilig wissen’."},
+	{"This drive is not locked by the BIOS, no standby needed", "Deze schijf is niet door het BIOS vergrendeld, stand-by is niet nodig"},
+	{"unconfirmed", "onbevestigd"},
+	{"%s was NOT erased: the drive does not know this erase command (common with USB sticks). A few spots have already been overwritten for the check. To erase it, overwrite the drive: “Secure erase” or fpt wipe %s", "%s is NIET gewist: de schijf kent deze wisopdracht niet (gebruikelijk bij usb-sticks). Enkele plekken zijn voor de controle al overschreven. Overschrijf de schijf om te wissen: ‘Veilig wissen’ of fpt wipe %s"},
+	{"This drive has no usable erase method in its firmware. To erase it, overwrite the drive: “Secure erase” or fpt wipe %s", "Deze schijf heeft geen bruikbare wismethode in de firmware. Overschrijf de schijf om te wissen: ‘Veilig wissen’ of fpt wipe %s"},
+	{"after standby a different drive is connected as %s – nothing was erased", "na de stand-by is onder %s een andere schijf aangesloten – er is niets gewist"},
+	{"SCSI error: status 0x%02X, sense key 0x%X, ASC/ASCQ 0x%02X/0x%02X %s%s", "SCSI-fout: status 0x%02X, sense key 0x%X, ASC/ASCQ 0x%02X/0x%02X %s%s"},
+	{"(unknown command)", "(onbekende opdracht)"},
+	{"(invalid field in CDB)", "(ongeldig veld in CDB)"},
+	{"(device not ready / operation in progress)", "(apparaat niet gereed / bewerking bezig)"},
+	{"(data protected)", "(gegevens beveiligd)"},
 }
 
 func init() { register("nl", nlPairs[:]) }

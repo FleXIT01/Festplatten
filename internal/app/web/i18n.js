@@ -832,7 +832,8 @@ const EN = {
   "Standardbrowser des Systems": "System default browser",
   "Ausprobieren": "Try it",
   "Gespeichert.": "Saved.",
-  "Browser nicht gefunden": "Browser not found"
+  "Browser nicht gefunden": "Browser not found",
+  "Falls das Laufwerk vom BIOS gesperrt ist: Sperre mit 5 Sekunden Standby aufheben (Linux)": "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)"
 };
 
 // Texte mit eingesetzten Werten

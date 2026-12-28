@@ -4237,6 +4237,22 @@ var frPairs = [...][2]string{
 	{"reliability degraded (media/controller errors)", "fiabilité réduite (erreurs de support/contrôleur)"},
 	{"drive is in read-only mode", "disque en mode lecture seule"},
 	{"volatile backup memory failed", "mémoire volatile de sauvegarde en panne"},
+	{"Drive is 'frozen' (BIOS) – lift it with --unfreeze (Linux: standby) or by hot-plugging", "Le lecteur est verrouillé par le BIOS ('frozen') – à lever avec --unfreeze (Linux : veille) ou en le rebranchant à chaud"},
+	{"This computer cannot go into standby. %s", "Cet ordinateur ne peut pas se mettre en veille. %s"},
+	{"This computer's standby keeps the drive powered, so the lock would remain. %s", "La veille de cet ordinateur laisse le lecteur sous tension, le verrou resterait donc en place. %s"},
+	{"The screen will now go black for a moment: the computer goes into standby for %d s to lift the drive's lock ...", "L'écran va devenir noir un instant : l'ordinateur se met en veille pendant %d s pour lever le verrou du lecteur ..."},
+	{"The computer could not go into standby (%s). Nothing was erased. %s", "L'ordinateur n'a pas pu se mettre en veille (%s). Rien n'a été effacé. %s"},
+	{"How to do it by hand: put the computer into standby from its menu and wake it up, then erase again. Or overwrite the drive with “Secure erase”.", "À la main : mettez l'ordinateur en veille depuis le menu, réveillez-le, puis relancez l'effacement. Ou écrasez le lecteur avec « Effacement sécurisé »."},
+	{"This drive is not locked by the BIOS, no standby needed", "Ce lecteur n'est pas verrouillé par le BIOS, aucune veille nécessaire"},
+	{"unconfirmed", "non confirmé"},
+	{"%s was NOT erased: the drive does not know this erase command (common with USB sticks). A few spots have already been overwritten for the check. To erase it, overwrite the drive: “Secure erase” or fpt wipe %s", "%s n'a PAS été effacé : le lecteur ne connaît pas cette commande (courant avec les clés USB). Quelques endroits ont déjà été écrasés pour le contrôle. Pour l'effacer, écrasez le lecteur : « Effacement sécurisé » ou fpt wipe %s"},
+	{"This drive has no usable erase method in its firmware. To erase it, overwrite the drive: “Secure erase” or fpt wipe %s", "Ce lecteur n'a pas de méthode d'effacement utilisable dans son firmware. Pour l'effacer, écrasez-le : « Effacement sécurisé » ou fpt wipe %s"},
+	{"after standby a different drive is connected as %s – nothing was erased", "après la veille, un autre lecteur est connecté sous %s – rien n'a été effacé"},
+	{"SCSI error: status 0x%02X, sense key 0x%X, ASC/ASCQ 0x%02X/0x%02X %s%s", "Erreur SCSI : état 0x%02X, sense key 0x%X, ASC/ASCQ 0x%02X/0x%02X %s%s"},
+	{"(unknown command)", "(commande inconnue)"},
+	{"(invalid field in CDB)", "(champ non valide dans le CDB)"},
+	{"(device not ready / operation in progress)", "(appareil non prêt / opération en cours)"},
+	{"(data protected)", "(données protégées)"},
 }
 
 func init() { register("fr", frPairs[:]) }

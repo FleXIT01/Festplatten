@@ -1291,5 +1291,6 @@ window.FPT_XL = {
   "System default browser": "Navigateur par défaut du système",
   "Try it": "Essayer",
   "Saved.": "Enregistré.",
-  "Browser not found": "Navigateur introuvable"
+  "Browser not found": "Navigateur introuvable",
+  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Si le lecteur est verrouillé par le BIOS : lever le verrou avec 5 secondes de veille (Linux)"
 };
