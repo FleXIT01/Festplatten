@@ -215,12 +215,12 @@ On the left is the **sidebar** with all tasks, the **Jobs** (running and finishe
 
 Click a drive to see its details:
 
-![Drive view with partitions and actions (German)](bilder/02-laufwerk.png)
+![Drive view with partitions and actions](bilder/02-laufwerk-en.png)
 
 You find the **partitions**, the **SMART history**, **recommendations**, **all actions** for this drive and its
 **health** with the values of the drive's self-monitoring (SMART):
 
-![Health of the drive (German)](bilder/02b-gesundheit.png)
+![Health of the drive](bilder/02b-gesundheit-en.png)
 
 In this example the disk has already replaced bad spots ("reallocated sectors") – a typical warning sign. Important
 data should be backed up now.
@@ -229,7 +229,7 @@ data should be backed up now.
 
 Every task in the sidebar opens a list of matching wizards:
 
-![Tasks under "Secure erase" (German)](bilder/03-aufgaben.png)
+![Tasks under "Secure erase"](bilder/03-aufgaben-en.png)
 
 A **wizard** asks for all settings. On the right a **summary** shows exactly what will happen, including the matching
 command line. Only **Run** starts it. Fields marked "(optional)" may stay empty.
@@ -253,7 +253,7 @@ easily be recovered.
 2. **Secure erase** → **Securely erase drive**.
 3. Choose the **drive** – recognise the right one by **model and size**.
 
-   ![Wizard "Securely erase drive" (German)](bilder/04-assistent-loeschen.png)
+   ![Wizard "Securely erase drive"](bilder/04-assistent-loeschen-en.png)
 
 4. **Method:** keep **Automatic – suited to the drive type**. fpt recognises the drive: hard disks are
    overwritten; SSDs and NVMe drives are erased by their own firmware (this also reaches the spare areas
@@ -267,11 +267,11 @@ easily be recovered.
 6. Click **Run**, check the details – the dialog also shows the procedure and the **estimated duration**
    (measured read speed, passes and verification) – and type the confirmation word `ERASE`.
 
-   ![Confirmation before erasing (German)](bilder/04b-bestaetigen.png)
+   ![Confirmation before erasing](bilder/04b-bestaetigen-en.png)
 
    The progress is shown. A USB stick takes a few minutes, a large hard disk several hours.
 
-   ![Erase job running (German)](bilder/05-auftrag-laeuft.png)
+   ![Erase job running](bilder/05-auftrag-laeuft-en.png)
 
 7. Afterwards the **wipe certificate** (signed JSON plus **PDF**, HTML and text) is in
    `Documents/fpt-Zertifikate` and under **Certificates** in the sidebar. Certificates are
@@ -304,7 +304,7 @@ deleted data.
 2. Choose the **drive, partition or image** and **Run**. The search only reads.
 3. The **list of files found** shows folder, size, date and **chance**:
 
-   ![Deleted files found (German)](bilder/06-geloeschte-dateien.png)
+   ![Deleted files found](bilder/06-geloeschte-dateien-en.png)
 
    * *good:* very likely complete.
    * *partly overwritten:* parts are already used by new data – try anyway, text documents are often still partly
@@ -360,6 +360,13 @@ has that the current state no longer has.
   it. It states the advertised size and the size found, model, serial number, date and how the check was done. The
   test cannot tell for certain whether the drive is fake or defective, and the report says so. It is not an erasure
   certificate.
+  This is what it looks like – an example with a simulated stick that claims 2 TB and stores 34 GB. First the drive
+  check, then the fake-capacity test:
+
+  ![Drive check with a suspected fake capacity (example)](bilder/09-laufwerks-check-en.png)
+
+  ![Result of the fake-capacity test (example)](bilder/10-faelschungstest-en.png)
+
 * **Which operating system is on a drive?** **Diagnostics** → **Which operating system is installed?** (or
   `fpt os DEVICE`, menu item 27) shows per partition: Windows with version, edition, build and computer name
   (read from the registry), Linux distribution with host name and kernel, macOS and Android version, the EFI

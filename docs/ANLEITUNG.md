@@ -399,6 +399,13 @@ Auch aus CDs, ISO-Abbildern und SquashFS-Dateien lassen sich Dateien holen. Dort
   **Wie geht's weiter?**. Darin stehen angegebene und gefundene Größe, Modell, Seriennummer, Datum und wie geprüft
   wurde. Ob es eine Fälschung oder ein Defekt ist, kann der Test nicht sicher sagen, und das steht auch drin. Es ist
   kein Löschzertifikat.
+  So sieht das aus – ein Beispiel mit einem nachgebauten Stick, der 2 TB angibt und 34 GB speichert. Zuerst der
+  Laufwerks-Check, dann der Fälschungstest:
+
+  ![Laufwerks-Check mit Verdacht auf gefälschte Kapazität (Beispiel)](bilder/09-laufwerks-check.png)
+
+  ![Ergebnis des Fälschungstests (Beispiel)](bilder/10-faelschungstest.png)
+
 * **Welches Betriebssystem ist drauf?** (Diagnose): zeigt je Partition, ob Windows (mit Version,
   Edition und Rechnername), Linux, macOS oder Android installiert ist – praktisch bei unbekannten
   Platten oder vor dem Löschen. Verändert nichts.

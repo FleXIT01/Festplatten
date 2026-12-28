@@ -1,11 +1,12 @@
 // Bilder für README, Anleitung und Vorschau (docs/bilder) – mit denselben erfundenen Laufwerken wie das Demo-Video.
 //
+// Alle Bilder auf Deutsch (name.png) und Englisch (name-en.png).
 // Aufruf (aus dem Projektordner):  node scripts/demo/bilder.js PFAD/ZU/fpt [AUSGABEORDNER]
-// Braucht: ffmpeg (verkleinert die PNG auf 256 Farben)
+// Braucht: ffmpeg (verkleinert die PNG auf 256 Farben) und go (Ausgaben für Laufwerks-Check und Fälschungstest)
 'use strict';
 const { chromium, devices } = require('playwright');
 const { execFileSync } = require('child_process');
-const fs = require('fs'), path = require('path');
+const fs = require('fs'), path = require('path'), os = require('os');
 const { STICK, GB, DAY, now, starten, vorgeben } = require('./beispiel');
 
 const exe = path.resolve(process.argv[2] || 'fpt'), out = path.resolve(process.argv[3] || 'docs/bilder');
@@ -18,6 +19,15 @@ const jobs = de => [
   { id: 'a3', title: de ? 'Laufwerk sicher löschen' : 'Securely wipe drive', args: ['wipe'], done: true, code: 0, started: at(30), ended: at(26) },
   { id: 'a4', title: de ? 'Gelöschte Dateien suchen' : 'Find deleted files', args: ['undelete'], done: true, code: 0, started: at(52), ended: at(51) },
 ];
+// Laufwerks-Check und Fälschungstest an einem nachgebauten Stick: die echten Ausgaben, erzeugt von einem Test
+function beispielAusgaben() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fpt-beispiel-')), datei = path.join(dir, 'ausgaben.json');
+  execFileSync('go', ['test', './internal/app', '-run', 'TestBeispielAusgaben', '-count=1'], { env: { ...process.env, FPT_BEISPIEL: datei }, stdio: ['ignore', 'ignore', 'inherit'] });
+  const r = JSON.parse(fs.readFileSync(datei));
+  fs.rmSync(dir, { recursive: true, force: true });
+  return r;
+}
+
 const certs = () => ({ dir: '/x', chainIntact: true, chainLen: 3, certs: ['WDC WD10EZEX-08WN4A0', 'Samsung SSD 860 EVO', 'SanDisk Ultra'].map((device, i) => ({ file: `${i}.json`, pdf: `${i}.pdf`, kind: 'wipe', device, created: at(26 + i * 40), result: 'ERFOLGREICH', valid: true, standard: 'NIST SP 800-88' })) });
 
 (async () => {
@@ -44,51 +54,79 @@ const certs = () => ({ dir: '/x', chainIntact: true, chainLen: 3, certs: ['WDC W
   const pc = { viewport: { width: 1280, height: 880 }, deviceScaleFactor: 2 };
   const uebersicht = de => ({ '/api/jobs': () => jobs(de), '/api/certs': certs });
 
-  // Übersicht: PC deutsch/englisch, Handy; dazu das Vorschaubild für soziale Netze
+  const beispiel = beispielAusgaben();
+  // Übersicht am PC und am Handy; dazu das Vorschaubild für soziale Netze
   for (const lang of ['de', 'en']) {
+    const endung = lang === 'de' ? '' : '-en';
     const x = await neu(lang, pc, uebersicht(lang === 'de'));
-    await speichern(x.page, lang === 'de' ? '01-uebersicht' : '01-uebersicht-en');
-    const bild = await speichern(x.page, 'vorschau', { roh: true }), endung = lang === 'de' ? '' : '-en';
+    await speichern(x.page, '01-uebersicht' + endung);
+    const bild = await speichern(x.page, 'vorschau', { roh: true });
     const v = await browser.newPage({ viewport: { width: 1280, height: 640 } });
     await v.setContent(vorschau(lang, bild)); await v.waitForTimeout(400);
     await v.screenshot({ path: path.join(out, `social-preview${endung}.png`) });
     fs.unlinkSync(bild); fertig.push('social-preview' + endung);
     await v.close(); await x.ende();
+    const h = await neu(lang, devices['Pixel 7'], uebersicht(lang === 'de'));
+    await speichern(h.page, '08-handy' + endung); await h.ende();
+    await anleitung(lang, endung);
   }
-  { const x = await neu('de', devices['Pixel 7'], uebersicht(true)); await speichern(x.page, '08-handy'); await x.ende(); }
-
-  // Anleitung: Laufwerk, Aufgaben, Löschen, Retten – Löschen und Retten laufen wirklich
-  const { page, karte, ende } = await neu('de', pc);
-  const gehe = async (h, warten) => { await page.evaluate(h => { location.hash = h; }, h); await page.waitForFunction(warten); await page.waitForTimeout(500); };
-  await gehe('#/disk/' + encodeURIComponent('/dev/sda'), () => $('#pStats') && /87 %/.test($('#pStats').textContent) && $('#smartBox .health'));
-  await speichern(page, '02-laufwerk');
-  await page.locator('.d-smart').screenshot({ path: path.join(out, '02b-gesundheit.png') }); fertig.push('02b-gesundheit');
-  await gehe('#/cat/wipe', () => $('.card.task'));
-  await speichern(page, '03-aufgaben');
-  await gehe('#/task/wipe', () => $('select[data-k="dev"]'));
-  await page.selectOption('select[data-k="dev"]', STICK);
-  await speichern(page, '04-assistent-loeschen');
-  await page.click('#startBtn');
-  await page.waitForFunction(() => $('#confPlan') && /\d/.test($('#confPlan').textContent));
-  await speichern(page, '04b-bestaetigen');
-  // Der 64-MB-Stick ist in einem Wimpernschlag gelöscht – für „läuft“ deshalb ein erfundener Auftrag
-  const lauf = { id: 'lauf', title: 'Laufwerk sicher löschen – WDC WD40EFRX-68N32N0', args: ['wipe', '/dev/sda', '--method', 'auto', '--verify', 'last', '--remove-hpa'], done: false, code: 0, started: at(3),
-    progress: [{ name: '/dev/sda', label: 'Durchgang 1/1 (Zufall)', done: 1685 * GB, total: 4001 * GB, rate: 152e6, eta: 15240 }] };
-  const zeilen = ['$ fpt ' + lauf.args.join(' '), '', 'Verfahren: automatisch passend zur Laufwerksart', '', 'ACHTUNG: Ziele, die gelöscht werden: 1', 'Alle Daten auf dem Ziel gehen unwiderruflich verloren!', '✔ In der Oberfläche bestätigt', '» /dev/sda: Durchgang 1/1 (Zufall) startet'];
-  await page.route(u => u.pathname === '/api/job' && u.searchParams.get('id') === 'lauf', r => r.fulfill({ json: lauf }));
-  await page.route(u => u.pathname === '/api/stream' && u.searchParams.get('id') === 'lauf', r => r.fulfill({ contentType: 'text/event-stream', body: 'retry: 100000\n\n' + zeilen.map(z => `event: line\ndata: ${JSON.stringify(z)}\n\n`).join('') }));
-  await page.keyboard.press('Escape');
-  await gehe('#/job/lauf', () => $('#jlog') && /startet/.test($('#jlog').textContent));
-  await speichern(page, '05-auftrag-laeuft');
-  await page.evaluate(i => { location.hash = '#/task/undelete'; setTimeout(() => { W.val.dev = i; renderTask($('#view')); }, 300); }, karte);
-  await page.waitForTimeout(900);
-  await page.click('#startBtn');
-  await page.waitForSelector('#ugood', { timeout: 60000 });
-  await page.click('#ugood');
-  await speichern(page, '06-geloeschte-dateien');
-  await ende(); await browser.close();
+  await browser.close();
   if (errors.length) { console.log('JS-Fehler:', errors); process.exitCode = 1; }
   console.log('fertig:', fertig.join(', '));
+
+  // Anleitung: Laufwerk, Aufgaben, Löschen, Retten – Löschen und Retten laufen wirklich
+  async function anleitung(lang, endung) {
+    const de = lang === 'de', { page, karte, ende } = await neu(lang, pc);
+    const bild = name => speichern(page, name + endung);
+    const gehe = async (h, warten) => { await page.evaluate(h => { location.hash = h; }, h); await page.waitForFunction(warten); await page.waitForTimeout(500); };
+    await gehe('#/disk/' + encodeURIComponent('/dev/sda'), () => $('#pStats') && /87 ?%/.test($('#pStats').textContent) && $('#smartBox .health'));
+    await bild('02-laufwerk');
+    await page.locator('.d-smart').screenshot({ path: path.join(out, `02b-gesundheit${endung}.png`) }); fertig.push('02b-gesundheit' + endung);
+    await gehe('#/cat/wipe', () => $('.card.task'));
+    await bild('03-aufgaben');
+    await gehe('#/task/wipe', () => $('select[data-k="dev"]'));
+    await page.selectOption('select[data-k="dev"]', STICK);
+    await bild('04-assistent-loeschen');
+    await page.click('#startBtn');
+    await page.waitForFunction(() => $('#confPlan') && /\d/.test($('#confPlan').textContent));
+    await bild('04b-bestaetigen');
+    await page.keyboard.press('Escape');
+
+    // Aufträge mit vorgegebener Ausgabe: id → Auftrag; die Ausgabe kommt bei laufenden über /api/stream
+    const zeigen = async (j, zeilen, warten) => {
+      await page.route(u => u.pathname === '/api/job' && u.searchParams.get('id') === j.id, r => r.fulfill({ json: j.done ? { ...j, lines: zeilen } : j }));
+      await page.route(u => u.pathname === '/api/stream' && u.searchParams.get('id') === j.id, r => r.fulfill({ contentType: 'text/event-stream', body: 'retry: 100000\n\n' + zeilen.map(z => `event: line\ndata: ${JSON.stringify(z)}\n\n`).join('') }));
+      await gehe('#/job/' + j.id, warten);
+    };
+    // Der 64-MB-Stick ist in einem Wimpernschlag gelöscht – für „läuft“ deshalb ein erfundener Auftrag
+    const lauf = { id: 'lauf', title: (de ? 'Laufwerk sicher löschen' : 'Securely wipe drive') + ' – WDC WD40EFRX-68N32N0', args: ['wipe', '/dev/sda', '--method', 'auto', '--verify', 'last', '--remove-hpa'], done: false, code: 0, started: at(3),
+      progress: [{ name: '/dev/sda', label: de ? 'Durchgang 1/1 (Zufall)' : 'Pass 1/1 (random)', done: 1685 * GB, total: 4001 * GB, rate: 152e6, eta: 15240 }] };
+    await zeigen(lauf, ['$ fpt ' + lauf.args.join(' '), '', ...(de
+      ? ['Verfahren: automatisch passend zur Laufwerksart', '', 'ACHTUNG: Ziele, die gelöscht werden: 1', 'Alle Daten auf dem Ziel gehen unwiderruflich verloren!', '✔ In der Oberfläche bestätigt', '» /dev/sda: Durchgang 1/1 (Zufall) startet']
+      : ['Method: automatic, suited to the drive type', '', 'WARNING: targets to be erased: 1', 'All data on the target will be irrevocably lost!', '✔ Confirmed in the app', '» /dev/sda: Pass 1/1 (random) starting'])],
+      () => $('#jlog') && /\/dev\/sda: /.test($('#jlog').textContent));
+    await bild('05-auftrag-laeuft');
+    await page.evaluate(i => { location.hash = '#/task/undelete'; setTimeout(() => { W.val.dev = i; renderTask($('#view')); }, 300); }, karte);
+    await page.waitForTimeout(900);
+    await page.click('#startBtn');
+    await page.waitForSelector('#ugood', { timeout: 60000 });
+    await page.click('#ugood');
+    await bild('06-geloeschte-dateien');
+
+    // Gefälschter Stick: Verdacht im Check, Ergebnis im Fälschungstest – beides als Beispiel benannt
+    const stick = de ? 'Beispiel-Stick (nachgebaut)' : 'Example stick (simulated)';
+    const fertigerAuftrag = (id, titel, cmd) => ({ id, title: `${titel} – ${stick}`, args: [cmd, '/dev/sdk'], done: true, code: 1, started: at(1), ended: at(1), progress: [] });
+    await page.setViewportSize({ width: 1280, height: 1000 });
+    for (const [name, j, text] of [
+      ['09-laufwerks-check', fertigerAuftrag('check', de ? 'Laufwerks-Check' : 'Drive check', 'check'), beispiel[lang].check],
+      ['10-faelschungstest', fertigerAuftrag('fake', de ? 'Fälschungstest USB/SD' : 'Fake-capacity test USB/SD', 'fakecheck'), beispiel[lang].fake],
+    ]) {
+      await zeigen(j, text, () => $('#jlog') && $('#jlog').textContent.length > 100 && $('#jnext').textContent);
+      await page.evaluate(() => { $('#jlog').scrollTop = 1e6; window.scrollTo(0, 0); });
+      await bild(name);
+    }
+    await ende();
+  }
 })().catch(e => { console.error(e); process.exit(1); });
 
 function vorschau(lang, bild) {
