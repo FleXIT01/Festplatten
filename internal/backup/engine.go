@@ -1,6 +1,7 @@
 package backup
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -211,18 +212,8 @@ func readFull(d disk.Device, b []byte, off int64, tries int, sec int64) error {
 }
 
 func allZero(b []byte) bool {
-	for len(b) >= 8 {
-		if b[0]|b[1]|b[2]|b[3]|b[4]|b[5]|b[6]|b[7] != 0 {
-			return false
-		}
-		b = b[8:]
-	}
-	for _, c := range b {
-		if c != 0 {
-			return false
-		}
-	}
-	return true
+	// „erstes Byte null und jedes gleich seinem Vorgänger“ – der Vergleich läuft viel schneller als eine Schleife
+	return len(b) == 0 || b[0] == 0 && bytes.Equal(b[1:], b[:len(b)-1])
 }
 
 // normalize sortiert und verschmilzt Bereiche [Start, Länge].

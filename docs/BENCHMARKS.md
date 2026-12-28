@@ -75,3 +75,22 @@ Gleicher Rechner, Daten im Arbeitsspeicher. Auf echten Laufwerken ist oft das La
 | Carving über 2 GiB mit 360 großen Dateien (Fotos, PNG, Video, ZIP) | 10,8 s | 2,9 s |
 | Carving über 16 MiB mit beschädigten Office-Dateien | 25 s | 2,3 s |
 | Start eines Befehls | 80 ms | 11 ms |
+
+## Was 2.16 gegenüber 2.15 bringt
+
+Gemessen auf 4 Kernen (Xeon 2,8 GHz, ohne SHA-Befehle im Prozessor), alt und neu abwechselnd, je 5 Läufe, mittlerer
+Wert. Testdaten: 20 000 Dateien mit 1–48 KiB (zusammen 515 MiB, ein Fünftel doppelt), einmal als Ordner, einmal in einem
+ext4-Abbild und einmal in einem FAT32-Abbild mit 10 000 gelöschten Dateien.
+
+Zuerst alle vier Aufgaben mit 2.15:
+
+| Aufgabe | Dauer |
+|---|---|
+| Sicherung (`backup run`, ext4-Abbild) | 2,49 s |
+| Fotos sortieren (`photos sort`) | 2,10 s |
+| Doppelte Dateien finden (`photos dups`) | 1,41 s |
+| Gelöschte Dateien retten (`undelete`, FAT32) | 0,92 s |
+
+Verbessert wurde die langsamste, die Sicherung: **2,48 s → 2,10 s** (15 % schneller). Der Arbeitsspeicher zum Packen wird
+wiederverwendet, und die Prüfung auf leere Blöcke vergleicht viele Bytes auf einmal. Die gespeicherten Blöcke sind Byte
+für Byte gleich. Den größten Teil der Zeit braucht weiter die Prüfsumme (SHA-256) und das Packen.

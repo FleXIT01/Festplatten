@@ -279,7 +279,9 @@ func (r *Repo) Put(id string, b []byte) (bool, int, error) {
 	if r.Has(id) {
 		return false, 0, nil
 	}
-	blob, err := r.encode(id, b)
+	buf := packBufs.Get().(*packBuf)
+	defer packBufs.Put(buf) // erst nach dem Schreiben: blob zeigt ohne Verschlüsselung in diesen Speicher
+	blob, err := r.encode(id, b, buf)
 	if err != nil {
 		return false, 0, err
 	}
@@ -294,28 +296,42 @@ func (r *Repo) Put(id string, b []byte) (bool, int, error) {
 	return true, len(blob), nil
 }
 
+// packBuf ist der Arbeitsspeicher zum Packen eines Blocks. Er wird wiederverwendet: Für jeden Block neuen
+// Speicher anzulegen und beim Wachsen umzukopieren kostet sonst spürbar Zeit.
+type packBuf struct {
+	w   *flate.Writer
+	out bytes.Buffer
+}
+
+var packBufs = sync.Pool{New: func() interface{} { return new(packBuf) }}
+
 // Blockformat: 1 Byte Art (0 = roh, 1 = deflate), dann Inhalt; bei Verschlüsselung alles mit AES-GCM
-// (zusätzliche Daten: Blockname – ein vertauschter Block fällt auf).
-func (r *Repo) encode(id string, b []byte) ([]byte, error) {
-	var out bytes.Buffer
-	out.WriteByte(0)
+// (zusätzliche Daten: Blockname – ein vertauschter Block fällt auf). Das Ergebnis gilt nur, bis p wieder
+// benutzt wird.
+func (r *Repo) encode(id string, b []byte, p *packBuf) ([]byte, error) {
+	p.out.Reset()
+	p.out.Grow(len(b) + len(b)/128 + 64) // auch nicht Packbares passt, ohne umzuziehen
+	packed := false
 	if r.Cfg.Compressed {
-		var z bytes.Buffer
-		z.WriteByte(1)
-		w, _ := flate.NewWriter(&z, flate.BestSpeed)
-		w.Write(b)
-		w.Close()
-		if z.Len() < len(b)*15/16 {
-			out = z
+		p.out.WriteByte(1)
+		if p.w == nil {
+			p.w, _ = flate.NewWriter(&p.out, flate.BestSpeed)
+		} else {
+			p.w.Reset(&p.out)
 		}
+		p.w.Write(b) // in einen bytes.Buffer: keine Fehler
+		p.w.Close()
+		packed = p.out.Len() < len(b)*15/16
 	}
-	if out.Len() > 0 && out.Bytes()[0] == 0 {
-		out.Write(b)
+	if !packed {
+		p.out.Reset()
+		p.out.WriteByte(0)
+		p.out.Write(b)
 	}
 	if r.aead != nil {
-		return r.seal(out.Bytes(), []byte(id))
+		return r.seal(p.out.Bytes(), []byte(id))
 	}
-	return out.Bytes(), nil
+	return p.out.Bytes(), nil
 }
 
 // Get liest einen Block und prüft ihn gegen seinen Namen.
