@@ -440,6 +440,10 @@ has that the current state no longer has.
   that did not finish (power cut, stop, target full, drive unplugged) and named so that you cannot mistake it for the
   finished file. `fpt-unfertig-…` and `.fpt-neu` can be deleted before you start again – except for cloning, which
   **Resume** can continue. `UNVOLLSTAENDIG` ("incomplete") holds what had been recovered or listed until then.
+* **Cloning into an existing file:** the old file stays until the new one is finished, so both need room for that time;
+  if there is not enough, fpt says so before it starts. The unfinished new one is called `<name>.fpt-neu`. Only if the
+  owner, the permissions or a second name of the file (hard link) could not be kept otherwise, fpt writes into it
+  directly – and tells you.
 * **"… is no longer reachable – unplugged or loose connection?":** the drive disappeared while being read. Plug it in
   again (directly into the computer, another cable) and restart. If it happens again at the same place, the drive is
   probably failing – image it first.

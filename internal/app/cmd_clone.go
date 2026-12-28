@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/cert"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/imaging"
@@ -75,6 +74,10 @@ func cmdClone(args []string) error {
 	if *resume {
 		o.StateFile, o.StateKey, o.SrcID, o.DstID = cloneStateFor(pos[0], j.dstPath, srcInf, j.inf, src.Size())
 	}
+	if err := j.room(o); err != nil {
+		j.dropPartial(o.StateFile)
+		return err
+	}
 	if err := j.copy(o); err != nil {
 		j.dropPartial(o.StateFile)
 		return err
@@ -87,9 +90,13 @@ type cloneJob struct {
 	src      disk.Device
 	dst      disk.Device // nil nach closeTarget
 	dstPath  string
-	inf      *disk.Info // Ziel
-	device   bool       // Ziel ist ein Laufwerk, keine Datei
-	tmp      string     // Datei als Ziel: so heißt sie, bis sie fertig ist
+	inf      *disk.Info  // Ziel
+	device   bool        // Ziel ist ein Laufwerk, keine Datei
+	file     string      // Datei als Ziel: der Pfad hinter allen Verknüpfungen
+	tmp      string      // … so heißt die neue, bis sie fertig ist („“: es wird direkt geschrieben)
+	old      os.FileInfo // … die vorhandene Datei, die ersetzt wird
+	inPlace  bool        // … sie wird direkt beschrieben
+	resuming bool        // … ein angefangener Klon wird fortgesetzt
 	forceSys bool
 	fixGPT   bool // Sicherungskopie der GPT muss danach ans Ende des kleineren Ziels
 }
@@ -101,49 +108,6 @@ func (j *cloneJob) openTarget(srcPath string, resume bool) (err error) {
 		return err
 	}
 	return j.openFile(srcPath, resume)
-}
-
-// openFile: In eine Datei wird unter einem Zwischennamen geklont; den endgültigen bekommt sie erst, wenn sie fertig
-// ist. Zum Fortsetzen bleibt die Zwischendatei liegen.
-func (j *cloneJob) openFile(srcPath string, resume bool) (err error) {
-	if st, serr := os.Stat(j.dstPath); serr == nil && !st.Mode().IsRegular() {
-		return fmt.Errorf("%s ist keine normale Datei", j.dstPath)
-	}
-	j.inf = disk.InfoFor(j.dstPath)
-	j.tmp = j.dstPath + ".fpt-neu"
-	state, _, _, _ := cloneStateFor(srcPath, j.dstPath, disk.InfoFor(srcPath), j.inf, j.src.Size())
-	switch {
-	case resume && state != "" && fileExists(state) && fileExists(j.tmp): // dort weitermachen
-	default: // neu beginnen; ein Stand ohne seine Zwischendatei würde Lücken lassen
-		if state != "" {
-			_ = os.Remove(state)
-		}
-		_ = os.Remove(j.tmp)
-	}
-	j.dst, err = disk.Open(j.tmp, disk.OpenOptions{Write: true, Create: true})
-	return atomicfile.Named(err, j.tmp, j.dstPath)
-}
-
-// dropPartial: Ohne Stand zum Fortsetzen ist die Zwischendatei nutzlos und belegt nur Platz.
-func (j *cloneJob) dropPartial(state string) {
-	if j.tmp == "" {
-		return
-	}
-	j.closeTarget()
-	if state == "" || !fileExists(state) {
-		_ = os.Remove(j.tmp)
-		return
-	}
-	ui.Info("Unfertig liegt der Klon unter %s", j.tmp)
-}
-
-// nameTarget gibt der fertigen Datei ihren Namen.
-func (j *cloneJob) nameTarget() error {
-	if j.tmp == "" {
-		return nil
-	}
-	j.closeTarget()
-	return atomicfile.Finish(j.tmp, j.dstPath)
 }
 
 func (j *cloneJob) closeTarget() {

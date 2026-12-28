@@ -30,7 +30,7 @@ const (
 	tableArea         = 1 << 20 // MBR/GPT liegen im ersten MiB
 )
 
-var checkpointEvery int64 = 1 << 30 // Fortsetzungsstand höchstens alle 1 GiB
+var CheckpointEvery int64 = 1 << 30 // Fortsetzungsstand höchstens alle 1 GiB
 
 // ErrStopped: vom Benutzer abgebrochen.
 var ErrStopped = errors.New("abgebrochen")

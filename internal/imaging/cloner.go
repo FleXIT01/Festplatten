@@ -139,7 +139,7 @@ func (c *cloner) resume() {
 
 // noteState merkt sich den Stand vor dem Block bei off, bevor dieser in die Prüfsumme eingeht.
 func (c *cloner) noteState(off int64) {
-	if c.o.StateFile == "" || off-c.lastCand < checkpointEvery {
+	if c.o.StateFile == "" || off-c.lastCand < CheckpointEvery {
 		return
 	}
 	m, ok := c.hash.(encoding.BinaryMarshaler)

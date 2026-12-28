@@ -42,8 +42,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Keine halben Dateien mehr:** Nach Stromausfall, „Anhalten“ oder vollem Ziel sieht nichts Unfertiges wie eine fertige
   Datei aus – bei Abbildern, Klonen in eine Datei, geretteten Dateien, Fotos, ausgepackten Archiven und Tresoren,
   Containern, Berichten und Listen. Unfertiges heißt `fpt-unfertig-…`, `….fpt-neu`, `….UNVOLLSTAENDIG` oder
-  `…-UNVOLLSTAENDIG`. Beim Klonen in eine vorhandene Datei entsteht sie neu: Der alte Inhalt bleibt, bis die neue fertig
-  ist (dafür braucht es so lange Platz für beide), und steht danach nicht mehr in den freien Bereichen.
+  `…-UNVOLLSTAENDIG`.
+- **Klonen in eine vorhandene Datei:** Die alte Datei bleibt, bis die neue fertig ist, und ihr Inhalt steht danach nicht
+  mehr in den freien Bereichen. Reicht der Platz nicht für beide, sagt fpt das vor dem Start mit beiden Zahlen. Rechte,
+  Besitzer und Länge der Datei und Verknüpfungen bleiben wie bisher; ließe sich das nicht erhalten (etwa bei einer festen
+  Verknüpfung), schreibt fpt wie bisher direkt hinein und sagt es. Nach einem Abbruch steht da, welche Datei die alte und
+  welche unfertig ist. Ein mit 2.15.0 angefangener Klon wird fortgesetzt.
 - **Absturz bei beschädigtem XFS:** Ein Superblock mit unmöglicher Sektorgröße brachte fpt zum Absturz.
 - **„Zeitachse erstellen“** scheiterte, wenn der Zielordner noch nicht existierte – beim vorgeschlagenen Ordner also
   beim ersten Mal. Jetzt legt fpt ihn an.

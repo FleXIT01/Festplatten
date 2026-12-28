@@ -188,9 +188,9 @@ func TestCloneSchreibaussetzerWiederholt(t *testing.T) {
 }
 
 func TestCloneFortsetzen(t *testing.T) {
-	old := checkpointEvery
-	checkpointEvery = 256 << 10
-	defer func() { checkpointEvery = old }()
+	old := CheckpointEvery
+	CheckpointEvery = 256 << 10
+	defer func() { CheckpointEvery = old }()
 	dir := t.TempDir()
 	state := filepath.Join(dir, "klon.state")
 	key := []byte("schluessel")
@@ -236,9 +236,9 @@ func TestCloneFortsetzen(t *testing.T) {
 }
 
 func TestCloneFortsetzenQuelleVeraendert(t *testing.T) {
-	old := checkpointEvery
-	checkpointEvery = 256 << 10
-	defer func() { checkpointEvery = old }()
+	old := CheckpointEvery
+	CheckpointEvery = 256 << 10
+	defer func() { CheckpointEvery = old }()
 	state := filepath.Join(t.TempDir(), "k.state")
 	src := randDev(t, 2<<20)
 	dst := randDev(t, 2<<20)

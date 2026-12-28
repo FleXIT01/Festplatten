@@ -4288,6 +4288,12 @@ var plPairs = [...][2]string{
 	{"The unfinished clone is at %s", "Niedokończony klon znajduje się w %s"},
 	{"%s: only partly recovered, saved as %s", "%s: odzyskano tylko częściowo, zapisano jako %s"},
 	{"The content is still at %s", "Zawartość nadal znajduje się w %s"},
+	{"Checking whether %s is the unfinished clone …", "Sprawdzanie, czy %s to rozpoczęty klon …"},
+	{"%s is overwritten directly, because a second name, the owner or the permissions could not be kept otherwise. If this is interrupted, the file is incomplete.", "%s zostanie nadpisany bezpośrednio, bo inaczej nie dałoby się zachować drugiej nazwy, właściciela ani uprawnień. Po przerwaniu plik będzie niekompletny."},
+	{"%s is now incomplete – do not use it. Start the same clone job again.", "%s jest teraz niekompletny – nie używaj go. Uruchom to samo klonowanie jeszcze raz."},
+	{"Not enough space: the old file %s is kept until the new one is finished. The new one needs %s, %s are free. Free up space, move or delete the old file yourself, or choose another target.", "Za mało miejsca: stary plik %s zostaje, dopóki nowy nie będzie gotowy. Nowy potrzebuje %s, wolne jest %s. Zwolnij miejsce, przenieś lub usuń sam stary plik albo wybierz inny cel."},
+	{"The old file %s is unchanged.", "Stary plik %s nie został zmieniony."},
+	{"The finished clone is at %s", "Gotowy klon znajduje się w %s"},
 }
 
 func init() { register("pl", plPairs[:]) }

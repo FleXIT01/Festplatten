@@ -4288,6 +4288,12 @@ var nlPairs = [...][2]string{
 	{"The unfinished clone is at %s", "De onvoltooide kloon staat in %s"},
 	{"%s: only partly recovered, saved as %s", "%s: maar gedeeltelijk hersteld, opgeslagen als %s"},
 	{"The content is still at %s", "De inhoud staat nog in %s"},
+	{"Checking whether %s is the unfinished clone …", "Controleren of %s de begonnen kloon is …"},
+	{"%s is overwritten directly, because a second name, the owner or the permissions could not be kept otherwise. If this is interrupted, the file is incomplete.", "%s wordt rechtstreeks overschreven, omdat een tweede naam, de eigenaar of de rechten anders niet behouden blijven. Wordt het afgebroken, dan is het bestand onvolledig."},
+	{"%s is now incomplete – do not use it. Start the same clone job again.", "%s is nu onvolledig – niet gebruiken. Start dezelfde kloonopdracht opnieuw."},
+	{"Not enough space: the old file %s is kept until the new one is finished. The new one needs %s, %s are free. Free up space, move or delete the old file yourself, or choose another target.", "Te weinig ruimte: het oude bestand %s blijft tot het nieuwe klaar is. Voor het nieuwe is %s nodig, vrij is %s. Maak ruimte, verplaats of verwijder zelf het oude bestand, of kies een ander doel."},
+	{"The old file %s is unchanged.", "Het oude bestand %s is niet gewijzigd."},
+	{"The finished clone is at %s", "De voltooide kloon staat onder %s"},
 }
 
 func init() { register("nl", nlPairs[:]) }

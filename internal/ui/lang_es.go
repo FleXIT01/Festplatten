@@ -4288,6 +4288,12 @@ var esPairs = [...][2]string{
 	{"The unfinished clone is at %s", "El clon sin terminar está en %s"},
 	{"%s: only partly recovered, saved as %s", "%s: recuperado solo en parte, guardado como %s"},
 	{"The content is still at %s", "El contenido sigue en %s"},
+	{"Checking whether %s is the unfinished clone …", "Comprobando si %s es el clon empezado …"},
+	{"%s is overwritten directly, because a second name, the owner or the permissions could not be kept otherwise. If this is interrupted, the file is incomplete.", "%s se sobrescribe directamente porque, de otro modo, no se conservarían un segundo nombre, el propietario o los permisos. Si se interrumpe, el archivo queda incompleto."},
+	{"%s is now incomplete – do not use it. Start the same clone job again.", "%s está ahora incompleto: no lo uses. Vuelve a iniciar la misma clonación."},
+	{"Not enough space: the old file %s is kept until the new one is finished. The new one needs %s, %s are free. Free up space, move or delete the old file yourself, or choose another target.", "No hay espacio suficiente: el archivo antiguo %s se conserva hasta que el nuevo esté terminado. El nuevo necesita %s y hay %s libres. Libera espacio, mueve o borra tú el archivo antiguo, o elige otro destino."},
+	{"The old file %s is unchanged.", "El archivo antiguo %s no ha cambiado."},
+	{"The finished clone is at %s", "El clon terminado está en %s"},
 }
 
 func init() { register("es", esPairs[:]) }

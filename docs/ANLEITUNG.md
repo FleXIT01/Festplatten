@@ -548,6 +548,11 @@ Er ist mit Absicht so benannt, damit man ihn nicht für die fertige Datei hält.
 löschen und den Vorgang neu starten – außer beim Klonen, das sich mit „Fortsetzen“ weiterführen lässt.
 `UNVOLLSTAENDIG` enthält, was bis dahin gerettet oder aufgelistet werden konnte.
 
+**Klonen in eine vorhandene Datei.**
+Die alte Datei bleibt, bis die neue fertig ist. Dafür braucht es so lange Platz für beide; reicht er nicht, sagt fpt das
+vor dem Start. Unfertig heißt die neue `<Name>.fpt-neu`. Nur wenn sich Besitzer, Rechte oder ein zweiter Name der Datei
+(feste Verknüpfung) sonst nicht erhalten ließen, wird direkt hineingeschrieben – fpt sagt das dazu.
+
 **„… ist nicht mehr erreichbar – abgesteckt oder Wackelkontakt?“**
 Das Laufwerk ist während des Lesens verschwunden. Neu anstecken (möglichst direkt am Rechner, anderes Kabel) und den
 Vorgang noch einmal starten. Passiert es wieder an derselben Stelle, ist das Laufwerk wahrscheinlich defekt – dann

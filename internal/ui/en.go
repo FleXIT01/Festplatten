@@ -4332,4 +4332,10 @@ var enPairs = [...][2]string{
 	{"Unfertig liegt der Klon unter %s", "The unfinished clone is at %s"},
 	{"%s: nur teilweise gerettet, liegt unter %s", "%s: only partly recovered, saved as %s"},
 	{"Der Inhalt liegt noch unter %s", "The content is still at %s"},
+	{"Prüfe, ob %s der angefangene Klon ist …", "Checking whether %s is the unfinished clone …"},
+	{"%s wird direkt überschrieben, weil sich ein zweiter Name, der Besitzer oder die Rechte sonst nicht erhalten ließen. Bricht es ab, ist die Datei unvollständig.", "%s is overwritten directly, because a second name, the owner or the permissions could not be kept otherwise. If this is interrupted, the file is incomplete."},
+	{"%s ist jetzt unvollständig – nicht verwenden. Denselben Klonauftrag noch einmal starten.", "%s is now incomplete – do not use it. Start the same clone job again."},
+	{"Zu wenig Platz: Die alte Datei %s bleibt, bis die neue fertig ist. Für die neue werden %s gebraucht, frei sind %s. Schaffe Platz, verschiebe oder lösche die alte Datei selbst, oder wähle ein anderes Ziel.", "Not enough space: the old file %s is kept until the new one is finished. The new one needs %s, %s are free. Free up space, move or delete the old file yourself, or choose another target."},
+	{"Die alte Datei %s ist unverändert.", "The old file %s is unchanged."},
+	{"Der fertige Klon liegt unter %s", "The finished clone is at %s"},
 }
