@@ -656,7 +656,7 @@ window.FPT_XL = {
   "With write tests: check every hardware erase method": "Con test di scrittura: verifica ogni metodo di cancellazione hardware",
   "Report folder": "Cartella del rapporto",
   "Fake-capacity test USB/SD": "Test capacità falsa USB/SD",
-  "Check real capacity (fast, keeps data).": "Verifica la capacità reale (veloce, mantiene i dati).",
+
   "Stick/card": "Chiavetta/scheda",
   "Which operating system is installed?": "Quale sistema operativo è installato?",
   "Detects Windows, Linux, macOS and Android per partition – with version, edition, computer name and boot partition. Read-only.": "Rileva Windows, Linux, macOS e Android per partizione – con versione, edizione, nome del computer e partizione di avvio. Solo lettura.",
@@ -1292,5 +1292,11 @@ window.FPT_XL = {
   "Try it": "Prova",
   "Saved.": "Salvato.",
   "Browser not found": "Browser non trovato",
-  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Se l'unità è bloccata dal BIOS: togliere il blocco con 5 secondi di standby (Linux)"
+  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Se l'unità è bloccata dal BIOS: togliere il blocco con 5 secondi di standby (Linux)",
+  "Check real capacity (fast, writes briefly to the drive).": "Verificare la capacità reale (veloce, scrive brevemente sull'unità).",
+  "The test writes briefly to the drive. With a fake, files can be lost in the process. Back up what matters to you first.": "Il test scrive brevemente sull'unità. In caso di contraffazione, i file possono andare persi. Salva prima ciò che ti sta a cuore.",
+  "To the fake-capacity test": "Al test di contraffazione",
+  "Checks whether there really is that much storage. Writes briefly to the drive.": "Controlla se c'è davvero tutto quello spazio. Scrive brevemente sull'unità.",
+  "Open the report for the seller": "Apri il rapporto per il venditore",
+  "As a PDF, to print or send along.": "In PDF, da stampare o allegare."
 };

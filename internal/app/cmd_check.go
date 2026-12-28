@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -40,10 +41,13 @@ type checkResult struct {
 	Bench      *diag.BenchResult  `json:"benchmark,omitempty"`
 	Verdict    string             `json:"verdict"`
 	Reasons    []string           `json:"reasons,omitempty"`
+	// SuspectFake: Ab einer Stelle ist bis zum Ende nichts lesbar – Verdacht auf gefälschte Kapazität.
+	SuspectFake bool `json:"suspect_fake,omitempty"`
 
 	cl       driveKind
 	slow     bool
 	benchErr error
+	pending  bool // ein Zugriff hängt noch
 }
 
 func cmdCheck(args []string) error {
@@ -65,13 +69,19 @@ func cmdCheck(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer d.Close()
+	var r *checkResult
+	defer func() {
+		if r != nil && r.pending {
+			go d.Close() // Close wartet auf den hängenden Zugriff
+			return
+		}
+		d.Close()
+	}()
 	inf := benchInfo(pos[0], d)
 	if inf == nil {
 		return fmt.Errorf("Der Laufwerks-Check braucht ein echtes Laufwerk, keine Image-Datei")
 	}
-	r, err := runCheck(d, inf)
-	if err != nil {
+	if r, err = runCheck(d, inf); err != nil {
 		return err
 	}
 	if *asJSON {
@@ -82,7 +92,15 @@ func cmdCheck(args []string) error {
 	return checkError(r)
 }
 
-// runCheck misst und urteilt.
+// tailLimit: So lange darf das Nachlesen höchstens dauern; kaputte Laufwerke brauchen je Stelle oft viele Sekunden.
+var tailLimit = 30 * time.Second
+
+// removableMedia: Stick, Karte oder ein Laufwerk am USB – nur dort kommen gefälschte Größen vor.
+func removableMedia(inf *disk.Info) bool {
+	return inf.Removable || inf.Transport == "usb" || inf.Transport == "mmc"
+}
+
+// runCheck misst und urteilt. Bei „abgebrochen“ kommt r trotzdem mit, wegen r.pending.
 func runCheck(d disk.Device, inf *disk.Info) (*checkResult, error) {
 	r := &checkResult{Device: inf.Path, Model: inf.Model, Size: d.Size()}
 	r.cl, _ = classifyDrive(d, inf)
@@ -98,6 +116,10 @@ func runCheck(d disk.Device, inf *disk.Info) (*checkResult, error) {
 		p := ui.NewCount("Lese Stichproben", 300)
 		r.Sample = diag.Sample(d, 300, 45*time.Second, p, stopped)
 		p.Finish()
+		if len(r.Sample.Bad) > 0 && !r.Sample.Stopped && removableMedia(inf) {
+			ui.Info("Lese hinter der ersten unlesbaren Stelle nach ...")
+			r.SuspectFake, r.pending = diag.TailUnreadable(d, r.Sample, tailLimit, stopped)
+		}
 		if len(r.Sample.Bad) == 0 && !r.Sample.Stopped && d.Size() >= 64<<20 {
 			if r.Bench, r.benchErr = diag.Bench(d, diag.BenchOptions{Duration: 3 * time.Second}); r.benchErr == nil {
 				r.slow = assessBench(d, inf, r.Bench)
@@ -105,7 +127,7 @@ func runCheck(d disk.Device, inf *disk.Info) (*checkResult, error) {
 		}
 	}
 	if stopped() {
-		return nil, fmt.Errorf("abgebrochen")
+		return r, fmt.Errorf("abgebrochen")
 	}
 	r.judge(sm)
 	return r, nil
@@ -179,6 +201,9 @@ func printCheck(r *checkResult, inf *disk.Info) {
 	for _, x := range r.Reasons {
 		ui.Warn("%s", x)
 	}
+	if r.SuspectFake {
+		ui.Warn("An allen geprüften Stellen ab etwa %s bis zum Ende ließ sich nichts lesen. So sehen gefälschte Sticks und Karten aus, aber auch manche defekten Laufwerke.", ui.SI(r.Sample.Bad[0]))
+	}
 	switch r.Verdict {
 	case checkGood:
 		ui.OK("Urteil: IN ORDNUNG. Das ist eine Stichprobe – ganz genau prüfen der lange Selbsttest und der Oberflächentest.")
@@ -187,13 +212,29 @@ func printCheck(r *checkResult, inf *disk.Info) {
 	case checkBackup:
 		ui.Warn("Urteil: BALD SICHERN. Das Laufwerk zeigt erste Auffälligkeiten – wichtige Daten sichern und im Auge behalten.")
 	}
-	if r.cl.ID == "flash" && r.Verdict != checkReplace {
-		ui.Info("Ob der Speicher wirklich so groß ist wie angegeben, prüft der Fälschungstest: fpt fakecheck %s", inf.Path)
+	printFakeAdvice(r, inf)
+}
+
+// printFakeAdvice zeigt auf den Fälschungstest. An diesen beiden Texten erkennt die Oberfläche (web/next.js), dass
+// sie den Knopf dazu anbieten soll.
+func printFakeAdvice(r *checkResult, inf *disk.Info) {
+	switch {
+	case inf.System:
+	case r.SuspectFake:
+		ui.Info("Der Laufwerks-Check liest nur. Sicherheit gibt erst der Fälschungstest: fpt fakecheck %s", inf.Path)
+	case (r.cl.ID == "flash" || r.cl.ID == "usb-unknown") && r.Verdict != checkReplace && r.Sample != nil && len(r.Sample.Bad) == 0:
+		ui.Info("Der Laufwerks-Check liest nur und erkennt nicht jede Fälschung. Sicherheit gibt erst der Fälschungstest: fpt fakecheck %s", inf.Path)
 	}
 }
 
+// errSuspectFake: Der Check hat den Fälschungstest selbst schon genannt (kein zweiter Hinweis, siehe Run).
+var errSuspectFake = errors.New("Urteil: VERDACHT AUF GEFÄLSCHTE KAPAZITÄT. Wichtige Daten sofort sichern und das Laufwerk mit dem Fälschungstest prüfen")
+
 // checkError: Ein Laufwerk zum Tauschen ist kein Erfolg (sonst zeigt die Oberfläche einen grünen Haken).
 func checkError(r *checkResult) error {
+	if r.SuspectFake {
+		return errSuspectFake
+	}
 	if r.Verdict == checkReplace {
 		return fmt.Errorf("Urteil: TAUSCHEN. Wichtige Daten sofort sichern und das Laufwerk ersetzen")
 	}

@@ -1186,7 +1186,7 @@ func fileExistsApp(p string) bool {
 	return err == nil
 }
 
-// certFile liefert eine Zertifikatsdatei (nur .pdf/.html/.json/.txt) – und nur aus dem
+// certFile liefert eine Zertifikatsdatei (nur .pdf/.html/.json/.txt) oder einen Kapazitätsbericht – und nur aus dem
 // Standard-Zertifikatsordner oder einem Ordner, den die Oberfläche zuvor über /api/certs
 // gelistet hat. Verknüpfungen werden aufgelöst, bevor geprüft wird; nur normale Dateien.
 // HTML läuft in einer Sandbox ohne Skripte (eigener Ursprung): eine untergeschobene Seite
@@ -1196,7 +1196,7 @@ func (s *guiServer) certFile(w http.ResponseWriter, r *http.Request) {
 	p := filepath.Clean(r.URL.Query().Get("path"))
 	ext := strings.ToLower(filepath.Ext(p))
 	ct := map[string]string{".pdf": "application/pdf", ".html": "text/html; charset=utf-8", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}[ext]
-	if ct == "" || !strings.Contains(strings.ToLower(filepath.Base(p)), "zertifikat") || !s.inCertDir(p) {
+	if ct == "" || !isCertFile(p, ext) || !s.inCertDir(p) {
 		http.Error(w, "nicht erlaubt", 403)
 		return
 	}

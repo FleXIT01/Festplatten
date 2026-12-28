@@ -9,6 +9,7 @@ import (
 
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/ata"
+	"github.com/flexit01/festplatten/internal/config"
 	"github.com/flexit01/festplatten/internal/diag"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
@@ -24,7 +25,7 @@ func init() {
 		usage: "bench GERÄT|ORDNER [--write] [--duration 5s] [--json]", run: cmdBench})
 	register(&command{name: "fakecheck", aliases: []string{"echtheit", "h2testw", "f3"}, group: "Diagnose",
 		short: "Gefälschte USB-Sticks/SD-Karten erkennen (schnelle Rohprobe oder volle Prüfung)",
-		usage: "fakecheck GERÄT (schnell, datenerhaltend) | fakecheck ORDNER (voller Schreib-/Lesetest)", run: cmdFake})
+		usage: "fakecheck GERÄT (schnell, schreibt kurz) | fakecheck ORDNER (voller Schreib-/Lesetest) [--cert-dir ORDNER]", run: cmdFake})
 	register(&command{name: "usb", group: "USB & Hersteller",
 		short: "Bootfähige Sticks: Linux (PC + ARM/Raspberry Pi, geladen und geprüft), ISO/IMG, Windows, Multiboot, fpt-Werkzeugstick",
 		usage: "usb live GERÄT [--iso fpt-live.iso]   (fpt-Live-Stick; fehlt die ISO, wird sie geladen und geprüft)\n" +
@@ -264,6 +265,11 @@ func cmdFake(args []string) error {
 	c := find("fakecheck")
 	fs := flags(c)
 	keep := fs.Bool("keep", false, "Testdateien behalten")
+	certDirDef := config.Load().CertDir
+	if certDirDef == "" {
+		certDirDef = "zertifikate"
+	}
+	certDir := fs.String("cert-dir", certDirDef, "Ordner für den Bericht bei Fälschung oder Defekt (leer = keiner)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -271,28 +277,9 @@ func cmdFake(args []string) error {
 	if err := need(pos, 1, c); err != nil {
 		return err
 	}
-	var r *diag.FakeResult
-	if st, err := os.Stat(pos[0]); err == nil && st.IsDir() {
-		ui.Info("Voller Test: füllt den freien Platz von %s und liest alles zurück", pos[0])
-		r, err = diag.FillVerify(pos[0], *keep, &Stop)
-		if err != nil {
-			return err
-		}
-	} else {
-		d, inf, err := openForWrite(pos[0], false, true)
-		if err != nil {
-			return err
-		}
-		defer d.Close()
-		ui.Info("Schnelle Rohprobe auf %s: ca. 150 Prüfblöcke werden gesichert, beschrieben, geprüft und wiederhergestellt.", describe(inf))
-		ui.Warn("Bei echten Fälschungen können Daten im 'Phantom'-Bereich bereits verloren sein – vorher sichern!")
-		if !ui.Confirm("Fortfahren?") {
-			return fmt.Errorf("abgebrochen")
-		}
-		r, err = diag.ProbeRaw(d)
-		if err != nil {
-			return err
-		}
+	r, inf, kind, err := runFake(pos[0], *keep)
+	if err != nil {
+		return err
 	}
 	ui.Header("Echtheitsprüfung")
 	real := ui.SI(r.Real)
@@ -310,6 +297,9 @@ func cmdFake(args []string) error {
 	} else {
 		ui.Println("  " + ui.Green(ui.Tf("ECHT: %s", r.Detail)))
 	}
+	if r.Fake || r.Defect {
+		saveCapacityReport(*certDir, capacityData(r, inf, kind))
+	}
 	if r.Lost > 0 {
 		return fmt.Errorf("Nicht wiederherstellbare Prüfblöcke: %d – dort sind Daten verloren", r.Lost)
 	}
@@ -321,6 +311,32 @@ func cmdFake(args []string) error {
 		return fmt.Errorf("Prüfung ohne Ergebnis")
 	}
 	return nil
+}
+
+// probeRaw: in Tests ersetzbar.
+var probeRaw = diag.ProbeRaw
+
+// runFake prüft einen Ordner (voll) oder ein Laufwerk (schnelle Probe). inf und kind gibt es nur beim Laufwerk.
+func runFake(path string, keep bool) (r *diag.FakeResult, inf *disk.Info, kind string, err error) {
+	if st, err := os.Stat(path); err == nil && st.IsDir() {
+		ui.Info("Voller Test: füllt den freien Platz von %s und liest alles zurück", path)
+		r, err = diag.FillVerify(path, keep, &Stop)
+		return r, nil, "", err
+	}
+	d, inf, err := openForWrite(path, false, true)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	defer d.Close()
+	cl, _ := classifyDrive(d, inf) // dieselbe Art wie im Laufwerks-Check
+	kind = ui.T(cl.Name)
+	ui.Info("Schnelle Rohprobe auf %s: ca. 150 Prüfblöcke werden gesichert, beschrieben, geprüft und wiederhergestellt.", describeAs(inf, kind))
+	ui.Warn("Bei echten Fälschungen können Daten im 'Phantom'-Bereich bereits verloren sein – vorher sichern!")
+	if !ui.Confirm("Fortfahren?") {
+		return nil, nil, "", fmt.Errorf("abgebrochen")
+	}
+	r, err = probeRaw(d)
+	return r, inf, kind, err
 }
 
 func cmdUSB(args []string) error {

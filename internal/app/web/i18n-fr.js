@@ -656,7 +656,7 @@ window.FPT_XL = {
   "With write tests: check every hardware erase method": "Avec tests d’écriture : vérifier chaque méthode d’effacement matériel",
   "Report folder": "Dossier du rapport",
   "Fake-capacity test USB/SD": "Test de fausse capacité USB/SD",
-  "Check real capacity (fast, keeps data).": "Vérifier la capacité réelle (rapide, conserve les données).",
+
   "Stick/card": "Clé/carte",
   "Which operating system is installed?": "Quel système d’exploitation est installé ?",
   "Detects Windows, Linux, macOS and Android per partition – with version, edition, computer name and boot partition. Read-only.": "Détecte Windows, Linux, macOS et Android par partition – avec version, édition, nom de l’ordinateur et partition de démarrage. Lecture seule.",
@@ -1292,5 +1292,11 @@ window.FPT_XL = {
   "Try it": "Essayer",
   "Saved.": "Enregistré.",
   "Browser not found": "Navigateur introuvable",
-  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Si le lecteur est verrouillé par le BIOS : lever le verrou avec 5 secondes de veille (Linux)"
+  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Si le lecteur est verrouillé par le BIOS : lever le verrou avec 5 secondes de veille (Linux)",
+  "Check real capacity (fast, writes briefly to the drive).": "Vérifier la capacité réelle (rapide, écrit brièvement sur le lecteur).",
+  "The test writes briefly to the drive. With a fake, files can be lost in the process. Back up what matters to you first.": "Le test écrit brièvement sur le lecteur. En cas de contrefaçon, des fichiers peuvent être perdus. Sauvegardez d'abord ce qui compte pour vous.",
+  "To the fake-capacity test": "Vers le test de contrefaçon",
+  "Checks whether there really is that much storage. Writes briefly to the drive.": "Vérifie que la capacité est bien là. Écrit brièvement sur le lecteur.",
+  "Open the report for the seller": "Ouvrir le rapport pour le vendeur",
+  "As a PDF, to print or send along.": "En PDF, à imprimer ou à joindre."
 };

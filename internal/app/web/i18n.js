@@ -407,7 +407,7 @@ const EN = {
   'Alle Laufwerksfunktionen testen und Prüfprotokoll schreiben – hilft, fpt auf weiterer Hardware zu bestätigen.': 'Test all drive functions and write a report – helps confirm fpt on more hardware.',
   'Auch schreibende Tests (LÖSCHT das Laufwerk: Schreiben, HPA, Hardware-Löschung)': 'Also write tests (ERASES the drive: writing, HPA, hardware erase)',
   'Mit schreibenden Tests: jedes Hardware-Löschverfahren prüfen': 'With write tests: check every hardware erase method', 'Ordner für das Protokoll': 'Report folder',
-  'Fälschungstest USB/SD': 'Fake-capacity test USB/SD', 'Echte Kapazität prüfen (schnell und datenerhaltend).': 'Check real capacity (fast, keeps data).', 'Stick/Karte': 'Stick/card',
+  'Fälschungstest USB/SD': 'Fake-capacity test USB/SD', 'Stick/Karte': 'Stick/card',
   'Welches Betriebssystem ist drauf?': 'Which operating system is installed?', 'Erkennt je Partition Windows, Linux, macOS und Android – mit Version, Edition, Rechnername und Startpartition. Nur lesend.': 'Detects Windows, Linux, macOS and Android per partition – with version, edition, computer name and boot partition. Read-only.', 'Laufwerk oder Image': 'Drive or image', 'Kennwort für verschlüsselte Partitionen (optional)': 'Password for encrypted partitions (optional)',
   'Laufwerksdetails': 'Drive details', 'Identify, HPA/DCO, Löschfähigkeiten, Partitionen.': 'Identify, HPA/DCO, erase capabilities, partitions.',
   'Laufwerke im Netz freigeben': 'Share drives on the network', 'Nur lesend, TLS-verschlüsselt – Rettung von einem anderen Rechner. Läuft bis „Abbrechen“.': 'Read-only, TLS-encrypted – recovery from another computer. Runs until “Cancel”.',
@@ -833,7 +833,13 @@ const EN = {
   "Ausprobieren": "Try it",
   "Gespeichert.": "Saved.",
   "Browser nicht gefunden": "Browser not found",
-  "Falls das Laufwerk vom BIOS gesperrt ist: Sperre mit 5 Sekunden Standby aufheben (Linux)": "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)"
+  "Falls das Laufwerk vom BIOS gesperrt ist: Sperre mit 5 Sekunden Standby aufheben (Linux)": "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)",
+  "Echte Kapazität prüfen (schnell, schreibt kurz auf das Laufwerk).": "Check real capacity (fast, writes briefly to the drive).",
+  "Der Test schreibt kurz auf das Laufwerk. Bei einer Fälschung können dabei Dateien verloren gehen. Sichere vorher, was dir wichtig ist.": "The test writes briefly to the drive. With a fake, files can be lost in the process. Back up what matters to you first.",
+  "Zum Fälschungstest": "To the fake-capacity test",
+  "Prüft, ob wirklich so viel Speicher da ist. Schreibt kurz auf das Laufwerk.": "Checks whether there really is that much storage. Writes briefly to the drive.",
+  "Bericht für den Händler öffnen": "Open the report for the seller",
+  "Als PDF, zum Ausdrucken oder Mitschicken.": "As a PDF, to print or send along."
 };
 
 // Texte mit eingesetzten Werten

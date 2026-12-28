@@ -341,10 +341,21 @@ has that the current state no longer has.
 
 * **Check a drive:** the overview already shows the health. For details use **Diagnostics** → **Health / SMART**
   (you can also start the drive's self-test there). **Surface scan** reads the whole drive and shows slow or bad
-  spots; the mode **Read (safe)** changes nothing. **Fake-capacity test USB/SD** checks whether a cheap stick really
-  is as big as it says (the data on the stick is kept). If it reports **FAKE/DEFECTIVE**, do not trust the stick with
-  any data. If the stick drops out during the check, unplug it, plug it in again and repeat. The full check
+  spots; the mode **Read (safe)** changes nothing.
+* **Fake-capacity test USB/SD:** checks whether a cheap stick really is as big as it says. It writes briefly to the
+  stick and puts the old content back afterwards. With a fake, files can still be lost – that is why it asks first.
+  Back up what matters to you. If it reports **FAKE/DEFECTIVE**, do not trust the stick with any data. If the stick
+  drops out during the check, unplug it, plug it in again and repeat. The full check
   (`fpt fakecheck FOLDER-ON-THE-STICK`) is the thorough one, but it takes long.
+* **Suspected fake capacity:** the **Drive check** says this when, on a stick, card or USB drive, nothing can be read
+  from some point to the end. It stays a suspicion, because a defective drive can look the same. The check only reads
+  and does not detect every fake: a stick that returns empty or wrong data instead of errors only shows up in the
+  fake-capacity test.
+* **Report for the seller:** when the fake-capacity test finds something, fpt puts a PDF
+  (`fpt-kapazitaetsbericht-….pdf`) into the certificate folder; in the interface a button under **What’s next?** opens
+  it. It states the advertised size and the size found, model, serial number, date and how the check was done. The
+  test cannot tell for certain whether the drive is fake or defective, and the report says so. It is not an erasure
+  certificate.
 * **Which operating system is on a drive?** **Diagnostics** → **Which operating system is installed?** (or
   `fpt os DEVICE`, menu item 27) shows per partition: Windows with version, edition, build and computer name
   (read from the registry), Linux distribution with host name and kernel, macOS and Android version, the EFI

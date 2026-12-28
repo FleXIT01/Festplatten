@@ -4,6 +4,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"github.com/flexit01/festplatten/internal/fall"
@@ -137,7 +138,7 @@ func Run(args []string) int {
 		if disk.SaysFull(err) {
 			ui.Info("Das Ziellaufwerk ist voll – dort Platz schaffen oder ein größeres Laufwerk nehmen.")
 		}
-		if h := fakeHint(c.name, disk.Trouble(), disk.FindInfo); h != "" {
+		if h := fakeHint(c.name, disk.Trouble(), disk.FindInfo); h != "" && !errors.Is(err, errSuspectFake) {
 			ui.Info("%s", h)
 		}
 		return 1
@@ -439,11 +440,16 @@ func describe(inf *disk.Info) string {
 	if inf == nil {
 		return "?"
 	}
+	return describeAs(inf, ui.T(inf.MediaType()))
+}
+
+// describeAs: wie describe, mit der Laufwerksart als Text.
+func describeAs(inf *disk.Info, media string) string {
 	s := inf.Path
 	if inf.Size > 0 || inf.Transport != "virtual" { // bei „sicherung:…“, „raid:…“ steht die Größe erst nach dem Öffnen fest
 		s += "  " + ui.SI(inf.Size)
 	}
-	s += "  " + ui.T(inf.MediaType())
+	s += "  " + media
 	if inf.Model != "" && inf.Model != inf.MediaType() {
 		s += "  " + inf.Model
 	}

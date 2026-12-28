@@ -7,6 +7,19 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 ### Neu
 
 - **Browser für Links wählen:** Unter *Info & Hilfe* lässt sich einstellen, welcher Browser Seiten wie GitHub öffnet.
+- **Verdacht auf gefälschte Kapazität:** Ist bei einem Stick, einer Karte oder einem USB-Laufwerk ab einer Stelle bis
+  zum Ende nichts mehr lesbar, sagt der Laufwerks-Check das deutlich. Er liest dafür an höchstens 20 weiteren Stellen
+  nach. Bei Sticks und Karten ohne Lesefehler steht dabei, dass nur der Fälschungstest Sicherheit gibt. In der
+  Oberfläche führt ein Knopf direkt dorthin.
+- **Bericht für den Händler:** Findet der Fälschungstest eine Fälschung oder einen Defekt, speichert fpt ein PDF
+  (`fpt-kapazitaetsbericht-….pdf`) im Zertifikatsordner. Vorhandene Dateien werden nie überschrieben.
+
+### Geändert
+
+- **Fälschungstest fragt in der Oberfläche nach:** Er schreibt kurz auf das Laufwerk, und bei einer Fälschung können
+  Dateien verloren gehen. Die Beschreibung verspricht nicht mehr „datenerhaltend“.
+- **Fälschungstest und Laufwerks-Check** nennen dasselbe Laufwerk jetzt gleich (statt einmal „HDD“, einmal
+  „USB-Stick / Speicherkarte“).
 
 ### Behoben
 

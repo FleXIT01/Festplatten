@@ -294,7 +294,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Boot- & Firmware-Sicherheit | Secure-Boot-Status und Firmware-Version dieses Rechners anzeigen; die EFI-Partition eines Datenträgers auf auffällige Bootloader (mögliche UEFI-Bootkits) prüfen; und die Tasten je Hersteller, um einen Laptop vom fpt-Stick zu booten. | `fpt bootsec --keys` |
 | Hardware-Prüfung (Protokoll) | Alle Laufwerksfunktionen testen und Prüfprotokoll schreiben – hilft, fpt auf weiterer Hardware zu bestätigen. | `fpt hwtest` |
 | Hardware-Bericht einreichen | Zeigt den Bericht einer Hardware-Prüfung (Seriennummer gekürzt, keine Dateiinhalte) und öffnet ihn fertig ausgefüllt auf GitHub – dort nur noch absenden. Dafür braucht man ein kostenloses GitHub-Konto. | `fpt hwtest submit` |
-| Fälschungstest USB/SD | Echte Kapazität prüfen (schnell und datenerhaltend). | `fpt fakecheck` |
+| Fälschungstest USB/SD | Echte Kapazität prüfen (schnell, schreibt kurz auf das Laufwerk). | `fpt fakecheck` |
 | Rechner-Inventar | Hersteller, Modell, Seriennummer, Prozessor, Arbeitsspeicher und Akku-Zustand dieses Rechners. | `fpt inventory` |
 | Laufwerksdetails | Identify, HPA/DCO, Löschfähigkeiten, Partitionen. | `fpt info` |
 | Welches Betriebssystem ist drauf? | Erkennt je Partition Windows, Linux, macOS und Android – mit Version, Edition, Rechnername und Startpartition. Nur lesend. | `fpt os` |

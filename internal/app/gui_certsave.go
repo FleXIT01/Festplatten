@@ -13,9 +13,9 @@ import (
 // bzw. einen Speichern-Dialog aus, der auch außerhalb des Bildschirms landen konnte. Bei der
 // Fernbedienung (Handy/Laptop) bleibt es beim normalen Browser-Download auf dem anderen Gerät.
 
-// isCertFile: nur fpt-Zertifikate mit einer der Endungen.
+// isCertFile: nur fpt-Zertifikate mit einer der Endungen, dazu die PDF-Berichte des Fälschungstests.
 func isCertFile(p string, exts ...string) bool {
-	if !strings.Contains(strings.ToLower(filepath.Base(p)), "zertifikat") {
+	if !strings.Contains(strings.ToLower(filepath.Base(p)), "zertifikat") && !isCapacityReport(p) {
 		return false
 	}
 	ext := strings.ToLower(filepath.Ext(p))

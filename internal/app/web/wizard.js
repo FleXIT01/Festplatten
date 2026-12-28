@@ -52,7 +52,8 @@ function viewTask(v, id, q) {
 function diskOptions(f, cur) {
   let o = `<option value="">– bitte wählen –</option>`;
   for (const d of S.disks) {
-    if (f.removable && !d.removable && !/USB|SD/i.test(d.transport + d.media)) continue;
+    // Vorgewählte Laufwerke (Link aus „Wie geht's weiter?“) bleiben immer in der Liste; SD-Karten im eingebauten Leser heißen „mmc“
+    if (f.removable && d.path !== cur && !d.removable && !/USB|SD|MMC/i.test(d.transport + d.media)) continue;
     const lock = (typeof f.write === 'function' ? f.write(W.val) : f.write) && d.system; // Hardware-Prüfung: nur lesend ist auch das Systemlaufwerk wählbar
     o += `<option value="${esc(d.path)}" ${d.path === cur ? 'selected' : ''} ${lock ? 'disabled' : ''}>${esc(d.path)} – ${esc(d.model || '')} – ${sz(d.size)}${lock ? ' (Systemlaufwerk, gesperrt)' : ''}</option>`;
     if (f.parts && !lock) for (const p of d.partitions || []) { // Windows: mit Buchstaben („E:“), sonst /dev/sdb1

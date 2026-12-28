@@ -656,7 +656,7 @@ window.FPT_XL = {
   "With write tests: check every hardware erase method": "Con pruebas de escritura: comprobar cada método de borrado por hardware",
   "Report folder": "Carpeta del informe",
   "Fake-capacity test USB/SD": "Prueba de capacidad falsa USB/SD",
-  "Check real capacity (fast, keeps data).": "Comprueba la capacidad real (rápido, conserva los datos).",
+
   "Stick/card": "Memoria/tarjeta",
   "Which operating system is installed?": "¿Qué sistema operativo está instalado?",
   "Detects Windows, Linux, macOS and Android per partition – with version, edition, computer name and boot partition. Read-only.": "Detecta Windows, Linux, macOS y Android por partición – con versión, edición, nombre del equipo y partición de arranque. Solo lectura.",
@@ -1292,5 +1292,11 @@ window.FPT_XL = {
   "Try it": "Probar",
   "Saved.": "Guardado.",
   "Browser not found": "Navegador no encontrado",
-  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Si el BIOS bloquea la unidad: quitar el bloqueo con 5 segundos de suspensión (Linux)"
+  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Si el BIOS bloquea la unidad: quitar el bloqueo con 5 segundos de suspensión (Linux)",
+  "Check real capacity (fast, writes briefly to the drive).": "Comprobar la capacidad real (rápido, escribe brevemente en la unidad).",
+  "The test writes briefly to the drive. With a fake, files can be lost in the process. Back up what matters to you first.": "La prueba escribe brevemente en la unidad. Si es una falsificación, pueden perderse archivos. Guarde antes lo que le importe.",
+  "To the fake-capacity test": "Ir a la prueba de falsificación",
+  "Checks whether there really is that much storage. Writes briefly to the drive.": "Comprueba si de verdad hay tanta capacidad. Escribe brevemente en la unidad.",
+  "Open the report for the seller": "Abrir el informe para el vendedor",
+  "As a PDF, to print or send along.": "En PDF, para imprimir o enviar."
 };

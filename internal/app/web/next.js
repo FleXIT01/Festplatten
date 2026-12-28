@@ -4,6 +4,11 @@
 // So nennen die Ausgaben einen Lesefehler (de, en, es, fr, it, nl, pl und die Meldung des Systems)
 const READ_ERROR = /Lesefehler|unlesbar|(read|input\/output) error|unreadable|error de lectura|erreur de lecture|errore di lettura|leesfout|błąd odczytu|ilegible|illisible|illeggibil|onleesba|nieczyteln/i;
 
+// Mit diesem Satz zeigt der Laufwerks-Check auf den Fälschungstest (de, en, es, fr, it, nl, pl)
+const FAKE_ADVICE = /Sicherheit gibt erst der Fälschungstest|Only the fake capacity test gives certainty|Solo la prueba de falsificación da certeza|Seul le test de contrefaçon donne une certitude|Solo il test di contraffazione dà certezza|Pas de vervalsingstest geeft zekerheid|Pewność daje dopiero test podróbek/;
+// So steht der Bericht des Fälschungstests in der Ausgabe
+const FAKE_REPORT = /: (.*fpt-kapazitaetsbericht-[^\/\\]*\.pdf)\s*$/;
+
 // Schritt: {icon, col, title, text, href} oder {…, cert} (Zertifikat öffnen)
 function nextSteps(j) {
   const a = j.args || [], [cmd, sub] = a, out = [];
@@ -12,8 +17,12 @@ function nextSteps(j) {
   const add = (icon, col, title, text, href) => out.push({ icon, col, title, text, href });
   const disk = p => S.disks.find(d => d.path === p);
   const isDev = p => !!disk(p) || /^(\/dev\/|\\\\[.?]\\)/.test(p || '');
+  // Nach dem Check zuerst: Verdacht, oder ein Stick, bei dem Lesen allein nichts beweist
+  if (cmd === 'check' && isDev(sub) && (j.lines || []).some(l => FAKE_ADVICE.test(l))) add('usb', 'q-amber', 'Zum Fälschungstest', 'Prüft, ob wirklich so viel Speicher da ist. Schreibt kurz auf das Laufwerk.', link('fake', { dev: sub }));
   const boot = dev => add('refresh', 'q-blue', 'Windows startet davon nicht?', 'Die Startreparatur prüft zuerst nur und ändert nichts.', link('bootrepair', { dev }));
   if (j.code !== 0) {
+    const report = cmd === 'fakecheck' && (j.lines || []).map(l => FAKE_REPORT.exec(l)).find(Boolean);
+    if (report) out.push({ icon: 'cert', col: 'q-green', title: 'Bericht für den Händler öffnen', text: 'Als PDF, zum Ausdrucken oder Mitschicken.', open: report[1] });
     // Lesefehler: nicht noch einmal mit Gewalt, sondern schonend. Nur wenn die Ausgabe wirklich davon spricht.
     const src = cmd === 'clone' ? sub : cmd === 'image' && sub === 'create' ? a[2] : '';
     if (src && isDev(src) && (j.lines || []).some(l => READ_ERROR.test(l))) add('life', 'q-red', 'Laufwerk hat Lesefehler', 'Jetzt schonend sichern: überspringt defekte Stellen und lässt sich fortsetzen.', link('rescue', { dev: src }));

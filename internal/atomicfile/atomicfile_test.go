@@ -1,6 +1,7 @@
 package atomicfile
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -81,5 +82,31 @@ func leftovers(t *testing.T, dir string, want int) {
 	t.Helper()
 	if l, _ := os.ReadDir(dir); len(l) != want {
 		t.Errorf("übrig: %v", l)
+	}
+}
+
+// WriteNew legt nur neue Dateien an – auch dort, wo es keine festen Verknüpfungen gibt (FAT, exFAT).
+func TestWriteNew(t *testing.T) {
+	defer func(f func(string, string) error) { link = f }(link)
+	for name, l := range map[string]func(string, string) error{
+		"mit Verknüpfung":  os.Link,
+		"ohne Verknüpfung": func(string, string) error { return errors.New("operation not permitted") },
+	} {
+		link = l
+		dir := t.TempDir()
+		p := filepath.Join(dir, "a.pdf")
+		if err := WriteNew(p, []byte("eins"), 0o600); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if err := WriteNew(p, []byte("zwei"), 0o600); !errors.Is(err, os.ErrExist) {
+			t.Errorf("%s: %v", name, err)
+		}
+		b, err := os.ReadFile(p)
+		if e, _ := os.ReadDir(dir); err != nil || string(b) != "eins" || len(e) != 1 {
+			t.Errorf("%s: %q %v, Dateien: %d", name, b, err, len(e))
+		}
+		if err := WriteNew(filepath.Join(dir, "fehlt", "a.pdf"), []byte("x"), 0o600); err == nil {
+			t.Errorf("%s: Ordner fehlt, trotzdem gelungen", name)
+		}
 	}
 }

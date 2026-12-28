@@ -2076,7 +2076,7 @@ sudo fpt surface /dev/sda --mode refresh              # schwache Sektoren auffri
 sudo fpt bench /dev/nvme0n1
 sudo fpt check /dev/sdb                               # Gesundheit, Lesestichprobe, Tempo, Urteil (liest nur)
 sudo fpt smart /dev/sdb --test short --wait           # Selbsttest mit Fortschritt und Ergebnis
-sudo fpt fakecheck /dev/sdd                           # gefälschter Stick? (Sekunden, datenerhaltend)
+sudo fpt fakecheck /dev/sdd                           # gefälschter Stick? (Sekunden, schreibt kurz; PDF-Bericht bei Fund)
 fpt fakecheck /media/stick                            # voller Schreib-/Lesetest über das Dateisystem
 sudo fpt vendor /dev/nvme0n1                          # Hersteller, Firmware, passende Hersteller-Tools
 ```

@@ -381,10 +381,20 @@ Auch aus CDs, ISO-Abbildern und SquashFS-Dateien lassen sich Dateien holen. Dort
   lässt sich auch ein Selbsttest des Laufwerks starten).
 * **Oberflächentest** (Diagnose): liest das ganze Laufwerk und zeigt langsame oder defekte Stellen.
   Der Modus „Lesen (sicher)“ verändert nichts.
-* **Fälschungstest USB/SD:** prüft, ob ein günstiger Stick wirklich so groß ist wie angegeben
-  (die Daten auf dem Stick bleiben erhalten). Bei **FÄLSCHUNG/DEFEKT** dem Stick keine Daten anvertrauen. Steigt er
-  während der Prüfung aus, abziehen, neu einstecken und noch einmal prüfen. Ganz sicher ist die volle Prüfung
-  (`fpt fakecheck ORDNER-AUF-DEM-STICK`), sie dauert aber lange.
+* **Fälschungstest USB/SD:** prüft, ob ein günstiger Stick wirklich so groß ist wie angegeben. Er schreibt kurz
+  auf den Stick und stellt danach den alten Inhalt wieder her. Bei einer Fälschung können trotzdem Dateien verloren
+  gehen – deshalb fragt er vorher nach. Sichere zuerst, was dir wichtig ist. Bei **FÄLSCHUNG/DEFEKT** dem Stick keine
+  Daten anvertrauen. Steigt er während der Prüfung aus, abziehen, neu einstecken und noch einmal prüfen. Ganz sicher
+  ist die volle Prüfung (`fpt fakecheck ORDNER-AUF-DEM-STICK`), sie dauert aber lange.
+* **Verdacht auf gefälschte Kapazität:** Das meldet der **Laufwerks-Check**, wenn bei einem Stick, einer Karte oder
+  einem USB-Laufwerk ab einer Stelle bis zum Ende nichts mehr lesbar ist. Es bleibt ein Verdacht, denn auch ein
+  defektes Laufwerk kann so aussehen. Der Check liest nur und erkennt nicht jede Fälschung: Liefert ein Stick statt
+  Fehlern nur leere oder falsche Daten, fällt das erst beim Fälschungstest auf.
+* **Bericht für den Händler:** Findet der Fälschungstest etwas, legt fpt ein PDF
+  (`fpt-kapazitaetsbericht-….pdf`) in den Zertifikatsordner; in der Oberfläche öffnet es ein Knopf unter
+  **Wie geht's weiter?**. Darin stehen angegebene und gefundene Größe, Modell, Seriennummer, Datum und wie geprüft
+  wurde. Ob es eine Fälschung oder ein Defekt ist, kann der Test nicht sicher sagen, und das steht auch drin. Es ist
+  kein Löschzertifikat.
 * **Welches Betriebssystem ist drauf?** (Diagnose): zeigt je Partition, ob Windows (mit Version,
   Edition und Rechnername), Linux, macOS oder Android installiert ist – praktisch bei unbekannten
   Platten oder vor dem Löschen. Verändert nichts.

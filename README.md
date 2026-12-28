@@ -287,10 +287,10 @@ degradierten RAID 5 aus VHDX-Dateien.
 | **Partitionen umbauen** | `fpt part umbau GERÄT 3:size=200G 4:start=-200G,size=max`, `part ausdehnen` (C: vergrößern), `part platz` (Platz schaffen), `clone --extend` | verschieben, verkleinern, vergrößern samt Dateisystem (NTFS, ext2/3/4, btrfs, XFS nur größer, Swap); Prüfung vorab, Probelauf auf device-mapper-Snapshot, Journal gegen Stromausfall mit Fortsetzen; grafischer Editor in der Oberfläche |
 | SMART | `fpt smart` | ATA und NVMe, Bewertung GUT/VORSICHT/SCHLECHT, Selbsttests; **Datenbank je Laufwerksmodell** (richtige Einheiten, bekannte Firmware-Fehler), NVMe-Fehlerprotokoll; auch **NVMe-SSDs in USB-Gehäusen** (JMicron, ASMedia, Realtek) |
 | Oberflächentest | `fpt surface` | Latenz-Histogramm, Geschwindigkeitskurve, refresh/remap/write, Direktmodus |
-| **Laufwerks-Check** | `fpt check` | Gesundheit, Lesestichprobe und Tempo in rund einer Minute, dann ein Urteil: in Ordnung, bald sichern oder tauschen; liest nur |
+| **Laufwerks-Check** | `fpt check` | Gesundheit, Lesestichprobe und Tempo in rund einer Minute, dann ein Urteil: in Ordnung, bald sichern oder tauschen; meldet den Verdacht auf gefälschte Kapazität; liest nur |
 | Selbsttest mit Ergebnis | `fpt smart --test short --wait` | zeigt den Fortschritt, am Ende „bestanden“ oder „nicht bestanden“ |
 | Benchmark | `fpt bench` | sequentiell, 4K zufällig, IOPS, Zugriffszeit; sagt dazu, ob das Tempo normal ist (unter Linux auch, ob der Anschluss bremst) |
-| Fälschungstest USB/SD | `fpt fakecheck` | Rohprobe in Sekunden oder voller Test |
+| Fälschungstest USB/SD | `fpt fakecheck` | Rohprobe in Sekunden oder voller Test; bei einem Fund ein PDF-Bericht für den Händler |
 | **Boot- & Firmware-Sicherheit** | `fpt bootsec [GERÄT] [--keys]` | Secure Boot, Boot-Modus, BIOS-Version; EFI-Partition auf unbekannte Bootloader prüfen; Boot-Tasten je Hersteller |
 
 ### USB-Sticks, Live-System, Hersteller

@@ -656,7 +656,7 @@ window.FPT_XL = {
   "With write tests: check every hardware erase method": "Met schrijftests: elke hardware-wismethode controleren",
   "Report folder": "Rapportmap",
   "Fake-capacity test USB/SD": "Nepcapaciteitstest USB/SD",
-  "Check real capacity (fast, keeps data).": "Werkelijke capaciteit controleren (snel, gegevens blijven behouden).",
+
   "Stick/card": "Stick/kaart",
   "Which operating system is installed?": "Welk besturingssysteem is geïnstalleerd?",
   "Detects Windows, Linux, macOS and Android per partition – with version, edition, computer name and boot partition. Read-only.": "Herkent Windows, Linux, macOS en Android per partitie – met versie, editie, computernaam en opstartpartitie. Alleen lezen.",
@@ -1292,5 +1292,11 @@ window.FPT_XL = {
   "Try it": "Uitproberen",
   "Saved.": "Opgeslagen.",
   "Browser not found": "Browser niet gevonden",
-  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Als de schijf door het BIOS is vergrendeld: opheffen met 5 seconden stand-by (Linux)"
+  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Als de schijf door het BIOS is vergrendeld: opheffen met 5 seconden stand-by (Linux)",
+  "Check real capacity (fast, writes briefly to the drive).": "Werkelijke capaciteit controleren (snel, schrijft kort naar de schijf).",
+  "The test writes briefly to the drive. With a fake, files can be lost in the process. Back up what matters to you first.": "De test schrijft kort naar de schijf. Bij een vervalsing kunnen daarbij bestanden verloren gaan. Maak eerst een kopie van wat belangrijk voor je is.",
+  "To the fake-capacity test": "Naar de vervalsingstest",
+  "Checks whether there really is that much storage. Writes briefly to the drive.": "Controleert of er echt zoveel opslag is. Schrijft kort naar de schijf.",
+  "Open the report for the seller": "Rapport voor de verkoper openen",
+  "As a PDF, to print or send along.": "Als pdf, om af te drukken of mee te sturen."
 };

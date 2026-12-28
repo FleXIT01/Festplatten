@@ -656,7 +656,7 @@ window.FPT_XL = {
   "With write tests: check every hardware erase method": "Z testami zapisu: sprawdź każdą metodę sprzętowego wymazywania",
   "Report folder": "Folder raportu",
   "Fake-capacity test USB/SD": "Test fałszywej pojemności USB/SD",
-  "Check real capacity (fast, keeps data).": "Sprawdź rzeczywistą pojemność (szybko, dane zostają).",
+
   "Stick/card": "Pendrive/karta",
   "Which operating system is installed?": "Jaki system operacyjny jest zainstalowany?",
   "Detects Windows, Linux, macOS and Android per partition – with version, edition, computer name and boot partition. Read-only.": "Rozpoznaje Windows, Linux, macOS i Androida na każdej partycji – z wersją, edycją, nazwą komputera i partycją rozruchową. Tylko odczyt.",
@@ -1292,5 +1292,11 @@ window.FPT_XL = {
   "Try it": "Wypróbuj",
   "Saved.": "Zapisano.",
   "Browser not found": "Nie znaleziono przeglądarki",
-  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Jeśli dysk jest zablokowany przez BIOS: znieś blokadę 5-sekundowym uśpieniem (Linux)"
+  "If the drive is locked by the BIOS: lift the lock with 5 seconds of standby (Linux)": "Jeśli dysk jest zablokowany przez BIOS: znieś blokadę 5-sekundowym uśpieniem (Linux)",
+  "Check real capacity (fast, writes briefly to the drive).": "Sprawdź rzeczywistą pojemność (szybko, krótko zapisuje na dysku).",
+  "The test writes briefly to the drive. With a fake, files can be lost in the process. Back up what matters to you first.": "Test krótko zapisuje na dysku. W przypadku podróbki można przy tym stracić pliki. Najpierw zabezpiecz to, co dla ciebie ważne.",
+  "To the fake-capacity test": "Przejdź do testu podróbek",
+  "Checks whether there really is that much storage. Writes briefly to the drive.": "Sprawdza, czy naprawdę jest tyle pamięci. Krótko zapisuje na dysku.",
+  "Open the report for the seller": "Otwórz raport dla sprzedawcy",
+  "As a PDF, to print or send along.": "W PDF, do wydrukowania lub dołączenia."
 };

@@ -48,11 +48,64 @@ func Write(path string, b []byte, perm os.FileMode) error {
 		_ = os.Remove(tmp)
 		return err
 	}
+	syncDir(path)
+	return nil
+}
+
+// WriteNew speichert b als neue Datei: ganz oder gar nicht, und nie über eine vorhandene. Gibt es path schon, ist
+// der Fehler os.ErrExist.
+func WriteNew(path string, b []byte, perm os.FileMode) error {
+	r := make([]byte, 4)
+	if _, err := rand.Read(r); err != nil {
+		return err
+	}
+	tmp := path + ".tmp" + hex.EncodeToString(r)
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp)
+	_, err = f.Write(b)
+	if err == nil {
+		err = f.Sync()
+	}
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err == nil {
+		err = place(tmp, path)
+	}
+	if err != nil {
+		return err
+	}
+	syncDir(path)
+	return nil
+}
+
+// link: in Tests ersetzbar.
+var link = os.Link
+
+// place gibt tmp den Namen path, falls der noch frei ist. Eine feste Verknüpfung kann das in einem Schritt; auf
+// FAT, exFAT und manchen Netzlaufwerken gibt es keine, dort wird zuerst nachgesehen und dann umbenannt.
+func place(tmp, path string) error {
+	err := link(tmp, path)
+	if err == nil || errors.Is(err, os.ErrExist) {
+		return err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return &os.PathError{Op: "create", Path: path, Err: os.ErrExist}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return rename(tmp, path)
+}
+
+// syncDir sichert den neuen Namen; unter Windows nicht möglich, dort genügt das Umbenennen.
+func syncDir(path string) {
 	if d, err := os.Open(filepath.Dir(path)); err == nil {
-		_ = d.Sync() // unter Windows nicht möglich, dort genügt das Umbenennen
+		_ = d.Sync()
 		d.Close()
 	}
-	return nil
 }
 
 // Create lässt write eine große Datei neben path anlegen und benennt sie erst um, wenn alles geklappt hat. Bei einem
