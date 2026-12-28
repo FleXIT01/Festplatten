@@ -809,6 +809,8 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (asked.includes('/dev/b')) fail('Übersicht: sterbendes Laufwerk für die Belegung gelesen');
     if (st.tips[0] !== '#/task/rescue?dev=%2Fdev%2Fb') fail('Übersicht: Empfehlung für defektes Laufwerk: ' + st.tips.join(' '));
     if (st.xss || st.img) fail('Übersicht: Laufwerksname als HTML ausgeführt');
+    // Verschlechterungen kommen erst, wenn alle Laufwerke gelesen sind – die Belegung kann vorher schon da sein
+    await page.waitForFunction(() => $$('.dtip').some(a => /wird schlechter/.test(a.textContent)), null, { timeout: 8000 }).catch(() => {});
     const worse = await page.evaluate(() => $$('.dtip').map(a => a.textContent.replace(/\s+/g, ' ')));
     if (!worse.some(t => /Laufwerk wird schlechter.*Gut SSD.*Lebensdauer 90 % → 78 % seit \d\d\.\d\d\.\d{4}/.test(t))) fail('Übersicht: Verschlechterung nicht gemeldet: ' + worse.join(' | '));
     if (worse.some(t => /100 % → 10 %/.test(t))) fail('Übersicht: geschätzte Lebensdauer einer Magnetplatte als Verschleiß gemeldet');
