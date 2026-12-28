@@ -14,6 +14,7 @@ fpt to jeden program bez instalacji dla systemów Windows, Linux i macOS: bezpie
   plik dla swojego systemu.
 - **Windows:** pobierz [`fpt-gui-windows-amd64.exe`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe) i kliknij dwukrotnie.
   Przez winget: `winget install FleXIT01.Festplatten-Toolkit`.
+  Windows pokazuje „Nieznany wydawca”, ponieważ fpt nie ma jeszcze płatnego podpisu. Kod źródłowy jest otwarty, a GitHub buduje z niego program. Pobieraj fpt tylko z oficjalnej strony i [sprawdź pobrany plik](GUIDE.md#check-your-download) (po angielsku).
 - **macOS:** pobierz [`fpt-macos-app.zip`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip), rozpakuj i otwórz aplikację (przy pierwszym uruchomieniu macOS prosi o zgodę w *Ustawienia systemowe → Prywatność i ochrona*).
   Przez Homebrew: `brew tap flexit01/festplatten https://github.com/FleXIT01/Festplatten`, potem `brew install fpt`.
 - **Linux:** pobierz [`fpt-linux-amd64`](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64) i uruchom `chmod +x fpt-linux-amd64 && ./fpt-linux-amd64 gui` albo zainstaluj pakiet (`apt`, `dnf`, `zypper` – zob.

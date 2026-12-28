@@ -57,7 +57,10 @@ fpt --lang en help            # all commands;  fpt --lang en <command> --help fo
 1. **Download the program:** [Windows](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe) · [Mac](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip) ·
    [Linux](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64) – a single file, nothing to install.
 2. **Start it:**
-   * **Windows:** double-click. If SmartScreen appears: *More info → Run anyway*.
+   * **Windows:** double-click. Windows shows "Unknown publisher" because fpt does not have a paid signature yet. The
+     source code is open, and GitHub builds the program from it. Only download fpt from this official page
+     ([How to check your download](docs/GUIDE.md#check-your-download)). If SmartScreen appears:
+     *More info → Run anyway*.
    * **Mac:** extract the ZIP, open "Festplatten-Toolkit.app" (macOS asks the first time: [how to](docs/GUIDE.md#macos)).
    * **Linux:** `chmod +x fpt-linux-amd64 && ./fpt-linux-amd64 gui`
 3. Confirm the administrator password – the program window opens. Switch the language with the
@@ -73,7 +76,7 @@ If you downloaded the whole project (*Code → Download ZIP*), run `Starten-Wind
 
 ## Download and platforms
 
-All downloads are on the [Releases page](https://github.com/FleXIT01/Festplatten/releases/latest). The Windows programs do not carry a publisher signature yet, so SmartScreen may warn (see [Code signing and privacy](#code-signing-and-privacy)).
+All downloads are on the [Releases page](https://github.com/FleXIT01/Festplatten/releases/latest). About the Windows warning see [Code signing and privacy](#code-signing-and-privacy).
 
 | System | Download | Start |
 |---|---|---|
@@ -94,7 +97,6 @@ Good to know:
   Windows); otherwise the default browser opens. Closing the window quits fpt.
 * **macOS, first start:** the app is not notarised by Apple. macOS 15+: *System Settings → Privacy &
   Security → "Open Anyway"*; macOS 11–14: right-click the app → *Open*.
-* **Windows SmartScreen:** "Windows protected your PC" → *More info → Run anyway*.
 * **"Smart App Control blocked an app" (Windows 11):** this stricter check does not allow unknown programs without a
   publisher certificate and offers no "Run anyway". What you can do: [Guide](docs/GUIDE.md#smart-app-control).
 
@@ -316,7 +318,8 @@ report every missing or outdated translation.
 The Windows programs are currently **not** signed with a publisher certificate, so Windows SmartScreen may
 report an "Unknown publisher" (*More info → Run anyway*), and **Smart App Control** (Windows 11) may block fpt
 completely, see the [Guide](docs/GUIDE.md#smart-app-control). To check that a download is genuine, use the
-Ed25519-signed checksums of every release, see [SECURITY.md](SECURITY.md).
+checksums of every release ([How to check your download](docs/GUIDE.md#check-your-download)); the list is signed with
+Ed25519, see [SECURITY.md](SECURITY.md).
 
 **Privacy:** This program will not transfer any information to other networked systems unless
 specifically requested by the user or the person installing or operating it – e.g. "Check for updates",

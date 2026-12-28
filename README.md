@@ -54,7 +54,10 @@ fpt help                # alle Befehle,  fpt <befehl> --help für Details
 1. **Programm herunterladen:** [Windows](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-gui-windows-amd64.exe) · [Mac](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-macos-app.zip) ·
    [Linux](https://github.com/FleXIT01/Festplatten/releases/latest/download/fpt-linux-amd64) – eine einzige Datei, nichts installieren.
 2. **Starten:**
-   * **Windows:** Doppelklick. Meldet sich SmartScreen: *Weitere Informationen → Trotzdem ausführen*.
+   * **Windows:** Doppelklick. Windows zeigt „Unbekannter Herausgeber“, weil fpt noch keine bezahlte Signatur hat. Der
+     Quellcode ist offen, und GitHub baut das Programm daraus. Lade fpt nur von dieser offiziellen Seite
+     ([So prüfst du den Download](docs/ANLEITUNG.md#download-prüfen)). Meldet sich SmartScreen:
+     *Weitere Informationen → Trotzdem ausführen*.
    * **Mac:** ZIP entpacken, „Festplatten-Toolkit.app“ öffnen (beim ersten Mal fragt macOS nach: [so geht’s](docs/ANLEITUNG.md#macos)).
    * **Linux:** `chmod +x fpt-linux-amd64 && ./fpt-linux-amd64 gui`
 3. Administratorkennwort bestätigen – das Programmfenster öffnet sich. Neue Versionen holt fpt danach auf Knopfdruck selbst.
@@ -111,9 +114,8 @@ Demo-Video und alle Bilder entstehen mit [`scripts/demo/`](scripts/demo/) – re
 ## Download und Plattformen
 
 Alle Programme gibt es unter [**Releases**](https://github.com/FleXIT01/Festplatten/releases/latest) – auch für 32 Bit,
-ARM und Windows 7/8, dazu die Live-ISO. Jede Version baut GitHub automatisch aus dem Quellcode. Die Windows-Programme
-haben noch keine Herausgeber-Signatur, SmartScreen kann deshalb warnen
-(siehe [Code-Signatur und Datenschutz](#code-signatur-und-datenschutz)).
+ARM und Windows 7/8, dazu die Live-ISO. Jede Version baut GitHub automatisch aus dem Quellcode. Zur Windows-Warnung siehe
+[Code-Signatur und Datenschutz](#code-signatur-und-datenschutz).
 
 ### Starten – auf jedem System per Doppelklick
 
@@ -143,8 +145,6 @@ Gut zu wissen:
 * **macOS, erster Start:** Die App ist nicht von Apple beglaubigt. macOS 15+: *Systemeinstellungen →
   Datenschutz & Sicherheit → „Dennoch öffnen“*; macOS 11–14: Rechtsklick auf die App → *Öffnen*.
   Details stehen in der beiliegenden `LIESMICH.txt`.
-* **Windows SmartScreen:** Bei neu heruntergeladenen Programmen ohne Herausgeber-Zertifikat erscheint
-  „Der Computer wurde durch Windows geschützt“ → *Weitere Informationen → Trotzdem ausführen*.
 * **„Smart App Control hat eine App blockiert“ (Windows 11):** Diese strengere Prüfung lässt unbekannte Programme ohne
   Herausgeber-Zertifikat nicht zu und bietet kein „Trotzdem ausführen“. Was dann geht: [Anleitung](docs/ANLEITUNG.md#smart-app-control).
 * **Linux, Doppelklick:** Manche Dateimanager (z. B. GNOME Dateien) starten Programmdateien nicht per
@@ -530,7 +530,8 @@ docs/               Anleitung, Praxis-Leitfaden, Funktionsreferenz (erzeugt), Ha
 Die Windows-Programme sind derzeit **nicht** mit einem Herausgeber-Zertifikat signiert. Windows SmartScreen
 kann deshalb „Unbekannter Herausgeber“ melden (*Weitere Informationen → Trotzdem ausführen*), und **Smart App Control**
 (Windows 11) kann fpt ganz blockieren, siehe [Anleitung](docs/ANLEITUNG.md#smart-app-control). Ob ein Download
-echt ist, zeigen die mit Ed25519 signierten Prüfsummen jeder Veröffentlichung, siehe [SECURITY.md](SECURITY.md).
+echt ist, zeigen die Prüfsummen jeder Veröffentlichung ([So prüfst du den Download](docs/ANLEITUNG.md#download-prüfen));
+die Liste ist mit Ed25519 signiert, siehe [SECURITY.md](SECURITY.md).
 
 **Datenschutz:** fpt überträgt keine Daten an andere Rechner im Netz, außer der Benutzer verlangt es
 ausdrücklich – z. B. „Nach Aktualisierung suchen“, Download eines Live-Systems oder einer Linux-ISO,

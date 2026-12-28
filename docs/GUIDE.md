@@ -90,6 +90,27 @@ version **once by hand** (as above) – from 2.6.0 on it updates itself.
 
 ---
 
+### Check your download
+
+Windows shows "**Unknown publisher**" for fpt because it does not have a paid signature yet. The source code is open,
+and GitHub builds the program from it. Only download fpt from the [official page](https://github.com/FleXIT01/Festplatten/releases/latest).
+The checksum shows you whether your file is unchanged:
+
+1. From the same page also download [`SHA256SUMS.txt`](https://github.com/FleXIT01/Festplatten/releases/latest/download/SHA256SUMS.txt). Leave both files in your
+   "Downloads" folder.
+2. Open "**PowerShell**" from the Start menu, paste this and press Enter:
+
+```powershell
+cd $HOME\Downloads
+if (Select-String -Path .\SHA256SUMS.txt -SimpleMatch "$((Get-FileHash .\fpt-gui-windows-amd64.exe).Hash)  fpt-gui-windows-amd64.exe" -Quiet) { "OK: the file matches." } else { "NOT THE SAME: do not start the file." }
+```
+
+If it says **NOT THE SAME**, do not start the file and download it again. If you downloaded another file (the ARM one,
+say), put its name in both places. If the browser added "(1)" to the name, delete both and download again. To also
+check the signature of the checksum list: [SECURITY.md](../SECURITY.md).
+
+---
+
 ## 2. Install and start
 
 fpt needs **administrator rights** to access drives. It asks for them itself with your system's usual
@@ -100,8 +121,8 @@ dialog, then the **program window** opens. If you decline, fpt keeps running wit
 
 1. Download `fpt-gui-windows-amd64.exe`, e.g. into "Downloads".
 2. **Double-click** the file.
-3. On first start you may see "**Windows protected your PC**" (SmartScreen, because the program is new
-   and not signed with a purchased certificate): click **More info**, then **Run anyway**.
+3. On first start you may see "**Windows protected your PC**" (SmartScreen, unknown publisher – see
+   [Check your download](#check-your-download)): click **More info**, then **Run anyway**.
 4. Answer "Do you want to allow this app to make changes to your device?" with **Yes**.
 5. The window opens (it uses Microsoft Edge, which is always present on Windows).
 
@@ -118,10 +139,7 @@ whether fpt was downloaded or installed with Chocolatey, winget or Scoop.
 
 * **Recommended: start fpt from the live stick** (`fpt-live.iso`, write it to a USB stick on another PC). The PC then boots
   from the stick instead of Windows, the setting stays as it is, and fpt can work on all drives.
-* **Turn off Smart App Control:** *Settings → Privacy & security → Windows Security → App & browser control → Smart App
-  Control*. This removes the protection for **all** programs, and according to
-  [Microsoft](https://learn.microsoft.com/windows/apps/develop/smart-app-control/overview) it can only be turned on
-  again after reinstalling or resetting Windows. Only do this if you can live with that.
+* **Do not turn off Smart App Control for this.** That would remove the protection for **all** programs.
 
 ### macOS
 
@@ -461,8 +479,8 @@ has that the current state no longer has.
 * **Where are certificates and recovered files?** In `Documents/fpt-Zertifikate` and `Documents/fpt-Rettung` (you can
   change the folder in every wizard). **Info & help** shows the exact path.
 * **macOS: "is damaged and can't be opened":** `xattr -dr com.apple.quarantine "/Applications/Festplatten-Toolkit.app"`
-* **Antivirus warning:** new unsigned programs with drive access are sometimes flagged. Check the
-  checksums (`SHA256SUMS.txt`, `BUILDINFO.txt`) or rebuild bit-identically with `go run ./scripts/reproduce FOLDER`.
+* **Antivirus warning:** new unsigned programs with drive access are sometimes flagged. First
+  [check your download](#check-your-download) (`SHA256SUMS.txt`, `BUILDINFO.txt`) or rebuild bit-identically with `go run ./scripts/reproduce FOLDER`.
 * **Anything else (network, Wi-Fi, a drive not detected …):** save a diagnosis and attach it to your report –
   **Info & help → Report a problem → Save diagnosis** (saved to *Downloads*; on a phone it is downloaded),
   in the live system menu item **26** (onto a second USB stick), or `fpt support`. The ZIP file contains no

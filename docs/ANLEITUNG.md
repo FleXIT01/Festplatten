@@ -100,6 +100,27 @@ lädt die neue Version **einmal von Hand** (wie oben beschrieben) – ab 2.6.0 g
 
 ---
 
+### Download prüfen
+
+Windows zeigt bei fpt „**Unbekannter Herausgeber**“, weil es noch keine bezahlte Signatur hat. Der Quellcode ist offen,
+und GitHub baut das Programm daraus. Lade fpt nur von der [offiziellen Seite](https://github.com/FleXIT01/Festplatten/releases/latest).
+Mit der Prüfsumme siehst du, ob deine Datei unverändert ist:
+
+1. Von derselben Seite auch [`SHA256SUMS.txt`](https://github.com/FleXIT01/Festplatten/releases/latest/download/SHA256SUMS.txt) laden. Beide Dateien bleiben
+   im Ordner „Downloads“.
+2. Im Startmenü „**PowerShell**“ öffnen, das hier einfügen und Enter drücken:
+
+```powershell
+cd $HOME\Downloads
+if (Select-String -Path .\SHA256SUMS.txt -SimpleMatch "$((Get-FileHash .\fpt-gui-windows-amd64.exe).Hash)  fpt-gui-windows-amd64.exe" -Quiet) { "OK: Die Datei stimmt." } else { "NICHT GLEICH: Datei nicht starten." }
+```
+
+Steht da **NICHT GLEICH**, die Datei nicht starten und neu laden. Hast du eine andere Datei geladen (etwa die für
+ARM), setze ihren Namen an beiden Stellen ein. Hat der Browser „(1)“ an den Namen gehängt, lösche beide und lade neu.
+Wer auch die Unterschrift der Prüfsummenliste prüfen will: [SECURITY.md](../SECURITY.md#echtheit-von-downloads-prüfen).
+
+---
+
 ## 2. Installieren und starten
 
 Für den Zugriff auf Laufwerke braucht fpt **Administratorrechte**. Es fragt beim Start selbst
@@ -112,7 +133,7 @@ Abbilddateien schon).
 1. `fpt-gui-windows-amd64.exe` herunterladen, z. B. in den Ordner „Downloads“.
 2. **Doppelklick** auf die Datei.
 3. Beim ersten Start erscheint eventuell „**Der Computer wurde durch Windows geschützt**“
-   (SmartScreen, weil das Programm neu und nicht mit einem gekauften Zertifikat signiert ist):
+   (SmartScreen, Herausgeber unbekannt – siehe [Download prüfen](#download-prüfen)):
    auf **Weitere Informationen** klicken, dann auf **Trotzdem ausführen**.
 4. Frage „Möchten Sie zulassen, dass durch diese App Änderungen an Ihrem Gerät vorgenommen
    werden?“ mit **Ja** beantworten.
@@ -132,10 +153,7 @@ Scoop installiert wurde.
 
 * **Empfohlen: fpt vom Live-Stick starten** (`fpt-live.iso`, an einem anderen PC auf einen USB-Stick schreiben). Der PC
   startet dann vom Stick statt mit Windows, die Einstellung bleibt unverändert, und fpt kann alle Laufwerke bearbeiten.
-* **Smart App Control ausschalten:** *Einstellungen → Datenschutz und Sicherheit → Windows-Sicherheit → App- und
-  Browsersteuerung → Smart App Control*. Das schaltet den Schutz für **alle** Programme ab, und wieder einschalten lässt er
-  sich laut [Microsoft](https://learn.microsoft.com/windows/apps/develop/smart-app-control/overview)
-  nur nach einer Neuinstallation oder dem Zurücksetzen von Windows. Mach das nur, wenn du damit leben kannst.
+* **Smart App Control nicht deswegen ausschalten.** Das würde den Schutz für **alle** Programme abschalten.
 
 ### macOS
 
@@ -546,9 +564,8 @@ Im Terminal einmal eingeben (entfernt die Download-Markierung):
 Datei ausführbar machen (siehe [Linux](#linux)) oder `fpt install-desktop` verwenden.
 
 **Der Virenscanner meldet das Programm.**
-Neue, unsignierte Programme mit Laufwerkszugriff werden manchmal vorsorglich gemeldet. Die
-Prüfsummen aller Dateien stehen in `SHA256SUMS.txt` beim Release; der Quellcode ist vollständig
-einsehbar.
+Neue, unsignierte Programme mit Laufwerkszugriff werden manchmal vorsorglich gemeldet. Prüfe zuerst, ob deine
+Datei unverändert ist ([Download prüfen](#download-prüfen)); der Quellcode ist vollständig einsehbar.
 
 **Ein Vorgang wurde unterbrochen.**
 Sicheres Löschen und „Defektes Laufwerk sichern“ setzen beim erneuten Start mit denselben

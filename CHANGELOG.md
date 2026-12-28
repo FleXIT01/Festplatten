@@ -21,6 +21,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 - **Neue Bilder und Videos** in Anleitung, README und auf der Startseite, auf Deutsch und Englisch, dazu je ein Bild
   vom Laufwerks-Check und vom Fälschungstest (alles mit erfundenen Laufwerken).
+- **„Unbekannter Herausgeber“ erklärt:** Startseite und READMEs sagen beim Windows-Download, warum Windows warnt, und
+  führen zu einer kurzen Anleitung, wie man den Download prüft. Die Anleitung erklärt nicht mehr, wie man Smart App Control
+  ausschaltet, sondern rät davon ab.
 - **Fälschungstest fragt in der Oberfläche nach:** Er schreibt kurz auf das Laufwerk, und bei einer Fälschung können
   Dateien verloren gehen. Die Beschreibung verspricht nicht mehr „datenerhaltend“.
 - **Fälschungstest und Laufwerks-Check** nennen dasselbe Laufwerk jetzt gleich (statt einmal „HDD“, einmal
