@@ -4327,4 +4327,9 @@ var enPairs = [...][2]string{
 	{"fpt hat Stellen des Laufwerks mit eigenen Testmustern geprüft. Der Test ließ sich nicht zu Ende führen.", "fpt checked spots of the drive with its own test patterns. The test could not be completed."},
 	{"Nach %s Testdaten hat das Laufwerk aufgehört zu antworten.", "After %s of test data the drive stopped responding."},
 	{"Nach %s Testdaten ließ sich nicht mehr schreiben.", "After %s of test data no more could be written."},
+	{"%s ist nicht mehr erreichbar – abgesteckt oder Wackelkontakt? Der Auftrag wurde nicht fertig. Neu anstecken und noch einmal starten.", "%s is no longer reachable – unplugged or loose connection? The job did not finish. Plug it in again and restart."},
+	{"Laufwerk nicht mehr erreichbar – abgesteckt oder Wackelkontakt? Der Test wurde nicht fertig", "Drive no longer reachable – unplugged or loose connection? The test did not finish"},
+	{"Unfertig liegt der Klon unter %s", "The unfinished clone is at %s"},
+	{"%s: nur teilweise gerettet, liegt unter %s", "%s: only partly recovered, saved as %s"},
+	{"Der Inhalt liegt noch unter %s", "The content is still at %s"},
 }

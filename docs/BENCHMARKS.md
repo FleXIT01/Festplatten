@@ -95,6 +95,20 @@ Verbessert wurde die langsamste, die Sicherung: **2,48 s → 2,10 s** (15 % schn
 wiederverwendet, und die Prüfung auf leere Blöcke vergleicht viele Bytes auf einmal. Die gespeicherten Blöcke sind Byte
 für Byte gleich. Den größten Teil der Zeit braucht weiter die Prüfsumme (SHA-256) und das Packen.
 
+### Sicher speichern kostet Zeit
+
+Seit 2.16 gelten gerettete Dateien und sortierte Fotos erst als fertig, wenn ihr Inhalt auf dem Datenträger liegt. Vorher
+lag er beim Ende des Befehls zum Teil nur im Arbeitsspeicher – nach einem Stromausfall konnten halbe Dateien übrig
+bleiben. Gleiche Testdaten und Messweise wie oben:
+
+| Aufgabe | ohne | mit |
+|---|---|---|
+| Fotos sortieren (`photos sort`) | 1,64 s | 1,88 s |
+| Gelöschte Dateien retten (`undelete`, FAT32) | 1,34 s | 2,21 s |
+
+Der Unterschied ist vor allem das Schreiben auf die Platte selbst. fpt sichert dafür immer viele Dateien auf einmal.
+Jede einzeln gesichert wäre viel langsamer gewesen (Retten: 11,7 s, Fotos sortieren: 4,5 s). Gemessen unter Linux.
+
 ### Abbild erstellen: geprüft, nichts geändert
 
 Vermutet war, dass Lesen, Prüfsumme und Schreiben aufeinander warten. Das stimmt nicht: Sie laufen schon gleichzeitig.

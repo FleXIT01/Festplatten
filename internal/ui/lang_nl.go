@@ -4283,6 +4283,11 @@ var nlPairs = [...][2]string{
 	{"fpt checked spots of the drive with its own test patterns. The test could not be completed.", "fpt heeft plekken van de schijf met eigen testpatronen gecontroleerd. De test kon niet worden voltooid."},
 	{"After %s of test data the drive stopped responding.", "Na %s aan testgegevens reageerde de schijf niet meer."},
 	{"After %s of test data no more could be written.", "Na %s aan testgegevens kon er niet meer worden geschreven."},
+	{"%s is no longer reachable – unplugged or loose connection? The job did not finish. Plug it in again and restart.", "%s is niet meer bereikbaar – losgekoppeld of slecht contact? De taak is niet voltooid. Sluit opnieuw aan en start nog eens."},
+	{"Drive no longer reachable – unplugged or loose connection? The test did not finish", "Schijf niet meer bereikbaar – losgekoppeld of slecht contact? De test is niet voltooid"},
+	{"The unfinished clone is at %s", "De onvoltooide kloon staat in %s"},
+	{"%s: only partly recovered, saved as %s", "%s: maar gedeeltelijk hersteld, opgeslagen als %s"},
+	{"The content is still at %s", "De inhoud staat nog in %s"},
 }
 
 func init() { register("nl", nlPairs[:]) }

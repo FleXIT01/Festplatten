@@ -2,10 +2,13 @@ package app
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -31,6 +34,17 @@ func epoch(t time.Time) int64 {
 
 // writeTimeline schreibt Bodyfile (TSK 3.x) und/oder eine CSV-Zeitachse.
 func writeTimeline(tl []tlEntry, usn []usnEntry, bodyfile, csvPath, htmlPath string) error {
+	for _, p := range []string{bodyfile, csvPath, htmlPath} {
+		if p == "" {
+			continue
+		}
+		if err := disk.GuardOutput(p); err != nil { // zuerst prüfen: auf gesperrten Zielen auch keinen Ordner anlegen
+			return err
+		}
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return err
+		}
+	}
 	if bodyfile != "" {
 		if err := writeBodyfile(tl, bodyfile); err != nil {
 			return err

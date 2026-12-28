@@ -12,6 +12,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/carve"
 	"github.com/flexit01/festplatten/internal/datamap"
 	"github.com/flexit01/festplatten/internal/disk"
@@ -81,7 +82,7 @@ func cmdSlack(args []string) error {
 	}
 	err = s.scan(targets)
 	if s.out != nil {
-		if cerr := s.out.close(); err == nil {
+		if cerr := s.out.close(err == nil && !stopped()); err == nil {
 			err = cerr
 		}
 	}
@@ -207,27 +208,28 @@ func slackFragment(b []byte, off int64) (int64, *carve.Format) {
 type slackOut struct {
 	dir           string
 	csv, txt, bin *slackFile
+	nl            *atomicfile.Nachlauf
 	pos           int64 // Länge von slack.bin
 }
 
 // slackFile merkt sich im Puffer den ersten Schreibfehler; close meldet ihn.
 type slackFile struct {
 	*bufio.Writer
-	f *os.File
+	f *bericht
 }
 
 func newSlackOut(dir string) (*slackOut, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "fragmente"), 0o755); err != nil {
 		return nil, err
 	}
-	o := &slackOut{dir: dir}
+	o := &slackOut{dir: dir, nl: atomicfile.NewNachlauf()}
 	for _, x := range []struct {
 		to   **slackFile
 		name string
 	}{{&o.csv, "slack-bericht.csv"}, {&o.txt, "slack-text.txt"}, {&o.bin, "slack.bin"}} {
-		f, err := createOutput(filepath.Join(dir, x.name))
+		f, err := createReport(filepath.Join(dir, x.name))
 		if err != nil {
-			o.close()
+			o.close(false)
 			return nil, err
 		}
 		*x.to = &slackFile{bufio.NewWriter(f), f}
@@ -238,7 +240,11 @@ func newSlackOut(dir string) (*slackOut, error) {
 
 // fragment speichert ein Bruchstück; at ist seine Lage auf dem Laufwerk.
 func (o *slackOut) fragment(at int64, ext string, b []byte) error {
-	return writeOutput(filepath.Join(o.dir, "fragmente", fmt.Sprintf("slack-%d.%s", at, ext)), b, 0o644)
+	p := filepath.Join(o.dir, "fragmente", fmt.Sprintf("slack-%d.%s", at, ext))
+	if err := disk.GuardOutput(p); err != nil {
+		return err
+	}
+	return o.nl.Write(p, b, 0o644)
 }
 
 func (o *slackOut) add(part string, h slackHit, texts []slackText, b []byte) error {
@@ -256,18 +262,29 @@ func (o *slackOut) add(part string, h slackHit, texts []slackText, b []byte) err
 	return err
 }
 
-// close schreibt alles fertig und liefert den ersten Fehler, z. B. wenn das Laufwerk voll ist.
-func (o *slackOut) close() error {
+// close schreibt alles fertig und liefert den ersten Fehler, z. B. wenn das Laufwerk voll ist. complete: der Lauf ist
+// durch; sonst bekommen die Berichte den Zusatz UNVOLLSTAENDIG.
+func (o *slackOut) close(complete bool) error {
 	var first error
-	for _, f := range []*slackFile{o.csv, o.txt, o.bin} {
+	for _, f := range o.nl.Wait() {
+		if first == nil {
+			first = f.Err
+		}
+	}
+	files := []*slackFile{o.csv, o.txt, o.bin}
+	for _, f := range files { // erst alles schreiben: fertig ist nur, wenn keine der Dateien gescheitert ist
 		if f == nil {
 			continue
 		}
-		err := f.Flush()
-		if cerr := f.f.Close(); err == nil {
-			err = cerr
+		if err := f.Flush(); first == nil {
+			first = atomicfile.Named(err, f.f.tmp, f.f.path)
 		}
-		if first == nil {
+	}
+	for _, f := range files {
+		if f == nil {
+			continue
+		}
+		if err := f.f.finish(complete && first == nil); first == nil {
 			first = err
 		}
 	}

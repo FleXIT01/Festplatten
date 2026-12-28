@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fall"
 	"github.com/flexit01/festplatten/internal/fsx"
@@ -46,6 +47,7 @@ type undeleteJob struct {
 	usn                                   []usnEntry  // NTFS-Änderungsjournal für die Zeitachse
 	rescued                               [][2]string // bei aktiver Fallakte: gerettete Datei, Originalpfad
 	filterFehlt                           error       // ein Zusatzfilter, den fpt nicht kann: beim Retten ein Fehler
+	nl                                    *atomicfile.Nachlauf
 }
 
 // undeleteEntry ist eine Datei in der JSON-Liste (--json) für Skripte und die Oberfläche.
@@ -65,6 +67,7 @@ func cmdUndelete(args []string) error {
 	c := find("undelete")
 	fs := flags(c)
 	u := &undeleteJob{}
+	defer u.wait() // auch nach einem Abbruch soll nichts Fertiges ohne Namen liegen bleiben
 	partN := fs.Int("part", 0, "Partitionsnummer (0 = alle unterstützten)")
 	sector := fs.Int("sector-size", 0, "logische Sektorgröße eines rohen Images (0 = automatisch)")
 	offS := fs.String("offset", "", "Dateisystem-Offset in Bytes (statt --part)")
@@ -397,17 +400,22 @@ func (u *undeleteJob) take(f *fsx.FileEntry, kind, key string, off int64) []stri
 	return []string{ui.Raw(trunc(f.Path, 70)), ui.SI(f.Size), mt, ch}
 }
 
-// recover schreibt eine Datei in den Zielordner.
+// recover schreibt eine Datei in den Zielordner. Unter ihrem Namen erscheint sie erst, wenn sie ganz da ist.
 func (u *undeleteJob) recover(f *fsx.FileEntry) {
 	// Pfad stammt aus dem (womöglich manipulierten) Dateisystem: nie aus dem Zielordner hinaus
 	dst, err := safeJoin(u.out, f.Path)
+	tmp := ""
 	if err == nil {
-		dst = uniquePath(dst)
-		err = f.RecoverLimited(dst, u.limit)
+		if u.nl == nil {
+			u.nl = atomicfile.NewNachlauf()
+		}
+		dst = uniquePath(dst, u.nl.Taken)
+		tmp = atomicfile.Temp(filepath.Dir(dst))
+		err = atomicfile.Named(f.RecoverLimited(tmp, u.limit), tmp, dst)
 	}
 	if stopped() {
-		if dst != "" {
-			_ = os.Remove(dst) // vermutlich nur halb
+		if tmp != "" {
+			_ = os.Remove(tmp) // vermutlich nur halb
 		}
 		return
 	}
@@ -420,17 +428,9 @@ func (u *undeleteJob) recover(f *fsx.FileEntry) {
 		err = nil
 	}
 	if err != nil {
-		u.failed++
-		var filter *xz.FilterError
-		if errors.As(err, &filter) {
-			u.filterFehlt = filter
-		}
-		ui.Err("%s: %v", f.Path, err)
-		if disk.SaysFull(err) {
-			u.full = err
-			_ = os.Remove(dst) // nur halb geschrieben
-		}
+		u.recoverFailed(f.Path, tmp, dst, err)
 	} else {
+		u.nl.Commit(tmp, dst)
 		u.recovered++
 		if activeCase != "" {
 			u.rescued = append(u.rescued, [2]string{dst, origin})
@@ -439,8 +439,62 @@ func (u *undeleteJob) recover(f *fsx.FileEntry) {
 	ui.EmitProgress("Wiederherstellen", int64(u.recovered+u.failed), -1)
 }
 
+// recoverFailed meldet eine nicht gerettete Datei. Was schon gelesen war, bleibt mit dem Zusatz UNVOLLSTAENDIG
+// liegen; bei vollem Ziel wird es entfernt.
+func (u *undeleteJob) recoverFailed(path, tmp, dst string, err error) {
+	u.failed++
+	var filter *xz.FilterError
+	if errors.As(err, &filter) {
+		u.filterFehlt = filter
+	}
+	ui.Err("%s: %v", path, err)
+	full := disk.SaysFull(err)
+	if full {
+		u.full = err
+	}
+	st, serr := os.Stat(tmp)
+	if serr != nil {
+		return
+	}
+	if full || st.Size() == 0 {
+		_ = os.Remove(tmp)
+		return
+	}
+	ext := filepath.Ext(dst)
+	part := uniquePath(strings.TrimSuffix(dst, ext)+".UNVOLLSTAENDIG"+ext, u.nl.Taken)
+	u.nl.Commit(tmp, part)
+	ui.Warn("%s: nur teilweise gerettet, liegt unter %s", path, part)
+}
+
+// wait gibt allen geretteten Dateien ihre Namen und zählt die, bei denen das nicht ging.
+func (u *undeleteJob) wait() {
+	if u.nl == nil {
+		return
+	}
+	for _, f := range u.nl.Wait() {
+		ui.Err("%s: %v", f.Path, f.Err)
+		if u.recovered > 0 {
+			u.recovered--
+		}
+		u.failed++
+		if disk.SaysFull(f.Err) {
+			u.full = f.Err
+			_ = os.Remove(f.Temp)
+		} else {
+			ui.Warn("Der Inhalt liegt noch unter %s", f.Temp)
+		}
+		for i, r := range u.rescued {
+			if r[0] == f.Path {
+				u.rescued = append(u.rescued[:i], u.rescued[i+1:]...)
+				break
+			}
+		}
+	}
+}
+
 // finish gibt das Ergebnis aus. Ein Fehler ist es nur, wenn sich kein einziges Dateisystem lesen ließ.
 func (u *undeleteJob) finish(src disk.Device) error {
+	u.wait()
 	var unread error
 	if u.listed == 0 {
 		unread = u.lastErr
@@ -564,15 +618,24 @@ func cleanPath(p string) string {
 	return r.Replace(p)
 }
 
-func uniquePath(p string) string {
-	if _, err := os.Stat(p); err != nil {
+func uniquePath(p string, taken ...func(string) bool) string {
+	used := func(q string) bool {
+		for _, t := range taken { // zuerst: was noch auf seinen Namen wartet, ist auf der Platte nicht zu sehen
+			if t(q) {
+				return true
+			}
+		}
+		_, err := os.Stat(q)
+		return err == nil
+	}
+	if !used(p) {
 		return p
 	}
 	ext := filepath.Ext(p)
 	base := strings.TrimSuffix(p, ext)
 	for i := 1; ; i++ {
 		q := fmt.Sprintf("%s (%d)%s", base, i, ext)
-		if _, err := os.Stat(q); err != nil {
+		if !used(q) {
 			return q
 		}
 	}

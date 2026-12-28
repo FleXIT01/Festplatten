@@ -182,6 +182,18 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     ok(`[${lang}] ${n} Assistenten und ${cats.length} Kategorien geöffnet`);
   }
 
+  // Partitionen bearbeiten ohne Partitionen: eine verständliche Meldung statt eines Programmfehlers
+  const peMeldung = async dev => {
+    await fill('pedit', 'sim:ata:pe');
+    await page.evaluate(d => { if (d) { W.val.dev = d; renderTask($('#view')); } }, dev);
+    return page.waitForFunction(() => { const b = document.querySelector('#pe .badbox'); return b && b.textContent; }, null, { timeout: 15000 }).then(h => h.jsonValue()).catch(() => '');
+  };
+  for (const [name, dev, want] of [['leeres Laufwerk', 'sim:ata:leer', /keine Partitionstabelle|no partition table/], ['Dateisystem ohne Tabelle', '', /keine Partitionen|no partitions/]]) {
+    const m = await peMeldung(dev);
+    if (!want.test(m)) fail(`Partitionen bearbeiten, ${name}: ${m}`);
+    else ok(`Partitionen bearbeiten sagt bei „${name}“, woran es liegt`);
+  }
+
   // Ausgewählte Aufträge wirklich ausführen (per Klick auf „Starten“, Bestätigung wie ein Mensch)
   const runs = [
     ['undelete', 'sim:ata:r1'], ['carve', 'sim:ata:r2'], ['pscan', 'sim:ata:r3'], ['imgc', 'sim:ata:r4'],

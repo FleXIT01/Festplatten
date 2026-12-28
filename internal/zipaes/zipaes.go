@@ -24,6 +24,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/cp850"
 	"github.com/flexit01/festplatten/internal/crypt"
 )
@@ -303,6 +304,16 @@ func Extract(p, dir string, pw []byte, o Options) (files int, err error) {
 		return 0, err
 	}
 	defer r.Close()
+	nl := atomicfile.NewNachlauf()
+	defer func() { // auch nach einem Fehler: was ganz ausgepackt ist, bekommt seinen Namen
+		for _, f := range nl.Wait() {
+			_ = os.Remove(f.Temp)
+			files--
+			if err == nil {
+				err = f.Err
+			}
+		}
+	}()
 	for _, f := range r.File {
 		name := strings.ReplaceAll(f.Name, `\`, "/")
 		clean := path.Clean("/" + name)[1:]
@@ -328,7 +339,7 @@ func Extract(p, dir string, pw []byte, o Options) (files int, err error) {
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return files, err
 		}
-		if err := extract(f, dst, pw, o); err != nil {
+		if err := extract(nl, f, dst, pw, o); err != nil {
 			return files, named(f.Name, err)
 		}
 		files++
@@ -336,8 +347,12 @@ func Extract(p, dir string, pw []byte, o Options) (files int, err error) {
 	return files, nil
 }
 
-func extract(f *zip.File, dst string, pw []byte, o Options) (err error) {
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+func extract(nl *atomicfile.Nachlauf, f *zip.File, dst string, pw []byte, o Options) (err error) {
+	if _, serr := os.Lstat(dst); serr == nil || nl.Taken(dst) {
+		return &os.PathError{Op: "open", Path: dst, Err: os.ErrExist}
+	}
+	tmp := atomicfile.Temp(filepath.Dir(dst))
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}
@@ -346,10 +361,12 @@ func extract(f *zip.File, dst string, pw []byte, o Options) (err error) {
 			err = e
 		}
 		if err != nil {
-			os.Remove(dst)
+			os.Remove(tmp)
+			err = atomicfile.Named(err, tmp, dst)
 			return
 		}
-		os.Chtimes(dst, time.Now(), f.Modified)
+		os.Chtimes(tmp, time.Now(), f.Modified)
+		nl.Commit(tmp, dst)
 	}()
 	return decode(f, &countWriter{w: out, o: o}, pw)
 }

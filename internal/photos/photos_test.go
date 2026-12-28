@@ -131,7 +131,7 @@ func TestCopyFileUnvollstaendig(t *testing.T) {
 	dir := t.TempDir()
 	src, dst := filepath.Join(dir, "a.jpg"), filepath.Join(dir, "b.jpg")
 	os.WriteFile(src, []byte("kurz"), 0o644)
-	if err := copyFile(src, dst, 100, true); err != errIncomplete {
+	if err := copyFile(src, dst, 100); err != errIncomplete {
 		t.Fatalf("erwartet unvollständig: %v", err)
 	}
 	if e, _ := os.ReadDir(dir); len(e) != 1 {

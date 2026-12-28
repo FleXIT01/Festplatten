@@ -145,6 +145,7 @@ type dev struct {
 	direct   bool
 	mark     uint64 // Linux: welches Anstecken hinter dem Griff steckt (openMark)
 	releases []func()
+	watch    bool // nur lesend geöffnet: ein Abstecken wird vermerkt
 }
 
 // Lost meldet, ob das geöffnete Laufwerk abgesteckt oder die Karte getauscht wurde. Der Griff zeigt dann ins
@@ -162,6 +163,9 @@ func (d *dev) ReadAt(p []byte, off int64) (int, error) {
 	n, err := d.f.ReadAt(p, off)
 	if err != nil && err != io.EOF {
 		d.trouble()
+		if d.watch && d.Lost() {
+			NoteLost(d.path)
+		}
 	}
 	return n, err
 }
@@ -266,7 +270,11 @@ func Open(path string, o OpenOptions) (Device, error) {
 		if o.Write && WriteGuard != nil {
 			return nil, WriteGuard(path)
 		}
-		return openDevice(path, o)
+		d, err := openDevice(path, o)
+		if x, ok := d.(*dev); ok && !o.Write {
+			x.watch = true
+		}
+		return d, err
 	}
 	if o.Write && WriteGuard != nil && isDeviceFile(path) { // z. B. Verknüpfung auf ein Gerät (macOS)
 		return nil, WriteGuard(path)

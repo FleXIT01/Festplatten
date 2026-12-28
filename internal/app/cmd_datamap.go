@@ -60,13 +60,17 @@ func cmdDatamap(args []string) error {
 		step = (step + datamap.Block - 1) / datamap.Block * datamap.Block
 	}
 	var csvW *bufio.Writer
+	var csvF *bericht
 	if *csvOut != "" {
-		f, err := createOutput(*csvOut)
-		if err != nil {
+		if csvF, err = createReport(*csvOut); err != nil {
 			return err
 		}
-		defer f.Close()
-		csvW = bufio.NewWriter(f)
+		defer func() {
+			if csvF != nil {
+				_ = csvF.finish(false)
+			}
+		}()
+		csvW = bufio.NewWriter(csvF)
 		csvW.WriteString(datamap.CSVHeader)
 	}
 	if !*asJSON {
@@ -90,7 +94,12 @@ func cmdDatamap(args []string) error {
 		return err
 	}
 	if csvW != nil {
-		if err := csvW.Flush(); err != nil {
+		err := csvW.Flush()
+		if ferr := csvF.finish(err == nil && !stopped()); err == nil {
+			err = ferr
+		}
+		csvF = nil
+		if err != nil {
 			return err
 		}
 	}
@@ -194,20 +203,6 @@ func printDatamap(m *datamap.Map) {
 			ui.Printf("  • %s: %s\n", ui.T(k.Name()), ui.T(k.Hint()))
 		}
 	}
-}
-
-// writeFileWith legt path an und meldet auch Fehler beim Schließen: Ist das Laufwerk voll oder das Netzlaufwerk
-// weg, fallen sie oft erst dort auf.
-func writeFileWith(path string, fn func(*os.File) error) error {
-	f, err := createOutput(path)
-	if err != nil {
-		return err
-	}
-	if err := fn(f); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
 }
 
 // writeTemp legt b als neue Datei in dir ab und liefert ihren Namen.

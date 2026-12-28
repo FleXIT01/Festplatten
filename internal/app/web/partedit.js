@@ -24,8 +24,14 @@ function peMount(dev, key, onchange) {
   const seq = ++PE.seq;
   post('/api/part-plan', { dev, env: { FPT_LANG: LANG } }).then(l => {
     if (seq !== PE.seq || PE.dev !== dev) return;
+    if (!(l.partitions || []).length) { // leeres Laufwerk: Der Editor hätte nichts zu zeichnen
+      PE.err = tr(l.kind === 'none' ? 'Auf diesem Laufwerk ist keine Partitionstabelle – es gibt nichts zu bearbeiten. Eine neue legt „Neue Partitionstabelle“ an.'
+        : 'Auf diesem Laufwerk sind keine Partitionen – es gibt nichts zu bearbeiten.');
+      peRender();
+      return;
+    }
     PE.lay = l; PE.orig = {}; PE.geo = {};
-    for (const p of l.partitions || []) { PE.orig[p.index] = { start: p.start, size: p.end - p.start + 1 }; PE.geo[p.index] = { ...PE.orig[p.index] }; }
+    for (const p of l.partitions) { PE.orig[p.index] = { start: p.start, size: p.end - p.start + 1 }; PE.geo[p.index] = { ...PE.orig[p.index] }; }
     peRender();
   }).catch(e => { if (seq === PE.seq) { PE.lay = null; PE.err = e.message; peRender(); } });
 }

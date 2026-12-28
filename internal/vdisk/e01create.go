@@ -58,6 +58,9 @@ func CreateE01(src disk.Device, path string, o E01Options) (*E01Result, error) {
 		return nil, err
 	}
 	res, err := m.create(t0)
+	if err == nil {
+		err = m.w.commit()
+	}
 	if err != nil {
 		m.w.discard()
 		return nil, err

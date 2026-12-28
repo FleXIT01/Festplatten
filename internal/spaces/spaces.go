@@ -749,6 +749,11 @@ func OpenSpec(spec string, open func(string) (disk.Device, error)) (*Volume, *Po
 		return nil, p, err
 	}
 	v.devs = devs
+	if v.s.Resiliency != Simple { // Spiegel oder Parität: Eine abgesteckte Platte wird ausgeglichen
+		for _, d := range devs {
+			disk.Tolerate(d)
+		}
+	}
 	return v, p, nil
 }
 

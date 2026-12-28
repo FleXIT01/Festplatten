@@ -7,6 +7,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"time"
@@ -98,6 +99,9 @@ func Surface(d disk.Device, o SurfaceOptions) (*SurfaceResult, error) {
 			n = o.End - off
 		}
 		ok := t.block(off, n)
+		if disk.Lost(d) { // abgesteckt: Was jetzt nicht liest, ist nicht defekt
+			return res, errors.New("Laufwerk nicht mehr erreichbar – abgesteckt oder Wackelkontakt? Der Test wurde nicht fertig")
+		}
 		off += n
 		if !ok {
 			continue
@@ -164,6 +168,9 @@ func (t *surfaceTest) block(off, n int64) bool {
 	start := time.Now()
 	_, err := t.d.ReadAt(b, off)
 	el := time.Since(start)
+	if err != nil && disk.Lost(t.d) {
+		return false
+	}
 	if err != nil {
 		t.res.Histogram[len(Buckets)+1]++
 		if !t.locate(off, n) {
@@ -204,6 +211,9 @@ func (t *surfaceTest) locate(off, n int64) (found bool) {
 		_, err := t.d.ReadAt(sec, s)
 		if err == nil {
 			continue
+		}
+		if disk.Lost(t.d) {
+			return true
 		}
 		found = true
 		t.bad(s, err)

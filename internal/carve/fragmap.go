@@ -10,6 +10,7 @@ import (
 	"sync"
 	"sync/atomic"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/ordered"
 )
 
@@ -219,17 +220,12 @@ func (w *window) at(off int64, n int) []byte {
 
 // writeFragFile schreibt die zusammengesetzte Datei und liefert die SHA-256.
 func writeFragFile(src Reader, m *fragMap, path string) (string, error) {
-	f, err := os.Create(path)
-	if err != nil {
-		return "", err
-	}
 	h := sha256.New()
-	_, err = io.Copy(io.MultiWriter(f, h), io.NewSectionReader(&fragReader{src, m}, 0, m.size))
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
+	err := atomicfile.Stream(path, 0o666, func(f *os.File) error {
+		_, err := io.Copy(io.MultiWriter(f, h), io.NewSectionReader(&fragReader{src, m}, 0, m.size))
+		return err
+	})
 	if err != nil {
-		os.Remove(path)
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil

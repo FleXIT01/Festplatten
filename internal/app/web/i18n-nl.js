@@ -1298,5 +1298,7 @@ window.FPT_XL = {
   "To the fake-capacity test": "Naar de vervalsingstest",
   "Checks whether there really is that much storage. Writes briefly to the drive.": "Controleert of er echt zoveel opslag is. Schrijft kort naar de schijf.",
   "Open the report for the seller": "Rapport voor de verkoper openen",
-  "As a PDF, to print or send along.": "Als pdf, om af te drukken of mee te sturen."
+  "As a PDF, to print or send along.": "Als pdf, om af te drukken of mee te sturen.",
+  "This drive has no partition table – there is nothing to edit. “New partition table” creates one.": "Deze schijf heeft geen partitietabel – er valt niets te bewerken. ‘Nieuwe partitietabel’ maakt er een aan.",
+  "This drive has no partitions – there is nothing to edit.": "Deze schijf heeft geen partities – er valt niets te bewerken."
 };

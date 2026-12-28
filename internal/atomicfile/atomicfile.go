@@ -29,7 +29,7 @@ func Write(path string, b []byte, perm os.FileMode) error {
 	tmp := path + ".tmp" + hex.EncodeToString(r)
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_EXCL, perm)
 	if err != nil {
-		return err
+		return Named(err, tmp, path)
 	}
 	_, err = f.Write(b)
 	if err == nil && old != nil {
@@ -46,7 +46,7 @@ func Write(path string, b []byte, perm os.FileMode) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp)
-		return err
+		return Named(err, tmp, path)
 	}
 	syncDir(path)
 	return nil
@@ -62,7 +62,7 @@ func WriteNew(path string, b []byte, perm os.FileMode) error {
 	tmp := path + ".tmp" + hex.EncodeToString(r)
 	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_EXCL, perm)
 	if err != nil {
-		return err
+		return Named(err, tmp, path)
 	}
 	defer os.Remove(tmp)
 	_, err = f.Write(b)
@@ -76,7 +76,7 @@ func WriteNew(path string, b []byte, perm os.FileMode) error {
 		err = place(tmp, path)
 	}
 	if err != nil {
-		return err
+		return Named(err, tmp, path)
 	}
 	syncDir(path)
 	return nil
@@ -108,19 +108,37 @@ func syncDir(path string) {
 	}
 }
 
-// Create lässt write eine große Datei neben path anlegen und benennt sie erst um, wenn alles geklappt hat. Bei einem
-// Fehler oder Abbruch bleibt nichts Halbes liegen, und eine vorhandene Datei gleichen Namens bleibt unberührt.
+// Create lässt write eine große Datei neben path anlegen und benennt sie erst um, wenn alles geklappt hat und sie
+// auf dem Datenträger liegt. Bei einem Fehler oder Abbruch bleibt nichts Halbes liegen, und eine vorhandene Datei
+// gleichen Namens bleibt unberührt.
 func Create(path string, write func(tmp string) error) error {
 	tmp := path + ".fpt-neu"
+	if len(filepath.Base(tmp)) > 200 { // sonst wäre der Name für das Dateisystem zu lang
+		tmp = Temp(filepath.Dir(path))
+	}
 	_ = os.Remove(tmp)
 	err := write(tmp)
+	if err == nil {
+		err = Finish(tmp, path)
+	}
+	if err != nil {
+		_ = os.Remove(tmp)
+		return Named(err, tmp, path)
+	}
+	return nil
+}
+
+// Finish gibt einer fertig geschriebenen, geschlossenen Datei ihren Namen: erst auf den Datenträger, dann umbenennen.
+func Finish(tmp, path string) error {
+	err := flush(tmp)
 	if err == nil {
 		err = rename(tmp, path)
 	}
 	if err != nil {
-		_ = os.Remove(tmp)
+		return Named(err, tmp, path)
 	}
-	return err
+	syncDir(path)
+	return nil
 }
 
 // rename wartet unter Windows kurz, falls ein Virenscanner die Datei gerade offen hat.

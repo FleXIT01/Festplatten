@@ -211,6 +211,7 @@ type sorter struct {
 	melde       func(Problem)
 	seen        map[string]bool
 	r           SortResult
+	nl          *atomicfile.Nachlauf // Kopien, die noch auf ihren Namen warten
 }
 
 // SortByDate sortiert Bilder und Videos aus src in dst/JJJJ/MM nach Aufnahmedatum (aus der Datei,
@@ -218,8 +219,17 @@ type sorter struct {
 // Was sich nicht lesen oder unter diesem Namen speichern lässt, geht an melde, dann kommt das nächste.
 // Ist das Ziel voll oder nicht beschreibbar, endet die Sortierung mit diesem Fehler.
 func SortByDate(src, dst string, move, dedup bool, stop func() bool, melde func(Problem)) (*SortResult, error) {
-	s := &sorter{dst: dst, move: move, dedup: dedup, stop: stop, melde: melde, seen: map[string]bool{}}
+	s := &sorter{dst: dst, move: move, dedup: dedup, stop: stop, melde: melde, seen: map[string]bool{}, nl: atomicfile.NewNachlauf()}
 	err := filepath.Walk(src, s.visit)
+	for _, f := range s.nl.Wait() { // auch nach einem Abbruch: was fertig kopiert ist, bekommt seinen Namen
+		_ = os.Remove(f.Temp)
+		s.r.Moved--
+		if err == nil && disk.SaysFull(f.Err) {
+			err = f.Err
+		} else {
+			s.melde(Problem{Speichern, f.Path, f.Err})
+		}
+	}
 	return &s.r, err
 }
 
@@ -261,12 +271,12 @@ func (s *sorter) photo(p string, fi os.FileInfo) error {
 		return err
 	}
 	var kept error // Original ließ sich nicht löschen
-	target, err := uniqueName(filepath.Join(sub, filepath.Base(p)))
+	target, err := uniqueName(filepath.Join(sub, filepath.Base(p)), s.nl.Taken)
 	if err == nil {
 		if s.move {
 			kept, err = moveFile(p, target, fi.Size())
 		} else {
-			err = copyFile(p, target, fi.Size(), false)
+			err = s.copyLater(p, target, fi.Size())
 		}
 	}
 	if err != nil {
@@ -319,7 +329,7 @@ func moveFile(src, dst string, size int64) (kept, err error) {
 	if os.Rename(src, dst) == nil {
 		return nil, nil
 	}
-	if err := copyFile(src, dst, size, true); err != nil {
+	if err := copyFile(src, dst, size); err != nil {
 		return nil, err
 	}
 	return os.Remove(src), nil
@@ -334,17 +344,19 @@ func isPhoto(ext string) bool {
 	return false
 }
 
-func uniqueName(p string) (string, error) {
+func uniqueName(p string, taken func(string) bool) (string, error) {
 	ext := filepath.Ext(p)
 	base := strings.TrimSuffix(p, ext)
 	c := p
 	for i := 2; ; i++ {
-		_, err := os.Stat(c)
-		if os.IsNotExist(err) {
-			return c, nil
-		}
-		if err != nil { // z. B. keine Rechte: sonst würde hier endlos weitergezählt
-			return "", err
+		if !taken(c) { // zuerst: was noch auf seinen Namen wartet, ist auf der Platte nicht zu sehen
+			_, err := os.Stat(c)
+			if os.IsNotExist(err) {
+				return c, nil
+			}
+			if err != nil { // z. B. keine Rechte: sonst würde hier endlos weitergezählt
+				return "", err
+			}
 		}
 		c = fmt.Sprintf("%s-%d%s", base, i, ext)
 	}
@@ -352,37 +364,49 @@ func uniqueName(p string) (string, error) {
 
 var errIncomplete = errors.New("Kopie unvollständig")
 
-// copyFile kopiert ganz oder gar nicht. sync: erst zurückkehren, wenn die Kopie auf dem Datenträger liegt.
-func copyFile(src, dst string, size int64, sync bool) error {
+// copyLater kopiert src neben dst; den Namen dst bekommt die Kopie, sobald sie auf dem Datenträger liegt.
+func (s *sorter) copyLater(src, dst string, size int64) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err
 	}
 	defer in.Close()
-	err = atomicfile.Create(dst, func(tmp string) error {
-		out, err := os.Create(tmp)
-		if err != nil {
-			return err
-		}
-		n, err := io.Copy(out, in)
-		if err == nil && n < size {
-			err = errIncomplete
-		}
-		if err == nil && sync {
-			err = out.Sync()
-		}
-		if e := out.Close(); err == nil {
-			err = e
-		}
+	tmp := atomicfile.Temp(filepath.Dir(dst))
+	if err := writeCopy(in, tmp, size, false); err != nil {
+		_ = os.Remove(tmp)
+		return atomicfile.Named(err, tmp, dst)
+	}
+	s.nl.Commit(tmp, dst)
+	return nil
+}
+
+// writeCopy schreibt den Inhalt von in nach path; sync: erst zurückkehren, wenn er auf dem Datenträger liegt.
+func writeCopy(in io.Reader, path string, size int64, sync bool) error {
+	out, err := os.Create(path)
+	if err != nil {
 		return err
-	})
+	}
+	n, err := io.Copy(out, in)
+	if err == nil && n < size {
+		err = errIncomplete
+	}
 	if err == nil && sync {
-		if d, e := os.Open(filepath.Dir(dst)); e == nil {
-			_ = d.Sync() // auch der neue Verzeichniseintrag; unter Windows nicht möglich
-			d.Close()
-		}
+		err = out.Sync()
+	}
+	if e := out.Close(); err == nil {
+		err = e
 	}
 	return err
+}
+
+// copyFile kopiert ganz oder gar nicht und kehrt erst zurück, wenn die Kopie auf dem Datenträger liegt.
+func copyFile(src, dst string, size int64) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	return atomicfile.Create(dst, func(tmp string) error { return writeCopy(in, tmp, size, true) })
 }
 
 // plausible weist Unsinn ab: Aufnahmen vor 1990 oder mehr als einen Tag in der Zukunft

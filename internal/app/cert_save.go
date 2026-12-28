@@ -1,10 +1,8 @@
 package app
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -97,7 +95,7 @@ func copyCertFiles(files []string, dest string) error {
 			return err
 		}
 		out := filepath.Join(dest, filepath.Base(f))
-		if err := writeSynced(out, b); err != nil {
+		if err := writeOutput(out, b, 0o644); err != nil {
 			return fmt.Errorf("%s: %v", out, err)
 		}
 		// Zurücklesen und vergleichen – ein billiger oder fast voller Stick soll nicht unbemerkt scheitern.
@@ -116,20 +114,4 @@ func copyCertFiles(files []string, dest string) error {
 		ui.Warn("Prüfkette am Ziel unterbrochen – im Ziel lagen schon fremde Zertifikate? „fpt cert chain %s“ zeigt die Stelle.", dest)
 	}
 	return nil
-}
-
-func writeSynced(path string, b []byte) error {
-	f, err := openOutput(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o644)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(f, bytes.NewReader(b)); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
 }

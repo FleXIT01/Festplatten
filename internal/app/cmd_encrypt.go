@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/fsx"
@@ -211,47 +212,58 @@ func (e *encryptJob) file(target string, size int64) error {
 		return fmt.Errorf("%s gibt es schon – anderen Namen wählen", target)
 	}
 	ui.Info("Schlüssel wird abgeleitet …")
+	info := ""
+	// unter seinem Namen liegt der Container erst, wenn er eingerichtet und geprüft ist
+	err := atomicfile.Create(target, func(tmp string) (err error) {
+		info, err = e.build(tmp, target, size)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	ui.OK("Verschlüsselter Container angelegt: %s (%s, %s)", target, ui.SI(size), info)
+	e.howTo(target, false)
+	return nil
+}
+
+// build legt den Container unter path an, richtet ihn ein und liefert seine Beschreibung; target ist der Name, den er
+// danach bekommt.
+func (e *encryptJob) build(path, target string, size int64) (string, error) {
 	var v *fde.Volume
 	var err error
 	switch {
 	case e.vera():
-		v, err = fde.CreateVeraCryptFile(target, []byte(e.pw), size, e.cipher)
+		v, err = fde.CreateVeraCryptFile(path, []byte(e.pw), size, e.cipher)
 		e.full = true // wie beim echten VeraCrypt: von außen ist nicht zu sehen, wie viel belegt ist
 	case e.bitlocker():
 		var d disk.Device
-		if d, err = vdisk.CreateFixedVHD(target, size); err == nil {
+		if d, err = vdisk.CreateFixedVHD(path, size); err == nil {
 			if v, err = e.newBitLocker(d, target, true); err != nil {
 				d.Close()
-				os.Remove(target) // eben selbst angelegt
 			}
 		}
 	default:
 		o := luksOptions("fpt")
 		o.MinSize, o.Cipher = size, e.cipher
-		v, err = fde.CreateLUKS2(target, []byte(e.pw), o)
+		v, err = fde.CreateLUKS2(path, []byte(e.pw), o)
 	}
 	if err != nil {
-		return err
+		return "", err
 	}
 	err = e.fillAndFormat(v, nil)
 	if e := v.Close(); err == nil {
 		err = e
 	}
 	if err == nil && e.system() {
-		err = e.systemFormat(target)
+		err = e.systemFormat(path)
 	}
-	if err != nil {
-		os.Remove(target) // eben selbst angelegt
-		return err
-	}
-	ui.OK("Verschlüsselter Container angelegt: %s (%s, %s)", target, ui.SI(size), v.Info)
-	e.howTo(target, false)
-	return nil
+	return v.Info, err
 }
 
 // fillAndFormat überschreibt (auf Wunsch) alles, legt das Dateisystem an und macht die Gegenprobe: mit dem
 // Kennwort neu öffnen und das Dateisystem erkennen. d: das Laufwerk, nil = Datei (aus v).
 func (e *encryptJob) fillAndFormat(v *fde.Volume, d disk.Device) error {
+	beimEinrichten()
 	bps := v.SectorSize()
 	if d != nil && d.SectorSize() > bps {
 		bps = d.SectorSize()
@@ -317,6 +329,9 @@ func (e *encryptJob) howTo(target string, dev bool) {
 	ui.Info("In fpt überall als crypt:%s verwendbar", target)
 	ui.Warn("Ohne das Kennwort kommt niemand mehr an die Daten – auch fpt nicht. Kennwort sicher aufbewahren.")
 }
+
+// beimEinrichten: in Tests gesetzt, um während des Anlegens hineinzusehen.
+var beimEinrichten = func() {}
 
 // fastKDF: in Tests gesetzt, um die Schlüsselableitung zu beschleunigen.
 var fastKDF *fde.CreateOptions

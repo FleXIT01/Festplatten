@@ -121,9 +121,18 @@ type counter int64
 
 func (c *counter) Write(b []byte) (int, error) { *c += counter(len(b)); return len(b), nil }
 
-func untar(r io.Reader, dir string) (int, error) {
+func untar(r io.Reader, dir string) (n int, err error) {
 	tr := tar.NewReader(r)
-	n := 0
+	nl := atomicfile.NewNachlauf()
+	defer func() { // auch nach einem Fehler: was ganz ausgepackt ist, bekommt seinen Namen
+		for _, f := range nl.Wait() {
+			_ = os.Remove(f.Temp)
+			n--
+			if err == nil {
+				err = f.Err
+			}
+		}
+	}()
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -147,22 +156,37 @@ func untar(r io.Reader, dir string) (int, error) {
 			if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 				return n, err
 			}
-			f, err := os.Create(target)
-			if err != nil {
-				return n, err
-			}
-			_, err = io.Copy(f, tr)
-			if cerr := f.Close(); err == nil {
-				err = cerr
-			}
-			if err != nil {
-				_ = os.Remove(target) // keine halbe Datei
+			if err := untarFile(nl, tr, target); err != nil {
 				return n, err
 			}
 			n++
 		}
 	}
 	return n, nil
+}
+
+// untarFile schreibt eine Datei neben target; den Namen bekommt sie, sobald sie ganz auf dem Datenträger liegt.
+func untarFile(nl *atomicfile.Nachlauf, r io.Reader, target string) error {
+	if nl.Taken(target) { // derselbe Name zweimal: die Reihenfolge muss stimmen
+		for _, f := range nl.Wait() {
+			return f.Err
+		}
+	}
+	tmp := atomicfile.Temp(filepath.Dir(target))
+	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(f, r)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(tmp) // keine halbe Datei
+		return atomicfile.Named(err, tmp, target)
+	}
+	nl.Replace(tmp, target)
+	return nil
 }
 
 // Im Container stehen vorne 8 Byte Länge (Little Endian), dann das tar.

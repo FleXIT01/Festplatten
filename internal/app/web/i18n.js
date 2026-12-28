@@ -839,7 +839,9 @@ const EN = {
   "Zum Fälschungstest": "To the fake-capacity test",
   "Prüft, ob wirklich so viel Speicher da ist. Schreibt kurz auf das Laufwerk.": "Checks whether there really is that much storage. Writes briefly to the drive.",
   "Bericht für den Händler öffnen": "Open the report for the seller",
-  "Als PDF, zum Ausdrucken oder Mitschicken.": "As a PDF, to print or send along."
+  "Als PDF, zum Ausdrucken oder Mitschicken.": "As a PDF, to print or send along.",
+  "Auf diesem Laufwerk ist keine Partitionstabelle – es gibt nichts zu bearbeiten. Eine neue legt „Neue Partitionstabelle“ an.": "This drive has no partition table – there is nothing to edit. “New partition table” creates one.",
+  "Auf diesem Laufwerk sind keine Partitionen – es gibt nichts zu bearbeiten.": "This drive has no partitions – there is nothing to edit."
 };
 
 // Texte mit eingesetzten Werten

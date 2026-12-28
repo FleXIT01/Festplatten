@@ -433,6 +433,13 @@ has that the current state no longer has.
 * **Linux: double-click does nothing:** make the file executable (see [Linux](#linux)) or use `fpt install-desktop`.
 * **An operation was interrupted:** secure erase and "Image failing drive" continue where they stopped when you start
   them again with the same settings.
+* **There is a file named `fpt-unfertig-…`, `….fpt-neu` or `…UNVOLLSTAENDIG…`:** it is left over from an operation
+  that did not finish (power cut, stop, target full, drive unplugged) and named so that you cannot mistake it for the
+  finished file. `fpt-unfertig-…` and `.fpt-neu` can be deleted before you start again – except for cloning, which
+  **Resume** can continue. `UNVOLLSTAENDIG` ("incomplete") holds what had been recovered or listed until then.
+* **"… is no longer reachable – unplugged or loose connection?":** the drive disappeared while being read. Plug it in
+  again (directly into the computer, another cable) and restart. If it happens again at the same place, the drive is
+  probably failing – image it first.
 * **Where are certificates and recovered files?** In `Documents/fpt-Zertifikate` and `Documents/fpt-Rettung` (you can
   change the folder in every wizard). **Info & help** shows the exact path.
 * **macOS: "is damaged and can't be opened":** `xattr -dr com.apple.quarantine "/Applications/Festplatten-Toolkit.app"`

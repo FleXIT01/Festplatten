@@ -278,7 +278,36 @@ func safeRun(c *command, args []string) (err error) {
 		defer stayAwake("Festplatten-Toolkit: " + c.name)()
 	}
 	ui.Keep(args...)
-	return c.run(args)
+	done := watchLost(c.name)
+	return done(c.run(args))
+}
+
+// readsDrive: Befehle, deren Auftrag es ist, ein Laufwerk zu lesen. Oberfläche, Löschstation, Überwachung und
+// Listen sehen Laufwerke dagegen auch kommen und gehen.
+var readsDrive = map[string]bool{"backup": true, "bench": true, "carve": true, "check": true, "clone": true,
+	"datamap": true, "dbrecover": true, "entropy": true, "findkey": true, "hex": true, "image": true, "info": true,
+	"lvm": true, "photos": true, "raid": true, "rescue": true, "search": true, "slack": true, "spaces": true,
+	"surface": true, "thumbs": true, "undelete": true, "unlock": true, "vss": true}
+
+// watchLost: Wird das Laufwerk beim Lesen abgesteckt, hält der Auftrag an und endet mit einer klaren Meldung – nie
+// mit einem Ergebnis, das so tut, als wäre alles gelesen worden.
+func watchLost(cmd string) (done func(error) error) {
+	if !readsDrive[cmd] {
+		return func(err error) error { return err }
+	}
+	stopBefore := atomic.LoadInt32(&Stop)
+	lost := disk.WatchLost(func() { atomic.StoreInt32(&Stop, 1) })
+	return func(err error) error {
+		p := lost()
+		if p == "" {
+			return err
+		}
+		atomic.StoreInt32(&Stop, stopBefore)
+		if err != nil && (strings.Contains(err.Error(), "abgesteckt") || strings.Contains(err.Error(), "abgezogen")) {
+			return err // sagt es schon, samt wie es weitergeht
+		}
+		return fmt.Errorf("%s ist nicht mehr erreichbar – abgesteckt oder Wackelkontakt? Der Auftrag wurde nicht fertig. Neu anstecken und noch einmal starten.", p)
+	}
 }
 
 // longRunning: Befehle, während derer der Rechner nicht einschlafen darf.

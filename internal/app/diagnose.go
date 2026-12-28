@@ -415,18 +415,5 @@ func saveDiagnosis(target string, force bool) (string, error) {
 }
 
 func writeDiagnosisFile(p string) error {
-	f, err := createOutput(p)
-	if err != nil {
-		return err
-	}
-	if err := writeDiagnosis(f); err != nil {
-		f.Close()
-		os.Remove(p)
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
+	return writeFileWith(p, func(f *os.File) error { return writeDiagnosis(f) })
 }

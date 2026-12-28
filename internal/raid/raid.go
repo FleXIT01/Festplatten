@@ -123,6 +123,11 @@ func New(c *Config) (*Device, error) {
 	if c.MemberSize > 0 && c.MemberSize < ms {
 		ms = c.MemberSize
 	}
+	for _, m := range c.Members {
+		if m != nil && c.Level > 0 { // Spiegel oder Parität: Ein abgestecktes Mitglied wird ausgeglichen
+			disk.Tolerate(m)
+		}
+	}
 	switch c.Level {
 	case -1, 0:
 		if missing > 0 && c.Level == 0 {

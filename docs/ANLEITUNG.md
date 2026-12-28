@@ -539,6 +539,17 @@ einsehbar.
 Sicheres Löschen und „Defektes Laufwerk sichern“ setzen beim erneuten Start mit denselben
 Einstellungen dort fort, wo sie aufgehört haben.
 
+**Da liegt eine Datei `fpt-unfertig-…`, `….fpt-neu` oder `…UNVOLLSTAENDIG…`.**
+Das ist ein Rest eines Vorgangs, der nicht fertig wurde (Stromausfall, Anhalten, Ziel voll, Laufwerk abgesteckt).
+Er ist mit Absicht so benannt, damit man ihn nicht für die fertige Datei hält. `fpt-unfertig-…` und `.fpt-neu` kann man
+löschen und den Vorgang neu starten – außer beim Klonen, das sich mit „Fortsetzen“ weiterführen lässt.
+`UNVOLLSTAENDIG` enthält, was bis dahin gerettet oder aufgelistet werden konnte.
+
+**„… ist nicht mehr erreichbar – abgesteckt oder Wackelkontakt?“**
+Das Laufwerk ist während des Lesens verschwunden. Neu anstecken (möglichst direkt am Rechner, anderes Kabel) und den
+Vorgang noch einmal starten. Passiert es wieder an derselben Stelle, ist das Laufwerk wahrscheinlich defekt – dann
+zuerst [sichern](#defektes-laufwerk-retten).
+
 **Wo landen Zertifikate und gerettete Dateien?**
 In `Dokumente/fpt-Zertifikate` und `Dokumente/fpt-Rettung` (in jedem Assistenten änderbar). Den
 genauen Pfad zeigt **Info & Hilfe**.

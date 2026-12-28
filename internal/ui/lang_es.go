@@ -4283,6 +4283,11 @@ var esPairs = [...][2]string{
 	{"fpt checked spots of the drive with its own test patterns. The test could not be completed.", "fpt comprobó puntos de la unidad con sus propios patrones de prueba. La prueba no se pudo terminar."},
 	{"After %s of test data the drive stopped responding.", "Tras %s de datos de prueba, la unidad dejó de responder."},
 	{"After %s of test data no more could be written.", "Tras %s de datos de prueba no se pudo escribir más."},
+	{"%s is no longer reachable – unplugged or loose connection? The job did not finish. Plug it in again and restart.", "Ya no se puede acceder a %s: ¿desconectado o mal contacto? La tarea no ha terminado. Vuelve a conectarlo e inícialo de nuevo."},
+	{"Drive no longer reachable – unplugged or loose connection? The test did not finish", "Ya no se puede acceder a la unidad: ¿desconectada o mal contacto? La prueba no ha terminado"},
+	{"The unfinished clone is at %s", "El clon sin terminar está en %s"},
+	{"%s: only partly recovered, saved as %s", "%s: recuperado solo en parte, guardado como %s"},
+	{"The content is still at %s", "El contenido sigue en %s"},
 }
 
 func init() { register("es", esPairs[:]) }

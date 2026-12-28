@@ -9,6 +9,8 @@ import (
 	"image/jpeg"
 	"os"
 	"path/filepath"
+
+	"github.com/flexit01/festplatten/internal/atomicfile"
 )
 
 // Zweiteilige (bifragmentierte) JPEG-Wiederherstellung.
@@ -175,7 +177,7 @@ func tryBifragment(src Reader, off, max int64, o Options, st *Stats, stop func()
 		dir := filepath.Join(o.OutDir, "bild", "jpg")
 		if err := os.MkdirAll(dir, 0o755); err == nil {
 			fd.Path = filepath.Join(dir, fmt.Sprintf("f%012d-zweiteilig.jpg", off/512))
-			if err := os.WriteFile(fd.Path, buf, 0o644); err != nil {
+			if err := atomicfile.Write(fd.Path, buf, 0o644); err != nil {
 				return Found{}, false
 			}
 		}

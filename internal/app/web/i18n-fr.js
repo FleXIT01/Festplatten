@@ -1298,5 +1298,7 @@ window.FPT_XL = {
   "To the fake-capacity test": "Vers le test de contrefaçon",
   "Checks whether there really is that much storage. Writes briefly to the drive.": "Vérifie que la capacité est bien là. Écrit brièvement sur le lecteur.",
   "Open the report for the seller": "Ouvrir le rapport pour le vendeur",
-  "As a PDF, to print or send along.": "En PDF, à imprimer ou à joindre."
+  "As a PDF, to print or send along.": "En PDF, à imprimer ou à joindre.",
+  "This drive has no partition table – there is nothing to edit. “New partition table” creates one.": "Ce lecteur n’a pas de table de partitions – il n’y a rien à modifier. « Nouvelle table de partitions » en crée une.",
+  "This drive has no partitions – there is nothing to edit.": "Ce lecteur n’a pas de partitions – il n’y a rien à modifier."
 };

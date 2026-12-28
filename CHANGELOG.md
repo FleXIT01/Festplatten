@@ -36,6 +36,17 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Hardware-Löschung abgelehnt:** Kennt ein Laufwerk den Löschbefehl nicht, steht jetzt klar da, dass es **nicht**
   gelöscht wurde und wie es geht, statt nur „SCSI-Fehler: Status 0x02“. In der Liste heißt so ein Verfahren „unbestätigt“.
 - **Gesperrtes ATA Sanitize** erkennt fpt schon vor dem Start.
+- **Keine halben Dateien mehr:** Nach Stromausfall, „Anhalten“ oder vollem Ziel sieht nichts Unfertiges wie eine fertige
+  Datei aus – bei Abbildern, Klonen in eine Datei, geretteten Dateien, Fotos, ausgepackten Archiven und Tresoren,
+  Containern, Berichten und Listen. Unfertiges heißt `fpt-unfertig-…`, `….fpt-neu`, `….UNVOLLSTAENDIG` oder
+  `…-UNVOLLSTAENDIG`.
+- **„Zeitachse erstellen“** scheiterte, wenn der Zielordner noch nicht existierte – beim vorgeschlagenen Ordner also
+  beim ersten Mal. Jetzt legt fpt ihn an.
+- **„Partitionen bearbeiten“** zeigte bei einem Laufwerk ohne Partitionstabelle nur eine Programmfehlermeldung
+  („l.partitions is not iterable“). Jetzt steht da, woran es liegt.
+- **Abgestecktes Laufwerk:** Wird ein Laufwerk beim Lesen abgesteckt, meldete fpt zum Teil Erfolg („keine Fundstelle“,
+  „0 Dateien“), hielt es für defekt oder nannte nur „input/output error“. Jetzt hält der Auftrag an und sagt, dass das
+  Laufwerk nicht mehr erreichbar ist. Ein Urteil fällt er dann nicht.
 
 ## [2.15.0] – 2026-12-28
 

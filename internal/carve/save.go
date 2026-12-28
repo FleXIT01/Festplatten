@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync/atomic"
+
+	"github.com/flexit01/festplatten/internal/atomicfile"
 )
 
 const (
@@ -26,6 +28,7 @@ type saving struct {
 	pieces chan []byte
 	failed int32 // Schreiben ist gescheitert: nichts mehr liefern
 	err    error
+	abort  bool // angehalten, bevor alles da war (gesetzt vor close(pieces))
 	done   chan struct{}
 }
 
@@ -45,10 +48,10 @@ func (r *run) save(fd Found, group string) error {
 	} else {
 		go r.finishPieces(s)
 		stopped := r.feed(s)
+		s.abort = stopped
 		close(s.pieces)
 		if stopped {
 			<-s.done
-			_ = os.Remove(fd.Path)
 			return errStopped // beim Fortsetzen geht es mit dieser Datei weiter
 		}
 	}
@@ -102,9 +105,10 @@ func (r *run) finishWhole(s *saving, b []byte) {
 	defer close(s.done)
 	h := sha256.Sum256(b)
 	s.fd.SHA256 = hex.EncodeToString(h[:])
-	if s.err = os.WriteFile(s.fd.Path, b, 0o666); s.err != nil {
-		_ = os.Remove(s.fd.Path)
-	} else {
+	if s.err = atomicfile.Stream(s.fd.Path, 0o666, func(f *os.File) error {
+		_, err := f.Write(b)
+		return err
+	}); s.err == nil {
 		r.judge(&s.fd, memFile(b))
 	}
 	r.release(int64(len(b)))
@@ -113,27 +117,34 @@ func (r *run) finishWhole(s *saving, b []byte) {
 func (r *run) finishPieces(s *saving) {
 	defer close(s.done)
 	h := sha256.New()
-	f, err := os.Create(s.fd.Path)
-	for b := range s.pieces {
-		if err == nil {
-			h.Write(b)
-			_, err = f.Write(b)
+	err := atomicfile.Stream(s.fd.Path, 0o666, func(f *os.File) error {
+		var err error
+		for b := range s.pieces {
+			if err == nil {
+				h.Write(b)
+				_, err = f.Write(b)
+			}
+			if err != nil {
+				atomic.StoreInt32(&s.failed, 1)
+			}
+			r.release(int64(len(b)))
 		}
-		if err != nil {
-			atomic.StoreInt32(&s.failed, 1)
+		if err == nil && s.abort {
+			err = errStopped // nur halb: wieder entfernen
 		}
-		r.release(int64(len(b)))
-	}
-	if f != nil {
 		if err == nil && !r.stop() {
 			r.judge(&s.fd, f)
 		}
-		if cerr := f.Close(); err == nil {
-			err = cerr
-		}
+		return err
+	})
+	if err != nil {
+		atomic.StoreInt32(&s.failed, 1)
 	}
-	if s.err = err; err != nil {
-		_ = os.Remove(s.fd.Path)
+	for b := range s.pieces { // ließ sich die Datei nicht anlegen: trotzdem alles abnehmen
+		r.release(int64(len(b)))
+	}
+	if !s.abort {
+		s.err = err
 	}
 	s.fd.SHA256 = hex.EncodeToString(h.Sum(nil))
 }
@@ -178,20 +189,21 @@ func readPatched(src Reader, b []byte, off int64) (good int) {
 
 // extract schreibt l Bytes ab off der Reihe nach in eine Datei und liefert deren SHA-256.
 func extract(src Reader, off, l int64, path string) (string, error) {
-	f, err := os.Create(path)
+	h := sha256.New()
+	err := atomicfile.Stream(path, 0o666, func(f *os.File) error {
+		buf := make([]byte, min64(savePiece, l))
+		for p := int64(0); p < l; p += savePiece {
+			b := buf[:min64(savePiece, l-p)]
+			readPatched(src, b, off+p)
+			h.Write(b)
+			if _, err := f.Write(b); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
 	}
-	h := sha256.New()
-	buf := make([]byte, min64(savePiece, l))
-	for p := int64(0); p < l; p += savePiece {
-		b := buf[:min64(savePiece, l-p)]
-		readPatched(src, b, off+p)
-		h.Write(b)
-		if _, err := f.Write(b); err != nil {
-			f.Close()
-			return "", err
-		}
-	}
-	return hex.EncodeToString(h.Sum(nil)), f.Close()
+	return hex.EncodeToString(h.Sum(nil)), nil
 }

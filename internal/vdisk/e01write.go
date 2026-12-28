@@ -80,7 +80,7 @@ func (w *e01Writer) openSegment() error {
 		return errors.New("zu viele Segmente – größere Segmentgröße wählen")
 	}
 	name := ewfSegmentName(w.path, w.seg)
-	f, err := os.OpenFile(name, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(name+segTemp, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}
@@ -104,6 +104,19 @@ func (w *e01Writer) closeFile() error {
 	return err
 }
 
+// segTemp hängt an jedem Segment, bis das ganze Abbild geschrieben ist.
+const segTemp = ".fpt-neu"
+
+// commit gibt den fertigen Segmenten ihre Namen, das erste zuletzt: Ohne .E01 ist der Satz erkennbar unfertig.
+func (w *e01Writer) commit() error {
+	for i := len(w.files) - 1; i >= 0; i-- {
+		if err := os.Rename(w.files[i]+segTemp, w.files[i]); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // discard entfernt nach einem Fehler alle Segmente.
 func (w *e01Writer) discard() {
 	if w.f != nil {
@@ -111,7 +124,7 @@ func (w *e01Writer) discard() {
 		w.f = nil
 	}
 	for _, f := range w.files {
-		os.Remove(f)
+		os.Remove(f + segTemp)
 	}
 }
 

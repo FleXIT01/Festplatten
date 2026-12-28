@@ -2,9 +2,11 @@ package atomicfile
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -108,5 +110,64 @@ func TestWriteNew(t *testing.T) {
 		if err := WriteNew(filepath.Join(dir, "fehlt", "a.pdf"), []byte("x"), 0o600); err == nil {
 			t.Errorf("%s: Ordner fehlt, trotzdem gelungen", name)
 		}
+	}
+}
+
+// Ein Fehler beim Schreiben nennt das Ziel, nicht den Zwischennamen.
+func TestFehlerNenntDasZiel(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "bericht.txt")
+	err := Stream(p, 0o644, func(f *os.File) error {
+		f.Close()
+		_, err := f.Write([]byte("x"))
+		return err
+	})
+	if err == nil || !strings.Contains(err.Error(), "bericht.txt") || strings.Contains(err.Error(), TempPrefix) {
+		t.Fatal(err)
+	}
+}
+
+// Fehlt der Ordner, nennt die Meldung das Ziel und nicht den vorläufigen Namen.
+func TestFehlenderOrdnerNenntDasZiel(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "fehlt", "liste.csv")
+	for name, err := range map[string]error{
+		"Write":    Write(p, []byte("x"), 0o644),
+		"WriteNew": WriteNew(p, []byte("x"), 0o644),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "liste.csv:") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// Ist ein Stapel voll, bekommen seine Dateien schon unterwegs ihren Namen; der Rest beim Warten.
+func TestNachlaufStapel(t *testing.T) {
+	d, n := t.TempDir(), NewNachlauf()
+	for i := 0; i < batch+3; i++ {
+		if err := n.Write(filepath.Join(d, fmt.Sprint(i)), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func() (fertig, unfertig int) {
+		e, err := os.ReadDir(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range e {
+			if strings.HasPrefix(x.Name(), TempPrefix) {
+				unfertig++
+			} else {
+				fertig++
+			}
+		}
+		return
+	}
+	if f, u := names(); f != batch || u != 3 || n.Taken(filepath.Join(d, "0")) || !n.Taken(filepath.Join(d, fmt.Sprint(batch))) {
+		t.Fatalf("unterwegs: %d fertig, %d unfertig", f, u)
+	}
+	if bad := n.Wait(); len(bad) != 0 {
+		t.Fatal(bad)
+	}
+	if f, u := names(); f != batch+3 || u != 0 {
+		t.Fatalf("danach: %d fertig, %d unfertig", f, u)
 	}
 }

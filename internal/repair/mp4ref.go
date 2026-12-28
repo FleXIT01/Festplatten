@@ -9,6 +9,8 @@ import (
 	"sort"
 
 	"github.com/flexit01/festplatten/internal/num"
+
+	"github.com/flexit01/festplatten/internal/atomicfile"
 )
 
 // RebuildInfo beschreibt eine Rekonstruktion mit Referenzaufnahme.
@@ -162,20 +164,12 @@ func RebuildMP4(brokenPath, refPath, outPath string) (*RebuildInfo, error) {
 	return info, nil
 }
 
-// writeParts schreibt die Teile hintereinander nach path. Bei einem Fehler bleibt keine halbe Datei liegen.
+// writeParts schreibt die Teile hintereinander nach path. Unter diesem Namen liegt die Datei erst, wenn sie ganz ist.
 func writeParts(path string, parts ...io.Reader) error {
-	out, err := os.Create(path)
-	if err != nil {
+	return atomicfile.Stream(path, 0o644, func(out *os.File) error {
+		_, err := io.Copy(out, io.MultiReader(parts...))
 		return err
-	}
-	_, err = io.Copy(out, io.MultiReader(parts...))
-	if cerr := out.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		_ = os.Remove(path)
-	}
-	return err
+	})
 }
 
 // ---------- Referenz ----------

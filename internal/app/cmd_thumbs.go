@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/csvsafe"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/thumbcache"
@@ -62,12 +63,17 @@ func cmdThumbs(args []string) error {
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		return err
 	}
-	rep, err := createOutput(filepath.Join(out, "fpt-vorschaubilder.csv"))
+	rep, err := createReport(filepath.Join(out, "fpt-vorschaubilder.csv"))
 	if err != nil {
 		return err
 	}
-	defer rep.Close()
-	t := &thumbsJob{out: out, w: csv.NewWriter(rep), seen: map[string]string{}}
+	defer func() {
+		if rep != nil {
+			_ = rep.finish(false)
+		}
+	}()
+	t := &thumbsJob{out: out, w: csv.NewWriter(rep), seen: map[string]string{}, nl: atomicfile.NewNachlauf()}
+	defer t.nl.Wait()
 	_ = t.w.Write([]string{"quelle", "offset", "system", "kennung", "original_geaendert", "breite", "hoehe", "typ", "groesse", "datei", "sha256"})
 	if st, serr := os.Stat(pos[0]); serr == nil && st.IsDir() {
 		err = t.scanDir(pos[0])
@@ -79,10 +85,19 @@ func cmdThumbs(args []string) error {
 		defer dev.Close()
 		err = t.scanDevice(pos[0], dev)
 	}
+	for _, f := range t.nl.Wait() { // erst alle Bilder sichern, dann gilt die Liste als fertig
+		if err == nil {
+			err = f.Err
+		}
+	}
 	t.w.Flush()
 	if werr := t.w.Error(); werr != nil && err == nil {
 		err = werr
 	}
+	if ferr := rep.finish(err == nil); err == nil {
+		err = ferr
+	}
+	rep = nil
 	ui.Printf("  Vorschaubilder gefunden: %d, verschiedene gespeichert: %d, in %s (doppelt: %d)\n", t.total, len(t.seen), out, t.dups)
 	if t.total > t.origs {
 		ui.Info("Vorschaubilder aus Windows zeigen den Inhalt, nicht den Dateinamen. Die Kennung im Dateinamen verbindet Bilder derselben Datei in verschiedenen Größen.")
@@ -102,6 +117,7 @@ type thumbsJob struct {
 	w                  *csv.Writer
 	seen               map[string]string // SHA-256 → Dateiname
 	total, dups, origs int
+	nl                 *atomicfile.Nachlauf
 }
 
 func (t *thumbsJob) save(src string) func(thumbcache.Entry, []byte) error {
@@ -117,10 +133,14 @@ func (t *thumbsJob) save(src string) func(thumbcache.Entry, []byte) error {
 			t.dups++
 		} else {
 			name = e.Name()
-			if _, err := os.Stat(filepath.Join(t.out, name)); err == nil {
+			if _, err := os.Stat(filepath.Join(t.out, name)); err == nil || t.nl.Taken(filepath.Join(t.out, name)) {
 				name = strings.TrimSuffix(name, "."+e.Ext) + "_" + sum[:8] + "." + e.Ext
 			}
-			if err := writeOutput(filepath.Join(t.out, name), data, 0o644); err != nil {
+			p := filepath.Join(t.out, name)
+			if err := disk.GuardOutput(p); err != nil {
+				return err
+			}
+			if err := t.nl.Write(p, data, 0o644); err != nil {
 				return err
 			}
 			t.seen[sum] = name
