@@ -1,8 +1,12 @@
 package cert
 
 import (
+	"bytes"
+	"compress/zlib"
 	"crypto/sha256"
 	"fmt"
+	"io"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,7 +16,8 @@ import (
 
 // Das PDF ist Byte für Byte festgehalten (kurz, mit allen Feldern, mehrseitig,
 // Fehlschlag, Seitenumbruch vor der Signatur und vor den Unterschriften):
-// ein Umbau an RenderPDF darf daran nichts ändern.
+// ein Umbau an RenderPDF darf daran nichts ändern. Verglichen wird entpackt: Wie
+// zlib packt, hängt von der Go-Version ab.
 func TestRenderPDFBytegenau(t *testing.T) {
 	alt := ui.Lang
 	ui.SetLang("de")
@@ -44,16 +49,48 @@ func TestRenderPDFBytegenau(t *testing.T) {
 		env  *Envelope
 		want string
 	}{
-		{"kurz", kurz, env, "4167:6797dff7d6e281eefaaf1cbd669aa20c4682cfaf542de336c1b3d54d76411c7f"},
-		{"voll", &voll, env, "5223:20d3ef89625385dc9efce39099434238bcbb11c2d3263e53c68567fad6abdf9b"},
-		{"mehrseitig", &lang, env, "7813:d87665da365f8f570d07f97a5c4d103332f10fc133c760c062315a48cb094001"},
-		{"fehlgeschlagen", &schlecht, env, "5254:2294912f3efa339692208e00f4f886ab2226fa05d68cac8c1ca15668655a8de1"},
-		{"Umbruch vor der Signatur", &umbruch, env, "4915:415dc141607aebf877645d187203c7ae5ca521bd2eb671c0a93079d35340843c"},
-		{"Umbruch vor den Unterschriften", kurz, &lange, "4958:e06f57f2a13bee97852d1979763d6e267a25d4e450db95ce0ce3896ca3c086cb"},
+		{"kurz", kurz, env, "20718:3aaeeffceb61522a9f5cea8d2f581eac175c3c5d3714a1a8147020744037f00b"},
+		{"voll", &voll, env, "29026:2c29d81c5270ed7fdaa213c7e6bd5fe6c3cd183bb233304dd382783597cb5493"},
+		{"mehrseitig", &lang, env, "46093:cb2e78d7fca90343d2a7879dce585e45f11ab2b934c6954c70bc022b281d32f7"},
+		{"fehlgeschlagen", &schlecht, env, "29493:9424eeafdb5aaaa615a18c1453e58cc14e802d3baf024846f0ac5db60c26c276"},
+		{"Umbruch vor der Signatur", &umbruch, env, "25149:4dd08400b88983e4b37779ea996e73a92c27b6d3b276fa7ed0f025b7dd48989d"},
+		{"Umbruch vor den Unterschriften", kurz, &lange, "26258:c69f8810ba54103588c72b051e3021ee6b14b63e095ed4102277ae98958a3fd7"},
 	} {
-		b := RenderPDF(c.p, c.env)
+		b := unpackPDF(t, RenderPDF(c.p, c.env))
 		if got := fmt.Sprintf("%d:%x", len(b), sha256.Sum256(b)); got != c.want {
 			t.Errorf("%s: %s", c.name, got)
 		}
+	}
+}
+
+var (
+	pdfLength = regexp.MustCompile(`/Length \d+`)
+	pdfXref   = regexp.MustCompile(`(?s)xref\n.*`) // Adressen der Objekte: folgen aus den Längen
+)
+
+// unpackPDF ersetzt jeden gepackten Datenstrom durch seinen Inhalt und lässt die Längenangaben weg.
+func unpackPDF(t *testing.T, b []byte) []byte {
+	var out []byte
+	for n := 0; ; n++ {
+		i := bytes.Index(b, []byte("\nstream\n"))
+		if i < 0 {
+			if n == 0 {
+				t.Fatal("kein Datenstrom im PDF")
+			}
+			return append(out, pdfXref.ReplaceAll(b, nil)...)
+		}
+		i += len("\nstream\n")
+		out = append(out, pdfLength.ReplaceAll(b[:i], nil)...)
+		r := bytes.NewReader(b[i:])
+		z, err := zlib.NewReader(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(z)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, data...)
+		b = b[len(b)-r.Len():]
 	}
 }
