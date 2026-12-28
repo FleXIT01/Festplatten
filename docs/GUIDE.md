@@ -343,6 +343,9 @@ has that the current state no longer has.
 * **Check a drive:** the overview already shows the health. For details use **Diagnostics** → **Health / SMART**
   (you can also start the drive's self-test there). **Surface scan** reads the whole drive and shows slow or bad
   spots; the mode **Read (safe)** changes nothing.
+* **Is the connection too slow?** The **Drive check** and the speed test (`fpt bench`) tell you, for example when a
+  USB 3 stick sits in a USB 2 port. If fpt cannot tell for sure how the drive is connected, it says nothing. On macOS
+  it only knows for USB whether it could be faster.
 * **Fake-capacity test USB/SD:** checks whether a cheap stick really is as big as it says. It writes briefly to the
   stick and puts the old content back afterwards. With a fake, files can still be lost – that is why it asks first.
   Back up what matters to you. If it reports **FAKE/DEFECTIVE**, do not trust the stick with any data. If the stick

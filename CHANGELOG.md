@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Neu
 
+- **Bremsender Anschluss auch unter Windows und macOS:** Laufwerks-Check und `fpt bench` erkennen dort jetzt, wie ein
+  Laufwerk angeschlossen ist (USB, SATA, NVMe), und sagen es, wenn der Anschluss bremst. Lässt sich das nicht sicher
+  feststellen, bleibt die Angabe leer. Bisher nur unter Linux.
 - **Browser für Links wählen:** Unter *Info & Hilfe* lässt sich einstellen, welcher Browser Seiten wie GitHub öffnet.
 - **Verdacht auf gefälschte Kapazität:** Ist bei einem Stick, einer Karte oder einem USB-Laufwerk ab einer Stelle bis
   zum Ende nichts mehr lesbar, sagt der Laufwerks-Check das deutlich. Er liest dafür an höchstens 20 weiteren Stellen

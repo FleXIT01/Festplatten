@@ -1,0 +1,22 @@
+{
+  "SPNVMeDataType" : [
+    {
+      "_items" : [
+        { "_name" : "APPLE SSD", "bsd_name" : "disk0", "smart_status" : "Verified" }
+      ],
+      "_name" : "Apple SSD Controller"
+    },
+    {
+      "_items" : [
+        {
+          "_name" : "Beispiel-NVMe 4000GB",
+          "bsd_name" : "disk4",
+          "spnvme_linkspeed" : "16.0 GT/s",
+          "spnvme_linkwidth" : "x4",
+          "volumes" : [ { "_name" : "EFI", "bsd_name" : "disk4s1" } ]
+        }
+      ],
+      "_name" : "Generic SSD Controller"
+    }
+  ]
+}

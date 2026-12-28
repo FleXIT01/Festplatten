@@ -380,6 +380,9 @@ Auch aus CDs, ISO-Abbildern und SquashFS-Dateien lassen sich Dateien holen. Dort
 
 * **Gesundheit** zeigt bereits die Übersicht. Genauer: **Diagnose** → **Gesundheit / SMART** (dort
   lässt sich auch ein Selbsttest des Laufwerks starten).
+* **Ist der Anschluss zu langsam?** Der **Laufwerks-Check** und der Geschwindigkeitstest (`fpt bench`) sagen es
+  dazu, zum Beispiel wenn ein USB-3-Stick an einem USB-2-Anschluss steckt. Lässt sich nicht sicher feststellen, wie
+  das Laufwerk angeschlossen ist, steht nichts da. Unter macOS erfährt fpt nur bei USB, ob es schneller ginge.
 * **Oberflächentest** (Diagnose): liest das ganze Laufwerk und zeigt langsame oder defekte Stellen.
   Der Modus „Lesen (sicher)“ verändert nichts.
 * **Fälschungstest USB/SD:** prüft, ob ein günstiger Stick wirklich so groß ist wie angegeben. Er schreibt kurz

@@ -214,7 +214,7 @@ RAID 5 made of VHDX files.
 | Partitioning | `fpt part …` | MBR/GPT, own FAT32 formatter, table backup/restore |
 | **Rebuild partitions** | `fpt part umbau DEVICE 3:size=200G 4:start=-200G,size=max`, `part ausdehnen` (extend C:), `part platz` (make space), `clone --extend` | move, shrink, grow incl. file system (NTFS, FAT16/FAT32/exFAT, ext2/3/4, btrfs, XFS grow, swap; HFS+/APFS on macOS; also directly on Windows and macOS); checks first, dry run on a device-mapper snapshot, power-loss journal with resume; graphical editor in the GUI |
 | **Drive check** | `fpt check` | health, read sample and speed in about a minute, then a verdict: OK, back up soon or replace; flags suspected fake capacity; read-only |
-| Self-test with result, benchmark with rating | `fpt smart --test short --wait`, `fpt bench` | progress and a clear “passed” or “not passed”; tells you whether the speed is normal (on Linux also whether the port is the bottleneck) |
+| Self-test with result, benchmark with rating | `fpt smart --test short --wait`, `fpt bench` | progress and a clear “passed” or “not passed”; tells you whether the speed is normal (and, if it can tell, whether the port is the bottleneck) |
 | SMART, surface test, benchmark, fake check | `fpt smart`, `fpt surface`, `fpt bench`, `fpt fakecheck` | ATA and NVMe; **per-model drive database** (correct units, known firmware bugs), NVMe error log; also **NVMe SSDs in USB enclosures** (JMicron, ASMedia, Realtek) |
 | **Boot & firmware security** | `fpt bootsec [DEVICE] [--keys]` | Secure Boot, boot mode, BIOS version; check the EFI partition for unknown boot loaders; boot-menu keys per vendor |
 

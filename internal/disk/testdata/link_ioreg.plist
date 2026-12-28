@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<array>
+	<dict>
+		<key>IORegistryEntryName</key><string>USB2.0 Hub</string>
+		<key>idVendor</key><integer>8457</integer>
+		<key>bcdUSB</key><integer>528</integer>
+		<key>UsbLinkSpeed</key><integer>480000000</integer>
+		<key>Device Speed</key><integer>2</integer>
+		<key>IORegistryEntryChildren</key>
+		<array>
+			<dict>
+				<key>IORegistryEntryName</key><string>Stick an USB 2</string>
+				<key>idVendor</key><integer>4660</integer>
+				<key>bcdUSB</key><integer>528</integer>
+				<key>UsbLinkSpeed</key><integer>480000000</integer>
+				<key>Device Speed</key><integer>2</integer>
+				<key>IORegistryEntryChildren</key>
+				<array>
+					<dict>
+						<key>IORegistryEntryName</key><string>Media</string>
+						<key>IORegistryEntryChildren</key>
+						<array><dict><key>BSD Name</key><string>disk4</string></dict></array>
+					</dict>
+				</array>
+			</dict>
+		</array>
+	</dict>
+	<dict>
+		<key>IORegistryEntryName</key><string>Platte an USB 3</string>
+		<key>idVendor</key><integer>4660</integer>
+		<key>bcdUSB</key><integer>800</integer>
+		<key>Device Speed</key><integer>3</integer>
+		<key>IORegistryEntryChildren</key>
+		<array><dict><key>BSD Name</key><string>disk5</string></dict></array>
+	</dict>
+	<dict>
+		<key>IORegistryEntryName</key><string>alter Stick</string>
+		<key>idVendor</key><integer>4660</integer>
+		<key>bcdUSB</key><integer>512</integer>
+		<key>UsbLinkSpeed</key><integer>480000000</integer>
+		<key>IORegistryEntryChildren</key>
+		<array><dict><key>BSD Name</key><string>disk6</string></dict></array>
+	</dict>
+</array>
+</plist>

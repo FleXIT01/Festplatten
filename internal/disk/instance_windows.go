@@ -47,10 +47,27 @@ func arrivals() map[int]string {
 	if procDeviceProperty.Find() != nil {
 		return out
 	}
+	eachDisk(func(h uintptr, info *devInfoData, path string, nr int) {
+		var typ, need uint32
+		var ft [8]byte
+		if r, _, _ := procDeviceProperty.Call(h, uintptr(unsafe.Pointer(info)), uintptr(unsafe.Pointer(&propLastArrival)), uintptr(unsafe.Pointer(&typ)),
+			uintptr(unsafe.Pointer(&ft[0])), uintptr(len(ft)), uintptr(unsafe.Pointer(&need)), 0); r == 0 {
+			return
+		}
+		sum := fnv.New64a()
+		sum.Write([]byte(path))
+		sum.Write(ft[:])
+		out[nr] = fmt.Sprintf("w%x", sum.Sum64())
+	})
+	return out
+}
+
+// eachDisk ruft f für jedes vorhandene Laufwerk auf: Geräteliste, Eintrag darin, Pfad und Nummer (PhysicalDriveN).
+func eachDisk(f func(h uintptr, info *devInfoData, path string, nr int)) {
 	const presentInterfaces = 0x2 | 0x10
 	h, _, _ := procGetClassDevs.Call(uintptr(unsafe.Pointer(&guidDisk)), 0, 0, presentInterfaces)
 	if h == 0 || h == ^uintptr(0) {
-		return out
+		return
 	}
 	defer procDestroyInfoList.Call(h)
 	for i := uintptr(0); i < 1024; i++ {
@@ -73,22 +90,10 @@ func arrivals() map[int]string {
 			continue
 		}
 		path := syscall.UTF16ToString(detail[2:])
-		nr, ok := diskNumber(path)
-		if !ok {
-			continue
+		if nr, ok := diskNumber(path); ok {
+			f(h, &info, path, nr)
 		}
-		var typ, need uint32
-		var ft [8]byte
-		if r, _, _ := procDeviceProperty.Call(h, uintptr(unsafe.Pointer(&info)), uintptr(unsafe.Pointer(&propLastArrival)), uintptr(unsafe.Pointer(&typ)),
-			uintptr(unsafe.Pointer(&ft[0])), uintptr(len(ft)), uintptr(unsafe.Pointer(&need)), 0); r == 0 {
-			continue
-		}
-		sum := fnv.New64a()
-		sum.Write([]byte(path))
-		sum.Write(ft[:])
-		out[nr] = fmt.Sprintf("w%x", sum.Sum64())
 	}
-	return out
 }
 
 func diskNumber(path string) (int, bool) {

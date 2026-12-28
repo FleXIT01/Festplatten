@@ -289,7 +289,7 @@ degradierten RAID 5 aus VHDX-Dateien.
 | Oberflächentest | `fpt surface` | Latenz-Histogramm, Geschwindigkeitskurve, refresh/remap/write, Direktmodus |
 | **Laufwerks-Check** | `fpt check` | Gesundheit, Lesestichprobe und Tempo in rund einer Minute, dann ein Urteil: in Ordnung, bald sichern oder tauschen; meldet den Verdacht auf gefälschte Kapazität; liest nur |
 | Selbsttest mit Ergebnis | `fpt smart --test short --wait` | zeigt den Fortschritt, am Ende „bestanden“ oder „nicht bestanden“ |
-| Benchmark | `fpt bench` | sequentiell, 4K zufällig, IOPS, Zugriffszeit; sagt dazu, ob das Tempo normal ist (unter Linux auch, ob der Anschluss bremst) |
+| Benchmark | `fpt bench` | sequentiell, 4K zufällig, IOPS, Zugriffszeit; sagt dazu, ob das Tempo normal ist (und, wenn feststellbar, ob der Anschluss bremst) |
 | Fälschungstest USB/SD | `fpt fakecheck` | Rohprobe in Sekunden oder voller Test; bei einem Fund ein PDF-Bericht für den Händler |
 | **Boot- & Firmware-Sicherheit** | `fpt bootsec [GERÄT] [--keys]` | Secure Boot, Boot-Modus, BIOS-Version; EFI-Partition auf unbekannte Bootloader prüfen; Boot-Tasten je Hersteller |
 

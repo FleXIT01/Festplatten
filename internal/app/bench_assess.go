@@ -1,6 +1,9 @@
 package app
 
 import (
+	"runtime"
+
+	"github.com/flexit01/festplatten/internal/ata"
 	"github.com/flexit01/festplatten/internal/diag"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/ui"
@@ -31,10 +34,37 @@ func assessBench(d disk.Device, inf *disk.Info, r *diag.BenchResult) (slow bool)
 		return false
 	}
 	cl, _ := classifyDrive(d, inf)
-	link := disk.LinkOf(inf)
+	link := linkOf(d, inf)
 	r.Link = link.Name
 	r.Assessment, slow = judgeSpeed(cl, link, r.SeqReadMB)
 	return slow
+}
+
+// linkOf: wie das Laufwerk angebunden ist. Windows verrät das bei SATA nur über das Laufwerk selbst.
+func linkOf(d disk.Device, inf *disk.Info) disk.Link {
+	link := disk.LinkOf(inf)
+	if link.Kind == "" && (inf.Transport == "sata" || inf.Transport == "ata") {
+		if id := identifyDrive(d, inf.Path); id != nil {
+			link = disk.SATAIdentifyLink(id.Raw)
+		}
+	}
+	return link
+}
+
+// identifyDrive fragt IDENTIFY DEVICE ab. Windows lässt das nur über einen Zugriff mit Schreibrecht zu; geschrieben
+// wird nichts, und bei eingeschränkten Rechten bleibt er verwehrt. nil: unbekannt, dann wird nichts behauptet.
+func identifyDrive(d disk.Device, path string) *ata.Identify {
+	id, err := ata.IdentifyATA(d)
+	if err != nil && runtime.GOOS == "windows" {
+		if w, openErr := disk.Open(path, disk.OpenOptions{Write: true}); openErr == nil {
+			defer w.Close()
+			id, err = ata.IdentifyATA(w)
+		}
+	}
+	if err != nil {
+		return nil
+	}
+	return id
 }
 
 // judgeSpeed vergleicht das gemessene Lesetempo mit dem Anschluss und dem, was für die Laufwerksart üblich ist.

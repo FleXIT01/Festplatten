@@ -2,7 +2,7 @@ package disk
 
 import "fmt"
 
-// Link ist die Verbindung zwischen Laufwerk und Rechner, soweit das System sie verrät (bisher nur Linux).
+// Link ist die Verbindung zwischen Laufwerk und Rechner, soweit das System sie verrät (SATA unter Windows: siehe SATAIdentifyLink).
 type Link struct {
 	Kind    string  // usb, sata, pcie; leer: unbekannt
 	Name    string  // z. B. „USB 2 (480 Mbit/s)“

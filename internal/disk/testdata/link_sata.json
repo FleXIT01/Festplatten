@@ -1,0 +1,18 @@
+{
+  "SPSerialATADataType" : [
+    {
+      "_items" : [
+        {
+          "_name" : "Beispielplatte",
+          "bsd_name" : "disk0",
+          "spsata_medium_type" : "Solid State",
+          "volumes" : [ { "_name" : "EFI", "bsd_name" : "disk0s1" } ]
+        }
+      ],
+      "_name" : "Intel ICH8-M AHCI",
+      "spsata_negotiatedlinkspeed" : "3 Gigabit",
+      "spsata_physical_interconnect" : "SATA",
+      "spsata_portspeed" : "6 Gigabit"
+    }
+  ]
+}
