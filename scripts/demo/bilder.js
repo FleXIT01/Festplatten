@@ -117,6 +117,7 @@ const certs = () => ({ dir: '/x', chainIntact: true, chainLen: 3, certs: ['WDC W
     const stick = de ? 'Beispiel-Stick (nachgebaut)' : 'Example stick (simulated)';
     const fertigerAuftrag = (id, titel, cmd) => ({ id, title: `${titel} – ${stick}`, args: [cmd, '/dev/sdk'], done: true, code: 1, started: at(1), ended: at(1), progress: [] });
     await page.setViewportSize({ width: 1280, height: 1000 });
+    await page.addStyleTag({ content: '#toasts{display:none}' }); // Hinweise früherer Aufträge gehören nicht ins Bild
     for (const [name, j, text] of [
       ['09-laufwerks-check', fertigerAuftrag('check', de ? 'Laufwerks-Check' : 'Drive check', 'check'), beispiel[lang].check],
       ['10-faelschungstest', fertigerAuftrag('fake', de ? 'Fälschungstest USB/SD' : 'Fake-capacity test USB/SD', 'fakecheck'), beispiel[lang].fake],
