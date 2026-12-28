@@ -22,7 +22,7 @@ import (
 
 // reportTail: Ausgabe besteht aus Geräte- und Fortschrittsmeldungen – die letzten Zeilen dürfen mit.
 var reportTail = map[string]bool{"wipe": true, "clone": true, "image": true, "rescue": true, "smart": true, "hwtest": true,
-	"usb": true, "part": true, "surface": true, "fakecheck": true, "bench": true, "sanitize": true, "hpa": true, "firmware": true,
+	"usb": true, "part": true, "surface": true, "fakecheck": true, "bench": true, "check": true, "sanitize": true, "hpa": true, "firmware": true,
 	"bootrepair": true, "bootsec": true, "update": true, "raid": true, "lvm": true, "spaces": true, "info": true, "list": true}
 
 // reportSecret: Argumente oder Ausgabe können Kennwörter und Schlüssel enthalten – gar keine Ausgabe.

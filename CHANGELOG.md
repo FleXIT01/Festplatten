@@ -6,6 +6,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Neu
 
+- **Laufwerks-Check** (`fpt check`, in der Oberfläche unter *Diagnose*): Gesundheit, Lesestichprobe und Tempo in rund
+  einer Minute, dann ein klares Urteil: in Ordnung, bald sichern oder tauschen. Liest nur – praktisch auch beim
+  Gebrauchtkauf.
+- **Selbsttest mit Ergebnis:** Der kurze Selbsttest zeigt den Fortschritt und am Ende „bestanden“ oder „nicht
+  bestanden“. Dem langen kann man jederzeit zusehen (`fpt smart GERÄT --wait`).
+- **Benchmark mit Einschätzung:** Er sagt dazu, ob das Tempo für die Laufwerksart normal ist. Unter Linux erkennt er
+  auch, wenn der Anschluss bremst, etwa ein USB-3-Stick an einem USB-2-Anschluss.
 - **Neue Startseite** unter https://flexit01.github.io/Festplatten/: was fpt kann, Download für Windows, Mac und
   Linux, die wichtigsten Aufgaben und wie man testet (Deutsch und Englisch). Die Befehle für die Paketverwaltung
   stehen jetzt auf [pakete.html](https://flexit01.github.io/Festplatten/pakete.html), die Quellen selbst sind gleich.
@@ -27,6 +34,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Aufnahmedatum hatten.
 
 ### Behoben
+- **LVM-Laufwerke unter Linux** (z. B. `/dev/vg/daten`): Sie gelten jetzt wie Partitionen als Teil eines Laufwerks,
+  Löschbefehle der Firmware werden dort abgelehnt. Liegt das laufende System darauf, sind sie geschützt wie das
+  Systemlaufwerk; bisher galten sie als Image-Datei.
+- **Ergebnis des NVMe-Selbsttests:** Ein gescheiterter Test stand im Protokoll als „abgebrochen“. Die Ergebnisse folgen
+  jetzt der NVMe-Spezifikation.
+- **Gründe bei den Gesundheitswerten** (z. B. „neu zugewiesene Sektoren“) sind jetzt in alle Sprachen übersetzt.
 - **Fälschungstest bei gefälschten Sticks und Karten:** Lese- oder Schreibfehler brechen die Prüfung nicht mehr ab,
   sie sind das Ergebnis. Steigt das Laufwerk aus, sagt fpt das. Die schnelle Prüfung schreibt jetzt von hinten nach
   vorne – bisher konnten dabei echte Daten verloren gehen, wenn ein Stick beim Schreiben ausstieg.

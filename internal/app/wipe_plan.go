@@ -241,7 +241,7 @@ func partitionPlan(cl driveKind, vm wipe.VerifyMode) *wipePlan {
 		vm = wipe.VerifyAll
 	}
 	return &wipePlan{Class: cl, Overwrite: &m, Verify: vm, Trim: cl.Flash, Notes: []string{
-		"Nur diese Partition: Firmware-Löschung und HPA-Entfernung wirken auf das ganze Laufwerk und sind deshalb ausgeschlossen (NIST „Clear“)."}}
+		"Nur dieser Teil des Laufwerks: Firmware-Löschung und HPA-Entfernung wirken auf das ganze Laufwerk und sind deshalb ausgeschlossen (NIST „Clear“)."}}
 }
 
 // raidVolumeNotes erklärt, was beim Löschen eines logischen RAID-Laufwerks fehlt und wie man es besser macht.

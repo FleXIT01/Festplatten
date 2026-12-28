@@ -41,6 +41,22 @@ jobs:
           sudo apt-get install -y -qq cryptsetup exfatprogs dosfstools ntfs-3g
           sudo apt-get install -y -qq "linux-modules-extra-$(uname -r)" || true # neuere Kernel bringen alles mit
           for m in exfat vfat dm_crypt loop ntfs3 serpent_generic twofish_generic camellia_generic; do sudo modprobe $m || echo "ohne $m"; done
+      - name: Logische Laufwerke (LVM) sind geschützt wie Partitionen
+        run: |
+          set -euo pipefail
+          S="sudo env FPT_LANG=de"
+          truncate -s 80M lv.img; L=$($S losetup -f --show lv.img)
+          echo "0 131072 linear $L 2048" | $S dmsetup create fpt-lv
+          $S mkfs.ext4 -q /dev/mapper/fpt-lv
+          if $S ./fpt sanitize /dev/mapper/fpt-lv --method ata-secure-erase --yes > aus.txt 2>&1; then cat aus.txt; exit 1; fi
+          grep "nur ein Teil eines Laufwerks" aus.txt
+          $S mkdir -p /efi; $S mount /dev/mapper/fpt-lv /efi
+          if $S ./fpt wipe /dev/mapper/fpt-lv --method zero --yes > aus.txt 2>&1; then cat aus.txt; exit 1; fi
+          grep "EFI-Partition" aus.txt; mountpoint /efi; $S umount /efi; $S rmdir /efi
+          $S ./fpt wipe /dev/mapper/fpt-lv --method zero --yes # nicht mehr geschützt: überschreibt genau diesen Teil
+          $S dmsetup remove fpt-lv
+          $S cmp -n $((131072 * 512)) -i $((2048 * 512)):0 lv.img /dev/zero
+          $S losetup -d "$L"
       - name: Verfahren und Sektorgrößen im Vergleich mit dem Kernel, echte BitLocker-Abbilder
         run: |
           set -euo pipefail

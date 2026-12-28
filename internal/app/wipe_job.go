@@ -158,7 +158,7 @@ func (j *wipeJob) setRange(rangeArg string, partNo int, pos []string) (err error
 	if j.sanFirst || j.removeHPA {
 		for _, p := range pos {
 			if disk.IsPartition(p) {
-				return fmt.Errorf("%s ist eine Partition: --sanitize-first und --remove-hpa wirken auf das ganze Laufwerk und sind hier nicht erlaubt", p)
+				return fmt.Errorf("%s ist nur ein Teil eines Laufwerks (Partition oder LVM): --sanitize-first und --remove-hpa wirken auf das ganze Laufwerk und sind hier nicht erlaubt", p)
 			}
 		}
 	}

@@ -207,6 +207,7 @@ func cmdBench(args []string) error {
 		return err
 	}
 	var r *diag.BenchResult
+	slow := false
 	if st, err := os.Stat(pos[0]); err == nil && st.IsDir() {
 		sz, err := ui.ParseSize(*sizeS)
 		if err != nil {
@@ -226,7 +227,7 @@ func cmdBench(args []string) error {
 				return fmt.Errorf("abgebrochen")
 			}
 		} else {
-			d, err = disk.Open(pos[0], disk.OpenOptions{Direct: true})
+			d, err = openRead(pos[0], true)
 		}
 		if err != nil {
 			return err
@@ -236,6 +237,7 @@ func cmdBench(args []string) error {
 		if err != nil {
 			return err
 		}
+		slow = assessBench(d, benchInfo(pos[0], d), r)
 	}
 	if *asJSON {
 		printJSON(r)
@@ -254,6 +256,7 @@ func cmdBench(args []string) error {
 	if r.Cached {
 		ui.Warn("Messung ohne Cache-Umgehung möglich – Werte können zu hoch sein")
 	}
+	printAssessment(r, slow)
 	return nil
 }
 

@@ -205,18 +205,24 @@ func menuSmart() {
 	dev := pickDevice("Laufwerk")
 	runSub("smart", dev, "--log")
 	if t := ui.Ask("Selbsttest starten? (short/long, leer = nein)", ""); t != "" {
-		runSub("smart", dev, "--test", t)
+		args := []string{"smart", dev, "--test", t}
+		if t == "short" { // zwei Minuten: gleich zusehen
+			args = append(args, "--wait")
+		}
+		runSub(args...)
 	}
 }
 
 // menuTest ist Menüpunkt 12.
 func menuTest() {
-	s := ui.Ask("1) Oberflächentest  2) Benchmark  3) Fälschungstest", "1")
+	s := ui.Ask("1) Oberflächentest  2) Benchmark  3) Fälschungstest  4) Laufwerks-Check mit Urteil", "4")
 	switch s {
 	case "1":
 		runSub("surface", pickDevice("Laufwerk"), "--mode", ui.Ask("Modus (read/verify/refresh/remap/write)", "read"))
 	case "2":
 		runSub("bench", pickDevice("Laufwerk oder Ordner"))
+	case "4":
+		runSub("check", pickDevice("Laufwerk"))
 	case "3":
 		runSub("fakecheck", pickDevice("Stick (Gerät = schnell) oder Ordner (= voll)"))
 	}

@@ -40,6 +40,7 @@ command line; in the interface use the path shown in the middle column.
 | Encrypt a USB stick or drive | Encryption → **Encrypt a drive or USB stick** | `fpt encrypt` |
 | Send files encrypted | Encryption → **Encrypt files or folders (ZIP)** | `fpt encrypt … --zip` |
 | Forgot your own password | Encryption → **Find a forgotten password** | `fpt crack` |
+| Is this (used) drive OK? | Diagnostics → **Drive check** | `fpt check` |
 | Is the cheap stick really that big? | Diagnostics → **Fake-capacity test USB/SD** | `fpt fakecheck` |
 | Is the drive still healthy? | Diagnostics → **Health / SMART** | `fpt smart` |
 | Windows won't boot after cloning/rebuild | USB & start → **Windows boot repair** | `fpt bootrepair` |

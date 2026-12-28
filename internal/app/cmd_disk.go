@@ -286,6 +286,7 @@ func cmdSmart(args []string) error {
 	asJSON := fs.Bool("json", false, "JSON-Ausgabe")
 	test := fs.String("test", "", "Selbsttest starten: short, long, conveyance, abort")
 	showLog := fs.Bool("log", false, "Selbsttest-Protokoll anzeigen")
+	wait := fs.Bool("wait", false, "auf den Selbsttest warten: zeigt den Fortschritt und am Ende das Ergebnis")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -302,8 +303,8 @@ func cmdSmart(args []string) error {
 		}
 	}
 	defer d.Close()
-	if *test != "" {
-		return smartTest(d, *test)
+	if *test != "" || *wait {
+		return smartTest(d, *test, *wait)
 	}
 	r, err := smart.Read(d)
 	if err != nil {
@@ -399,32 +400,6 @@ func printSmart(r *smart.Report) {
 	}
 }
 
-func smartTest(d disk.Device, t string) error {
-	if c, err := ata.NVMeIdentifyController(d); err == nil {
-		if !c.SelfTest {
-			return fmt.Errorf("Controller unterstützt keine Selbsttests")
-		}
-		code := map[string]int{"short": 1, "kurz": 1, "long": 2, "lang": 2, "abort": 0xF}[t]
-		if code == 0 {
-			return fmt.Errorf("unbekannter Test %q", t)
-		}
-		if err := ata.NVMeSelfTest(d, code); err != nil {
-			return err
-		}
-		ui.OK("NVMe-Selbsttest gestartet. Ergebnis später mit: fpt smart %s --log", d.Path())
-		return nil
-	}
-	sub := map[string]byte{"short": 1, "kurz": 1, "long": 2, "lang": 2, "conveyance": 3, "abort": 127}[t]
-	if sub == 0 {
-		return fmt.Errorf("unbekannter Test %q", t)
-	}
-	if err := ata.SMARTSelfTest(d, sub); err != nil {
-		return err
-	}
-	ui.OK("SMART-Selbsttest gestartet (Laufwerk bleibt nutzbar). Ergebnis später mit: fpt smart %s --log", d.Path())
-	return nil
-}
-
 func printSelfTestLog(d disk.Device, r *smart.Report) {
 	ui.Header("Selbsttest-Protokoll")
 	if r.Protocol == "NVMe" && r.Bridge != "" {
@@ -451,8 +426,6 @@ func printSelfTestLog(d disk.Device, r *smart.Report) {
 		ui.Warn("%v", err)
 		return
 	}
-	names := map[byte]string{0: "ohne Fehler", 1: "abgebrochen (Host)", 2: "unterbrochen (Reset)", 3: "fataler Fehler", 4: "Fehler (unbekannt)",
-		5: "Fehler (elektrisch)", 6: "Fehler (Servo/Suche)", 7: "Fehler (Lesen)", 8: "Fehler (Handhabung)", 15: "läuft"}
 	for i := 0; i < 21; i++ {
 		e := b[2+24*i:]
 		if e[0] == 0 && e[1] == 0 {
@@ -466,7 +439,7 @@ func printSelfTestLog(d disk.Device, r *smart.Report) {
 		if st >= 3 && st <= 8 {
 			extra = fmt.Sprintf(" (erster Fehler bei LBA %d)", lba)
 		}
-		ui.Printf("  %-12s %-24s bei %d h%s\n", kind, names[st], hours, extra)
+		ui.Printf("  %-12s %-24s bei %d h%s\n", kind, ui.T(ata.SelfTestResultName(st)), hours, extra)
 	}
 }
 

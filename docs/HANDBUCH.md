@@ -2071,6 +2071,8 @@ sudo fpt smart /dev/sda --test long                   # Selbsttest starten
 sudo fpt surface /dev/sda                             # Lese-Oberflächentest mit Latenz-Histogramm
 sudo fpt surface /dev/sda --mode refresh              # schwache Sektoren auffrischen
 sudo fpt bench /dev/nvme0n1
+sudo fpt check /dev/sdb                               # Gesundheit, Lesestichprobe, Tempo, Urteil (liest nur)
+sudo fpt smart /dev/sdb --test short --wait           # Selbsttest mit Fortschritt und Ergebnis
 sudo fpt fakecheck /dev/sdd                           # gefälschter Stick? (Sekunden, datenerhaltend)
 fpt fakecheck /media/stick                            # voller Schreib-/Lesetest über das Dateisystem
 sudo fpt vendor /dev/nvme0n1                          # Hersteller, Firmware, passende Hersteller-Tools

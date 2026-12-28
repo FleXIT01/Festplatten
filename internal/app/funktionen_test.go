@@ -31,7 +31,7 @@ var menuDoc = [][2]string{
 	{"1) Laufwerk klonen, 2) Image erstellen, 3) Image zurückspielen, 4) Image prüfen.", "`fpt clone`, `fpt image create|restore|verify`"},
 	{"Zeigt die Partitionstabelle, dann: neue Tabelle, Partition anlegen, löschen, formatieren, vergrößern, verlorene suchen (auf Wunsch als neue Tabelle schreiben), GPT reparieren, Bootsektor reparieren, Tabelle sichern.", "`fpt part …`"},
 	{"SMART-Werte mit Bewertung GUT/VORSICHT/SCHLECHT und Fehlerprotokoll; auf Wunsch Selbsttest (short/long).", "`fpt smart GERÄT --log [--test short]`"},
-	{"1) Oberflächentest (Modus read verändert nichts), 2) Geschwindigkeit messen, 3) Fälschungstest für USB-Sticks und SD-Karten.", "`fpt surface`, `fpt bench`, `fpt fakecheck`"},
+	{"1) Oberflächentest (Modus read verändert nichts), 2) Geschwindigkeit messen, 3) Fälschungstest für USB-Sticks und SD-Karten, 4) Laufwerks-Check: Gesundheit, Lesestichprobe und Tempo mit einem klaren Urteil (liest nur).", "`fpt surface`, `fpt bench`, `fpt fakecheck`, `fpt check`"},
 	{"1) ISO/IMG auf Stick schreiben (geprüft), 2) Windows-Installationsstick, 3) Multiboot-Stick, 4) fpt-Werkzeugstick, 5) Linux-Stick: System aus der Liste (PC oder ARM/Raspberry Pi) – fpt lädt die aktuelle Version, prüft die Prüfsumme, schreibt und verifiziert, 6) Stick wieder als normalen Datenstick (FAT32) nutzbar machen, 7) fpt-Live-Stick auf die neueste Version bringen (nur Änderungen, ohne Neuerstellen – im Live-System auch den eigenen Startstick).", "`fpt usb write|windows|multiboot|kit|linux|reset|update`"},
 	{"Hersteller, Firmware-Slots und passende Herstellerwerkzeuge des Laufwerks.", "`fpt vendor GERÄT`"},
 	{"Prüft Signatur und Inhalt eines Zertifikats (.json).", "`fpt cert verify DATEI.json`"},

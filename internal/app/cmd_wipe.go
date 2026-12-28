@@ -558,6 +558,11 @@ func cmdHPA(args []string) error {
 		return err
 	}
 	defer d.Close()
+	if write {
+		if err := sanitize.CheckWholeDrive(d); err != nil {
+			return err
+		}
+	}
 	id, err := ata.IdentifyATA(d)
 	if err != nil {
 		return fmt.Errorf("HPA/DCO gibt es nur bei ATA/SATA-Laufwerken: %v", err)

@@ -1274,5 +1274,16 @@ window.FPT_XL = {
   "What did you want to do?": "Co miało zostać zrobione?",
   "What happened instead?": "Co się stało zamiast tego?",
   "Please do not type any passwords or keys here.": "Nie wpisuj tu haseł ani kluczy.",
-  "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.": "Czy możesz dopisać, co miało zostać zrobione i co się stało? Wystarczy jedno zdanie. Kolejne kliknięcie wyśle zgłoszenie bez tego."
+  "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.": "Czy możesz dopisać, co miało zostać zrobione i co się stało? Wystarczy jedno zdanie. Kolejne kliknięcie wyśle zgłoszenie bez tego.",
+  "Drive check": "Kontrola dysku",
+  "Health, read sample and speed in about a minute, then a clear verdict. Read-only – also handy when buying used.": "Stan, próbka odczytu i prędkość w około minutę, potem jasna ocena. Tylko odczyt – przydatne też przy zakupie używanego dysku.",
+  "watch the running test, show the result": "śledź trwający test, pokaż wynik",
+  "Start a short self-test": "Uruchom krótki autotest",
+  "The drive checks itself, about 2 minutes.": "Dysk sprawdza sam siebie, około 2 minut.",
+  "Check the whole surface": "Sprawdź całą powierzchnię",
+  "Reads every spot, several hours depending on the size.": "Odczytuje każde miejsce, kilka godzin w zależności od rozmiaru.",
+  "View progress and result": "Zobacz postęp i wynik",
+  "The self-test keeps running inside the drive, even if you close fpt. The long test takes several hours.": "Autotest trwa dalej w dysku, nawet jeśli zamkniesz fpt. Długi test trwa kilka godzin.",
+  "Back up the data now": "Zabezpiecz dane teraz",
+  "Gentle: skips defective spots and can be resumed.": "Ostrożnie: pomija uszkodzone miejsca i można to wznowić."
 };

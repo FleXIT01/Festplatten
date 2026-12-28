@@ -461,7 +461,7 @@ func TestNVMeLogs(t *testing.T) {
 	logs[3][0] = 2
 	copy(logs[3][16:], "FW2.0   ")
 	logs[6][0], logs[6][1] = 1, 30
-	logs[6][4] = 1<<4 | 5 // kurzer Test, Fehler im Segment
+	logs[6][4] = 1<<4 | 7 // kurzer Test, Fehler im Segment (NVMe-Spezifikation: 7)
 	le.PutUint64(logs[6][8:], 1234)
 	s.onLog = func(lid uint8, n int) ([]byte, error) {
 		if logs[lid] == nil {

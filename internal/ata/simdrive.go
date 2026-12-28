@@ -36,6 +36,8 @@ type SimDrive struct {
 	SmartRaw       map[int]uint64
 	NVMeCritical   byte
 	NVMePercentUse int
+	// SelfTestResult: Ergebnis, mit dem der nächste Selbsttest endet (0 = bestanden, ATA 7 = Lesefehler, NVMe 7 = Fehler)
+	SelfTestResult byte
 
 	mu       sync.Mutex
 	data     []byte // gesamte native Kapazität (inkl. HPA/DCO-Bereich)
@@ -47,6 +49,10 @@ type SimDrive struct {
 	prepared bool
 	nativeRd bool // READ NATIVE MAX unmittelbar zuvor (für SET MAX)
 	sanDone  bool
+	testKind byte // laufender Selbsttest (0 = keiner)
+	testLeft byte // so oft meldet er noch „läuft“
+	testLast byte // letztes Ergebnis
+	testAny  bool
 	fd       uintptr
 	unreg    func()
 	log      []string
@@ -260,6 +266,35 @@ func (s *SimDrive) identify() []byte {
 
 // ---------- ATA ----------
 
+// smartData füllt die Antwort auf SMART READ DATA.
+func (s *SimDrive) smartData(data []byte) {
+	if len(data) < 364 {
+		return
+	}
+	data[0] = 0x10
+	ids := make([]int, 0, len(s.SmartRaw))
+	for id := range s.SmartRaw {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	for i, id := range ids {
+		if i >= 30 {
+			break
+		}
+		e := data[2+12*i:]
+		e[0], e[1], e[3], e[4] = byte(id), 1, 100, 100
+		v := s.SmartRaw[id]
+		for k := 0; k < 6; k++ {
+			e[5+k] = byte(v >> (8 * k))
+		}
+	}
+	if s.testStep() {
+		data[363] = 0xF0 | s.testLeft*3
+	} else {
+		data[363] = s.testLast << 4
+	}
+}
+
 func (s *SimDrive) SimATA(r *Regs, ext bool, dir Dir, data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -300,27 +335,15 @@ func (s *SimDrive) SimATA(r *Regs, ext bool, dir Dir, data []byte) error {
 		case 0xDA:
 			r.LBA = 0xC24F00
 		case 0xD0: // SMART READ DATA
-			if len(data) >= 362 {
-				data[0] = 0x10
-				ids := make([]int, 0, len(s.SmartRaw))
-				for id := range s.SmartRaw {
-					ids = append(ids, id)
-				}
-				sort.Ints(ids)
-				for i, id := range ids {
-					if i >= 30 {
-						break
-					}
-					e := data[2+12*i:]
-					e[0], e[1], e[3], e[4] = byte(id), 1, 100, 100
-					v := s.SmartRaw[id]
-					for k := 0; k < 6; k++ {
-						e[5+k] = byte(v >> (8 * k))
-					}
-				}
+			s.smartData(data)
+		case 0xD5: // SMART READ LOG
+			if byte(r.LBA) == 0x06 && s.testAny && len(data) >= 512 {
+				data[2], data[3], data[508] = 1, s.testLast<<4, 1
 			}
-		case 0xD1, 0xD5:
-		case 0xD8, 0xD4:
+		case 0xD1:
+		case 0xD8:
+		case 0xD4: // EXECUTE OFF-LINE IMMEDIATE
+			s.startTest(byte(r.LBA), 127)
 		default:
 			return abort(r.Command)
 		}
@@ -456,6 +479,19 @@ func (s *SimDrive) SimNVMeGetLog(lid uint8, nsid uint32, size int) ([]byte, erro
 		binary.LittleEndian.PutUint16(b[1:], 273+35)
 		b[3], b[4] = 100, 10
 		b[0], b[5] = s.NVMeCritical, byte(s.NVMePercentUse)
+	case 0x06: // Device Self-test
+		if len(b) < 564 {
+			return nil, ErrUnsupported
+		}
+		if s.testStep() {
+			b[0], b[1] = s.testKind, 100-s.testLeft*30
+		}
+		for i := 0; i < 20; i++ {
+			b[4+28*i] = 0xF
+		}
+		if s.testAny {
+			b[4] = 1<<4 | s.testLast
+		}
 	case 0x81:
 		if s.sanDone {
 			binary.LittleEndian.PutUint16(b[0:], 0xFFFF)
@@ -465,6 +501,39 @@ func (s *SimDrive) SimNVMeGetLog(lid uint8, nsid uint32, size int) ([]byte, erro
 		return nil, ErrUnsupported
 	}
 	return b, nil
+}
+
+// startTest beginnt einen Selbsttest; abort ist der Befehl, der einen laufenden abbricht.
+func (s *SimDrive) startTest(kind, abort byte) {
+	s.logf("Selbsttest %d", kind)
+	if kind != abort {
+		s.testKind, s.testLeft = kind, 3
+	} else if s.testKind != 0 {
+		s.testKind, s.testLast, s.testAny = 0, 1, true
+	}
+}
+
+// testStep: Jede Abfrage bringt den laufenden Selbsttest ein Stück weiter. true: Er läuft noch.
+func (s *SimDrive) testStep() bool {
+	if s.testKind == 0 {
+		return false
+	}
+	if s.testLeft--; s.testLeft > 0 {
+		return true
+	}
+	s.testKind, s.testLast, s.testAny = 0, s.SelfTestResult, true
+	return false
+}
+
+// SimNVMeSelfTest beantwortet den Befehl Device Self-test.
+func (s *SimDrive) SimNVMeSelfTest(code uint32) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.Kind != "nvme" {
+		return ErrUnsupported
+	}
+	s.startTest(byte(code), 0xF)
+	return nil
 }
 
 func (s *SimDrive) SimNVMeSanitize(action, owPasses, pattern uint32, noDealloc bool) error {

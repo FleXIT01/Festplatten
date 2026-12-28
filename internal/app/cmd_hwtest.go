@@ -80,7 +80,7 @@ func cmdHWTest(args []string) error {
 		return err
 	}
 	if disk.IsPartition(pos[0]) {
-		return fmt.Errorf("%s ist eine Partition. Der Hardware-Test prüft immer ein ganzes Laufwerk – das Laufwerk selbst angeben", pos[0])
+		return fmt.Errorf("%s ist nur ein Teil eines Laufwerks (Partition oder LVM). Der Hardware-Test prüft immer ein ganzes Laufwerk – das Laufwerk selbst angeben", pos[0])
 	}
 	adminHint()
 	var d disk.Device

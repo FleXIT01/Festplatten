@@ -318,11 +318,20 @@ func NVMeFormat(d disk.Device, ses int, lbaf int) error {
 }
 
 // NVMeSelfTest startet (1=kurz, 2=erweitert, 0xF=Abbruch).
-func NVMeSelfTest(d disk.Device, code int) error { return nvmeSelfTest(d.Fd(), uint32(code)) }
+func NVMeSelfTest(d disk.Device, code int) error {
+	if s := simFor(d.Fd()); s != nil {
+		if t, ok := s.(interface{ SimNVMeSelfTest(code uint32) error }); ok {
+			return t.SimNVMeSelfTest(uint32(code))
+		}
+		return ErrUnsupported
+	}
+	return nvmeSelfTest(d.Fd(), uint32(code))
+}
 
 // NVMeSelfTestResult ist ein Eintrag im Selbsttest-Log.
 type NVMeSelfTestResult struct {
 	Code       int    `json:"code"`
+	Status     int    `json:"status"` // 0 = ohne Fehler
 	Result     string `json:"result"`
 	PowerOnHrs uint64 `json:"power_on_hours"`
 }
@@ -335,19 +344,14 @@ func NVMeSelfTestLog(d disk.Device) (int, int, []NVMeSelfTestResult, error) {
 	}
 	cur, compl := int(b[0]&0xf), int(b[1]&0x7f)
 	var res []NVMeSelfTestResult
-	names := []string{"ohne Fehler", "abgebrochen (Befehl)", "abgebrochen (Reset)", "abgebrochen (Namespace)", "Fehler (unbekanntes Segment)",
-		"Fehler (Segment)", "Fehler (fataler Fehler)", "abgebrochen (unbekannt)", "Fehler (Sanitize)"}
 	for i := 0; i < 20; i++ {
 		e := b[4+28*i:]
 		st := int(e[0])
 		if st&0xf == 0xf {
 			continue
 		}
-		r := NVMeSelfTestResult{Code: st >> 4, PowerOnHrs: binary.LittleEndian.Uint64(e[4:])}
-		if st&0xf < len(names) {
-			r.Result = names[st&0xf]
-		}
-		res = append(res, r)
+		res = append(res, NVMeSelfTestResult{Code: st >> 4, Status: st & 0xf, Result: nvmeSelfTestResult(st & 0xf),
+			PowerOnHrs: binary.LittleEndian.Uint64(e[4:])})
 	}
 	return cur, compl, res, nil
 }

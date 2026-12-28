@@ -23,6 +23,8 @@ type BenchResult struct {
 	Rnd4kWMB   float64 `json:"random_4k_write_mb_s,omitempty"`
 	AccessMs   float64 `json:"avg_access_ms"`
 	Cached     bool    `json:"possibly_cached,omitempty"`
+	Link       string  `json:"link,omitempty"`       // Anschluss, z. B. „USB 2 (480 Mbit/s)“
+	Assessment string  `json:"assessment,omitempty"` // Einschätzung des Lesetempos
 }
 
 // BenchOptions steuern den Benchmark.

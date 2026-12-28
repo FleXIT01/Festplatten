@@ -57,7 +57,7 @@ stehen darunter zusätzlich **n) Neustart** und **a) Ausschalten** (`fpt neustar
 | 9 | Klonen · Image erstellen · Image zurückspielen | 1) Laufwerk klonen, 2) Image erstellen, 3) Image zurückspielen, 4) Image prüfen. | `fpt clone`, `fpt image create\|restore\|verify` |
 | 10 | Partitionen: anzeigen, anlegen, löschen, formatieren, suchen, reparieren | Zeigt die Partitionstabelle, dann: neue Tabelle, Partition anlegen, löschen, formatieren, vergrößern, verlorene suchen (auf Wunsch als neue Tabelle schreiben), GPT reparieren, Bootsektor reparieren, Tabelle sichern. | `fpt part …` |
 | 11 | SMART / Gesundheit / Selbsttest | SMART-Werte mit Bewertung GUT/VORSICHT/SCHLECHT und Fehlerprotokoll; auf Wunsch Selbsttest (short/long). | `fpt smart GERÄT --log [--test short]` |
-| 12 | Oberflächentest · Benchmark · Fälschungstest (USB/SD) | 1) Oberflächentest (Modus read verändert nichts), 2) Geschwindigkeit messen, 3) Fälschungstest für USB-Sticks und SD-Karten. | `fpt surface`, `fpt bench`, `fpt fakecheck` |
+| 12 | Oberflächentest · Benchmark · Fälschungstest (USB/SD) | 1) Oberflächentest (Modus read verändert nichts), 2) Geschwindigkeit messen, 3) Fälschungstest für USB-Sticks und SD-Karten, 4) Laufwerks-Check: Gesundheit, Lesestichprobe und Tempo mit einem klaren Urteil (liest nur). | `fpt surface`, `fpt bench`, `fpt fakecheck`, `fpt check` |
 | 13 | USB-Stick: Linux (PC/ARM) · ISO schreiben · Windows-Installationsstick · Multiboot · Werkzeugstick · zurücksetzen · fpt-Live-Stick aktualisieren | 1) ISO/IMG auf Stick schreiben (geprüft), 2) Windows-Installationsstick, 3) Multiboot-Stick, 4) fpt-Werkzeugstick, 5) Linux-Stick: System aus der Liste (PC oder ARM/Raspberry Pi) – fpt lädt die aktuelle Version, prüft die Prüfsumme, schreibt und verifiziert, 6) Stick wieder als normalen Datenstick (FAT32) nutzbar machen, 7) fpt-Live-Stick auf die neueste Version bringen (nur Änderungen, ohne Neuerstellen – im Live-System auch den eigenen Startstick). | `fpt usb write\|windows\|multiboot\|kit\|linux\|reset\|update` |
 | 14 | Hersteller & Firmware | Hersteller, Firmware-Slots und passende Herstellerwerkzeuge des Laufwerks. | `fpt vendor GERÄT` |
 | 15 | Zertifikat prüfen | Prüft Signatur und Inhalt eines Zertifikats (.json). | `fpt cert verify DATEI.json` |
@@ -288,6 +288,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 |---|---|---|
 | Dauerüberwachung | Temperatur, defekte Sektoren und Zustand fortlaufend überwachen, mit Verlauf und Warnung. Läuft bis „Abbrechen“. | `fpt monitor` |
 | Gesundheit / SMART | Zustand, Werte, Selbsttest starten. | `fpt smart` |
+| Laufwerks-Check | Gesundheit, Lesestichprobe und Tempo in rund einer Minute, dann ein klares Urteil. Liest nur – praktisch auch beim Gebrauchtkauf. | `fpt check` |
 | Oberflächentest | Latenzen, defekte Bereiche, Auffrischen. | `fpt surface` |
 | Geschwindigkeit messen | Sequentiell, 4K zufällig, IOPS, Zugriffszeit. | `fpt bench` |
 | Boot- & Firmware-Sicherheit | Secure-Boot-Status und Firmware-Version dieses Rechners anzeigen; die EFI-Partition eines Datenträgers auf auffällige Bootloader (mögliche UEFI-Bootkits) prüfen; und die Tasten je Hersteller, um einen Laptop vom fpt-Stick zu booten. | `fpt bootsec --keys` |
@@ -312,7 +313,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 123 Assistenten.
+Insgesamt 124 Assistenten.
 
 ---
 
@@ -403,6 +404,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | Befehl | auch | Beschreibung |
 |---|---|---|
 | `fpt bootsec` | bootsicherheit, secureboot | Boot- und Firmware-Sicherheit: Secure Boot, EFI-Partition prüfen, Tasten zum Booten vom Stick |
+| `fpt check` | laufwerkscheck, pruefen | Laufwerks-Check: Gesundheit, Lesestichprobe und Tempo, am Ende ein klares Urteil (liest nur, rund eine Minute) |
 | `fpt surface` | scan-surface, oberflaechentest | Oberflächentest mit Latenz-Histogramm, Bad-Block-Liste, Remap/Refresh |
 | `fpt bench` | benchmark | Geschwindigkeit messen (sequentiell, 4K zufällig, IOPS, Zugriffszeit) |
 | `fpt fakecheck` | echtheit, h2testw, f3 | Gefälschte USB-Sticks/SD-Karten erkennen (schnelle Rohprobe oder volle Prüfung) |

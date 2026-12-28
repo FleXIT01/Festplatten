@@ -1041,7 +1041,13 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       ['pshrink', { dev: '/dev/b', nr: 1, size: '10G' }, 0, [], ['padd']],
       ['pshrink', { dev: '/dev/b', nr: 1, size: '10G' }, 1, ['» Journal: j – nach einem Abbruch: fpt part umbau /dev/b --resume --journal j', '✖ angehalten', 'Fortsetzen: fpt part umbau /dev/b --resume --journal j'], ['presume']],
       ['pshrink', { dev: '/dev/b', nr: 1, size: '10G' }, 1, ['» Journal: j – nach einem Abbruch: fpt part umbau /dev/b --resume --journal j', '✖ x'], []],
-      ['smart', { dev: '/dev/a', test: 'short' }, 0, [], ['smart']],
+      ['smart', { dev: '/dev/a', test: 'short' }, 0, [], []],
+      ['smart', { dev: '/dev/a', test: 'long' }, 0, [], ['smart']],
+      ['smart', { dev: '/dev/a', test: 'short' }, 1, ['────────', '✖ Selbsttest NICHT bestanden'], ['rescue']],
+      ['smart', { dev: '/dev/a', test: 'short' }, 1, ['✖ abgebrochen'], []],
+      ['check', { dev: '/dev/a' }, 0, [], ['smart', 'surface']],
+      ['check', { dev: '/dev/a' }, 1, ['────────', '✖ Urteil: TAUSCHEN.'], ['rescue']],
+      ['check', { dev: '/dev/a' }, 1, ['✖ Zugriff verweigert'], []],
       ['smart', { dev: '/dev/a' }, 0, [], []],
     ];
     let n = 0;

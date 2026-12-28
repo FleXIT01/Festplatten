@@ -1274,5 +1274,16 @@ window.FPT_XL = {
   "What did you want to do?": "Cosa volevi fare?",
   "What happened instead?": "Cosa è successo invece?",
   "Please do not type any passwords or keys here.": "Non scrivere qui password o chiavi.",
-  "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.": "Puoi aggiungere cosa volevi fare e cosa è successo? Basta una frase. Un altro clic lo invia così com’è."
+  "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.": "Puoi aggiungere cosa volevi fare e cosa è successo? Basta una frase. Un altro clic lo invia così com’è.",
+  "Drive check": "Controllo dell'unità",
+  "Health, read sample and speed in about a minute, then a clear verdict. Read-only – also handy when buying used.": "Salute, campione di lettura e velocità in circa un minuto, poi un verdetto chiaro. Sola lettura: utile anche per l'acquisto dell'usato.",
+  "watch the running test, show the result": "seguire il test in corso, mostrare il risultato",
+  "Start a short self-test": "Avviare un autotest breve",
+  "The drive checks itself, about 2 minutes.": "L'unità controlla se stessa, circa 2 minuti.",
+  "Check the whole surface": "Controllare tutta la superficie",
+  "Reads every spot, several hours depending on the size.": "Legge ogni punto, diverse ore a seconda delle dimensioni.",
+  "View progress and result": "Vedere avanzamento e risultato",
+  "The self-test keeps running inside the drive, even if you close fpt. The long test takes several hours.": "L'autotest continua nell'unità anche se si chiude fpt. Il test lungo dura diverse ore.",
+  "Back up the data now": "Salvare i dati adesso",
+  "Gentle: skips defective spots and can be resumed.": "Con cautela: salta i punti difettosi e si può riprendere."
 };

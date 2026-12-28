@@ -500,7 +500,10 @@ func FindInfo(path string) *Info {
 	if err != nil {
 		return nil
 	}
-	return findInfoIn(list, path)
+	if inf := findInfoIn(list, path); inf != nil {
+		return inf
+	}
+	return mappedInfo(list, path)
 }
 
 func findInfoIn(list []Info, path string) *Info {

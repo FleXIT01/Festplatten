@@ -1274,5 +1274,16 @@ window.FPT_XL = {
   "What did you want to do?": "Que vouliez-vous faire ?",
   "What happened instead?": "Que s’est-il passé à la place ?",
   "Please do not type any passwords or keys here.": "N’écrivez ici ni mot de passe ni clé.",
-  "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.": "Pouvez-vous ajouter ce que vous vouliez faire et ce qui s’est passé ? Une phrase suffit. Un autre clic l’envoie tel quel."
+  "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.": "Pouvez-vous ajouter ce que vous vouliez faire et ce qui s’est passé ? Une phrase suffit. Un autre clic l’envoie tel quel.",
+  "Drive check": "Contrôle du disque",
+  "Health, read sample and speed in about a minute, then a clear verdict. Read-only – also handy when buying used.": "Santé, échantillon de lecture et vitesse en une minute environ, puis un verdict clair. Lecture seule – pratique aussi pour un achat d'occasion.",
+  "watch the running test, show the result": "suivre le test en cours, afficher le résultat",
+  "Start a short self-test": "Lancer un autotest court",
+  "The drive checks itself, about 2 minutes.": "Le disque se vérifie lui-même, environ 2 minutes.",
+  "Check the whole surface": "Vérifier toute la surface",
+  "Reads every spot, several hours depending on the size.": "Lit chaque endroit, plusieurs heures selon la taille.",
+  "View progress and result": "Voir la progression et le résultat",
+  "The self-test keeps running inside the drive, even if you close fpt. The long test takes several hours.": "L'autotest continue dans le disque, même si vous fermez fpt. Le test long dure plusieurs heures.",
+  "Back up the data now": "Sauvegarder les données maintenant",
+  "Gentle: skips defective spots and can be resumed.": "En douceur : saute les endroits défectueux et peut être repris."
 };

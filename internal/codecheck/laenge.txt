@@ -1,19 +1,18 @@
 # Funktionen über 100 Zeilen aus der Zeit vor 2.14. Die Liste darf nur kürzer werden.
 # Nach dem Aufteilen: go test ./internal/codecheck -update
 200 internal/fsx/lzo.go lzo1xDecompress
-191 internal/xz/stream.go streamer.block
+182 internal/xz/stream.go streamer.block
 162 internal/zstd/zstd.go frameState.block
 137 internal/carve/jpegfrag.go parseJPEGHead
 135 internal/xz/xz.go lzmaDec.decode
-134 internal/xz/xz.go decodeStream
 134 internal/zstd/stream.go zstreamer.frame
 132 internal/fsx/apfs.go APFS.List
 132 internal/fsx/zfs.go OpenZFS
 130 internal/fde/bitlocker_create.go bdeArtifacts
 127 internal/vdisk/dmg.go openDMG
-126 internal/ata/simdrive.go SimDrive.SimATA
 124 internal/fde/luks.go openLUKS2
 124 internal/vdisk/ewf.go openEWF
+124 internal/xz/xz.go decodeStream
 123 internal/carve/mp4frag.go mp4Next
 122 internal/crypt/argon2.go Argon2
 120 internal/fde/bitlocker.go bdeVolume
@@ -22,7 +21,7 @@
 119 internal/part/table.go Read
 118 internal/zstd/zstd.go decodeFrame
 116 internal/resize/probe_linux.go Probe
-111 internal/disk/disk_linux.go List
+114 internal/ata/simdrive.go SimDrive.SimATA
 110 internal/carve/flac.go parseFlacFrame
 110 internal/fsx/btrfs.go Btrfs.List
 109 internal/fde/bitlocker.go OpenBitLocker

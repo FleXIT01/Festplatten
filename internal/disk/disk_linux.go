@@ -503,21 +503,24 @@ func List() ([]Info, error) {
 		sort.Slice(inf.Partitions, func(a, b int) bool { return inf.Partitions[a].Start < inf.Partitions[b].Start })
 		inf.Mounts = collectMounts(name, mounts)
 		inf.Holders = holdersOf(name)
-		for _, mp := range inf.Mounts {
-			if r, ok := systemMounts[mp]; ok {
-				inf.System = true
-				inf.SystemReason = r + " (" + mp + ")"
-				break
-			}
-			if exeMount != "" && mp == exeMount {
-				inf.System = true
-				inf.SystemReason = "Medium, von dem dieses Programm läuft (" + mp + ")"
-				break
-			}
-		}
+		inf.markSystem(exeMount)
 		out = append(out, inf)
 	}
 	return out, nil
+}
+
+// markSystem sperrt, worauf das laufende System oder dieses Programm liegt.
+func (inf *Info) markSystem(exeMount string) {
+	for _, mp := range inf.Mounts {
+		if r, ok := systemMounts[mp]; ok {
+			inf.System, inf.SystemReason = true, r+" ("+mp+")"
+			return
+		}
+		if exeMount != "" && mp == exeMount {
+			inf.System, inf.SystemReason = true, "Medium, von dem dieses Programm läuft ("+mp+")"
+			return
+		}
+	}
 }
 
 // loopModel beschreibt ein Loop-Gerät nach seiner Datei – Snap-Pakete eigens benannt, denn jedes

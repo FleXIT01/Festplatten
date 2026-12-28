@@ -815,7 +815,18 @@ const EN = {
   "Was wolltest du tun?": "What did you want to do?",
   "Was ist stattdessen passiert?": "What happened instead?",
   "Bitte keine Kennwörter oder Schlüssel hineinschreiben.": "Please do not type any passwords or keys here.",
-  "Magst du noch kurz dazuschreiben, was du wolltest und was passiert ist? Ein Satz reicht. Noch ein Klick schickt es auch so.": "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is."
+  "Magst du noch kurz dazuschreiben, was du wolltest und was passiert ist? Ein Satz reicht. Noch ein Klick schickt es auch so.": "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.",
+  "Laufwerks-Check": "Drive check",
+  "Gesundheit, Lesestichprobe und Tempo in rund einer Minute, dann ein klares Urteil. Liest nur – praktisch auch beim Gebrauchtkauf.": "Health, read sample and speed in about a minute, then a clear verdict. Read-only – also handy when buying used.",
+  "laufendem Test zusehen, Ergebnis zeigen": "watch the running test, show the result",
+  "Kurzen Selbsttest starten": "Start a short self-test",
+  "Das Laufwerk prüft sich selbst, rund 2 Minuten.": "The drive checks itself, about 2 minutes.",
+  "Ganze Oberfläche prüfen": "Check the whole surface",
+  "Liest jede Stelle, je nach Größe mehrere Stunden.": "Reads every spot, several hours depending on the size.",
+  "Fortschritt und Ergebnis ansehen": "View progress and result",
+  "Der Selbsttest läuft im Laufwerk weiter, auch wenn du fpt schließt. Der lange Test dauert mehrere Stunden.": "The self-test keeps running inside the drive, even if you close fpt. The long test takes several hours.",
+  "Daten jetzt sichern": "Back up the data now",
+  "Schonend: überspringt defekte Stellen und lässt sich fortsetzen.": "Gentle: skips defective spots and can be resumed."
 };
 
 // Texte mit eingesetzten Werten

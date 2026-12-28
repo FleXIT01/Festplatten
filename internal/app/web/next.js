@@ -17,6 +17,8 @@ function nextSteps(j) {
     // Lesefehler: nicht noch einmal mit Gewalt, sondern schonend. Nur wenn die Ausgabe wirklich davon spricht.
     const src = cmd === 'clone' ? sub : cmd === 'image' && sub === 'create' ? a[2] : '';
     if (src && isDev(src) && (j.lines || []).some(l => READ_ERROR.test(l))) add('life', 'q-red', 'Laufwerk hat Lesefehler', 'Jetzt schonend sichern: überspringt defekte Stellen und lässt sich fortsetzen.', link('rescue', { dev: src }));
+    // Der Strich über dem Ergebnis steht nur da, wenn es ein Ergebnis gibt (nicht bei „abgebrochen“ oder fehlenden Rechten)
+    if ((cmd === 'check' || (cmd === 'smart' && a.includes('--wait'))) && isDev(sub) && (j.lines || []).some(l => l.startsWith('──'))) add('life', 'q-red', 'Daten jetzt sichern', 'Schonend: überspringt defekte Stellen und lässt sich fortsetzen.', link('rescue', { dev: sub }));
     if (cmd === 'encrypt' && (a.includes('--keep') || a.includes('--resume')) && (j.lines || []).some(l => l.includes('--resume') && !/^\s*»/.test(l))) add('refresh', 'q-blue', 'Verschlüsselung fortsetzen', 'fpt macht dort weiter, wo es aufgehört hat. Bis dahin nicht formatieren.', link('encresume', { dev: sub }));
     if (cmd === 'part' && (j.lines || []).some(l => l.includes('--resume') && !/^\s*»/.test(l))) add('refresh', 'q-blue', 'Umbau fortsetzen', 'fpt macht dort weiter, wo es aufgehört hat. Bis dahin die Partitionen nicht benutzen.', link('presume', { dev: a[2] }));
     return out;
@@ -65,8 +67,11 @@ function nextSteps(j) {
     add('pie', 'q-violet', 'Partition anlegen', 'Erst mit einer Partition lässt sich das Laufwerk benutzen.', link('padd', { dev: a[2] }));
   } else if (cmd === 'part' && ['shrink', 'platz'].includes(sub)) {
     add('pie', 'q-violet', 'Partition anlegen', 'Im frei gewordenen Platz.', link('padd', { dev: a[2] }));
-  } else if (cmd === 'smart' && a.includes('--test')) {
-    add('pulse', 'q-cyan', 'Ergebnis ansehen', 'Der Selbsttest läuft im Laufwerk weiter. Kurz: rund 2 Minuten, lang: mehrere Stunden.', link('smart', { dev: sub }));
+  } else if (cmd === 'check') {
+    add('pulse', 'q-cyan', 'Kurzen Selbsttest starten', 'Das Laufwerk prüft sich selbst, rund 2 Minuten.', link('smart', { dev: sub, test: 'short' }));
+    add('search', 'q-blue', 'Ganze Oberfläche prüfen', 'Liest jede Stelle, je nach Größe mehrere Stunden.', link('surface', { dev: sub }));
+  } else if (cmd === 'smart' && a.includes('--test') && !a.includes('--wait') && !a.includes('abort')) {
+    add('pulse', 'q-cyan', 'Fortschritt und Ergebnis ansehen', 'Der Selbsttest läuft im Laufwerk weiter, auch wenn du fpt schließt. Der lange Test dauert mehrere Stunden.', link('smart', { dev: sub, test: 'wait' }));
   }
   return out;
 }

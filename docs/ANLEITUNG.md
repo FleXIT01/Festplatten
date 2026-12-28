@@ -45,6 +45,7 @@ die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte
 | USB-Stick oder Laufwerk verschlüsseln | Verschlüsselung → **Laufwerk oder USB-Stick verschlüsseln** | `fpt encrypt` |
 | Dateien verschlüsselt verschicken | Verschlüsselung → **Dateien oder Ordner verschlüsseln (ZIP)** | `fpt encrypt … --zip` |
 | Eigenes Kennwort vergessen | Verschlüsselung → **Kennwort suchen** | `fpt crack` |
+| Ist das (gebrauchte) Laufwerk in Ordnung? | Diagnose → **Laufwerks-Check** | `fpt check` |
 | Ist der billige Stick wirklich so groß? | Diagnose → **Fälschungstest USB/SD** | `fpt fakecheck` |
 | Ist die Platte noch gesund? | Diagnose → **Gesundheit / SMART** | `fpt smart` |
 | Windows startet nach Klonen/Umbau nicht mehr | USB & Start → **Windows-Startreparatur** | `fpt bootrepair` |

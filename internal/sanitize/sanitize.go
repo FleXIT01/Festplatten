@@ -249,7 +249,7 @@ func CheckWholeDrive(d disk.Device) error {
 	if d.IsFile() || !disk.IsPartition(d.Path()) {
 		return nil
 	}
-	return fmt.Errorf("%s ist eine Partition. Eine Löschung durch die Firmware trifft immer das ganze Laufwerk mit allen Partitionen – dafür das Laufwerk selbst angeben, oder nur diese Partition überschreiben (fpt wipe %s)", d.Path(), d.Path())
+	return fmt.Errorf("%s ist nur ein Teil eines Laufwerks (Partition oder LVM). Löschbefehle der Firmware treffen immer das ganze Laufwerk mit allem, was darauf ist – dafür das Laufwerk selbst angeben, oder nur diesen Teil überschreiben (fpt wipe %s)", d.Path(), d.Path())
 }
 
 // Usable prüft, ob das Verfahren auf diesem Laufwerk laufen kann – bevor irgendetwas geschrieben wird.

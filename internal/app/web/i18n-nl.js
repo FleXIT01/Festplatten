@@ -1274,5 +1274,16 @@ window.FPT_XL = {
   "What did you want to do?": "Wat wilde je doen?",
   "What happened instead?": "Wat gebeurde er in plaats daarvan?",
   "Please do not type any passwords or keys here.": "Typ hier geen wachtwoorden of sleutels.",
-  "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.": "Wil je nog even opschrijven wat je wilde doen en wat er gebeurde? Eén zin is genoeg. Nog een klik verstuurt het zo."
+  "Could you add what you wanted to do and what happened? One sentence is enough. Another click sends it as it is.": "Wil je nog even opschrijven wat je wilde doen en wat er gebeurde? Eén zin is genoeg. Nog een klik verstuurt het zo.",
+  "Drive check": "Schijfcheck",
+  "Health, read sample and speed in about a minute, then a clear verdict. Read-only – also handy when buying used.": "Gezondheid, leessteekproef en snelheid in ongeveer een minuut, dan een duidelijk oordeel. Leest alleen – ook handig bij tweedehands kopen.",
+  "watch the running test, show the result": "lopende test volgen, resultaat tonen",
+  "Start a short self-test": "Korte zelftest starten",
+  "The drive checks itself, about 2 minutes.": "De schijf controleert zichzelf, ongeveer 2 minuten.",
+  "Check the whole surface": "Het hele oppervlak controleren",
+  "Reads every spot, several hours depending on the size.": "Leest elke plek, meerdere uren afhankelijk van de grootte.",
+  "View progress and result": "Voortgang en resultaat bekijken",
+  "The self-test keeps running inside the drive, even if you close fpt. The long test takes several hours.": "De zelftest loopt in de schijf door, ook als je fpt sluit. De lange test duurt meerdere uren.",
+  "Back up the data now": "Gegevens nu veiligstellen",
+  "Gentle: skips defective spots and can be resumed.": "Voorzichtig: slaat defecte plekken over en kan worden hervat."
 };
