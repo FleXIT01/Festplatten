@@ -79,10 +79,27 @@ func checkDisk(t *testing.T, img string, files map[string][]byte, orig string) {
 	}
 }
 
+// emptyMB zählt die Stellen (je 1 MB), an denen im Ziel nichts steht, obwohl die Quelle dort Daten hat.
+func emptyMB(t *testing.T, src, dst string) (n int) {
+	a, err := os.ReadFile(src)
+	b, err2 := os.ReadFile(dst)
+	if err != nil || err2 != nil || len(a) != len(b) {
+		t.Fatalf("%v %v, %d und %d Byte", err, err2, len(a), len(b))
+	}
+	empty := make([]byte, 1<<20)
+	for o := 0; o+len(empty) <= len(a); o += len(empty) {
+		if bytes.Equal(b[o:o+len(empty)], empty) && !bytes.Equal(a[o:o+len(empty)], empty) {
+			n++
+		}
+	}
+	return n
+}
+
 func TestCloneAndImageUsedOnly(t *testing.T) {
 	img, files := buildDisk(t)
 	dir := t.TempDir()
-	// Klonen auf ein „Laufwerk“ mit altem Inhalt (Muster 0xAA): freie Bereiche bleiben dort unverändert
+	// Klonen in eine vorhandene Datei mit altem Inhalt (Muster 0xAA): Sie entsteht neu, freie Bereiche bleiben leer.
+	// (Auf einem Laufwerk bleibt dort der alte Inhalt stehen, das prüft imaging/TestCloneUnbenutzt.)
 	dst := filepath.Join(dir, "ziel.img")
 	os.WriteFile(dst, bytes.Repeat([]byte{0xAA}, 128<<20), 0o644)
 	out := mustOK(t, "clone", img, dst, "--used-only", "--verify")
@@ -90,8 +107,8 @@ func TestCloneAndImageUsedOnly(t *testing.T) {
 		t.Fatalf("clone --used-only:\n%s", out)
 	}
 	checkDisk(t, dst, files, img)
-	if b, _ := os.ReadFile(dst); !bytes.Contains(b, bytes.Repeat([]byte{0xAA}, 1<<20)) {
-		t.Error("freier Bereich wurde trotzdem geschrieben")
+	if skipped := emptyMB(t, img, dst); skipped < 40 {
+		t.Errorf("freie Bereiche wurden mitkopiert: nur %d MB übersprungen", skipped)
 	}
 	// komprimiertes Image nur der belegten Bereiche, zurückspielen
 	gz := filepath.Join(dir, "sicherung.img.gz")

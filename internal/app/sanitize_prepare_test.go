@@ -2,6 +2,7 @@ package app
 
 import (
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -21,6 +22,10 @@ func TestSanitizeUnfreeze(t *testing.T) {
 		{"sim:ata:stick", false, []string{"Standby ist nicht nötig", "NICHT gelöscht", "unbestätigt", "Sicher löschen"}},
 		{"sim:ata:nohw", false, []string{"kein nutzbares Löschverfahren", "Sicher löschen"}},
 	} {
+		// macOS lässt keine Hardware-Befehle durch: Dort wird dem Stick gar kein Verfahren angeboten
+		if runtime.GOOS == "darwin" && c.dev == "sim:ata:stick" {
+			c.want = []string{"Standby ist nicht nötig", "kein nutzbares Löschverfahren", "Sicher löschen"}
+		}
 		dir := t.TempDir()
 		code, out := runFpt(t, "sanitize", c.dev+":"+filepath.Base(dir)+"u", "--unfreeze", "--cert-dir", dir)
 		if (code == 0) != c.ok {
