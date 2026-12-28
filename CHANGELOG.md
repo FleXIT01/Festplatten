@@ -19,6 +19,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Geändert
 
+- **Neue Bilder und Videos** in Anleitung, README und auf der Startseite, auf Deutsch und Englisch, dazu je ein Bild
+  vom Laufwerks-Check und vom Fälschungstest (alles mit erfundenen Laufwerken).
 - **Fälschungstest fragt in der Oberfläche nach:** Er schreibt kurz auf das Laufwerk, und bei einer Fälschung können
   Dateien verloren gehen. Die Beschreibung verspricht nicht mehr „datenerhaltend“.
 - **Fälschungstest und Laufwerks-Check** nennen dasselbe Laufwerk jetzt gleich (statt einmal „HDD“, einmal

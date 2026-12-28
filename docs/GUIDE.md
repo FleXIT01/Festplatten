@@ -206,7 +206,7 @@ On the right are **active jobs**, **recommendations** and the latest **certifica
 history**, which fills up over time. **Search** (Ctrl+K) finds every function and drive. On a phone everything is
 stacked:
 
-<img src="bilder/08-handy.png" width="280" alt="Overview on a phone (German)">
+<img src="bilder/08-handy-en.png" width="280" alt="Overview on a phone">
 
 On the left is the **sidebar** with all tasks, the **Jobs** (running and finished operations), the **Certificates** and
 **Info & help**. At the bottom: **Theme** (light/dark), the **language list** and **Quit**.
