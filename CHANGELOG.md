@@ -32,6 +32,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Behoben
 
+- **„127.0.0.1 nicht erreichbar“ nach dem Standby:** War der Rechner länger im Standby, konnte sich fpt beim Aufwachen
+  beenden, obwohl das Fenster noch offen war. Jetzt hat die Seite nach dem Aufwachen wieder volle 3 Minuten, um sich zu
+  melden.
+- **Läuft fpt nicht mehr,** steht das jetzt groß im offen gebliebenen Fenster, mit dem Hinweis, was zu tun ist (am Handy:
+  Verbindung prüfen). Vorher reagierte die Seite einfach nicht mehr.
 - **Falscher Browser unter Linux:** Läuft fpt mit Administratorrechten, fand es als Snap oder Flatpak installierte
   Browser nicht und nahm einen anderen, zum Beispiel Chrome statt des Standardbrowsers Firefox unter Ubuntu.
 - **Hardware-Löschung: Bildschirm kurz schwarz, dann Fehler (#33):** Mit dem Haken zum Aufheben der BIOS-Sperre ging der

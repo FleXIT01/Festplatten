@@ -194,6 +194,27 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     else ok(`Partitionen bearbeiten sagt bei „${name}“, woran es liegt`);
   }
 
+  // fpt weg: große Meldung; ein kurzer Aussetzer zählt nicht, und kommt fpt wieder, verschwindet sie
+  {
+    const auftraege = u => u.pathname === '/api/jobs', weg = r => r.abort('connectionrefused');
+    const sichtbar = () => page.evaluate(() => { const g = document.querySelector('#gone'); return g ? g.textContent : ''; });
+    await page.route(auftraege, weg);
+    await page.waitForTimeout(3000);
+    await page.unroute(auftraege, weg);
+    await page.waitForTimeout(6000);
+    if (await sichtbar()) fail('Meldung „läuft nicht mehr“ schon nach einem kurzen Aussetzer');
+    for (const [name, lokal, want] of [['am Rechner', true, /läuft nicht mehr|no longer running/], ['am Handy', false, /Keine Verbindung|No connection/]]) {
+      await page.evaluate(l => { S.info.local = l; }, lokal);
+      await page.route(auftraege, weg);
+      const text = await page.waitForSelector('#gone', { timeout: 30000 }).then(sichtbar).catch(() => '');
+      await page.unroute(auftraege, weg);
+      const fort = await page.waitForSelector('#gone', { state: 'detached', timeout: 15000 }).then(() => true).catch(() => false);
+      if (!want.test(text) || !fort) fail(`fpt weg, ${name}: „${text}“, ${fort ? 'wieder verschwunden' : 'bleibt stehen'}`);
+      else ok(`fpt weg, ${name}: Meldung kommt und geht wieder`);
+    }
+    await page.evaluate(() => { S.info.local = true; });
+  }
+
   // Ausgewählte Aufträge wirklich ausführen (per Klick auf „Starten“, Bestätigung wie ein Mensch)
   const runs = [
     ['undelete', 'sim:ata:r1'], ['carve', 'sim:ata:r2'], ['pscan', 'sim:ata:r3'], ['imgc', 'sim:ata:r4'],

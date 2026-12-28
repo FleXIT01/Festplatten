@@ -1300,5 +1300,9 @@ window.FPT_XL = {
   "Open the report for the seller": "Apri il rapporto per il venditore",
   "As a PDF, to print or send along.": "In PDF, da stampare o allegare.",
   "This drive has no partition table – there is nothing to edit. “New partition table” creates one.": "Questa unità non ha una tabella delle partizioni: non c’è nulla da modificare. «Nuova tabella delle partizioni» ne crea una.",
-  "This drive has no partitions – there is nothing to edit.": "Questa unità non ha partizioni: non c’è nulla da modificare."
+  "This drive has no partitions – there is nothing to edit.": "Questa unità non ha partizioni: non c’è nulla da modificare.",
+  "fpt is no longer running.": "fpt non è più in esecuzione.",
+  "Please close this window and start fpt again.": "Chiudi questa finestra e riavvia fpt.",
+  "No connection to fpt": "Nessuna connessione a fpt",
+  "Check that the computer is switched on and both devices are in the same Wi-Fi. If fpt is no longer running there, start it again and scan the QR code once more.": "Controlla che il computer sia acceso e che i due dispositivi siano sulla stessa rete Wi-Fi. Se lì fpt non è più in esecuzione, riavvialo e scansiona di nuovo il codice QR."
 };

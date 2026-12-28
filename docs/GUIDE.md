@@ -436,6 +436,9 @@ has that the current state no longer has.
 
 * **No window opens:** fpt needs Edge, Chrome, Chromium or Brave, otherwise it uses the default browser.
   On Linux without a desktop: `sudo fpt gui --no-window` and open the shown address (e.g. via SSH tunnel).
+* **"fpt is no longer running." / "127.0.0.1 refused to connect":** fpt has ended while the window stayed open. Close
+  the window and start fpt again. On a phone (remote control) it says "No connection to fpt" instead: check that the
+  computer is running and both devices are in the same Wi-Fi.
 * **No drives visible / "without administrator rights":** the rights prompt was declined – quit and
   restart fpt and confirm it (Windows: right-click → "Run as administrator"; Linux/macOS: `sudo fpt gui`).
 * **A drive is missing:** newly connected drives appear on their own after about 2 seconds, otherwise click **Refresh**; connect USB drives directly, not via a passive hub.

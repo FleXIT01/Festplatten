@@ -3,7 +3,7 @@
 
 // ---------- Aufträge ----------
 async function refreshJobs() {
-  try { S.jobs = (await api('/api/jobs', { cache: 'no-store' })) || []; } catch (e) { return; }
+  try { S.jobs = (await apiAlive('/api/jobs')) || []; } catch (e) { return; }
   let anyDone = false; // gerade fertig geworden: Belegung und Zertifikate können sich geändert haben
   for (const j of S.jobs) {
     if (j.done && S.seenDone[j.id] === false) {
@@ -133,10 +133,12 @@ function renderHWSubmit(box, job) {
 // Nach dem Aktualisieren: fpt mit der neuen Fassung neu starten (gleiche Adresse) und die Seite neu laden.
 async function restartAfterUpdate(box) {
   const old = S.info && S.info.version;
+  S.restarting = true; // fpt ist kurz weg – keine Meldung „läuft nicht mehr“
   box.innerHTML = `<div class="card ok" style="margin-top:12px"><b>${ic('refresh')} Aktualisiert – fpt startet neu …</b><p class="small mut" id="rsMsg" style="margin:6px 0 0">Das Fenster lädt gleich neu.</p></div>`;
   let r;
   try { r = await post('/api/restart', {}); } catch (e) { r = { error: e.message }; }
   if (r && r.error) {
+    S.restarting = false;
     box.innerHTML = `<div class="card" style="margin-top:12px"><b>Aktualisiert.</b><p class="small" style="margin:6px 0">${esc(r.error)}</p><button class="primary" id="rsAgain">${ic('refresh')} Jetzt neu starten</button></div>`;
     $('#rsAgain').onclick = () => restartAfterUpdate(box);
     return;
@@ -148,6 +150,7 @@ async function restartAfterUpdate(box) {
       if (info && info.version && info.version !== old) { location.reload(); return; }
     } catch (e) { /* alte Fassung schon beendet, neue noch nicht bereit */ }
   }
+  S.restarting = false;
   const m = $('#rsMsg');
   if (m) m.textContent = 'Die neue Fassung meldet sich nicht – bitte fpt von Hand neu starten.';
 }

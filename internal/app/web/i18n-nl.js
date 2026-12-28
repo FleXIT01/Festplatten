@@ -1300,5 +1300,9 @@ window.FPT_XL = {
   "Open the report for the seller": "Rapport voor de verkoper openen",
   "As a PDF, to print or send along.": "Als pdf, om af te drukken of mee te sturen.",
   "This drive has no partition table – there is nothing to edit. “New partition table” creates one.": "Deze schijf heeft geen partitietabel – er valt niets te bewerken. ‘Nieuwe partitietabel’ maakt er een aan.",
-  "This drive has no partitions – there is nothing to edit.": "Deze schijf heeft geen partities – er valt niets te bewerken."
+  "This drive has no partitions – there is nothing to edit.": "Deze schijf heeft geen partities – er valt niets te bewerken.",
+  "fpt is no longer running.": "fpt draait niet meer.",
+  "Please close this window and start fpt again.": "Sluit dit venster en start fpt opnieuw.",
+  "No connection to fpt": "Geen verbinding met fpt",
+  "Check that the computer is switched on and both devices are in the same Wi-Fi. If fpt is no longer running there, start it again and scan the QR code once more.": "Controleer of de computer aan staat en beide apparaten op hetzelfde wifinetwerk zitten. Draait fpt daar niet meer, start het dan opnieuw en scan de QR-code nog eens."
 };

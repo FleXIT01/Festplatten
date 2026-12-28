@@ -145,7 +145,7 @@ func TestWindowNone(t *testing.T) {
 	w := testWindow(t, &n, end)
 	w.show(&guiOptions{noWindow: true})
 	w.started = time.Now().Add(-time.Hour)
-	if closed, _ := w.pageClosed(); closed || n != 0 {
+	if closed, _ := w.pageClosed(time.Now()); closed || n != 0 {
 		t.Errorf("geschlossen=%v, %d Fenster", closed, n)
 	}
 	openWindow = func(string, string) (func(), error) { return nil, errors.New("kein Browser") }

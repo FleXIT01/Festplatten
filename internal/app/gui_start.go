@@ -195,6 +195,7 @@ type guiWindow struct {
 	done      chan struct{} // Prozess des eigenen Fensters beendet
 	handedOff bool
 	handoffAt int64 // Prozessende bei der Übergabe; 0 = die Seite hatte sich da noch nie gemeldet
+	checked   int64 // letzte Prüfung in Unix-Millisekunden, siehe woke
 }
 
 func (w *guiWindow) show(o *guiOptions) {
@@ -274,7 +275,7 @@ func (w *guiWindow) wait() {
 				w.s.stopAll(30 * time.Second)
 				return
 			}
-			closed, sure := w.pageClosed()
+			closed, sure := w.pageClosed(time.Now())
 			if !closed {
 				continue
 			}
@@ -290,15 +291,35 @@ func (w *guiWindow) wait() {
 
 // pageClosed: Standardbrowser oder übergebenes Fenster ist an den fehlenden Lebenszeichen als geschlossen erkannt.
 // sure: Die Seite wurde wirklich geschlossen – sonst schläft vielleicht nur der Rechner oder der Browser.
-func (w *guiWindow) pageClosed() (closed, sure bool) {
+func (w *guiWindow) pageClosed(now time.Time) (closed, sure bool) {
+	w.woke(now)
 	if w.none || (w.own && !w.handedOff) {
 		return false, false
 	}
-	now, beat, bye := time.Now(), w.s.lastBeat.Load(), w.s.byeAt.Load()
+	beat, bye := w.s.lastBeat.Load(), w.s.byeAt.Load()
 	if w.handedOff && closedEarly(now, w.handoffAt, w.s.lastReq.Load()) {
 		return true, true
 	}
 	return pageGone(now, w.started, beat, bye, atomic.LoadInt32(&w.s.beats)), bye >= beat
+}
+
+// sleepJump: Geprüft wird jede Sekunde. Liegt zwischen zwei Prüfungen so viel Zeit, hat der Rechner geschlafen.
+const sleepJump = 10 * time.Second
+
+// woke erkennt den Standby und gibt der Seite danach wieder die volle Zeit, sich zu melden – sonst beendete sich
+// fpt beim Aufwachen, bevor die Seite wieder an der Reihe ist. Verglichen wird die Uhrzeit (Millisekunden seit
+// 1970): Gos interne Uhr steht unter Linux im Standby. Eine schon eingegangene Abmeldung gilt weiter.
+func (w *guiWindow) woke(now time.Time) {
+	n := now.UnixMilli()
+	slept := w.checked > 0 && n-w.checked > sleepJump.Milliseconds()
+	w.checked = n
+	if !slept {
+		return
+	}
+	w.started, w.handoffAt = now, 0
+	if beat, bye := w.s.lastBeat.Load(), w.s.byeAt.Load(); bye == 0 || bye < beat {
+		w.s.lastBeat.Store(n)
+	}
 }
 
 // windowHandoffTime: Endet der Browser-Prozess so schnell nach dem Start, hat er das Fenster übergeben (siehe

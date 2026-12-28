@@ -841,7 +841,11 @@ const EN = {
   "Bericht für den Händler öffnen": "Open the report for the seller",
   "Als PDF, zum Ausdrucken oder Mitschicken.": "As a PDF, to print or send along.",
   "Auf diesem Laufwerk ist keine Partitionstabelle – es gibt nichts zu bearbeiten. Eine neue legt „Neue Partitionstabelle“ an.": "This drive has no partition table – there is nothing to edit. “New partition table” creates one.",
-  "Auf diesem Laufwerk sind keine Partitionen – es gibt nichts zu bearbeiten.": "This drive has no partitions – there is nothing to edit."
+  "Auf diesem Laufwerk sind keine Partitionen – es gibt nichts zu bearbeiten.": "This drive has no partitions – there is nothing to edit.",
+  "fpt läuft nicht mehr.": "fpt is no longer running.",
+  "Bitte dieses Fenster schließen und fpt neu starten.": "Please close this window and start fpt again.",
+  "Keine Verbindung zu fpt": "No connection to fpt",
+  "Prüfe, ob der Rechner eingeschaltet ist und beide Geräte im selben WLAN sind. Läuft fpt dort nicht mehr, starte es neu und scanne den QR-Code noch einmal.": "Check that the computer is switched on and both devices are in the same Wi-Fi. If fpt is no longer running there, start it again and scan the QR code once more."
 };
 
 // Texte mit eingesetzten Werten
