@@ -48,6 +48,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Besitzer und Länge der Datei und Verknüpfungen bleiben wie bisher; ließe sich das nicht erhalten (etwa bei einer festen
   Verknüpfung), schreibt fpt wie bisher direkt hinein und sagt es. Nach einem Abbruch steht da, welche Datei die alte und
   welche unfertig ist. Ein mit 2.15.0 angefangener Klon wird fortgesetzt.
+- **Abbild-Datei mit krummer Größe klonen:** War die Größe einer Quelldatei kein Vielfaches von 4096 Byte, brach das
+  Klonen am Ende mit „invalid argument“ ab (Linux).
 - **Absturz bei beschädigtem XFS:** Ein Superblock mit unmöglicher Sektorgröße brachte fpt zum Absturz.
 - **„Zeitachse erstellen“** scheiterte, wenn der Zielordner noch nicht existierte – beim vorgeschlagenen Ordner also
   beim ersten Mal. Jetzt legt fpt ihn an.

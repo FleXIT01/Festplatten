@@ -335,7 +335,7 @@ func openFile(path string, o OpenOptions) (Device, error) {
 		return nil, err
 	}
 	d := &dev{f: f, path: path, size: st.Size(), sector: 512, phys: 512, isFile: true}
-	if o.Direct {
+	if o.Direct && st.Size()%4096 == 0 { // bei krummer Größe ließe sich das Ende nicht direkt lesen
 		d.direct = setNoCache(f)
 	}
 	return d, nil
