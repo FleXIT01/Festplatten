@@ -127,7 +127,8 @@ window.addEventListener('hashchange', () => drawer(false));
   renderBanner();
   await refreshJobs();
   S.mark = (await api('/api/disk-mark').catch(() => ({}))).mark; // vor der Liste: was danach angesteckt wird, fällt auf
-  await loadDisks(false).catch(() => { });
+  // Die Übersicht liest selbst ein (Laufwerk für Laufwerk); jede andere Seite braucht die Laufwerke vorher.
+  if ((location.hash || '#/').slice(2).split('?')[0]) await loadDisks(false).catch(() => { });
   // Inzwischen schon einen Assistenten geöffnet? Nur die Laufwerke nachtragen, sonst wären Eingaben weg und ein
   // gerade geklickter Start bräche ab.
   if (routeGen !== g && location.hash.startsWith('#/task/') && $('#form')) showDisks([]);

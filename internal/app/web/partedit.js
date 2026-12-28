@@ -193,13 +193,18 @@ function healthChip(hv, temp) {
   const k = hv === 'GUT' ? 'ok' : hv === 'VORSICHT' ? 'warn' : hv === 'SCHLECHT' ? 'bad' : '';
   return `<span class="chip ${k}">${esc(hv)}</span>` + (temp > 0 ? ` <span class="chip">${temp} °C</span>` : '');
 }
-function toggleVirtual(on) { const g = routeGen; S.showVirtual = on; S.diskSmart = false; loadDisks(false).then(() => { if (!stillShown(g)) return; renderDash($('#view')); loadDisks(true).then(() => { if (stillShown(g)) renderDash($('#view')); }).catch(() => { }); }); }
+function toggleVirtual(on) { S.showVirtual = on; S.diskSmart = false; S.dashList = null; viewDashboard($('#view')); }
 // „Aktualisieren“-Knöpfe: neu einlesen, aber nur zeichnen, wenn die Seite noch offen ist
 function refreshDash() { const g = routeGen; loadDisks(true).then(() => { S.usage = {}; if (stillShown(g)) renderDash($('#view')); }); }
 function refreshTaskDisks() { const g = routeGen; loadDisks(false).then(() => { if (stillShown(g)) renderTask($('#view')); }); }
+// Laufwerke für die Übersicht einlesen; kehrt zurück, sobald die Liste da ist. Gelesen wird im Hintergrund weiter.
+function readDashDisks() {
+  if (!S.dashList) S.dashList = new Promise(listed => loadDisks(true, listed).catch(() => { }).finally(() => { listed(); S.dashList = null; }));
+  return S.dashList;
+}
 async function viewDashboard(v) {
   v.innerHTML = `<h1>Übersicht</h1><p class="sub">Alle angeschlossenen Laufwerke. Klicken für Details und Aktionen.</p><div class="empty">Laufwerke werden gelesen …</div>`;
   const g = routeGen; // während die Laufwerke gelesen werden, kann schon eine andere Seite offen sein
-  if (!S.disks.length || !S.diskSmart) { await loadDisks(false); if (!stillShown(g)) return; renderDash(v); loadDisks(true).then(() => { if (stillShown(g)) renderDash(v); }).catch(() => { }); }
-  else renderDash(v);
+  if (!S.disks.length || !S.diskSmart) { await readDashDisks(); if (!stillShown(g)) return; }
+  renderDash(v);
 }

@@ -54,7 +54,7 @@ function dashStats() {
   const total = realDisks().reduce((a, d) => a + d.size, 0);
   const bad = S.disks.filter(d => d.health === 'SCHLECHT' || d.health === 'VORSICHT').length;
   const known = S.disks.some(d => d.health === 'GUT') || bad;
-  const health = !S.diskSmart ? '…' : bad ? `<span class="t-warn">${bad} auffällig</span>` : known ? '<span class="t-ok">alles gut</span>' : '<span>unbekannt</span>';
+  const health = !S.diskSmart && !bad ? '…' : bad ? `<span class="t-warn">${bad} auffällig</span>` : known ? '<span class="t-ok">alles gut</span>' : '<span>unbekannt</span>';
     setHTML($('#dStats'), `${stat('hdd', 'q-blue', 'Laufwerke', realDisks().length)}${stat('pie', 'q-violet', 'Gesamtkapazität', sz(total))}${stat('pulse', bad ? 'q-amber' : known ? 'q-green' : 'q-blue', 'Gesundheit', health)}${stat('list', 'q-cyan', 'Laufende Aufträge', S.jobs.filter(j => !j.done).length, 'dRunning')}`);
 }
 
@@ -76,7 +76,7 @@ function dashDisks() {
   else h = `<table class="disks"><thead><tr><th>Laufwerk</th><th>Typ</th><th>Größe</th><th>Zustand</th><th>Belegt</th></tr></thead><tbody>` + list.map(d => `<tr data-click="nav" data-href="${esc(diskURL(d.path))}">
       <td class="c-name"><div class="dname"><i class="qi ${isExternal(d) ? 'q-amber' : /SSD/.test(d.media) ? 'q-blue' : 'q-violet'}">${ic(mediaIcon(d), 20)}</i><div><a href="${esc(diskURL(d.path))}"><b>${esc(d.model || d.name || d.path)}</b></a><span class="mut small mono">${esc(d.path)}</span></div></div></td>
       <td class="c-type"><span>${esc(d.media)}</span>${d.transport && d.transport !== 'nvme' ? `<span class="mut small mono">${esc(d.transport.toUpperCase())}</span>` : ''}${d.system ? '<span class="chip acc" title="Das laufende System – zum Löschen gesperrt">System</span>' : ''}</td>
-      <td class="c-size">${sz(d.size)}</td><td class="c-health">${healthChip(d.health, d.temp) || (S.diskSmart && !d.pending ? '<span class="mut small">unbekannt</span>' : '<span class="mut small">…</span>')}</td>
+      <td class="c-size">${sz(d.size)}</td><td class="c-health">${healthChip(d.health, d.temp) || ((S.diskSmart || d.checked) && !d.pending ? '<span class="mut small">unbekannt</span>' : '<span class="mut small">…</span>')}</td>
       <td class="c-use" data-use="${esc(d.path)}">${usageCell(d)}</td></tr>`).join('') + '</tbody></table>';
   setHTML($('#dDisks'), h);
 }
@@ -85,28 +85,23 @@ function setDiskFilter(el) {
   for (const b of $$('.seg [data-f]')) b.setAttribute('aria-pressed', String(b === el));
   dashDisks();
 }
-// Belegung nacheinander nachladen (nur lesend). Sterbende Laufwerke werden dafür nicht angefasst.
-async function dashUsage() {
-  const g = routeGen;
-  if (!$('#dDisks')) return;
-  // Es liest immer nur ein Durchgang. Kommt währenddessen ein neuer Wunsch (Seite verlassen und wieder
-  // geöffnet, neu eingelesen), beginnt danach ein weiterer – sonst bliebe „…“ stehen.
-  if (S.usageBusy) { S.usageAgain = true; return; }
-  S.usageBusy = true;
-  try {
-    for (const d of [...S.disks]) {
-      if (S.usage[d.path] || d.pending) continue;
-      if (!S.diskSmart || !stillShown(g)) break; // erst den Zustand kennen, dann lesen
-      let u = { used: 0, known: 0, unknown: d.size };
-      if (d.health !== 'SCHLECHT') u = await api('/api/usage?path=' + encodeURIComponent(d.path)).catch(() => u);
-      if (!S.disks.some(x => sameDisk(x, d))) continue; // inzwischen abgesteckt
-      S.usage[d.path] = u;
-      if (!stillShown(g)) break;
-      dashDisks();
-      dashTips();
-    }
-  } finally { S.usageBusy = false; }
-  if (S.usageAgain) { S.usageAgain = false; dashUsage(); }
+// Belegung nachladen (nur lesend), jedes Laufwerk für sich – ein träges hält die anderen nicht auf. Höchstens vier
+// gleichzeitig, der Browser braucht Verbindungen auch für den Rest. Sterbende Laufwerke werden nicht angefasst.
+function dashUsage() {
+  if (!S.usageBusy) S.usageBusy = new Set();
+  for (const d of S.disks) {
+    if (!$('#dDisks') || S.usageBusy.size >= 4) return;
+    if (S.usage[d.path] || d.pending || !(S.diskSmart || d.checked) || S.usageBusy.has(d.path)) continue; // erst den Zustand kennen
+    readUsage(d);
+  }
+}
+async function readUsage(d) {
+  S.usageBusy.add(d.path);
+  let u = { used: 0, known: 0, unknown: d.size };
+  if (d.health !== 'SCHLECHT') u = await api('/api/usage?path=' + encodeURIComponent(d.path)).catch(() => u);
+  S.usageBusy.delete(d.path);
+  if (S.disks.some(x => sameDisk(x, d))) S.usage[d.path] = u; // sonst inzwischen abgesteckt
+  if ($('#dDisks')) { dashDisks(); dashTips(); dashUsage(); }
 }
 
 // ---------- Aufträge ----------

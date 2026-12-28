@@ -31,17 +31,52 @@ function takeDisks(next) {
   for (const d of gone) if (S.usage) delete S.usage[d.path];
   if (gone.length) dropPicked(gone);
 }
-async function loadDisks(smart) {
-  const n = S.loadN = (S.loadN || 0) + 1;
-  const list = (await api('/api/disks?' + (smart ? 'smart=1' : '') + allParam())) || [];
-  if (n === S.loadN) takeDisks(list);
-  else for (const d of S.disks) { // inzwischen gibt es eine neuere Liste: nur den Zustand ergänzen
-    const l = list.find(l => sameDisk(l, d));
-    if (l && l.health && !d.health) { d.health = l.health; d.temp = l.temp; }
+// fpt schickt zeilenweise: erst die ganze Liste (noch kein Laufwerk gelesen), dann jedes Laufwerk, sobald es
+// gelesen ist.
+async function streamDisks(query, onLine) {
+  const r = await fetch('/api/disks?stream=1&' + query, { headers: { 'X-FPT-Token': T } });
+  if (!r.ok) throw new Error((await r.text()) || r.statusText);
+  const reader = r.body.getReader(), dec = new TextDecoder();
+  let rest = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    const lines = (rest + dec.decode(value || new Uint8Array(), { stream: !done })).split('\n');
+    rest = lines.pop();
+    for (const l of lines) if (l) onLine(JSON.parse(l));
+    if (done) return;
   }
-  if (smart) { await loadChanges(); S.diskSmart = true; }
+}
+// Liest die Laufwerke neu ein. listed() kommt, sobald die Liste da ist; fertig ist die Funktion erst, wenn alle
+// gelesen sind. Jedes erscheint sofort – ein träges hält die anderen nicht auf.
+async function loadDisks(smart, listed) {
+  const n = S.loadN = (S.loadN || 0) + 1;
+  let first = true;
+  await streamDisks((smart ? 'smart=1' : '') + allParam(), line => {
+    if (!first) return takeDisk(line, smart);
+    first = false;
+    if (n === S.loadN) takeDisks(line.map(d => {
+      const o = S.disks.find(o => sameDisk(o, d));
+      return o ? { ...d, table: o.table, fptLive: o.fptLive, checked: o.checked, pending: o.pending } : { ...d, pending: true };
+    }));
+    showRead();
+    if (listed) listed();
+  });
+  if (smart) { await loadChanges(); S.diskSmart = true; showRead(); }
   return S.disks;
 }
+// Ein fertig gelesenes Laufwerk eintragen. checked: sein Zustand ist bekannt (oder nicht feststellbar).
+function takeDisk(row, smart) {
+  let hit = false;
+  S.disks = S.disks.map(o => {
+    if (!sameDisk(o, row)) return o;
+    hit = true;
+    return { ...o, ...row, table: row.table, fptLive: row.fptLive, health: smart ? row.health : o.health, temp: smart ? row.temp : o.temp, checked: smart || o.checked, pending: false };
+  });
+  if (hit) showRead();
+}
+// Beim Einlesen nur Übersicht und Assistenten nachziehen. Die Laufwerksseite liest selbst – auch eine, deren Pfad
+// gar nicht in der Liste steht; sie darf dadurch nicht als „abgesteckt“ gelten.
+function showRead() { if (!(location.hash || '').startsWith('#/disk/')) showDisks([]); }
 
 // Ein im Assistenten gewähltes Laufwerk ist weg oder ein anderes heißt jetzt so: Auswahl aufheben.
 // Sonst zeigte sie still auf das falsche Laufwerk – beim Löschen wäre das fatal.

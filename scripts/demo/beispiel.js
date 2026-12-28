@@ -58,7 +58,12 @@ async function vorgeben(page, lang, extra = {}) {
     '/api/disk': q => { const x = d.disks.find(x => x.path === q.get('path')); return x && x.path !== STICK && { ...detailMit(d, x, q) }; }, ...extra,
   };
   for (const [name, f] of Object.entries(routes)) {
-    await page.route(u => u.pathname === name, r => { const j = f(new URL(r.request().url()).searchParams); return j ? r.fulfill({ json: j }) : r.continue(); });
+    await page.route(u => u.pathname === name, r => {
+      const q = new URL(r.request().url()).searchParams, j = f(q);
+      if (!j) return r.continue();
+      // die Laufwerksliste kommt mit ?stream=1 zeilenweise: erst alle, dann jedes
+      return r.fulfill(q.get('stream') ? { contentType: 'application/x-ndjson', body: [j, ...j].map(x => JSON.stringify(x)).join('\n') + '\n' } : { json: j });
+    });
   }
   await page.route(u => u.pathname === '/api/info', async r => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...await res.json(), admin: true, local: true } }); });
 }

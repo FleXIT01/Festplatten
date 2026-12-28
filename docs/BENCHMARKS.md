@@ -94,3 +94,36 @@ Zuerst alle vier Aufgaben mit 2.15:
 Verbessert wurde die langsamste, die Sicherung: **2,48 s → 2,10 s** (15 % schneller). Der Arbeitsspeicher zum Packen wird
 wiederverwendet, und die Prüfung auf leere Blöcke vergleicht viele Bytes auf einmal. Die gespeicherten Blöcke sind Byte
 für Byte gleich. Den größten Teil der Zeit braucht weiter die Prüfsumme (SHA-256) und das Packen.
+
+### Abbild erstellen: geprüft, nichts geändert
+
+Vermutet war, dass Lesen, Prüfsumme und Schreiben aufeinander warten. Das stimmt nicht: Sie laufen schon gleichzeitig.
+Gemessen mit 2048 MiB Zufallsdaten, Datei → Datei:
+
+| Abschnitt | Dauer |
+|---|---|
+| Kopieren (`--verify=false`, ohne den letzten Punkt) | 6,3–8,4 s |
+| davon reine Prüfsumme (SHA-256) | 6,3–8,3 s |
+| Kopieren mit einer fast kostenlosen Prüfsumme (nur zum Messen) | 1,3–1,4 s |
+| am Ende: Daten auf die Platte schreiben (`fsync`) | 0,8–1,0 s |
+| Nachprüfen (Ziel zurücklesen, noch einmal SHA-256) | 6,4–9,2 s |
+
+Die Grenze ist hier die Prüfsumme: SHA-256 schafft auf diesem Prozessor nur 250–330 MB/s, weil ihm die SHA-Befehle
+fehlen. `dd` rechnet keine Prüfsumme und prüft nicht nach. Ausprobiert wurde, schon während des Kopierens laufend auf
+die Platte zu schreiben: 16,65 s → 15,68 s (6 %, je 7 Läufe). Das liegt unter 10 % und wurde nicht eingebaut. Auf
+Rechnern mit SHA-Befehlen kann das Bild anders aussehen; dort wurde nicht gemessen.
+
+### Übersicht der Oberfläche mit einem trägen Laufwerk
+
+Zehn simulierte Laufwerke, eines antwortet erst nach 8 s. Gemessen im Browser (Chromium), alt und neu abwechselnd, je
+5 Läufe, mittlerer Wert. An echten Laufwerken wurde nicht gemessen.
+
+| Bis … | 2.15 | 2.16 |
+|---|---|---|
+| alle zehn in der Tabelle stehen | 16,4 s | 0,2 s |
+| Zustand und Belegung der neun anderen da sind | 32,5 s | 2,6 s |
+| auch das träge Laufwerk fertig ist | 32,5 s | 16,4 s |
+
+Vorher wurde die Liste dreimal hintereinander gelesen, jedes Mal mit Warten auf das langsamste Laufwerk. Die 2,6 s
+stammen vom Anlegen der simulierten Laufwerke.
+

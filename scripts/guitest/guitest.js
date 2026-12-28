@@ -17,6 +17,13 @@ const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path'), os = require('os'), zlib = require('zlib');
 
 let fails = 0, proc, share;
+// Vorgetäuschte Antwort, so wie fpt sie schickt: die Laufwerksliste mit ?stream=1 zeilenweise (erst alle, dann jedes).
+const antwort = (route, json) => {
+  const u = new URL(route.request().url());
+  return route.fulfill(u.pathname === '/api/disks' && u.searchParams.get('stream')
+    ? { contentType: 'application/x-ndjson', body: [json, ...json].map(x => JSON.stringify(x)).join('\n') + '\n' }
+    : { json });
+};
 const fail = (...a) => { fails++; console.log('✖', ...a); };
 const ok = (...a) => console.log('✔', ...a);
 // Testschlüssel für signierte Veröffentlichungen: das Prüfprogramm (check.sh) baut fpt mit dem
@@ -790,7 +797,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       '/api/usage': u => { const d = u.searchParams.get('path'); asked.push(d); return d === '/dev/a' ? { used: 25e10, known: 1e12, unknown: 0 } : { used: 0, known: 0, unknown: 6e10, reasons: ['LUKS'] }; } };
     const match = u => !!routes[u.pathname];
     let slow = 0;
-    await page.route(match, async r => { const u = new URL(r.request().url()); if (slow && u.pathname === '/api/usage') await new Promise(f => setTimeout(f, slow)); return r.fulfill({ json: routes[u.pathname](u) }); });
+    await page.route(match, async r => { const u = new URL(r.request().url()); if (slow && u.pathname === '/api/usage') await new Promise(f => setTimeout(f, slow)); return antwort(r, routes[u.pathname](u)); });
     await page.goto('about:blank'); // sonst wechselt nur die Raute und die echten Laufwerke bleiben
     await page.goto(url + '#/');
     await ready();
@@ -880,7 +887,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       '/api/smart-changes': () => [{ model: 'Test <b>SSD</b>', serial: 'S1', kind: 'life', from: 90, to: 78, since: new Date(t0 - 30 * 864e5) }, { model: 'Test <b>SSD</b>', serial: 'S1', kind: 'crc', from: 0, to: 7, since: new Date(t0 - 3 * 864e5) }],
     };
     const match = u => !!routes[u.pathname];
-    await page.route(match, r => { const u = new URL(r.request().url()); return r.fulfill({ json: routes[u.pathname](u) }); });
+    await page.route(match, r => { const u = new URL(r.request().url()); return antwort(r, routes[u.pathname](u)); });
     const open = async p => {
       await page.evaluate(p => { S.usage = {}; location.hash = '#/'; location.hash = diskURL(p); }, p);
       await page.waitForFunction(p => $('#view .pname .mono') && $('#view .pname .mono').textContent === p && /12.345/.test($('#pStats').textContent) && $('.trend') && !/…/.test($('#pStats').textContent), p, { timeout: 8000 }).catch(() => fail('Laufwerksseite unvollständig: ' + p));
@@ -926,7 +933,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
   {
     const failsBefore = fails;
     const liste = u => u.pathname === '/api/disks';
-    await page.route(liste, r => r.fulfill({ json: [{ path: '/dev/sys', model: 'Systemplatte', size: 1e12, transport: 'sata', media: 'SSD', system: true }] }));
+    await page.route(liste, r => antwort(r, [{ path: '/dev/sys', model: 'Systemplatte', size: 1e12, transport: 'sata', media: 'SSD', system: true }]));
     await page.goto(url);
     await ready();
     await page.evaluate(() => { location.hash = '#/task/hwtest'; });
@@ -949,7 +956,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     const pfad = '/dev/gesperrt', fake = { path: pfad, model: 'Testplatte', size: 2e12, transport: 'sata', media: 'HDD' };
     const liste = u => u.pathname === '/api/disks', eins = u => u.pathname === '/api/disk';
     let grund = 'rechte';
-    await page.route(liste, r => r.fulfill({ json: [fake] }));
+    await page.route(liste, r => antwort(r, [fake]));
     await page.route(eins, r => grund === null ? r.fulfill({ json: { size: 2e12, sector: 512, media: 'HDD', info: fake } })
       : r.fulfill({ status: 400, headers: { 'X-FPT-Grund': grund, 'content-type': 'text/plain' }, body: 'open /dev/gesperrt: operation not permitted' }));
     await page.goto(url);
@@ -1015,7 +1022,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     let job = null;
     const routes = { '/api/disks': () => disks, '/api/disk-mark': () => ({ mark: 'x' }), '/api/job': () => job, '/api/jobs': () => job ? [{ ...job, lines: undefined }] : [], '/api/certs': () => ({ dir: '/z', certs: [{ file: '/z/fremd.json', pdf: '/z/fremd.pdf' }, { file: wf, pdf: '/z/zertifikat-7.pdf' }] }) };
     const match = u => !!routes[u.pathname];
-    await page.route(match, r => r.fulfill({ json: routes[new URL(r.request().url()).pathname]() }));
+    await page.route(match, r => antwort(r, routes[new URL(r.request().url()).pathname]()));
     await page.goto('about:blank');
     await page.goto(url);
     await ready();
@@ -1091,7 +1098,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     const failsBefore = fails;
     let free; const held = new Promise(r => { free = r; });
     const match = u => u.pathname === '/api/disks';
-    await page.route(match, async r => { await held; return r.fulfill({ json: [{ path: '/dev/spaet', name: 'spaet', model: 'Spät', serial: 'Z1', size: 1e12, media: 'HDD', transport: 'sata', partitions: [] }] }); });
+    await page.route(match, async r => { await held; return antwort(r, [{ path: '/dev/spaet', name: 'spaet', model: 'Spät', serial: 'Z1', size: 1e12, media: 'HDD', transport: 'sata', partitions: [] }]); });
     await page.goto('about:blank');
     await page.goto(url + '#/');
     await ready();
@@ -1129,7 +1136,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       if (u.pathname === '/api/run') { runs.push(r.request().postDataJSON()); return r.fulfill({ status: 500, body: 'nur Test' }); }
       if (u.pathname === '/api/disk') { const d = now.find(d => d.path === q.get('path')); return d ? r.fulfill({ json: { info: d, media: d.media, size: d.size, sector: 512 } }) : r.fulfill({ status: 500, body: 'weg' }); }
       asked.push(u.search);
-      return r.fulfill({ json: now.filter(d => !only.length || only.includes(d.path)).map(d => q.get('brief') ? d : { ...d, health: q.get('smart') ? 'GUT' : '', temp: 30 }) });
+      return antwort(r, now.filter(d => !only.length || only.includes(d.path)).map(d => q.get('brief') ? d : { ...d, health: q.get('smart') ? 'GUT' : '', temp: 30 }));
     });
     const until = (what, fn, arg) => page.waitForFunction(fn, arg, { timeout: 8000 }).catch(() => fail('Erkennung: ' + what));
     await page.goto('about:blank');

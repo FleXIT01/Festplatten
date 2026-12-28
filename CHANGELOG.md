@@ -22,6 +22,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   „USB-Stick / Speicherkarte“).
 - **Sicherungen laufen rund 15 % schneller** (gemessen an 20 000 kleinen Dateien). Die gespeicherten Blöcke sind Byte
   für Byte dieselben wie bisher.
+- **Übersicht wartet nicht mehr auf ein träges Laufwerk:** Die Liste steht sofort da, und jedes Laufwerk wird angezeigt,
+  sobald es gelesen ist.
 
 ### Behoben
 

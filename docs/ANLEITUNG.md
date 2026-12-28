@@ -230,6 +230,7 @@ Darunter sehen Sie **alle angeschlossenen Laufwerke** in einer Tabelle:
 * **Zustand:** **GUT**, **VORSICHT** (erste Warnzeichen – Daten sichern!) oder
   **SCHLECHT** (Ausfall droht – sofort sichern), daneben die Temperatur.
 * **Belegt:** wie voll das Laufwerk ist. Bei verschlüsselten oder unbekannten Laufwerken steht „unbekannt“.
+* Antwortet ein Laufwerk langsam, steht bei ihm noch „…“ – die anderen erscheinen trotzdem sofort.
 * Das Laufwerk, auf dem Ihr System läuft, ist mit **System** markiert. Es kann mit fpt
   nicht gelöscht oder überschrieben werden – ein Schutz vor Versehen.
 

@@ -198,6 +198,7 @@ connected drives** in a table:
 * **Health:** **GOOD**, **WARNING** (first warning signs – back up your data!) or **BAD** (failure imminent – back up
   now), with the temperature. The command line says CAUTION instead of WARNING.
 * **Used:** how full the drive is. Encrypted or unknown drives show "unknown".
+* If one drive answers slowly, it shows "…" for a while – the others appear right away.
 * The drive your system runs on is marked **System**. fpt cannot erase or overwrite it – a protection against
   mistakes.
 
