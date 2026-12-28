@@ -221,7 +221,7 @@ func (w *window) at(off int64, n int) []byte {
 // writeFragFile schreibt die zusammengesetzte Datei und liefert die SHA-256.
 func writeFragFile(src Reader, m *fragMap, path string) (string, error) {
 	h := sha256.New()
-	err := atomicfile.Stream(path, 0o666, func(f *os.File) error {
+	err := atomicfile.StreamFest(path, 0o666, func(f *os.File) error {
 		_, err := io.Copy(io.MultiWriter(f, h), io.NewSectionReader(&fragReader{src, m}, 0, m.size))
 		return err
 	})

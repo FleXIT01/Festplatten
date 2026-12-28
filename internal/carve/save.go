@@ -105,7 +105,7 @@ func (r *run) finishWhole(s *saving, b []byte) {
 	defer close(s.done)
 	h := sha256.Sum256(b)
 	s.fd.SHA256 = hex.EncodeToString(h[:])
-	if s.err = atomicfile.Stream(s.fd.Path, 0o666, func(f *os.File) error {
+	if s.err = atomicfile.StreamFest(s.fd.Path, 0o666, func(f *os.File) error {
 		_, err := f.Write(b)
 		return err
 	}); s.err == nil {
@@ -117,7 +117,7 @@ func (r *run) finishWhole(s *saving, b []byte) {
 func (r *run) finishPieces(s *saving) {
 	defer close(s.done)
 	h := sha256.New()
-	err := atomicfile.Stream(s.fd.Path, 0o666, func(f *os.File) error {
+	err := atomicfile.StreamFest(s.fd.Path, 0o666, func(f *os.File) error {
 		var err error
 		for b := range s.pieces {
 			if err == nil {

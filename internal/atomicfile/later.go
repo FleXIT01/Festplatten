@@ -31,6 +31,17 @@ func Named(err error, tmp, path string) error {
 // Stream ist Write für Inhalte, die nach und nach entstehen: Unter path steht nachher der alte oder der ganze neue
 // Inhalt, auch nach einem Stromausfall. Geräte und Pipes werden direkt beschrieben.
 func Stream(path string, perm os.FileMode, write func(f *os.File) error) error {
+	return stream(path, perm, write, false)
+}
+
+// StreamFest ist Stream mit einem Zwischennamen, der sich aus dem Namen ergibt. Für Vorgänge, die sich fortsetzen
+// lassen: Nach einem Absturz wird dieselbe halbe Datei neu geschrieben, statt eine zweite daneben liegen zu lassen.
+// Nie zugleich zweimal für denselben Namen.
+func StreamFest(path string, perm os.FileMode, write func(f *os.File) error) error {
+	return stream(path, perm, write, true)
+}
+
+func stream(path string, perm os.FileMode, write func(f *os.File) error, fest bool) error {
 	if p, err := filepath.EvalSymlinks(path); err == nil {
 		path = p
 	}
@@ -39,6 +50,12 @@ func Stream(path string, perm os.FileMode, write func(f *os.File) error) error {
 	name, flag := path, os.O_WRONLY|os.O_TRUNC
 	if !direct {
 		name, flag = Temp(filepath.Dir(path)), os.O_RDWR|os.O_CREATE|os.O_EXCL
+		if base := filepath.Base(path); fest && len(base) < 200 { // sonst wäre der Name zu lang
+			name = filepath.Join(filepath.Dir(path), TempPrefix+base)
+			if err := os.Remove(name); err != nil && !os.IsNotExist(err) { // Rest vom letzten Mal
+				return Named(err, name, path)
+			}
+		}
 	}
 	f, err := os.OpenFile(name, flag, perm)
 	if err != nil {

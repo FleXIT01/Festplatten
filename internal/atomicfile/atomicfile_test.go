@@ -171,3 +171,19 @@ func TestNachlaufStapel(t *testing.T) {
 		t.Fatalf("danach: %d fertig, %d unfertig", f, u)
 	}
 }
+
+// Fortsetzen nach einem Absturz: Die halbe Datei von vorher wird neu geschrieben und bleibt nicht daneben liegen.
+func TestStreamFestRaeumtDenRestAuf(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "f000000001.png")
+	if err := os.WriteFile(filepath.Join(dir, TempPrefix+"f000000001.png"), []byte("halb"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := StreamFest(path, 0o644, func(f *os.File) error { _, err := f.Write([]byte("ganz")); return err }); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if list, _ := os.ReadDir(dir); err != nil || string(b) != "ganz" || len(list) != 1 {
+		t.Errorf("Inhalt %q, %v, %d Einträge", b, err, len(list))
+	}
+}
