@@ -1285,5 +1285,11 @@ window.FPT_XL = {
   "View progress and result": "Voortgang en resultaat bekijken",
   "The self-test keeps running inside the drive, even if you close fpt. The long test takes several hours.": "De zelftest loopt in de schijf door, ook als je fpt sluit. De lange test duurt meerdere uren.",
   "Back up the data now": "Gegevens nu veiligstellen",
-  "Gentle: skips defective spots and can be resumed.": "Voorzichtig: slaat defecte plekken over en kan worden hervat."
+  "Gentle: skips defective spots and can be resumed.": "Voorzichtig: slaat defecte plekken over en kan worden hervat.",
+  "Browser for links": "Browser voor links",
+  "fpt uses it to open web pages, for example for reporting on GitHub.": "Hiermee opent fpt webpagina's, bijvoorbeeld om iets op GitHub te melden.",
+  "System default browser": "Standaardbrowser van het systeem",
+  "Try it": "Uitproberen",
+  "Saved.": "Opgeslagen.",
+  "Browser not found": "Browser niet gevonden"
 };

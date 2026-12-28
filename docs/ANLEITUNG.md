@@ -536,7 +536,8 @@ genauen Pfad zeigt **Info & Hilfe**.
 Unter einem fehlgeschlagenen Auftrag steht **Auf GitHub melden** (nach einem Erfolg klein: **Etwas Unerwartetes
 bemerkt?**). Aufklappen, bei **Gibt es das schon?** kurz nachsehen, die zwei Fragen beantworten (was du wolltest, was
 stattdessen passiert ist), den Text darunter durchlesen, dann **Auf GitHub öffnen** und dort absenden (kostenloses Konto). Pfade, Namen und
-Seriennummern entfernt fpt vorher. Geöffnet wird der eingestellte Standardbrowser, egal welcher.
+Seriennummern entfernt fpt vorher. Geöffnet wird der Standardbrowser des Systems. Einen
+anderen wählt man unter **Info & Hilfe → Browser für Links**.
 
 **Etwas anderes klappt nicht (Netzwerk, WLAN, Laufwerk wird nicht erkannt …).**
 Diagnose speichern und dem Fehlerbericht beilegen: in der Oberfläche **Info & Hilfe → Problem melden →

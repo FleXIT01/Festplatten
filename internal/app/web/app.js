@@ -9,6 +9,7 @@ function viewAbout(v) {
     <span>Rechte</span><span>${i.admin ? '<span class="chip ok">Administrator/Root</span>' : '<span class="chip warn">eingeschränkt</span>'}</span><span>Zertifikate</span><span class="mono small">${esc(i.certDir)}</span><span>Rettungsziel</span><span class="mono small">${esc(i.outDir)}</span>
     <span>Bootbausteine</span><span class="mono small">${esc(i.assets || tr('nicht vorhanden – werden bei Bedarf automatisch geladen (Multiboot/BIOS-Start)'))}</span></div></div>
    <div class="card"><h2 class="h3">Version & Aktualisierung</h2><p class="mut">Installiert: <b>${esc(i.version)}</b></p><div class="row" style="margin:6px 0"><button class="btn" id="updBtn">${ic('refresh')} Auf neue Version prüfen</button></div><div id="updRes" class="small mut">Die Prüfung fragt nur die Veröffentlichungen des Projekts ab – es werden keine persönlichen Daten gesendet.</div></div>
+   ${i.local ? `<div class="card"><h2 class="h3">Browser für Links</h2><p class="mut">Damit öffnet fpt Seiten im Internet, zum Beispiel zum Melden auf GitHub.</p><div class="row" style="margin:6px 0"><select id="brSel" aria-label="Browser für Links" disabled></select><a class="btn" href="https://github.com/FleXIT01/Festplatten/issues" target="_blank" rel="noopener">Ausprobieren</a></div></div>` : ''}
    <div class="card"><h2 class="h3">Sicherheit</h2><ul style="margin:0;padding-left:18px"><li>Das Systemlaufwerk ist gegen Schreiben gesperrt.</li><li>Zerstörerische Aktionen verlangen das Eintippen von „LÖSCHEN“.</li><li>Rettungsfunktionen lesen nur von der Quelle.</li><li>Kennwörter werden nicht in Befehlszeilen übergeben.</li><li>Die Oberfläche ist nur von diesem Rechner aus erreichbar.</li></ul></div>
    <div class="card"><h2 class="h3">Tipps</h2><ul style="margin:0;padding-left:18px"><li>Gelöschte Dateien nie auf dasselbe Laufwerk retten.</li><li>Defekte Platten zuerst als Image sichern („Defektes Laufwerk sichern“), dann am Image arbeiten.</li><li>SSDs: Hardware-Löschung (Sanitize) ist schneller und gründlicher als Überschreiben.</li><li>Schritt-für-Schritt-Anleitung und Handbuch: siehe „Erste Schritte“.</li></ul></div>
    <div class="card"><h2 class="h3">Am Handy</h2><ul style="margin:0 0 10px;padding-left:18px"><li><b>Android-App</b> – installieren, dann den QR-Code mit der Kamera scannen und „Mit fpt öffnen“ wählen. Ohne Zertifikatswarnung, merkt sich das Live-System.</li><li><b>Web-App</b> (Android und iPhone) – im Browsermenü „Zum Startbildschirm hinzufügen“ (iPhone: Teilen → „Zum Home-Bildschirm“). Nach einem Neustart von fpt den QR-Code neu scannen.</li></ul>
@@ -28,6 +29,7 @@ function viewAbout(v) {
     location.hash = '#/job/' + r.id;
   };
   renderReport($('#aboutReport'));
+  browserChoice($('#brSel'));
   const db = $('#diagBtn');
   if (db) db.onclick = async () => {
     db.disabled = true; $('#diagRes').textContent = 'Sammle …';

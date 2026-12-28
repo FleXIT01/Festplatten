@@ -90,8 +90,14 @@ func (s *guiServer) externGo(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, l.url, http.StatusFound)
 }
 
-// startBrowser öffnet eine Adresse mit dem Standardprogramm und meldet, wenn das nicht geht.
+// startBrowser öffnet eine Adresse mit dem eingestellten Browser, sonst mit dem Standardprogramm, und meldet, wenn
+// das nicht geht.
 func startBrowser(url string) error {
+	if strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://") {
+		if b, ok := chosenBrowser(); ok && runBrowser(b.command(url)) == nil {
+			return nil
+		}
+	}
 	switch runtime.GOOS {
 	case "windows":
 		return runBrowser(exec.Command("rundll32", "url.dll,FileProtocolHandler", url))

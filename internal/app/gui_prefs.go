@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -11,7 +12,7 @@ import (
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
-// Einstellungen der Oberfläche (Sprache, Hell/Dunkel). Wie die aktive Fallakte in fpt gespeichert,
+// Einstellungen der Oberfläche (Sprache, Hell/Dunkel, Browser). Wie die aktive Fallakte in fpt gespeichert,
 // nicht nur im Browser: die Oberfläche läuft bei jedem Start auf einem neuen Port, und der
 // Browser-Speicher gilt je Port – sonst wäre z. B. Englisch nach jedem Neustart wieder Deutsch.
 // Die Werte kommen gleich mit der Seite (window.FPT_PREFS), damit die Sprache schon beim ersten
@@ -20,9 +21,13 @@ import (
 type guiPrefs struct {
 	Lang  string `json:"lang,omitempty"`  // "de", "en", "fr", "it", "es", "nl" oder "pl"
 	Theme string `json:"theme,omitempty"` // "light", "dark" oder leer (wie das System)
+	// Browser: Kennung des Browsers für Links aus fpt, leer: Standardbrowser des Systems
+	Browser string `json:"browser,omitempty"`
 }
 
 var prefsMu sync.Mutex
+
+var errNoPrefs = errors.New("kein Einstellungsordner verfügbar")
 
 func prefsPath() string {
 	d, err := os.UserConfigDir()
@@ -32,13 +37,36 @@ func prefsPath() string {
 	return filepath.Join(d, "fpt", "oberflaeche.json")
 }
 
-func loadPrefs() guiPrefs {
+// storedPrefs liest, was gespeichert ist.
+func storedPrefs() guiPrefs {
 	var p guiPrefs
 	if f := prefsPath(); f != "" {
 		if b, err := os.ReadFile(f); err == nil {
 			_ = json.Unmarshal(b, &p)
 		}
 	}
+	return p
+}
+
+// updatePrefs ändert die gespeicherten Einstellungen der Oberfläche.
+func updatePrefs(change func(*guiPrefs)) error {
+	prefsMu.Lock()
+	defer prefsMu.Unlock()
+	cur := storedPrefs()
+	change(&cur)
+	f := prefsPath()
+	if f == "" {
+		return errNoPrefs
+	}
+	b, _ := json.Marshal(cur.clean())
+	if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+		return err
+	}
+	return atomicfile.Write(f, b, 0o600)
+}
+
+func loadPrefs() guiPrefs {
+	p := storedPrefs()
 	p = p.clean()
 	if p.Lang == "" && ui.English { // fpt mit --lang / FPT_LANG gestartet (z. B. Live-System fpt.lang=fr) oder Systemsprache
 		p.Lang = ui.Lang
@@ -66,34 +94,19 @@ func (s *guiServer) prefsH(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	in = in.clean()
-	prefsMu.Lock()
-	defer prefsMu.Unlock()
-	var cur guiPrefs
-	f := prefsPath()
-	if f != "" {
-		if b, err := os.ReadFile(f); err == nil {
-			_ = json.Unmarshal(b, &cur)
+	err := updatePrefs(func(p *guiPrefs) {
+		if in.Lang != "" {
+			p.Lang = in.Lang
 		}
-	}
-	if in.Lang != "" {
-		cur.Lang = in.Lang
-	}
-	if in.Theme != "" {
-		cur.Theme = in.Theme
-	}
-	cur = cur.clean()
-	if f != "" {
-		b, _ := json.Marshal(cur)
-		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
-			http.Error(w, err.Error(), 500)
-			return
+		if in.Theme != "" {
+			p.Theme = in.Theme
 		}
-		if err := atomicfile.Write(f, b, 0o600); err != nil {
-			http.Error(w, err.Error(), 500)
-			return
-		}
+	})
+	if err != nil && err != errNoPrefs { // ohne Ordner gilt es nur für diese Sitzung
+		http.Error(w, err.Error(), 500)
+		return
 	}
-	writeJSON(w, cur)
+	writeJSON(w, loadPrefs())
 }
 
 // prefsScript: Einstellungen für die Seite (json.Marshal maskiert <, > und &).

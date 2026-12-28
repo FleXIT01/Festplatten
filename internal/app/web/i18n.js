@@ -826,7 +826,13 @@ const EN = {
   "Fortschritt und Ergebnis ansehen": "View progress and result",
   "Der Selbsttest läuft im Laufwerk weiter, auch wenn du fpt schließt. Der lange Test dauert mehrere Stunden.": "The self-test keeps running inside the drive, even if you close fpt. The long test takes several hours.",
   "Daten jetzt sichern": "Back up the data now",
-  "Schonend: überspringt defekte Stellen und lässt sich fortsetzen.": "Gentle: skips defective spots and can be resumed."
+  "Schonend: überspringt defekte Stellen und lässt sich fortsetzen.": "Gentle: skips defective spots and can be resumed.",
+  "Browser für Links": "Browser for links",
+  "Damit öffnet fpt Seiten im Internet, zum Beispiel zum Melden auf GitHub.": "fpt uses it to open web pages, for example for reporting on GitHub.",
+  "Standardbrowser des Systems": "System default browser",
+  "Ausprobieren": "Try it",
+  "Gespeichert.": "Saved.",
+  "Browser nicht gefunden": "Browser not found"
 };
 
 // Texte mit eingesetzten Werten

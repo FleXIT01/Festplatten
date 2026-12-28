@@ -83,3 +83,12 @@ document.addEventListener('click', async e => {
   const href = a.href;
   try { await post('/api/extern', { url: href }); toast('Im Browser geöffnet.', 'ok'); } catch (err) { window.open(href, '_blank', 'noopener'); }
 });
+// Auswahl unter „Info & Hilfe“: welcher Browser diese Seiten öffnet.
+async function browserChoice(sel) {
+  if (!sel) return;
+  const show = r => { sel.innerHTML = `<option value="">Standardbrowser des Systems</option>` + (r.browsers || []).map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join(''); sel.value = r.selected || ''; sel.disabled = false; };
+  try { show(await api('/api/browser')); } catch (e) { return; }
+  sel.onchange = async () => {
+    try { show(await post('/api/browser', { id: sel.value })); toast('Gespeichert.', 'ok'); } catch (e) { toast(esc(e.message), 'bad'); }
+  };
+}

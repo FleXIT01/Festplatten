@@ -80,6 +80,7 @@ func asDesktopUser(name string, args ...string) *exec.Cmd {
 		env = append(env, "HOME="+u.home)
 	}
 	if runtime.GOOS == "linux" {
+		env = append(env, sessionEnv("/proc", u.uid)...)
 		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" { // Umgebung wurde bereinigt
 			if _, err := os.Stat("/tmp/.X11-unix/X0"); err == nil {
 				env = append(env, "DISPLAY=:0")

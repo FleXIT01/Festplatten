@@ -434,7 +434,8 @@ has that the current state no longer has.
 * **A job failed, or you want to give feedback:** below a failed job there is **Report on GitHub** (after a success
   just the small line **Noticed something unexpected?**). Open it, check **Has this been reported already?**, answer
   **What did you want to do?** and **What happened instead?**, read the text below, then **Open on GitHub** and send it there (free account). fpt removes paths,
-  names and serial numbers first and opens your default browser, whichever it is.
+  names and serial numbers first and opens your default browser. To use another one, choose it under
+  **Info & help → Browser for links**.
 * **Help confirm fpt on real drives:** **Diagnostics → Hardware check (report)**, then **Submit on GitHub** – the
   report is pre-filled (serial number shortened), you only sign in and send it. All reports end up in
   [tested hardware](HARDWARE.md).

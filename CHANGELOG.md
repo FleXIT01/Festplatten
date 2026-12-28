@@ -2,6 +2,17 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+
+- **Browser für Links wählen:** Unter *Info & Hilfe* lässt sich einstellen, welcher Browser Seiten wie GitHub öffnet.
+
+### Behoben
+
+- **Falscher Browser unter Linux:** Läuft fpt mit Administratorrechten, fand es als Snap oder Flatpak installierte
+  Browser nicht und nahm einen anderen, zum Beispiel Chrome statt des Standardbrowsers Firefox unter Ubuntu.
+
 ## [2.15.0] – 2026-12-28
 
 ### Neu
