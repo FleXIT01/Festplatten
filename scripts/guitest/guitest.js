@@ -214,6 +214,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     }
     await page.evaluate(() => { S.info.local = true; });
   }
+  if (BROWSER === 'chromium') await require('./schlaf')({ chromium: playwright.chromium, exe, env, cwd: tmp, fail, ok });
 
   // Ausgewählte Aufträge wirklich ausführen (per Klick auf „Starten“, Bestätigung wie ein Mensch)
   const runs = [

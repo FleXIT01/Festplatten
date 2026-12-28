@@ -106,6 +106,7 @@ type guiServer struct {
 	beats    int32
 	lastReq  atomic.Int64 // letzte Anfrage der Oberfläche (Unix-Millisekunden); sie fragt alle 2 Sekunden die Aufträge ab
 	byeAt    atomic.Int64 // Seite wurde verlassen (Fenster zu oder neu geladen), Unix-Millisekunden
+	sleepAt  atomic.Int64 // Seite hat gemeldet, dass der Browser sie einschlafen lässt, Unix-Millisekunden
 	quit     chan struct{}
 	tmp      string
 	allowed  map[string]bool // Fernbedienung: erlaubte Host-Angaben (eigene Adressen)
@@ -938,6 +939,23 @@ func (s *guiServer) bye(w http.ResponseWriter, r *http.Request) {
 	}
 	s.byeAt.Store(time.Now().UnixMilli())
 	io.WriteString(w, "ok")
+}
+
+// sleep: Edge und Chrome lassen ein Fenster im Hintergrund einschlafen; dann ruhen auch die Lebenszeichen. Vorher
+// meldet die Seite das (navigator.sendBeacon), beim Aufwachen kommt wieder ein Lebenszeichen. Siehe pageGone.
+func (s *guiServer) sleep(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "POST erwartet", 405)
+		return
+	}
+	s.sleepAt.Store(time.Now().UnixMilli())
+	io.WriteString(w, "ok")
+}
+
+// sleeping: Die letzte Nachricht der Seite war „ich schlafe“.
+func (s *guiServer) sleeping() bool {
+	at := s.sleepAt.Load()
+	return at > 0 && at >= s.lastBeat.Load()
 }
 
 func (s *guiServer) quitH(w http.ResponseWriter, r *http.Request) {

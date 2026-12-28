@@ -522,6 +522,7 @@ starten und die angezeigte Adresse (per SSH-Tunnel) im Browser öffnen.
 **„fpt läuft nicht mehr.“ / „127.0.0.1 ist nicht erreichbar“.**
 fpt wurde beendet, das Fenster ist offen geblieben. Fenster schließen und fpt neu starten. Am Handy (Fernbedienung)
 steht stattdessen „Keine Verbindung zu fpt“: Dann prüfen, ob der Rechner läuft und beide Geräte im selben WLAN sind.
+Edge und Chrome lassen Fenster im Hintergrund manchmal einschlafen. fpt wartet dann bis zu 4 Stunden auf das Aufwachen.
 
 **„fpt läuft ohne Administrator-/Root-Rechte“ / keine Laufwerke zu sehen.**
 Die Rechteabfrage wurde abgelehnt. fpt beenden und neu starten, die Abfrage bestätigen. Unter

@@ -119,8 +119,12 @@ window.addEventListener('hashchange', () => drawer(false));
   } catch (e) { $('#view').innerHTML = `<div class="badbox">Verbindung zu fpt fehlgeschlagen: ${esc(e.message)}</div>`; return; }
   if (S.info.live && S.info.rights !== 'lesen' && S.info.rights !== 'retten') { $('#rebootBtn').hidden = false; $('#poweroffBtn').hidden = false; }
   if (c) { S.fall = c.dir || ''; if (S.fall) localStorage.setItem('fptFall', S.fall); else localStorage.removeItem('fptFall'); } // aktive Fallakte aus fpt (gilt über Neustarts)
-  post('/api/heartbeat', {}).catch(() => { }); // sofort melden: Fenster ist geladen
-  setInterval(() => post('/api/heartbeat', {}).catch(() => { }), 20000);
+  const beat = () => post('/api/heartbeat', {}).catch(() => { });
+  beat(); // sofort melden: Fenster ist geladen
+  setInterval(beat, 20000);
+  // Edge und Chrome lassen Fenster im Hintergrund einschlafen: vorher Bescheid geben, beim Aufwachen wieder melden
+  document.addEventListener('freeze', () => { try { navigator.sendBeacon('/api/sleep?t=' + encodeURIComponent(T), ''); } catch (e) { } });
+  document.addEventListener('resume', beat);
   // Fenster wird geschlossen (oder neu geladen): fpt Bescheid geben. Unter Windows übergibt Edge das
   // Fenster einem eigenen Prozess – fpt erkennt das Schließen dann nur an dieser Meldung.
   window.addEventListener('pagehide', () => { try { navigator.sendBeacon('/api/bye?t=' + encodeURIComponent(T), ''); } catch (e) { } });

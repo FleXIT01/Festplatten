@@ -163,7 +163,7 @@ func (s *guiServer) handler() http.Handler {
 		"/api/rescue-map":   s.rescueMap,
 		"/api/rescue-image": s.rescueImage, "/api/rescue-affected": s.rescueAffected,
 		"/api/stream": s.stream, "/api/stop": s.stop, "/api/forget": s.forget, "/api/tempfile": s.tempFile, "/api/preview": s.preview,
-		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/quit": s.quitH,
+		"/api/certs": s.certs, "/api/certfile": s.certFile, "/api/heartbeat": s.heartbeat, "/api/bye": s.bye, "/api/sleep": s.sleep, "/api/quit": s.quitH,
 		"/api/datamap": s.datamapHTML, "/api/update": s.updateCheck, "/api/certsave": s.certSave, "/api/open": s.openPath, "/api/extern": s.externOpen, "/api/report": s.report, "/api/restart": s.restartH,
 		"/api/case": s.caseH, "/api/prefs": s.prefsH, "/api/browser": s.browserH, "/api/power": s.powerH, "/api/support": s.supportH, "/api/part-plan": s.partPlan,
 		"/api/usage": s.usage, "/api/disk-mark": s.diskMark, "/api/smart-changes": s.smartChangesH, "/api/umbau-open": s.umbauOpen, "/api/smart-history": s.smartHistory,
@@ -296,11 +296,15 @@ func (w *guiWindow) pageClosed(now time.Time) (closed, sure bool) {
 	if w.none || (w.own && !w.handedOff) {
 		return false, false
 	}
-	beat, bye := w.s.lastBeat.Load(), w.s.byeAt.Load()
-	if w.handedOff && closedEarly(now, w.handoffAt, w.s.lastReq.Load()) {
+	beat, bye, sleeping := w.s.lastBeat.Load(), w.s.byeAt.Load(), w.s.sleeping()
+	if w.handedOff && !sleeping && closedEarly(now, w.handoffAt, w.s.lastReq.Load()) {
 		return true, true
 	}
-	return pageGone(now, w.started, beat, bye, atomic.LoadInt32(&w.s.beats)), bye >= beat
+	wait := beatTimeout
+	if sleeping {
+		wait = sleepTimeout
+	}
+	return pageGone(now, w.started, beat, bye, atomic.LoadInt32(&w.s.beats), wait), bye >= beat
 }
 
 // sleepJump: Geprüft wird jede Sekunde. Liegt zwischen zwei Prüfungen so viel Zeit, hat der Rechner geschlafen.
@@ -310,7 +314,7 @@ const sleepJump = 10 * time.Second
 // fpt beim Aufwachen, bevor die Seite wieder an der Reihe ist. Verglichen wird die Uhrzeit (Millisekunden seit
 // 1970): Gos interne Uhr steht unter Linux im Standby. Eine schon eingegangene Abmeldung gilt weiter.
 func (w *guiWindow) woke(now time.Time) {
-	n := now.UnixMilli()
+	n, sleeping := now.UnixMilli(), w.s.sleeping()
 	slept := w.checked > 0 && n-w.checked > sleepJump.Milliseconds()
 	w.checked = n
 	if !slept {
@@ -319,8 +323,18 @@ func (w *guiWindow) woke(now time.Time) {
 	w.started, w.handoffAt = now, 0
 	if beat, bye := w.s.lastBeat.Load(), w.s.byeAt.Load(); bye == 0 || bye < beat {
 		w.s.lastBeat.Store(n)
+		if sleeping { // das Fenster schläft weiter: es behält auch seine lange Zeit
+			w.s.sleepAt.Store(n)
+		}
 	}
 }
+
+// Ohne Lebenszeichen gilt die Seite nach beatTimeout als geschlossen. Hat sie vorher gemeldet, dass der Browser sie
+// einschlafen lässt, erst nach sleepTimeout: Ein schlafendes Fenster, das zugemacht wird, meldet sich nicht mehr ab.
+const (
+	beatTimeout  = 3 * time.Minute
+	sleepTimeout = 4 * time.Hour
+)
 
 // windowHandoffTime: Endet der Browser-Prozess so schnell nach dem Start, hat er das Fenster übergeben (siehe
 // guiWindow) und wurde nicht vom Benutzer geschlossen.
@@ -329,13 +343,13 @@ const windowHandoffTime = 20 * time.Second
 // pageGone entscheidet anhand der Lebenszeichen, ob die Oberfläche geschlossen wurde (alle Zeiten in
 // Unix-Millisekunden): Die Seite meldet beim Verlassen „bye“ – kommt danach binnen 8 Sekunden kein
 // Lebenszeichen (das wäre ein Neuladen), ist sie zu. Ohne „bye“ (Absturz, Browser beendet) nach
-// 3 Minuten ohne Lebenszeichen; hat sich nie eine Seite gemeldet, nach 2 Minuten.
-func pageGone(now, start time.Time, lastBeat, byeAt int64, beats int32) bool {
+// wait ohne Lebenszeichen; hat sich nie eine Seite gemeldet, nach 2 Minuten.
+func pageGone(now, start time.Time, lastBeat, byeAt int64, beats int32, wait time.Duration) bool {
 	n := now.UnixMilli()
 	switch {
 	case byeAt > 0 && byeAt >= lastBeat && n-byeAt >= 8000:
 		return true
-	case beats > 0 && n-lastBeat > 3*60*1000:
+	case beats > 0 && n-lastBeat > wait.Milliseconds():
 		return true
 	case beats == 0 && now.Sub(start) > 2*time.Minute:
 		return true

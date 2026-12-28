@@ -30,7 +30,7 @@ func TestPageGone(t *testing.T) {
 		{"Browser abgestürzt: vor 2 min noch nicht", at(170 * time.Second), ms(50 * time.Second), 0, 3, false},
 	}
 	for _, c := range cases {
-		if got := pageGone(c.now, start, c.lastBeat, c.byeAt, c.beats); got != c.want {
+		if got := pageGone(c.now, start, c.lastBeat, c.byeAt, c.beats, beatTimeout); got != c.want {
 			t.Errorf("%s: pageGone = %v, erwartet %v", c.name, got, c.want)
 		}
 	}

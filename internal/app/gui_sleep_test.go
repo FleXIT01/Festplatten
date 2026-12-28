@@ -88,3 +88,55 @@ func TestKurzerHaengerIstKeinStandby(t *testing.T) {
 		t.Error("8 Sekunden Lücke haben die Frist neu gestartet")
 	}
 }
+
+// Meldet die Seite vor dem Einschlafen „ich schlafe“, wartet fpt 4 Stunden statt 3 Minuten; sonst bleibt alles gleich.
+func TestSchlafendesFenster(t *testing.T) {
+	t0 := time.Unix(1_800_000_000, 0)
+	w := sleeper(t, t0)
+	w.s.sleepAt.Store(t0.Add(time.Second).UnixMilli())
+	if at, closed := checks(w, t0, 0, 4*time.Hour); closed {
+		t.Fatalf("schlafendes Fenster nach %s beendet", at)
+	}
+	if _, closed := checks(w, t0, 4*time.Hour+time.Second, 4*time.Hour+5*time.Second); !closed {
+		t.Error("läuft mit schlafendem Fenster ewig weiter")
+	}
+
+	// ohne Meldung: 3 Minuten
+	w = sleeper(t, t0)
+	if at, closed := checks(w, t0, 0, 5*time.Minute); !closed || at > 3*time.Minute+time.Second {
+		t.Errorf("ohne Meldung: %v nach %s", closed, at)
+	}
+
+	// aufgewacht (Lebenszeichen nach der Meldung): wieder 3 Minuten
+	w = sleeper(t, t0)
+	w.s.sleepAt.Store(t0.Add(time.Second).UnixMilli())
+	checks(w, t0, 0, time.Hour)
+	w.s.lastBeat.Store(t0.Add(time.Hour).UnixMilli())
+	if at, closed := checks(w, t0, time.Hour+time.Second, time.Hour+5*time.Minute); !closed || at > time.Hour+3*time.Minute+time.Second {
+		t.Errorf("nach dem Aufwachen: %v nach %s", closed, at)
+	}
+
+	// Abmeldung: auch bei schlafendem Fenster nach rund 8 Sekunden
+	w = sleeper(t, t0)
+	w.s.sleepAt.Store(t0.Add(time.Second).UnixMilli())
+	w.s.byeAt.Store(t0.Add(2 * time.Second).UnixMilli())
+	if at, closed := checks(w, t0, 0, time.Minute); !closed || at > 11*time.Second {
+		t.Errorf("Abmeldung: %v nach %s", closed, at)
+	}
+
+	// Gleich nach der Übergabe eingeschlafen: nicht als „gleich wieder zugemacht“ werten
+	w = sleeper(t, t0)
+	w.handoffAt = t0.UnixMilli()
+	w.s.sleepAt.Store(t0.Add(time.Second).UnixMilli())
+	if at, closed := checks(w, t0, 0, time.Minute); closed {
+		t.Errorf("nach der Übergabe schlafend: beendet nach %s", at)
+	}
+
+	// Standby bei schlafendem Fenster: danach wieder die lange Zeit
+	w = sleeper(t, t0)
+	w.s.sleepAt.Store(t0.Add(time.Second).UnixMilli())
+	checks(w, t0, 0, time.Minute)
+	if at, closed := checks(w, t0, 10*time.Hour, 13*time.Hour); closed {
+		t.Errorf("Standby mit schlafendem Fenster: beendet nach %s", at-10*time.Hour)
+	}
+}

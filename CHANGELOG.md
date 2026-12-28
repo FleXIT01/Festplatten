@@ -35,6 +35,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **„127.0.0.1 nicht erreichbar“ nach dem Standby:** War der Rechner länger im Standby, konnte sich fpt beim Aufwachen
   beenden, obwohl das Fenster noch offen war. Jetzt hat die Seite nach dem Aufwachen wieder volle 3 Minuten, um sich zu
   melden.
+- **Schlafende Fenster:** Lässt Edge oder Chrome das Fenster im Hintergrund einschlafen, sagt die Seite vorher Bescheid.
+  fpt wartet dann bis zu 4 Stunden statt 3 Minuten. Wird ein Fenster geschlossen, während es schläft, kann es sich nicht
+  abmelden – fpt endet dann erst nach diesen 4 Stunden.
 - **Läuft fpt nicht mehr,** steht das jetzt groß im offen gebliebenen Fenster, mit dem Hinweis, was zu tun ist (am Handy:
   Verbindung prüfen). Vorher reagierte die Seite einfach nicht mehr.
 - **Falscher Browser unter Linux:** Läuft fpt mit Administratorrechten, fand es als Snap oder Flatpak installierte
