@@ -47,7 +47,8 @@ func OpenXFS(r ReaderAt, off int64) (*XFS, error) {
 	} else {
 		x.ftype = be32(sb, 200)&0x200 != 0 // features2 FTYPE
 	}
-	if x.bs < 512 || x.bs > 65536 || x.isz < 256 || x.isz > 2048 || x.agblocks == 0 || x.agcount == 0 || x.agcount > 1<<20 || x.agblklog > 31 || x.inopblog > 8 {
+	if x.bs < 512 || x.bs > 65536 || x.isz < 256 || x.isz > 2048 || x.agblocks == 0 || x.agcount == 0 || x.agcount > 1<<20 || x.agblklog > 31 || x.inopblog > 8 ||
+		x.sectsize < 512 || x.sectsize > 32768 {
 		return nil, fmt.Errorf("unplausible XFS-Parameter")
 	}
 	return x, nil

@@ -62,3 +62,16 @@ func FuzzEvidence(f *testing.F) {
 		}
 	})
 }
+
+// Ein XFS-Superblock mit unmöglicher Sektorgröße darf nichts zum Absturz bringen (Fund aus dem Fuzzing).
+func TestEvidenceXFSSektorgroesse(t *testing.T) {
+	b := evImage(t, "xfs")
+	for _, size := range []uint16{0, 1, 511, 0xFFFF} {
+		x := append([]byte(nil), b...)
+		x[102], x[103] = byte(size>>8), byte(size)
+		Evidence(bytes.NewReader(x), 0)
+		if _, err := OpenXFS(bytes.NewReader(x), 0); err == nil {
+			t.Errorf("Sektorgröße %d angenommen", size)
+		}
+	}
+}

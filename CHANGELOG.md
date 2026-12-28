@@ -40,6 +40,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Datei aus – bei Abbildern, Klonen in eine Datei, geretteten Dateien, Fotos, ausgepackten Archiven und Tresoren,
   Containern, Berichten und Listen. Unfertiges heißt `fpt-unfertig-…`, `….fpt-neu`, `….UNVOLLSTAENDIG` oder
   `…-UNVOLLSTAENDIG`.
+- **Absturz bei beschädigtem XFS:** Ein Superblock mit unmöglicher Sektorgröße brachte fpt zum Absturz.
 - **„Zeitachse erstellen“** scheiterte, wenn der Zielordner noch nicht existierte – beim vorgeschlagenen Ordner also
   beim ersten Mal. Jetzt legt fpt ihn an.
 - **„Partitionen bearbeiten“** zeigte bei einem Laufwerk ohne Partitionstabelle nur eine Programmfehlermeldung
