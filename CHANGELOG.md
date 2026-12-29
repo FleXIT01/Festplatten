@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.16.0] – 2026-12-29
 
 ### Neu
 
