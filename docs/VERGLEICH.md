@@ -50,7 +50,7 @@ Vergleich: R-Studio, UFS Explorer, DMDE, ReclaiMe, Disk Drill, PhotoRec
 |---|---|---|---|
 | ✅ NTFS-Kompression (LZNT1), Attributlisten, Prüfung „Inhalt überschrieben?“ | alle | – | – |
 | ✅ Hashlisten-Filter (NSRL) beim Retten und Carving (`--known`) | X-Ways, Autopsy | – | – |
-| ✅ Fragmentierte Dateien beim Carving zusammensetzen: MP4/MOV (über die Chunk-Tabelle), ZIP/Office (über das Inhaltsverzeichnis), JPEG mehrteilig, zweiteilige Dateien allgemein (`--bifragment`) | ReclaiMe, R-Studio | – | – |
+| ✅ Fragmentierte Dateien beim Carving zusammensetzen: MP4/MOV (über die Chunk-Tabelle), ZIP/Office (über das Inhaltsverzeichnis), JPEG mehrteilig, Musik (MP3, AAC, AC-3, FLAC, Ogg, Opus, M4A), zweiteilige Dateien allgemein (`--bifragment`) | ReclaiMe, R-Studio | – | – |
 | Fragmente für weitere Formate (PDF, RAW-Fotos, Datenbanken) | ReclaiMe | ★ | ★★★ |
 | ✅ Video-Reparatur mit Referenzdatei (MP4/MOV), Teilrettung beschädigter Dateien (PNG/ZIP/gzip, JPEG) | Disk Drill, untrunc | – | – |
 | ✅ Kamera-RAW je Hersteller (CR2, NEF, ARW, DNG, PEF, SRW, ORF, RW2, IIQ …), Visio, Publisher, MSI, MIDI | PhotoRec | – | – |
@@ -109,7 +109,17 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 | WLAN mit Benutzername (WPA-Enterprise) | ★ | ★★ |
 | Live-System selbst für ARM (Linux-Installationssticks für ARM gehen schon) | ★ | ★★★ |
 
-## 8. Veröffentlichung und Pakete
+## 8. USB-Sticks und Verschlüsselung
+Vergleich: Rufus, Raspberry Pi Imager, VeraCrypt, cryptsetup
+
+| Fehlt in fpt | Profi-Software | Nutzen | Aufwand |
+|---|---|---|---|
+| ✅ Windows-Stick einrichten (ohne TPM/Secure Boot, lokales Konto, Datenschutzfragen, Sprache, MBR/GPT), Linux-Stick mit Datenspeicher, Raspberry Pi mit Benutzer/WLAN/SSH, Datenstick | Rufus, Raspberry Pi Imager | – | – |
+| 🧑 Windows- und macOS-Stick an echten Rechnern prüfen (Vorgaben fürs Windows-Setup, Apple-Programm auf dem Mac) | Rufus | ★★ | braucht Hardware |
+| Windows To Go (Windows direkt vom Stick) | Rufus | ★ | ★★★ |
+| ✅ Kennwort ändern (LUKS, VeraCrypt), Kopf sichern und zurückspielen (LUKS, VeraCrypt, BitLocker) | VeraCrypt, cryptsetup | – | – |
+
+## 9. Veröffentlichung und Pakete
 | Punkt | Stand |
 |---|---|
 | ✅ Fertige Programme nur noch bei den Releases, nicht mehr im Repository (ab 2.11.0) | – |

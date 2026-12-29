@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
 	"github.com/flexit01/festplatten/internal/testutil"
 	"github.com/flexit01/festplatten/internal/ui"
@@ -138,5 +139,65 @@ func TestPasswordVeraCryptKopf(t *testing.T) {
 	_ = os.WriteFile(h, b, 0o600)
 	if err := cmdPassword([]string{"restore", p, h}); err == nil {
 		t.Error("beschädigte Sicherung angenommen")
+	}
+}
+
+// BitLocker: Startsektor und alle drei Kopien der Schlüsseldaten sind zerstört, die Sicherung bringt alles zurück.
+func TestPasswordBitLockerKopf(t *testing.T) {
+	yes := ui.AssumeYes
+	ui.AssumeYes = true
+	defer func() { ui.AssumeYes = yes }()
+	dir := t.TempDir()
+	p, h := filepath.Join(dir, "b.img"), filepath.Join(dir, "kopf")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Truncate(96 << 20)
+	f.Close()
+	d, err := disk.Open(p, disk.OpenOptions{Write: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "110000-220000-330000-440000-550000-660000-121000-242000"
+	v, err := fde.FormatBitLocker(d, 0, d.Size(), "altes Kennwort", key, "xts-aes256")
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := bytes.Repeat([]byte("Inhalt! "), 512)
+	if _, err := v.WriteAt(text, 5<<20); err != nil {
+		t.Fatal(err)
+	}
+	d.Close()
+	if err := cmdPassword([]string{"backup", p, h}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(p)
+	b, err := fde.LoadHeader(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken := append([]byte(nil), before...)
+	for _, a := range b.Areas {
+		copy(broken[a[0]:a[0]+a[1]], make([]byte, a[1]))
+	}
+	_ = os.WriteFile(p, broken, 0o600)
+	if err := cmdPassword([]string{"restore", p, h}); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := os.ReadFile(p); !bytes.Equal(before, now) {
+		t.Error("nach dem Zurückspielen nicht wie vorher")
+	}
+	d, _ = disk.Open(p, disk.OpenOptions{})
+	defer d.Close()
+	for _, cr := range []fde.Credentials{{Password: "altes Kennwort"}, {RecoveryPassword: key}} {
+		v, err := fde.OpenBitLocker(d, 0, cr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]byte, len(text))
+		if _, err := v.ReadAt(got, 5<<20); err != nil || !bytes.Equal(got, text) {
+			t.Errorf("Inhalt nicht lesbar: %v", err)
+		}
 	}
 }

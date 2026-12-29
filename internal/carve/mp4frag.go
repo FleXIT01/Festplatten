@@ -35,9 +35,11 @@ type mp4Layout struct {
 	video            []mp4Sample // alle prüfbaren Videobilder, nach Offset
 	nalLen           int
 	hevc             bool
-	minChunk         int64 // kleinster Chunk-Offset aller Spuren
-	maxEnd           int64 // Ende des letzten Chunks aller Spuren
-	unchecked        int   // Bilder anderer Spuren/Codecs (nicht prüfbar)
+	minChunk         int64       // kleinster Chunk-Offset aller Spuren
+	maxEnd           int64       // Ende des letzten Chunks aller Spuren
+	audio            []mp4Sample // Tonblöcke, nur bei reiner Musik
+	alac             bool
+	unchecked        int // Bilder anderer Spuren/Codecs (nicht prüfbar)
 }
 
 // mp4Boxes ruft fn für jede Box in b auf (Typ, Nutzdaten, Beginn der Box in b).
@@ -83,6 +85,7 @@ const mp4MaxSamples = 20 << 20
 func parseMoov(moov []byte) (*mp4Layout, error) {
 	l := &mp4Layout{minChunk: -1}
 	var err error
+	hasVideo := false
 	mp4Boxes(moov, func(t string, trak []byte, _ int) bool {
 		if t != "trak" {
 			return true
@@ -95,6 +98,7 @@ func parseMoov(moov []byte) (*mp4Layout, error) {
 		}
 		video := string(hdlr[8:12]) == "vide"
 		samples, e := mp4TrackSamples(stbl)
+		hasVideo = hasVideo || video && len(samples) > 1 // ein einzelnes Bild ist das Titelbild
 		if e != nil {
 			err = e
 			return false
@@ -111,6 +115,9 @@ func parseMoov(moov []byte) (*mp4Layout, error) {
 		if video {
 			nl, hevc = mp4CodecNAL(mp4Child(stbl, "stsd"))
 		}
+		if codec := mp4AudioCodec(mp4Child(stbl, "stsd")); len(samples) > 0 && codec != "" && string(hdlr[8:12]) == "soun" && l.audio == nil {
+			l.audio, l.alac = samples, codec == "alac"
+		}
 		if nl == 0 || (len(l.video) > 0 && (nl != l.nalLen || hevc != l.hevc)) {
 			l.unchecked += len(samples)
 			return true
@@ -122,16 +129,31 @@ func parseMoov(moov []byte) (*mp4Layout, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(l.video) == 0 {
-		return nil, fmt.Errorf("kein prüfbares H.264/H.265-Video")
+	list := l.video
+	if len(list) > 0 {
+		l.audio = nil
+	} else if list = l.audio; len(list) == 0 || hasVideo {
+		return nil, fmt.Errorf("weder prüfbares H.264/H.265-Video noch AAC/ALAC-Musik")
 	}
-	sort.Slice(l.video, func(i, j int) bool { return l.video[i].off < l.video[j].off })
-	for i := 1; i < len(l.video); i++ {
-		if l.video[i].off < l.video[i-1].off+l.video[i-1].size {
+	sort.Slice(list, func(i, j int) bool { return list[i].off < list[j].off })
+	for i := 1; i < len(list); i++ {
+		if list[i].off < list[i-1].off+list[i-1].size {
 			return nil, fmt.Errorf("Bilder überlappen")
 		}
 	}
 	return l, nil
+}
+
+// mp4AudioCodec: "aac", "alac" oder "" (anderes).
+func mp4AudioCodec(stsd []byte) (codec string) {
+	if len(stsd) < 8 {
+		return ""
+	}
+	mp4Boxes(stsd[8:], func(t string, _ []byte, _ int) bool {
+		codec = map[string]string{"mp4a": "aac", "alac": "alac"}[t]
+		return false
+	})
+	return codec
 }
 
 // mp4CodecNAL liefert die Länge der NAL-Längenfelder (1, 2 oder 4) für avc1/hvc1.
@@ -478,6 +500,9 @@ func mp4Contiguous(src Reader, disk0, max int64, probes int) (intact, ok bool) {
 	if mdatOff >= 0 && (l.minChunk < mdatOff+mdatHdr || l.maxEnd > mdatOff+mdatLen) {
 		return false, false
 	}
+	if l.audio != nil {
+		return l.audioIntact(&fragReader{src, newFragMap(disk0, end)}, probes), true
+	}
 	w := newWindow(&fragReader{src, newFragMap(disk0, end)}, end)
 	step := 1
 	if probes > 0 && len(l.video) > probes {
@@ -551,7 +576,11 @@ func reassembleMP4(src Reader, devSize, disk0 int64, moovs []int64, o fragOpts, 
 		if c.l.maxEnd > c.l.size || (mdatOff >= 0 && c.l.minChunk < mdatOff+mdatHdr) {
 			continue
 		}
-		if r, ok := mp4Pass(src, devSize, disk0, c.l, c.disk, o, stop); ok {
+		pass := mp4Pass
+		if c.l.audio != nil {
+			pass = m4aPass
+		}
+		if r, ok := pass(src, devSize, disk0, c.l, c.disk, o, stop); ok {
 			return r, true
 		}
 	}

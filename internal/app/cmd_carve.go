@@ -24,7 +24,7 @@ func cmdCarve(args []string) error {
 	sigFile := fs.String("signatures", "", "eigene Signaturen aus einer Datei laden (endung:name:hex[:offset[:maxMB[:endsignatur]]])")
 	knownS := fs.String("known", "", "bekannte Dateien entfernen: Hashliste(n), z. B. NSRL (NSRLFile.txt), hashdeep, sha256sum – Komma-getrennt")
 	bifrag := fs.Bool("bifragment", false, "zweiteilig (zerstückelt) gespeicherte JPEGs zusätzlich zusammensetzen – gründlicher, aber langsamer")
-	noFrag := fs.Bool("no-fragments", false, "zerstückelte Videos (MP4/MOV), ZIP/Office-Dateien und JPEGs NICHT aus Bruchstücken zusammensetzen")
+	noFrag := fs.Bool("no-fragments", false, "zerstückelte Videos (MP4/MOV), Musik, ZIP/Office-Dateien und JPEGs NICHT aus Bruchstücken zusammensetzen")
 	resume := fs.Bool("resume", false, "abgebrochenen Lauf im selben Ausgabeordner fortsetzen (gleiche Quelle und Einstellungen)")
 	restart := fs.Bool("restart", false, "abgebrochenen Lauf im Ausgabeordner verwerfen und neu beginnen")
 	pos, err := parse(fs, args)

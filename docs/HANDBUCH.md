@@ -795,6 +795,8 @@ Clustergröße). Geprüft wird mit dem, was das Format selbst mitbringt:
 | Format | Prüfung | Ergebnis |
 |---|---|---|
 | MP4/MOV (H.264, H.265) | Lage und Größe jedes Videobilds laut Inhaltsverzeichnis (`stco`/`co64`, `stsz`), Kette der NAL-Köpfe | rekonstruiert; Hypothese, wenn Grenzen mitten in Bilddaten nicht eindeutig sind |
+| MP3, AAC, AC-3, FLAC, Ogg/Opus | Kette der Rahmen bzw. Seiten, Prüfsummen (FLAC, Ogg), Verweise zwischen den Rahmen (MP3), Länge laut Vorspann | rekonstruiert; Hypothese, wenn die Datei ihre Länge nicht nennt |
+| M4A/M4B (AAC) | Lage und Größe jedes Tonblocks laut Inhaltsverzeichnis, Anfang und Ende jedes Blocks | rekonstruiert, nur bei eindeutigen Grenzen; ALAC meist nicht möglich |
 | ZIP, docx/xlsx/pptx, odt, jar, apk, epub | Zentrales Verzeichnis, CRC-32 und Größe jedes Eintrags | rekonstruiert (Prüfsumme belegt jedes Byte der Einträge) |
 | JPEG (Baseline) | Huffman-Daten lückenlos, genaue Zahl der Bildblöcke, Neustartmarken in Folge, Dekoder | rekonstruiert mit Neustartmarken; ohne sie Hypothese |
 
@@ -806,7 +808,8 @@ belegt ist bzw. welche Stellen unsicher sind); die Zusammenfassung zählt die dr
 Kundenbericht (`fpt rescue-report`) ebenso. `--no-fragments` schaltet das Zusammensetzen ab.
 Gemessen auf echten FAT32-Abbildern mit zerstückelt gespeicherten und gelöschten Dateien (Lücken mit
 Text, Nullen und Zufallsdaten, Bruchstücke ab 4 KiB): 6 von 6 bzw. 5 von 6 Dateien bitgenau, die sechste
-als Hypothese gekennzeichnet – ohne Zusammensetzen 1 von 6. Mit `--bifragment` probiert fpt bei übrigen
+als Hypothese gekennzeichnet – ohne Zusammensetzen 1 von 6. Musik (70 gelöschte Lieder auf FAT32, davon 50 in 2 bis
+52 Teilen): 66 bitgenau, ohne Zusammensetzen 29. Mit `--bifragment` probiert fpt bei übrigen
 JPEGs zusätzlich jede Lücke zwischen zwei Bruchstücken durch (langsam, daher nicht voreingestellt).
 
 Carving merkt sich laufend seinen Stand im Zielordner (`fpt-carve-stand.json`, Funde in

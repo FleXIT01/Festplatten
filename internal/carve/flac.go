@@ -11,7 +11,10 @@ import (
 // Laufwerks fand so gar kein Ende und wurde verworfen, alle anderen bekamen fremde Daten angehängt.
 // Ist mittendrin ein Stück beschädigt, geht es mit dem nächsten heilen Frame weiter; Player überspringen die Stelle.
 func flacLen(r Reader, off, max int64) (int64, string) {
-	s := scanFlac(r, off, max)
+	return scanFlac(r, off, max).length(r, off, max)
+}
+
+func (s flacScan) length(r Reader, off, max int64) (int64, string) {
 	if s.frames == 0 || s.end-off > max {
 		return 0, ""
 	}
@@ -23,35 +26,37 @@ func flacLen(r Reader, off, max int64) (int64, string) {
 
 type flacScan struct {
 	frameScan
-	whole bool // alle angekündigten Samples sind da
+	whole bool  // alle angekündigten Samples sind da
+	total int64 // angekündigte Samples, 0 = keine Angabe
 }
 
-func scanFlac(r Reader, off, max int64) (s flacScan) {
-	pos := off + 4
+// flacHead liest die Angaben am Anfang; pos ist der erste Frame.
+func flacHead(r Reader, off, max int64) (st flacStream, pos int64, ok bool) {
+	pos = off + 4
 	var si []byte
 	for i := 0; i < 128; i++ {
 		h := rd(r, pos, 4)
 		if len(h) < 4 {
-			return s
+			return st, 0, false
 		}
 		l := int64(h[1])<<16 | int64(h[2])<<8 | int64(h[3])
 		if i == 0 {
 			if h[0]&0x7f != 0 || l != 34 { // STREAMINFO muss zuerst kommen
-				return s
+				return st, 0, false
 			}
 			if si = rd(r, pos+4, 34); len(si) < 34 {
-				return s
+				return st, 0, false
 			}
 		}
 		pos += 4 + l
 		if pos-off > max {
-			return s
+			return st, 0, false
 		}
 		if h[0]&0x80 != 0 {
 			break
 		}
 	}
-	st := flacStream{
+	st = flacStream{
 		maxBlock: int(binary.BigEndian.Uint16(si[2:])),
 		maxFrame: int64(si[7])<<16 | int64(si[8])<<8 | int64(si[9]),
 		rate:     int(binary.BigEndian.Uint32(si[10:]) >> 12),
@@ -60,14 +65,32 @@ func scanFlac(r Reader, off, max int64) (s flacScan) {
 		total:    int64(binary.BigEndian.Uint64(si[10:]) & (1<<36 - 1)),
 	}
 	if st.maxBlock < 16 || st.rate == 0 {
-		return s
+		return st, 0, false
 	}
-	// Fenstergröße je Frame: laut STREAMINFO, sonst die größtmögliche unkomprimierte Größe.
+	return st, pos, true
+}
+
+// window ist die Fenstergröße je Frame: laut STREAMINFO, sonst die größtmögliche unkomprimierte Größe.
+func (st *flacStream) window() int64 {
 	win := st.maxFrame
 	if win <= 0 || win > 16<<20 {
 		win = int64(st.maxBlock)*int64(st.channels)*int64(st.bps+1)/8 + 64
 	}
-	win += 64
+	return win + 64
+}
+
+func scanFlac(r Reader, off, max int64) (s flacScan) {
+	st, pos, ok := flacHead(r, off, max)
+	if !ok {
+		return s
+	}
+	defer func() {
+		if s.gaps == 0 {
+			s.clean = s.end
+		}
+	}()
+	win := st.window()
+	s.total = st.total
 	var samples int64
 	s.end = pos
 	for pos-off < max {
@@ -79,7 +102,9 @@ func scanFlac(r Reader, off, max int64) (s flacScan) {
 			if pos = flacResync(r, pos, min64(pos+frameGap, off+max), win, &st); pos < 0 {
 				return s
 			}
-			s.gaps++
+			if s.gaps++; s.gaps == 1 {
+				s.clean = s.end
+			}
 			continue
 		}
 		s.frames++

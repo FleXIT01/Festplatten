@@ -27,7 +27,7 @@ die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte
 |---|---|---|
 | Datei/Ordner versehentlich gelöscht, Papierkorb geleert | Datenrettung → **Gelöschte Dateien suchen** | `fpt undelete` |
 | Speicherkarte/Stick formatiert, nichts mehr sichtbar | Datenrettung → **Dateien per Signatur suchen** (Carving) | `fpt carve` |
-| Fotos, Videos, Office-Dateien von voller Karte zerstückelt, nur halb lesbar | **Dateien per Signatur suchen** – setzt Bruchstücke von selbst zusammen | `fpt carve` |
+| Fotos, Videos, Musik, Office-Dateien von voller Karte zerstückelt, nur halb lesbar | **Dateien per Signatur suchen** – setzt Bruchstücke von selbst zusammen | `fpt carve` |
 | Gerettetes Foto/Office-Dokument öffnet nicht oder nur halb | Datenrettung → **Bilder/Videos reparieren** – heile Teile bleiben bitgenau | `fpt repair` |
 | Unklar, ob auf der Karte/Platte überhaupt noch etwas ist (oder ob sie verschlüsselt ist) | Datenrettung → **Datenkarte** – zeigt in Minuten, wo Fotos, Text, Verschlüsseltes, Leeres liegt | `fpt datamap --quick` |
 | Gelöschtes Dokument schon überschrieben – sind noch Reste da? | Datenrettung → **Datei-Slack auswerten** – Reste hinter dem Ende vorhandener Dateien | `fpt slack` |

@@ -78,7 +78,8 @@ type oggScan struct {
 	end    int64
 	pages  int
 	gaps   int
-	closed bool // jeder Strom ist zu Ende
+	clean  int64 // so weit ist es sicher diese Datei; die letzte Seite davor kann schon in Fremdes ragen
+	closed bool  // jeder Strom ist zu Ende
 }
 
 func scanOgg(r Reader, off, max int64) (s oggScan) {
@@ -107,6 +108,9 @@ func scanOgg(r Reader, off, max int64) (s oggScan) {
 			return s
 		}
 		last[p.serial] = p.seq
+		if s.gaps == 0 {
+			s.clean = pos + 1
+		}
 		pos += p.size
 		s.end = pos
 		s.pages++

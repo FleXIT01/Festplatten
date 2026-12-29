@@ -24,7 +24,8 @@ type frameParser func(b []byte) (size int, key uint32)
 type frameScan struct {
 	end    int64 // hinter dem letzten Rahmen
 	frames int
-	gaps   int // Schadstellen, hinter denen es weiterging
+	gaps   int   // Schadstellen, hinter denen es weiterging
+	clean  int64 // so weit ist es sicher diese Datei; der letzte Rahmen davor kann schon in Fremdes ragen
 }
 
 // scanFrames folgt den Rahmen ab pos bis höchstens end. want ist die Zahl der Rahmen laut Datei (0 = unbekannt).
@@ -55,6 +56,9 @@ func scanFrames(r Reader, pos, end int64, want int, parse frameParser) (s frameS
 		}
 		if pos+int64(n) > end {
 			return s
+		}
+		if s.gaps == 0 {
+			s.clean = pos + 1
 		}
 		pos += int64(n)
 		s.end = pos

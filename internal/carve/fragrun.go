@@ -1,6 +1,7 @@
 package carve
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -45,7 +46,11 @@ func writeFragFound(src Reader, r *fragResult, off int64, ext, typ, group, outDi
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return fd, err
 	}
-	fd.Path = filepath.Join(dir, fmt.Sprintf("f%012d.%s", off/512, ext))
+	name := fileName(off)
+	if song := songName(&fragReader{src, r.m}, 0, r.m.size, ext); song != "" {
+		name += " " + song
+	}
+	fd.Path = filepath.Join(dir, name+"."+ext)
 	h, err := writeFragFile(src, r.m, fd.Path)
 	if err != nil {
 		return fd, fmt.Errorf("Schreiben von %s: %v", fd.Path, err)
@@ -68,14 +73,20 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 		}
 		return false
 	}
-	fmtOf := func(ext string) *Format {
+	fmtOf := func(ext string, off int64) (f *Format) { // MP3 gibt es mit und ohne Vorspann: Die Signatur entscheidet
 		for i := range o.Formats {
-			if o.Formats[i].Ext == ext {
-				return &o.Formats[i]
+			if x := &o.Formats[i]; x.Ext == ext {
+				if at := off + int64(x.MagicAt); bytes.Equal(rd(ar, at, len(x.Magic)), x.Magic) {
+					return x
+				}
+				if f == nil {
+					f = x
+				}
 			}
 		}
-		return nil
+		return f
 	}
+	songFails := 0
 	for i, p := range state.Pending {
 		if stop() {
 			state.Pending = state.Pending[i:]
@@ -84,7 +95,7 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 		if o.Progress != nil {
 			o.Progress.SetExtra(fmt.Sprintf(" | zerstückelte Dateien zusammensetzen %d/%d", i+1, len(state.Pending)))
 		}
-		f := fmtOf(p.Fmt)
+		f := fmtOf(p.Fmt, p.Off)
 		if f == nil || inClaim(p.Off) {
 			continue
 		}
@@ -95,6 +106,16 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 			r, ok = reassembleMP4(ar, src.Size(), p.Off, state.Moovs, geo.opts(p.Off, o.FragWindow), stop)
 		case "zip":
 			r, ok = reassembleZIP(ar, src.Size(), p.Off, state.Eocds, geo.opts(p.Off, o.FragWindow), stop)
+		default:
+			win := o.FragWindow
+			if win <= 0 && songFails > 50 {
+				win = 2 << 20 // viele Fehlschläge: überschriebene statt zerstückelte Lieder
+			}
+			if r, ok = reassembleSong(ar, src.Size(), p.Off, p.Max, p.Fmt, geo.opts(p.Off, win), inClaim, stop); ok {
+				songFails = 0
+			} else {
+				songFails++
+			}
 		}
 		if !ok && stop() { // abgebrochen, nicht gescheitert: beim Fortsetzen noch einmal
 			state.Pending = state.Pending[i:]
@@ -126,7 +147,7 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 		fd := Found{Offset: p.Off, Size: l, Ext: ext, Type: f.Name, Class: ClassOriginal}
 		dir := filepath.Join(o.OutDir, groupOf(ext, f.Group), ext)
 		_ = os.MkdirAll(dir, 0o755)
-		fd.Path = filepath.Join(dir, fmt.Sprintf("f%012d.%s", p.Off/512, ext))
+		fd.Path = filepath.Join(dir, foundName(ar, &fd))
 		h, err := extract(ar, p.Off, l, fd.Path)
 		if err != nil {
 			return false, fmt.Errorf("Schreiben von %s: %v", fd.Path, err)

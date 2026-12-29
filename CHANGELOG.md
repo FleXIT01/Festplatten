@@ -30,6 +30,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Musik wiederherstellen, viel gründlicher:** fpt findet jetzt auch MP3 ohne Vorspann (auch 22 kHz und Hörbücher), MP2,
   AAC, AC-3, WavPack, TTA, APE, Musepack, AU, CAF, DSD und WAV über 4 GB. In unserer Messung mit 25 Musikdateien kommen
   jetzt alle 25 Byte für Byte gleich zurück (vorher 13, PhotoRec 19).
+- **Zerstückelte Lieder:** Liegt ein gelöschtes Lied in mehreren Teilen auf dem Laufwerk, setzt fpt es wieder zusammen
+  (MP3, AAC, AC-3, FLAC, Ogg, Opus, M4A). In unserer Messung mit 70 gelöschten Liedern auf FAT32 kommen jetzt 66 Byte für
+  Byte gleich zurück, vorher 29. ALAC klappt meist nicht, dort lässt sich die Trennstelle nicht sicher bestimmen.
 - **Lieder mit Namen:** Gerettete Musik heißt nach „Interpret - Titel“, wenn das in der Datei steht.
 - **Weiter hinter Schäden:** Fehlt mitten in einem MP3, AAC, AC-3, FLAC oder Ogg ein Stück, wird der Rest danach
   mitgenommen statt abgeschnitten. Der Bericht sagt bei diesen Formaten, ob die Datei heil oder nur teilweise da ist.

@@ -554,7 +554,10 @@ func (r *run) examine(c cand) error {
 		r.state.Pending = append(r.state.Pending, pendingFrag{Off: c.off, Fmt: c.f.Ext, Max: max})
 		return nil
 	}
-	l, kind := SafeLength(c.f, r.ar, c.off, max)
+	l, kind, split := r.length(c, max)
+	if split {
+		return nil
+	}
 	if l <= 0 || l < o.MinSize || !validateImage(r.ar, c.off, c.f.Ext) {
 		if r.splitJPEG(c, max) {
 			return nil
@@ -591,6 +594,31 @@ func (r *run) examine(c cand) error {
 	}
 	r.skipTo(c.off + l)
 	return nil
+}
+
+// length misst den Fund. split: Es ist ein zerstückeltes Lied; es wird am Ende zusammengesetzt.
+func (r *run) length(c cand, max int64) (l int64, kind string, split bool) {
+	f := c.f
+	var fl *flacScan
+	if f.Ext == "flac" { // Ergebnis merken: Ein zweiter Durchgang würde alles noch einmal entpacken
+		x := *f
+		x.Length = func(rr Reader, off, max int64) (int64, string) {
+			s := scanFlac(rr, off, max)
+			fl = &s
+			return s.length(rr, off, max)
+		}
+		f = &x
+	}
+	l, kind = SafeLength(f, r.ar, c.off, max)
+	if l <= 0 || l < r.o.MinSize || !r.fragments() {
+		return l, kind, false
+	}
+	clean, broken := songBroken(r.ar, c.off, l, max, f.Ext, kind, fl)
+	if broken {
+		r.state.Pending = append(r.state.Pending, pendingFrag{Off: c.off, Fmt: f.Ext, Max: max})
+		r.skipTo(clean)
+	}
+	return l, kind, broken
 }
 
 // errStopped: mitten in einem Fund angehalten – er ist nicht gescheitert, sondern noch offen.
