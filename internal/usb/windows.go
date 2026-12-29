@@ -51,7 +51,7 @@ func InspectWindowsISO(path string) (*WindowsInfo, error) {
 	}
 	defer f.Close()
 	if !udf.Is(f) {
-		return nil, fmt.Errorf("kein UDF-Medium")
+		return nil, fmt.Errorf("Das ist keine Windows-Installations-ISO (kein UDF-Dateisystem darin)")
 	}
 	u, err := udf.Open(f)
 	if err != nil {

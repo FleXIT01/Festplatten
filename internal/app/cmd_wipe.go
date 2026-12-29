@@ -579,7 +579,7 @@ func cmdHPA(args []string) error {
 	}
 	id, err := ata.IdentifyATA(d)
 	if err != nil {
-		return fmt.Errorf("HPA/DCO gibt es nur bei ATA/SATA-Laufwerken: %v", err)
+		return fmt.Errorf("Versteckte Bereiche (HPA/DCO) gibt es nur bei SATA-Laufwerken, und dieses antwortet nicht als solches (%v)", err)
 	}
 	h := sanitize.CheckHPA(d, id)
 	hpa, dco := h.Describe()

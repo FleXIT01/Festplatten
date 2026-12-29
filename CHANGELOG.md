@@ -28,8 +28,13 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Namen auf Linux-Laufwerken (ext3/ext4):** Neuere Linux-Versionen löschen den Dateinamen beim Löschen mit. fpt holt
   Namen und Ordner jetzt aus dem Journal zurück, solange sie dort noch stehen.
 
+- **NVMe-Selbsttest auch unter Windows** (ab Windows 10, Version 1903, mit dem Windows-eigenen Treiber): Start,
+  Fortschritt und Ergebnis wie unter Linux.
+
 ### Geändert
 
+- **Verständlichere Meldungen:** Statt „weder NVMe- noch ATA-Befehle möglich“ oder „kein UDF-Medium“ sagt fpt jetzt in
+  einfachen Worten, was los ist und was stattdessen geht. Die technischen Angaben stehen in Klammern dahinter.
 - **Neue Bilder und Videos** in Anleitung, README und auf der Startseite, auf Deutsch und Englisch, dazu je ein Bild
   vom Laufwerks-Check und vom Fälschungstest (alles mit erfundenen Laufwerken).
 - **„Unbekannter Herausgeber“ erklärt:** Startseite und READMEs sagen beim Windows-Download, warum Windows warnt, und
@@ -46,6 +51,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Behoben
 
+- **Stromausfall oder abgezogener Stick:** Beim Kopieren auf den Werkzeug-Stick, beim Reparieren der Startdateien und
+  beim Abschließen einer Fallakte bleibt keine halbe Datei mehr liegen.
 - **Auswahl „Audio“ fand die meiste Musik nicht:** M4A, WAV und WMA wurden gar nicht gesucht und lagen sonst im Ordner
   *Video*. Jetzt zählt, was die Datei wirklich ist. Dasselbe gilt für HEIC, WebP und CR3 bei „Bilder“.
 - **GIF-Bilder abgeschnitten:** Die Dateisuche hielt zwei Bytes mitten im Bild für das Ende.

@@ -44,7 +44,7 @@ type ATAError struct {
 
 func (e *ATAError) Error() string {
 	if e.Err&0x04 != 0 {
-		return fmt.Sprintf("ATA-Befehl 0x%02X abgewiesen (Status 0x%02X, Fehler 0x%02X): Befehl nicht unterstützt oder gesperrt (ABRT)", e.Cmd, e.Status, e.Err)
+		return fmt.Sprintf("Das Laufwerk kennt diesen Befehl nicht oder hat ihn gesperrt (ATA 0x%02X, Status 0x%02X, Fehler 0x%02X, ABRT)", e.Cmd, e.Status, e.Err)
 	}
 	return fmt.Sprintf("ATA-Befehl 0x%02X abgewiesen (Status 0x%02X, Fehler 0x%02X)", e.Cmd, e.Status, e.Err)
 }

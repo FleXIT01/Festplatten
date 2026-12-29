@@ -287,7 +287,15 @@ func nvmeFormatOS(fd uintptr, nsid uint32, lbaf uint32, ses uint32) error {
 	return reinitMedia(fd, m, 6*time.Hour)
 }
 
-func nvmeSelfTest(fd uintptr, code uint32) error { return ErrUnsupported }
+// nvmeSelfTest startet den Selbsttest oder bricht ihn ab (ab Windows 10, Version 1903).
+func nvmeSelfTest(fd uintptr, code uint32) error {
+	b := selfTestCommand(code)
+	if _, err := disk.IOCTL(fd, ioctlStorageProtocolCommand, b, b); err != nil {
+		return fmt.Errorf("Windows hat den Selbsttest nicht gestartet (%v). Er geht ab Windows 10, Version 1903, mit dem Windows-eigenen NVMe-Treiber", err)
+	}
+	return protocolResult(b)
+}
+
 func nvmeFwDownload(fd uintptr, img []byte, chunk int) error {
 	return fmt.Errorf("NVMe-Firmware-Update unter Windows: %w (Live-Linux-Stick nutzen)", ErrUnsupported)
 }

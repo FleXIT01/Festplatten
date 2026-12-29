@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/part"
@@ -161,7 +162,7 @@ func applyBoot(devPath string, esp *part.Partition, ss int64, boot []byte) error
 		if err := os.MkdirAll(filepath.Dir(tgt), 0o755); err != nil {
 			return err
 		}
-		if err := os.WriteFile(tgt, boot, 0o644); err != nil {
+		if err := atomicfile.Write(tgt, boot, 0o644); err != nil {
 			return err
 		}
 		ui.OK("geschrieben: %s", strings.TrimPrefix(tgt, mnt))

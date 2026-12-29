@@ -43,7 +43,7 @@ func KeyAreas(d disk.Device, off int64) (string, []KeyArea, error) {
 		a = append(a, KeyArea{off, 512, "BitLocker-Startsektor (Verweise auf die Metadaten)"})
 		return fmt.Sprintf("BitLocker (Version %d)", m.version), a, nil
 	}
-	return "", nil, fmt.Errorf("weder LUKS noch BitLocker bei Offset %d", off)
+	return "", nil, fmt.Errorf("Hier ist keine Verschlüsselung, die fpt kennt (weder LUKS noch BitLocker bei Offset %d)", off)
 }
 
 func luksKeyAreas(d disk.Device, off int64) (string, []KeyArea, error) {

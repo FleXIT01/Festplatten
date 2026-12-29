@@ -118,11 +118,17 @@ func TestCloneParallelSchneller(t *testing.T) {
 		}
 		return time.Since(t0), src.maxPar.Load()
 	}
-	d1, _ := run(1)
-	d4, par := run(4)
-	t.Logf("1 Auftrag: %v, 4 Aufträge: %v (gleichzeitig gelesen: %d)", d1, d4, par)
-	if par < 3 || d4*2 > d1 {
-		t.Fatalf("keine Parallelität: 1=%v 4=%v par=%d", d1, d4, par)
+	// Auf einem ausgelasteten Rechner kann ein einzelner Lauf ausgebremst werden. Ohne Parallelität gelingt keiner.
+	for try := 1; ; try++ {
+		d1, _ := run(1)
+		d4, par := run(4)
+		t.Logf("1 Auftrag: %v, 4 Aufträge: %v (gleichzeitig gelesen: %d)", d1, d4, par)
+		if par >= 3 && d4*2 <= d1 {
+			return
+		}
+		if try == 5 {
+			t.Fatalf("keine Parallelität: 1=%v 4=%v par=%d", d1, d4, par)
+		}
 	}
 }
 

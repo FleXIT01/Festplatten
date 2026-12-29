@@ -60,7 +60,7 @@ func Convert(d disk.Device, to string) (*Table, []string, error) {
 		return nil, nil, fmt.Errorf("das Laufwerk hat bereits eine %s-Tabelle", strings.ToUpper(to))
 	}
 	if old.Kind != "gpt" && old.Kind != "mbr" {
-		return nil, nil, fmt.Errorf("keine MBR- oder GPT-Tabelle gefunden (%s)", old.Kind)
+		return nil, nil, fmt.Errorf("Auf dem Laufwerk ist keine Partitionstabelle (gefunden: %s)", old.Kind)
 	}
 	if old.Hybrid {
 		return nil, nil, errors.New("Hybrid-MBR (GPT mit zusätzlichen MBR-Einträgen) wird nicht umgewandelt")

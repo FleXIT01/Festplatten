@@ -203,7 +203,7 @@ func (t *Table) Delete(idx int) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("Partition %d nicht gefunden", idx)
+	return fmt.Errorf("Auf dem Laufwerk gibt es keine Partition %d", idx)
 }
 
 // Write schreibt die Tabelle auf das Gerät.
@@ -568,7 +568,7 @@ func RestoreBackup(d disk.Device, path string, force bool) (*Backup, error) {
 	}
 	var bk Backup
 	if err := json.Unmarshal(b, &bk); err != nil {
-		return nil, fmt.Errorf("Sicherungsdatei ungültig: %v", err)
+		return nil, fmt.Errorf("Das ist keine Sicherung einer Partitionstabelle (%v)", err)
 	}
 	if bk.SectorSize != d.SectorSize() && !d.IsFile() {
 		return nil, fmt.Errorf("Sektorgröße passt nicht (%d ≠ %d)", bk.SectorSize, d.SectorSize())

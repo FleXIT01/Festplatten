@@ -88,7 +88,7 @@ func (f *FATWriter) alloc(n uint32) (uint32, error) {
 	}
 	start := f.next
 	if uint64(start)+uint64(n) > uint64(f.clusters)+2 {
-		return 0, fmt.Errorf("Datenträger voll")
+		return 0, fmt.Errorf("Auf dem Ziel ist zu wenig Platz")
 	}
 	for i := uint32(0); i < n; i++ {
 		c := start + i

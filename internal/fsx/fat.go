@@ -501,7 +501,7 @@ type Lister interface {
 func OpenAny(r ReaderAt, off int64) (Lister, error) {
 	inf := Detect(r, off)
 	if inf == nil {
-		return nil, fmt.Errorf("kein unterstütztes Dateisystem bei Offset %d", off)
+		return nil, fmt.Errorf("Hier ist kein Dateisystem, das fpt kennt (Offset %d)", off)
 	}
 	switch inf.Type {
 	case "NTFS":

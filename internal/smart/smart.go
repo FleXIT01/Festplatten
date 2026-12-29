@@ -186,7 +186,7 @@ func Read(d disk.Device) (*Report, error) {
 		if fb, ferr := fallback(d, r); ferr == nil {
 			return fb, nil
 		}
-		return nil, fmt.Errorf("weder NVMe- noch ATA-Befehle möglich: %v", err)
+		return nil, fmt.Errorf("Dieses Gerät gibt keine Gesundheitswerte heraus. Der Laufwerks-Check geht trotzdem (%v)", err)
 	}
 	r.Protocol = "ATA"
 	r.Identify = id

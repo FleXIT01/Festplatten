@@ -320,7 +320,7 @@ func Close(dir string, key ed25519.PrivateKey) (*Seal, error) {
 		PublicKey: hex.EncodeToString(key.Public().(ed25519.PublicKey))}
 	s.Signature = hex.EncodeToString(ed25519.Sign(key, sealMessage(s)))
 	b, _ := json.MarshalIndent(s, "", "  ")
-	return &s, os.WriteFile(filepath.Join(dir, sealFile), b, 0o444)
+	return &s, atomicfile.Write(filepath.Join(dir, sealFile), b, 0o444)
 }
 
 // FileHash berechnet SHA-256 einer Datei (für Einträge über erzeugte Dateien).

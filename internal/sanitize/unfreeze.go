@@ -11,7 +11,7 @@ import (
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
-const frozenText = "Laufwerk ist 'frozen' (BIOS) – mit --unfreeze (Linux: Standby) oder Hot-Plug aufheben"
+const frozenText = "Das BIOS hat das Laufwerk gesperrt („frozen“). Aufheben: unter Linux mit --unfreeze (5 Sekunden Standby) oder das Laufwerk im Betrieb ab- und wieder anstecken"
 
 // Frozen meldet, ob nur die Sperre durch das BIOS das Verfahren verhindert. Bei "auto" muss dafür jedes andere
 // Verfahren ausscheiden. Nur dann bringt ein Standby etwas.

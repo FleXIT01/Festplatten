@@ -129,7 +129,7 @@ func Unlock(d disk.Device, off int64) (*Volume, error) {
 	// oder interaktiv gefragt werden kann, sonst gäbe es auf unverschlüsselten
 	// Datenträgern eine sinnlose Passwortabfrage.
 	if os.Getenv("FPT_KEY") == "" && os.Getenv("FPT_KEYFILE") == "" && !ui.IsTerminal(os.Stdin) {
-		return nil, fmt.Errorf("weder LUKS noch BitLocker bei Offset %d (für VeraCrypt ein Passwort über FPT_KEY angeben)", off)
+		return nil, fmt.Errorf("Hier ist keine Verschlüsselung, die fpt erkennt (weder LUKS noch BitLocker bei Offset %d). VeraCrypt erkennt fpt nur mit Passwort: gleich mit angeben (FPT_KEY)", off)
 	}
 	pw := []byte(credential("VeraCrypt-Passwort"))
 	pim := 0

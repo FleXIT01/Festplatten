@@ -80,7 +80,7 @@ func OpenHFS(r ReaderAt, off int64) (*HFS, error) {
 	}
 	h := &HFS{r: r, off: off, bs: int64(be32(vh, 40)), total: be32(vh, 44), nextID: be32(vh, 64)}
 	if h.bs < 512 || h.bs > 1<<20 || h.total == 0 {
-		return nil, fmt.Errorf("unplausible HFS+-Parameter")
+		return nil, fmt.Errorf("Das HFS+-Dateisystem ist nicht lesbar. „Dateien nach Typ suchen“ (fpt carve) geht auch ohne")
 	}
 	h.catalog = h.forkRuns(parseFork(vh[0x110:]))
 	h.extents = h.forkRuns(parseFork(vh[0xC0:]))

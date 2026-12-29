@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/imaging"
@@ -150,13 +151,18 @@ Ordner "zertifikate": Ablage für Löschzertifikate. Ordner "iso": zusätzliche 
 			return copied, err
 		}
 	}
-	if err := os.WriteFile(filepath.Join(dstDir, "LIESMICH.txt"), []byte(strings.ReplaceAll(readme, "\n", "\r\n")), 0o644); err != nil {
+	if err := atomicfile.Write(filepath.Join(dstDir, "LIESMICH.txt"), []byte(strings.ReplaceAll(readme, "\n", "\r\n")), 0o644); err != nil {
 		return copied, err
 	}
 	return copied, nil
 }
 
+// copyFile kopiert ganz oder gar nicht: Wird der Stick mittendrin abgezogen, bleibt keine halbe Datei liegen.
 func copyFile(src, dst string) error {
+	return atomicfile.Create(dst, func(tmp string) error { return copyInto(src, tmp) })
+}
+
+func copyInto(src, dst string) error {
 	in, err := os.Open(src)
 	if err != nil {
 		return err

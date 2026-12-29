@@ -73,7 +73,7 @@ func ReadPV(d disk.Device) (*PV, error) {
 		}
 		return pv, nil
 	}
-	return nil, errors.New("kein LVM-PV")
+	return nil, errors.New("Dieses Laufwerk gehört zu keinem Linux-LVM-Verbund (kein LVM-PV)")
 }
 
 const mdaMagic = " LVM2 x[5A%r0N*>"
