@@ -4,6 +4,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
@@ -212,6 +213,15 @@ func ResumeInPlace(d disk.Device, base, password string, opt InPlaceOptions) err
 	}
 	if d.Size() != st.Size {
 		return fmt.Errorf("das Laufwerk passt nicht zum Journal (Größe %d statt %d Byte) – falsches Laufwerk?", d.Size(), st.Size)
+	}
+	marked := InPlaceMarker(d, 0) == st.ID
+	if st.Phase == 4 && !marked { // fertig und geprüft, nur das Aufräumen fehlt noch
+		RemoveInPlaceJournal(base)
+		return nil
+	}
+	_, head, _, _ := ipFiles(base)
+	if _, err := os.Stat(head); errors.Is(err, os.ErrNotExist) && !marked && st.Phase == 1 && st.Done == 0 {
+		return ErrInPlaceUntouched // Rest eines verworfenen Anlaufs
 	}
 	return (&ipJob{d: d, base: base, st: st, opt: opt}).run(password, false)
 }

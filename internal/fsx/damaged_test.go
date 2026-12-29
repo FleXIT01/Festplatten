@@ -15,7 +15,7 @@ import (
 
 // Gegenprobe am Inhalt: Genau die Dateien, die sich nach dem Nullen der Stellen anders lesen, muss DamagedFiles nennen.
 func TestDamagedFiles(t *testing.T) {
-	need := func(names ...string) {
+	need := func(t *testing.T, names ...string) { // t des Untertests: nur dieser entfällt
 		for _, n := range names {
 			if _, err := exec.LookPath(n); err != nil {
 				t.Skip(n + " fehlt")
@@ -50,17 +50,17 @@ func TestDamagedFiles(t *testing.T) {
 			}
 			switch kind {
 			case "ext4":
-				need("mkfs.ext4")
+				need(t, "mkfs.ext4")
 				run("mkfs.ext4", "-q", "-F", "-d", src, img)
 			case "ntfs":
-				need("mkfs.ntfs", "ntfscp")
+				need(t, "mkfs.ntfs", "ntfscp")
 				run("mkfs.ntfs", "-q", "-F", "-f", img)
 				for i := 0; i < 40; i++ {
 					n := fmt.Sprintf("datei%02d.bin", i)
 					run("ntfscp", "-f", img, filepath.Join(src, []string{"", "ordner"}[i%2], n), n)
 				}
 			default:
-				need("mkfs.fat", "mcopy")
+				need(t, "mkfs.fat", "mcopy")
 				run("mkfs.fat", "-F", "32", img)
 				run("mcopy", "-s", "-i", img, filepath.Join(src, "ordner"), "::")
 				for i := 0; i < 40; i += 2 {

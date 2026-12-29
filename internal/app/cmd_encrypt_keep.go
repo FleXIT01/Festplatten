@@ -454,9 +454,12 @@ func keepName(t *keepTarget) string {
 // nicht bzw. nicht mehr dort, dann über Name und Größe.
 func findKeepJournal(t *keepTarget, dir string) (string, *fde.InPlaceState, error) {
 	id := fde.InPlaceMarker(t.d, 0)
-	files, _ := filepath.Glob(filepath.Join(dir, keepPrefix+"*.json"))
+	files, _ := os.ReadDir(dir) // kein Glob: Der Ordnername darf Klammern enthalten
 	for _, f := range files {
-		base := strings.TrimSuffix(f, ".json")
+		if !strings.HasPrefix(f.Name(), keepPrefix) || !strings.HasSuffix(f.Name(), ".json") {
+			continue
+		}
+		base := filepath.Join(dir, strings.TrimSuffix(f.Name(), ".json"))
 		st, err := fde.ReadInPlaceState(base)
 		if err != nil {
 			continue

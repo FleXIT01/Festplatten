@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
@@ -102,12 +103,21 @@ func ipFiles(base string) (state, head, chunk, sums string) {
 	return base + ".json", base + ".kopf", base + ".stueck", base + ".summen"
 }
 
-// RemoveInPlaceJournal räumt die Dateien eines Journals weg.
+var removeFile = os.Remove // für Tests
+
+// RemoveInPlaceJournal räumt die Dateien eines Journals weg, auch halb geschriebene von einem Absturz. Der Stand kommt
+// zuletzt dran: Bricht das Aufräumen ab, findet der nächste Anlauf das Journal noch und macht damit weiter.
 func RemoveInPlaceJournal(base string) {
-	a, b, c, d := ipFiles(base)
-	for _, f := range []string{a, b, c, d, a + ".neu", b + ".neu"} {
-		os.Remove(f)
+	state, _, _, _ := ipFiles(base)
+	list, _ := os.ReadDir(filepath.Dir(base))
+	for _, e := range list {
+		f := filepath.Join(filepath.Dir(base), e.Name())
+		if strings.HasPrefix(e.Name(), filepath.Base(base)+".") && f != filepath.Clean(state) {
+			_ = removeFile(f)
+		}
 	}
+	syncParent(state)
+	_ = removeFile(state)
 }
 
 // ReadInPlaceState liest den Stand eines Journals (Pfad ohne Endung).
@@ -121,7 +131,7 @@ func ReadInPlaceState(base string) (*InPlaceState, error) {
 	if err := json.Unmarshal(b, st); err != nil {
 		return nil, fmt.Errorf("Journal %s ist beschädigt: %w", f, err)
 	}
-	if st.Version != 1 || st.ID == "" || st.Chunk <= 0 || st.Chunk > 1<<30 || st.Chunks <= 0 || st.VolSize <= 0 || st.VolSize > st.Size || st.Done < 0 || st.Done > st.Chunks ||
+	if st.Version != 1 || st.ID == "" || st.Chunk <= 0 || st.Chunk > 1<<30 || st.Chunks <= 0 || st.VolSize <= 0 || st.VolSize > st.Size || st.Done < 0 || st.Phase < 1 || st.Phase > 4 || st.Done > st.Chunks ||
 		(st.VolSize+st.Chunk-1)/st.Chunk != st.Chunks {
 		return nil, fmt.Errorf("Journal %s enthält keinen gültigen Stand", f)
 	}

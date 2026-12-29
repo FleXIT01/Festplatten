@@ -86,6 +86,7 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Behoben
 
+- **Verschlüsseln mit „Dateien behalten“:** Wurde fpt genau beim Speichern oder Aufräumen des Journals beendet, blieben Reste davon liegen. Der nächste Anlauf räumt sie jetzt weg. Ein Journal-Ordner mit eckigen Klammern im Namen wird beim Fortsetzen gefunden.
 - **Stromausfall oder abgezogener Stick:** Beim Kopieren auf den Werkzeug-Stick, beim Reparieren der Startdateien und
   beim Abschließen einer Fallakte bleibt keine halbe Datei mehr liegen.
 - **Auswahl „Audio“ fand die meiste Musik nicht:** M4A, WAV und WMA wurden gar nicht gesucht und lagen sonst im Ordner

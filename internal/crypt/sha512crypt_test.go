@@ -20,7 +20,9 @@ func TestSHA512Crypt(t *testing.T) {
 		t.Skip("openssl fehlt")
 	}
 	for _, pw := range []string{"a", "geheim", "Grüße an alle", strings.Repeat("x", 64), strings.Repeat("lang ", 30)} {
-		out, err := exec.Command("openssl", "passwd", "-6", "-salt", "abcDEF./12345678", pw).Output()
+		cmd := exec.Command("openssl", "passwd", "-6", "-salt", "abcDEF./12345678", "-stdin")
+		cmd.Stdin = strings.NewReader(pw + "\n") // als Argument kämen Umlaute unter Windows in einer anderen Kodierung an
+		out, err := cmd.Output()
 		if err != nil {
 			t.Skip("openssl kann -6 nicht")
 		}
