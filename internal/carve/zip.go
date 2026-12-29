@@ -10,13 +10,22 @@ import (
 
 var le = binary.LittleEndian
 
-// zipLen läuft die Einträge eines ZIP-Archivs (auch docx/xlsx/odt/jar/apk/epub) ab: lokale
+// zipLen: Länge und Art eines ZIP-Archivs.
+func zipLen(r Reader, off, max int64) (int64, string) {
+	l, _ := zipSpan(r, off, max)
+	if l <= 0 {
+		return 0, ""
+	}
+	return l, zipKind(rd(r, off, int(min64(l, 1<<20)))) // nur im Archiv selbst nachsehen, nicht in der Datei dahinter
+}
+
+// zipSpan läuft die Einträge eines ZIP-Archivs (auch docx/xlsx/odt/jar/apk/epub) ab: lokale
 // Köpfe samt Daten, zentrales Verzeichnis, Verzeichnis-Ende. Früher wurde nach dem ersten
 // „Verzeichnis-Ende“ irgendwo dahinter gesucht (bis 4 GiB): Bei beschädigten Archiven las das
 // riesige Bereiche und lieferte fremde Daten, bei eingebetteten ZIPs ein zu frühes Ende.
 // Bricht die Struktur ab, endet die Datei nach dem letzten vollständigen Eintrag.
-func zipLen(r Reader, off, max int64) (int64, string) {
-	kind := zipKind(rd(r, off, 1<<20))
+func zipSpan(r Reader, off, max int64) (int64, string) {
+	kind := ""
 	end := off + max
 	pos, good := off, off
 walk:

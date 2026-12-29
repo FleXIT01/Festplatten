@@ -179,6 +179,12 @@ func tarLen(r Reader, off, max int64) (int64, string) {
 			if end-off < 1024 {
 				return 0, ""
 			}
+			// tar füllt mit Nullen auf volle 10 KiB auf
+			if full := off + (end-off+10239)/10240*10240; full > end && full <= off+max {
+				if pad := rd(r, end, int(full-end)); int64(len(pad)) == full-end && allZero(pad) {
+					end = full
+				}
+			}
 			return end - off, "tar"
 		}
 		if string(h[257:262]) != "ustar" {
@@ -293,24 +299,6 @@ func icoLen(r Reader, off, max int64) (int64, string) {
 		return 0, ""
 	}
 	return end, ext
-}
-
-// asfLen: ASF/WMV/WMA – Gesamtlänge im Header-Object.
-func asfLen(r Reader, off, max int64) (int64, string) {
-	h := rd(r, off, 40)
-	if len(h) < 40 {
-		return 0, ""
-	}
-	l := int64(binary.LittleEndian.Uint64(h[16:]))
-	// Header-Objektlänge; Gesamtdatei meist größer → Data-Object folgt. Bis nächste Signatur.
-	if l < 30 {
-		return 0, ""
-	}
-	full := untilNextHeader(r, off, max, nil)
-	if full < l {
-		full = l
-	}
-	return full, "wmv"
 }
 
 // flvLen: Flash-Video – Tags bis zum Ende.
@@ -588,7 +576,7 @@ var moreFormats = []Format{
 	{Ext: "psd", Name: "Photoshop-Dokument", Group: "Bilder", Magic: []byte("8BPS"), Max: 2 << 30, Length: psdLen},
 	{Ext: "ico", Name: "Windows-Icon/Cursor", Group: "Bilder", Magic: []byte{0x00, 0x00, 0x01, 0x00}, Max: 2 << 20, Length: icoLen},
 	{Ext: "cur", Name: "Windows-Cursor", Group: "Bilder", Magic: []byte{0x00, 0x00, 0x02, 0x00}, Max: 2 << 20, Length: icoLen},
-	{Ext: "jp2", Name: "JPEG 2000", Group: "Bilder", Magic: []byte{0x00, 0x00, 0x00, 0x0C, 'j', 'P', ' ', ' '}, Max: 500 << 20, Length: func(r Reader, o, m int64) (int64, string) { return streamToNext(r, o, m, "jp2") }},
+	{Ext: "jp2", Name: "JPEG 2000", Group: "Bilder", Magic: []byte{0x00, 0x00, 0x00, 0x0C, 'j', 'P', ' ', ' '}, Max: 500 << 20, Length: jp2Len},
 	{Ext: "raf", Name: "Fujifilm-RAW", Group: "Bilder", Magic: []byte("FUJIFILMCCD-RAW"), Max: 500 << 20, Length: rafLen},
 	{Ext: "x3f", Name: "Sigma-RAW", Group: "Bilder", Magic: []byte("FOVb"), Max: 500 << 20, Length: x3fLen},
 	{Ext: "wmv", Name: "ASF/WMV/WMA", Group: "Video", Magic: []byte{0x30, 0x26, 0xB2, 0x75}, Max: 16 << 30, Length: asfLen},
@@ -599,6 +587,44 @@ var moreFormats = []Format{
 	{Ext: "aif", Name: "AIFF-Audio", Group: "Audio", Magic: []byte("FORM"), Max: 2 << 30, Length: aiffLen},
 	{Ext: "djvu", Name: "DjVu-Dokument", Group: "Dokumente", Magic: []byte("AT&TFORM"), Max: 2 << 30, Length: djvuLen},
 	{Ext: "dcm", Name: "DICOM (Röntgenbilder)", Group: "Bilder", Magic: []byte("DICM"), MagicAt: 128, Max: 4 << 30, Length: dicomLen},
+	{Ext: "mp3", Name: "MP3", Group: "Audio", Magic: []byte{0xFF, 0xFB}, Max: 500 << 20, Length: bare(mpegFrame)},
+	{Ext: "mp3", Name: "MP3", Group: "Audio", Magic: []byte{0xFF, 0xFA}, Max: 500 << 20, Length: bare(mpegFrame)},
+	{Ext: "mp3", Name: "MP3", Group: "Audio", Magic: []byte{0xFF, 0xF3}, Max: 500 << 20, Length: bare(mpegFrame)},
+	{Ext: "mp3", Name: "MP3", Group: "Audio", Magic: []byte{0xFF, 0xF2}, Max: 500 << 20, Length: bare(mpegFrame)},
+	{Ext: "mp3", Name: "MP3", Group: "Audio", Magic: []byte{0xFF, 0xE3}, Max: 500 << 20, Length: bare(mpegFrame)},
+	{Ext: "mp3", Name: "MP3", Group: "Audio", Magic: []byte{0xFF, 0xE2}, Max: 500 << 20, Length: bare(mpegFrame)},
+	{Ext: "mp2", Name: "MP2", Group: "Audio", Magic: []byte{0xFF, 0xFD}, Max: 500 << 20, Length: bare(mpegFrame)},
+	{Ext: "mp2", Name: "MP2", Group: "Audio", Magic: []byte{0xFF, 0xFC}, Max: 500 << 20, Length: bare(mpegFrame)},
+	{Ext: "mp2", Name: "MP2", Group: "Audio", Magic: []byte{0xFF, 0xF5}, Max: 500 << 20, Length: bare(mpegFrame)},
+	{Ext: "mp2", Name: "MP2", Group: "Audio", Magic: []byte{0xFF, 0xF4}, Max: 500 << 20, Length: bare(mpegFrame)},
+	{Ext: "aac", Name: "AAC (ADTS)", Group: "Audio", Magic: []byte{0xFF, 0xF1}, Max: 500 << 20, Length: bare(adtsFrame)},
+	{Ext: "aac", Name: "AAC (ADTS)", Group: "Audio", Magic: []byte{0xFF, 0xF9}, Max: 500 << 20, Length: bare(adtsFrame)},
+	{Ext: "ac3", Name: "Dolby Digital (AC-3, E-AC-3)", Group: "Audio", Magic: []byte{0x0B, 0x77}, Max: 2 << 30, Length: bare(ac3Frame)},
+	{Ext: "wv", Name: "WavPack", Group: "Audio", Magic: []byte("wvpk"), Max: 2 << 30, Length: wavpackLen},
+	{Ext: "tta", Name: "True Audio (TTA)", Group: "Audio", Magic: []byte("TTA1"), Max: 2 << 30, Length: ttaLen},
+	{Ext: "ape", Name: "Monkey's Audio (APE)", Group: "Audio", Magic: []byte("MAC "), Max: 2 << 30, Length: apeLen},
+	{Ext: "mpc", Name: "Musepack", Group: "Audio", Magic: []byte("MPCK"), Max: 1 << 30, Length: mpcLen},
+	{Ext: "au", Name: "Sun/NeXT-Audio (AU)", Group: "Audio", Magic: []byte(".snd"), Max: 4 << 30, Length: auLen},
+	{Ext: "caf", Name: "Apple-Audio (CAF)", Group: "Audio", Magic: []byte("caff\x00\x01"), Max: 16 << 30, Length: cafLen},
+	{Ext: "dsf", Name: "DSD-Musik (DSF)", Group: "Audio", Magic: []byte("DSD "), Max: 16 << 30, Length: dsfLen},
+	{Ext: "dff", Name: "DSD-Musik (DFF)", Group: "Audio", Magic: []byte("FRM8"), Max: 16 << 30, Length: dffLen},
+	{Ext: "wav", Name: "WAV (RF64)", Group: "Audio", Magic: []byte("RF64"), Max: 64 << 30, Length: rf64Len},
+	{Ext: "html", Name: "Webseite (HTML)", Group: "Dokumente", Magic: []byte("<!DOCTYPE html"), Max: 64 << 20, Length: htmlLen},
+	{Ext: "html", Name: "Webseite (HTML)", Group: "Dokumente", Magic: []byte("<!doctype html"), Max: 64 << 20, Length: htmlLen},
+	{Ext: "html", Name: "Webseite (HTML)", Group: "Dokumente", Magic: []byte("<!DOCTYPE HTML"), Max: 64 << 20, Length: htmlLen},
+	{Ext: "html", Name: "Webseite (HTML)", Group: "Dokumente", Magic: []byte("<html"), Max: 64 << 20, Length: htmlLen},
+	{Ext: "html", Name: "Webseite (HTML)", Group: "Dokumente", Magic: []byte("<HTML"), Max: 64 << 20, Length: htmlLen},
+	{Ext: "svg", Name: "Vektorgrafik, GPS-Spur (SVG, GPX, KML)", Group: "Dokumente", Magic: []byte("<?xml "), Max: 256 << 20, Length: xmlLen},
+	{Ext: "svg", Name: "Vektorgrafik, GPS-Spur (SVG, GPX, KML)", Group: "Dokumente", Magic: []byte("<svg "), Max: 256 << 20, Length: xmlLen},
+	{Ext: "eml", Name: "E-Mail", Group: "Dokumente", Magic: []byte("Return-Path: "), Max: 256 << 20, Length: emlLen},
+	{Ext: "eml", Name: "E-Mail", Group: "Dokumente", Magic: []byte("Received: "), Max: 256 << 20, Length: emlLen},
+	{Ext: "eml", Name: "E-Mail", Group: "Dokumente", Magic: []byte("Delivered-To: "), Max: 256 << 20, Length: emlLen},
+	{Ext: "eml", Name: "E-Mail", Group: "Dokumente", Magic: []byte("From: "), Max: 256 << 20, Length: emlLen},
+	{Ext: "eml", Name: "E-Mail", Group: "Dokumente", Magic: []byte("Message-ID: "), Max: 256 << 20, Length: emlLen},
+	{Ext: "eml", Name: "E-Mail", Group: "Dokumente", Magic: []byte("MIME-Version: "), Max: 256 << 20, Length: emlLen},
+	{Ext: "eml", Name: "E-Mail", Group: "Dokumente", Magic: []byte("X-Mozilla-Status: "), Max: 256 << 20, Length: emlLen},
+	{Ext: "vcf", Name: "Kontakte (vCard)", Group: "Dokumente", Magic: []byte("BEGIN:VCARD"), Max: 64 << 20, Length: cardLen("VCARD")},
+	{Ext: "ics", Name: "Kalender (iCalendar)", Group: "Dokumente", Magic: []byte("BEGIN:VCALENDAR"), Max: 64 << 20, Length: cardLen("VCALENDAR")},
 	{Ext: "mid", Name: "MIDI-Musik", Group: "Audio", Magic: []byte("MThd\x00\x00\x00\x06"), Max: 64 << 20, Length: midiLen},
 	{Ext: "amr", Name: "AMR-Sprachaufnahme", Group: "Audio", Magic: []byte("#!AMR"), Max: 200 << 20, Length: amrLen},
 	{Ext: "pcap", Name: "Netzwerkmitschnitt (pcap)", Group: "Daten", Magic: []byte{0xD4, 0xC3, 0xB2, 0xA1}, Max: 8 << 30, Length: pcapLen},

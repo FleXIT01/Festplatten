@@ -586,7 +586,7 @@ func (r *run) examine(c cand) error {
 	fd := Found{Offset: c.off, Size: l, Ext: ext, Type: c.f.Name, Class: ClassOriginal}
 	if o.DryRun {
 		r.add(fd)
-	} else if err := r.save(fd, c.f.Group); err != nil {
+	} else if err := r.save(fd, groupOf(fd.Ext, c.f.Group)); err != nil {
 		return err
 	}
 	r.skipTo(c.off + l)

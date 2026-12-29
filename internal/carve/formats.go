@@ -225,11 +225,6 @@ func isAlpha(b []byte) bool {
 	return true
 }
 
-func gifLen(r Reader, off, max int64) (int64, string) {
-	n := scanFor(r, off, max, []byte{0x00, 0x3B}, false, nil)
-	return n, ""
-}
-
 // pdfLen sucht das Ende eines PDF: das erste „%%EOF“, auf das keine
 // inkrementelle Aktualisierung folgt (neues Objekt „12 0 obj“, „xref“ oder
 // Kommentar). Früher wurde bis zum nächsten PDF-Anfang (bis 2 GiB) weitergelesen
@@ -370,7 +365,22 @@ func zipScanEnd(r Reader, from, end int64) int64 {
 	return 0
 }
 
+// zipMimes: OpenDocument und EPUB nennen ihre Art im ersten Eintrag „mimetype“.
+var zipMimes = map[string]string{
+	"application/vnd.oasis.opendocument.text": "odt", "application/vnd.oasis.opendocument.spreadsheet": "ods",
+	"application/vnd.oasis.opendocument.presentation": "odp", "application/vnd.oasis.opendocument.graphics": "odg",
+	"application/epub+zip": "epub",
+}
+
 func zipKind(b []byte) string {
+	if len(b) > 38 && string(b[30:38]) == "mimetype" {
+		for mime, ext := range zipMimes {
+			if at := 38 + int(binary.LittleEndian.Uint16(b[28:])); at < len(b) && bytes.HasPrefix(b[at:], []byte(mime)) &&
+				(len(b) == at+len(mime) || b[at+len(mime)] == 'P') {
+				return ext
+			}
+		}
+	}
 	switch {
 	case bytes.Contains(b, []byte("word/")):
 		return "docx"
@@ -378,16 +388,10 @@ func zipKind(b []byte) string {
 		return "xlsx"
 	case bytes.Contains(b, []byte("ppt/")):
 		return "pptx"
-	case bytes.Contains(b, []byte("mimetypeapplication/vnd.oasis.opendocument.text")):
-		return "odt"
-	case bytes.Contains(b, []byte("mimetypeapplication/vnd.oasis.opendocument.spreadsheet")):
-		return "ods"
-	case bytes.Contains(b, []byte("META-INF/MANIFEST.MF")):
-		return "jar"
 	case bytes.Contains(b, []byte("AndroidManifest.xml")):
 		return "apk"
-	case bytes.Contains(b, []byte("mimetypeapplication/epub+zip")):
-		return "epub"
+	case bytes.Contains(b, []byte("META-INF/MANIFEST.MF")):
+		return "jar"
 	}
 	return ""
 }
@@ -441,8 +445,10 @@ func isoBMFFLen(r Reader, off, max int64) (int64, string) {
 		kind = "heic"
 	case "qt  ":
 		kind = "mov"
-	case "M4A ", "M4B ":
+	case "M4A ":
 		kind = "m4a"
+	case "M4B ":
+		kind = "m4b"
 	case "3gp4", "3gp5", "3gp6", "3g2a":
 		kind = "3gp"
 	case "crx ":
@@ -659,6 +665,20 @@ func ebmlVint(b []byte) (int64, int, bool) {
 	return v, l, !allOnes
 }
 
+// onlySound: Matroska nennt jede Spur beim Namen ihres Verfahrens, Ton mit A_, Bild mit V_.
+func onlySound(b []byte) bool {
+	sound := false
+	for i := 2; i+1 < len(b); i++ { // Kennung 86, Länge, Name
+		if b[i+1] == '_' && b[i-2] == 0x86 {
+			if b[i] == 'V' {
+				return false
+			}
+			sound = sound || b[i] == 'A'
+		}
+	}
+	return sound
+}
+
 func mkvLen(r Reader, off, max int64) (int64, string) {
 	h := rd(r, off, 64)
 	if len(h) < 16 {
@@ -673,6 +693,9 @@ func mkvLen(r Reader, off, max int64) (int64, string) {
 	if bytes.Contains(h, []byte("webm")) {
 		kind = "webm"
 	}
+	if kind == "mkv" && onlySound(rd(r, off, 64<<10)) {
+		kind = "mka"
+	}
 	s := rd(r, off+hdrEnd, 16)
 	if len(s) < 8 || !bytes.Equal(s[:4], []byte{0x18, 0x53, 0x80, 0x67}) {
 		return 0, ""
@@ -686,69 +709,6 @@ func mkvLen(r Reader, off, max int64) (int64, string) {
 		return 0, ""
 	}
 	return total, kind
-}
-
-func oggLen(r Reader, off, max int64) (int64, string) {
-	pos := off
-	for i := 0; i < 1000000 && pos-off < max; i++ {
-		h := rd(r, pos, 27)
-		if len(h) < 27 || string(h[:4]) != "OggS" {
-			if pos > off {
-				return pos - off, ""
-			}
-			return 0, ""
-		}
-		nseg := int(h[26])
-		segs := rd(r, pos+27, nseg)
-		if len(segs) < nseg {
-			return 0, ""
-		}
-		body := 0
-		for _, s := range segs {
-			body += int(s)
-		}
-		pos += int64(27 + nseg + body)
-		if h[5]&0x04 != 0 {
-			return pos - off, ""
-		}
-	}
-	return pos - off, ""
-}
-
-func mp3Len(r Reader, off, max int64) (int64, string) {
-	h := rd(r, off, 10)
-	if len(h) < 10 {
-		return 0, ""
-	}
-	tag := int64(h[6]&0x7f)<<21 | int64(h[7]&0x7f)<<14 | int64(h[8]&0x7f)<<7 | int64(h[9]&0x7f)
-	pos := off + 10 + tag
-	bitrates := [16]int{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 0}
-	srs := [4]int{44100, 48000, 32000, 0}
-	frames := 0
-	for pos-off < max {
-		f := rd(r, pos, 4)
-		if len(f) < 4 || f[0] != 0xFF || f[1]&0xE0 != 0xE0 {
-			break
-		}
-		if (f[1]>>3)&3 != 3 || (f[1]>>1)&3 != 1 { // nur MPEG-1 Layer III
-			break
-		}
-		br := bitrates[f[2]>>4] * 1000
-		sr := srs[(f[2]>>2)&3]
-		if br == 0 || sr == 0 {
-			break
-		}
-		pad := int64((f[2] >> 1) & 1)
-		pos += int64(144*br/sr) + pad
-		frames++
-	}
-	if frames < 3 {
-		return 0, ""
-	}
-	if t := rd(r, pos, 3); string(t) == "TAG" {
-		pos += 128
-	}
-	return pos - off, ""
 }
 
 var msiCLSID = []byte{0x84, 0x10, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x46}
@@ -860,25 +820,6 @@ var rawExt = map[string]bool{"cr2": true, "nef": true, "arw": true, "sr2": true,
 
 // oleExt sind Endungen, die oleLen je nach Inhalt vergibt.
 var oleExt = map[string]bool{"xls": true, "ppt": true, "msg": true, "vsd": true, "pub": true, "msi": true}
-
-// FormatByExt wählt Formate per Endung oder Gruppe.
-func FormatByExt(sel []string) []Format {
-	if len(sel) == 0 {
-		return Formats
-	}
-	var out []Format
-	for _, f := range Formats {
-		for _, s := range sel {
-			if s == f.Ext || s == f.Group || (s == "office" && (f.Ext == "zip" || f.Ext == "doc")) || (s == "bilder" && f.Group == "Bilder") ||
-				(s == "video" && f.Group == "Video") || (s == "audio" && f.Group == "Audio") || (s == "dokumente" && f.Group == "Dokumente") ||
-				(s == "jpeg" && f.Ext == "jpg") || (s == "mov" && f.Ext == "mp4") || (s == "heic" && f.Ext == "mp4") || (s == "raw" && rawCarrier[f.Ext]) || (rawExt[s] && (f.Ext == "tif" || f.Ext == s)) || (oleExt[s] && f.Ext == "doc") {
-				out = append(out, f)
-				break
-			}
-		}
-	}
-	return out
-}
 
 // SafeLength ruft den Format-Parser geschützt auf: Abstürze durch beschädigte
 // Daten werden abgefangen, unplausible Längen verworfen.

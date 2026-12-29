@@ -17,6 +17,17 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Bericht für den Händler:** Findet der Fälschungstest eine Fälschung oder einen Defekt, speichert fpt ein PDF
   (`fpt-kapazitaetsbericht-….pdf`) im Zertifikatsordner. Vorhandene Dateien werden nie überschrieben.
 
+- **Musik wiederherstellen, viel gründlicher:** fpt findet jetzt auch MP3 ohne Vorspann (auch 22 kHz und Hörbücher), MP2,
+  AAC, AC-3, WavPack, TTA, APE, Musepack, AU, CAF, DSD und WAV über 4 GB. In unserer Messung mit 25 Musikdateien kommen
+  jetzt alle 25 Byte für Byte gleich zurück (vorher 13, PhotoRec 19).
+- **Lieder mit Namen:** Gerettete Musik heißt nach „Interpret - Titel“, wenn das in der Datei steht.
+- **Weiter hinter Schäden:** Fehlt mitten in einem MP3, AAC, AC-3, FLAC oder Ogg ein Stück, wird der Rest danach
+  mitgenommen statt abgeschnitten. Der Bericht sagt bei diesen Formaten, ob die Datei heil oder nur teilweise da ist.
+- **Webseiten, E-Mails, Kontakte und Kalender** (HTML, EML, VCF, ICS) sowie SVG, GPX und KML werden jetzt auch ohne
+  Dateisystem gefunden.
+- **Namen auf Linux-Laufwerken (ext3/ext4):** Neuere Linux-Versionen löschen den Dateinamen beim Löschen mit. fpt holt
+  Namen und Ordner jetzt aus dem Journal zurück, solange sie dort noch stehen.
+
 ### Geändert
 
 - **Neue Bilder und Videos** in Anleitung, README und auf der Startseite, auf Deutsch und Englisch, dazu je ein Bild
@@ -35,6 +46,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Behoben
 
+- **Auswahl „Audio“ fand die meiste Musik nicht:** M4A, WAV und WMA wurden gar nicht gesucht und lagen sonst im Ordner
+  *Video*. Jetzt zählt, was die Datei wirklich ist. Dasselbe gilt für HEIC, WebP und CR3 bei „Bilder“.
+- **GIF-Bilder abgeschnitten:** Die Dateisuche hielt zwei Bytes mitten im Bild für das Ende.
+- **EPUB und OpenDocument** bekamen manchmal die Endung `.pptx`; JPEG 2000 und tar hatten eine falsche Länge.
+- **Zerstückelte gelöschte Dateien auf exFAT und FAT:** Steht die Kette auf exFAT noch da, nutzt fpt sie. Liegt eine ältere
+  Datei dazwischen, wird sie ausgelassen statt mitkopiert.
 - **Löschzertifikat nicht gespeichert:** Ließ sich das Zertifikat nach dem Löschen nicht speichern, meldete fpt trotzdem
   Erfolg. Jetzt prüft fpt schon **vor** dem Löschen, ob der Zertifikatsordner beschreibbar ist, und fängt sonst gar nicht
   erst an. Geht das Zertifikat danach doch verloren, endet der Befehl mit einem Fehler und sagt, dass die Löschung

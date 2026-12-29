@@ -191,8 +191,11 @@ func buildGroups(fs []Format) []magicGroup {
 // FormatList liefert eine lesbare Liste der Formate.
 func FormatList() []string {
 	var out []string
-	for _, f := range Formats {
-		out = append(out, fmt.Sprintf("%-6s %-10s %s", f.Ext, f.Group, f.Name))
+	for _, f := range Formats { // mehrere Signaturen desselben Formats stehen nebeneinander und zählen einmal
+		l := fmt.Sprintf("%-6s %-10s %s", f.Ext, f.Group, f.Name)
+		if n := len(out); n == 0 || out[n-1] != l {
+			out = append(out, l)
+		}
 	}
 	return out
 }

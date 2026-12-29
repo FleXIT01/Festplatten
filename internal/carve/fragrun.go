@@ -105,7 +105,7 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 			if _, kind := SafeLength(f, &fragReader{ar, r.m}, 0, r.m.size); kind != "" {
 				ext = kind
 			}
-			fd, err := writeFragFound(ar, r, p.Off, ext, typ, f.Group, o.OutDir)
+			fd, err := writeFragFound(ar, r, p.Off, ext, typ, groupOf(ext, f.Group), o.OutDir)
 			if err != nil {
 				return false, err
 			}
@@ -124,7 +124,7 @@ func runPending(ar Reader, src interface{ Size() int64 }, o Options, geo fsGeoms
 			ext = kind
 		}
 		fd := Found{Offset: p.Off, Size: l, Ext: ext, Type: f.Name, Class: ClassOriginal}
-		dir := filepath.Join(o.OutDir, f.Group, ext)
+		dir := filepath.Join(o.OutDir, groupOf(ext, f.Group), ext)
 		_ = os.MkdirAll(dir, 0o755)
 		fd.Path = filepath.Join(dir, fmt.Sprintf("f%012d.%s", p.Off/512, ext))
 		h, err := extract(ar, p.Off, l, fd.Path)

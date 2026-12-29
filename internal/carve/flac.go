@@ -9,27 +9,43 @@ import (
 // seinem Ende durchlaufen (Kopf, Unterframes, Restsignal) und mit der CRC-16 des Frames bestätigen.
 // Früher wurde bis zur nächsten FLAC-Signatur gelesen (bis 2 GiB) – die letzte FLAC-Datei eines
 // Laufwerks fand so gar kein Ende und wurde verworfen, alle anderen bekamen fremde Daten angehängt.
-// Ist ein Frame beschädigt, endet die Datei nach dem letzten heilen Frame (abspielbar bis dorthin).
+// Ist mittendrin ein Stück beschädigt, geht es mit dem nächsten heilen Frame weiter; Player überspringen die Stelle.
 func flacLen(r Reader, off, max int64) (int64, string) {
+	s := scanFlac(r, off, max)
+	if s.frames == 0 || s.end-off > max {
+		return 0, ""
+	}
+	if t := rd(r, s.end, 3); string(t) == "TAG" && s.end+128-off <= max { // ID3v1 am Ende
+		s.end += 128
+	}
+	return s.end - off, ""
+}
+
+type flacScan struct {
+	frameScan
+	whole bool // alle angekündigten Samples sind da
+}
+
+func scanFlac(r Reader, off, max int64) (s flacScan) {
 	pos := off + 4
 	var si []byte
 	for i := 0; i < 128; i++ {
 		h := rd(r, pos, 4)
 		if len(h) < 4 {
-			return 0, ""
+			return s
 		}
 		l := int64(h[1])<<16 | int64(h[2])<<8 | int64(h[3])
 		if i == 0 {
 			if h[0]&0x7f != 0 || l != 34 { // STREAMINFO muss zuerst kommen
-				return 0, ""
+				return s
 			}
 			if si = rd(r, pos+4, 34); len(si) < 34 {
-				return 0, ""
+				return s
 			}
 		}
 		pos += 4 + l
 		if pos-off > max {
-			return 0, ""
+			return s
 		}
 		if h[0]&0x80 != 0 {
 			break
@@ -44,7 +60,7 @@ func flacLen(r Reader, off, max int64) (int64, string) {
 		total:    int64(binary.BigEndian.Uint64(si[10:]) & (1<<36 - 1)),
 	}
 	if st.maxBlock < 16 || st.rate == 0 {
-		return 0, ""
+		return s
 	}
 	// Fenstergröße je Frame: laut STREAMINFO, sonst die größtmögliche unkomprimierte Größe.
 	win := st.maxFrame
@@ -52,29 +68,53 @@ func flacLen(r Reader, off, max int64) (int64, string) {
 		win = int64(st.maxBlock)*int64(st.channels)*int64(st.bps+1)/8 + 64
 	}
 	win += 64
-	var samples, frames int64
-	end := pos
+	var samples int64
+	s.end = pos
 	for pos-off < max {
-		b := rd(r, pos, int(win))
-		fl, n := parseFlacFrame(b, &st)
+		fl, n := parseFlacFrame(rd(r, pos, int(win)), &st)
 		if fl <= 0 {
-			break
+			if s.frames == 0 {
+				return s
+			}
+			if pos = flacResync(r, pos, min64(pos+frameGap, off+max), win, &st); pos < 0 {
+				return s
+			}
+			s.gaps++
+			continue
 		}
-		frames++
+		s.frames++
 		samples += int64(n)
 		pos += int64(fl)
-		end = pos
+		s.end = pos
 		if st.total > 0 && samples >= st.total {
+			s.whole = true
 			break
 		}
 	}
-	if frames == 0 || end-off > max {
-		return 0, ""
+	return s
+}
+
+// flacResync sucht hinter einer Schadstelle den nächsten heilen Frame; -1 = keiner oder vorher beginnt eine neue Datei.
+func flacResync(r Reader, pos, end, win int64, st *flacStream) int64 {
+	w := bytesAt{r: r, end: end}
+	for q := pos; q < end; q++ {
+		b := w.at(q, 2)
+		if b == nil {
+			return -1
+		}
+		if q%512 == 0 {
+			if h := rd(r, q, 8); len(h) == 8 && startsFile(h) {
+				return -1
+			}
+		}
+		if b[0] != 0xFF || b[1]&0xFE != 0xF8 || q == pos {
+			continue
+		}
+		if n, _ := parseFlacFrame(rd(r, q, int(win)), st); n > 0 {
+			return q
+		}
 	}
-	if t := rd(r, end, 3); string(t) == "TAG" && end+128-off <= max { // ID3v1 am Ende
-		end += 128
-	}
-	return end - off, ""
+	return -1
 }
 
 type flacStream struct {

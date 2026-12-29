@@ -312,13 +312,10 @@ func (f *FAT) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 			} else {
 				fe.Chance = "vorhanden"
 			}
-			if deletedOnly && !fe.Deleted {
-				continue
-			}
 			out = append(out, fe)
 		}
 	}
-	return out, nil
+	return f.aroundOlder(out, deletedOnly), nil
 }
 
 func utf16Decode(u []uint16) []rune {
@@ -365,6 +362,14 @@ func (f *FAT) Recover(fe *FileEntry, w io.Writer) error {
 	}
 	c := newContent(w, fe.Size)
 	c.valid -= fe.tail
+	if fe.Deleted && len(fe.Runs) > 1 {
+		for _, r := range fe.Runs {
+			if err := c.copy(f.r, f.clusterOff(uint32(r.LCN)), r.Length*f.cluster); err != nil || c.full() {
+				break
+			}
+		}
+		return c.finish(false)
+	}
 	if fe.Deleted || len(fe.Runs) > 0 && fe.Runs[0].Length > 0 && f.kind == "exFAT" {
 		start := uint32(fe.ID)
 		if len(fe.Runs) > 0 {
@@ -470,7 +475,7 @@ func (f *FAT) listExFAT(deletedOnly bool) ([]*FileEntry, error) {
 			}
 			if del {
 				fe.Chance = f.chance(first, size)
-				if !contig {
+				if !contig && !f.keptChain(fe) {
 					fe.Note = "fragmentiert gewesen – zusammenhängend angenommen"
 				}
 			} else {
@@ -480,13 +485,10 @@ func (f *FAT) listExFAT(deletedOnly bool) ([]*FileEntry, error) {
 				queue = append(queue, job{first, contig || del, size, p, del, j.depth + 1})
 			}
 			i += 32 * sec
-			if deletedOnly && !del {
-				continue
-			}
 			out = append(out, fe)
 		}
 	}
-	return out, nil
+	return f.aroundOlder(out, deletedOnly), nil
 }
 
 // Lister ist ein Dateisystem mit Auflistung gelöschter/vorhandener Dateien.

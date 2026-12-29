@@ -100,6 +100,8 @@ func fullHealth(f io.ReaderAt, size int64, ext string) string {
 		return "beschädigt"
 	case "bmp":
 		return bmpHealth(sr, size)
+	case "mp3", "mp2", "aac", "ac3", "eac3", "ogg", "oga", "opus", "spx", "flac":
+		return audioHealth(f, size, ext)
 	case "zip", "docx", "xlsx", "pptx", "odt", "ods", "jar", "apk", "epub":
 		return zipHealth(f, size)
 	case "gz":

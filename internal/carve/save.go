@@ -36,7 +36,7 @@ type saving struct {
 func (r *run) save(fd Found, group string) error {
 	dir := filepath.Join(r.o.OutDir, group, fd.Ext)
 	_ = os.MkdirAll(dir, 0o755)
-	fd.Path = filepath.Join(dir, fileName(fd.Offset)+"."+fd.Ext)
+	fd.Path = filepath.Join(dir, foundName(r.ar, &fd))
 	s := &saving{fd: fd, pieces: make(chan []byte), done: make(chan struct{})}
 	if fd.Size <= saveWhole {
 		r.reserve(fd.Size)

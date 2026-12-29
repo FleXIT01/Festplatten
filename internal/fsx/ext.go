@@ -28,6 +28,7 @@ type Ext struct {
 	journalIno uint32
 	kind       string
 	jmap       map[uint64][]int64 // FS-Block → Journal-Kopien (Byte-Offsets), neueste zuletzt
+	dirPath    map[uint32]string  // vorhandene Ordner: Inode → Pfad (füllt List)
 	bitmapC    map[uint32][]byte
 }
 
@@ -422,6 +423,8 @@ func (e *Ext) loadJournal() {
 			tagSize += 2
 		}
 	}
+	seq := map[int64]uint32{} // Kopie → Nummer der Transaktion
+	defer e.sortCopies(seq)
 	// gesamtes Journal (zirkulär) nach Deskriptorblöcken durchsuchen
 	for i := 1; i < len(blocks); i++ {
 		h := read(e.r, blocks[i], int(e.bs))
@@ -448,6 +451,7 @@ func (e *Ext) loadJournal() {
 			}
 			if j < len(blocks) && flags&0x4 == 0 && nr < e.blocks { // nicht gelöscht (0x4 = DELETED)
 				e.jmap[nr] = append(e.jmap[nr], blocks[j])
+				seq[blocks[j]] = binary.BigEndian.Uint32(h[8:])
 			}
 			j++
 			p += tagSize
@@ -567,6 +571,7 @@ func (e *Ext) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 	}
 	queue := []job{{2, "", false, 0}}
 	visited := map[uint32]bool{}
+	e.dirPath = map[uint32]string{}
 	for len(queue) > 0 && len(out) < 2000000 {
 		j := queue[0]
 		queue = queue[1:]
@@ -582,6 +587,9 @@ func (e *Ext) List(deletedOnly bool, progress func(done, total int64)) ([]*FileE
 			if in == nil {
 				continue
 			}
+		}
+		if !j.del {
+			e.dirPath[j.ino] = j.path
 		}
 		runs, ok := e.runs(in)
 		if !ok {
@@ -634,6 +642,7 @@ func (e *Ext) orphans(out []*FileEntry, seen map[uint32]bool, progress func(done
 	for _, f := range out {
 		known[uint32(f.ID)] = true
 	}
+	var names extNames // erst lesen, wenn es etwas zu benennen gibt
 	for g := uint32(0); g < e.groups && len(out) < 2000000; g++ {
 		d := e.desc(g)
 		if d == nil {
@@ -657,6 +666,12 @@ func (e *Ext) orphans(out []*FileEntry, seen map[uint32]bool, progress func(done
 				continue
 			}
 			if fe := e.entry(ino, fmt.Sprintf("inode_%d", ino), fmt.Sprintf("/$Verwaist/inode_%d", ino), true); fe != nil && fe.Size > 0 && len(fe.Runs) > 0 {
+				if names == nil {
+					names = e.journalNames()
+				}
+				if name, path := names.path(ino, e.dirPath); name != "" {
+					fe.Name, fe.Path = name, path
+				}
 				out = append(out, fe)
 			}
 		}
