@@ -138,15 +138,35 @@ func ReadInPlaceState(base string) (*InPlaceState, error) {
 	return st, nil
 }
 
-// InPlaceMarker erkennt an der Kennung ein Laufwerk, auf dem eine Verschlüsselung unterbrochen ist.
+// InPlaceMarker erkennt an der Kennung ein Laufwerk, auf dem eine Verschlüsselung unterbrochen ist. „“ heißt auch „nicht
+// lesbar“: Bevor jemand daraus schließt, dass nichts verändert ist, muss er ReadInPlaceMarker fragen.
 func InPlaceMarker(d disk.Device, off int64) string {
+	id, _ := ReadInPlaceMarker(d, off)
+	return id
+}
+
+// ReadInPlaceMarker unterscheidet „keine Kennung“ von „das Laufwerk antwortet nicht“.
+func ReadInPlaceMarker(d disk.Device, off int64) (string, error) {
 	b, err := disk.ReadSectors(d, off, 512)
-	if err != nil || len(b) < 512 || !bytes.HasPrefix(b, []byte(ipMagic)) {
-		return ""
+	if err != nil {
+		return "", fmt.Errorf("Anfang des Laufwerks nicht lesbar: %w", err)
+	}
+	if len(b) < 512 || !bytes.HasPrefix(b, []byte(ipMagic)) {
+		return "", nil
 	}
 	id := string(b[len(ipMagic) : len(ipMagic)+32])
 	if _, err := hex.DecodeString(id); err != nil {
-		return ""
+		return "", nil
 	}
-	return id
+	return id, nil
+}
+
+// InPlaceUntouched meldet, dass StartInPlace mit diesem Journal am Laufwerk sicher noch nichts verändert hat. Nur dann
+// darf das Journal weg, denn es enthält den einzigen Schlüssel. Im Zweifel: nein.
+func InPlaceUntouched(d disk.Device, base string) bool {
+	if st, err := ReadInPlaceState(base); err == nil && (st.Phase > 1 || st.Done > 0) {
+		return false
+	}
+	id, err := ReadInPlaceMarker(d, 0)
+	return err == nil && id == ""
 }

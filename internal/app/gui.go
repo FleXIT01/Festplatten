@@ -681,6 +681,7 @@ func (s *guiServer) newJob(c *command, req *jobRequest) (*job, error) {
 		j.Kind = c.name
 	}
 	j.addLine("$ " + line)
+	guiLog("Auftrag %s gestartet", c.name)
 	return j, nil
 }
 
@@ -722,6 +723,7 @@ func (s *guiServer) startJob(j *job, c *command, release func()) error {
 		}
 		j.notify()
 		s.remember(j)
+		guiLog("Auftrag %s zu Ende: Code %d (%v) nach %s", c.name, j.Code, j.cmd.ProcessState, j.Ended.Sub(j.Started).Round(time.Second))
 	}()
 	return nil
 }

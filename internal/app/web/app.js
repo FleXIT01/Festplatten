@@ -112,6 +112,8 @@ $('#nav').addEventListener('click', e => { if (e.target.closest('a')) drawer(fal
 window.addEventListener('hashchange', () => drawer(false));
 (async () => {
   applyTheme();
+  const beat = () => post('/api/heartbeat', {}).catch(() => { });
+  beat(); // sofort melden, vor allem anderen: Ein träges Laufwerk kann die nächsten Anfragen aufhalten
   let c = null, g;
   try {
     [S.info, S.methods, c] = await Promise.all([api('/api/info'), api('/api/methods'), api('/api/case').catch(() => null)]); S.methods = S.methods || [];
@@ -119,8 +121,6 @@ window.addEventListener('hashchange', () => drawer(false));
   } catch (e) { $('#view').innerHTML = `<div class="badbox">Verbindung zu fpt fehlgeschlagen: ${esc(e.message)}</div>`; return; }
   if (S.info.live && S.info.rights !== 'lesen' && S.info.rights !== 'retten') { $('#rebootBtn').hidden = false; $('#poweroffBtn').hidden = false; }
   if (c) { S.fall = c.dir || ''; if (S.fall) localStorage.setItem('fptFall', S.fall); else localStorage.removeItem('fptFall'); } // aktive Fallakte aus fpt (gilt über Neustarts)
-  const beat = () => post('/api/heartbeat', {}).catch(() => { });
-  beat(); // sofort melden: Fenster ist geladen
   setInterval(beat, 20000);
   // Edge und Chrome lassen Fenster im Hintergrund einschlafen: vorher Bescheid geben, beim Aufwachen wieder melden
   document.addEventListener('freeze', () => { try { navigator.sendBeacon('/api/sleep?t=' + encodeURIComponent(T), ''); } catch (e) { } });

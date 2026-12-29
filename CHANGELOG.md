@@ -2,6 +2,25 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [2.16.1] – 2026-12-29
+
+### Behoben
+
+- **Wichtig – Verschlüsseln mit „Dateien behalten“:** Meldete sich ein Laufwerk mittendrin ab, etwa ein USB-Stick mit
+  Wackelkontakt, löschte fpt den Zwischenstand samt Schlüssel und behauptete, es sei nichts verschlüsselt worden.
+  Fortsetzen ging dann nicht mehr. Jetzt bleibt der Zwischenstand liegen, solange nicht sicher ist, dass am Laufwerk
+  nichts verändert wurde. fpt sagt, dass das Laufwerk nicht mehr antwortet und wie es weitergeht (#43).
+- **Kurze Aussetzer beim Verschlüsseln:** fpt versucht das Lesen mehrmals, statt sofort abzubrechen. Mit `--skip-bad`
+  gilt ein Laufwerk, das gar nicht mehr antwortet, nicht als defekte Stelle.
+- **fpt schloss sich von selbst und brach Aufträge ab:** Das passierte, wenn das Terminal oder Programm verschwand, aus
+  dem es gestartet war, oder wenn der Browser-Prozess endete, das Fenster aber offen blieb. Beides beendet fpt nicht mehr.
+- Ein Programmfehler beim Einlesen eines Laufwerks beendet nicht mehr die ganze Oberfläche.
+
+### Neu
+
+- **Ablaufprotokoll der Oberfläche:** Start, Ende der Aufträge und der Grund, warum sich fpt beendet, stehen als
+  `oberflaeche.txt` im Diagnosepaket.
+
 ## [2.16.0] – 2026-12-29
 
 ### Neu

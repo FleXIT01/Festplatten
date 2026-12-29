@@ -4460,6 +4460,10 @@ var nlPairs = [...][2]string{
 	{"the drive is locked and does not accept this password: %v", "de schijf is vergrendeld en accepteert dit wachtwoord niet: %v"},
 	{"Drive is locked with a password – enter the password with --password", "Schijf is met een wachtwoord vergrendeld – geef het wachtwoord op met --password"},
 	{"The firmware reports success, but not a single check point could be read afterwards – the erase is not proven", "De firmware meldt succes, maar daarna was geen enkel controlepunt leesbaar – het wissen is niet aangetoond"},
+	{"the drive no longer responds", "de schijf reageert niet meer"},
+	{"%w (byte %d: %v)", "%w (byte %d: %v)"},
+	{"%w\nUnplug the drive, plug it in again (preferably into a different port) and try again", "%w\nKoppel de schijf los, sluit hem opnieuw aan (liefst op een andere poort) en probeer het nog eens"},
+	{"First unplug the drive and plug it in again, preferably into a different port and without a USB hub.", "Koppel de schijf eerst los en sluit hem opnieuw aan, liefst op een andere poort en zonder USB-hub."},
 }
 
 func init() { register("nl", nlPairs[:]) }

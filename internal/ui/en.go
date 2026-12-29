@@ -4504,4 +4504,8 @@ var enPairs = [...][2]string{
 	{"das Laufwerk ist gesperrt und nimmt dieses Kennwort nicht an: %v", "the drive is locked and does not accept this password: %v"},
 	{"Laufwerk ist mit einem Kennwort gesperrt – das Kennwort mit --password angeben", "Drive is locked with a password – enter the password with --password"},
 	{"Die Firmware meldet Erfolg, aber keine einzige Kontrollstelle ließ sich danach lesen – die Löschung ist nicht nachgewiesen", "The firmware reports success, but not a single check point could be read afterwards – the erase is not proven"},
+	{"das Laufwerk antwortet nicht mehr", "the drive no longer responds"},
+	{"%w (Byte %d: %v)", "%w (byte %d: %v)"},
+	{"%w\nLaufwerk abstecken, neu anstecken (am besten an einem anderen Anschluss) und noch einmal versuchen", "%w\nUnplug the drive, plug it in again (preferably into a different port) and try again"},
+	{"Vorher das Laufwerk abstecken und neu anstecken, am besten an einem anderen Anschluss und ohne USB-Hub.", "First unplug the drive and plug it in again, preferably into a different port and without a USB hub."},
 }

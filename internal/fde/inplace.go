@@ -38,6 +38,8 @@ var (
 	ErrInPlacePaused = errors.New("angehalten")
 	// ErrInPlaceUntouched: Das Journal ist da, am Laufwerk wurde aber noch nichts verändert.
 	ErrInPlaceUntouched = errors.New("am Laufwerk wurde noch nichts verändert")
+	// ErrInPlaceGone: Das Laufwerk antwortet nicht mehr; nach dem neuen Anstecken geht es weiter.
+	ErrInPlaceGone = errors.New("das Laufwerk antwortet nicht mehr")
 	// ErrInPlacePassword: Das Kennwort passt nicht zum Journal.
 	ErrInPlacePassword = errors.New("das Kennwort passt nicht zu dieser Verschlüsselung")
 )
@@ -214,7 +216,11 @@ func ResumeInPlace(d disk.Device, base, password string, opt InPlaceOptions) err
 	if d.Size() != st.Size {
 		return fmt.Errorf("das Laufwerk passt nicht zum Journal (Größe %d statt %d Byte) – falsches Laufwerk?", d.Size(), st.Size)
 	}
-	marked := InPlaceMarker(d, 0) == st.ID
+	id, err := ReadInPlaceMarker(d, 0)
+	if err != nil {
+		return err
+	}
+	marked := id == st.ID
 	if st.Phase == 4 && !marked { // fertig und geprüft, nur das Aufräumen fehlt noch
 		RemoveInPlaceJournal(base)
 		return nil

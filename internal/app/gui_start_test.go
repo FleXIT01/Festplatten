@@ -88,8 +88,9 @@ func TestWindowClosed(t *testing.T) {
 	w := testWindow(t, &n, end)
 	w.show(&guiOptions{})
 	w.opened = time.Now().Add(-time.Minute)
+	w.s.byeAt.Store(time.Now().UnixMilli())
 	close(end)
-	if !ended(w, 5*time.Second) || n != 1 {
+	if !ended(w, 6*time.Second) || n != 1 {
 		t.Errorf("läuft weiter (%d Fenster)", n)
 	}
 }
@@ -101,9 +102,45 @@ func TestWindowClosedWithJob(t *testing.T) {
 	w.show(&guiOptions{})
 	w.s.jobs["1"] = &job{}
 	w.opened = time.Now().Add(-time.Minute)
+	w.s.byeAt.Store(time.Now().UnixMilli())
 	close(end)
-	if ended(w, 2500*time.Millisecond) || n != 2 {
+	if ended(w, 4500*time.Millisecond) || n != 2 {
 		t.Errorf("Fenster %d-mal geöffnet, erwartet 2", n)
+	}
+}
+
+// Der Fensterprozess endet nach längerer Zeit, die Seite fragt aber weiter an (Browser hat sich neu gestartet): fpt
+// bleibt. Erst wenn sie verstummt, ist Schluss, auch ohne Abmeldung.
+func TestWindowProcessEndsPageLives(t *testing.T) {
+	n, end := 0, make(chan struct{})
+	w := testWindow(t, &n, end)
+	w.show(&guiOptions{})
+	w.opened = time.Now().Add(-time.Minute)
+	w.s.beats = 3
+	stop := make(chan struct{})
+	quiet := make(chan struct{})
+	go func() {
+		defer close(quiet)
+		for {
+			w.s.lastReq.Store(time.Now().UnixMilli())
+			select {
+			case <-stop:
+				return
+			case <-time.After(200 * time.Millisecond):
+			}
+		}
+	}()
+	close(end)
+	if ended(w, 12*time.Second) || n != 1 {
+		t.Fatalf("beendet, obwohl die Seite lebt (%d Fenster)", n)
+	}
+	close(stop)
+	<-quiet
+	w.s.quit = make(chan struct{})
+	w.handoffAt = time.Now().Add(-9 * time.Second).UnixMilli()
+	w.s.lastReq.Store(w.handoffAt)
+	if !ended(w, 5*time.Second) {
+		t.Error("Seite verstummt, fpt läuft weiter")
 	}
 }
 

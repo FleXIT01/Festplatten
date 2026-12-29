@@ -4460,6 +4460,10 @@ var plPairs = [...][2]string{
 	{"the drive is locked and does not accept this password: %v", "dysk jest zablokowany i nie przyjmuje tego hasła: %v"},
 	{"Drive is locked with a password – enter the password with --password", "Dysk jest zablokowany hasłem – podaj hasło za pomocą --password"},
 	{"The firmware reports success, but not a single check point could be read afterwards – the erase is not proven", "Firmware zgłasza powodzenie, ale potem nie dało się odczytać żadnego punktu kontrolnego – kasowanie nie zostało udowodnione"},
+	{"the drive no longer responds", "dysk już nie odpowiada"},
+	{"%w (byte %d: %v)", "%w (bajt %d: %v)"},
+	{"%w\nUnplug the drive, plug it in again (preferably into a different port) and try again", "%w\nOdłącz dysk, podłącz go ponownie (najlepiej do innego portu) i spróbuj jeszcze raz"},
+	{"First unplug the drive and plug it in again, preferably into a different port and without a USB hub.", "Najpierw odłącz dysk i podłącz go ponownie, najlepiej do innego portu i bez koncentratora USB."},
 }
 
 func init() { register("pl", plPairs[:]) }

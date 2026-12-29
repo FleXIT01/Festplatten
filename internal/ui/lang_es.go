@@ -4460,6 +4460,10 @@ var esPairs = [...][2]string{
 	{"the drive is locked and does not accept this password: %v", "la unidad está bloqueada y no acepta esta contraseña: %v"},
 	{"Drive is locked with a password – enter the password with --password", "La unidad está bloqueada con una contraseña; indícala con --password"},
 	{"The firmware reports success, but not a single check point could be read afterwards – the erase is not proven", "El firmware comunica éxito, pero después no se pudo leer ni un solo punto de control; el borrado no está demostrado"},
+	{"the drive no longer responds", "la unidad ya no responde"},
+	{"%w (byte %d: %v)", "%w (byte %d: %v)"},
+	{"%w\nUnplug the drive, plug it in again (preferably into a different port) and try again", "%w\nDesconecte la unidad, vuelva a conectarla (mejor en otro puerto) e inténtelo de nuevo"},
+	{"First unplug the drive and plug it in again, preferably into a different port and without a USB hub.", "Antes, desconecte la unidad y vuelva a conectarla, mejor en otro puerto y sin concentrador USB."},
 }
 
 func init() { register("es", esPairs[:]) }

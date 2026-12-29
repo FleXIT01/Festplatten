@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
 )
@@ -106,7 +107,9 @@ func (j *ipJob) run(pw string, fresh bool) error {
 		}
 	}
 	if j.st.Phase == 2 {
-		if InPlaceMarker(j.d, 0) != j.st.ID {
+		if id, err := ReadInPlaceMarker(j.d, 0); err != nil {
+			return err
+		} else if id != j.st.ID {
 			return errIPForeign
 		}
 		if err := j.verify(pw); err != nil {
@@ -134,7 +137,11 @@ func (j *ipJob) run(pw string, fresh bool) error {
 // mark ersetzt den Anfang des Dateisystems durch die Kennung. Der erste Sektor kommt zuerst: Fehlt die Kennung, ist
 // sicher noch nichts verändert.
 func (j *ipJob) mark(fresh bool) error {
-	if InPlaceMarker(j.d, 0) != j.st.ID {
+	id, err := ReadInPlaceMarker(j.d, 0)
+	if err != nil {
+		return err
+	}
+	if id != j.st.ID {
 		if j.st.Done > 0 {
 			return errIPForeign
 		}
@@ -312,13 +319,22 @@ func (j *ipJob) convert() error {
 	return nil
 }
 
+// ipReadWait: Pausen vor einem neuen Leseversuch.
+var ipReadWait = []time.Duration{500 * time.Millisecond, 2 * time.Second, 5 * time.Second}
+
 func (j *ipJob) readSource(p []byte, off int64) error {
-	err := disk.ReadFull(j.d, p, off)
-	if err == nil {
+	if disk.ReadFull(j.d, p, off) == nil {
 		return nil
 	}
-	if !j.opt.SkipBad {
-		return fmt.Errorf("Lesen bei Byte %d: %w", off, err)
+	// USB-Sticks setzen manchmal kurz aus. Erst warten, dann in kleinen Stücken lesen.
+	for _, wait := range ipReadWait {
+		time.Sleep(wait)
+		if disk.ReadFull(j.d, p, off) == nil {
+			return nil
+		}
+	}
+	if _, err := ReadInPlaceMarker(j.d, 0); err != nil { // nicht nur eine Stelle: Das Laufwerk antwortet gar nicht mehr
+		return fmt.Errorf("%w (Byte %d: %v)", ErrInPlaceGone, off, err)
 	}
 	ss := j.st.Sector
 	for i := 0; i < len(p); i += ss {
@@ -329,7 +345,14 @@ func (j *ipJob) readSource(p []byte, off int64) error {
 				break
 			}
 		}
+		if e != nil && !j.opt.SkipBad {
+			return fmt.Errorf("Lesen bei Byte %d: %w", off+int64(i), e)
+		}
 		if e != nil {
+			// Setzt das Laufwerk nur aus, kämen Nullen über heile Daten
+			if _, err := ReadInPlaceMarker(j.d, 0); err != nil {
+				return fmt.Errorf("%w (Byte %d: %v)", ErrInPlaceGone, off+int64(i), e)
+			}
 			for x := range s {
 				s[x] = 0
 			}

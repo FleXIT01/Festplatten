@@ -4460,6 +4460,10 @@ var frPairs = [...][2]string{
 	{"the drive is locked and does not accept this password: %v", "le disque est verrouillé et n’accepte pas ce mot de passe : %v"},
 	{"Drive is locked with a password – enter the password with --password", "Le disque est verrouillé par un mot de passe – l’indiquer avec --password"},
 	{"The firmware reports success, but not a single check point could be read afterwards – the erase is not proven", "Le micrologiciel annonce un succès, mais aucun point de contrôle n’a pu être lu ensuite – l’effacement n’est pas prouvé"},
+	{"the drive no longer responds", "le lecteur ne répond plus"},
+	{"%w (byte %d: %v)", "%w (octet %d : %v)"},
+	{"%w\nUnplug the drive, plug it in again (preferably into a different port) and try again", "%w\nDébranchez le lecteur, rebranchez-le (de préférence sur un autre port) et réessayez"},
+	{"First unplug the drive and plug it in again, preferably into a different port and without a USB hub.", "Débranchez d'abord le lecteur et rebranchez-le, de préférence sur un autre port et sans concentrateur USB."},
 }
 
 func init() { register("fr", frPairs[:]) }

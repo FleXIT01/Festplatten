@@ -50,6 +50,7 @@ func cmdGUI(args []string) error {
 	if err != nil {
 		return err
 	}
+	keepRunning(!o.noWindow)
 	if o.deskEnv != "" && isAdmin() {
 		applyDesktopEnv(o.deskEnv)
 	}
@@ -82,9 +83,10 @@ func cmdGUI(args []string) error {
 	if !o.remote {
 		ui.OK("Oberfläche läuft: %s", url)
 	}
+	logGUIStart(o)
 	w := &guiWindow{s: s, url: url, started: time.Now()}
 	w.show(o)
-	w.wait()
+	guiLog("Ende: %s", w.wait())
 	return nil
 }
 
@@ -241,6 +243,7 @@ func (w *guiWindow) open() bool {
 
 // reopen: Fenster geschlossen, aber Aufträge laufen.
 func (w *guiWindow) reopen() {
+	guiLog("Fenster zu, %d Aufträge laufen: neues Fenster", w.s.activeJobs())
 	ui.Warn("Fenster geschlossen, aber es laufen noch Aufträge – öffne es erneut.")
 	w.s.byeAt.Store(0)
 	w.s.lastBeat.Store(time.Now().UnixMilli())
@@ -249,38 +252,34 @@ func (w *guiWindow) reopen() {
 	}
 }
 
-// wait kehrt zurück, wenn die Oberfläche beendet ist.
-func (w *guiWindow) wait() {
+// wait kehrt zurück, wenn die Oberfläche beendet ist, und nennt den Grund.
+func (w *guiWindow) wait() string {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
 		select {
 		case <-w.s.quit:
 			w.s.stopAll(30 * time.Second)
-			return
+			return "in der Oberfläche beendet"
 		case <-w.done:
-			if !w.handedOff && time.Since(w.opened) < windowHandoffTime {
-				w.handedOff, w.done = true, nil
-				if atomic.LoadInt32(&w.s.beats) > 0 {
-					w.handoffAt = time.Now().UnixMilli()
-				}
-				continue
+			// Der Prozess ist weg, das Fenster nicht unbedingt: gleich nach dem Start übergeben, oder der Browser hat
+			// sich später neu gestartet. Ob es noch da ist, zeigen die Anfragen der Seite (closedEarly).
+			w.handedOff, w.done = true, nil
+			if atomic.LoadInt32(&w.s.beats) > 0 || time.Since(w.opened) >= windowHandoffTime {
+				w.handoffAt = time.Now().UnixMilli()
 			}
-			if w.s.activeJobs() == 0 {
-				return
-			}
-			w.reopen()
+			guiLog("Fensterprozess beendet nach %s", time.Since(w.opened).Round(time.Second))
 		case <-tick.C:
 			if stopped() {
 				w.s.stopAll(30 * time.Second)
-				return
+				return "vom System oder mit Strg+C beendet"
 			}
 			closed, sure := w.pageClosed(time.Now())
 			if !closed {
 				continue
 			}
 			if w.s.activeJobs() == 0 {
-				return
+				return "Fenster geschlossen"
 			}
 			if w.handedOff && sure {
 				w.reopen()
@@ -299,6 +298,9 @@ func (w *guiWindow) pageClosed(now time.Time) (closed, sure bool) {
 	beat, bye, sleeping := w.s.lastBeat.Load(), w.s.byeAt.Load(), w.s.sleeping()
 	if w.handedOff && !sleeping && closedEarly(now, w.handoffAt, w.s.lastReq.Load()) {
 		return true, true
+	}
+	if w.handoffAt > 0 && bye >= beat && now.UnixMilli()-w.handoffAt >= 2000 && w.s.lastReq.Load() <= bye+1000 {
+		return true, true // Prozess weg und die Seite hat sich abgemeldet
 	}
 	wait := beatTimeout
 	if sleeping {

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
@@ -266,7 +267,7 @@ func (k *keepJob) start(t *keepTarget, dir, target string) error {
 		shrunk = true
 	}
 	ui.Info("Schlüssel wird abgeleitet …")
-	if old, _, err := findKeepJournal(t, dir); err == nil {
+	if old, _, err := findKeepJournal(t, dir); err == nil && fde.InPlaceUntouched(t.d, old) {
 		fde.RemoveInPlaceJournal(old) // Rest eines Anlaufs, der das Laufwerk noch nicht verändert hatte
 	}
 	base := filepath.Join(dir, keepPrefix+spec.ID[:12])
@@ -274,7 +275,7 @@ func (k *keepJob) start(t *keepTarget, dir, target string) error {
 	err = fde.StartInPlace(t.d, spec, base, opt)
 	end()
 	if err != nil {
-		if fde.InPlaceMarker(t.d, 0) == "" { // noch nicht begonnen
+		if fde.InPlaceUntouched(t.d, base) { // sicher noch nicht begonnen
 			fde.RemoveInPlaceJournal(base)
 			if keyFile != "" {
 				os.Remove(keyFile) // gehört zu nichts
@@ -339,7 +340,9 @@ func (k *keepJob) finished(t *keepTarget, pw, fsName string) error {
 
 func (k *keepJob) interrupted(err error, target string) error {
 	hint := ""
-	if !k.skipBad && strings.Contains(err.Error(), "Lesen bei Byte") {
+	if errors.Is(err, fde.ErrInPlaceGone) || errors.Is(err, syscall.EIO) && !strings.Contains(err.Error(), "Lesen bei Byte") {
+		hint = "\n" + ui.T("Vorher das Laufwerk abstecken und neu anstecken, am besten an einem anderen Anschluss und ohne USB-Hub.")
+	} else if !k.skipBad && strings.Contains(err.Error(), "Lesen bei Byte") {
 		hint = "\n" + ui.T("Das Laufwerk hat unlesbare Stellen. Mit --skip-bad werden sie durch Nullen ersetzt (die betroffenen Dateien sind dort schon jetzt beschädigt).")
 	}
 	return fmt.Errorf("Verschlüsselung unterbrochen: %w\nDie Dateien sind nicht verloren, aber bis zum Ende nicht lesbar. NICHT formatieren! Fortsetzen: fpt encrypt %s --resume%s", err, k.resumeArgs(target), hint)
@@ -453,7 +456,10 @@ func keepName(t *keepTarget) string {
 // findKeepJournal sucht das Journal zum Laufwerk: über die Kennung darauf; ganz am Anfang und ganz am Ende steht sie noch
 // nicht bzw. nicht mehr dort, dann über Name und Größe.
 func findKeepJournal(t *keepTarget, dir string) (string, *fde.InPlaceState, error) {
-	id := fde.InPlaceMarker(t.d, 0)
+	id, err := fde.ReadInPlaceMarker(t.d, 0)
+	if err != nil {
+		return "", nil, fmt.Errorf("%w\nLaufwerk abstecken, neu anstecken (am besten an einem anderen Anschluss) und noch einmal versuchen", err)
+	}
 	files, _ := os.ReadDir(dir) // kein Glob: Der Ordnername darf Klammern enthalten
 	for _, f := range files {
 		if !strings.HasPrefix(f.Name(), keepPrefix) || !strings.HasSuffix(f.Name(), ".json") {

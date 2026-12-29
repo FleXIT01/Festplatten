@@ -58,6 +58,7 @@ func writeDiagnosis(w io.Writer) error {
 		{"netzwerk.txt", diagNetwork},
 		{"laufwerke.txt", diagDisks},
 		{"umgebung.txt", diagEnv},
+		{"oberflaeche.txt", func() string { return guiLogTail(400) }},
 	}
 	if runtime.GOOS == "linux" {
 		files = append(files, struct {
@@ -99,7 +100,7 @@ func diagSummary() string {
 	} else {
 		fmt.Fprintf(&b, "\nLaufwerke:      nicht lesbar (%v)\n", err)
 	}
-	b.WriteString("\nWeitere Dateien: system.txt, netzwerk.txt, laufwerke.txt, umgebung.txt" +
+	b.WriteString("\nWeitere Dateien: system.txt, netzwerk.txt, laufwerke.txt, umgebung.txt, oberflaeche.txt (warum sich die Oberfläche beendet hat)" +
 		map[bool]string{true: ", hardware.txt (Geräte mit Kennung und Treiber), kernel.txt (Kernel-Meldungen)", false: ""}[runtime.GOOS == "linux"] + "\n")
 	return b.String()
 }

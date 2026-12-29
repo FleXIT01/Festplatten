@@ -72,8 +72,9 @@ func onlyDisks(list []disk.Info, only []string) []disk.Info {
 func briefRow(d disk.Info) diskRow { return diskRow{Info: d, Media: d.MediaType(), Temp: -1} }
 
 // readDiskRow liest ein Laufwerk (nur lesend): Partitionen, fpt-Live-Stick und auf Wunsch den Zustand.
-func readDiskRow(d disk.Info, withSmart bool) diskRow {
-	row := briefRow(d)
+func readDiskRow(d disk.Info, withSmart bool) (row diskRow) {
+	defer guardGUI("Laufwerk lesen")
+	row = briefRow(d)
 	dev, err := openForList(d.Path, false)
 	if err != nil {
 		return row
