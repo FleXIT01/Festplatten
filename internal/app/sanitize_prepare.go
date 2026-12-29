@@ -29,7 +29,7 @@ func chooseSanitize(caps *sanitize.Caps, method string, inf *disk.Info) (string,
 
 // thaw hebt die Sperre des BIOS mit einem Standby auf und öffnet das Laufwerk neu. Nach dem Aufwachen können Laufwerke
 // anders heißen: Es muss dasselbe sein wie vorher, sonst wird nichts gelöscht.
-func thaw(inf *disk.Info, forceSys bool) (disk.Device, *sanitize.Caps, error) {
+func thaw(inf *disk.Info, forceSys bool, password string) (disk.Device, *sanitize.Caps, error) {
 	if err := unfreezeDrive(inf.Path); err != nil {
 		return noDevice{}, nil, err
 	}
@@ -44,8 +44,17 @@ func thaw(inf *disk.Info, forceSys bool) (disk.Device, *sanitize.Caps, error) {
 	if now.Serial != inf.Serial || now.Size != inf.Size || now.Model != inf.Model {
 		return d, nil, fmt.Errorf("nach dem Standby ist unter %s ein anderes Laufwerk angeschlossen – es wurde nichts gelöscht", inf.Path)
 	}
-	caps, err := sanitize.Detect(d)
+	caps, err := detectUnlocked(d, password)
 	return d, caps, err
+}
+
+// detectUnlocked ermittelt die Löschverfahren und hebt vorher eine Kennwortsperre auf, soweit das geht.
+func detectUnlocked(d disk.Device, password string) (*sanitize.Caps, error) {
+	caps, err := sanitize.Detect(d)
+	if err != nil {
+		return nil, err
+	}
+	return sanitize.Unlock(d, caps, password)
 }
 
 var thawRetry = time.Second

@@ -107,7 +107,7 @@ func Detect(d disk.Device) (*Caps, error) {
 		case sec.Frozen:
 			blocked = frozenText
 		case sec.Locked:
-			blocked = "Laufwerk ist gesperrt (Passwort nötig)"
+			blocked = lockedText
 		case sec.CountExpired:
 			blocked = "Passwortversuche aufgebraucht – Stromzyklus nötig"
 		}
@@ -387,16 +387,13 @@ func securityErase(d disk.Device, id *ata.Identify, enhanced bool, password stri
 	if id == nil {
 		return fmt.Errorf("keine IDENTIFY-Daten")
 	}
-	userSetPW := false
-	if id.Security.Enabled {
-		if password == "" {
-			return fmt.Errorf("Security ist bereits aktiv – vorhandenes Passwort mit --password angeben")
-		}
-	} else {
-		if password == "" {
-			password = "fpt"
-		}
-		logf("Setze temporäres Security-Passwort ...")
+	userSetPW, own := false, password == ""
+	shown := "***" // ein selbst gewähltes Kennwort gehört nicht ins Protokoll und damit ins Zertifikat
+	if own {
+		password, shown = tempPassword, tempPassword
+	}
+	if !id.Security.Enabled {
+		logf("Setze vorübergehend das Kennwort „%s“. Fällt jetzt der Strom aus, bleibt das Laufwerk damit gesperrt – dann die Hardware-Löschung einfach noch einmal starten.", shown)
 		if err := ata.SecuritySetPassword(d, password, false); err != nil {
 			return fmt.Errorf("Passwort setzen: %v", err)
 		}
@@ -423,8 +420,10 @@ func securityErase(d disk.Device, id *ata.Identify, enhanced bool, password stri
 		if userSetPW {
 			logf("Fehler – entferne temporäres Passwort, damit das Laufwerk nicht gesperrt bleibt ...")
 			if e2 := ata.SecurityDisablePassword(d, password, false); e2 != nil {
-				logf("WARNUNG: Passwort konnte nicht entfernt werden (%v). Passwort lautet: %q", e2, password)
+				logf("WARNUNG: Passwort konnte nicht entfernt werden (%v). Passwort lautet: %q", e2, shown)
 			}
+		} else if own {
+			return fmt.Errorf("Security ist bereits aktiv – vorhandenes Passwort mit --password angeben")
 		}
 		return err
 	}

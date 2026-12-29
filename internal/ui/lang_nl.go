@@ -4450,6 +4450,16 @@ var nlPairs = [...][2]string{
 	{"To start: put the stick or SD card into the target device and switch it on. On a PC, open the boot menu (usually F12, F11, F8 or Esc; Mac: Option key) and choose the stick.", "Starten: steek de stick of SD-kaart in het doelapparaat en zet het aan. Open op een pc het opstartmenu (meestal F12, F11, F8 of Esc; Mac: Option-toets) en kies de stick."},
 	{"File system metadata is affected too (%s). Get the files out first and do not have the image repaired: chkdsk or fsck may throw data away.", "Ook beheergegevens van het bestandssysteem zijn getroffen (%s). Haal eerst de bestanden eruit en laat het image niet repareren: chkdsk of fsck kunnen gegevens weggooien."},
 	{"neither verifiable H.264/H.265 video nor AAC/ALAC music", "noch controleerbare H.264/H.265-video, noch AAC/ALAC-muziek"},
+	{"%s is locked with a password and can be neither read nor overwritten like this. If the lock was left behind by an interrupted erase, “Hardware erase (SSD/NVMe)” or fpt sanitize %s removes it", "%s is met een wachtwoord vergrendeld en kan zo niet worden gelezen of overschreven. Komt de vergrendeling van een onderbroken wisactie, dan heft ‘Hardwarematig wissen (SSD/NVMe)’ of fpt sanitize %s die op"},
+	{"The drive was still locked by an interrupted erase – the lock has been removed", "De schijf was nog vergrendeld door een onderbroken wisactie – de vergrendeling is opgeheven"},
+	{"Drive unlocked", "Schijf ontgrendeld"},
+	{"spare/over-provisioning areas: not guaranteed (depends on the manufacturer with this method)", "reserve-/over-provisioninggebieden: niet gegarandeerd (hangt bij deze methode van de fabrikant af)"},
+	{"Resuming interrupted erase: pass %d is written, verification continues at %s", "Onderbroken wisactie wordt hervat: ronde %d is geschreven, de controle gaat verder bij %s"},
+	{"Temporarily setting the password “%s”. If the power fails now, the drive stays locked with it – then simply start the hardware erase again.", "Tijdelijk wordt het wachtwoord ‘%s’ ingesteld. Valt nu de stroom uit, dan blijft de schijf daarmee vergrendeld – start het hardwarematig wissen dan gewoon opnieuw."},
+	{"the drive is unlocked, but the password “%s” could not be removed: %v", "de schijf is ontgrendeld, maar het wachtwoord ‘%s’ kon niet worden verwijderd: %v"},
+	{"the drive is locked and does not accept this password: %v", "de schijf is vergrendeld en accepteert dit wachtwoord niet: %v"},
+	{"Drive is locked with a password – enter the password with --password", "Schijf is met een wachtwoord vergrendeld – geef het wachtwoord op met --password"},
+	{"The firmware reports success, but not a single check point could be read afterwards – the erase is not proven", "De firmware meldt succes, maar daarna was geen enkel controlepunt leesbaar – het wissen is niet aangetoond"},
 }
 
 func init() { register("nl", nlPairs[:]) }

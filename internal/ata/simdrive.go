@@ -22,6 +22,7 @@ type SimDrive struct {
 	Model  string
 	Serial string // leer: SIM0000001
 	Lie    bool
+	Mute   bool  // nach einer Firmware-Löschung lässt sich nichts mehr lesen, bis neu geschrieben wird
 	NoATA  bool  // kein ATA-Befehlsweg (USB-Stick, Kartenleser)
 	RPM    int   // Drehzahl im IDENTIFY (1 = SSD, Standard)
 	Sector int   // logische Sektorgröße (0 = 512)
@@ -50,6 +51,9 @@ type SimDrive struct {
 	native   uint64 // Sektoren bis zur HPA-Grenze
 	secPW    []byte
 	secOn    bool
+	muted    bool
+	written  map[int64]bool // seit dem Verstummen neu geschriebene Blöcke
+	secLock  bool           // gesperrt: kein Lesen und Schreiben ohne Kennwort
 	prepared bool
 	nativeRd bool // READ NATIVE MAX unmittelbar zuvor (für SET MAX)
 	sanDone  bool
@@ -117,6 +121,9 @@ func (s *SimDrive) ReadAt(p []byte, off int64) (int, error) {
 	if off >= lim {
 		return 0, io.EOF
 	}
+	if s.secLock || s.muted && !s.written[off/4096] {
+		return 0, errors.New("input/output error")
+	}
 	if off < s.BadHi && off+int64(len(p)) > s.BadLo {
 		return 0, errors.New("input/output error")
 	}
@@ -131,8 +138,14 @@ func (s *SimDrive) WriteAt(p []byte, off int64) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	lim := s.limit()
+	if s.secLock {
+		return 0, errors.New("input/output error")
+	}
 	if off+int64(len(p)) > lim {
 		return 0, errors.New("Schreiben hinter das Laufwerksende")
+	}
+	for b := off / 4096; s.muted && b*4096 < off+int64(len(p)); b++ {
+		s.written[b] = true
 	}
 	return copy(s.data[off:], p), nil
 }
@@ -149,6 +162,15 @@ func (s *SimDrive) limit() int64 {
 		return int64(s.user) * 512
 	}
 	return int64(s.seen) * 512
+}
+
+// LockWith sperrt das Laufwerk mit einem Kennwort, wie nach einem Stromausfall mitten im Security Erase.
+func (s *SimDrive) LockWith(pw string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.secPW = make([]byte, 32)
+	copy(s.secPW, pw)
+	s.secOn, s.secLock = true, true
 }
 
 // Replug steckt das Laufwerk ab und wieder an: Erst dann kennt das Betriebssystem eine geänderte Kapazität.
@@ -193,6 +215,9 @@ func putATAString(b []byte, s string) {
 
 // erase füllt [0, sectors) mit fill (nil = Zufall, wie nach Schlüsselwechsel).
 func (s *SimDrive) erase(sectors uint64, fill []byte) {
+	if s.Mute {
+		s.muted, s.written = true, map[int64]bool{}
+	}
 	if s.Lie {
 		s.logf("  (Firmware lügt: nichts gelöscht)")
 		return
@@ -248,6 +273,9 @@ func (s *SimDrive) identify() []byte {
 		sec |= 1
 		if s.secOn {
 			sec |= 2
+		}
+		if s.secLock {
+			sec |= 4
 		}
 		if s.Frozen {
 			sec |= 8
@@ -360,20 +388,24 @@ func (s *SimDrive) SimATA(r *Regs, ext bool, dir Dir, data []byte) error {
 			return abort(r.Command)
 		}
 	case 0xF1: // SECURITY SET PASSWORD
-		if !s.SecuritySupported || s.Frozen {
+		if !s.SecuritySupported || s.Frozen || s.secLock {
 			return abort(r.Command)
 		}
 		s.secPW, s.secOn = pw(), true
+	case 0xF2: // SECURITY UNLOCK
+		if !s.secOn || s.Frozen || string(pw()) != string(s.secPW) {
+			return abort(r.Command)
+		}
+		s.secLock = false
 	case 0xF6: // SECURITY DISABLE PASSWORD
-		if !s.secOn || string(pw()) != string(s.secPW) {
+		if !s.secOn || s.secLock || string(pw()) != string(s.secPW) {
 			return abort(r.Command)
 		}
 		s.secOn, s.secPW = false, nil
 	case 0xF3: // SECURITY ERASE PREPARE
-		if !s.SecuritySupported || s.Frozen {
+		if s.prepared = s.SecuritySupported && !s.Frozen; !s.prepared {
 			return abort(r.Command)
 		}
-		s.prepared = true
 	case 0xF4: // SECURITY ERASE UNIT
 		if !s.prepared || !s.secOn || string(pw()) != string(s.secPW) {
 			s.prepared = false
@@ -389,7 +421,7 @@ func (s *SimDrive) SimATA(r *Regs, ext bool, dir Dir, data []byte) error {
 		} else {
 			s.erase(s.user, []byte{0})
 		}
-		s.secOn, s.secPW = false, nil
+		s.secOn, s.secPW, s.secLock = false, nil, false
 	case 0xB4: // SANITIZE
 		if r.Feature == 0x0000 { // SANITIZE STATUS EXT
 			s.sanitizeStatus(r)

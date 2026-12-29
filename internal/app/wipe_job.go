@@ -252,6 +252,10 @@ func (j *wipeJob) previewPlan(inf *disk.Info) (est wipeEstimate, err error) {
 	if err != nil {
 		return est, nil // kommt beim Löschen mit klarer Meldung
 	}
+	if id, err := ata.IdentifyATA(d); err == nil && id.Security.Locked {
+		d.Close()
+		return est, fmt.Errorf("%s ist mit einem Kennwort gesperrt und lässt sich so weder lesen noch überschreiben. Blieb die Sperre nach einer unterbrochenen Löschung zurück, hebt „Hardware-Löschung (SSD/NVMe)“ oder fpt sanitize %s sie auf", inf.Path, inf.Path)
+	}
 	pl := j.plan(d, inf)
 	start, end := int64(0), inf.Size
 	if j.ranged {
@@ -495,6 +499,10 @@ func (w *wipeRun) firmware() {
 	}
 	w.logf("Firmware-Löschung: %s (vorher Marker zur Kontrolle)", w.planned.HardwareN)
 	w.hw = sanitize.RunVerified(w.d, w.planned.caps, w.planned.Hardware, "", 1)
+	if w.hw.Success && w.hw.Checked == 0 { // ohne Nachweis gilt der Ersatzweg
+		w.hw.Success = false
+		w.hw.Error = "Die Firmware meldet Erfolg, aber keine einzige Kontrollstelle ließ sich danach lesen – die Löschung ist nicht nachgewiesen"
+	}
 	w.hwOK = w.hw.Success
 	if w.hwOK {
 		return

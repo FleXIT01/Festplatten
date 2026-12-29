@@ -4450,6 +4450,16 @@ var plPairs = [...][2]string{
 	{"To start: put the stick or SD card into the target device and switch it on. On a PC, open the boot menu (usually F12, F11, F8 or Esc; Mac: Option key) and choose the stick.", "Uruchamianie: włóż pendrive lub kartę SD do urządzenia docelowego i włącz je. Na komputerze otwórz menu startowe (zwykle F12, F11, F8 lub Esc; Mac: klawisz Option) i wybierz pendrive."},
 	{"File system metadata is affected too (%s). Get the files out first and do not have the image repaired: chkdsk or fsck may throw data away.", "Uszkodzone są także metadane systemu plików (%s). Najpierw wyciągnij pliki i nie naprawiaj obrazu: chkdsk lub fsck mogą usunąć dane."},
 	{"neither verifiable H.264/H.265 video nor AAC/ALAC music", "ani sprawdzalne wideo H.264/H.265, ani muzyka AAC/ALAC"},
+	{"%s is locked with a password and can be neither read nor overwritten like this. If the lock was left behind by an interrupted erase, “Hardware erase (SSD/NVMe)” or fpt sanitize %s removes it", "%s jest zablokowany hasłem i nie da się go tak ani odczytać, ani nadpisać. Jeśli blokada pozostała po przerwanym kasowaniu, usunie ją „Kasowanie sprzętowe (SSD/NVMe)” lub fpt sanitize %s"},
+	{"The drive was still locked by an interrupted erase – the lock has been removed", "Dysk był jeszcze zablokowany przez przerwane kasowanie – blokada została zdjęta"},
+	{"Drive unlocked", "Dysk odblokowany"},
+	{"spare/over-provisioning areas: not guaranteed (depends on the manufacturer with this method)", "obszary zapasowe/over-provisioning: bez gwarancji (przy tej metodzie zależy od producenta)"},
+	{"Resuming interrupted erase: pass %d is written, verification continues at %s", "Wznawianie przerwanego kasowania: przebieg %d jest zapisany, weryfikacja trwa dalej od %s"},
+	{"Temporarily setting the password “%s”. If the power fails now, the drive stays locked with it – then simply start the hardware erase again.", "Tymczasowo ustawiam hasło „%s”. Jeśli teraz zabraknie prądu, dysk pozostanie nim zablokowany – wtedy wystarczy ponownie uruchomić kasowanie sprzętowe."},
+	{"the drive is unlocked, but the password “%s” could not be removed: %v", "dysk jest odblokowany, ale nie udało się usunąć hasła „%s”: %v"},
+	{"the drive is locked and does not accept this password: %v", "dysk jest zablokowany i nie przyjmuje tego hasła: %v"},
+	{"Drive is locked with a password – enter the password with --password", "Dysk jest zablokowany hasłem – podaj hasło za pomocą --password"},
+	{"The firmware reports success, but not a single check point could be read afterwards – the erase is not proven", "Firmware zgłasza powodzenie, ale potem nie dało się odczytać żadnego punktu kontrolnego – kasowanie nie zostało udowodnione"},
 }
 
 func init() { register("pl", plPairs[:]) }

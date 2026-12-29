@@ -1,7 +1,6 @@
 package wipe
 
 import (
-	"bytes"
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
@@ -193,6 +192,7 @@ type state struct {
 	Keys      []string   `json:"keys"`
 	Pass      int        `json:"pass"`
 	Offset    int64      `json:"offset"`
+	Verified  int64      `json:"verified,omitempty"` // Offset == End: bis hierher ist der Durchgang auch schon geprüft
 	Result    *Result    `json:"result"`
 	Verify    VerifyMode `json:"verify"`
 	UpdatedAt time.Time  `json:"updated_at"`
@@ -263,14 +263,15 @@ func (o *Options) stopped() bool { return o.Stop != nil && atomic.LoadInt32(o.St
 
 // run ist eine laufende Löschung.
 type run struct {
-	d      disk.Device
-	o      Options
-	res    *Result
-	st     *state
-	gens   []generator
-	bad    map[int64]bool // nicht überschreibbare oder nicht lesbare Sektoren
-	pass   int            // hier geht es los
-	offset int64          // und an dieser Stelle im Durchgang
+	d       disk.Device
+	o       Options
+	res     *Result
+	st      *state
+	gens    []generator
+	bad     map[int64]bool // nicht überschreibbare oder nicht lesbare Sektoren
+	pass    int            // hier geht es los
+	offset  int64          // und an dieser Stelle im Durchgang
+	checked int64          // bis hierher ist er schon geprüft (0 = noch gar nicht)
 }
 
 // Run überschreibt den Bereich mit allen Durchgängen des Verfahrens und prüft ihn. Liegt ein passender
@@ -376,7 +377,8 @@ func newRun(d disk.Device, o Options) (*run, error) {
 func (st *state) matches(d disk.Device, o Options) bool {
 	return (st.Device == d.Path() || o.DriveID != "" && st.DriveID == o.DriveID) && st.Size == d.Size() && st.MethodID == o.Method.ID &&
 		st.Start == o.Start && st.End == o.End && len(st.Keys) == len(o.Method.Passes) && st.Result != nil &&
-		st.Pass >= 0 && st.Pass <= len(o.Method.Passes) && st.Offset >= o.Start && st.Offset <= o.End
+		st.Pass >= 0 && st.Pass <= len(o.Method.Passes) && st.Offset >= o.Start && st.Offset <= o.End &&
+		(st.Verified == 0 || st.Verified >= o.Start && st.Verified <= o.End)
 }
 
 // resume übernimmt den Stand der unterbrochenen Löschung.
@@ -398,12 +400,19 @@ func (r *run) resume(st *state) {
 			r.bad[b] = true
 		}
 	}
+	if st.Verified > 0 && st.Offset == st.End && (r.o.Verify == VerifyAll || r.o.Verify == VerifyLast) {
+		r.checked = st.Verified
+		r.o.logf("Setze unterbrochenen Löschvorgang fort: Durchgang %d ist geschrieben, die Prüfung geht bei %s weiter", r.pass+1, ui.SI(r.checked))
+		return
+	}
 	r.o.logf("Setze unterbrochenen Löschvorgang fort: Durchgang %d bei %s", r.pass+1, ui.SI(r.offset))
 }
 
 // save merkt sich, wo es nach einer Unterbrechung weitergeht.
-func (r *run) save(pass int, off int64) {
-	r.st.Pass, r.st.Offset = pass, off
+func (r *run) save(pass int, off int64) { r.saveChecked(pass, off, 0) }
+
+func (r *run) saveChecked(pass int, off, checked int64) {
+	r.st.Pass, r.st.Offset, r.st.Verified = pass, off, checked
 	r.res.BadSectors = sortedKeys(r.bad)
 	if err := saveState(r.o.StateFile, r.st, r.o.StateKey); err != nil {
 		r.o.logf("Fortsetzungsstand nicht gespeichert: %v", err)
@@ -413,13 +422,31 @@ func (r *run) save(pass int, off int64) {
 // runPass schreibt Durchgang i, bringt ihn sicher auf das Laufwerk und prüft ihn, wenn verlangt.
 func (r *run) runPass(i int) error {
 	o, res, n := r.o, r.res, len(r.o.Method.Passes)
-	from := o.Start
+	from, checked := o.Start, int64(0)
 	if res.Resumed && i == r.pass && len(res.Passes) > i {
-		from = r.offset
+		from, checked = r.offset, r.checked
 	} else {
 		res.Passes = append(res.Passes[:i], PassResult{Index: i + 1, Pattern: o.Method.Passes[i].String(), Started: time.Now()})
 	}
 	pr := &res.Passes[i]
+	if checked == 0 { // Halbe Prüfungen zählen nur, wenn sie dort weitergehen
+		pr.Verified, pr.VerifiedBytes, pr.VerifyFailures, pr.VerifySamples = false, 0, 0, nil
+	}
+	if from < o.End {
+		if err := r.write(i, from, pr); err != nil {
+			return err
+		}
+		r.save(i, o.End)
+	}
+	if o.Verify == VerifyAll || (o.Verify == VerifyLast || o.Verify == VerifySample) && i == n-1 {
+		return r.verify(i, checked, pr)
+	}
+	return nil
+}
+
+// write schreibt Durchgang i ab from und bringt ihn sicher auf das Laufwerk.
+func (r *run) write(i int, from int64, pr *PassResult) error {
+	o, n := r.o, len(r.o.Method.Passes)
 	label := fmt.Sprintf("Durchgang %d/%d (%s)", i+1, n, o.Method.Passes[i].String())
 	if o.Progress != nil {
 		o.Progress.Reset(label, o.End-o.Start)
@@ -447,14 +474,11 @@ func (r *run) runPass(i int) error {
 	if el := pr.Finished.Sub(t0).Seconds(); el > 0 {
 		pr.ThroughputMBs = float64(written) / el / 1e6
 	}
-	if o.Verify == VerifyAll || (o.Verify == VerifyLast || o.Verify == VerifySample) && i == n-1 {
-		return r.verify(i, pr)
-	}
 	return nil
 }
 
-// verify liest den Durchgang zurück und vergleicht ihn.
-func (r *run) verify(i int, pr *PassResult) error {
+// verify liest den Durchgang zurück und vergleicht ihn, nach einer Unterbrechung ab checked.
+func (r *run) verify(i int, checked int64, pr *PassResult) error {
 	o := r.o
 	if err := disk.FlushCache(r.d); err != nil {
 		const msg = "Cache vor Verifikation %d nicht geleert (%v) – die Prüfung kann aus dem Zwischenspeicher gelesen haben"
@@ -466,7 +490,11 @@ func (r *run) verify(i int, pr *PassResult) error {
 		o.Progress.Reset(label, o.End-o.Start)
 	}
 	o.logf("%s startet", label)
-	if err := verifyPass(r.d, o, r.gens[i], pr, r.bad); err != nil {
+	from := o.Start
+	if checked > 0 {
+		from = checked
+	}
+	if err := verifyPass(r.d, o, r.gens[i], from, pr, r.bad, func(off int64) { r.saveChecked(i, o.End, off) }); err != nil {
 		return err
 	}
 	if o.Progress != nil {
@@ -514,21 +542,32 @@ func sortedKeys(m map[int64]bool) []int64 {
 }
 
 type chunkJob struct {
-	off int64
-	buf []byte
+	off   int64
+	buf   []byte
+	ready chan struct{} // zu, sobald der Inhalt erzeugt ist
 }
 
-// pipeline erzeugt Datenblöcke parallel zum Schreiben (Doppelpufferung).
-func pipeline(o Options, gen generator, from, to int64, fill bool) (<-chan chunkJob, chan<- []byte, chan struct{}) {
-	const nbuf = 3
+// pipeline erzeugt die Datenblöcke neben dem Schreiben, bei Zufall auf mehreren Kernen. Geliefert werden sie der Reihe nach.
+func pipeline(o Options, gen generator, from, to int64) (<-chan *chunkJob, chan<- []byte, chan struct{}) {
+	w := workers(o, gen)
+	nbuf := w + 2
 	free := make(chan []byte, nbuf)
 	for i := 0; i < nbuf; i++ {
 		free <- disk.AlignedBuf(o.ChunkSize)
 	}
-	out := make(chan chunkJob, nbuf)
+	out, work := make(chan *chunkJob, nbuf), make(chan *chunkJob, nbuf)
 	quit := make(chan struct{})
+	for i := 0; i < w; i++ {
+		go func() {
+			for j := range work {
+				gen.fill(j.buf, j.off)
+				close(j.ready)
+			}
+		}()
+	}
 	go func() {
 		defer close(out)
+		defer close(work)
 		for off := from; off < to; {
 			n := int64(o.ChunkSize)
 			if to-off < n {
@@ -540,15 +579,9 @@ func pipeline(o Options, gen generator, from, to int64, fill bool) (<-chan chunk
 			case <-quit:
 				return
 			}
-			b := buf[:n]
-			if fill {
-				gen.fill(b, off)
-			}
-			select {
-			case out <- chunkJob{off: off, buf: b}:
-			case <-quit:
-				return
-			}
+			j := &chunkJob{off: off, buf: buf[:n], ready: make(chan struct{})}
+			work <- j // nie voll: höchstens nbuf Blöcke unterwegs
+			out <- j
 			off += n
 		}
 	}()
@@ -556,12 +589,13 @@ func pipeline(o Options, gen generator, from, to int64, fill bool) (<-chan chunk
 }
 
 func writePass(d disk.Device, o Options, gen generator, from int64, pr *PassResult, bad map[int64]bool, checkpoint func(int64)) (int64, error) {
-	jobs, free, quit := pipeline(o, gen, from, o.End, true)
+	jobs, free, quit := pipeline(o, gen, from, o.End)
 	defer close(quit)
 	var written int64
 	ss := int64(d.SectorSize())
 	lastCk := time.Now()
 	for j := range jobs {
+		<-j.ready
 		if o.stopped() {
 			if d.Sync() == nil {
 				checkpoint(j.off)
@@ -569,7 +603,7 @@ func writePass(d disk.Device, o Options, gen generator, from int64, pr *PassResu
 			return written, ErrAborted
 		}
 		if _, err := d.WriteAt(j.buf, j.off); err != nil {
-			broken, err := writeSectors(d, j, ss, o.MaxBadSectors-len(bad))
+			broken, err := writeSectors(d, *j, ss, o.MaxBadSectors-len(bad))
 			if err != nil {
 				return written, err
 			}
@@ -589,7 +623,7 @@ func writePass(d disk.Device, o Options, gen generator, from int64, pr *PassResu
 			o.Progress.Set(j.off + int64(len(j.buf)) - o.Start)
 		}
 		free <- j.buf[:cap(j.buf)]
-		if time.Since(lastCk) > 10*time.Second {
+		if time.Since(lastCk) > checkpointEvery {
 			// Erst sichern, dann merken: Beim Abstecken ginge verloren, was nur im Zwischenspeicher steht.
 			if d.Sync() == nil {
 				checkpoint(j.off + int64(len(j.buf)))
@@ -598,116 +632,6 @@ func writePass(d disk.Device, o Options, gen generator, from int64, pr *PassResu
 		}
 	}
 	return written, nil
-}
-
-// sampleOffsets wählt die Prüfstellen der Stichproben-Verifikation; nil heißt: alles prüfen.
-func sampleOffsets(o Options, chunk int64) []int64 {
-	if o.Verify != VerifySample || o.SamplePct <= 0 || o.SamplePct >= 100 {
-		return nil
-	}
-	var offsets []int64
-	total := (o.End - o.Start + chunk - 1) / chunk
-	want := int64(float64(total) * o.SamplePct / 100)
-	if want < 1 {
-		want = 1
-	}
-	// Stichproben mit kryptographischem Zufall: die Prüfstellen dürfen nicht
-	// vorhersagbar sein, sonst könnte manipulierte Firmware gezielt nur sie löschen
-	pick := map[int64]bool{0: true, total - 1: true}
-	for int64(len(pick)) < want && int64(len(pick)) < total {
-		pick[RandIndex(total)] = true
-	}
-	for k := range pick {
-		offsets = append(offsets, o.Start+k*chunk)
-	}
-	sort.Slice(offsets, func(a, b int) bool { return offsets[a] < offsets[b] })
-	if o.Progress != nil {
-		o.Progress.Reset(fmt.Sprintf("Stichproben-Verifikation %.0f%%", o.SamplePct), int64(len(offsets))*chunk)
-	}
-	return offsets
-}
-
-func verifyPass(d disk.Device, o Options, gen generator, pr *PassResult, bad map[int64]bool) error {
-	ss := int64(d.SectorSize())
-	chunk := int64(o.ChunkSize)
-	offsets := sampleOffsets(o, chunk)
-	expect := disk.AlignedBuf(o.ChunkSize)
-	buf := disk.AlignedBuf(o.ChunkSize)
-	check := func(off int64, n int64) error {
-		if o.stopped() {
-			return ErrAborted
-		}
-		b := buf[:n]
-		e := expect[:n]
-		genDone := make(chan struct{})
-		go func() { gen.fill(e, off); close(genDone) }()
-		_, rerr := d.ReadAt(b, off)
-		<-genDone
-		if rerr == nil && bytes.Equal(b, e) {
-			pr.VerifiedBytes += n
-			return nil
-		}
-		if rerr != nil && gone(d, off, ss) {
-			return ErrLost
-		}
-		for s := int64(0); s < n; s += ss {
-			end := s + ss
-			if end > n {
-				end = n
-			}
-			sec := disk.AlignedBuf(int(end - s))
-			if rerr != nil {
-				if _, err := d.ReadAt(sec, off+s); err != nil {
-					bad[off+s] = true
-					pr.VerifyFailures++
-					continue
-				}
-			} else {
-				copy(sec, b[s:end])
-			}
-			if !bytes.Equal(sec, e[s:end]) {
-				pr.VerifyFailures++
-				if len(pr.VerifySamples) < 100 {
-					pr.VerifySamples = append(pr.VerifySamples, off+s)
-				}
-			}
-		}
-		pr.VerifiedBytes += n
-		if o.Progress != nil {
-			o.Progress.SetExtra(ui.Red(fmt.Sprintf(" Abweichungen: %d", pr.VerifyFailures)))
-		}
-		return nil
-	}
-	if offsets != nil {
-		var done int64
-		for _, off := range offsets {
-			n := chunk
-			if o.End-off < n {
-				n = o.End - off
-			}
-			if err := check(off, n); err != nil {
-				return err
-			}
-			done += n
-			if o.Progress != nil {
-				o.Progress.Set(done)
-			}
-		}
-		return nil
-	}
-	for off := o.Start; off < o.End; off += chunk {
-		n := chunk
-		if o.End-off < n {
-			n = o.End - off
-		}
-		if err := check(off, n); err != nil {
-			return err
-		}
-		if o.Progress != nil {
-			o.Progress.Set(off + n - o.Start)
-		}
-	}
-	return nil
 }
 
 // RandIndex liefert eine nicht vorhersagbare Zahl in [0, n) aus crypto/rand

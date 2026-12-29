@@ -4450,6 +4450,16 @@ var esPairs = [...][2]string{
 	{"To start: put the stick or SD card into the target device and switch it on. On a PC, open the boot menu (usually F12, F11, F8 or Esc; Mac: Option key) and choose the stick.", "Para arrancar: inserte la memoria o tarjeta SD en el equipo de destino y enciéndalo. En un PC, abra el menú de arranque (normalmente F12, F11, F8 o Esc; Mac: tecla Opción) y elija la memoria."},
 	{"File system metadata is affected too (%s). Get the files out first and do not have the image repaired: chkdsk or fsck may throw data away.", "También están afectados los metadatos del sistema de archivos (%s). Saque primero los archivos y no repare la imagen: chkdsk o fsck pueden descartar datos."},
 	{"neither verifiable H.264/H.265 video nor AAC/ALAC music", "ni vídeo H.264/H.265 verificable ni música AAC/ALAC"},
+	{"%s is locked with a password and can be neither read nor overwritten like this. If the lock was left behind by an interrupted erase, “Hardware erase (SSD/NVMe)” or fpt sanitize %s removes it", "%s está bloqueada con una contraseña y así no se puede leer ni sobrescribir. Si el bloqueo quedó de un borrado interrumpido, lo quita «Borrado por hardware (SSD/NVMe)» o fpt sanitize %s"},
+	{"The drive was still locked by an interrupted erase – the lock has been removed", "La unidad seguía bloqueada por un borrado interrumpido; el bloqueo se ha quitado"},
+	{"Drive unlocked", "Unidad desbloqueada"},
+	{"spare/over-provisioning areas: not guaranteed (depends on the manufacturer with this method)", "áreas de reserva/sobreaprovisionamiento: no garantizadas (con este método depende del fabricante)"},
+	{"Resuming interrupted erase: pass %d is written, verification continues at %s", "Se reanuda el borrado interrumpido: la pasada %d está escrita, la verificación continúa en %s"},
+	{"Temporarily setting the password “%s”. If the power fails now, the drive stays locked with it – then simply start the hardware erase again.", "Se pone temporalmente la contraseña «%s». Si ahora se va la luz, la unidad queda bloqueada con ella; entonces basta con iniciar otra vez el borrado por hardware."},
+	{"the drive is unlocked, but the password “%s” could not be removed: %v", "la unidad está desbloqueada, pero no se pudo quitar la contraseña «%s»: %v"},
+	{"the drive is locked and does not accept this password: %v", "la unidad está bloqueada y no acepta esta contraseña: %v"},
+	{"Drive is locked with a password – enter the password with --password", "La unidad está bloqueada con una contraseña; indícala con --password"},
+	{"The firmware reports success, but not a single check point could be read afterwards – the erase is not proven", "El firmware comunica éxito, pero después no se pudo leer ni un solo punto de control; el borrado no está demostrado"},
 }
 
 func init() { register("es", esPairs[:]) }

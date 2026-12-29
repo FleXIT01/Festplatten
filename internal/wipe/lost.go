@@ -30,30 +30,78 @@ func gone(d disk.Device, off, ss int64) bool {
 	}
 }
 
-// writeSectors schreibt einen Block nach einem Fehler sektorweise und liefert die defekten Sektoren, höchstens
-// limit+1. Ist das Laufwerk weg, kommt ErrLost – dann gilt keiner davon als defekt.
-func writeSectors(d disk.Device, j chunkJob, ss int64, limit int) (broken []int64, err error) {
+// physicalSize: physische Sektorgröße, wenn sie ein brauchbares Vielfaches der logischen ist.
+func physicalSize(d disk.Device, ss int64) int64 {
+	if ps := int64(d.PhysicalSectorSize()); ps > ss && ps <= 64<<10 && ps%ss == 0 {
+		return ps
+	}
+	return ss
+}
+
+// failing versucht [off, off+n) stückweise und liefert die logischen Sektoren, die scheitern, höchstens etwa limit+1.
+// last: Auch der letzte Versuch schlug fehl.
+//
+// Versucht werden ganze physische Sektoren: Eine Platte mit 4096-Byte-Sektoren müsste für 512 Byte den Rest des
+// defekten Sektors zuerst lesen und scheitert daran. Den ganzen Sektor kann sie dagegen ersetzen. Erst wenn das nicht
+// geht, kommen die logischen einzeln dran – bis sich die Angabe des Laufwerks dreimal bestätigt hat.
+func failing(d disk.Device, off, n int64, limit int, try func(at, n int64) error) (broken []int64, last bool, err error) {
+	ss := int64(sectorSize(d))
+	ps := physicalSize(d, ss)
+	whole := 0 // so viele physische Sektoren waren ganz defekt
+	for at, end := off, off+n; at < end && len(broken) <= limit; {
+		m := ps - at%ps
+		if m > end-at {
+			m = end - at
+		}
+		last = try(at, m) != nil
+		if last && disk.Lost(d) {
+			return nil, true, ErrLost
+		}
+		if last {
+			failed := 0
+			for s := at; s < at+m; s += ss {
+				k := ss
+				if k > at+m-s {
+					k = at + m - s
+				}
+				if m > ss && whole < 3 && try(s, k) == nil {
+					last = false
+					continue
+				}
+				if last = true; disk.Lost(d) {
+					return nil, true, ErrLost
+				}
+				broken = append(broken, s)
+				failed++
+			}
+			if int64(failed)*ss >= m {
+				whole++
+			} else {
+				ps = ss // nur ein Teil defekt: Die Angabe des Laufwerks stimmt nicht
+			}
+		}
+		at += m
+	}
+	return broken, last, nil
+}
+
+// writeSectors schreibt einen Block nach einem Fehler stückweise und liefert die defekten Sektoren.
+// Ist das Laufwerk weg, kommt ErrLost – dann gilt keiner davon als defekt.
+func writeSectors(d disk.Device, j chunkJob, ss int64, limit int) ([]int64, error) {
 	if gone(d, j.off, ss) {
 		return nil, ErrLost
 	}
-	last := false // ging der letzte Versuch schief?
-	for s := int64(0); s < int64(len(j.buf)) && len(broken) <= limit; s += ss {
-		e := s + ss
-		if e > int64(len(j.buf)) {
-			e = int64(len(j.buf))
-		}
-		sec := disk.AlignedBuf(int(e - s))
-		copy(sec, j.buf[s:e])
-		_, err := d.WriteAt(sec, j.off+s)
-		if last = err != nil; last {
-			if disk.Lost(d) {
-				return nil, ErrLost
-			}
-			broken = append(broken, j.off+s)
-		}
+	broken, last, err := failing(d, j.off, int64(len(j.buf)), limit, func(at, n int64) error {
+		sec := disk.AlignedBuf(int(n))
+		copy(sec, j.buf[at-j.off:])
+		_, err := d.WriteAt(sec, at)
+		return err
+	})
+	if err == nil && last && gone(d, j.off, ss) {
+		err = ErrLost
 	}
-	if last && gone(d, j.off, ss) {
-		return nil, ErrLost
+	if err != nil {
+		return nil, err
 	}
 	return broken, nil
 }

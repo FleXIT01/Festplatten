@@ -382,7 +382,7 @@ func cmdSanitize(args []string) error {
 	if err := sanitize.CheckWholeDrive(d); err != nil {
 		return err
 	}
-	caps, err := sanitize.Detect(d)
+	caps, err := detectUnlocked(d, *pw)
 	if err != nil {
 		return err
 	}
@@ -412,7 +412,7 @@ func cmdSanitize(args []string) error {
 	}
 	if standby {
 		_ = d.Close()
-		if d, caps, err = thaw(inf, *forceSys); err != nil {
+		if d, caps, err = thaw(inf, *forceSys, *pw); err != nil {
 			return err
 		}
 		if m, err = chooseSanitize(caps, m, inf); err != nil {

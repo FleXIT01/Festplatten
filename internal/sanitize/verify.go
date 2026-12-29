@@ -150,6 +150,8 @@ func RunVerified(d disk.Device, c *Caps, method, password string, owPasses int) 
 	switch {
 	case len(probe.Offsets) == 0:
 		r.Log = append(r.Log, "Fingerabdruck-Kontrolle: keine Stichproben möglich")
+	case checked == 0:
+		r.Log = append(r.Log, fmt.Sprintf("Fingerabdruck-Kontrolle: Von %d Stichproben ließ sich nach der Löschung keine lesen – die Löschung ist nicht nachgewiesen", len(probe.Offsets)))
 	case unchanged > 0:
 		r.Success = false
 		r.Error = fmt.Sprintf("Firmware meldete Erfolg, aber %d von %d Stichproben sind unverändert – Daten wurden NICHT gelöscht", unchanged, checked)

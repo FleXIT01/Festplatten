@@ -303,9 +303,23 @@ func manualPlan(d disk.Device, inf *disk.Info, m wipe.Method, vm wipe.VerifyMode
 	return p
 }
 
+// hwClass: Stufe des Firmware-Verfahrens, wo sie nicht einfach „Purge“ ist. Das einfache Security Erase erfasst bei
+// Flash-Speicher die Reservebereiche nicht zugesichert, NVMe Format hängt vom Hersteller ab.
+func (p *wipePlan) hwClass() string {
+	switch {
+	case p.Hardware == "ata-secure-erase" && p.Class.Flash:
+		return "Clear"
+	case p.Hardware == "nvme-format-erase":
+		return "Clear/Purge (herstellerabhängig)"
+	}
+	return ""
+}
+
 // nist liefert die erreichte Stufe nach NIST SP 800-88.
 func (p *wipePlan) nist(hwOK bool) string {
 	switch {
+	case hwOK && p.hwClass() != "":
+		return p.hwClass()
 	case hwOK:
 		return "Purge"
 	case p.Class.ID == "raid-volume":
@@ -400,6 +414,8 @@ func planSummary(orig, used *wipePlan, hw *sanitize.Result, hwOK bool, dev *cert
 			" · " + ui.N("übriger Nutzbereich unverändert") + " · " + ui.N("versteckte Bereiche und Reserve: nicht erfasst")
 	}
 	switch {
+	case hwOK && orig.hwClass() != "":
+		cover += " · " + ui.N("Reserve-/Over-Provisioning-Bereiche: nicht zugesichert (hängt bei diesem Verfahren vom Hersteller ab)")
 	case hwOK:
 		cover += " · " + ui.N("Reserve-/Over-Provisioning-Bereiche: ja (Firmware-Löschung)")
 	case orig.Class.Flash:

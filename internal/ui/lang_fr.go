@@ -4450,6 +4450,16 @@ var frPairs = [...][2]string{
 	{"To start: put the stick or SD card into the target device and switch it on. On a PC, open the boot menu (usually F12, F11, F8 or Esc; Mac: Option key) and choose the stick.", "Pour démarrer : insérez la clé ou la carte SD dans l'appareil cible et allumez-le. Sur un PC, ouvrez le menu de démarrage (souvent F12, F11, F8 ou Échap ; Mac : touche Option) et choisissez la clé."},
 	{"File system metadata is affected too (%s). Get the files out first and do not have the image repaired: chkdsk or fsck may throw data away.", "Des métadonnées du système de fichiers sont aussi touchées (%s). Récupérez d'abord les fichiers et ne faites pas réparer l'image : chkdsk ou fsck peuvent supprimer des données."},
 	{"neither verifiable H.264/H.265 video nor AAC/ALAC music", "ni vidéo H.264/H.265 vérifiable ni musique AAC/ALAC"},
+	{"%s is locked with a password and can be neither read nor overwritten like this. If the lock was left behind by an interrupted erase, “Hardware erase (SSD/NVMe)” or fpt sanitize %s removes it", "%s est verrouillé par un mot de passe et ne peut être ni lu ni écrasé ainsi. Si le verrouillage vient d’un effacement interrompu, « Effacement matériel (SSD/NVMe) » ou fpt sanitize %s le supprime"},
+	{"The drive was still locked by an interrupted erase – the lock has been removed", "Le disque était encore verrouillé par un effacement interrompu – le verrouillage est levé"},
+	{"Drive unlocked", "Disque déverrouillé"},
+	{"spare/over-provisioning areas: not guaranteed (depends on the manufacturer with this method)", "zones de réserve/surprovisionnement : non garanties (dépend du fabricant avec cette méthode)"},
+	{"Resuming interrupted erase: pass %d is written, verification continues at %s", "Reprise de l’effacement interrompu : la passe %d est écrite, la vérification continue à %s"},
+	{"Temporarily setting the password “%s”. If the power fails now, the drive stays locked with it – then simply start the hardware erase again.", "Mot de passe temporaire « %s » défini. En cas de coupure de courant maintenant, le disque reste verrouillé avec – il suffit alors de relancer l’effacement matériel."},
+	{"the drive is unlocked, but the password “%s” could not be removed: %v", "le disque est déverrouillé, mais le mot de passe « %s » n’a pas pu être supprimé : %v"},
+	{"the drive is locked and does not accept this password: %v", "le disque est verrouillé et n’accepte pas ce mot de passe : %v"},
+	{"Drive is locked with a password – enter the password with --password", "Le disque est verrouillé par un mot de passe – l’indiquer avec --password"},
+	{"The firmware reports success, but not a single check point could be read afterwards – the erase is not proven", "Le micrologiciel annonce un succès, mais aucun point de contrôle n’a pu être lu ensuite – l’effacement n’est pas prouvé"},
 }
 
 func init() { register("fr", frPairs[:]) }

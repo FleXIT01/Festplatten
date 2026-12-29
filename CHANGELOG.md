@@ -77,6 +77,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Abgebrochener Klon:** Der Stand wird spätestens alle 20 Sekunden und beim Abbruch selbst gesichert statt nur jedes GiB.
 - **Sicherungen laufen rund 15 % schneller** (gemessen an 20 000 kleinen Dateien). Die gespeicherten Blöcke sind Byte
   für Byte dieselben wie bisher.
+- **Löschen: Abbruch während der Prüfung kostet nichts mehr.** Bisher las fpt danach alles noch einmal von vorn, bei großen
+  Festplatten stundenlang. Jetzt geht die Prüfung dort weiter, wo sie war.
+- **Löschen auf sehr schnellen SSDs flotter:** Zufallsdaten entstehen auf mehreren Kernen, und Lesen und Vergleichen laufen
+  nebeneinander. Im Arbeitsspeicher gemessen rund 1,4-mal so schnell; bei Festplatten und USB bremst weiter das Laufwerk.
 - **Übersicht wartet nicht mehr auf ein träges Laufwerk:** Die Liste steht sofort da, und jedes Laufwerk wird angezeigt,
   sobald es gelesen ist.
 
@@ -110,6 +114,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   noch dasselbe Laufwerk ist.
 - **Hardware-Löschung abgelehnt:** Kennt ein Laufwerk den Löschbefehl nicht, steht jetzt klar da, dass es **nicht**
   gelöscht wurde und wie es geht, statt nur „SCSI-Fehler: Status 0x02“. In der Liste heißt so ein Verfahren „unbestätigt“.
+- **Alte Festplatten mit schwachen Stellen löschen:** fpt schrieb an Fehlerstellen in 512-Byte-Stücken. Platten mit
+  4096-Byte-Sektoren können die Stelle so nicht ersetzen, und das Löschen galt als gescheitert. Jetzt schreibt fpt dort
+  ganze physische Sektoren. Was wirklich kaputt ist, steht weiter im Zertifikat.
+- **Stromausfall bei „Security Erase“:** Das Laufwerk blieb mit einem Kennwort gesperrt, und fpt nahm es nicht mehr an. Jetzt
+  genügt es, die Hardware-Löschung noch einmal zu starten. Ein fremdes Kennwort errät fpt nicht (`--password`).
+- **Firmware-Löschung ohne Nachweis:** Ließ sich danach keine einzige Kontrollstelle lesen, galt die Kontrolle trotzdem als
+  bestanden. Jetzt überschreibt `fpt wipe` in diesem Fall zusätzlich und prüft das.
+- **Löschstufe im Zertifikat:** Beim einfachen ATA Security Erase auf SSDs und bei NVMe Format mit Datenlöschung stand
+  immer „Purge“. Jetzt steht dort „Clear“ bzw. „Clear/Purge (herstellerabhängig)“, und dass die Reservebereiche nicht
+  zugesichert sind.
 - **Gesperrtes ATA Sanitize** erkennt fpt schon vor dem Start.
 - **Keine halben Dateien mehr:** Nach Stromausfall, „Anhalten“ oder vollem Ziel sieht nichts Unfertiges wie eine fertige
   Datei aus – bei Abbildern, Klonen in eine Datei, geretteten Dateien, Fotos, ausgepackten Archiven und Tresoren,

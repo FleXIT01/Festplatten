@@ -53,6 +53,7 @@ func openSim(path string) (disk.Device, *disk.Info) {
 			kind = "nvme"
 		}
 		s = ata.NewSimDrive(kind, 64<<20)
+		lock := ""
 		for _, o := range parts[2:] {
 			switch o {
 			case "lie":
@@ -65,6 +66,12 @@ func openSim(path string) (disk.Device, *disk.Info) {
 				s.Frozen = true
 			case "eis": // Sperre bleibt auch nach dem Standby
 				s.Frozen, s.FrozenForever = true, true
+			case "gesperrt": // Security Erase durch Stromausfall unterbrochen: fpts eigenes Kennwort ist noch gesetzt
+				lock = "fpt"
+			case "fremdpw":
+				lock = "geheim"
+			case "stumm": // nach der Firmware-Löschung lässt sich nichts mehr lesen
+				s.Mute = true
 			case "nosan":
 				s.SanCrypto, s.SanBlock, s.SanOverwrite = false, false, false
 			case "nohw":
@@ -96,6 +103,9 @@ func openSim(path string) (disk.Device, *disk.Info) {
 		old := make([]byte, 64<<20) // „Altdaten“ überall, auch im versteckten Bereich
 		_, _ = rand.Read(old)
 		s.SetRaw(old)
+		if lock != "" {
+			s.LockWith(lock)
+		}
 		simDrives[path] = s
 	}
 	inf := &disk.Info{Path: path, Name: path, Model: s.Model, Serial: s.SerialNumber(), Size: s.Size(), LogicalSector: s.SectorSize(),

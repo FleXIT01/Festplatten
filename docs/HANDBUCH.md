@@ -303,7 +303,7 @@ langsamste).
 | Laufwerksart | Was fpt macht | Erreicht (NIST 800-88) |
 |---|---|---|
 | **Festplatte (HDD)** | versteckten Bereich (HPA) freilegen, Zufall + Nullen, beides vollständig geprüft | Clear – für die Weitergabe ausreichend |
-| **SSD (SATA), NVMe-SSD, SSD am USB-Adapter** | **Firmware-Löschung** (Sanitize Crypto/Block, Enhanced Secure Erase, NVMe Format) – erfasst auch Reserve- und Over-Provisioning-Bereiche; vorher geschriebene Zufallsmarker beweisen danach, dass wirklich gelöscht wurde | **Purge** |
+| **SSD (SATA), NVMe-SSD, SSD am USB-Adapter** | **Firmware-Löschung** (Sanitize Crypto/Block, Enhanced Secure Erase, NVMe Format) – erfasst auch Reserve- und Over-Provisioning-Bereiche; vorher geschriebene Zufallsmarker beweisen danach, dass wirklich gelöscht wurde | **Purge** (je nach Verfahren, siehe unten) |
 | SSD ohne nutzbare Firmware-Löschung („frozen“, USB-Adapter blockiert, Firmware lügt) | Ersatzweg: einmal Zufall, vollständig geprüft, danach TRIM – mit Tipp, wie die Firmware-Löschung doch klappt | Clear – im Zertifikat steht „Reservebereiche: NEIN“ |
 | **Hybridfestplatte (SSHD)** | Firmware-Löschung (leert auch den Flash-Cache), danach einmal überschreiben und prüfen | Purge |
 | **USB-Stick, Speicherkarte, eMMC** | einmal Zufall, vollständig geprüft, TRIM (diese Medien haben keinen Löschbefehl) | Clear – bei hohem Schutzbedarf vernichten (DIN 66399 E) |
@@ -331,6 +331,13 @@ Bei Löschstation und Flottenlöschung gilt ein ausdrücklich gewähltes Verfahr
 **Das Zertifikat sagt ehrlich, was erfasst wurde**: Laufwerksart, Vorgehen, erreichte NIST-Stufe,
 „Erfasst: Nutzbereich · versteckte Bereiche · Reserve-/Over-Provisioning-Bereiche ja/NEIN“, umgeleitete
 (defekte) Sektoren laut SMART, das Ergebnis der Markerkontrolle und eine Stichprobe des Inhalts danach.
+
+Das einfache ATA Security Erase gilt bei SSDs nur als „Clear“, NVMe Format mit Datenlöschung als „herstellerabhängig“:
+Beide sichern die Reservebereiche nicht zu. fpt nimmt sie nur, wenn das Laufwerk nichts Besseres anbietet.
+
+**Unterbrochen?** Beim Überschreiben denselben Befehl noch einmal starten, fpt macht dort weiter, auch mitten in der Prüfung.
+Fällt bei einem ATA Security Erase der Strom aus, ist das Laufwerk danach mit dem Kennwort `fpt` gesperrt; `fpt sanitize GERÄT`
+hebt das auf und löscht neu. Hat jemand anderer ein Kennwort gesetzt, braucht es `--password`.
 
 **Lügende Firmware**: Untersuchungen haben SSDs gefunden, die „gelöscht“ melden, ohne zu löschen. fpt
 schreibt vor der Firmware-Löschung 64 Zufallsmarker und prüft danach zusätzlich 256 Stichproben – ist
