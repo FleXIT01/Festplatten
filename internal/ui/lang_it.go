@@ -4130,7 +4130,6 @@ var itPairs = [...][2]string{
 	{"Targets that will be wiped: %d", "Destinazioni che verranno cancellate: %d"},
 	{"Passes: %d", "Passate: %d"},
 	{"Cross-check: remnants found: %d", "Controllo incrociato: resti trovati: %d"},
-	{"Targets not wiped successfully: %d", "Destinazioni non cancellate correttamente: %d"},
 	{"Reallocated (defective) sectors: %d – they cannot be overwritten; for the highest protection also use ATA Security Erase (fpt sanitize) or destroy physically.", "Settori riallocati (difettosi): %d – non possono essere sovrascritti; per la massima protezione usa anche ATA Security Erase (fpt sanitize) o distruggi fisicamente."},
 	{"%s is flash memory: passes: %d, data written %s (%d × %s), but no security benefit – no overwrite reaches the spare areas.", "%s è memoria flash: passaggi: %d, vengono scritti %s (%d × %s), ma senza vantaggi di sicurezza – nessuna sovrascrittura raggiunge le aree di riserva."},
 	{"With capture date: %d", "Con data di scatto: %d"},
@@ -4294,6 +4293,10 @@ var itPairs = [...][2]string{
 	{"Not enough space: the old file %s is kept until the new one is finished. The new one needs %s, %s are free. Free up space, move or delete the old file yourself, or choose another target.", "Spazio insufficiente: il vecchio file %s resta finché quello nuovo non è pronto. Il nuovo richiede %s, liberi sono %s. Libera spazio, sposta o elimina tu il vecchio file, oppure scegli un'altra destinazione."},
 	{"The old file %s is unchanged.", "Il vecchio file %s non è stato modificato."},
 	{"The finished clone is at %s", "Il clone completato si trova in %s"},
+	{"Nothing erased: the certificate could not be saved (%v). Choose another folder (--cert-dir) or start without a certificate (--no-cert)", "Nulla è stato cancellato: non sarebbe possibile salvare il certificato (%v). Scegliere un'altra cartella (--cert-dir) o avviare senza certificato (--no-cert)"},
+	{"The job itself is done, but the certificate could not be saved: %v", "L'operazione in sé è conclusa, ma non è stato possibile salvare il certificato: %v"},
+	{"Destruction not documented: %v", "Distruzione non documentata: %v"},
+	{"Targets with errors: %d", "Destinazioni con errori: %d"},
 }
 
 func init() { register("it", itPairs[:]) }

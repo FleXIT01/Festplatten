@@ -194,9 +194,11 @@ func confidenceKV(checked, unchanged int, size int64) *cert.KV {
 	return &cert.KV{K: ui.N("Statistische Konfidenz"), V: v}
 }
 
-func writeCert(m certMeta, p *cert.Payload) {
+// writeCert speichert und meldet das Zertifikat. Der Fehler sagt, dass es fehlt oder unvollständig ist; Aufrufer
+// geben ihn mit certLost weiter.
+func writeCert(m certMeta, p *cert.Payload) error {
 	if m.dir == "" {
-		return
+		return nil
 	}
 	m.fill(p)
 	if c := p.Compliance; c != nil && p.Result != "ERFOLGREICH" && p.Result != "TEILWEISE" && c.Level != "" {
@@ -204,11 +206,11 @@ func writeCert(m certMeta, p *cert.Payload) {
 		// clean: gelöscht und geprüft, nur die Neuanlage fehlte – die Stufe der Löschung gilt.)
 		c.Level, c.Note = "", strings.TrimSuffix("Ergebnis „"+p.Result+"“ – keine Stufe erreicht; "+c.Note, "; ")
 	}
-	files, err := cert.WriteChained(m.dir, p)
-	if err != nil {
-		ui.Err("Zertifikat: %v", err)
+	files, failed := cert.WriteChained(m.dir, p)
+	if failed != nil {
+		ui.Err("Zertifikat: %v", failed)
 		if len(files) == 0 {
-			return
+			return failed
 		}
 	}
 	ui.OK("Zertifikat: %s", strings.Join(files, ", "))
@@ -245,6 +247,7 @@ func writeCert(m certMeta, p *cert.Payload) {
 			}
 		}
 	}
+	return failed
 }
 
 func parseVerify(s string) (wipe.VerifyMode, float64, error) {
@@ -401,6 +404,9 @@ func cmdSanitize(args []string) error {
 	dev := deviceSection(d, inf)
 	ui.Printf("\n  Ziel: %s\n", describe(inf))
 	ui.Printf("  Verfahren: %s\n", ui.Bold(m))
+	if err := getCert().ready(); err != nil {
+		return err
+	}
 	if !ui.ConfirmDestructive("LÖSCHEN", "Hardware-Löschung von %s", inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -424,16 +430,16 @@ func cmdSanitize(args []string) error {
 		r.Error = ui.Tf("%s wurde NICHT gelöscht: Das Laufwerk kennt diesen Löschbefehl nicht (bei USB-Sticks üblich). Einzelne Stellen sind für die Kontrolle schon überschrieben. Zum Löschen das Laufwerk überschreiben: „Sicher löschen“ oder fpt wipe %s", inf.Path, inf.Path)
 	}
 	p, noProof := sanitizeCert(d, dev, caps, r, m, *check)
-	writeCert(getCert(), p)
+	certErr := writeCert(getCert(), p)
 	if !r.Success {
 		return fmt.Errorf("%s", r.Error)
 	}
 	if noProof {
 		ui.Warn("%s ausgeführt – das gibt Blöcke nur frei und ist keine nachweisbare Löschung (Zertifikat: OHNE LÖSCHNACHWEIS).", r.Name)
-		return nil
+		return certLost(nil, certErr)
 	}
 	ui.OK("Hardware-Löschung abgeschlossen")
-	return nil
+	return certLost(nil, certErr)
 }
 
 func sanitizeInfo(path string) error {
@@ -632,6 +638,9 @@ func cmdShred(args []string) error {
 		ui.Println("  " + p)
 	}
 	ui.Warn("Auf SSDs, Copy-on-Write-Dateisystemen (btrfs, APFS, ZFS) und mit Schattenkopien kann es Altkopien geben – zusätzlich 'fpt wipe-free' nutzen.")
+	if err := getCert().ready(); err != nil {
+		return err
+	}
 	if !ui.ConfirmDestructive("LÖSCHEN", "Dateien werden unwiderruflich vernichtet") {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -659,14 +668,14 @@ func cmdShred(args []string) error {
 		p.Summary = append(p.Summary, cert.KV{K: ui.N("Hinweis"), V: wipe.ErrAborted.Error()})
 	}
 	p.Details, _ = json.Marshal(log)
-	writeCert(getCert(), p)
+	certErr := writeCert(getCert(), p)
 	if stopped() {
 		return fmt.Errorf("abgebrochen – vernichtete Dateien: %d, die übrigen sind noch da", ok)
 	}
 	if fail > 0 {
 		return fmt.Errorf("Fehler: %d", fail)
 	}
-	return nil
+	return certLost(nil, certErr)
 }
 
 func cmdWipeFree(args []string) error {
@@ -680,6 +689,9 @@ func cmdWipeFree(args []string) error {
 		return err
 	}
 	if err := need(pos, 1, c); err != nil {
+		return err
+	}
+	if err := getCert().ready(); err != nil {
 		return err
 	}
 	ui.Info("Fülle freien Speicher in %s – das Dateisystem ist währenddessen kurzzeitig voll.", pos[0])
@@ -696,7 +708,7 @@ func cmdWipeFree(args []string) error {
 	if reserved > 0 {
 		p.Summary = append(p.Summary, cert.KV{K: ui.N("Nicht erreichbar (Reserve des Dateisystems)"), V: ui.SI(reserved)})
 	}
-	writeCert(getCert(), p)
+	certErr := writeCert(getCert(), p)
 	if err != nil {
 		return err
 	}
@@ -704,7 +716,7 @@ func cmdWipeFree(args []string) error {
 	if reserved > 0 {
 		ui.Warn("%s hält das Dateisystem in Reserve – dort können Reste gelöschter Dateien bleiben. Restlos geht es nur mit dem Löschen des ganzen Laufwerks.", ui.SI(reserved))
 	}
-	return nil
+	return certLost(nil, certErr)
 }
 
 // labelFormat: Etikettenformat aus FPT_LABEL_FORMAT (a4 oder 62x29), Standard a4.

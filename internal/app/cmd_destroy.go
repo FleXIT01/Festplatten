@@ -159,7 +159,14 @@ func cmdDestroy(args []string) error {
 	if md.dir == "" {
 		md.dir = "zertifikate"
 	}
-	writeCert(md, p)
+	return documentDestruction(md, p, dev)
+}
+
+// documentDestruction speichert den Nachweis; ohne ihn ist der Befehl gescheitert.
+func documentDestruction(m certMeta, p *cert.Payload, dev *cert.DeviceSection) error {
+	if err := writeCert(m, p); err != nil {
+		return fmt.Errorf("Vernichtung nicht dokumentiert: %v", err)
+	}
 	ui.OK("Vernichtung dokumentiert: %s, %s", dev.Model+" "+dev.Serial, p.Standard)
 	return nil
 }

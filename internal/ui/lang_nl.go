@@ -4130,7 +4130,6 @@ var nlPairs = [...][2]string{
 	{"Targets that will be wiped: %d", "Doelen die worden gewist: %d"},
 	{"Passes: %d", "Doorgangen: %d"},
 	{"Cross-check: remnants found: %d", "Tegencontrole: gevonden resten: %d"},
-	{"Targets not wiped successfully: %d", "Niet succesvol gewiste doelen: %d"},
 	{"Reallocated (defective) sectors: %d – they cannot be overwritten; for the highest protection also use ATA Security Erase (fpt sanitize) or destroy physically.", "Omgewisselde (defecte) sectoren: %d – ze kunnen niet worden overschreven; gebruik voor de hoogste bescherming ook ATA Security Erase (fpt sanitize) of vernietig fysiek."},
 	{"%s is flash memory: passes: %d, data written %s (%d × %s), but no security benefit – no overwrite reaches the spare areas.", "%s is flashgeheugen: doorgangen: %d, er wordt %s geschreven (%d × %s), maar zonder beveiligingswinst – geen enkele overschrijving bereikt de reservegebieden."},
 	{"With capture date: %d", "Met opnamedatum: %d"},
@@ -4294,6 +4293,10 @@ var nlPairs = [...][2]string{
 	{"Not enough space: the old file %s is kept until the new one is finished. The new one needs %s, %s are free. Free up space, move or delete the old file yourself, or choose another target.", "Te weinig ruimte: het oude bestand %s blijft tot het nieuwe klaar is. Voor het nieuwe is %s nodig, vrij is %s. Maak ruimte, verplaats of verwijder zelf het oude bestand, of kies een ander doel."},
 	{"The old file %s is unchanged.", "Het oude bestand %s is niet gewijzigd."},
 	{"The finished clone is at %s", "De voltooide kloon staat onder %s"},
+	{"Nothing erased: the certificate could not be saved (%v). Choose another folder (--cert-dir) or start without a certificate (--no-cert)", "Niets gewist: het certificaat zou niet kunnen worden opgeslagen (%v). Kies een andere map (--cert-dir) of start zonder certificaat (--no-cert)"},
+	{"The job itself is done, but the certificate could not be saved: %v", "De taak zelf is klaar, maar het certificaat kon niet worden opgeslagen: %v"},
+	{"Destruction not documented: %v", "Vernietiging niet vastgelegd: %v"},
+	{"Targets with errors: %d", "Doelen met fouten: %d"},
 }
 
 func init() { register("nl", nlPairs[:]) }

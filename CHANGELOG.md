@@ -35,6 +35,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Behoben
 
+- **Löschzertifikat nicht gespeichert:** Ließ sich das Zertifikat nach dem Löschen nicht speichern, meldete fpt trotzdem
+  Erfolg. Jetzt prüft fpt schon **vor** dem Löschen, ob der Zertifikatsordner beschreibbar ist, und fängt sonst gar nicht
+  erst an. Geht das Zertifikat danach doch verloren, endet der Befehl mit einem Fehler und sagt, dass die Löschung
+  selbst erledigt ist.
 - **„127.0.0.1 nicht erreichbar“ nach dem Standby:** War der Rechner länger im Standby, konnte sich fpt beim Aufwachen
   beenden, obwohl das Fenster noch offen war. Jetzt hat die Seite nach dem Aufwachen wieder volle 3 Minuten, um sich zu
   melden.

@@ -4174,7 +4174,6 @@ var enPairs = [...][2]string{
 	{"Ziele, die gelöscht werden: %d", "Targets that will be wiped: %d"},
 	{"Durchgänge: %d", "Passes: %d"},
 	{"Gegenprobe: gefundene Reste: %d", "Cross-check: remnants found: %d"},
-	{"Nicht erfolgreich gelöschte Ziele: %d", "Targets not wiped successfully: %d"},
 	{"Umgeleitete (defekte) Sektoren: %d – sie können nicht überschrieben werden; für höchsten Schutzbedarf zusätzlich ATA Security Erase (fpt sanitize) oder physisch vernichten.", "Reallocated (defective) sectors: %d – they cannot be overwritten; for the highest protection also use ATA Security Erase (fpt sanitize) or destroy physically."},
 	{"%s ist Flash-Speicher: Durchgänge: %d, geschrieben werden %s (%d × %s), bringen aber keinen Sicherheitsgewinn – die Reservebereiche erreicht kein Überschreiben.", "%s is flash memory: passes: %d, data written %s (%d × %s), but no security benefit – no overwrite reaches the spare areas."},
 	{"Mit Aufnahmedatum: %d", "With capture date: %d"},
@@ -4338,4 +4337,8 @@ var enPairs = [...][2]string{
 	{"Zu wenig Platz: Die alte Datei %s bleibt, bis die neue fertig ist. Für die neue werden %s gebraucht, frei sind %s. Schaffe Platz, verschiebe oder lösche die alte Datei selbst, oder wähle ein anderes Ziel.", "Not enough space: the old file %s is kept until the new one is finished. The new one needs %s, %s are free. Free up space, move or delete the old file yourself, or choose another target."},
 	{"Die alte Datei %s ist unverändert.", "The old file %s is unchanged."},
 	{"Der fertige Klon liegt unter %s", "The finished clone is at %s"},
+	{"Nichts gelöscht: Das Zertifikat ließe sich nicht speichern (%v). Anderen Ordner wählen (--cert-dir) oder ohne Zertifikat starten (--no-cert)", "Nothing erased: the certificate could not be saved (%v). Choose another folder (--cert-dir) or start without a certificate (--no-cert)"},
+	{"Der Auftrag selbst ist erledigt, aber das Zertifikat ließ sich nicht speichern: %v", "The job itself is done, but the certificate could not be saved: %v"},
+	{"Vernichtung nicht dokumentiert: %v", "Destruction not documented: %v"},
+	{"Ziele mit Fehlern: %d", "Targets with errors: %d"},
 }

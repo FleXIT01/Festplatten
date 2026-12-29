@@ -74,6 +74,9 @@ func cmdClean(args []string) error {
 	ui.Header("Platte sicher reinigen")
 	ui.Println("  " + describe(inf))
 	ui.Info("fpt hängt den Datenträger nicht ein und führt nichts von ihm aus – Schadcode kann dabei nicht aktiv werden.")
+	if err := getCert().ready(); err != nil {
+		return err
+	}
 	if !ui.ConfirmDestructive("REINIGEN", "ALLE Daten auf %s werden unwiederbringlich überschrieben", inf.Path) {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -98,8 +101,8 @@ func cmdClean(args []string) error {
 	if !*keepTable {
 		r.recreate(strings.ToLower(*tableKind))
 	}
-	writeCert(getCert(), r.certificate(method.Name))
-	return r.outcome()
+	certErr := writeCert(getCert(), r.certificate(method.Name))
+	return certLost(r.outcome(), certErr)
 }
 
 // freeHidden legt den versteckten Bereich (HPA) frei, damit dort nichts überlebt.

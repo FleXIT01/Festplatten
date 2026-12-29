@@ -153,6 +153,9 @@ func mobileWipe(id string, getCert func() certMeta) error {
 	if len(p.Accounts) > 0 {
 		ui.Warn("Angemeldete Konten: %s – vorher abmelden (Aktivierungssperre)!", strings.Join(p.Accounts, ", "))
 	}
+	if err := getCert().ready(); err != nil {
+		return err
+	}
 	if !ui.ConfirmDestructive("LÖSCHEN", "ALLE Daten auf %s werden gelöscht", p.Model) {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -163,13 +166,13 @@ func mobileWipe(id string, getCert func() certMeta) error {
 	for _, l := range res.Log {
 		ui.Info("%s", l)
 	}
-	writeMobileCert(getCert(), p, res)
+	certErr := writeMobileCert(getCert(), p, res)
 	if res.Manual {
 		ui.Warn("Am Gerät bestätigen/abschließen. Danach: fpt mobile info %s prüft den Zustand.", p.ID)
 	} else {
 		ui.OK("Werksreset ausgelöst – das Gerät startet neu und ist danach leer.")
 	}
-	return nil
+	return certLost(nil, certErr)
 }
 
 func noPhonesErr() error {
@@ -182,7 +185,7 @@ func noPhonesErr() error {
 	return fmt.Errorf("kein Smartphone gefunden – anschließen, entsperren, bei Android USB-Debugging einschalten, bei iPhone „Vertrauen“ bestätigen")
 }
 
-func writeMobileCert(m certMeta, p *mobile.Phone, res *mobile.WipeResult) {
+func writeMobileCert(m certMeta, p *mobile.Phone, res *mobile.WipeResult) error {
 	pl := cert.NewPayload("mobile-wipe", "Festplatten-Toolkit", fpt.Version)
 	pl.Device = &cert.DeviceSection{Path: p.ID, Model: p.Model, Serial: firstNonEmptyS(p.Serial, p.ID), MediaType: "Smartphone (" + p.Platform + ")", Transport: p.Platform}
 	nist := "Clear"
@@ -210,7 +213,7 @@ func writeMobileCert(m certMeta, p *mobile.Phone, res *mobile.WipeResult) {
 		{K: ui.N("Hinweis"), V: ui.N("Ohne Root/Jailbreak kein Zugriff auf den rohen Flash-Speicher; Löschung erfolgt über den geräteeigenen Werksreset.")},
 	}
 	pl.Details, _ = json.Marshal(map[string]interface{}{"phone": p, "log": res.Log})
-	writeCert(m, pl)
+	return writeCert(m, pl)
 }
 
 func firstNonEmptyS(a ...string) string {

@@ -89,6 +89,9 @@ func cmdCryptoErase(args []string) error {
 	}
 	x.class, _ = classifyDrive(d, inf)
 	total := x.show()
+	if err := getCert().ready(); err != nil {
+		return err
+	}
 	if !ui.ConfirmDestructive("LÖSCHEN", "Schlüssel von %s werden vernichtet – alle Daten darauf sind danach unwiederbringlich verloren", x.kind) {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -98,12 +101,12 @@ func cmdCryptoErase(args []string) error {
 	// Kontrolle: Das Volume darf nicht mehr als verschlüsselt erkennbar sein
 	_, _, verr := fde.KeyAreas(d, off)
 	ok := verr != nil && !x.stillOpen() // VeraCrypt hat keinen erkennbaren Kopf: mit Kennwort echt nachprüfen
-	writeCert(getCert(), x.certificate(ok, total))
+	certErr := writeCert(getCert(), x.certificate(ok, total))
 	if !ok {
 		return fmt.Errorf("Kontrolle fehlgeschlagen: %s ist noch erkennbar", x.kind)
 	}
 	ui.OK("%s vernichtet (%s Schlüsselbereiche) – die Daten sind nicht mehr entschlüsselbar", x.kind, ui.SI(total))
-	return nil
+	return certLost(nil, certErr)
 }
 
 // findSystem: VeraCrypt-Systemverschlüsselung, der Kopf liegt an fester Stelle.

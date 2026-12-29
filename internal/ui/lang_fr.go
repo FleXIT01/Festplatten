@@ -4130,7 +4130,6 @@ var frPairs = [...][2]string{
 	{"Targets that will be wiped: %d", "Cibles qui seront effacées : %d"},
 	{"Passes: %d", "Passes : %d"},
 	{"Cross-check: remnants found: %d", "Contrôle croisé : restes trouvés : %d"},
-	{"Targets not wiped successfully: %d", "Cibles non effacées avec succès : %d"},
 	{"Reallocated (defective) sectors: %d – they cannot be overwritten; for the highest protection also use ATA Security Erase (fpt sanitize) or destroy physically.", "Secteurs réalloués (défectueux) : %d – ils ne peuvent pas être écrasés ; pour la protection maximale utilisez aussi ATA Security Erase (fpt sanitize) ou détruisez physiquement."},
 	{"%s is flash memory: passes: %d, data written %s (%d × %s), but no security benefit – no overwrite reaches the spare areas.", "%s est une mémoire flash : passes : %d, données écrites %s (%d × %s), mais sans gain de sécurité – aucun écrasement n’atteint les zones de réserve."},
 	{"With capture date: %d", "Avec date de prise de vue : %d"},
@@ -4294,6 +4293,10 @@ var frPairs = [...][2]string{
 	{"Not enough space: the old file %s is kept until the new one is finished. The new one needs %s, %s are free. Free up space, move or delete the old file yourself, or choose another target.", "Pas assez de place : l'ancien fichier %s est conservé jusqu'à ce que le nouveau soit terminé. Le nouveau a besoin de %s, %s sont libres. Libérez de la place, déplacez ou supprimez vous-même l'ancien fichier, ou choisissez une autre destination."},
 	{"The old file %s is unchanged.", "L'ancien fichier %s est inchangé."},
 	{"The finished clone is at %s", "Le clone terminé se trouve sous %s"},
+	{"Nothing erased: the certificate could not be saved (%v). Choose another folder (--cert-dir) or start without a certificate (--no-cert)", "Rien n'a été effacé : le certificat ne pourrait pas être enregistré (%v). Choisissez un autre dossier (--cert-dir) ou démarrez sans certificat (--no-cert)"},
+	{"The job itself is done, but the certificate could not be saved: %v", "La tâche elle-même est terminée, mais le certificat n'a pas pu être enregistré : %v"},
+	{"Destruction not documented: %v", "Destruction non documentée : %v"},
+	{"Targets with errors: %d", "Cibles avec erreurs : %d"},
 }
 
 func init() { register("fr", frPairs[:]) }

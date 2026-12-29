@@ -216,7 +216,7 @@ func wbFinish(dev string) (*wbState, error) {
 	return &st, nil
 }
 
-func wbWriteProtocol(st *wbState, d disk.Device, cm certMeta) {
+func wbWriteProtocol(st *wbState, d disk.Device, cm certMeta) error {
 	p := cert.NewPayload("write-block", "Festplatten-Toolkit", fpt.Version)
 	inf := disk.FindInfo(st.Device)
 	if inf == nil {
@@ -246,7 +246,7 @@ func wbWriteProtocol(st *wbState, d disk.Device, cm certMeta) {
 	}
 	p.Summary = append(p.Summary, cert.KV{K: ui.N("Einschränkung"), V: ui.N("Software-Schreibschutz – ein Hardware-Schreibblocker bleibt die sicherste Wahl")})
 	p.Details, _ = json.Marshal(st)
-	writeCert(cm, p)
+	return writeCert(cm, p)
 }
 
 func wbMethod() string {

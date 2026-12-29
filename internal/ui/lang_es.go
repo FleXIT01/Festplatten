@@ -4130,7 +4130,6 @@ var esPairs = [...][2]string{
 	{"Targets that will be wiped: %d", "Destinos que se borrarán: %d"},
 	{"Passes: %d", "Pasadas: %d"},
 	{"Cross-check: remnants found: %d", "Comprobación cruzada: restos encontrados: %d"},
-	{"Targets not wiped successfully: %d", "Destinos no borrados correctamente: %d"},
 	{"Reallocated (defective) sectors: %d – they cannot be overwritten; for the highest protection also use ATA Security Erase (fpt sanitize) or destroy physically.", "Sectores reasignados (defectuosos): %d – no se pueden sobrescribir; para la máxima protección usa también ATA Security Erase (fpt sanitize) o destruye físicamente."},
 	{"%s is flash memory: passes: %d, data written %s (%d × %s), but no security benefit – no overwrite reaches the spare areas.", "%s es memoria flash: pasadas: %d, se escriben %s (%d × %s), pero sin aportar seguridad – ninguna sobrescritura llega a las zonas de reserva."},
 	{"With capture date: %d", "Con fecha de captura: %d"},
@@ -4294,6 +4293,10 @@ var esPairs = [...][2]string{
 	{"Not enough space: the old file %s is kept until the new one is finished. The new one needs %s, %s are free. Free up space, move or delete the old file yourself, or choose another target.", "No hay espacio suficiente: el archivo antiguo %s se conserva hasta que el nuevo esté terminado. El nuevo necesita %s y hay %s libres. Libera espacio, mueve o borra tú el archivo antiguo, o elige otro destino."},
 	{"The old file %s is unchanged.", "El archivo antiguo %s no ha cambiado."},
 	{"The finished clone is at %s", "El clon terminado está en %s"},
+	{"Nothing erased: the certificate could not be saved (%v). Choose another folder (--cert-dir) or start without a certificate (--no-cert)", "No se ha borrado nada: el certificado no se podría guardar (%v). Elija otra carpeta (--cert-dir) o empiece sin certificado (--no-cert)"},
+	{"The job itself is done, but the certificate could not be saved: %v", "La tarea en sí está terminada, pero no se pudo guardar el certificado: %v"},
+	{"Destruction not documented: %v", "Destrucción no documentada: %v"},
+	{"Targets with errors: %d", "Destinos con errores: %d"},
 }
 
 func init() { register("es", esPairs[:]) }

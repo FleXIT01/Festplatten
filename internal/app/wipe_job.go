@@ -69,6 +69,11 @@ func cmdWipe(args []string) error {
 		return nil
 	}
 	j.printMethod()
+	if !j.quick {
+		if err := j.cert.ready(); err != nil {
+			return err
+		}
+	}
 	if !ui.ConfirmDestructive("LÖSCHEN", "Ziele, die gelöscht werden: %d", len(targets)) {
 		return fmt.Errorf("abgebrochen")
 	}
@@ -406,7 +411,9 @@ func (w *wipeRun) run() (ok bool, msg string) {
 	if w.over != nil && w.over.Error == wipe.ErrAborted.Error() || w.over == nil && !w.hwOK && stopped() {
 		return false, wipe.ErrAborted.Error()
 	}
-	writeCert(w.job.cert, w.certificate())
+	if err := writeCert(w.job.cert, w.certificate()); err != nil && w.ok() {
+		return false, certLostText(err)
+	}
 	return w.ok(), w.message()
 }
 
@@ -661,7 +668,7 @@ func printOutcomes(results []wipeOutcome) error {
 		}
 	}
 	if failed > 0 {
-		return fmt.Errorf("Nicht erfolgreich gelöschte Ziele: %d", failed)
+		return fmt.Errorf("Ziele mit Fehlern: %d", failed)
 	}
 	return nil
 }

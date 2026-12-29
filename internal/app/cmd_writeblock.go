@@ -87,8 +87,9 @@ func writeBlockProto(dev string, on, full bool, cm certMeta) error {
 		caseLog("schreibschutz", "Software-Schreibschutz aufgehoben: "+strings.Join(done, ", "), map[string]string{"geraet": dev})
 		if st != nil {
 			st.Events = append(st.Events, wbEvent{Time: time.Now(), Event: "Schreibschutz aufgehoben", Detail: strings.Join(done, ", ")})
-			if d, err := openRead(dev, false); err == nil {
-				wbWriteProtocol(st, d, cm)
+			d, certErr := openRead(dev, false)
+			if certErr == nil {
+				certErr = wbWriteProtocol(st, d, cm)
 				d.Close()
 			}
 			_ = os.Remove(wbStatePath(dev))
@@ -96,6 +97,7 @@ func writeBlockProto(dev string, on, full bool, cm certMeta) error {
 				return fmt.Errorf("das Laufwerk hat sich während des Schreibschutzes verändert (Fingerabdruck weicht ab)")
 			}
 			ui.OK("Laufwerk während des Schreibschutzes unverändert (Fingerabdruck identisch)")
+			return certLost(nil, certErr)
 		}
 	}
 	return nil

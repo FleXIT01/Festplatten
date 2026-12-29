@@ -4130,7 +4130,6 @@ var plPairs = [...][2]string{
 	{"Targets that will be wiped: %d", "Cele, które zostaną wymazane: %d"},
 	{"Passes: %d", "Przebiegi: %d"},
 	{"Cross-check: remnants found: %d", "Kontrola krzyżowa: znalezione resztki: %d"},
-	{"Targets not wiped successfully: %d", "Cele niewymazane poprawnie: %d"},
 	{"Reallocated (defective) sectors: %d – they cannot be overwritten; for the highest protection also use ATA Security Erase (fpt sanitize) or destroy physically.", "Realokowane (uszkodzone) sektory: %d – nie można ich nadpisać; dla najwyższej ochrony użyj też ATA Security Erase (fpt sanitize) lub zniszcz fizycznie."},
 	{"%s is flash memory: passes: %d, data written %s (%d × %s), but no security benefit – no overwrite reaches the spare areas.", "%s to pamięć flash: przebiegi: %d, zapisywane jest %s (%d × %s), ale bez korzyści dla bezpieczeństwa – żadne nadpisanie nie sięga obszarów zapasowych."},
 	{"With capture date: %d", "Z datą wykonania: %d"},
@@ -4294,6 +4293,10 @@ var plPairs = [...][2]string{
 	{"Not enough space: the old file %s is kept until the new one is finished. The new one needs %s, %s are free. Free up space, move or delete the old file yourself, or choose another target.", "Za mało miejsca: stary plik %s zostaje, dopóki nowy nie będzie gotowy. Nowy potrzebuje %s, wolne jest %s. Zwolnij miejsce, przenieś lub usuń sam stary plik albo wybierz inny cel."},
 	{"The old file %s is unchanged.", "Stary plik %s nie został zmieniony."},
 	{"The finished clone is at %s", "Gotowy klon znajduje się w %s"},
+	{"Nothing erased: the certificate could not be saved (%v). Choose another folder (--cert-dir) or start without a certificate (--no-cert)", "Nic nie usunięto: certyfikatu nie dałoby się zapisać (%v). Wybierz inny folder (--cert-dir) albo uruchom bez certyfikatu (--no-cert)"},
+	{"The job itself is done, but the certificate could not be saved: %v", "Samo zadanie jest wykonane, ale nie udało się zapisać certyfikatu: %v"},
+	{"Destruction not documented: %v", "Zniszczenie nieudokumentowane: %v"},
+	{"Targets with errors: %d", "Cele z błędami: %d"},
 }
 
 func init() { register("pl", plPairs[:]) }
