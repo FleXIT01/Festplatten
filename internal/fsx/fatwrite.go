@@ -337,6 +337,11 @@ func (f *FATWriter) Close() error {
 			}
 		}
 	}
+	return f.writeFAT()
+}
+
+// writeFAT schreibt beide FATs und den FSInfo-Sektor samt Sicherung.
+func (f *FATWriter) writeFAT() error {
 	raw := make([]byte, f.fatSize)
 	for i, v := range f.fat {
 		if 4*i+4 <= len(raw) {

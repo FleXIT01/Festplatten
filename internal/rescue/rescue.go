@@ -104,6 +104,8 @@ type engine struct {
 	consec   int   // aufeinanderfolgende Lesefehler
 	cycles   int   // durchgeführte Wiederbelebungen
 	lost     error // Laufwerk verloren → alle Phasen beenden
+	ps       int64 // so viel liest die Kleinarbeit an Fehlerstellen auf einmal (physischer Sektor)
+	proven   int   // so oft war ein physischer Sektor wirklich als Ganzes unlesbar
 }
 
 func (e *engine) logf(f string, a ...interface{}) {
@@ -252,7 +254,7 @@ func (e *engine) markBad(pos, size int64) {
 // Run rettet src nach dst.
 func Run(src, dst disk.Device, o Options) (*Stats, error) {
 	ss := o.normalize(src)
-	e := &engine{src: src, dst: dst, o: o, ss: ss, buf: disk.AlignedBuf(o.BlockSize), marker: []byte("FPT-BADSECTOR!!\n")}
+	e := &engine{src: src, dst: dst, o: o, ss: ss, ps: physicalSize(src, ss), buf: disk.AlignedBuf(int(o.bigBlock())), marker: []byte("FPT-BADSECTOR!!\n")}
 	if err := e.prepare(); err != nil {
 		return nil, err
 	}
@@ -678,6 +680,14 @@ func nextBlock(pos, lo, hi, bs int64, reverse bool) (cur, n int64) {
 	return pos, n
 }
 
+// after: wo es nach dem Block cur (n Bytes) in Leserichtung weitergeht, wenn skip Bytes ausgelassen werden.
+func after(cur, n, skip int64, reverse bool) int64 {
+	if reverse {
+		return cur - skip
+	}
+	return cur + n + skip
+}
+
 // copyPassIn wie copyPass, aber nur innerhalb von limit (nil = überall).
 func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) (err error) {
 	e.m.CurStatus = NonTried
@@ -691,14 +701,15 @@ func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) (err error) {
 		}
 	}
 	bs := int64(e.o.BlockSize)
-	aw := newAsyncWriter(e, int(bs), 4)
+	big := e.o.bigBlock()
+	aw := newAsyncWriter(e, int(big), 4)
 	defer func() {
 		if werr := aw.close(); werr != nil && err == nil {
 			err = werr
 		}
 	}()
 	for _, r := range regions {
-		skipSize := bs
+		skipSize, good := bs, 0
 		pos := r.Pos
 		end := r.End()
 		if reverse {
@@ -708,16 +719,16 @@ func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) (err error) {
 			if e.stopped() {
 				return fmt.Errorf("abgebrochen")
 			}
-			cur, n := nextBlock(pos, r.Pos, end, bs, reverse)
+			size := bs
+			if skip && good >= growAfter {
+				size = big
+			}
+			cur, n := nextBlock(pos, r.Pos, end, size, reverse)
 			if n <= 0 {
 				break
 			}
 			if e.m.StatusAt(cur) != NonTried {
-				if !reverse {
-					pos += n
-				} else {
-					pos -= n
-				}
+				pos = after(cur, n, 0, reverse)
 				continue
 			}
 			e.m.CurrentPos = cur
@@ -725,17 +736,22 @@ func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) (err error) {
 			if aw.err != nil {
 				return aw.err
 			}
+			if rerr != nil && e.lost == nil && n > bs { // Schaden im großen Block: ab hier wieder vorsichtig
+				e.readErrs++
+				good = 0
+				continue
+			}
 			if rerr == nil {
 				aw.submit(cur, data) // Map wird nach bestätigtem Schreiben gesetzt
 				skipSize = bs
+				good++
+				if n > bs && e.o.SlowRead > 0 && dur > e.o.SlowRead {
+					good, dur = 0, 0 // für den großen Block normal; der nächste kleine zeigt, ob es hier wirklich zäh ist
+				}
 				if skip && e.o.SlowRead > 0 && dur > e.o.SlowRead {
 					// langsamer Bereich: vorerst überspringen
 					jump := skipSize * 16
-					if !reverse {
-						pos = cur + n + jump
-					} else {
-						pos = cur - jump
-					}
+					pos = after(cur, n, jump, reverse)
 					e.progress()
 					continue
 				}
@@ -744,149 +760,23 @@ func (e *engine) copyPassIn(limit [][2]int64, reverse, skip bool) (err error) {
 					return e.lost
 				}
 				e.readErrs++
+				good = 0
 				e.m.Set(cur, n, NonTrimmed)
 				if skip {
 					skipSize *= 2
 					if skipSize > e.o.MaxSkip {
 						skipSize = e.o.MaxSkip
 					}
-					if !reverse {
-						pos = cur + n + skipSize
-					} else {
-						pos = cur - skipSize
-					}
+					pos = after(cur, n, skipSize, reverse)
 					e.progress()
 					e.save(false)
 					continue
 				}
 			}
-			if !reverse {
-				pos = cur + n
-			} else {
-				pos = cur
-			}
+			pos = after(cur, n, 0, reverse)
 			e.progress()
 			e.save(false)
 		}
-	}
-	return nil
-}
-
-func (e *engine) readSector(pos int64) bool {
-	data, _, err := e.read(pos, int(e.ss))
-	if err != nil {
-		e.readErrs++
-		return false
-	}
-	if werr := e.write(pos, data); werr != nil { // Das Ziel ist voll oder weg: Der Sektor der Quelle ist nicht defekt.
-		e.lost = fmt.Errorf("Schreibfehler am Ziel bei %d: %v", pos, werr)
-		return false
-	}
-	e.m.NoteWitness(pos, data, int(e.ss)) // gilt erst mit der nächsten (nach Sync gespeicherten) Map
-	return true
-}
-
-// setBad vermerkt einen defekten Sektor – nicht, wenn das Laufwerk oder das Ziel weg ist (e.lost).
-func (e *engine) setBad(pos int64) {
-	if e.lost == nil {
-		e.m.Set(pos, e.ss, BadSector)
-		e.markBad(pos, e.ss)
-	}
-}
-
-// trimPass liest Fehlerbereiche von beiden Rändern sektorweise ein.
-func (e *engine) trimPass() error {
-	e.m.CurStatus = NonTrimmed
-	for _, r := range e.m.Find(NonTrimmed) {
-		lo, hi := r.Pos, r.End()
-		for lo < hi {
-			if e.stopped() {
-				return fmt.Errorf("abgebrochen")
-			}
-			e.m.CurrentPos = lo
-			if e.readSector(lo) {
-				e.m.Set(lo, e.ss, Finished)
-				lo += e.ss
-				continue
-			}
-			if e.setBad(lo); e.lost != nil {
-				return e.lost
-			}
-			lo += e.ss
-			break
-		}
-		for hi > lo {
-			if e.stopped() {
-				return fmt.Errorf("abgebrochen")
-			}
-			s := hi - e.ss
-			e.m.CurrentPos = s
-			if e.readSector(s) {
-				e.m.Set(s, e.ss, Finished)
-				hi = s
-				continue
-			}
-			if e.setBad(s); e.lost != nil {
-				return e.lost
-			}
-			hi = s
-			break
-		}
-		if hi > lo {
-			e.m.Set(lo, hi-lo, NonScraped)
-		}
-		e.progress()
-		e.save(false)
-	}
-	return nil
-}
-
-// scrapePass liest verbliebene Bereiche Sektor für Sektor.
-func (e *engine) scrapePass() error {
-	e.m.CurStatus = NonScraped
-	for _, r := range e.m.Find(NonScraped) {
-		for p := r.Pos; p < r.End(); p += e.ss {
-			if e.stopped() {
-				return fmt.Errorf("abgebrochen")
-			}
-			e.m.CurrentPos = p
-			if e.readSector(p) {
-				e.m.Set(p, e.ss, Finished)
-			} else if e.setBad(p); e.lost != nil {
-				return e.lost
-			}
-			e.progress()
-			e.save(false)
-		}
-	}
-	return nil
-}
-
-// retryPass versucht defekte Sektoren erneut.
-func (e *engine) retryPass(reverse bool) error {
-	e.m.CurStatus = BadSector
-	regs := e.m.Find(BadSector)
-	var secs []int64
-	for _, r := range regs {
-		for p := r.Pos; p < r.End(); p += e.ss {
-			secs = append(secs, p)
-		}
-	}
-	if reverse {
-		for i, j := 0, len(secs)-1; i < j; i, j = i+1, j-1 {
-			secs[i], secs[j] = secs[j], secs[i]
-		}
-	}
-	for _, p := range secs {
-		if e.stopped() {
-			return fmt.Errorf("abgebrochen")
-		}
-		e.m.CurrentPos = p
-		if e.readSector(p) {
-			e.m.Set(p, e.ss, Finished)
-		}
-		e.progress()
-		e.save(false)
 	}
 	return nil
 }

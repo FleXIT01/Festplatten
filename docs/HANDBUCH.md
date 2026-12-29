@@ -1245,6 +1245,28 @@ FileVault verschlüsselt je Datei-Extent; fpt entschlüsselt daher beim Retten d
 entschlüsseltes Gesamt-Image ist technisch nicht sinnvoll). Bei Macs mit T2-Chip oder Apple Silicon
 ist der interne Speicher hardwareverschlüsselt und nur auf dem Gerät selbst lesbar.
 
+### Kennwort ändern und Kopf sichern
+
+```bash
+sudo fpt password change /dev/sdb#2                      # Kennwort ändern (LUKS, VeraCrypt)
+sudo fpt password add /dev/sdb#2                         # zweites Kennwort, z. B. für den Notfall (LUKS)
+sudo fpt password remove /dev/sdb#2                      # ein Kennwort entfernen, das letzte bleibt immer (LUKS)
+sudo fpt password backup /dev/sdb#2 kopf.fpt             # Kopf sichern (LUKS, VeraCrypt, BitLocker)
+sudo fpt password restore /dev/sdb#2 kopf.fpt            # beschädigten Kopf ersetzen
+```
+
+Die Dateien werden dabei nicht neu verschlüsselt: Geändert wird nur, womit der Hauptschlüssel verpackt ist. Das neue
+Kennwort wird zuerst eingerichtet und geprüft, erst dann verschwindet das alte. Bei einem Stromausfall gilt deshalb immer
+mindestens eines der beiden.
+
+Die Kopfsicherung öffnet das Laufwerk mit den Kennwörtern, die beim Sichern galten. Sie gehört an einen sicheren Ort,
+getrennt vom Laufwerk, und nach einem Kennwortwechsel neu angelegt; die alte löschen. War das alte Kennwort jemandem
+bekannt, der auch eine Kopie des Kopfes oder ein Image haben könnte, hilft nur neu verschlüsseln.
+
+Beim Zurückspielen sichert fpt den jetzigen Kopf vorher in `kopf.fpt.vorher-…` und lehnt die Sicherung eines anderen
+LUKS-Laufwerks ab. BitLocker-Kennwörter ändert man in Windows. Bei einem mit VeraCrypt verschlüsselten Windows geht es
+nur in VeraCrypt selbst, weil dabei auch die Rettungsdisk neu entstehen muss.
+
 ### Selbstverschlüsselnde Laufwerke (TCG Opal)
 
 ```bash
@@ -1642,10 +1664,25 @@ von einer fremden Adresse geschrieben.
 oder verweigert das Formatieren. **„USB & Start“ → „Stick wieder normal nutzbar machen“** bzw.
 `fpt usb reset /dev/sdd [--label NAME]` löscht alle alten Reste am Anfang (Partitionstabelle, ISO-Kennung)
 und am Ende (GPT-Sicherung) und legt **eine FAT32-Partition über den ganzen Stick** an – lesbar unter
-Windows, macOS, Linux, am Fernseher und im Auto (Einzeldateien höchstens 4 GiB).
+Windows, macOS, Linux, am Fernseher und im Auto (Einzeldateien höchstens 4 GiB). Mit `--fs exfat` gehen auch größere
+Dateien, `--fs ext4` ist nur für Linux. Über 2 TB braucht es `--scheme gpt`.
 
-Grenzen: Das Raspberry-Pi-Voreinstellen (Benutzer, WLAN, SSH vorab setzen wie im Raspberry Pi Imager) macht
-fpt nicht – das erledigt der Assistent beim ersten Start. Arch Linux ARM und Armbian (je Board eigene Abbilder)
+**Linux zum Mitnehmen (Datenspeicher):** Ein Live-System vergisst beim Ausschalten normalerweise alles. Mit
+`--persistence 8G` (oder `max` für den ganzen freien Platz) legt fpt hinter dem System eine eigene Partition an, und Dateien,
+Programme und Einstellungen bleiben erhalten. Das geht bei Ubuntu, Linux Mint, Debian Live, Kali Live und ihren Verwandten,
+nicht bei Fedora, openSUSE und Arch. fpt ändert dafür nur das Startmenü auf dem Stick und die Prüfsummenliste dazu.
+
+**Raspberry Pi vorab einrichten** (Raspberry Pi OS und Ubuntu Server für Raspberry Pi):
+
+```bash
+sudo fpt usb linux raspios-lite:arm64 /dev/sdd --computer-name pi --local-user max --ssh --wifi "Mein WLAN" --region de-AT
+```
+
+fpt fragt nach den Kennwörtern (oder liest sie aus `FPT_KEY` und `FPT_WIFI_KEY`). Auf der Karte stehen sie nicht im
+Klartext. Beim WLAN reicht der gespeicherte Schlüssel aber zum Verbinden, gib die Karte also nicht aus der Hand. Mit `--ssh-key DATEI.pub`
+geht die Anmeldung aus der Ferne nur mit diesem Schlüssel.
+
+Grenzen: Arch Linux ARM und Armbian (je Board eigene Abbilder)
 sind nicht in der Liste; deren `.img.xz` lassen sich als eigene Datei schreiben.
 
 Geprüft: Auflösen aller Ubuntu-Einträge (PC und ARM, LTS 26.04.1) gegen die echten Server; die übrigen Quellen
@@ -1676,8 +1713,27 @@ sudo fpt usb windows Win11_German_x64.iso /dev/sdd
   (Secure Boot bleibt eingeschaltet möglich) und per **BIOS** über GRUB.
 * Eine `install.wim` über 4 GiB wird automatisch **verlustfrei** in `install.swm`, `install2.swm` …
   geteilt; Windows Setup liest diese Teile direkt.
+* **Voreinstellungen** (in der Oberfläche zum Ankreuzen), ähnlich wie bei Rufus:
+
+  | Schalter | Wirkung |
+  |---|---|
+  | `--skip-requirements` | Windows 11 auch ohne TPM 2.0, Secure Boot, 4 GB RAM und passenden Prozessor. Microsoft unterstützt solche PCs nicht offiziell, große Updates können ausbleiben |
+  | `--local-user NAME` | lokales Konto statt Microsoft-Konto, mit Administratorrechten. Das Kennwort verlangt Windows beim ersten Anmelden, auf dem Stick steht keines |
+  | `--skip-privacy` | keine Datenschutzfragen, möglichst wenig Daten an Microsoft |
+  | `--no-bitlocker` | Laufwerk nicht von selbst verschlüsseln |
+  | `--region de-AT` | Sprache, Tastatur und Zeitzone |
+  | `--computer-name NAME` | Name des Rechners |
+  | `--scheme gpt` | GPT statt MBR, startet dann nur per UEFI |
+
+  fpt schreibt dafür die Datei `autounattend.xml` auf den Stick, wie Microsoft sie vorsieht. Auf welches Laufwerk Windows
+  kommt, steht dort bewusst nicht: Das fragt das Setup weiterhin. Geprüft sind Aufbau und Inhalt der Datei, nicht der Ablauf
+  in einem echten Windows-Setup.
 * `fpt usb write` erkennt Windows-ISOs und schlägt diesen Weg automatisch ein (`--raw` erzwingt
   stattdessen eine 1:1-Kopie).
+
+**macOS:** `fpt usb macos /dev/disk4` erstellt einen macOS-Installationsstick (mindestens 16 GB). Das geht nur auf einem Mac,
+weil das nötige Programm von Apple (`createinstallmedia`) nur dort läuft. Das macOS-Installationsprogramm muss vorher im
+Ordner *Programme* liegen. Noch nicht an einem echten Mac getestet.
 
 ### 9.5 Werkzeugstick
 
@@ -1899,7 +1955,8 @@ FAT32 und exFAT werden zusätzlich gegen `fsck.fat`, `fsck.exfat` und den exFAT-
 ### Wie das Klonen arbeitet (Tempo, Abbrüche, Fortsetzen)
 
 - **Tempo:** fpt liest und schreibt mit mehreren gleichzeitigen Aufträgen (SSD/NVMe: 4, Festplatten: 2) in
-  8-MiB-Blöcken; die SHA-256-Prüfsumme läuft nebenher. Am meisten Zeit spart **„Nur belegte Bereiche“**
+  8-MiB-Blöcken und prüft jeden Block auf mehreren Prozessorkernen gleichzeitig. Die SHA-256-Prüfsumme des
+  ganzen Laufwerks gibt es mit `--sha256` dazu; sie bremst nur sehr schnelle SSDs. Am meisten Zeit spart **„Nur belegte Bereiche“**
   (`--used-only`, in der Oberfläche vorausgewählt): Freier Platz von NTFS, ext, FAT und exFAT wird weder
   gelesen noch geschrieben. Die Verifikation (`--verify`, Standard) liest das Ziel danach noch einmal –
   das kostet etwa so lange wie das Lesen der Quelle; mit `--verify=false` entfällt sie.
@@ -1909,9 +1966,15 @@ FAT32 und exFAT werden zusätzlich gegen `fsck.fat`, `fsck.exfat` und den exFAT-
 - **Kein Ruhezustand:** Solange geklont wird, verhindert fpt Energiesparmodus und Ruhezustand (Linux über
   systemd-inhibit, Windows und macOS über das System). Sonst setzt der Rechner nach einiger Zeit ohne
   Eingabe die USB-Laufwerke zurück und der Auftrag bricht ab.
-- **Fortsetzen:** Etwa jedes GiB wird gesichert, wie weit die Kopie ist. Bricht der Auftrag ab (Stecker,
-  Strom, Abbrechen-Knopf), macht **derselbe Auftrag** beim nächsten Start dort weiter – die Prüfsumme über
-  das ganze Laufwerk stimmt trotzdem. Neu von vorn: `--resume=false`.
+- **Defekte Stellen:** Mit `--skip-errors` („Lesefehler überspringen“) kreist fpt eine unlesbare Stelle mit wenigen
+  Zugriffen ein und füllt nur die kaputten Sektoren mit Nullen. Danach steht da, **welche Dateien** beschädigt sind
+  (NTFS, ext2/3/4, FAT, exFAT). Für ein sterbendes Laufwerk bleibt `fpt rescue` besser.
+- **Verschiedene Sektorgrößen:** Von 512 auf 4096 Byte je Sektor (oder umgekehrt) lehnt fpt einen 1:1-Klon mit
+  Partitionen ab, weil er nicht lesbar wäre. Das Ziel bleibt dabei unverändert.
+- **Quelle in Verwendung:** Ist sie eingehängt, warnt fpt vor dem Start. Sicherer ist es vom Live-Stick aus.
+- **Fortsetzen:** Spätestens alle 20 Sekunden und bei jedem Abbruch wird gesichert, wie weit die Kopie ist. Bricht der Auftrag ab (Stecker,
+  Strom, Abbrechen-Knopf), macht **derselbe Auftrag** beim nächsten Start dort weiter, und
+  geprüft wird trotzdem das ganze Laufwerk. Neu von vorn: `--resume=false`.
 - **Partitionstabelle zuletzt:** Beim Klonen auf ein Laufwerk wird die alte Partitionstabelle des Ziels
   sofort entfernt und die neue erst ganz am Ende geschrieben. So bindet das Betriebssystem während des
   Kopierens keine halbfertigen Partitionen ein (unter Windows führte das zu „Zugriff verweigert“).

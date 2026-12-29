@@ -1,6 +1,7 @@
 package usb
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -39,6 +40,8 @@ type WindowsInfo struct {
 	Image      string // sources/install.wim bzw. .esd
 	ImageSize  int64
 	NeedsSplit bool
+	Arch       string // amd64, arm64 oder x86, laut Startdatei
+	Answers    bool   // das ISO bringt schon eine autounattend.xml mit
 }
 
 const fat32Max = 4<<30 - 1
@@ -74,6 +77,18 @@ func InspectWindowsISO(path string) (*WindowsInfo, error) {
 			inf.BIOS = true
 		case strings.HasPrefix(p, "efi/boot/boot") && strings.HasSuffix(p, ".efi"):
 			inf.UEFI = true
+			switch p {
+			case "efi/boot/bootx64.efi":
+				inf.Arch = "amd64"
+			case "efi/boot/bootaa64.efi":
+				inf.Arch = "arm64"
+			case "efi/boot/bootia32.efi":
+				if inf.Arch == "" {
+					inf.Arch = "x86"
+				}
+			}
+		case p == "autounattend.xml":
+			inf.Answers = true
 		case p == "sources/install.wim" || p == "sources/install.esd":
 			inf.Image, inf.ImageSize = e.Path, e.Size
 			inf.NeedsSplit = e.Size > fat32Max
@@ -89,17 +104,27 @@ func InspectWindowsISO(path string) (*WindowsInfo, error) {
 type WindowsOptions struct {
 	Assets     string // GRUB-Bausteine für BIOS-Start (leer = nur UEFI)
 	Label      string
-	SplitLimit int64 // Teilgröße für install.swm (0 = 3,8 GiB)
+	SplitLimit int64  // Teilgröße für install.swm (0 = 3,8 GiB)
+	Scheme     string // mbr (Standard: UEFI und BIOS) oder gpt (nur UEFI)
+	Answers    []byte // autounattend.xml, leer = keine
 }
 
 // prepareFAT32 legt MBR + eine aktive FAT32-Partition über den ganzen Stick an.
 func prepareFAT32(d disk.Device, label string) (*fsx.FATWriter, *part.Partition, error) {
-	t := part.NewTable(d, "mbr")
-	p, err := t.Add(0, 0, "fat32", "")
+	return prepareStick(d, "mbr", label)
+}
+
+func prepareStick(d disk.Device, scheme, label string) (*fsx.FATWriter, *part.Partition, error) {
+	t := part.NewTable(d, scheme)
+	typ := "fat32"
+	if scheme == "gpt" {
+		typ = "windows"
+	}
+	p, err := t.Add(0, 0, typ, "")
 	if err != nil {
 		return nil, nil, err
 	}
-	p.Bootable = true
+	p.Bootable = scheme == "mbr"
 	if err := part.Write(d, t); err != nil {
 		return nil, nil, err
 	}
@@ -225,44 +250,22 @@ func makeWindows(d disk.Device, iso string, o WindowsOptions, res *WindowsResult
 		ui.Warn("Das ISO bringt eine eigene boot/grub/grub.cfg mit – BIOS-Start über GRUB/ntldr wird nicht eingerichtet.")
 		bios = false
 	}
-	w, p, err := prepareFAT32(d, o.Label)
+	if o.Scheme == "" {
+		o.Scheme = "mbr"
+	}
+	bios = bios && o.Scheme == "mbr"
+	w, p, err := prepareStick(d, o.Scheme, o.Label)
 	if err != nil {
 		return err
 	}
-	prog := ui.NewProgress("Kopieren", total)
-	var done int64
-	for _, e := range files {
-		if e.Dir {
-			if err := w.Mkdir("/" + e.Path); err != nil {
-				return err
-			}
-			continue
-		}
-		lp := strings.ToLower(e.Path)
-		if e.Size > fat32Max || (lp == "sources/install.wim" && e.Size > o.SplitLimit) {
-			if !strings.HasSuffix(lp, ".wim") {
-				return fmt.Errorf("%s ist größer als 4 GiB und kein WIM – auf FAT32 nicht speicherbar", e.Path)
-			}
-			src := u.Open(e)
-			parts, err := wim.PlanSplit(src, e.Size, o.SplitLimit, strings.TrimSuffix(filepath.Base(e.Path), filepath.Ext(e.Path))+".swm")
-			if err != nil {
-				return fmt.Errorf("%s teilen: %v", e.Path, err)
-			}
-			ui.Info("%s (%s) wird in %d Teile aufgeteilt", e.Path, ui.SI(e.Size), len(parts))
-			res.Parts = len(parts)
-			dir := filepath.ToSlash(filepath.Dir(e.Path))
-			for _, pt := range parts {
-				if err := w.WriteFile("/"+dir+"/"+pt.Name, &progReader{r: pt.Reader(src), p: prog, done: &done}, pt.Size); err != nil {
-					return err
-				}
-			}
-			continue
-		}
-		if err := w.WriteFile("/"+e.Path, &progReader{r: io.NewSectionReader(u.Open(e), 0, e.Size), p: prog, done: &done}, e.Size); err != nil {
+	if err := copyWindows(w, u, files, total, o.SplitLimit, res); err != nil {
+		return err
+	}
+	if len(o.Answers) > 0 {
+		if err := w.WriteFile("/autounattend.xml", bytes.NewReader(o.Answers), int64(len(o.Answers))); err != nil {
 			return err
 		}
 	}
-	prog.Finish()
 	if bios {
 		if err := putGrubModules(w, o.Assets, "i386-pc"); err != nil {
 			return err
@@ -284,6 +287,45 @@ func makeWindows(d disk.Device, iso string, o WindowsOptions, res *WindowsResult
 	}
 	_ = disk.RereadPartitions(d)
 	res.BIOS = bios
+	return nil
+}
+
+// copyWindows kopiert alle Dateien des ISO; eine zu große install.wim wird dabei geteilt.
+func copyWindows(w *fsx.FATWriter, u *udf.FS, files []*udf.Entry, total, splitLimit int64, res *WindowsResult) error {
+	prog := ui.NewProgress("Kopieren", total)
+	var done int64
+	for _, e := range files {
+		if e.Dir {
+			if err := w.Mkdir("/" + e.Path); err != nil {
+				return err
+			}
+			continue
+		}
+		lp := strings.ToLower(e.Path)
+		if e.Size > fat32Max || (lp == "sources/install.wim" && e.Size > splitLimit) {
+			if !strings.HasSuffix(lp, ".wim") {
+				return fmt.Errorf("%s ist größer als 4 GiB und kein WIM – auf FAT32 nicht speicherbar", e.Path)
+			}
+			src := u.Open(e)
+			parts, err := wim.PlanSplit(src, e.Size, splitLimit, strings.TrimSuffix(filepath.Base(e.Path), filepath.Ext(e.Path))+".swm")
+			if err != nil {
+				return fmt.Errorf("%s teilen: %v", e.Path, err)
+			}
+			ui.Info("%s (%s) wird in %d Teile aufgeteilt", e.Path, ui.SI(e.Size), len(parts))
+			res.Parts = len(parts)
+			dir := filepath.ToSlash(filepath.Dir(e.Path))
+			for _, pt := range parts {
+				if err := w.WriteFile("/"+dir+"/"+pt.Name, &progReader{r: pt.Reader(src), p: prog, done: &done}, pt.Size); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if err := w.WriteFile("/"+e.Path, &progReader{r: io.NewSectionReader(u.Open(e), 0, e.Size), p: prog, done: &done}, e.Size); err != nil {
+			return err
+		}
+	}
+	prog.Finish()
 	return nil
 }
 

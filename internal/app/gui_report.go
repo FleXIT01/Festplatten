@@ -27,11 +27,11 @@ var reportTail = map[string]bool{"wipe": true, "clone": true, "image": true, "re
 
 // reportSecret: Argumente oder Ausgabe können Kennwörter und Schlüssel enthalten – gar keine Ausgabe.
 var reportSecret = map[string]bool{"decrypt": true, "encrypt": true, "crypto-erase": true, "crack": true, "findkey": true, "keyshare": true,
-	"unlock": true, "vault": true, "opal": true, "cert": true, "fleet": true, "mobile": true, "config": true, "netz": true}
+	"unlock": true, "vault": true, "password": true, "opal": true, "cert": true, "fleet": true, "mobile": true, "config": true, "netz": true}
 
 // reportErrors: geheime Befehle, deren Fehlermeldung („✖ …“) nie ein Kennwort enthält – sie darf mit, sonst weiß
 // niemand, was los war. Alles andere der Ausgabe bleibt weg.
-var reportErrors = map[string]bool{"encrypt": true, "decrypt": true, "unlock": true, "vault": true}
+var reportErrors = map[string]bool{"encrypt": true, "decrypt": true, "unlock": true, "vault": true, "password": true}
 
 // reportFlagValues: Schalter, deren Wert keine persönlichen Angaben enthält.
 var reportFlagValues = map[string]bool{"method": true, "verify": true, "passes": true, "fs": true, "type": true, "format": true,

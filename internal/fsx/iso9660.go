@@ -296,6 +296,15 @@ func (l *isoList) entry(j isoJob, path string, rec isoRecord, x isoExtra, last *
 	return nil
 }
 
+// Position liefert, wo der Inhalt einer Datei liegt, wenn er in einem Stück steht.
+func (f *ISO9660) Position(fe *FileEntry) (off int64, ok bool) {
+	fi, _ := fe.extra.(*isoFile)
+	if fi == nil || fi.interleaved || len(fi.extents) != 1 {
+		return 0, false
+	}
+	return fi.extents[0].pos, true
+}
+
 // Recover schreibt den Inhalt einer Datei nach w.
 func (f *ISO9660) Recover(fe *FileEntry, w io.Writer) error {
 	if fe.Resident != nil {

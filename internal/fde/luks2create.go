@@ -7,6 +7,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"hash"
 	"os"
 	"strconv"
 	"strings"
@@ -42,7 +43,9 @@ type CreateOptions struct {
 	MinSize int64  // Nutzdatengröße, auf die der Container vorab vergrößert wird
 }
 
-func afSplit(key []byte, stripes int) ([]byte, error) {
+func afSplit(key []byte, stripes int) ([]byte, error) { return afSplitHash(key, stripes, sha256.New) }
+
+func afSplitHash(key []byte, stripes int, hf func() hash.Hash) ([]byte, error) {
 	n := len(key)
 	out := make([]byte, n*stripes)
 	if _, err := rand.Read(out[:n*(stripes-1)]); err != nil {
@@ -53,7 +56,7 @@ func afSplit(key []byte, stripes int) ([]byte, error) {
 		for k := range d {
 			d[k] ^= out[i*n+k]
 		}
-		d = diffuse(d, sha256.New)
+		d = diffuse(d, hf)
 	}
 	for k := range d {
 		out[(stripes-1)*n+k] = d[k] ^ key[k]

@@ -25,6 +25,7 @@ func cmdClone(args []string) error {
 	forceSys := fs.Bool("force-system", false, "Systemlaufwerk als Ziel erlauben")
 	usedOnlyF := fs.Bool("used-only", false, "nur belegte Bereiche der Dateisysteme kopieren (NTFS, ext, FAT, exFAT) – viel schneller; freier Platz im Ziel bleibt unverändert")
 	extend := fs.Bool("extend", false, "größeres Ziel: danach GPT-Sicherung ans Ende und die größte Partition (C:) samt Dateisystem auf den neuen Platz ausdehnen")
+	whole := fs.Bool("sha256", false, "zusätzlich die SHA-256-Prüfsumme des ganzen Laufwerks berechnen und anzeigen (langsamer bei sehr schnellen SSDs)")
 	resume := fs.Bool("resume", true, "nach einem Abbruch beim nächsten gleichen Aufruf dort weitermachen, wo es aufgehört hat")
 	pos, err := parse(fs, args)
 	if err != nil {
@@ -40,7 +41,7 @@ func cmdClone(args []string) error {
 		}
 	}
 	adminHint()
-	src, err := disk.Open(pos[0], disk.OpenOptions{Direct: true})
+	src, srcInf, err := openCloneSource(pos[0])
 	if err != nil {
 		return err
 	}
@@ -53,15 +54,17 @@ func cmdClone(args []string) error {
 		return err
 	}
 	defer j.closeTarget()
-	srcInf := disk.InfoFor(pos[0])
 	ui.Printf("  Quelle: %s\n  Ziel:   %s\n", describe(srcInf), describe(j.inf))
 	if size, err = j.fit(size); err != nil {
+		return err
+	}
+	if err := j.checkSource(srcInf); err != nil {
 		return err
 	}
 	if j.device && !ui.ConfirmDestructive("KLONEN", "Ziel %s wird vollständig überschrieben", j.dstPath) {
 		return fmt.Errorf("abgebrochen")
 	}
-	o := imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Stop: &Stop, TableLast: j.device,
+	o := imaging.Options{Verify: *verify, SkipErrors: *skip, Size: size, Stop: &Stop, TableLast: j.device, BlockSums: !*whole,
 		Log: func(m string) { ui.Info("%s", m) }}
 	if *usedOnlyF {
 		o.Unused = usedOnly(src)
@@ -83,6 +86,18 @@ func cmdClone(args []string) error {
 		return err
 	}
 	return j.useNewSpace(*extend)
+}
+
+func openCloneSource(path string) (disk.Device, *disk.Info, error) {
+	if simEnabled(path) {
+		d, inf := openSim(path)
+		return d, inf, nil
+	}
+	d, err := disk.Open(path, disk.OpenOptions{Direct: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	return d, disk.InfoFor(path), nil
 }
 
 // cloneJob ist ein Klonauftrag; die Methoden sind seine Schritte in der Reihenfolge des Ablaufs.
@@ -160,12 +175,15 @@ func (j *cloneJob) copy(o imaging.Options) error {
 	if res.Skipped > 0 {
 		ui.Info("%s freier Platz übersprungen (nicht gelesen, nicht geschrieben)", ui.SI(res.Skipped))
 	}
-	ui.Printf("  SHA-256: %s\n", res.SHA256)
+	if res.SHA256 != "" {
+		ui.Printf("  SHA-256: %s\n", res.SHA256)
+	}
 	if res.Verified {
 		ui.OK("Verifikation erfolgreich")
 	}
 	if res.ReadErrors > 0 {
 		ui.Warn("Unlesbare Sektoren mit Nullen gefüllt: %d", res.ReadErrors)
+		reportDamage(j.dst, res.Bad, false)
 	}
 	return nil
 }

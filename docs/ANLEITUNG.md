@@ -491,11 +491,13 @@ Zum Sichern ohne zweites Laufwerk: **Image erstellen** speichert das ganze Laufw
 ### Startfähige USB-Sticks
 
 * **Windows-Installationsstick:** Windows-ISO von Microsoft herunterladen → **USB & Start** →
-  **Windows-Installationsstick**.
+  **Windows-Installationsstick**. Auf Wunsch gleich mit Voreinstellungen: ohne TPM, mit lokalem Konto statt
+  Microsoft-Konto, ohne Datenschutzfragen.
 * **Linux (Ubuntu, Mint, Debian, Fedora, Raspberry Pi OS …):** **Linux-Stick erstellen** → System aus der
   Liste wählen (*PC* für normale Rechner, *ARM* für Raspberry Pi) → Stick oder SD-Karte wählen → **Ausführen**.
   fpt lädt die aktuelle Version selbst, prüft sie und kontrolliert am Ende den ganzen Stick. Sie müssen
-  vorher nichts herunterladen.
+  vorher nichts herunterladen. Bei Ubuntu, Linux Mint und Debian Live kann der Stick Ihre Dateien und Einstellungen
+  behalten, beim Raspberry Pi stellen Sie Benutzer und WLAN gleich mit ein.
 * **Stick danach wieder normal nutzen:** **Stick wieder normal nutzbar machen** – danach ist er wieder ein
   ganz normaler Stick für Fotos und Dokumente (auch wenn Windows vorher „Datenträger formatieren?“ fragt oder
   nur einen winzigen Teil anzeigt).

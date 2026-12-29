@@ -6,26 +6,31 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
 
 // memDev: Laufwerk im Speicher mit einstellbaren Fehlern, Verzögerung und Schreibprotokoll.
 type memDev struct {
-	mu       sync.Mutex
-	b        []byte
-	file     bool
-	delay    time.Duration
-	readFail func(off int64) error // nil = ok
-	wrFail   func(off int64) error
-	writes   []int64
-	reads    atomic.Int64
-	inFlight atomic.Int32
-	maxPar   atomic.Int32
+	mu        sync.Mutex
+	b         []byte
+	file      bool
+	delay     time.Duration
+	readFail  func(off int64) error // nil = ok
+	wrFail    func(off int64) error
+	corrupt   int64 // > 0: Byte corrupt-1 kommt beim Schreiben falsch an
+	readRange func(off, n int64) error
+	writes    []int64
+	reads     atomic.Int64
+	inFlight  atomic.Int32
+	maxPar    atomic.Int32
 }
 
 func (m *memDev) io() func() {
@@ -50,6 +55,11 @@ func (m *memDev) ReadAt(p []byte, off int64) (int, error) {
 			return 0, err
 		}
 	}
+	if m.readRange != nil {
+		if err := m.readRange(off, int64(len(p))); err != nil {
+			return 0, err
+		}
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return copy(p, m.b[off:]), nil
@@ -65,7 +75,11 @@ func (m *memDev) WriteAt(p []byte, off int64) (int, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.writes = append(m.writes, off)
-	return copy(m.b[off:], p), nil
+	n := copy(m.b[off:], p)
+	if i := m.corrupt - 1; i >= off && i < off+int64(n) {
+		m.b[i] ^= 1
+	}
+	return n, nil
 }
 
 func (m *memDev) Size() int64             { return int64(len(m.b)) }
@@ -293,5 +307,124 @@ func TestCloneUnbenutzt(t *testing.T) {
 		if !bytes.Equal(dst.b[:256<<10], src.b[:256<<10]) || !bytes.Equal(dst.b[768<<10:], src.b[768<<10:]) {
 			t.Fatal("belegte Bereiche falsch")
 		}
+	}
+}
+
+// Eine defekte Stelle wird mit wenigen Zugriffen eingekreist und genau gemeldet; Defekte im freien Platz zählen nicht.
+func TestCloneDefekteStelle(t *testing.T) {
+	src := randDev(t, 32<<20)
+	const lo, hi = 9<<20 + 5*512, 9<<20 + 7*512
+	src.readRange = func(off, n int64) error {
+		if off < hi && off+n > lo {
+			return errors.New("input/output error")
+		}
+		return nil
+	}
+	want := append([]byte(nil), src.b...)
+	for i := lo; i < hi; i++ {
+		want[i] = 0
+	}
+	dst := &memDev{b: make([]byte, len(src.b))}
+	r, err := Clone(src, dst, Options{SkipErrors: true, Verify: true})
+	if err != nil || r.ReadErrors != 2 || len(r.Bad) != 1 || r.Bad[0] != [2]int64{lo, hi - lo} || !bytes.Equal(dst.b, want) {
+		t.Fatalf("%+v %v", r, err)
+	}
+	if n := src.reads.Load(); n > 200 {
+		t.Errorf("%d Lesezugriffe für eine defekte Stelle", n)
+	}
+	if _, err := Clone(src, dst, Options{}); err == nil || !strings.Contains(err.Error(), fmt.Sprintf("Lesefehler bei %d:", lo)) {
+		t.Errorf("genaue Stelle fehlt: %v", err)
+	}
+	free := [][2]int64{{9 << 20, 1 << 20}}
+	r, err = Clone(src, dst, Options{Unused: free, Verify: true})
+	if err != nil || r.ReadErrors != 0 || !r.Verified {
+		t.Errorf("Defekt im freien Platz: %+v %v", r, err)
+	}
+	img := filepath.Join(t.TempDir(), "x.img")
+	r, err = CreateImage(src, img, Options{SkipErrors: true, Verify: true}, nil)
+	if err != nil || r.ReadErrors != 2 || len(r.Bad) != 1 {
+		t.Errorf("Image: %+v %v", r, err)
+	}
+}
+
+// Auch ein kurz nach dem Start abgebrochener Lauf muss nichts doppelt kopieren, und defekte Stellen bleiben vermerkt.
+func TestCloneAbbruchSichertStand(t *testing.T) {
+	src := randDev(t, 8<<20)
+	state := filepath.Join(t.TempDir(), "s")
+	gone := false
+	src.readRange = func(off, n int64) error {
+		if off < 4096 && off+n > 0 {
+			return errors.New("input/output error")
+		}
+		if gone && off >= 5<<20 {
+			return syscall.ENODEV
+		}
+		return nil
+	}
+	dst := &memDev{b: make([]byte, len(src.b))}
+	o := Options{BlockSize: 256 << 10, SkipErrors: true, StateFile: state, SrcID: "a", DstID: "b", Verify: true}
+	gone = true
+	if _, err := Clone(src, dst, o); err == nil {
+		t.Fatal("kein Fehler")
+	}
+	st := loadCloneState(state, nil)
+	if st == nil || st.Offset != 5<<20 || st.ReadErrors != 8 {
+		t.Fatalf("Stand: %+v", st)
+	}
+	gone = false
+	r, err := Clone(src, dst, o)
+	if err != nil || !r.Verified || r.ReadErrors != 8 || len(r.Bad) != 1 {
+		t.Fatalf("%+v %v", r, err)
+	}
+}
+
+// Prüfsumme je Block: gleiches Ergebnis wie bisher, jede Abweichung am Ziel fällt auf, freier Platz zählt nicht.
+func TestCloneBlockSums(t *testing.T) {
+	for _, size := range []int{5<<20 + 512, 4 << 20} { // mit und ohne angebrochenen letzten Block
+		src := randDev(t, size)
+		free := [][2]int64{{1 << 20, 1 << 20}, {int64(size) - 100<<10, 100 << 10}}
+		for _, unused := range [][][2]int64{nil, free} {
+			dst := &memDev{b: bytes.Repeat([]byte{0xAA}, size)}
+			o := Options{BlockSize: 256 << 10, BlockSums: true, Verify: true, Unused: unused, TableLast: true}
+			r, err := Clone(src, dst, o)
+			if err != nil || !r.Verified || r.SHA256 != "" {
+				t.Fatalf("%d %v: %+v %v", size, unused, r, err)
+			}
+			for i := range src.b {
+				if dst.b[i] != src.b[i] && !covered(unused, int64(i), 1) {
+					t.Fatalf("Byte %d falsch", i)
+				}
+			}
+			for _, at := range []int64{0, 700 << 10, 3 << 20} {
+				bad := &memDev{b: make([]byte, size)}
+				bad.corrupt = at + 1
+				if r, err := Clone(src, bad, o); err == nil || r.Verified || !strings.Contains(err.Error(), "VERIFIKATION") {
+					t.Fatalf("Fehler bei %d nicht erkannt: %+v %v", at, r, err)
+				}
+			}
+		}
+	}
+}
+
+// Ein mit 2.15.0 begonnener Klon (eine Prüfsumme über alles) geht weiter und wird geprüft.
+func TestCloneBlockSumsAlterStand(t *testing.T) {
+	src := randDev(t, 8<<20)
+	dst := &memDev{b: make([]byte, len(src.b))}
+	o := Options{BlockSize: 256 << 10, StateFile: filepath.Join(t.TempDir(), "s"), SrcID: "a", DstID: "b", Verify: true}
+	src.readFail = func(off int64) error {
+		if off >= 5<<20 {
+			return syscall.ENODEV
+		}
+		return nil
+	}
+	if _, err := Clone(src, dst, o); err == nil {
+		t.Fatal("kein Fehler")
+	}
+	src.readFail = nil
+	src.reads.Store(0)
+	o.BlockSums, o.Verify = true, true
+	r, err := Clone(src, dst, o)
+	if err != nil || !r.Verified || r.SHA256 != sum(src.b) || src.reads.Load() > 13 {
+		t.Fatalf("%+v %v, %d gelesen", r, err, src.reads.Load())
 	}
 }

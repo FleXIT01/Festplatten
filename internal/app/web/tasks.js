@@ -57,6 +57,10 @@ const encCipher = { k: 'cipher', type: 'select', label: 'Verschlüsselung', opti
 const encKeyDir = { k: 'keydir', type: 'dir', label: 'Ordner für den Wiederherstellungsschlüssel', def: () => S.info.outDir, show: encBL, help: 'Damit kommst du an die Daten, wenn das Kennwort vergessen ist. Nicht auf dem verschlüsselten Laufwerk aufbewahren.' };
 const encArgs = v => [...(encOwn(v) ? ['--fs', v.fs, '--cipher', v.cipher] : []), ...(encBL(v) ? ['--key-dir', v.keydir] : [])];
 const isDevPath = p => S.disks.some(d => d.path === p) || /^(\/dev\/|\\\\[.?]\\)/.test(p || '');
+// Voreinstellungen auf Installationssticks
+const stickPi = v => v.file ? /(raspios|raspi|rpi)/i.test(v.file) : /^(raspios|ubuntu-server-rpi)/.test(v.distro || '');
+const stickLive = v => v.file ? /\.iso$/i.test(v.file) : /^(ubuntu|kubuntu|xubuntu|mint|mint-xfce|debian-live|debian-live-kde)(:|$)/.test(v.distro || '');
+const stickRegion = show => ({ k: 'region', type: 'select', label: 'Sprache, Tastatur und Zeitzone', def: '', show, options: () => [['', 'später selbst wählen'], ['de-AT', 'Österreich'], ['de-DE', 'Deutschland'], ['de-CH', 'Schweiz'], ['en-GB', 'Großbritannien'], ['en-US', 'USA (Ostküste)'], ['es-ES', 'Spanien'], ['fr-FR', 'Frankreich'], ['it-IT', 'Italien'], ['nl-NL', 'Niederlande'], ['pl-PL', 'Polen']] });
 const newKey = label => ({ k: 'key', type: 'password', env: 'FPT_KEY', min: 8, again: 1, label: label || 'Kennwort (mind. 8 Zeichen)' });
 const TASKS = [
   // Sicher löschen
@@ -269,6 +273,18 @@ const TASKS = [
       { k: 'bek', type: 'file', env: 'FPT_KEYFILE', label: 'Schlüsseldatei von BitLocker (.BEK) statt des Kennworts', opt: 1 }, { k: 'part', type: 'number', label: 'Partition (leer = automatisch)', opt: 1 }],
     args: v => { const dev = 'crypt:' + v.dev + (v.part ? '#' + v.part : ''); if (v.how === 'list') return ['undelete', dev, '--existing', '--json']; const a = ['unlock', v.dev]; if (v.part) a.push('--part', String(v.part));
       if (v.how === 'mount') { a.push('--mount'); if (v.ro) a.push('--read-only'); } if (v.how === 'files') a.push('--files', v.files); if (v.how === 'image') a.push('--out', v.out); return a; } },
+  { id: 'pwedit', cat: 'crypt', icon: 'key', title: 'Kennwort ändern', desc: 'Kennwort eines verschlüsselten Laufwerks ändern, ein zweites einrichten oder eines entfernen. Die Dateien bleiben unberührt.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', write: 1, allowFile: 1 }, { k: 'what', type: 'select', label: 'Was soll passieren?', def: 'change', options: () => [['change', 'Kennwort ändern (LUKS, VeraCrypt)'], ['add', 'Zusätzliches Kennwort einrichten (nur LUKS)'], ['remove', 'Ein Kennwort entfernen (nur LUKS)']] },
+      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Bisheriges Kennwort (beim Entfernen: das, das weg soll)' }, { k: 'neu', type: 'password', env: 'FPT_KEY2', label: 'Neues Kennwort (mindestens 8 Zeichen)', show: v => v.what !== 'remove' },
+      { k: 'part', type: 'number', label: 'Partition (leer = automatisch)', opt: 1 }],
+    args: v => ['password', v.what, v.dev + (v.part ? '#' + v.part : '')] },
+  { id: 'hdrsave', cat: 'crypt', icon: 'archive', title: 'Kopf sichern (Notfall-Datei)', desc: 'Ist der Anfang eines verschlüsselten Laufwerks beschädigt, hilft auch das richtige Kennwort nicht mehr. Diese kleine Datei rettet dann alles.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }, { k: 'out', type: 'save', label: 'Zieldatei (auf einem ANDEREN Laufwerk)', def: () => S.info.outDir + S.info.sep + 'kopfsicherung.fpt' },
+      { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort (nur bei VeraCrypt nötig)', opt: 1 }, { k: 'part', type: 'number', label: 'Partition (leer = automatisch)', opt: 1 }],
+    args: v => ['password', 'backup', v.dev + (v.part ? '#' + v.part : ''), v.out] },
+  { id: 'hdrback', cat: 'crypt', icon: 'refresh', danger: 1, title: 'Kopf zurückspielen', desc: 'Einen beschädigten Kopf durch die Notfall-Datei ersetzen. Danach gelten wieder die Kennwörter von damals.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', write: 1, allowFile: 1 }, { k: 'file', type: 'file', label: 'Notfall-Datei' }, { k: 'part', type: 'number', label: 'Partition (leer = ganzes Laufwerk)', opt: 1 }],
+    args: v => ['password', 'restore', v.dev + (v.part ? '#' + v.part : ''), v.file] },
   { id: 'lockdev', cat: 'crypt', icon: 'lock', title: 'Geöffnetes Laufwerk schließen', desc: 'Ein mit fpt geöffnetes verschlüsseltes Laufwerk wieder sperren, bevor es abgesteckt wird.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk oder Image', allowFile: 1 }], args: v => ['unlock', v.dev, '--lock'] },
   { id: 'opal', cat: 'crypt', icon: 'shield', title: 'Selbstverschlüsselnde SSD (Opal)', desc: 'Status: gesperrt? Shadow-MBR? Profil.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }], args: v => ['opal', v.dev] },
   { id: 'opalu', cat: 'crypt', icon: 'key', title: 'Opal-SSD entsperren', desc: 'Mit Kennwort bis zum nächsten Ausschalten entsperren.', fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk' }, { k: 'pw', type: 'password', env: 'FPT_OPAL_PASSWORD', label: 'Opal-Kennwort' }, { k: 'user', type: 'select', label: 'Benutzer', options: [['Admin1', 'Admin1'], ['User1', 'User1']], def: 'Admin1' }, { k: 'range', type: 'text', label: 'Sperrbereiche', def: 'all' }],
@@ -412,12 +428,30 @@ const TASKS = [
     fields: [{ k: 'distro', type: 'select', label: 'System', def: 'ubuntu', options: () => (S.info.linux || []).map(e => [e.id, ({ amd64: 'PC', arm64: 'ARM 64', armhf: 'ARM 32' })[e.arch] + ' · ' + tr(e.name) + ' – ' + tr(e.note)]) },
       { k: 'file', type: 'file', label: 'Oder eigene Datei statt Download', ext: ['.iso', '.img', '.xz', '.gz', '.zst', '.bz2', '.tar', '.tgz', '.raw'], opt: 1, help: () => 'Leer lassen: fpt lädt das gewählte System selbst. Eigene Datei: .iso, .img, auch gepackt (.img.xz, .gz, .zst, .bz2) oder .tar.gz.' },
       { k: 'dev', type: 'disk', label: 'USB-Stick oder SD-Karte (alle Daten gehen verloren)', write: 1, removable: 1 },
-      { k: 'keep', type: 'check', label: 'Geladenes Abbild für weitere Sticks behalten', def: false }],
-    target: 'dev', args: v => v.file ? ['usb', 'linux', v.file, v.dev] : ['usb', 'linux', v.distro, v.dev].concat(v.keep ? ['--behalten'] : []) },
+      { k: 'keep', type: 'check', label: 'Geladenes Abbild für weitere Sticks behalten', def: false },
+      { k: 'persist', type: 'select', label: 'Dateien und Einstellungen auf dem Stick behalten', def: '', show: stickLive, options: () => [['', 'nein (nach dem Ausschalten ist alles weg)'], ['4G', '4 GB'], ['8G', '8 GB'], ['16G', '16 GB'], ['32G', '32 GB'], ['max', 'den ganzen freien Platz']], help: 'Nur bei Systemen, die ohne Installation vom Stick laufen: Ubuntu, Linux Mint, Debian Live, Kali Live. Praktisch als Linux zum Mitnehmen.' },
+      { k: 'host', type: 'text', label: 'Name des Rechners', opt: 1, show: stickPi }, { k: 'user', type: 'text', label: 'Benutzername', opt: 1, show: stickPi, help: 'Leer lassen: Der Raspberry Pi fragt beim ersten Start alles selbst.' },
+      { k: 'key', type: 'password', env: 'FPT_KEY', min: 8, again: 1, label: 'Kennwort (mind. 8 Zeichen)', show: v => stickPi(v) && !!v.user },
+      { k: 'ssh', type: 'check', label: 'Fernzugriff (SSH) einschalten', show: v => stickPi(v) && !!v.user },
+      { k: 'wifi', type: 'text', label: 'WLAN-Name', opt: 1, show: stickPi }, { k: 'wkey', type: 'password', env: 'FPT_WIFI_KEY', label: 'WLAN-Kennwort', opt: 1, show: v => stickPi(v) && !!v.wifi }, stickRegion(v => stickPi(v))],
+    target: 'dev', args: v => (v.file ? ['usb', 'linux', v.file, v.dev] : ['usb', 'linux', v.distro, v.dev].concat(v.keep ? ['--behalten'] : []))
+      .concat(stickLive(v) && v.persist ? ['--persistence', v.persist] : [], stickPi(v) ? [].concat(v.host ? ['--computer-name', v.host] : [], v.user ? ['--local-user', v.user] : [], v.user && v.ssh ? ['--ssh'] : [], v.wifi ? ['--wifi', v.wifi] : [], v.region ? ['--region', v.region] : []) : []) },
   { id: 'usbreset', cat: 'usb', icon: 'refresh', danger: 1, title: 'Stick wieder normal nutzbar machen', desc: 'Nach einem Linux- oder Installationsstick zeigt Windows oft nur eine winzige Partition oder will den Stick nicht formatieren. Das löscht alle alten Reste (auch am Stick-Ende) und legt eine FAT32-Partition über den ganzen Stick an – lesbar unter Windows, macOS, Linux, am Fernseher und im Auto.',
-    fields: [{ k: 'dev', type: 'disk', label: 'USB-Stick (alle Daten gehen verloren)', write: 1, removable: 1 }, { k: 'label', type: 'text', label: 'Name', def: 'USB-STICK' }],
-    target: 'dev', args: v => ['usb', 'reset', v.dev, '--label', v.label] },
-  { id: 'usbwin', cat: 'usb', icon: 'boot', danger: 1, title: 'Windows-Installationsstick', desc: 'Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt.', fields: [{ k: 'iso', type: 'file', label: 'Windows-ISO', ext: ['.iso'] }, { k: 'dev', type: 'disk', label: 'USB-Stick', write: 1, removable: 1 }], target: 'dev', args: v => ['usb', 'windows', v.iso, v.dev] },
+    fields: [{ k: 'dev', type: 'disk', label: 'USB-Stick (alle Daten gehen verloren)', write: 1, removable: 1 }, { k: 'label', type: 'text', label: 'Name', def: 'USB-STICK' },
+      { k: 'fs', type: 'select', label: 'Dateisystem', def: 'fat32', options: () => [['fat32', 'FAT32 – überall lesbar, Dateien bis 4 GB'], ['exfat', 'exFAT – auch größere Dateien'], ['ext4', 'ext4 – nur für Linux']] },
+      { k: 'scheme', type: 'select', label: 'Partitionstabelle', def: 'mbr', options: () => [['mbr', 'MBR – für alle Geräte (empfohlen)'], ['gpt', 'GPT – nötig über 2 TB']] }],
+    target: 'dev', args: v => ['usb', 'reset', v.dev, '--label', v.label].concat(v.fs && v.fs !== 'fat32' ? ['--fs', v.fs] : [], v.scheme === 'gpt' ? ['--scheme', 'gpt'] : []) },
+  { id: 'usbmac', cat: 'usb', icon: 'boot', danger: 1, title: 'macOS-Installationsstick', desc: 'Geht nur auf einem Mac: Das nötige Programm von Apple läuft nirgends sonst. Lade zuerst macOS bei Apple (App Store oder Softwareupdate), dann schreibt fpt es auf den Stick (mindestens 16 GB).',
+    fields: [{ k: 'dev', type: 'disk', label: 'USB-Stick (alle Daten gehen verloren)', write: 1, removable: 1 }], target: 'dev', args: v => ['usb', 'macos', v.dev] },
+  { id: 'usbwin', cat: 'usb', icon: 'boot', danger: 1, title: 'Windows-Installationsstick', desc: 'Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt. Auf Wunsch mit Voreinstellungen, z. B. ohne Microsoft-Konto oder für PCs ohne TPM.',
+    fields: [{ k: 'iso', type: 'file', label: 'Windows-ISO', ext: ['.iso'] }, { k: 'dev', type: 'disk', label: 'USB-Stick', write: 1, removable: 1 },
+      { k: 'req', type: 'check', label: 'Windows 11 auch auf PCs ohne TPM 2.0 und Secure Boot erlauben', help: 'Microsoft unterstützt solche PCs nicht offiziell. Große Updates können dort ausbleiben.' },
+      { k: 'user', type: 'text', label: 'Lokales Konto statt Microsoft-Konto (Name)', opt: 1, help: 'Leer lassen: Windows fragt selbst. Das Kennwort legst du beim ersten Anmelden fest, auf dem Stick steht keines.' },
+      { k: 'priv', type: 'check', label: 'Datenschutzfragen überspringen (möglichst wenig Daten an Microsoft)' },
+      { k: 'nobl', type: 'check', label: 'Laufwerk nicht von selbst verschlüsseln (BitLocker)' }, stickRegion(),
+      { k: 'host', type: 'text', label: 'Name des Rechners', opt: 1 },
+      { k: 'scheme', type: 'select', label: 'Partitionstabelle', def: 'mbr', options: () => [['mbr', 'MBR – startet auf neuen und alten PCs (empfohlen)'], ['gpt', 'GPT – nur für PCs mit UEFI']] }],
+    target: 'dev', args: v => ['usb', 'windows', v.iso, v.dev].concat(v.req ? ['--skip-requirements'] : [], v.user ? ['--local-user', v.user] : [], v.priv ? ['--skip-privacy'] : [], v.nobl ? ['--no-bitlocker'] : [], v.region ? ['--region', v.region] : [], v.host ? ['--computer-name', v.host] : [], v.scheme === 'gpt' ? ['--scheme', 'gpt'] : []) },
   { id: 'usbw', cat: 'usb', icon: 'usb', danger: 1, title: 'ISO/Image auf Stick schreiben', desc: 'Beliebiges ISO/Abbild 1:1 – auch gepackt (.img.xz, .gz, .zst, .bz2), mit Verifikation.', fields: [{ k: 'iso', type: 'file', label: 'ISO/IMG-Datei', ext: ['.iso', '.img', '.gz', '.xz', '.zst', '.bz2', '.raw'] }, { k: 'dev', type: 'disk', label: 'USB-Stick', write: 1, removable: 1 }], target: 'dev', args: v => ['usb', 'write', v.iso, v.dev] },
   { id: 'usbmb', cat: 'usb', icon: 'boot', danger: 1, title: 'Multiboot-Stick', desc: 'Viele ISOs auf einem Stick, Menü automatisch (BIOS, UEFI, Secure Boot).', fields: [{ k: 'dev', type: 'disk', label: 'USB-Stick', write: 1, removable: 1 }, { k: 'isos', type: 'files', label: 'ISO-Dateien gleich mitkopieren', ext: ['.iso'], opt: 1 }, { k: 'label', type: 'text', label: 'Name', def: 'FPT-BOOT' }],
     args: v => { const a = ['usb', 'multiboot', v.dev, '--label', v.label]; if (v.isos && v.isos.length) a.push('--iso', v.isos.join(',')); if (S.info.assets) a.push('--assets', S.info.assets); return a; } },

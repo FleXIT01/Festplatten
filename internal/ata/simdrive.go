@@ -22,8 +22,11 @@ type SimDrive struct {
 	Model  string
 	Serial string // leer: SIM0000001
 	Lie    bool
-	NoATA  bool // kein ATA-Befehlsweg (USB-Stick, Kartenleser)
-	RPM    int  // Drehzahl im IDENTIFY (1 = SSD, Standard)
+	NoATA  bool  // kein ATA-Befehlsweg (USB-Stick, Kartenleser)
+	RPM    int   // Drehzahl im IDENTIFY (1 = SSD, Standard)
+	Sector int   // logische Sektorgröße (0 = 512)
+	BadLo  int64 // unlesbarer Bereich [BadLo, BadHi)
+	BadHi  int64
 	// ATA-Eigenschaften
 	SecuritySupported, Enhanced, Frozen bool
 	FrozenForever                       bool // Sperre bleibt auch nach einem Standby
@@ -114,6 +117,9 @@ func (s *SimDrive) ReadAt(p []byte, off int64) (int, error) {
 	if off >= lim {
 		return 0, io.EOF
 	}
+	if off < s.BadHi && off+int64(len(p)) > s.BadLo {
+		return 0, errors.New("input/output error")
+	}
 	n := copy(p, s.data[off:lim])
 	if n < len(p) {
 		return n, io.EOF
@@ -151,7 +157,12 @@ func (s *SimDrive) Replug() {
 	defer s.mu.Unlock()
 	s.seen = s.user
 }
-func (s *SimDrive) SectorSize() int         { return 512 }
+func (s *SimDrive) SectorSize() int {
+	if s.Sector > 0 {
+		return s.Sector
+	}
+	return 512
+}
 func (s *SimDrive) PhysicalSectorSize() int { return 4096 }
 func (s *SimDrive) Sync() error             { return nil }
 func (s *SimDrive) Path() string            { return "sim:" + s.Kind }

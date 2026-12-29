@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"keyslots\":{\"0\":{\"type\":\"luks2\",\"area\":{\"offset\":\"32768\",\"size\":\"4096\"}}},\"segments\":{\"0\":{\"type\":\"crypt\",\"offset\":\"65536\"}},\"digests\":{\"0\":{\"keyslots\":[\"0\"]}},\"config\":{\"keyslots_size\":\"32222222222222222222222768\"}}")

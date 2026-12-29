@@ -310,8 +310,10 @@ func verifyE01(path string) error {
 func newImagePassword() (string, error) { return askNewPassword("Kennwort für das Image: ") }
 
 // askNewPassword fragt ein neues Kennwort ab (FPT_KEY oder zweimalige Eingabe) und lehnt ab, was später Ärger macht.
-func askNewPassword(prompt string) (string, error) {
-	pw := os.Getenv("FPT_KEY")
+func askNewPassword(prompt string) (string, error) { return askNewPasswordEnv("FPT_KEY", prompt) }
+
+func askNewPasswordEnv(env, prompt string) (string, error) {
+	pw := os.Getenv(env)
 	if pw == "" {
 		pw = ui.ReadPassword(prompt)
 		if pw != "" && ui.ReadPassword("Kennwort wiederholen: ") != pw {

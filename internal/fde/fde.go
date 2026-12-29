@@ -28,6 +28,7 @@ type Volume struct {
 	holes    [][2]int64 // BitLocker: Bereiche, die ihm gehören (lesen sich als Nullen)
 	kind     string
 	key      []byte
+	slot     int // LUKS: Schlüsselplatz, der geöffnet hat
 	Info     string
 	Hash     string       // VeraCrypt: Kurzname der erkannten Schlüsselableitung (sha512, …, argon2); sonst leer
 	Hidden   bool         // VeraCrypt: verstecktes Volume

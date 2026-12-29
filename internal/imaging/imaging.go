@@ -61,6 +61,9 @@ type Options struct {
 	// Klonen: gleichzeitige Lese-/Schreibaufträge (0 = automatisch: 4, bei Festplatten 2)
 	Workers    int
 	Rotational bool
+	// BlockSums: Prüfsumme je Block, gleichzeitig auf mehreren Kernen, statt einer über alles. Prüft genauso
+	// streng, liefert aber kein SHA256 des ganzen Laufwerks.
+	BlockSums bool
 	// TableLast: den ersten Block (Partitionstabelle) zuletzt schreiben (nur Laufwerke als Ziel)
 	TableLast bool
 	// Fortsetzen nach Abbruch: Statusdatei, HMAC-Schlüssel, Kennungen von Quelle und Ziel
@@ -83,6 +86,7 @@ type Result struct {
 	Verified   bool          `json:"verified"`
 	VerifyHash string        `json:"verify_sha256,omitempty"`
 	ReadErrors int64         `json:"read_errors"`
+	Bad        [][2]int64    `json:"bad,omitempty"` // unlesbare Bereiche der Quelle
 	Skipped    int64         `json:"skipped_free_bytes,omitempty"`
 	Elapsed    time.Duration `json:"elapsed"`
 }

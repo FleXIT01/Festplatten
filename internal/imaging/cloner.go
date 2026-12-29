@@ -8,7 +8,6 @@ import (
 	"hash"
 	"os"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
@@ -26,8 +25,11 @@ type cloner struct {
 	res       *Result
 	hash      hash.Hash
 	state     *cloneState // unveränderlicher Teil des Fortsetzungsstands
-	readErrs  atomic.Int64
-	start     int64 // Offset, ab dem kopiert wird (> 0 beim Fortsetzen)
+	bad       badList
+	oldErrs   int64
+	zeroSum   [sha256.Size]byte // Prüfsumme eines Blocks aus Nullen
+	total     string            // Prüfsumme der Quelle, zum Vergleich mit dem Ziel
+	start     int64             // Offset, ab dem kopiert wird (> 0 beim Fortsetzen)
 
 	readers, writers int
 	free             chan []byte // Puffer
@@ -46,13 +48,15 @@ type cloner struct {
 	first    []byte        // Block 0, wenn tableLast
 	stands   []*cloneState // Kandidaten für den Fortsetzungsstand, aufsteigend nach Offset
 	lastCand int64
+	lastNote time.Time
 	err      error
 }
 
 type cloneBlock struct {
 	idx  int64
 	b    []byte
-	skip bool // im Dateisystem unbelegt, nicht gelesen
+	skip bool              // im Dateisystem unbelegt, nicht gelesen
+	sum  [sha256.Size]byte // nur mit BlockSums
 	err  error
 }
 
@@ -106,7 +110,12 @@ func newCloner(src, dst disk.Device, o Options) (*cloner, error) {
 	c := &cloner{src: src, dst: dst, o: o, bs: bs, size: size, res: &Result{}, hash: sha256.New(),
 		tableLast: o.TableLast && !dst.IsFile() && size > bs,
 		blocks:    (size + bs - 1) / bs, pending: map[int64]cloneBlock{}, written: map[int64]bool{}}
-	c.state = &cloneState{Version: 1, SrcID: o.SrcID, DstID: o.DstID, Size: size, BlockSize: o.BlockSize, UnusedSum: unusedSum(o.Unused), TableLast: c.tableLast}
+	if o.Log != nil && o.SkipErrors {
+		c.bad.note = func() {
+			o.Log(ui.T("Die Quelle hat defekte Stellen. Geht es um wichtige Daten, ist „Defektes Laufwerk sichern“ (fpt rescue) besser: Das liest zuerst alles Gesunde und schont das Laufwerk."))
+		}
+	}
+	c.state = &cloneState{Version: 1, SrcID: o.SrcID, DstID: o.DstID, Size: size, BlockSize: o.BlockSize, UnusedSum: unusedSum(o.Unused), TableLast: c.tableLast, BlockSums: o.BlockSums}
 	return c, nil
 }
 
@@ -128,7 +137,11 @@ func (c *cloner) resume() {
 		return
 	}
 	c.start, c.res.Skipped, st.FirstSum = old.Offset, old.Skipped, old.FirstSum
-	c.readErrs.Store(old.ReadErrors)
+	c.o.BlockSums, st.BlockSums = old.BlockSums, old.BlockSums // weiter, wie begonnen (Stände bis 2.15.0: eine Prüfsumme über alles)
+	c.bad.rs, c.oldErrs = old.Bad, 0
+	if len(old.Bad) == 0 {
+		c.oldErrs = old.ReadErrors // Stand einer älteren Version: nur die Anzahl ist bekannt
+	}
 	if c.o.Log != nil {
 		c.o.Log(fmt.Sprintf(ui.T("Setze den abgebrochenen Klonvorgang bei %s fort (%.0f %%)."), ui.SI(c.start), float64(c.start)*100/float64(c.size)))
 	}
@@ -139,9 +152,14 @@ func (c *cloner) resume() {
 
 // noteState merkt sich den Stand vor dem Block bei off, bevor dieser in die Prüfsumme eingeht.
 func (c *cloner) noteState(off int64) {
-	if c.o.StateFile == "" || off-c.lastCand < CheckpointEvery {
+	if c.o.StateFile == "" || off-c.lastCand < CheckpointEvery && (off == c.lastCand || time.Since(c.lastNote) < CheckpointTime) {
 		return
 	}
+	c.note(off)
+}
+
+func (c *cloner) note(off int64) {
+	c.lastNote = time.Now()
 	m, ok := c.hash.(encoding.BinaryMarshaler)
 	if !ok {
 		return
@@ -167,7 +185,8 @@ func (c *cloner) saveState() {
 	s := c.stands[n-1]
 	c.stands = c.stands[n:]
 	if c.dst.Sync() == nil {
-		s.ReadErrors = c.readErrs.Load()
+		s.Bad = c.bad.ranges(s.Offset)
+		s.ReadErrors = c.errCount(s.Bad)
 		_ = saveCloneState(c.o.StateFile, s, c.o.StateKey)
 	}
 }
@@ -230,22 +249,40 @@ func (c *cloner) reader(numbers <-chan int64) {
 			return
 		}
 		b := cloneBlock{idx: i, b: buf[:c.blockLen(i)]}
-		if off := i * c.bs; covered(c.o.Unused, off, int64(len(b.b))) {
-			b.skip = true
-			for j := range b.b {
-				b.b[j] = 0
-			}
-		} else {
-			var bad int64
-			b.err = readBlock(c.src, b.b, off, c.o.SkipErrors, &bad)
-			c.readErrs.Add(bad)
-		}
+		c.fill(&b)
 		select {
 		case c.reads <- b:
 		case <-c.quit:
 			return
 		}
 	}
+}
+
+// fill liest einen Block und bildet seine Prüfsumme; freier Platz zählt als Nullen.
+func (c *cloner) fill(b *cloneBlock) {
+	off := b.idx * c.bs
+	if covered(c.o.Unused, off, int64(len(b.b))) {
+		b.skip = true
+		if c.o.BlockSums && !c.o.ZeroFill && int64(len(b.b)) == c.bs {
+			b.sum = c.zeroSum // die Nullen selbst braucht niemand: Der Block wird nicht geschrieben
+			return
+		}
+		clearBytes(b.b)
+	} else {
+		b.err = c.blockReader().read(b.b, off)
+	}
+	if c.o.BlockSums {
+		b.sum = sha256.Sum256(b.b)
+	}
+}
+
+func (c *cloner) blockReader() *blockReader {
+	return &blockReader{src: c.src, skip: c.o.SkipErrors, unused: c.o.Unused, stop: c.o.Stop, bad: &c.bad}
+}
+
+// errCount zählt unlesbare Sektoren.
+func (c *cloner) errCount(bad [][2]int64) int64 {
+	return c.oldErrs + rangeBytes(bad)/int64(c.src.SectorSize())
 }
 
 func (c *cloner) release(b []byte) { c.free <- b[:cap(b)] }
@@ -260,7 +297,10 @@ func (c *cloner) fail(err error) {
 // copy kopiert alle Blöcke ab start. Bei einem Fehler wartet es noch auf laufende Schreibaufträge.
 func (c *cloner) copy() error {
 	c.next = c.start / c.bs
-	c.durable, c.lastCand = c.next, c.start
+	if c.o.BlockSums {
+		c.zeroSum = sha256.Sum256(make([]byte, c.bs))
+	}
+	c.durable, c.lastCand, c.lastNote = c.next, c.start, time.Now()
 	c.startWorkers()
 	tick := time.NewTicker(200 * time.Millisecond) // damit „Stopp“ auch bei hängendem Laufwerk ankommt
 	defer tick.Stop()
@@ -294,6 +334,11 @@ func (c *cloner) copy() error {
 		close(c.quit)
 	}
 	c.wg.Wait()
+	if off := c.next * c.bs; c.err != nil && c.o.StateFile != "" && c.durable == c.next && off > c.start && off < c.size {
+		c.stands = nil
+		c.note(off) // auch beim Abbruch: Alles bis hierher muss niemand noch einmal kopieren
+		c.saveState()
+	}
 	return c.err
 }
 
@@ -309,14 +354,21 @@ func (c *cloner) passOn() {
 		if b.err != nil {
 			c.release(b.b)
 			if deviceGone(b.err) {
-				c.fail(fmt.Errorf("Quelle nicht mehr erreichbar bei %d: %v (abgesteckt? USB-Kabel/Strom prüfen)", off, b.err))
+				c.fail(lostErr(off, b.err))
+			} else if b.err == ErrStopped {
+				c.fail(ErrStopped)
 			} else {
+				off, b.err = readErrorAt(b.err, off)
 				c.fail(fmt.Errorf("Lesefehler bei %d: %v (Tipp: „Lesefehler überspringen“ bzw. --skip-errors, für defekte Laufwerke besser „fpt rescue“)", off, b.err))
 			}
 			return
 		}
 		c.noteState(off)
-		c.hash.Write(b.b)
+		if c.o.BlockSums {
+			c.hash.Write(b.sum[:])
+		} else {
+			c.hash.Write(b.b)
+		}
 		c.next++
 		if c.mustWrite(b) {
 			c.inFlight++
@@ -378,9 +430,13 @@ func (c *cloner) finish() error {
 	if c.o.Progress != nil {
 		c.o.Progress.Finish()
 	}
-	c.res.ReadErrors = c.readErrs.Load()
+	c.res.Bad = c.bad.ranges(c.size)
+	c.res.ReadErrors = c.errCount(c.res.Bad)
 	c.res.Bytes = c.size
-	c.res.SHA256 = hex.EncodeToString(c.hash.Sum(nil))
+	c.total = hex.EncodeToString(c.hash.Sum(nil))
+	if !c.o.BlockSums {
+		c.res.SHA256 = c.total
+	}
 	return nil
 }
 
@@ -389,11 +445,9 @@ func (c *cloner) finish() error {
 func (c *cloner) writeTable() error {
 	if c.first == nil && c.start > 0 {
 		b := disk.AlignedBuf(int(c.blockLen(0)))
-		var bad int64
-		if err := readBlock(c.src, b, 0, c.o.SkipErrors, &bad); err != nil {
+		if err := c.blockReader().read(b, 0); err != nil {
 			return fmt.Errorf("Lesefehler bei 0: %v", err)
 		}
-		c.readErrs.Add(bad)
 		if s := sha256.Sum256(b); c.state.FirstSum != "" && hex.EncodeToString(s[:]) != c.state.FirstSum {
 			return fmt.Errorf("Der Anfang der Quelle hat sich seit dem abgebrochenen Lauf verändert – bitte neu klonen (--resume=false)")
 		}
@@ -415,14 +469,20 @@ func (c *cloner) verify() error {
 	if c.o.Progress != nil {
 		c.o.Progress.Reset("Verifikation", c.size)
 	}
-	vh, err := hashDeviceN(c.dst, c.size, int(c.bs), c.readers, c.o.Progress, c.o.Unused, c.o.Stop)
+	sum := hashDeviceN
+	if c.o.BlockSums {
+		sum = blockSumsN
+	}
+	vh, err := sum(c.dst, c.size, int(c.bs), c.readers, c.o.Progress, c.o.Unused, c.o.Stop)
 	if err != nil {
 		return fmt.Errorf("Verifikation: %v", err)
 	}
-	c.res.VerifyHash = vh
-	c.res.Verified = vh == c.res.SHA256
+	if !c.o.BlockSums {
+		c.res.VerifyHash = vh
+	}
+	c.res.Verified = vh == c.total
 	if !c.res.Verified {
-		return fmt.Errorf("VERIFIKATION FEHLGESCHLAGEN: Quelle %s ≠ Ziel %s", c.res.SHA256, vh)
+		return fmt.Errorf("VERIFIKATION FEHLGESCHLAGEN: Quelle %s ≠ Ziel %s", c.total, vh)
 	}
 	return nil
 }

@@ -209,16 +209,45 @@ func zeroRange(d disk.Device, off, n int64, ss int) error {
 	return err
 }
 
-// Reset macht aus einem Stick wieder einen normalen Datenstick: alte Signaturen am Anfang und
-// Ende (auch GPT-Sicherung, ISO-Kennung) werden gelöscht, dann eine MBR-Partition mit FAT32
-// über den ganzen Stick angelegt – lesbar unter Windows, macOS, Linux und auf Fernsehern/Autoradios.
+// ResetOptions: Name, Dateisystem (fat32, exfat, ext4) und Partitionsschema (mbr, gpt) eines Datensticks.
+type ResetOptions struct{ Label, FS, Scheme string }
+
+// Check prüft die Wahl, bevor der Stick gelöscht wird.
+func (o ResetOptions) Check(size int64) error {
+	max := map[string]int{"fat32": 11, "exfat": 11, "ext4": 16}[o.FS]
+	if max == 0 {
+		return fmt.Errorf("Dateisystem %q geht hier nicht. Möglich sind: fat32, exfat, ext4", o.FS)
+	}
+	if o.Scheme != "mbr" && o.Scheme != "gpt" {
+		return fmt.Errorf("--scheme: mbr oder gpt")
+	}
+	if len([]rune(o.Label)) > max || o.FS == "ext4" && len(o.Label) > max {
+		return fmt.Errorf("Der Name darf bei %s höchstens %d Zeichen haben", o.FS, max)
+	}
+	if o.Scheme == "mbr" && size > 2<<40 {
+		return fmt.Errorf("Über 2 TB geht nur GPT")
+	}
+	if size < 70<<20 {
+		return fmt.Errorf("der Stick ist mit %s zu klein", ui.SI(size))
+	}
+	return nil
+}
+
+// Reset macht aus einem Stick wieder einen normalen Datenstick mit FAT32 – lesbar unter Windows, macOS, Linux und auf
+// Fernsehern/Autoradios.
 func Reset(d disk.Device, label string) (int64, error) {
+	return ResetAs(d, ResetOptions{Label: label, FS: "fat32", Scheme: "mbr"})
+}
+
+// ResetAs löscht alte Signaturen am Anfang und Ende (auch GPT-Sicherung, ISO-Kennung) und legt eine Partition über den
+// ganzen Stick an.
+func ResetAs(d disk.Device, o ResetOptions) (int64, error) {
 	ss := d.SectorSize()
 	if ss <= 0 {
 		ss = 512
 	}
-	if d.Size() < 64<<20 {
-		return 0, fmt.Errorf("der Stick ist mit %s zu klein für FAT32", ui.SI(d.Size()))
+	if err := o.Check(d.Size()); err != nil {
+		return 0, err
 	}
 	// Anfang großzügig (ISO-Kennung liegt bei 32 KiB, hybride Abbilder bis einige MiB)
 	if err := zeroRange(d, 0, 8*wipeLen, ss); err != nil {
@@ -227,8 +256,12 @@ func Reset(d disk.Device, label string) (int64, error) {
 	if err := zeroRange(d, d.Size()-wipeLen, wipeLen, ss); err != nil {
 		return 0, err
 	}
-	t := part.NewTable(d, "mbr")
-	p, err := t.Add(0, 0, "fat32", "")
+	t := part.NewTable(d, o.Scheme)
+	typ := map[string]string{"fat32": "fat32", "exfat": "exfat", "ext4": "linux"}[o.FS]
+	if o.Scheme == "gpt" && typ != "linux" {
+		typ = "windows"
+	}
+	p, err := t.Add(0, 0, typ, "")
 	if err != nil {
 		return 0, err
 	}
@@ -236,8 +269,16 @@ func Reset(d disk.Device, label string) (int64, error) {
 		return 0, err
 	}
 	pss := int64(t.SectorSize)
-	off := int64(p.StartLBA) * pss
-	if err := fsx.FormatFAT32(d, off, int64(p.Sectors())*pss, int(pss), label, uint32(p.StartLBA)); err != nil {
+	off, size := int64(p.StartLBA)*pss, int64(p.Sectors())*pss
+	switch o.FS {
+	case "fat32":
+		err = fsx.FormatFAT32(d, off, size, int(pss), o.Label, uint32(p.StartLBA))
+	case "exfat":
+		err = fsx.FormatExFAT(d, off, size, int(pss), o.Label, p.StartLBA)
+	case "ext4":
+		err = fsx.FormatExt4(sectorRW{d}, off, size, o.Label, nil)
+	}
+	if err != nil {
 		return 0, err
 	}
 	if err := d.Sync(); err != nil {

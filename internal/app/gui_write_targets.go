@@ -144,6 +144,17 @@ func guiWritePaths(c *command, args []string) []string {
 	case "crypto-erase":
 		path, _, _ := strings.Cut(pos[0], "#")
 		return []string{path}
+	case "password":
+		switch pos[0] {
+		case "backup":
+			return at(2)
+		case "info":
+			return nil
+		}
+		if len(pos) > 1 {
+			path, _, _ := strings.Cut(pos[1], "#")
+			return []string{path}
+		}
 	case "fakecheck", "opal", "hex":
 		return at(0)
 	case "undelete":

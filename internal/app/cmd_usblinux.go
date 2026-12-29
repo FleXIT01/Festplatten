@@ -31,6 +31,8 @@ type linuxOpts struct {
 	noVerify bool
 	label    string
 	json     bool
+	pi       usb.PiSetup
+	persist  string // Größe des Datenspeichers, „max“ oder leer
 }
 
 // linuxCacheDir: hier landen geladene Abbilder (wiederverwendbar, Fortsetzen nach Abbruch).
@@ -160,6 +162,9 @@ func isArchiveName(n string) bool {
 	return false
 }
 
+// piPresets: Systeme der Liste, die Voreinstellungen vom Stick lesen (cloud-init).
+var piPresets = map[string]bool{"raspios": true, "raspios-lite": true, "ubuntu-server-rpi": true}
+
 func linuxWrite(src, dev string, o linuxOpts) error {
 	j := &linuxJob{o: o}
 	if st, err := os.Stat(src); err == nil && !st.IsDir() {
@@ -169,6 +174,9 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 			return err
 		}
 		j.name = j.rel.File
+	}
+	if !o.pi.Empty() && j.e != nil && !piPresets[j.e.ID] {
+		return fmt.Errorf("Voreinstellungen gehen nur bei Raspberry Pi OS und Ubuntu Server für Raspberry Pi. %s richtest du beim ersten Start ein", j.e.Name)
 	}
 	archive := isArchiveName(j.name) || (j.e != nil && j.e.Kind == "tar")
 	// Abbilder direkt (am Cache vorbei, ausgerichtete Blöcke); Dateien auf FAT32 gepuffert.
@@ -191,6 +199,10 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 	if err != nil {
 		return err
 	}
+	if err := j.checkPersist(d.Size()); err != nil {
+		in.Close()
+		return err
+	}
 	defer in.Close()
 	dec, kind, err := imaging.Decompress(in)
 	if err != nil {
@@ -204,6 +216,14 @@ func linuxWrite(src, dev string, o linuxOpts) error {
 		err = j.writeFiles(dec, d)
 	} else {
 		err = j.writeImage(dec, d, kind != "")
+	}
+	if err == nil && o.persist != "" {
+		err = j.addPersist(d)
+	}
+	if err == nil && !o.pi.Empty() {
+		if err = usb.ApplyPiSetup(d, o.pi); err == nil {
+			ui.OK("Voreinstellungen gespeichert. Der Raspberry Pi übernimmt sie beim ersten Start.")
+		}
 	}
 	if err == nil {
 		err = linuxBootCheck(d, j.e)
@@ -225,6 +245,68 @@ type linuxJob struct {
 	e      *distro.Entry
 	stream *distro.HashedStream // direkt aus dem Netz
 	cached string               // geladene Datei im Zwischenspeicher
+
+	written int64 // Länge des geschriebenen Abbilds
+}
+
+// persistSize ist die gewünschte Größe des Datenspeichers, 0 = der ganze Rest des Sticks.
+func (j *linuxJob) persistSize() (int64, error) {
+	if strings.EqualFold(j.o.persist, "max") {
+		return 0, nil
+	}
+	n, err := ui.ParseSize(j.o.persist)
+	if err == nil && n < usb.MinPersistence {
+		err = fmt.Errorf("Der Datenspeicher braucht mindestens 1 GB")
+	}
+	return n, err
+}
+
+// checkPersist sagt vor dem Löschen des Sticks, ob der Datenspeicher geht. Beim direkten Laden ist das ISO noch nicht da.
+func (j *linuxJob) checkPersist(stick int64) error {
+	if j.o.persist == "" {
+		return nil
+	}
+	want, err := j.persistSize()
+	if err != nil {
+		return err
+	}
+	file := j.local
+	if file == "" {
+		file = j.cached
+	}
+	if file == "" {
+		return nil
+	}
+	iso, err := disk.Open(file, disk.OpenOptions{})
+	if err != nil {
+		return err
+	}
+	defer iso.Close()
+	if err := usb.CheckPersistence(iso); err != nil {
+		return err
+	}
+	if want == 0 {
+		want = usb.MinPersistence
+	}
+	if iso.Size()+want+4<<20 > stick {
+		return fmt.Errorf("Auf dem Stick ist zu wenig Platz: Das System braucht %s, der Datenspeicher %s, der Stick hat %s", ui.SI(iso.Size()), ui.SI(want), ui.SI(stick))
+	}
+	return nil
+}
+
+func (j *linuxJob) addPersist(d disk.Device) error {
+	want, err := j.persistSize()
+	if err != nil {
+		return err
+	}
+	ui.Info("Datenspeicher wird angelegt …")
+	got, err := usb.AddPersistence(d, j.written, want)
+	if err != nil {
+		return fmt.Errorf("Datenspeicher: %w. Das System auf dem Stick startet trotzdem, merkt sich aber nichts", err)
+	}
+	ui.OK("Datenspeicher angelegt (%s). Das System behält jetzt Dateien, Programme und Einstellungen.", ui.SI(got))
+	ui.Info("Fahr das System immer richtig herunter, bevor du den Stick abziehst.")
+	return nil
 }
 
 func (j *linuxJob) checkSize(stick int64) error {
@@ -334,6 +416,7 @@ func (j *linuxJob) writeImage(r io.Reader, d disk.Device, compressed bool) error
 	if err != nil {
 		return err
 	}
+	j.written = res.Bytes
 	ui.OK("Stick geschrieben: %s in %s, SHA-256 %s", ui.SI(res.Bytes), ui.Duration(res.Elapsed), res.SHA256)
 	j.streamOK()
 	if j.rel.ExtractSHA256 != "" {
@@ -366,6 +449,8 @@ func linuxBootCheck(d disk.Device, e *distro.Entry) error {
 	arch, kind := "amd64", "iso"
 	if e != nil {
 		arch, kind = e.Arch, e.Kind
+	} else if r.PiBootable() { // eigenes Abbild für den Raspberry Pi: nicht nach PC-Startdateien fragen
+		arch, kind = "arm64", "img"
 	}
 	lines, ok := r.Summary(arch, kind)
 	if e == nil && !ok { // eigene Datei: Zielgerät unbekannt – jede Startart zählt
@@ -400,7 +485,7 @@ func linuxFinish(e *distro.Entry, cached string, keep bool) {
 	}
 	switch {
 	case e == nil:
-		ui.Info("Starten: Stick am Ziel-PC anstecken, einschalten und das Startmenü öffnen (meist F12, F11, F8 oder Esc; Mac: Alt-Taste) und den Stick wählen.")
+		ui.Info("Starten: Stick bzw. SD-Karte in das Zielgerät stecken und einschalten. Am PC dabei das Startmenü öffnen (meist F12, F11, F8 oder Esc; Mac: Alt-Taste) und den Stick wählen.")
 	case e.Kind == "img" || e.Kind == "tar":
 		ui.Info("Starten: Stick bzw. SD-Karte in das Gerät stecken (%s) und einschalten. Beim ersten Start wird die Partition automatisch auf die volle Größe erweitert.", e.Note)
 	default:
@@ -410,23 +495,35 @@ func linuxFinish(e *distro.Entry, cached string, keep bool) {
 }
 
 // cmdUSBReset: Stick wieder zum normalen Datenstick machen.
-func cmdUSBReset(dev, label string) error {
+func cmdUSBReset(dev string, o usb.ResetOptions) error {
+	o.FS, o.Scheme = strings.ToLower(o.FS), strings.ToLower(o.Scheme)
+	if o.Label == "" || o.Label == "FPT-BOOT" {
+		o.Label = "USB-STICK"
+	}
 	d, inf, err := openForWrite(dev, false, false)
 	if err != nil {
 		return err
 	}
 	defer d.Close()
-	if !ui.ConfirmDestructive("JA", "%s wird gelöscht und als normaler Datenstick (FAT32) neu formatiert", describe(inf)) {
-		return fmt.Errorf("abgebrochen")
-	}
-	if label == "" || label == "FPT-BOOT" {
-		label = "USB-STICK"
-	}
-	if _, err := usb.Reset(d, label); err != nil {
+	if err := o.Check(d.Size()); err != nil {
 		return err
 	}
-	ui.OK("Stick ist wieder ein normaler Datenstick: eine FAT32-Partition „%s“ über %s – lesbar unter Windows, macOS und Linux.", label, ui.SI(d.Size()))
-	ui.Info("Einzelne Dateien dürfen auf FAT32 höchstens 4 GiB groß sein.")
+	name := map[string]string{"fat32": "FAT32", "exfat": "exFAT", "ext4": "ext4"}[o.FS]
+	if !ui.ConfirmDestructive("JA", "%s wird gelöscht und als normaler Datenstick (%s) neu formatiert", describe(inf), name) {
+		return fmt.Errorf("abgebrochen")
+	}
+	if _, err := usb.ResetAs(d, o); err != nil {
+		return err
+	}
+	ui.OK("Stick ist wieder ein normaler Datenstick: eine Partition mit %s, Name „%s“, %s.", name, o.Label, ui.SI(d.Size()))
+	switch o.FS {
+	case "fat32":
+		ui.Info("Einzelne Dateien dürfen auf FAT32 höchstens 4 GiB groß sein. Für größere Dateien nimm exFAT.")
+	case "exfat":
+		ui.Info("exFAT lesen Windows, macOS und Linux. Ältere Fernseher und Autoradios kennen es oft nicht.")
+	case "ext4":
+		ui.Info("ext4 liest nur Linux. Windows und macOS zeigen den Stick als unformatiert an.")
+	}
 	return nil
 }
 

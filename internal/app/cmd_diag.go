@@ -33,9 +33,13 @@ func init() {
 			"       usb linux liste [--arch arm64]   (Linux-Distributionen für PC und ARM: Ubuntu, Debian, Mint, Fedora, openSUSE, Arch, Alpine, Kali, Raspberry Pi OS …)\n" +
 			"       usb linux NAME GERÄT [--arch arm64] [--direkt] [--behalten]   (aktuelle Version laden, SHA-256 prüfen, schreiben, verifizieren)\n" +
 			"       usb linux DATEI|URL GERÄT [--sha256 PRÜFSUMME]   (.iso, .img, .img.xz/.gz/.zst/.bz2, .tar.gz) | usb linux laden NAME\n" +
-			"       usb reset GERÄT [--label NAME]   (wieder normaler Datenstick: alte Reste weg, FAT32 über den ganzen Stick)\n" +
+			"       usb linux NAME GERÄT --persistence GRÖSSE|max   (Datenspeicher: Ubuntu, Mint, Debian Live, Kali Live behalten Dateien und Einstellungen)\n" +
+			"       usb linux raspios GERÄT [--local-user NAME] [--ssh] [--ssh-key KEY] [--wifi NAME] [--region de-AT] [--computer-name NAME]   (Raspberry Pi einrichten: Benutzer, WLAN, SSH, Region)\n" +
+			"       usb reset GERÄT [--label NAME] [--fs fat32|exfat|ext4] [--scheme mbr|gpt]   (wieder normaler Datenstick: alte Reste weg, FAT32 über den ganzen Stick)\n" +
 			"       usb write IMAGE.iso GERÄT [--no-verify] [--raw] | usb kit GERÄT|ORDNER [--label FPT]\n" +
 			"       usb windows WINDOWS.iso GERÄT [--assets ORDNER]   (Windows-Installationsstick: UEFI + BIOS, install.wim > 4 GiB wird geteilt)\n" +
+			"           [--skip-requirements] [--local-user NAME] [--skip-privacy] [--no-bitlocker] [--region de-AT] [--computer-name NAME] [--scheme mbr|gpt]   (Voreinstellungen: Windows 11 ohne TPM, lokales Konto, keine Datenschutzfragen)\n" +
+			"       usb macos GERÄT [--installer APP]   (macOS-Installationsstick, nur auf einem Mac)\n" +
 			"       usb multiboot GERÄT [--iso a.iso,b.iso] [--assets ORDNER]   (Multiboot-Stick: ISOs in Ordner 'iso' kopieren, Menü automatisch)\n" +
 			"       usb fetch   (fpt-live.iso und Bootbausteine vorab herunterladen und prüfen)", run: cmdUSB})
 }
@@ -354,12 +358,19 @@ func cmdUSB(args []string) error {
 	direct := fs.Bool("direkt", false, "linux: ohne Zwischendatei direkt auf den Stick laden (Prüfsumme wird trotzdem geprüft)")
 	keep := fs.Bool("behalten", false, "linux: geladenes Abbild im Zwischenspeicher behalten (für weitere Sticks)")
 	asJSON := fs.Bool("json", false, "linux liste: als JSON ausgeben")
+	app := fs.String("installer", "", "macos: Installationsprogramm (Standard: „Install macOS …“ aus dem Ordner Programme)")
+	fsName := fs.String("fs", "fat32", "reset: Dateisystem – fat32 (überall lesbar), exfat (Dateien über 4 GB) oder ext4 (nur Linux)")
+	win := winFlags(fs)
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
 	if len(pos) >= 1 && (pos[0] == "linux" || pos[0] == "distro") {
-		return cmdUSBLinux(pos[1:], linuxOpts{arch: *arch, sha: *sha, direct: *direct, keep: *keep, noVerify: *noVerify, label: *label, json: *asJSON})
+		pi, err := win.piSetup()
+		if err != nil {
+			return err
+		}
+		return cmdUSBLinux(pos[1:], linuxOpts{arch: *arch, sha: *sha, direct: *direct, keep: *keep, noVerify: *noVerify, label: *label, json: *asJSON, pi: pi, persist: win.persist})
 	}
 	if len(pos) >= 1 && (pos[0] == "update" || pos[0] == "aktualisieren") {
 		return cmdUSBUpdate(pos[1:], strings.TrimSpace(*isos), *noVerify)
@@ -384,17 +395,19 @@ func cmdUSB(args []string) error {
 		if err := need(pos, 3, c); err != nil {
 			return err
 		}
-		lbl := *label
-		if lbl == "FPT-BOOT" {
-			lbl = "WIN-SETUP"
+		win.label, win.splitMB, win.assets = *label, *splitMB, biosAssets(*assets)
+		if win.label == "FPT-BOOT" {
+			win.label = "WIN-SETUP"
 		}
-		return usbWindows(pos[1], pos[2], biosAssets(*assets), lbl, *splitMB)
+		return usbWindows(pos[1], pos[2], *win)
 	case "reset", "normal", "format":
-		return cmdUSBReset(pos[1], *label)
+		return cmdUSBReset(pos[1], usb.ResetOptions{Label: *label, FS: *fsName, Scheme: win.scheme})
+	case "macos", "mac":
+		return usbMacOS(pos[1], *app)
 	case "multiboot", "ventoy":
 		return usbMultiboot(pos[1], *isos, *assets, *bin, *label)
 	}
-	return fmt.Errorf("unbekannter Unterbefehl %q (live, linux, write, windows, kit, multiboot, reset, fetch)", pos[0])
+	return fmt.Errorf("unbekannter Unterbefehl %q (live, linux, write, windows, macos, kit, multiboot, reset, fetch)", pos[0])
 }
 
 // usbFetch lädt Live-ISO und Bootbausteine vorab.
@@ -488,7 +501,7 @@ func usbWrite(iso, dev, assets string, splitMB int, noVerify, raw bool) error {
 	if !hybrid && !raw {
 		if _, werr := usb.InspectWindowsISO(iso); werr == nil {
 			ui.Info("Windows-Installationsmedium erkannt – erstelle bootfähigen Installationsstick (statt 1:1-Kopie; --raw erzwingt die Kopie).")
-			return usbWindows(iso, dev, biosAssets(assets), "WIN-SETUP", splitMB)
+			return usbWindows(iso, dev, winOpts{assets: biosAssets(assets), label: "WIN-SETUP", splitMB: splitMB, scheme: "mbr"})
 		}
 	}
 	ui.Info("%s", note)
@@ -564,36 +577,4 @@ func findAssets(a string) string {
 		}
 	}
 	return ""
-}
-
-func usbWindows(iso, dev, assets, label string, splitMB int) error {
-	inf, err := usb.InspectWindowsISO(iso)
-	if err != nil {
-		return err
-	}
-	ui.Printf("  Medium: %s – Dateien: %d, %s\n", inf.Label, inf.Files, ui.SI(inf.Bytes))
-	if inf.Image != "" {
-		ui.Printf("  Abbild: %s (%s)%s\n", inf.Image, ui.SI(inf.ImageSize), map[bool]string{true: " – wird für FAT32 geteilt (.swm)", false: ""}[inf.NeedsSplit])
-	}
-	ui.Printf("  Start:  UEFI %s, BIOS %s\n", jaNein(inf.UEFI), jaNein(inf.BIOS && assets != ""))
-	if inf.BIOS && assets == "" {
-		ui.Warn("GRUB-Bootbausteine nicht gefunden (--assets) – Stick startet nur per UEFI.")
-	}
-	d, dinf, err := openForWrite(dev, false, false)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	if !ui.ConfirmDestructive("JA", "%s wird zum Windows-Installationsstick (alle Daten gehen verloren)", describe(dinf)) {
-		return fmt.Errorf("abgebrochen")
-	}
-	res, err := usb.MakeWindows(d, iso, usb.WindowsOptions{Assets: assets, Label: label, SplitLimit: int64(splitMB) << 20})
-	if err != nil {
-		return err
-	}
-	ui.OK("Windows-Installationsstick fertig (FAT32, UEFI%s).", map[bool]string{true: " + BIOS", false: ""}[res.BIOS])
-	if res.Parts > 0 {
-		ui.Info("install.wim liegt in Teilen vor: %d (install.swm, install2.swm, …) – Windows Setup liest sie direkt.", res.Parts)
-	}
-	return nil
 }

@@ -111,8 +111,7 @@ func cmdRescue(args []string) error {
 		return err
 	}
 	adminHint()
-	// Bei Images kann Direct-I/O eine größere Ausrichtung als die Größe einzelner Sektoren verlangen.
-	src, err := disk.Open(pos[0], disk.OpenOptions{Direct: disk.IsDeviceTarget(pos[0])})
+	src, err := openRescueSource(pos[0])
 	if err != nil {
 		return err
 	}
@@ -163,8 +162,20 @@ func cmdRescue(args []string) error {
 			emitRescueReport(pos[0], dstPath, config.mapf, *st.Saved, src.Size(), src.SectorSize())
 		}
 		printRescueResult(st, src.Size(), pos[0], dstPath, config.mapf, err == nil)
+		if err == nil && st.Bad > 0 {
+			reportRescueDamage(dst, src.Size(), src.SectorSize(), config.mapf)
+		}
 	}
 	return err
+}
+
+func openRescueSource(path string) (disk.Device, error) {
+	if simEnabled(path) {
+		d, _ := openSim(path)
+		return d, nil
+	}
+	// Bei Images kann Direct-I/O eine größere Ausrichtung als die Größe einzelner Sektoren verlangen.
+	return disk.Open(path, disk.OpenOptions{Direct: disk.IsDeviceTarget(path)})
 }
 
 func printRescuePlan(src, dst string, config *rescueCLIOptions) error {
@@ -254,6 +265,19 @@ func printRescueResult(st *rescue.Stats, size int64, src, dst, mapFile string, o
 	if st.ErrAreas > 0 {
 		ui.Info("Vorgehen bei den Fehlerbereichen: fpt advise %s --map %s", src, mapFile)
 	}
+}
+
+// reportRescueDamage nennt nach der Rettung die Dateien, in denen unlesbare Stellen liegen.
+func reportRescueDamage(dst disk.Device, size int64, sector int, mapFile string) {
+	m, err := rescue.LoadMap(mapFile, size)
+	if err != nil {
+		return // ohne Karte (ausgeschaltet) nicht festzustellen
+	}
+	var bad [][2]int64
+	for _, r := range m.Find(rescue.BadSector) {
+		bad = append(bad, [2]int64{r.Pos, r.Size})
+	}
+	reportDamage(imageSectorSize{Device: dst, sector: sector}, bad, true)
 }
 
 func isDev(p string) bool {

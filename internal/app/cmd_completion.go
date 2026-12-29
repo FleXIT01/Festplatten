@@ -297,6 +297,7 @@ func manPage(date string) string {
 	for _, e := range [][2]string{
 		{"FPT_KEY", t("Kennwort für verschlüsselte Laufwerke (Achtung: sichtbar in /proc und der Shell-Historie)",
 			"password for encrypted drives (note: visible in /proc and the shell history)")},
+		{"FPT_WIFI_KEY", t("WLAN-Kennwort für einen Raspberry-Pi-Stick (usb linux --wifi)", "Wi-Fi password for a Raspberry Pi stick (usb linux --wifi)")},
 		{"FPT_LANG", t("Sprache (de, en, fr, it, es, nl, pl; ohne Angabe: Systemsprache)", "language (de, en, fr, it, es, nl, pl; unset: system language)")},
 		{"FPT_KEY_DIR", t("Ordner des Signierschlüssels für Zertifikate", "folder of the certificate signing key")},
 	} {

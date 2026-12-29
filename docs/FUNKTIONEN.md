@@ -198,6 +198,9 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Schlüssel aufteilen (Shamir) | Ein Kennwort in mehrere Teile aufteilen; eine Mindestzahl genügt zur Wiederherstellung. Teile getrennt aufbewahren. | `fpt keyshare split` |
 | Verschlüsselung erkennen | BitLocker, LUKS, FileVault: Art und Schutzarten. VeraCrypt ist ohne Passwort nicht erkennbar – dafür direkt „Entschlüsseln“ verwenden. | `fpt unlock` |
 | Verschlüsseltes Laufwerk öffnen | BitLocker, LUKS, VeraCrypt und FileVault. Die Art und die richtige Partition findet fpt selbst. | `fpt undelete` |
+| Kennwort ändern | Kennwort eines verschlüsselten Laufwerks ändern, ein zweites einrichten oder eines entfernen. Die Dateien bleiben unberührt. | `fpt password` |
+| Kopf sichern (Notfall-Datei) | Ist der Anfang eines verschlüsselten Laufwerks beschädigt, hilft auch das richtige Kennwort nicht mehr. Diese kleine Datei rettet dann alles. | `fpt password backup` |
+| Kopf zurückspielen | Einen beschädigten Kopf durch die Notfall-Datei ersetzen. Danach gelten wieder die Kennwörter von damals. | `fpt password restore` |
 | Geöffnetes Laufwerk schließen | Ein mit fpt geöffnetes verschlüsseltes Laufwerk wieder sperren, bevor es abgesteckt wird. | `fpt unlock` |
 | Selbstverschlüsselnde SSD (Opal) | Status: gesperrt? Shadow-MBR? Profil. | `fpt opal` |
 | Opal-SSD entsperren | Mit Kennwort bis zum nächsten Ausschalten entsperren. | `fpt opal` |
@@ -277,7 +280,8 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | fpt-Live-Stick aktualisieren | Bringt einen vorhandenen fpt-Live-Stick auf die neueste Version, ohne ihn neu zu erstellen: fpt lädt die aktuelle fpt-live.iso (Prüfsumme wird geprüft), schreibt nur die geänderten Bereiche und liest zur Kontrolle alles zurück. Andere Sticks werden nicht angetastet. Geht auch im Live-System selbst – die neue Version gilt dann ab dem nächsten Start. | `fpt usb update` |
 | Linux-Stick erstellen | Installations- oder Live-Stick für Ubuntu, Debian, Linux Mint, Fedora, openSUSE, Arch, Alpine, Kali – für PCs und für ARM (Raspberry Pi, ARM-Laptops). fpt sucht die aktuelle Version auf der offiziellen Seite, lädt sie, prüft die Prüfsumme, entpackt beim Schreiben, entfernt alte Partitionsreste und liest zur Kontrolle alles zurück. | `fpt usb linux` |
 | Stick wieder normal nutzbar machen | Nach einem Linux- oder Installationsstick zeigt Windows oft nur eine winzige Partition oder will den Stick nicht formatieren. Das löscht alle alten Reste (auch am Stick-Ende) und legt eine FAT32-Partition über den ganzen Stick an – lesbar unter Windows, macOS, Linux, am Fernseher und im Auto. | `fpt usb reset` |
-| Windows-Installationsstick | Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt. | `fpt usb windows` |
+| macOS-Installationsstick | Geht nur auf einem Mac: Das nötige Programm von Apple läuft nirgends sonst. Lade zuerst macOS bei Apple (App Store oder Softwareupdate), dann schreibt fpt es auf den Stick (mindestens 16 GB). | `fpt usb macos` |
+| Windows-Installationsstick | Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt. Auf Wunsch mit Voreinstellungen, z. B. ohne Microsoft-Konto oder für PCs ohne TPM. | `fpt usb windows` |
 | ISO/Image auf Stick schreiben | Beliebiges ISO/Abbild 1:1 – auch gepackt (.img.xz, .gz, .zst, .bz2), mit Verifikation. | `fpt usb write` |
 | Multiboot-Stick | Viele ISOs auf einem Stick, Menü automatisch (BIOS, UEFI, Secure Boot). | `fpt usb multiboot` |
 | fpt-Werkzeugstick | Stick formatieren und fpt für alle Systeme draufkopieren. | `fpt usb kit` |
@@ -313,7 +317,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 124 Assistenten.
+Insgesamt 128 Assistenten.
 
 ---
 
@@ -364,6 +368,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt decrypt` | entschluesseln | Verschlüsseltes Laufwerk dauerhaft entschlüsseln (→ offenes Image oder Laufwerk) oder verschlüsselte ZIP-Datei entpacken |
 | `fpt keyshare` | schluesselteilen, shamir | Kennwort/Schlüssel in mehrere Teile aufteilen (Shamir) – k von n genügen zur Wiederherstellung |
 | `fpt lvm` |  | Linux-LVM2 lesen (auch Synology SHR, QNAP): Volumegruppen und logische Volumes anzeigen |
+| `fpt password` | kennwort, passwort | Kennwort eines verschlüsselten Laufwerks ändern, hinzufügen oder entfernen (LUKS, VeraCrypt) und den Kopf sichern |
 | `fpt photos` | fotos | Gerettete Fotos nach Aufnahmedatum sortieren und Duplikate finden |
 | `fpt raid` |  | RAID 0/1/4/5/6/10/JBOD rekonstruieren – auch ohne Metadaten und mit fehlenden Platten |
 | `fpt rescue` | retten, ddrescue | Defekte Laufwerke sichern: mehrphasig, Fehler umgehen, fortsetzbar (ddrescue-kompatibel) |

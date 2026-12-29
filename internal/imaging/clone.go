@@ -30,27 +30,33 @@ const (
 	tableArea         = 1 << 20 // MBR/GPT liegen im ersten MiB
 )
 
-var CheckpointEvery int64 = 1 << 30 // Fortsetzungsstand höchstens alle 1 GiB
+// Fortsetzungsstand spätestens nach dieser Menge oder Zeit
+var (
+	CheckpointEvery int64 = 1 << 30
+	CheckpointTime        = 20 * time.Second
+)
 
 // ErrStopped: vom Benutzer abgebrochen.
 var ErrStopped = errors.New("abgebrochen")
 
 // cloneState ist der Fortsetzungsstand eines Klonvorgangs.
 type cloneState struct {
-	Version    int    `json:"version"`
-	SrcID      string `json:"src"`
-	DstID      string `json:"dst"`
-	Size       int64  `json:"size"`
-	BlockSize  int    `json:"block_size"`
-	UnusedSum  string `json:"unused"`
-	TableLast  bool   `json:"table_last"`
-	Offset     int64  `json:"offset"` // bis hierhin geschrieben, gesichert und gehasht
-	Hash       []byte `json:"hash"`   // Zwischenstand SHA-256 bei Offset
-	FirstSum   string `json:"first,omitempty"`
-	ReadErrors int64  `json:"read_errors"`
-	Skipped    int64  `json:"skipped"`
-	Updated    string `json:"updated"`
-	MAC        string `json:"mac,omitempty"`
+	Version    int        `json:"version"`
+	SrcID      string     `json:"src"`
+	DstID      string     `json:"dst"`
+	Size       int64      `json:"size"`
+	BlockSize  int        `json:"block_size"`
+	UnusedSum  string     `json:"unused"`
+	TableLast  bool       `json:"table_last"`
+	BlockSums  bool       `json:"block_sums,omitempty"`
+	Offset     int64      `json:"offset"` // bis hierhin geschrieben, gesichert und gehasht
+	Hash       []byte     `json:"hash"`   // Zwischenstand SHA-256 bei Offset
+	FirstSum   string     `json:"first,omitempty"`
+	ReadErrors int64      `json:"read_errors"`
+	Bad        [][2]int64 `json:"bad,omitempty"`
+	Skipped    int64      `json:"skipped"`
+	Updated    string     `json:"updated"`
+	MAC        string     `json:"mac,omitempty"`
 }
 
 func (st *cloneState) mac(key []byte) string {
@@ -114,40 +120,6 @@ var errLost = fmt.Errorf("Laufwerk nicht mehr erreichbar – abgesteckt oder Wac
 
 var retryDelay = 500 * time.Millisecond
 
-// readBlock liest einen Block. Fehler werden (USB-Aussetzer) wiederholt; bleibt es dabei und ist
-// skip erlaubt, wird sektorweise gelesen und Unlesbares mit Nullen gefüllt.
-func readBlock(src disk.Device, b []byte, off int64, skip bool, errs *int64) error {
-	var err error
-	for try := 0; try < 3; try++ {
-		if try > 0 {
-			time.Sleep(time.Duration(try) * retryDelay)
-		}
-		if err = disk.ReadFull(src, b, off); err == nil || deviceGone(err) {
-			break
-		}
-		if disk.Lost(src) {
-			return errLost
-		}
-	}
-	if err == nil || !skip || deviceGone(err) {
-		return err
-	}
-	ss := src.SectorSize()
-	for s := 0; s < len(b); s += ss {
-		e := s + ss
-		if e > len(b) {
-			e = len(b)
-		}
-		if disk.ReadFull(src, b[s:e], off+int64(s)) != nil {
-			for i := s; i < e; i++ {
-				b[i] = 0
-			}
-			*errs++
-		}
-	}
-	return nil
-}
-
 // writeBlock schreibt mit Wiederholung bei vorübergehenden Fehlern.
 func writeBlock(dst disk.Device, b []byte, off int64) error {
 	var err error
@@ -204,17 +176,7 @@ func HashInto(d disk.Device, size int64, bs, workers int, p *ui.Progress, unused
 	defer hashes.Close()
 	free := sync.Pool{New: func() interface{} { return disk.AlignedBuf(bs) }}
 	zero := make([]byte, bs)
-	offsets := func(emit func(int64) bool) error {
-		for off := int64(0); off < size; off += int64(bs) {
-			if stopped(stop) {
-				return ErrStopped
-			}
-			if !emit(off) {
-				return nil
-			}
-		}
-		return nil
-	}
+	offsets := blockOffsets(size, bs, stop)
 	read := func() func(int64) hashBlock {
 		return func(off int64) hashBlock {
 			n := int64(bs)
@@ -225,7 +187,7 @@ func HashInto(d disk.Device, size int64, bs, workers int, p *ui.Progress, unused
 				return hashBlock{off: off, b: zero[:n]}
 			}
 			b := free.Get().([]byte)[:n]
-			return hashBlock{off, b, readBlock(d, b, off, false, nil)}
+			return hashBlock{off, b, (&blockReader{src: d, unused: unused, stop: stop}).read(b, off)}
 		}
 	}
 	// Ein Block wird erst wiederverwendet, wenn er in allen Prüfsummen steckt; so lange läuft das Lesen weiter.
@@ -240,7 +202,7 @@ func HashInto(d disk.Device, size int64, bs, workers int, p *ui.Progress, unused
 	}
 	err := ordered.Run(workers, offsets, read, func(k hashBlock) error {
 		if k.err != nil {
-			return fmt.Errorf("Lesefehler bei %d: %v", k.off, k.err)
+			return blockError(k.err, k.off)
 		}
 		done := hashes.Write(k.b)
 		recycle()
@@ -254,4 +216,69 @@ func HashInto(d disk.Device, size int64, bs, workers int, p *ui.Progress, unused
 		p.Finish()
 	}
 	return err
+}
+
+// blockSumsN: Prüfsumme je Block auf mehreren Kernen, der Reihe nach verkettet (wie cloner mit BlockSums).
+func blockSumsN(d disk.Device, size int64, bs, workers int, p *ui.Progress, unused [][2]int64, stop *int32) (string, error) {
+	type block struct {
+		off, n int64
+		sum    [sha256.Size]byte
+		err    error
+	}
+	zeroSum := sha256.Sum256(make([]byte, bs))
+	offsets := blockOffsets(size, bs, stop)
+	read := func() func(int64) block {
+		buf := disk.AlignedBuf(bs)
+		src := &blockReader{src: d, unused: unused, stop: stop}
+		return func(off int64) block {
+			b := buf
+			if size-off < int64(bs) {
+				b = buf[:size-off]
+			}
+			k := block{off: off, n: int64(len(b))}
+			if covered(unused, off, k.n) {
+				if len(b) == bs {
+					k.sum = zeroSum
+					return k
+				}
+				clearBytes(b)
+			} else {
+				k.err = src.read(b, off)
+			}
+			k.sum = sha256.Sum256(b)
+			return k
+		}
+	}
+	h := sha256.New()
+	err := ordered.Run(workers, offsets, read, func(k block) error {
+		if k.err != nil {
+			return blockError(k.err, k.off)
+		}
+		h.Write(k.sum[:])
+		if p != nil {
+			p.Set(k.off + k.n)
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if p != nil {
+		p.Finish()
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func blockOffsets(size int64, bs int, stop *int32) func(func(int64) bool) error {
+	return func(emit func(int64) bool) error {
+		for off := int64(0); off < size; off += int64(bs) {
+			if stopped(stop) {
+				return ErrStopped
+			}
+			if !emit(off) {
+				return nil
+			}
+		}
+		return nil
+	}
 }

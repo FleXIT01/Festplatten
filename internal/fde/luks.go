@@ -152,7 +152,7 @@ func openLUKS1(d disk.Device, off int64, h []byte, pw []byte) (*Volume, error) {
 			if err != nil {
 				return nil, err
 			}
-			v := &Volume{key: mk, src: d, off: off + payload, size: d.Size() - off - payload, sectorSize: 512, c: c, kind: "LUKS1",
+			v := &Volume{key: mk, slot: slot, src: d, off: off + payload, size: d.Size() - off - payload, sectorSize: 512, c: c, kind: "LUKS1",
 				Info: fmt.Sprintf("LUKS1, %s-%s, %d-Bit, Schlüsselplatz %d", ci, mode, keyBytes*8, slot)}
 			return v, nil
 		}
@@ -205,31 +205,42 @@ type luks2JSON struct {
 	} `json:"digests"`
 }
 
+// luks2Meta liefert die Metadaten: aus der gültigen Kopie mit dem neueren Stand. Stimmt bei keiner die Prüfsumme,
+// gilt die erste, die sich überhaupt lesen lässt.
+func luks2Meta(d disk.Device, off, hdrSize int64) (*luks2JSON, error) {
+	var j luks2JSON
+	if h, err := readLUKS2(d, off); err == nil {
+		if js, err := json.Marshal(h.meta); err == nil && json.Unmarshal(js, &j) == nil {
+			return &j, nil
+		}
+	}
+	var first error
+	for i := int64(0); i < 2; i++ {
+		raw, err := disk.ReadSectors(d, off+i*hdrSize+4096, int(hdrSize-4096))
+		if err == nil {
+			if n := bytes.IndexByte(raw, 0); n >= 0 {
+				raw = raw[:n]
+			}
+			j = luks2JSON{}
+			if err = json.Unmarshal(raw, &j); err == nil {
+				return &j, nil
+			}
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return nil, fmt.Errorf("LUKS2-Metadaten beschädigt: %v", first)
+}
+
 func openLUKS2(d disk.Device, off int64, h []byte, pw []byte) (*Volume, error) {
 	hdrSize := int64(binary.BigEndian.Uint64(h[8:]))
 	if hdrSize < 16384 || hdrSize > 4<<20 {
 		return nil, fmt.Errorf("unplausible LUKS2-Headergröße")
 	}
-	raw, err := disk.ReadSectors(d, off+4096, int(hdrSize-4096))
+	j, err := luks2Meta(d, off, hdrSize)
 	if err != nil {
 		return nil, err
-	}
-	if i := bytes.IndexByte(raw, 0); i >= 0 {
-		raw = raw[:i]
-	}
-	var j luks2JSON
-	if err := json.Unmarshal(raw, &j); err != nil {
-		// zweite Header-Kopie versuchen
-		raw2, err2 := disk.ReadSectors(d, off+hdrSize+4096, int(hdrSize-4096))
-		if err2 != nil {
-			return nil, fmt.Errorf("LUKS2-Metadaten beschädigt: %v", err)
-		}
-		if i := bytes.IndexByte(raw2, 0); i >= 0 {
-			raw2 = raw2[:i]
-		}
-		if err := json.Unmarshal(raw2, &j); err != nil {
-			return nil, fmt.Errorf("LUKS2-Metadaten beschädigt: %v", err)
-		}
 	}
 	ids := make([]string, 0, len(j.Keyslots))
 	for k := range j.Keyslots {
@@ -322,7 +333,8 @@ func openLUKS2(d disk.Device, off int64, h []byte, pw []byte) (*Volume, error) {
 				if err != nil {
 					return nil, err
 				}
-				return &Volume{key: mk, src: d, off: off + soff, size: size / ss * ss, sectorSize: ss, ivOffset: tweak, ivStep: luksIVStep(d, off+soff, ss, tweak, c, cstr(h[24:72])), c: c, kind: "LUKS2",
+				slot, _ := strconv.Atoi(id)
+				return &Volume{key: mk, slot: slot, src: d, off: off + soff, size: size / ss * ss, sectorSize: ss, ivOffset: tweak, ivStep: luksIVStep(d, off+soff, ss, tweak, c, cstr(h[24:72])), c: c, kind: "LUKS2",
 					Info: fmt.Sprintf("LUKS2, %s, %d-Bit, Sektor %d B, Schlüsselplatz %s (%s)", seg.Encryption, len(mk)*8, ss, id, ks.KDF.Type)}, nil
 			}
 		}

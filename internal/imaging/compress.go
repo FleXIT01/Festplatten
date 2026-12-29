@@ -61,6 +61,8 @@ func createCompressed(src disk.Device, path string, o Options) (*Result, error) 
 	free := sync.Pool{New: func() interface{} { return disk.AlignedBuf(int(bs)) }}
 	zero := make([]byte, bs)
 
+	bad := &badList{}
+	source := &blockReader{src: src, skip: o.SkipErrors, unused: o.Unused, stop: o.Stop, bad: bad}
 	read := func(emit func(imageBlock) bool) error {
 		for off := int64(0); off < size; off += bs {
 			if stopped(o.Stop) {
@@ -76,8 +78,8 @@ func createCompressed(src disk.Device, path string, o Options) (*Result, error) 
 				res.Skipped += n
 			} else {
 				k.b = free.Get().([]byte)[:n]
-				if err := readBlock(src, k.b, off, o.SkipErrors, &res.ReadErrors); err != nil {
-					return fmt.Errorf("Lesefehler bei %d: %v", off, err)
+				if err := source.read(k.b, off); err != nil {
+					return blockError(err, off)
 				}
 			}
 			k.hashed = hashes.Write(k.b)
@@ -107,6 +109,8 @@ func createCompressed(src disk.Device, path string, o Options) (*Result, error) 
 		return nil
 	}
 	err = ordered.Run(ordered.Workers(), read, compress, write)
+	res.Bad = bad.ranges(size)
+	res.ReadErrors = rangeBytes(res.Bad) / int64(src.SectorSize())
 	hashes.Close()
 	if err == nil {
 		err = bw.Flush()

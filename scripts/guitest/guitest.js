@@ -700,6 +700,14 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (cmd2 !== 'fpt usb linux raspios-lite:armhf ' + sim + ' --behalten') fail('Linux-Stick: Befehl nach Auswahl ' + cmd2);
     const cmd3 = await page.evaluate(img => { W.val.file = img; renderTask($('#view')); return $('#sum .cmd').textContent; }, img);
     if (cmd3 !== 'fpt usb linux ' + img + ' ' + sim) fail('Linux-Stick: Befehl mit eigener Datei ' + cmd3);
+    // Voreinstellungen: nur passende Felder, Kennwörter nie im Befehl.
+    const conf = (id, val) => page.evaluate(([id, val]) => { location.hash = '#/task/' + id; Object.assign(W.val, val); renderTask($('#view')); return { cmd: $('#sum .cmd').textContent, text: $('#view').textContent }; }, [id, val]);
+    const live = await conf('usblinux', { file: '', distro: 'ubuntu', keep: false, persist: '8G' });
+    if (live.cmd !== 'fpt usb linux ubuntu ' + sim + ' --persistence 8G' || /WLAN-Name/.test(live.text)) fail('Linux-Stick mit Datenspeicher: ' + live.cmd);
+    const pi = await conf('usblinux', { distro: 'raspios:arm64', host: 'pi', user: 'max', ssh: true, wifi: 'Netz', key: 'GEHEIM12', key2: 'GEHEIM12', wkey: 'GEHEIM34', region: 'de-AT' });
+    if (pi.cmd !== 'fpt usb linux raspios:arm64 ' + sim + ' --computer-name pi --local-user max --ssh --wifi Netz --region de-AT' || /GEHEIM/.test(pi.cmd) || !/WLAN-Name/.test(pi.text)) fail('Raspberry-Pi-Stick: ' + pi.cmd);
+    const off = await conf('usblinux', { distro: 'fedora', persist: '8G' });
+    if (off.cmd !== 'fpt usb linux fedora ' + sim) fail('Fedora-Stick übernimmt fremde Einstellungen: ' + off.cmd);
     if (!missing.length && cmd === 'fpt usb linux ubuntu ' + sim) ok(`Linux-Stick: ${opts.length} Systeme (PC + ARM) zur Wahl, Befehl folgt der Auswahl`);
   }
   // fpt-Live-Stick wie ein Einsteiger: keine ISO vorhanden → fpt lädt sie selbst (hier von einem

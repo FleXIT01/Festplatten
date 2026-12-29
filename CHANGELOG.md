@@ -6,6 +6,16 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Neu
 
+- **Sticks fertig einrichten, ähnlich wie Rufus** (*USB & Start*, `fpt usb`):
+  - **Windows:** auch für PCs ohne TPM 2.0 und Secure Boot, lokales Konto statt Microsoft-Konto, Datenschutzfragen
+    überspringen, keine automatische Verschlüsselung, Sprache, Tastatur, Zeitzone und Rechnername vorgeben, MBR oder GPT.
+    Auf welches Laufwerk Windows kommt, fragt das Setup weiterhin.
+  - **Linux zum Mitnehmen:** Ubuntu, Linux Mint, Debian Live und Kali Live behalten Dateien, Programme und Einstellungen
+    auf dem Stick (`--persistence 8G` oder `max`).
+  - **Raspberry Pi:** Benutzer, WLAN, Fernzugriff (SSH), Region und Rechnername vorab einstellen. Kennwörter stehen nie
+    lesbar auf der Karte.
+  - **Datenstick:** FAT32, exFAT oder ext4, mit MBR oder GPT.
+  - **macOS-Installationsstick:** nur auf einem Mac, mit dem Programm von Apple (`fpt usb macos`).
 - **Bremsender Anschluss auch unter Windows und macOS:** Laufwerks-Check und `fpt bench` erkennen dort jetzt, wie ein
   Laufwerk angeschlossen ist (USB, SATA, NVMe), und sagen es, wenn der Anschluss bremst. Lässt sich das nicht sicher
   feststellen, bleibt die Angabe leer. Bisher nur unter Linux.
@@ -28,6 +38,12 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Namen auf Linux-Laufwerken (ext3/ext4):** Neuere Linux-Versionen löschen den Dateinamen beim Löschen mit. fpt holt
   Namen und Ordner jetzt aus dem Journal zurück, solange sie dort noch stehen.
 
+- **Kennwort ändern** (*Verschlüsselung → Kennwort ändern*, `fpt password`): bei LUKS und VeraCrypt, ohne neu zu
+  verschlüsseln. Bei LUKS geht auch ein zusätzliches Kennwort für den Notfall. Fällt mittendrin der Strom aus, öffnet
+  weiter das alte oder schon das neue Kennwort. BitLocker-Kennwörter ändert man in Windows.
+- **Kopf sichern und zurückspielen:** Ist der Anfang eines verschlüsselten Laufwerks beschädigt, hilft auch das richtige
+  Kennwort nicht mehr. Eine kleine Notfall-Datei rettet dann alles (LUKS, VeraCrypt, BitLocker). Bei LUKS ist es dieselbe
+  Datei wie von `cryptsetup luksHeaderBackup`.
 - **NVMe-Selbsttest auch unter Windows** (ab Windows 10, Version 1903, mit dem Windows-eigenen Treiber): Start,
   Fortschritt und Ergebnis wie unter Linux.
 
@@ -44,6 +60,18 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Dateien verloren gehen. Die Beschreibung verspricht nicht mehr „datenerhaltend“.
 - **Fälschungstest und Laufwerks-Check** nennen dasselbe Laufwerk jetzt gleich (statt einmal „HDD“, einmal
   „USB-Stick / Speicherkarte“).
+- **Klonen deutlich schneller:** Mit „Nur belegte Bereiche“ rechnet fpt nicht mehr über den leeren Platz. Im
+  Arbeitsspeicher gemessen lief er rund 12-mal so schnell durch, das Kopieren voller Bereiche rund 1,5-mal. Auf echten
+  Laufwerken zählt das vor allem bei großen, halb leeren Platten und schnellen SSDs. Jeder Block wird weiterhin
+  geprüft; die SHA-256-Prüfsumme des ganzen Laufwerks gibt es jetzt mit `--sha256`.
+- **Klonen mit defekten Stellen:** fpt braucht für eine kaputte Stelle unter 200 statt über 16 000 Leseversuche, füllt
+  nur die unlesbaren Sektoren mit Nullen und sagt danach, welche Dateien beschädigt sind (NTFS, ext, FAT, exFAT).
+- **Defekte Festplatten schonender retten** (`fpt rescue`): fpt liest an kaputten Stellen ganze physische Sektoren. Bei
+  Platten mit 4096-Byte-Sektoren sind das bis zu achtmal weniger Fehlversuche, und jeder davon kann Sekunden dauern
+  (simuliert: 2 666 statt 20 009). Stimmt die Angabe des Laufwerks nicht, merkt fpt das und liest einzeln weiter; kein
+  lesbares Byte geht verloren. Gesunde Strecken liest es in größeren Blöcken. Am Ende stehen die beschädigten Dateien
+  mit Namen da.
+- **Abgebrochener Klon:** Der Stand wird spätestens alle 20 Sekunden und beim Abbruch selbst gesichert statt nur jedes GiB.
 - **Sicherungen laufen rund 15 % schneller** (gemessen an 20 000 kleinen Dateien). Die gespeicherten Blöcke sind Byte
   für Byte dieselben wie bisher.
 - **Übersicht wartet nicht mehr auf ein träges Laufwerk:** Die Liste steht sofort da, und jedes Laufwerk wird angezeigt,
@@ -89,6 +117,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Besitzer und Länge der Datei und Verknüpfungen bleiben wie bisher; ließe sich das nicht erhalten (etwa bei einer festen
   Verknüpfung), schreibt fpt wie bisher direkt hinein und sagt es. Nach einem Abbruch steht da, welche Datei die alte und
   welche unfertig ist. Ein mit 2.15.0 angefangener Klon wird fortgesetzt.
+- **Klon mit anderer Sektorgröße:** Von 512- auf 4096-Byte-Sektoren entstand ein Klon, der sich nicht lesen ließ. Jetzt
+  lehnt fpt das vor dem Schreiben ab. Ist die Quelle gerade eingehängt, warnt es.
+- **Defekt im freien Platz:** Mit „Nur belegte Bereiche“ brach ein Klon manchmal an einer kaputten Stelle ab, die gar
+  keine Daten enthielt.
 - **Abbild-Datei mit krummer Größe klonen:** War die Größe einer Quelldatei kein Vielfaches von 4096 Byte, brach das
   Klonen am Ende mit „invalid argument“ ab (Linux).
 - **Absturz bei beschädigtem XFS:** Ein Superblock mit unmöglicher Sektorgröße brachte fpt zum Absturz.

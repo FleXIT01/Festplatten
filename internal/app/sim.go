@@ -23,6 +23,8 @@ import (
 //	hdd     Festplatte (drehend)
 //	sshd    Hybridfestplatte (drehend mit Flash-Cache)
 //	stick   USB-Stick (kein ATA-Befehlsweg)
+//	defekt  zwei unlesbare Sektoren bei 20 MiB
+//	4kn     arbeitet mit 4096-Byte-Sektoren
 //	usb     am USB-Adapter angeschlossen
 //	perc    logisches Laufwerk eines Hardware-RAID-Controllers (Dell PERC, keine ATA-Befehle)
 //
@@ -79,6 +81,10 @@ func openSim(path string) (disk.Device, *disk.Info) {
 				s.SmartRaw = map[int]uint64{9: 1200, 194: 61}
 			case "worn": // NVMe verschlissen, nur noch lesbar
 				s.NVMeCritical, s.NVMePercentUse = 0x08, 103
+			case "defekt":
+				s.BadLo, s.BadHi = 20<<20, 20<<20+1024
+			case "4kn":
+				s.Sector = 4096
 			case "stick":
 				s.NoATA, s.Model = true, "FPT Simulated Stick"
 			case "perc":
@@ -92,7 +98,7 @@ func openSim(path string) (disk.Device, *disk.Info) {
 		s.SetRaw(old)
 		simDrives[path] = s
 	}
-	inf := &disk.Info{Path: path, Name: path, Model: s.Model, Serial: s.SerialNumber(), Size: s.Size(), LogicalSector: 512,
+	inf := &disk.Info{Path: path, Name: path, Model: s.Model, Serial: s.SerialNumber(), Size: s.Size(), LogicalSector: s.SectorSize(),
 		PhysicalSector: 4096, Transport: s.Kind, RotationalKnown: true}
 	for _, o := range strings.Split(path, ":") {
 		switch o {
