@@ -42,7 +42,7 @@ func (m *Mounted) lostEntries(root *Volume, sub string) ([]FstabEntry, error) {
 			return nil, err
 		}
 		for _, n := range names {
-			if d := subvolDir(n, sub); d != "" && m.vacant(d) {
+			if d := subvolDir(n, sub); d != "" && (m.vacant(d) || strings.HasPrefix(d, "/boot/grub") && m.missing(d)) {
 				out = append(out, FstabEntry{Spec: "UUID=" + root.UUID, Dir: d, Type: "btrfs", Options: "defaults,subvol=" + n, Dump: "0", Check: "0"})
 			}
 		}
@@ -77,6 +77,16 @@ func (m *Mounted) vacant(dir string) bool {
 	}
 	l, err := os.ReadDir(full)
 	return err == nil && len(l) == 0
+}
+
+// missing: Den Ordner gibt es nicht. Wer /boot leerräumt, nimmt bei openSUSE auch die Ordner für die GRUB-Subvolumes mit.
+func (m *Mounted) missing(dir string) bool {
+	full, err := pkgrepo.Rooted(m.Root, dir)
+	if err != nil {
+		return false
+	}
+	_, err = os.Lstat(full)
+	return os.IsNotExist(err)
 }
 
 // withMounted hängt v kurz nur lesend ein.

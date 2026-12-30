@@ -234,12 +234,33 @@ func wantsDeviceName(root string) bool {
 	return false
 }
 
+// mountedSubvol nennt das btrfs-Subvolume, das bei dir eingehängt ist, z. B. /@/.snapshots/1/snapshot bei openSUSE.
+func mountedSubvol(mountinfo, dir string) string {
+	sub := ""
+	for _, l := range strings.Split(mountinfo, "\n") {
+		if f := strings.Fields(l); len(f) > 6 && unescapeMount(f[4]) == filepath.Clean(dir) && strings.Contains(l, " - btrfs ") {
+			sub = strings.TrimSuffix(unescapeMount(f[3]), "/") // die letzte Zeile gilt, sie liegt obenauf
+		}
+	}
+	return sub
+}
+
+func unescapeMount(s string) string {
+	return strings.NewReplacer(`\040`, " ", `\011`, "\t", `\012`, "\n", `\134`, `\`).Replace(s)
+}
+
 // bootFileExists: Im Startmenü zählen Pfade ab dem Dateisystem, auf dem /boot liegt, bei btrfs samt Subvolume.
 func bootFileExists(root, p string) bool {
 	if strings.Contains(p, "memtest") {
 		return true
 	}
-	for _, c := range []string{p, "/boot" + p, strings.TrimPrefix(p, "/@"), strings.TrimPrefix(p, "/@rootfs"), strings.TrimPrefix(p, "/root")} {
+	cs := []string{p, "/boot" + p, strings.TrimPrefix(p, "/@"), strings.TrimPrefix(p, "/@rootfs"), strings.TrimPrefix(p, "/root")}
+	if info, err := os.ReadFile("/proc/self/mountinfo"); err == nil {
+		if sub := mountedSubvol(string(info), root); sub != "" && strings.HasPrefix(p, sub+"/") {
+			cs = append(cs, strings.TrimPrefix(p, sub))
+		}
+	}
+	for _, c := range cs {
 		if full, err := pkgrepo.Rooted(root, c); err == nil {
 			if st, err := os.Stat(full); err == nil && !st.IsDir() {
 				return true

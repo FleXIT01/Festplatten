@@ -23,6 +23,19 @@ const newGrubDefault = "# Von fpt neu angelegt, weil die alte Datei zerstört wa
 	"GRUB_DISTRIBUTOR=`for f in /etc/os-release /usr/lib/os-release; do if [ -r $f ]; then . $f; break; fi; done; echo ${NAME:-Linux}`\n" +
 	"GRUB_CMDLINE_LINUX_DEFAULT=\"quiet\"\nGRUB_CMDLINE_LINUX=\"\"\n"
 
+// snapshotBooting: openSUSE startet auf btrfs den voreingestellten Schnappschuss. Ohne diesen Schalter nennt das Startmenü
+// einen festen, und nach dem Zurückkehren zu einem älteren startet das falsche System.
+func (d *repair) snapshotBooting() string {
+	rel := pkgrepo.OSRelease(d.root)
+	if d.Mounted == nil || d.Mounted.sub != "" || !strings.Contains(" "+rel["ID"]+" "+rel["ID_LIKE"]+" ", "suse") {
+		return ""
+	}
+	if v := d.Mounted.Where["/"]; v == nil || v.Type != "btrfs" {
+		return ""
+	}
+	return "SUSE_BTRFS_SNAPSHOT_BOOTING=\"true\"\n"
+}
+
 func (d *repair) bootDisk() string {
 	if d.Mounted == nil {
 		return ""
@@ -266,7 +279,7 @@ func (d *repair) etcFiles() error {
 	world := func(tmp string) error { return os.Chmod(tmp, 0o644) }
 	if b, err := readFile(d.root, "/etc/default/grub"); err == nil && !isText(b) {
 		d.log("%s war zerstört.", "/etc/default/grub")
-		if err := d.txn.WriteFile("/etc/default/grub", strings.NewReader(newGrubDefault), world); err != nil {
+		if err := d.txn.WriteFile("/etc/default/grub", strings.NewReader(newGrubDefault+d.snapshotBooting()), world); err != nil {
 			return err
 		}
 	}
