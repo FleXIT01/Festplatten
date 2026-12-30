@@ -403,6 +403,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 |---|---|---|
 | `fpt bootrepair` | startreparatur, bootfix-win | Windows-Startreparatur: EFI-Bootdateien wiederherstellen (z. B. nach Klonen oder MBR→GPT) |
 | `fpt part` | partition, partitionen | Partitionieren: anzeigen, anlegen, löschen, formatieren, vergrößern, reparieren, verlorene finden |
+| `fpt sysrepair` | systemreparatur, kernelrepair | Linux startet nicht mehr: Kernel, Startdateien und Grundsystem prüfen und reparieren (vom Live-Stick) |
 
 ### Diagnose
 

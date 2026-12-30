@@ -86,6 +86,23 @@ func (c *Client) get(url string) ([]byte, error) {
 // Get lädt eine Liste bis 32 MiB in den Speicher, bei Netzwerkfehlern mit neuen Versuchen.
 func (c *Client) Get(url string) ([]byte, error) { return c.get(url) }
 
+// Reachable versucht einmal kurz, einen Server zu erreichen. Jede Antwort zählt, auch eine Absage.
+func (c *Client) Reachable(url string) error {
+	parent, end := c.context()
+	defer end()
+	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, "HEAD", c.u(url), nil)
+	if err != nil {
+		return err
+	}
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return err
+	}
+	return resp.Body.Close()
+}
+
 var retryPause = 2 * time.Second
 
 func (c *Client) getOnce(url string) ([]byte, error, bool) {

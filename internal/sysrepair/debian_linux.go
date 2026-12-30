@@ -48,6 +48,7 @@ type Result struct {
 	Backup  string   // Ordner mit den alten Dateien, leer: nichts geändert
 	Files   int      // ersetzte Dateien
 	Remains []string // was danach noch nicht stimmt; leer: alles in Ordnung
+	Boots   bool     // starten sollte es trotzdem, auch wenn noch etwas offen ist
 }
 
 // RepairDebian bringt Programme, Kernel und Startarchiv in Ordnung. Das System muss unter root ganz eingehängt sein, samt
@@ -96,6 +97,7 @@ func RepairDebian(root string, o Options) (*Result, error) {
 		return res, err
 	}
 	res.Remains = d.remains()
+	res.Boots = d.boots()
 	return res, nil
 }
 
@@ -123,6 +125,9 @@ func (d *debian) packages() (int, error) {
 	})
 	d.log("In %d Paketen sind Dateien beschädigt oder weg. Ich hole die Originale.", len(bad))
 	if err := d.sources(); err != nil {
+		if errors.Is(err, pkgrepo.ErrOffline) && d.useOlderKernel(bad) {
+			return 0, d.hideBrokenKernels()
+		}
 		return 0, err
 	}
 	n := 0
@@ -138,6 +143,57 @@ func (d *debian) packages() (int, error) {
 		}
 	}
 	return n, nil
+}
+
+// useOlderKernel: Ohne Internet hilft ein älterer Kernel, wenn einer heil ist und sonst nichts kaputt.
+func (d *debian) useOlderKernel(bad []Damage) bool {
+	good, broken := false, []string{}
+	for _, k := range Kernels(d.root) {
+		if good = good || k.OK(); !k.OK() {
+			broken = append(broken, k.Version)
+		}
+	}
+	for _, b := range bad {
+		mine := false
+		for _, v := range broken {
+			mine = mine || strings.HasPrefix(b.Pkg.Name, "linux-") && strings.HasSuffix(b.Pkg.Name, "-"+v)
+		}
+		good = good && mine
+	}
+	return good
+}
+
+// hideBrokenKernels nimmt kaputte Kernel aus /boot, damit das Startmenü den heilen anbietet. Sie liegen in der Sicherung.
+func (d *debian) hideBrokenKernels() error {
+	for _, k := range Kernels(d.root) {
+		if k.OK() {
+			continue
+		}
+		d.log("Ohne Internet lässt sich Kernel %s nicht ersetzen. Ich stelle auf einen älteren um.", k.Version)
+		for _, f := range []string{k.Image, k.Initrd} {
+			if f == "" {
+				continue
+			}
+			if err := d.txn.Remove(f); err != nil {
+				return err
+			}
+		}
+		d.newKernel = true
+	}
+	return nil
+}
+
+// boots: Es gibt einen heilen Kernel, und das Startprogramm ist in Ordnung.
+func (d *debian) boots() bool {
+	good := false
+	for _, k := range Kernels(d.root) {
+		good = good || k.OK()
+	}
+	if dev := d.bootDisk(); good && dev != "" {
+		_, _, _, faults, err := d.loaderState(dev)
+		return err == nil && len(faults) == 0
+	}
+	return good
 }
 
 func (d *debian) sources() error {

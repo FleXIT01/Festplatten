@@ -76,7 +76,7 @@ func TestGrubConfig(t *testing.T) {
 	os.WriteFile(root+"/boot/initrd-1", []byte("k"), 0o644)
 	for _, c := range []struct{ cfg, want string }{
 		{"menuentry 'a' {\n linux /boot/vmlinuz-1 root=/dev/x /weg\n initrd /boot/initrd-1\n}", ""},
-		{"menuentry 'a' {\n linuxefi /vmlinuz-1 ro\n initrdefi /initrd-1\n}", ""},           // eigenes /boot
+		{"menuentry 'a' {\n linuxefi /vmlinuz-1 ro\n initrdefi /initrd-1\n}", ""},         // eigenes /boot
 		{"menuentry 'a' {\n linux /@/boot/vmlinuz-1 ro\n initrd /@/boot/initrd-1\n}", ""}, // btrfs
 		{"menuentry 'a' {\n linux /boot/vmlinuz-2 ro\n initrd /boot/initrd-1\n}", "vmlinuz-2"},
 		{"menuentry 'a' {\n}", "kein Kernel"},

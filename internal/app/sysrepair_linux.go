@@ -1,0 +1,264 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/distro"
+	"github.com/flexit01/festplatten/internal/smart"
+	"github.com/flexit01/festplatten/internal/sysrepair"
+	"github.com/flexit01/festplatten/internal/ui"
+)
+
+func cmdSysRepair(args []string) (err error) {
+	c := find("sysrepair")
+	fs := flags(c)
+	apply := fs.Bool("apply", false, "Reparieren, nicht nur untersuchen")
+	undo := fs.Bool("undo", false, "Die letzte Reparatur zurücknehmen")
+	partN := fs.Int("part", 0, "Partition mit dem System, falls es mehrere gibt")
+	force := fs.Bool("force", false, "Auch reparieren, wenn das Laufwerk Zeichen eines Defekts zeigt")
+	paths, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if os.Geteuid() != 0 {
+		return errors.New("die Systemreparatur braucht Administratorrechte (sudo)")
+	}
+	if runtime.GOARCH != "amd64" {
+		return errors.New("die Systemreparatur gibt es vorerst nur für Rechner mit Intel oder AMD (64 Bit)")
+	}
+	write := *apply || *undo
+	if len(paths) == 0 {
+		if paths, err = sysRepairDisks(); err != nil {
+			return err
+		}
+	}
+	if write && disk.WriteGuard != nil {
+		for _, p := range paths {
+			if err := disk.WriteGuard(p); err != nil {
+				return err
+			}
+		}
+	}
+	vols, err := sysrepair.Scan(paths, !write)
+	if err != nil {
+		return err
+	}
+	defer closeInto(&err, vols.Close)
+	sys, err := chooseSystem(vols, *partN)
+	if err != nil {
+		return err
+	}
+	name := sys.Name
+	if name == "" {
+		name = ui.T("Linux (Name nicht lesbar)")
+	}
+	ui.Header(ui.Tf("Systemreparatur: %s", name))
+	ui.Info("Gefunden auf %s", volumeName(sys.Vol))
+	if *undo {
+		return undoSystem(sys, vols)
+	}
+	sick := driveSick(sys.Vol.Disk)
+	rep, err := examine(sys, vols)
+	if err != nil {
+		return err
+	}
+	if rep.Family != "debian" {
+		return fmt.Errorf("diese Linux-Art kann fpt noch nicht reparieren")
+	}
+	if len(rep.Faults) == 0 {
+		ui.OK("Kernel, Startdateien und Programme sind in Ordnung.")
+		ui.Info("Startet es trotzdem nicht, liegt es eher an der Hardware, am BIOS/UEFI oder an der Grafik.")
+		return nil
+	}
+	if !*apply {
+		ui.Info("Geändert wurde nichts. Reparieren: fpt sysrepair %s --apply", sys.Vol.Disk)
+		return nil
+	}
+	if sick && !*force {
+		return errors.New("das Laufwerk zeigt Zeichen eines Defekts – zuerst die Daten sichern (fpt rescue), danach mit --force reparieren")
+	}
+	if !ui.ConfirmRisky("JA", "%s auf %s reparieren", name, volumeName(sys.Vol)) {
+		return errors.New("abgebrochen")
+	}
+	return repairSystem(sys, vols)
+}
+
+func closeInto(err *error, f func() error) {
+	if e := f(); e != nil && *err == nil {
+		*err = e
+	}
+}
+
+func volumeName(v *sysrepair.Volume) string {
+	if v.Part == 0 {
+		return v.Disk
+	}
+	return ui.Tf("%s, Partition %d", v.Disk, v.Part)
+}
+
+// sysRepairDisks sind alle Laufwerke außer dem, von dem gerade gestartet wurde.
+func sysRepairDisks() ([]string, error) {
+	l, err := disk.List()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, i := range l {
+		if !i.System && i.Size > 0 && !strings.HasPrefix(i.Path, "/dev/loop") && !strings.HasPrefix(i.Path, "/dev/sr") {
+			out = append(out, i.Path)
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("kein Laufwerk gefunden, das sich reparieren lässt – das laufende System kann sich nicht selbst reparieren, dafür den fpt-Live-Stick starten")
+	}
+	return out, nil
+}
+
+func chooseSystem(vols sysrepair.Volumes, partN int) (sysrepair.Candidate, error) {
+	none := sysrepair.Candidate{}
+	if busy := sysrepair.Busy(vols); len(busy) > 0 {
+		return none, fmt.Errorf("gerade in Verwendung: %s – das laufende System kann sich nicht selbst reparieren, dafür den fpt-Live-Stick starten", strings.Join(busy, ", "))
+	}
+	all, err := sysrepair.FindSystems(vols, os.TempDir())
+	if err != nil {
+		return none, err
+	}
+	var hit []sysrepair.Candidate
+	for _, s := range all {
+		if partN == 0 || s.Vol.Part == partN {
+			hit = append(hit, s)
+		}
+	}
+	if len(hit) == 1 {
+		return hit[0], nil
+	}
+	if len(hit) > 1 {
+		for _, s := range hit {
+			ui.Info("%s: %s", volumeName(s.Vol), s.Name)
+		}
+		return none, errors.New("es gibt mehrere Systeme – das richtige mit GERÄT und --part N auswählen")
+	}
+	for _, v := range vols {
+		if strings.HasPrefix(v.Type, "LUKS") || v.Type == "LVM2-PV" {
+			return none, fmt.Errorf("%s ist %s – solche Systeme kann fpt noch nicht reparieren", volumeName(v), v.Type)
+		}
+	}
+	return none, errors.New("kein Linux-System gefunden")
+}
+
+// driveSick sagt, ob das Laufwerk selbst am Ende ist. Dann ist jede Reparatur gefährlich.
+func driveSick(path string) bool {
+	d, err := openRead(path, false)
+	if err != nil {
+		return false
+	}
+	defer d.Close()
+	s, err := smart.Read(d)
+	if err != nil || s == nil {
+		ui.Info("Gesundheitswerte gibt dieses Laufwerk nicht heraus.")
+		return false
+	}
+	if s.Health == "SCHLECHT" {
+		ui.Err("Das Laufwerk selbst ist krank (%s). Zuerst die Daten sichern.", ui.T(s.Health))
+		return true
+	}
+	return false
+}
+
+// inside hängt das System ein, führt f aus und hängt es in jedem Fall wieder aus.
+func inside(sys sysrepair.Candidate, vols sysrepair.Volumes, write bool, f func(*sysrepair.Mounted) error) (err error) {
+	dir, err := os.MkdirTemp("", "fpt-system")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(dir)
+	m, err := sysrepair.Mount(sys, vols, dir, write)
+	if err != nil {
+		return err
+	}
+	defer closeInto(&err, m.Close)
+	return f(m)
+}
+
+func examine(sys sysrepair.Candidate, vols sysrepair.Volumes) (rep *sysrepair.Report, err error) {
+	ui.Info("Ich untersuche das System, dabei wird nur gelesen …")
+	err = inside(sys, vols, false, func(m *sysrepair.Mounted) error {
+		rep, err = sysrepair.Diagnose(m, runtime.GOARCH)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range rep.Notes {
+		ui.Info("%s", n)
+	}
+	for _, f := range rep.Faults {
+		ui.Warn("%s", f)
+	}
+	return rep, nil
+}
+
+func repairSystem(sys sysrepair.Candidate, vols sysrepair.Volumes) error {
+	for _, v := range vols {
+		if v.Disk != sys.Vol.Disk {
+			continue
+		}
+		changed, err := sysrepair.CheckFS(v, true)
+		if err != nil {
+			return err
+		}
+		if changed {
+			ui.OK("Dateisystem auf %s ausgebessert.", volumeName(v))
+		}
+	}
+	var res *sysrepair.Result
+	err := inside(sys, vols, true, func(m *sysrepair.Mounted) (err error) {
+		res, err = sysrepair.RepairDebian(m.Root, sysrepair.Options{Client: distro.NewClient(), Arch: runtime.GOARCH, Now: time.Now(), Mounted: m,
+			Log: func(f string, a ...any) { ui.Info(f, a...) }})
+		return err
+	})
+	if err != nil {
+		ui.Info("Nochmals versuchen geht jederzeit. Alles zurücknehmen: fpt sysrepair %s --undo", sys.Vol.Disk)
+		return err
+	}
+	if len(res.Remains) > 0 {
+		for _, r := range res.Remains {
+			ui.Warn("%s", r)
+		}
+		if res.Boots {
+			return errors.New("das System sollte wieder starten, ganz in Ordnung ist es aber noch nicht – mit Internet noch einmal reparieren")
+		}
+		return errors.New("das System ist noch nicht ganz in Ordnung")
+	}
+	ui.OK("Repariert. Alles ist noch einmal geprüft und stimmt jetzt.")
+	ui.Info("Jetzt den Stick abstecken und neu starten. Falls etwas nicht passt: fpt sysrepair %s --undo", sys.Vol.Disk)
+	return nil
+}
+
+func undoSystem(sys sysrepair.Candidate, vols sysrepair.Volumes) error {
+	if !ui.ConfirmRisky("JA", "Letzte Reparatur auf %s zurücknehmen", volumeName(sys.Vol)) {
+		return errors.New("abgebrochen")
+	}
+	return inside(sys, vols, true, func(m *sysrepair.Mounted) error {
+		b := sysrepair.Backups(m.Root)
+		if len(b) == 0 {
+			return errors.New("es gibt keine Reparatur, die sich zurücknehmen lässt")
+		}
+		dev := sys.Vol.Disk
+		if v := m.Where["/boot"]; v != nil {
+			dev = v.Disk
+		}
+		n, err := sysrepair.Undo(m.Root, b[0], dev)
+		if err != nil {
+			return err
+		}
+		ui.OK("%d Änderungen zurückgenommen.", n)
+		return nil
+	})
+}

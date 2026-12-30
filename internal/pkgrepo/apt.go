@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -263,6 +264,9 @@ func OpenApt(c *distro.Client, root, arch string, want func(name string) bool) (
 		return nil, err
 	}
 	a := &Apt{Arch: arch, Want: want, Packages: map[string][]*Package{}}
+	if err := online(c, src); err != nil {
+		return nil, err
+	}
 	good := 0
 	for _, s := range src {
 		if len(s.Archs) > 0 && !contains(s.Archs, arch) {
@@ -558,4 +562,25 @@ func cmpDebPart(a, b string) int {
 		}
 	}
 	return 0
+}
+
+// ErrOffline: Kein Server der Paketquellen antwortet.
+var ErrOffline = errors.New("keine Verbindung zu den Paketquellen – das Internet fehlt")
+
+// online prüft vorab, ob überhaupt ein Server antwortet. Sonst liefe jede Quelle einzeln in alle Wartezeiten.
+func online(c *distro.Client, src []AptSource) error {
+	seen := map[string]bool{}
+	var last error
+	for _, s := range src {
+		if u, err := url.Parse(s.URI); err == nil && u.Host != "" && !seen[u.Host] && len(seen) < 3 {
+			seen[u.Host] = true
+			if last = c.Reachable(s.URI); last == nil {
+				return nil
+			}
+		}
+	}
+	if last == nil {
+		return nil
+	}
+	return fmt.Errorf("%w (%v)", ErrOffline, last)
 }
