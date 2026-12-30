@@ -4,12 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"os/exec"
-	"path/filepath"
 	"runtime"
 	"strings"
 
-	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/part"
@@ -18,18 +15,19 @@ import (
 
 func init() {
 	register(&command{name: "bootrepair", aliases: []string{"startreparatur", "bootfix-win"}, group: "Partitionen",
-		short: "Windows-Startreparatur: EFI-Bootdateien wiederherstellen (z. B. nach Klonen oder MBR→GPT)",
+		short: "Windows-Startreparatur: Startdateien und Startmenü (BCD) wiederherstellen (z. B. nach Klonen oder MBR→GPT)",
 		usage: `bootrepair GERÄT [--apply]
-       Findet die EFI-Systempartition (ESP) und die Windows-Partition, prüft die Boot-Dateien und stellt
-       bei Bedarf bootmgfw.efi an den Standard- und Ausweichpfad der ESP wieder her (--apply, Linux+root).
-       Den BCD-Speicher baut nur Windows selbst neu auf: in der Wiederherstellung „bcdboot C:\Windows“.`,
+       Prüft, ob Windows davon starten kann, bei UEFI und BIOS. Mit --apply legt fpt fehlende oder beschädigte Startdateien
+       und das Startmenü (BCD) neu an, auch wenn die EFI-Partition zerstört ist. Die Dateien kommen aus dem Windows-Ordner
+       auf dem Laufwerk, Internet braucht es keines. Zurücknehmen: fpt sysrepair GERÄT --undo.
+       Reparieren geht nur unter Linux mit root, am einfachsten vom fpt-Live-Stick.`,
 		run: cmdBootRepair})
 }
 
 func cmdBootRepair(args []string) error {
 	c := find("bootrepair")
 	fs := flags(c)
-	apply := fs.Bool("apply", false, "Bootdateien tatsächlich wiederherstellen (Linux, root)")
+	apply := fs.Bool("apply", false, "Startdateien und Startmenü wiederherstellen (Linux, root)")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -37,12 +35,10 @@ func cmdBootRepair(args []string) error {
 	if err := need(pos, 1, c); err != nil {
 		return err
 	}
-	var d disk.Device
-	if *apply {
-		d, _, err = openForWrite(pos[0], false, false)
-	} else {
-		d, err = openRead(pos[0], false)
+	if *apply || runtime.GOOS == "linux" && os.Geteuid() == 0 && runtime.GOARCH == "amd64" {
+		return repairWindowsBoot(pos[0], *apply)
 	}
+	d, err := openRead(pos[0], false)
 	if err != nil {
 		return err
 	}
@@ -87,18 +83,8 @@ func cmdBootRepair(args []string) error {
 	} else {
 		ui.Info("bootmgfw.efi gefunden (%s).", ui.SI(int64(len(boot))))
 	}
-	if !*apply {
-		ui.Info("Mit --apply wird bootmgfw.efi auf die ESP geschrieben (Standardpfad \\EFI\\Microsoft\\Boot\\ und Ausweichpfad \\EFI\\BOOT\\bootx64.efi).")
-		ui.Info("Danach den BCD-Speicher in der Windows-Wiederherstellung neu aufbauen: bcdboot C:\\Windows /s S: /f UEFI")
-		return nil
-	}
-	if runtime.GOOS != "linux" || os.Getuid() != 0 {
-		return fmt.Errorf("--apply braucht Linux und root (die ESP wird eingebunden)")
-	}
-	if boot == nil {
-		return fmt.Errorf("ohne bootmgfw.efi keine Wiederherstellung möglich")
-	}
-	return applyBoot(disk.ResolvePath(pos[0]), esp, int64(t.SectorSize), boot)
+	ui.Info("Genau untersuchen und reparieren geht mit Administratorrechten unter Linux, am einfachsten vom fpt-Live-Stick: fpt bootrepair %s --apply", pos[0])
+	return nil
 }
 
 func hasWindows(d disk.Device, off int64) bool {
@@ -134,41 +120,4 @@ func readWindowsFile(d disk.Device, off int64, path string) ([]byte, error) {
 		}
 	}
 	return nil, fmt.Errorf("%s nicht gefunden", path)
-}
-
-// applyBoot bindet die ESP ein und legt die Bootdateien an (Linux+root).
-func applyBoot(devPath string, esp *part.Partition, ss int64, boot []byte) error {
-	off := int64(esp.StartLBA) * ss
-	size := int64(esp.Sectors()) * ss
-	loop, err := losetupRegion(devPath, off, size)
-	if err != nil {
-		return err
-	}
-	defer exec.Command("losetup", "-d", loop).Run()
-	mnt, err := os.MkdirTemp("", "fpt-esp-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(mnt)
-	if out, err := exec.Command("mount", "-t", "vfat", loop, mnt).CombinedOutput(); err != nil {
-		return fmt.Errorf("ESP einbinden: %v\n%s", err, out)
-	}
-	defer exec.Command("umount", mnt).Run()
-	targets := []string{
-		filepath.Join(mnt, "EFI", "Microsoft", "Boot", "bootmgfw.efi"),
-		filepath.Join(mnt, "EFI", "BOOT", "bootx64.efi"),
-	}
-	for _, tgt := range targets {
-		if err := os.MkdirAll(filepath.Dir(tgt), 0o755); err != nil {
-			return err
-		}
-		if err := atomicfile.Write(tgt, boot, 0o644); err != nil {
-			return err
-		}
-		ui.OK("geschrieben: %s", strings.TrimPrefix(tgt, mnt))
-	}
-	exec.Command("sync").Run()
-	ui.OK("EFI-Bootdateien wiederhergestellt. Jetzt den BCD-Speicher in der Windows-Wiederherstellung neu aufbauen:")
-	ui.Println("  bcdboot C:\\Windows /s S: /f UEFI    (S: = EFI-Systempartition)")
-	return nil
 }

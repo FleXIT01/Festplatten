@@ -15,7 +15,7 @@ import (
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
-func cmdSysRepair(args []string) (err error) {
+func cmdSysRepair(args []string) error {
 	c := find("sysrepair")
 	fs := flags(c)
 	apply := fs.Bool("apply", false, "Reparieren, nicht nur untersuchen")
@@ -26,13 +26,18 @@ func cmdSysRepair(args []string) (err error) {
 	if err != nil {
 		return err
 	}
+	return repairSystems(paths, *partN, repairJob{apply: *apply, undo: *undo, force: *force})
+}
+
+// repairSystems untersucht oder repariert alles, was auf den Laufwerken startet.
+func repairSystems(paths []string, partN int, do repairJob) (err error) {
 	if os.Geteuid() != 0 {
 		return errors.New("die Systemreparatur braucht Administratorrechte (sudo)")
 	}
 	if runtime.GOARCH != "amd64" {
 		return errors.New("die Systemreparatur gibt es vorerst nur für Rechner mit Intel oder AMD (64 Bit)")
 	}
-	write := *apply || *undo
+	write := do.apply || do.undo
 	if len(paths) == 0 {
 		if paths, err = sysRepairDisks(); err != nil {
 			return err
@@ -50,20 +55,56 @@ func cmdSysRepair(args []string) (err error) {
 		return err
 	}
 	defer closeInto(&err, func() error { return vols.Close() })
-	if err := vols.OpenNested(askLUKS, write); err != nil {
-		return err
+	if !do.windowsOnly {
+		if err := vols.OpenNested(askLUKS, write); err != nil {
+			return err
+		}
 	}
-	sys, err := chooseSystem(vols, *partN)
+	sys, wins, err := chooseSystems(vols, partN, do.windowsOnly)
 	if err != nil {
 		return err
 	}
+	var bad []error
+	for _, w := range wins { // zuerst: Eine zerstörte EFI-Partition braucht auch Linux
+		if err := do.windows(w, &vols); err != nil {
+			bad = append(bad, err)
+		}
+	}
+	if sys != nil {
+		if err := do.linux(*sys, vols); err != nil {
+			bad = append(bad, err)
+		}
+	}
+	for i := 0; i+1 < len(bad); i++ {
+		ui.Err("%v", bad[i])
+	}
+	if len(bad) > 0 {
+		return bad[len(bad)-1]
+	}
+	return nil
+}
+
+type repairJob struct{ apply, undo, force, windowsOnly bool }
+
+// may prüft vor dem ersten Schreiben das Laufwerk und holt das Ja.
+func (j repairJob) may(sick bool, name, where string) error {
+	if sick && !j.force {
+		return errors.New("das Laufwerk zeigt Zeichen eines Defekts – zuerst die Daten sichern (fpt rescue), danach mit --force reparieren")
+	}
+	if !ui.ConfirmRisky("JA", "%s auf %s reparieren", name, where) {
+		return errors.New("abgebrochen")
+	}
+	return nil
+}
+
+func (j repairJob) linux(sys sysrepair.Candidate, vols sysrepair.Volumes) error {
 	name := sys.Name
 	if name == "" {
 		name = ui.T("Linux (Name nicht lesbar)")
 	}
 	ui.Header(ui.Tf("Systemreparatur: %s", name))
 	ui.Info("Gefunden auf %s", volumeName(sys.Vol))
-	if *undo {
+	if j.undo {
 		return undoSystem(sys, vols)
 	}
 	sick := driveSick(sys.Vol.Disk)
@@ -79,15 +120,12 @@ func cmdSysRepair(args []string) (err error) {
 		ui.Info("Startet es trotzdem nicht, liegt es eher an der Hardware, am BIOS/UEFI oder an der Grafik.")
 		return nil
 	}
-	if !*apply {
+	if !j.apply {
 		ui.Info("Geändert wurde nichts. Reparieren: fpt sysrepair %s --apply", sys.Vol.Disk)
 		return nil
 	}
-	if sick && !*force {
-		return errors.New("das Laufwerk zeigt Zeichen eines Defekts – zuerst die Daten sichern (fpt rescue), danach mit --force reparieren")
-	}
-	if !ui.ConfirmRisky("JA", "%s auf %s reparieren", name, volumeName(sys.Vol)) {
-		return errors.New("abgebrochen")
+	if err := j.may(sick, name, volumeName(sys.Vol)); err != nil {
+		return err
 	}
 	return repairSystem(sys, vols)
 }
@@ -137,14 +175,17 @@ func sysRepairDisks() ([]string, error) {
 	return out, nil
 }
 
-func chooseSystem(vols sysrepair.Volumes, partN int) (sysrepair.Candidate, error) {
-	none := sysrepair.Candidate{}
+// chooseSystems sucht ein Linux und alle Windows. Mit partN gilt nur, was auf dieser Partition liegt.
+func chooseSystems(vols sysrepair.Volumes, partN int, windowsOnly bool) (*sysrepair.Candidate, []*sysrepair.WinSystem, error) {
 	if busy := sysrepair.Busy(vols); len(busy) > 0 {
-		return none, fmt.Errorf("gerade in Verwendung: %s – das laufende System kann sich nicht selbst reparieren, dafür den fpt-Live-Stick starten", strings.Join(busy, ", "))
+		return nil, nil, fmt.Errorf("gerade in Verwendung: %s – das laufende System kann sich nicht selbst reparieren, dafür den fpt-Live-Stick starten", strings.Join(busy, ", "))
 	}
-	all, err := sysrepair.FindSystems(vols, os.TempDir())
-	if err != nil {
-		return none, err
+	var all []sysrepair.Candidate
+	var err error
+	if !windowsOnly {
+		if all, err = sysrepair.FindSystems(vols, os.TempDir()); err != nil {
+			return nil, nil, err
+		}
 	}
 	var hit []sysrepair.Candidate
 	for _, s := range all {
@@ -152,21 +193,44 @@ func chooseSystem(vols sysrepair.Volumes, partN int) (sysrepair.Candidate, error
 			hit = append(hit, s)
 		}
 	}
-	if len(hit) == 1 {
-		return hit[0], nil
-	}
 	if len(hit) > 1 {
 		for _, s := range hit {
 			ui.Info("%s: %s", volumeName(s.Vol), s.Name)
 		}
-		return none, errors.New("es gibt mehrere Systeme – das richtige mit GERÄT und --part N auswählen")
+		return nil, nil, errors.New("es gibt mehrere Systeme – das richtige mit GERÄT und --part N auswählen")
+	}
+	found, notes, err := sysrepair.FindWindows(vols, os.TempDir())
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, n := range notes {
+		ui.Info("%s", n)
+	}
+	var wins []*sysrepair.WinSystem
+	for _, w := range found {
+		ok := partN == 0
+		for _, v := range w.Vols {
+			ok = ok || v.Part == partN
+		}
+		if ok {
+			wins = append(wins, w)
+		}
+	}
+	if len(hit) == 1 {
+		return &hit[0], wins, nil
+	}
+	if len(wins) > 0 {
+		return nil, wins, nil
+	}
+	if windowsOnly {
+		return nil, nil, errors.New("kein Windows gefunden")
 	}
 	for _, v := range vols {
 		if strings.HasPrefix(v.Type, "LUKS") && !vols.Opened(v) {
-			return none, fmt.Errorf("%s ist verschlüsselt (%s) – ohne das richtige Kennwort kann fpt dort nichts reparieren", volumeName(v), v.Type)
+			return nil, nil, fmt.Errorf("%s ist verschlüsselt (%s) – ohne das richtige Kennwort kann fpt dort nichts reparieren", volumeName(v), v.Type)
 		}
 	}
-	return none, errors.New("kein Linux-System gefunden")
+	return nil, nil, errors.New("kein Linux und kein Windows gefunden")
 }
 
 // driveSick sagt, ob das Laufwerk selbst am Ende ist. Dann ist jede Reparatur gefährlich.
@@ -278,4 +342,8 @@ func undoSystem(sys sysrepair.Candidate, vols sysrepair.Volumes) error {
 		ui.OK("%d Änderungen zurückgenommen.", n)
 		return nil
 	})
+}
+
+func repairWindowsBoot(dev string, apply bool) error {
+	return repairSystems([]string{disk.ResolvePath(dev)}, 0, repairJob{apply: apply, windowsOnly: true})
 }

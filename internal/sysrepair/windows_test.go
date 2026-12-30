@@ -49,7 +49,10 @@ func hive(t *testing.T, path string, f func(root *winreg.Node)) []byte {
 }
 
 func fakeWindows(t *testing.T) string {
-	dir := t.TempDir()
+	dir := os.Getenv("FPT_FAKE_WINDOWS") // für ein Testlaufwerk
+	if dir == "" {
+		dir = t.TempDir()
+	}
 	files := map[string][]byte{
 		"Boot/EFI/bootmgfw.efi": program(1), "Boot/EFI/bootmgr.efi": program(2), "Boot/EFI/memtest.efi": program(3),
 		"Boot/EFI/de-DE/bootmgfw.efi.mui": []byte("deutsch"), "Boot/EFI/boot.pnd.stl": []byte("wartet"),

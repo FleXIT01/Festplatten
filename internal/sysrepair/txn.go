@@ -70,15 +70,6 @@ func Begin(root string, now time.Time) (*Txn, error) {
 	return t, syncDir(base)
 }
 
-func syncDir(d string) error {
-	f, err := os.Open(d)
-	if err != nil {
-		return err
-	}
-	defer f.Close()
-	return f.Sync()
-}
-
 func (t *Txn) note(r record) error {
 	b, err := json.Marshal(r)
 	if err != nil {

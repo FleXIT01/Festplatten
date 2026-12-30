@@ -24,3 +24,12 @@ func owner(st os.FileInfo) (uid, gid int) {
 	}
 	return 0, 0
 }
+
+func syncDir(d string) error {
+	f, err := os.Open(d)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	return f.Sync()
+}
