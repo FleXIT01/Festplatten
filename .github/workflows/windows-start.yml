@@ -1,0 +1,54 @@
+name: Windows-Startdateien
+
+# Vergleicht das Startmenü (BCD), das fpt baut, mit dem von Windows selbst (bcdboot, bcdedit).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["internal/bcd/**", "internal/winreg/**", ".github/workflows/windows-start.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  bcd:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: Windows legt seine Startdateien an
+        shell: pwsh
+        run: |
+          foreach ($art in 'gpt', 'mbr') {
+            $vhd = Join-Path $env:RUNNER_TEMP "$art.vhd"
+            $mach = if ($art -eq 'gpt') { "convert gpt`r`ncreate partition efi size=200`r`nformat quick fs=fat32`r`nassign letter=S" } else { "convert mbr`r`ncreate partition primary size=200`r`nformat quick fs=ntfs`r`nactive`r`nassign letter=T" }
+            "create vdisk file=`"$vhd`" maximum=300 type=expandable`r`nselect vdisk file=`"$vhd`"`r`nattach vdisk`r`n$mach" | Set-Content -Encoding ascii "$env:RUNNER_TEMP\dp.txt"
+            diskpart /s "$env:RUNNER_TEMP\dp.txt" | Out-Host
+            if ($LASTEXITCODE -ne 0) { throw "diskpart $art" }
+          }
+          bcdboot C:\Windows /s S: /f UEFI /l en-us; if ($LASTEXITCODE -ne 0) { throw 'bcdboot UEFI' }
+          bcdboot C:\Windows /s T: /f BIOS /l en-us; if ($LASTEXITCODE -ne 0) { throw 'bcdboot BIOS' }
+          Get-Disk | Format-List Number, PartitionStyle, Guid, Signature | Out-Host
+          Get-Partition | Format-List DiskNumber, PartitionNumber, DriveLetter, Offset, Guid | Out-Host
+          bcdedit /store S:\EFI\Microsoft\Boot\BCD /enum all /v | Out-Host
+          Copy-Item S:\EFI\Microsoft\Boot\BCD "$env:RUNNER_TEMP\uefi.bcd" -Force
+          Copy-Item T:\Boot\BCD "$env:RUNNER_TEMP\bios.bcd" -Force
+      - name: Inhalt zeigen
+        shell: pwsh
+        run: |
+          foreach ($f in 'uefi', 'bios') { $env:FPT_BCD = "$env:RUNNER_TEMP\$f.bcd"; go test ./internal/bcd -run TestDump -v }
+          Get-ChildItem S:\, T:\ -Recurse -File -Force | Where-Object FullName -notmatch '\\[a-z]{2}-[A-Za-z-]+\\' | ForEach-Object { "$($_.FullName) $($_.Length)" }
+          Get-ChildItem C:\Windows\Boot -Recurse -File -Force | Where-Object FullName -notmatch '\\[a-z]{2}-[A-Za-z-]+\\' | ForEach-Object { "$($_.FullName) $($_.Length)" }
+      - name: Windows liest den Speicher von fpt
+        shell: pwsh
+        run: |
+          $env:FPT_BCD_NEU = "$env:RUNNER_TEMP\fpt.bcd"
+          go test ./internal/bcd -run TestWriteExample -v
+          $aus = bcdedit /store $env:FPT_BCD_NEU /enum all /v; $aus | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw 'bcdedit liest den Speicher nicht' }
+          foreach ($w in 'winload.efi', 'bootmgfw.efi', 'Windows 11', '{00000001-0000-0000-0000-000000000000}') { if (-not ($aus -match [regex]::Escape($w))) { throw "$w fehlt" } }
+          bcdedit /store $env:FPT_BCD_NEU /timeout 7; if ($LASTEXITCODE -ne 0) { throw 'bcdedit schreibt nicht' }
+          bcdedit /store $env:FPT_BCD_NEU /create /d "Probe" /application osloader; if ($LASTEXITCODE -ne 0) { throw 'bcdedit legt keinen Eintrag an' }
