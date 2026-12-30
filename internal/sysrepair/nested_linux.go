@@ -81,6 +81,16 @@ func (vs *Volumes) openLUKS(v *Volume, ask func(*Volume, int) []byte, write bool
 	return ErrLocked
 }
 
+// dmsetup: Ohne laufenden udev-Dienst (Live-Stick) legt es die Gerätedateien selbst an.
+func dmsetup(args ...string) *exec.Cmd {
+	c := exec.Command("dmsetup", args...)
+	c.Env = append(os.Environ(), "LC_ALL=C")
+	if _, err := os.Stat("/run/udev/control"); err != nil {
+		c.Env = append(c.Env, "DM_DISABLE_UDEV=1")
+	}
+	return c
+}
+
 // mapped legt ein Gerät an und merkt sich, was darin steckt.
 func (vs *Volumes) mapped(parent *Volume, name, id, table string, write bool) (*Volume, error) {
 	if _, err := os.Stat("/dev/mapper/" + name); err == nil {
@@ -90,7 +100,7 @@ func (vs *Volumes) mapped(parent *Volume, name, id, table string, write bool) (*
 	if !write {
 		args = append(args, "--readonly")
 	}
-	c := exec.Command("dmsetup", args...)
+	c := dmsetup(args...)
 	c.Stdin = strings.NewReader(table) // nicht als Argument: Der Schlüssel stünde sonst in der Prozessliste
 	if out, err := c.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("%s öffnen: %w\n%s", name, err, tail(string(out)))
@@ -184,7 +194,7 @@ func (vs Volumes) closeMapped() error {
 		var err error
 		var out []byte
 		for try := 0; try < 30; try++ {
-			if out, err = exec.Command("dmsetup", "remove", v.mapper).CombinedOutput(); err == nil {
+			if out, err = dmsetup("remove", v.mapper).CombinedOutput(); err == nil {
 				break
 			}
 			sleepShort()
@@ -217,7 +227,7 @@ func (vs Volumes) nameLikeSystem(crypttab []byte) error {
 			if v.mapper != old {
 				continue
 			}
-			if out, err := exec.Command("dmsetup", "rename", old, e.name).CombinedOutput(); err != nil {
+			if out, err := dmsetup("rename", old, e.name).CombinedOutput(); err != nil {
 				return fmt.Errorf("%s: %w\n%s", e.name, err, tail(string(out)))
 			}
 			v.mapper, v.Dev = e.name, "/dev/mapper/"+e.name

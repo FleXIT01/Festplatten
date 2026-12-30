@@ -39,9 +39,10 @@ jobs:
       - name: Inhalt zeigen
         shell: pwsh
         run: |
-          foreach ($f in 'uefi', 'bios') { $env:FPT_BCD = "$env:RUNNER_TEMP\$f.bcd"; go test ./internal/bcd -run TestDump -v }
-          Get-ChildItem S:\, T:\ -Recurse -File -Force | Where-Object FullName -notmatch '\\[a-z]{2}-[A-Za-z-]+\\' | ForEach-Object { "$($_.FullName) $($_.Length)" }
-          Get-ChildItem C:\Windows\Boot -Recurse -File -Force | Where-Object FullName -notmatch '\\[a-z]{2}-[A-Za-z-]+\\' | ForEach-Object { "$($_.FullName) $($_.Length)" }
+          foreach ($f in 'uefi', 'bios') { $env:FPT_BCD = "$env:RUNNER_TEMP\$f.bcd"; go test ./internal/bcd -run "TestDump|TestLikeWindows" -v; if ($LASTEXITCODE -ne 0) { throw $f } }
+          Get-ChildItem S:\, T:\ -ErrorAction SilentlyContinue -Recurse -File -Force | Where-Object FullName -notmatch '\\[a-z]{2}-[A-Za-z-]+\\' | ForEach-Object { "$($_.FullName) $($_.Length)" }
+          Get-ChildItem C:\Windows\Boot -ErrorAction SilentlyContinue -Recurse -File -Force | Where-Object FullName -notmatch '\\[a-z]{2}-[A-Za-z-]+\\' | ForEach-Object { "$($_.FullName) $($_.Length)" }
+          exit 0
       - name: Windows liest den Speicher von fpt
         shell: pwsh
         run: |

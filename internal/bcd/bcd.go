@@ -145,9 +145,9 @@ func Build(c Config, now time.Time) ([]byte, error) {
 		l.text(0x23000003, s.ResumeID.String())
 		l.number(0x25000020, 0) // Datenausführungsverhinderung: OptIn
 		l.number(0x250000c2, 1) // Startmenü im neuen Stil
+		l.number(0x17000077, 0x15000075)
 		if c.UEFI {
 			l.yes(0x16000060)
-			l.number(0x17000077, 0x15000075)
 		}
 		r := add(s.ResumeID.String(), 0x10200004)
 		r.part(0x11000001, s.Where)
@@ -158,9 +158,9 @@ func Build(c Config, now time.Time) ([]byte, error) {
 		r.part(0x21000001, s.Where)
 		r.text(0x22000002, `\hiberfil.sys`)
 		r.number(0x25000008, 1)
+		r.number(0x17000077, 0x15000075)
 		if c.UEFI {
 			r.yes(0x16000060)
-			r.number(0x17000077, 0x15000075)
 		}
 		order = append(order, s.ID.String())
 	}
