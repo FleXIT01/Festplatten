@@ -219,8 +219,21 @@ func (p *Pacman) parse(b []byte, base string, want func(string) bool) error {
 		x := p.pkg(m["NAME"], m["VERSION"], m["ARCH"], base+"/"+m["FILENAME"], sig)
 		x.SHA256 = strings.ToLower(m["SHA256SUM"])
 		x.Size, _ = strconv.ParseInt(m["CSIZE"], 10, 64)
+		x.Depends, x.Provides = bareNames(m["DEPENDS"]), bareNames(m["PROVIDES"])
 		p.Packages[x.Name] = append(p.Packages[x.Name], x)
 	}
+}
+
+// bareNames: ein Name je Zeile, ohne die Angabe zur Version.
+func bareNames(s string) []string {
+	var out []string
+	for _, l := range strings.Fields(s) {
+		if i := strings.IndexAny(l, "<>="); i >= 0 {
+			l = l[:i]
+		}
+		out = append(out, l)
+	}
+	return out
 }
 
 // pkg: Die Signatur steht in der Liste oder, bei neueren, als eigene Datei neben dem Paket.

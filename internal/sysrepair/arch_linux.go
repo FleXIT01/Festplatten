@@ -68,7 +68,7 @@ func (d *arch) open() error {
 	if err := d.newSources(pkgrepo.LostPacmanSources(d.root)...); err != nil {
 		return err
 	}
-	p, err := pkgrepo.OpenPacman(d.Client, d.root, map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[d.Arch], func(n string) bool { return have[n] || strings.HasPrefix(n, "linux") })
+	p, err := pkgrepo.OpenPacman(d.Client, d.root, map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[d.Arch], func(n string) bool { return d.traced || have[n] || strings.HasPrefix(n, "linux") })
 	if err != nil {
 		return fmt.Errorf("Paketquellen: %w", err)
 	}

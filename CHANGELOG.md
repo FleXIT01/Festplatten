@@ -11,6 +11,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Grundsystems zerstört sind.
   - Zuerst liest fpt nur und sagt, was kaputt ist. Repariert wird erst mit `--apply` und nach einer Rückfrage.
   - Ersatz kommt aus den Paketquellen des Systems und wird nur mit gültiger Signatur eingebaut. Dafür braucht es Internet.
+  - Ist sogar die Liste der installierten Pakete zerstört, baut fpt sie wieder auf: bei Debian und Ubuntu aus den
+    Sicherungen des Systems, bei Fedora, Rocky, openSUSE, Arch und Verwandten aus den Protokollen der Paketverwaltung.
   - Eigene Dateien und Einstellungen bleiben. Ersetztes wird gesichert, `--undo` nimmt die letzte Reparatur zurück.
   - Für Systeme mit apt, rpm oder pacman, auch auf LUKS, LVM und btrfs. Systeme mit schreibgeschütztem Kern
     (z. B. Silverblue, Bazzite, SteamOS) erkennt fpt und lässt sie unverändert. ARM, Alpine und Void folgen später.

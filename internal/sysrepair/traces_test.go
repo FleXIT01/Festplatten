@@ -39,7 +39,9 @@ func TestTracePacman(t *testing.T) {
 
 func TestTraceRPM(t *testing.T) {
 	r := t.TempDir()
-	line := func(verb, nevra string) string { return "2026-01-01T10:00:00+0000 SUBDEBUG " + verb + ": " + nevra + "\n" }
+	line := func(verb, nevra string) string {
+		return "2026-01-01T10:00:00+0000 SUBDEBUG " + verb + ": " + nevra + "\n"
+	}
 	put(t, r+"/var/log/dnf.rpm.log.1", line("Installed", "filesystem-3.18-1.fc45.x86_64")+line("Installed", "glibc-2.43-1.fc45.x86_64")+
 		line("Installed", "kernel-core-7.1.0-300.fc45.x86_64")+line("Installed", "vim-2:9.1-1.fc45.x86_64"), 0o644)
 	put(t, r+"/var/log/dnf.rpm.log", line("Upgrade", "glibc-2.44-1.fc45.x86_64")+line("Upgraded", "glibc-2.43-1.fc45.x86_64")+

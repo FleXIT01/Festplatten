@@ -60,7 +60,47 @@ func (d *repair) resolve() (have []*Installed, from []*pkgrepo.Package, err erro
 		}
 		take(p, q)
 	}
+	for _, n := range missingDeps(from, func(n string) *pkgrepo.Package {
+		q, err := d.fam.find(n, "")
+		if err != nil {
+			return nil
+		}
+		return q
+	}) {
+		d.log("%s steht nicht im Protokoll, wird aber gebraucht.", n.Name)
+		take(&Installed{Name: n.Name}, n)
+	}
 	return have, from, nil
+}
+
+// missingDeps: Was ein Paket braucht, war auch installiert, selbst wenn das Protokoll es nicht nennt. Kennt die Quelle zu
+// einer Angabe kein Paket mit genau diesem Namen, bleibt sie außen vor, denn dann ist nicht klar, welches es war.
+func missingDeps(pkgs []*pkgrepo.Package, find func(string) *pkgrepo.Package) []*pkgrepo.Package {
+	there := map[string]bool{}
+	mark := func(p *pkgrepo.Package) {
+		there[p.Name] = true
+		for _, n := range p.Provides {
+			there[n] = true
+		}
+	}
+	for _, p := range pkgs {
+		mark(p)
+	}
+	var out []*pkgrepo.Package
+	for todo := pkgs; len(todo) > 0; {
+		p := todo[0]
+		todo = todo[1:]
+		for _, n := range p.Depends {
+			if there[n] {
+				continue
+			}
+			if q := find(n); q != nil {
+				mark(q)
+				out, todo = append(out, q), append(todo[:len(todo):len(todo)], q)
+			}
+		}
+	}
+	return out
 }
 
 // rebuild ersetzt alles, was vom Original abweicht. Die Pakete bleiben liegen, bis register sie eingetragen hat.
