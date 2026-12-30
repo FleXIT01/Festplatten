@@ -6,6 +6,7 @@ import (
 	"embed"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 
@@ -26,16 +27,31 @@ type Package struct {
 	Size                int64
 	Depends             []string // je Eintrag die erste Möglichkeit, ohne Versionsangabe
 	Provides            []string
+	check               func(file string) error // Signatur des Pakets selbst; nil: die Liste ist signiert
 }
 
 // Fetch lädt das Paket in den Ordner dir und prüft es. Ein abgebrochener Download wird fortgesetzt.
 func (p *Package) Fetch(c *distro.Client, dir string) (string, error) {
-	if len(p.SHA256) != 64 {
+	file := path.Base(p.URL)
+	dest := filepath.Join(dir, file)
+	rel := distro.Release{URL: p.URL, File: file, SHA256: p.SHA256, Size: p.Size}
+	if p.check == nil && len(p.SHA256) != 64 {
 		return "", errors.New("die Paketliste nennt keine Prüfsumme")
 	}
-	file := filepath.Base(p.URL)
-	dest := filepath.Join(dir, file)
-	return dest, c.Download(distro.Release{URL: p.URL, File: file, SHA256: p.SHA256, Size: p.Size}, dest)
+	if len(p.SHA256) != 64 { // aus dem Archiv: Die Signatur reicht
+		if err := c.FetchUnchecked(rel, dest); err != nil {
+			return "", err
+		}
+	} else if err := c.Download(rel, dest); err != nil {
+		return "", err
+	}
+	if p.check != nil {
+		if err := p.check(dest); err != nil {
+			_ = os.Remove(dest)
+			return "", err
+		}
+	}
+	return dest, nil
 }
 
 // OSRelease liest /etc/os-release (oder die Vorlage unter /usr/lib) des Systems unter root.

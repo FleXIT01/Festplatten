@@ -182,6 +182,22 @@ func (c *Client) Fetch(rel Release, dest string) error {
 	return err
 }
 
+// FetchUnchecked lädt ohne Prüfsumme. Nur für Dateien, deren Signatur der Aufrufer danach selbst prüft.
+func (c *Client) FetchUnchecked(rel Release, dest string) error {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return err
+	}
+	_ = os.Remove(dest + ".part")
+	if _, err := c.load(rel, dest+".part", 0, sha256.New()); err != nil {
+		if c.stopped() {
+			return ErrStopped
+		}
+		return err
+	}
+	_ = os.Remove(dest)
+	return os.Rename(dest+".part", dest)
+}
+
 // fetch ist ein Versuch; resumed sagt, ob er auf einer Teildatei aufbaut.
 func (c *Client) fetch(rel Release, dest string) (resumed bool, err error) {
 	part := dest + ".part"

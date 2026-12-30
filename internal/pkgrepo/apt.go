@@ -264,7 +264,11 @@ func OpenApt(c *distro.Client, root, arch string, want func(name string) bool) (
 		return nil, err
 	}
 	a := &Apt{Arch: arch, Want: want, Packages: map[string][]*Package{}}
-	if err := online(c, src); err != nil {
+	var urls []string
+	for _, s := range src {
+		urls = append(urls, s.URI)
+	}
+	if err := online(c, urls); err != nil {
 		return nil, err
 	}
 	good := 0
@@ -477,19 +481,7 @@ func depNames(s string) []string {
 
 // Find liefert genau diese Version; ist version leer oder nicht mehr zu haben, die neueste.
 func (a *Apt) Find(name, version string) (*Package, error) {
-	var best *Package
-	for _, p := range a.Packages[name] {
-		if p.Version == version {
-			return p, nil
-		}
-		if best == nil || CompareDeb(p.Version, best.Version) > 0 {
-			best = p
-		}
-	}
-	if best == nil {
-		return nil, fmt.Errorf("%w: %s", ErrNotFound, name)
-	}
-	return best, nil
+	return find(a.Packages[name], name, version, CompareDeb)
 }
 
 // CompareDeb vergleicht zwei Versionen nach den Regeln von Debian (-1, 0, 1).
@@ -568,13 +560,13 @@ func cmpDebPart(a, b string) int {
 var ErrOffline = errors.New("keine Verbindung zu den Paketquellen – das Internet fehlt")
 
 // online prüft vorab, ob überhaupt ein Server antwortet. Sonst liefe jede Quelle einzeln in alle Wartezeiten.
-func online(c *distro.Client, src []AptSource) error {
+func online(c *distro.Client, src []string) error {
 	seen := map[string]bool{}
 	var last error
 	for _, s := range src {
-		if u, err := url.Parse(s.URI); err == nil && u.Host != "" && !seen[u.Host] && len(seen) < 3 {
+		if u, err := url.Parse(s); err == nil && u.Host != "" && !seen[u.Host] && len(seen) < 3 {
 			seen[u.Host] = true
-			if last = c.Reachable(s.URI); last == nil {
+			if last = c.Reachable(s); last == nil {
 				return nil
 			}
 		}
