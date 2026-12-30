@@ -177,6 +177,13 @@ func parseDeb822(s string) []AptSource {
 // defaultSources sind die offiziellen Quellen, auch für Abkömmlinge, die auf Ubuntu oder Debian aufbauen.
 func defaultSources(osr map[string]string) []AptSource {
 	code := osr["VERSION_CODENAME"]
+	if osr["ID"] == "linuxmint" && code != "" { // eigene Pakete, dazu die von Ubuntu oder (LMDE) Debian
+		base := map[string]string{"UBUNTU_CODENAME": osr["UBUNTU_CODENAME"]}
+		if c := osr["DEBIAN_CODENAME"]; c != "" {
+			base = map[string]string{"ID": "debian", "VERSION_CODENAME": c}
+		}
+		return append([]AptSource{{URI: "http://packages.linuxmint.com", Suite: code, Components: []string{"main", "upstream", "import", "backport"}}}, defaultSources(base)...)
+	}
 	mk := func(uri string, comps []string, suites ...string) (out []AptSource) {
 		for _, s := range suites {
 			out = append(out, AptSource{URI: uri, Suite: s, Components: comps})

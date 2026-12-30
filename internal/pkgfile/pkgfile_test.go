@@ -165,7 +165,11 @@ func TestPacman(t *testing.T) {
 		os.WriteFile(filepath.Join(d, ".PKGINFO"), []byte("# x\npkgname = fpt-test\npkgver = 2.0-1\narch = x86_64\nbackup = etc/test/test.conf\n"), 0o644)
 		os.WriteFile(filepath.Join(d, ".MTREE"), []byte("x"), 0o644)
 		f := filepath.Join(t.TempDir(), "t.pkg.tar")
-		command(t, "bsdtar", "-C", d, z, "-cf", f, ".MTREE", ".PKGINFO", "etc", "usr")
+		order := []string{".MTREE", ".PKGINFO", "etc", "usr"}
+		if z == "--xz" { // Manjaro stellt die Angaben auch hinter die ersten Dateien
+			order = []string{"etc", ".MTREE", ".PKGINFO", "usr"}
+		}
+		command(t, "bsdtar", append([]string{"-C", d, z, "-cf", f}, order...)...)
 		info, got, err := fromPackage(t, f)
 		if err != nil || got != want {
 			t.Fatalf("%s: %v\n%s\nerwartet\n%s", z, err, got, want)

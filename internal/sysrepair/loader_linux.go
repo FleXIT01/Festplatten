@@ -160,7 +160,17 @@ func (d *repair) loader(in *Inside) error {
 			return err
 		}
 	}
-	if out, err := in.Run(10*time.Minute, g.config[0], g.config[1:]...); err != nil {
+	out, err := in.Run(10*time.Minute, g.config[0], g.config[1:]...)
+	if err != nil {
+		changed, terr := d.dropLostTheme()
+		if terr != nil {
+			return terr
+		}
+		if changed {
+			out, err = in.Run(10*time.Minute, g.config[0], g.config[1:]...)
+		}
+	}
+	if err != nil {
 		return fmt.Errorf("%w\n%s", err, tail(out))
 	}
 	return nil

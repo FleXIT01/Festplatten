@@ -203,12 +203,6 @@ func walkPacman(r io.Reader, fn func(Entry, io.Reader) error) (*Info, error) {
 			}
 			return nil
 		}
-		if info.Name == "" { // .PKGINFO steht vor allen Dateien
-			if strings.HasPrefix(e.Path, ".") {
-				return nil
-			}
-			return ErrFormat
-		}
 		if !strings.Contains(e.Path, "/") && strings.HasPrefix(e.Path, ".") {
 			return nil // .MTREE, .BUILDINFO, .INSTALL
 		}
