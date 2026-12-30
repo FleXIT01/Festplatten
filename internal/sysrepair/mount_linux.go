@@ -246,7 +246,17 @@ func Mount(c Candidate, vs Volumes, dir string, write bool) (*Mounted, error) {
 			m.Notes = append(m.Notes, err.Error())
 		}
 	}
-	if m.Where["/boot/efi"] == nil && m.Where["/efi"] == nil && m.Where["/boot"] == nil { // die fstab ist weg
+	if len(entries) == 0 {
+		if v, err := m.guessBoot(); err != nil {
+			m.Close()
+			return nil, err
+		} else if v != nil {
+			if err := m.add(v, "/boot", "", write); err != nil {
+				m.Notes = append(m.Notes, err.Error())
+			}
+		}
+	}
+	if m.Where["/boot/efi"] == nil && m.Where["/efi"] == nil && !m.bootIsESP() { // die fstab ist weg
 		for _, d := range []string{"/boot/efi", "/efi"} {
 			full, err := pkgrepo.Rooted(dir, d)
 			if err != nil {
@@ -288,6 +298,68 @@ func (m *Mounted) add(v *Volume, at, subvol string, write bool) error {
 
 // guess findet /boot und EFI auch dann, wenn die fstab nicht mehr stimmt. Nur wenn auf dem Laufwerk des Systems genau eine
 // Partition infrage kommt; raten wäre gefährlich.
+// bootIsESP: Manche Systeme hängen die EFI-Partition gleich als /boot ein.
+func (m *Mounted) bootIsESP() bool { v := m.Where["/boot"]; return v != nil && v.isESP() }
+
+// guessBoot sucht ohne fstab eine eigene Partition für /boot. Ist sie leergeräumt, verrät sie sich nur noch dadurch, dass
+// ein verschlüsseltes System ohne sie nicht starten könnte.
+func (m *Mounted) guessBoot() (*Volume, error) {
+	marks := func(dir string) (hits, files int, err error) {
+		l, err := os.ReadDir(dir)
+		if err != nil {
+			return 0, 0, err
+		}
+		for _, e := range l {
+			n := e.Name()
+			switch {
+			case n == "lost+found" || n == "efi":
+				continue
+			case strings.HasPrefix(n, "vmlinuz"), strings.HasPrefix(n, "initr"), n == "grub", n == "grub2", n == "loader":
+				hits++
+			}
+			files++
+		}
+		return hits, files, nil
+	}
+	own, err := pkgrepo.Rooted(m.Root, "/boot")
+	if err != nil {
+		return nil, err
+	}
+	if hits, _, err := marks(own); err == nil && hits > 0 { // /boot liegt im System selbst
+		return nil, nil
+	}
+	dir, err := os.MkdirTemp("", "fpt-boot")
+	if err != nil {
+		return nil, err
+	}
+	defer os.Remove(dir)
+	root := m.Where["/"]
+	var sure, empty []*Volume
+	for _, v := range m.Vols {
+		if _, _, ok := kernelFS(v.Type); !ok || v == root || v.Disk != root.Disk || v.mapper != "" || v.isESP() || mountFS(v, dir, "", false) != nil {
+			continue
+		}
+		hits, files, err := marks(dir)
+		if uerr := syscall.Unmount(dir, 0); uerr != nil {
+			return nil, fmt.Errorf("%s aushängen: %w", v.Dev, uerr)
+		}
+		switch {
+		case err != nil:
+		case hits > 0:
+			sure = append(sure, v)
+		case files == 0:
+			empty = append(empty, v)
+		}
+	}
+	switch {
+	case len(sure) == 1:
+		return sure[0], nil
+	case len(sure) == 0 && len(empty) == 1 && root.Crypt != nil:
+		return empty[0], nil
+	}
+	return nil, nil
+}
+
 func (m *Mounted) guess(dir string) *Volume {
 	if dir != "/boot/efi" && dir != "/efi" {
 		return nil

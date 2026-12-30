@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["internal/bcd/**", "internal/winreg/**", ".github/workflows/windows-start.yml"]
+    paths: ["internal/bcd/**", "internal/winreg/**", "internal/sysrepair/windows*", ".github/workflows/windows-start.yml"]
 
 permissions:
   contents: read
@@ -53,3 +53,11 @@ jobs:
           foreach ($w in 'winload.efi', 'bootmgfw.efi', 'Windows 11', '{00000001-0000-0000-0000-000000000000}') { if (-not ($aus -match [regex]::Escape($w))) { throw "$w fehlt" } }
           bcdedit /store $env:FPT_BCD_NEU /timeout 7; if ($LASTEXITCODE -ne 0) { throw 'bcdedit schreibt nicht' }
           bcdedit /store $env:FPT_BCD_NEU /create /d "Probe" /application osloader; if ($LASTEXITCODE -ne 0) { throw 'bcdedit legt keinen Eintrag an' }
+      - name: Startdateien zerstören und von fpt neu anlegen lassen
+        shell: pwsh
+        run: |
+          $env:FPT_WIN = 'C:\'; $env:FPT_KAPUTT = 'ja'
+          $env:FPT_ESP = 'S:\'; go test ./internal/sysrepair -run TestRealWindows -v; if ($LASTEXITCODE -ne 0) { throw 'UEFI' }
+          bcdedit /store S:\EFI\Microsoft\Boot\BCD /enum /v; if ($LASTEXITCODE -ne 0) { throw 'bcdedit UEFI' }
+          $env:FPT_BIOS = 'ja'; $env:FPT_ESP = 'T:\'; go test ./internal/sysrepair -run TestRealWindows -v; if ($LASTEXITCODE -ne 0) { throw 'BIOS' }
+          bcdedit /store T:\Boot\BCD /enum /v; if ($LASTEXITCODE -ne 0) { throw 'bcdedit BIOS' }
