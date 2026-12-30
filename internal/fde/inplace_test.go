@@ -8,6 +8,7 @@ import (
 	"math/rand"
 	"path/filepath"
 	"runtime/debug"
+	"sync"
 	"testing"
 
 	"github.com/flexit01/festplatten/internal/disk"
@@ -16,6 +17,7 @@ import (
 // stromDev: ein Laufwerk mit Schreibpuffer. Bis zum Sync steht nichts sicher; beim Stromausfall kommt jeder Sektor des
 // Puffers zufällig an oder nicht, in beliebiger Reihenfolge.
 type stromDev struct {
+	mu      sync.Mutex
 	data    []byte
 	ss      int
 	pending map[int64][]byte
@@ -51,6 +53,8 @@ func (s *stromDev) tick() error {
 }
 
 func (s *stromDev) ReadAt(p []byte, off int64) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if s.dead {
 		return 0, errStrom
 	}
@@ -67,6 +71,8 @@ func (s *stromDev) ReadAt(p []byte, off int64) (int, error) {
 }
 
 func (s *stromDev) WriteAt(p []byte, off int64) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if off%int64(s.ss) != 0 || len(p)%s.ss != 0 {
 		return 0, errors.New("Schreibzugriff nicht an Sektoren ausgerichtet")
 	}
@@ -83,6 +89,8 @@ func (s *stromDev) WriteAt(p []byte, off int64) (int, error) {
 }
 
 func (s *stromDev) Sync() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if err := s.tick(); err != nil {
 		return err
 	}
@@ -253,7 +261,7 @@ func TestInPlaceStromausfall(t *testing.T) {
 				tried++
 				dev := append([]byte(nil), orig...)
 				err := StartInPlace(newStrom(dev, c.ss, at, int64(at)), spec, base, InPlaceOptions{chunk: c.chunk})
-				if !errors.Is(err, errStrom) {
+				if !errors.Is(err, errStrom) || !errors.Is(err, ErrInPlaceGone) {
 					t.Fatalf("Abbruch %d: %v", at, err)
 				}
 				// beim Fortsetzen fällt der Strom noch einmal aus

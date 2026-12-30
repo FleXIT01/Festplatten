@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"sync"
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
@@ -36,6 +35,7 @@ func (j *ipJob) step(name string) error {
 }
 
 func (j *ipJob) save() error {
+	j.st.Check = j.st.check()
 	b, err := json.MarshalIndent(j.st, "", " ")
 	if err != nil {
 		return err
@@ -44,7 +44,7 @@ func (j *ipJob) save() error {
 	if err := j.step("stand"); err != nil {
 		return err
 	}
-	return writeFileSync(f, b)
+	return writeTwice(f, b)
 }
 
 func (j *ipJob) open(d disk.Device, pw string) (*Volume, error) {
@@ -64,14 +64,10 @@ func (j *ipJob) open(d disk.Device, pw string) (*Volume, error) {
 }
 
 func (j *ipJob) run(pw string, fresh bool) error {
-	_, fHead, _, fSums := ipFiles(j.base)
-	b, err := os.ReadFile(fHead)
+	_, _, _, fSums := ipFiles(j.base)
+	n, ext, err := readHead(j.base)
 	if err != nil {
-		return fmt.Errorf("Journal lesen: %w", err)
-	}
-	n, ext, err := decodeExtents(b)
-	if err != nil || n < 1 || n > int64(len(ext)) {
-		return fmt.Errorf("Journal %s ist beschädigt", fHead)
+		return err
 	}
 	j.hdr = ext[:n]
 	o := newOverlay(j.d)
@@ -84,47 +80,35 @@ func (j *ipJob) run(pw string, fresh bool) error {
 	if err := disk.ReadFull(j.v, j.head, 0); err != nil {
 		return err
 	}
-	// Schlüssel für die Prüfsummen: aus dem Laufwerksschlüssel, so verraten sie nichts über den Inhalt
-	k := make([]byte, 512)
-	j.v.c.EncryptSector(k, 1<<40)
-	m := sha256.Sum256(append([]byte("fpt-inplace"), k...))
-	j.mac = m[:]
+	j.setMAC()
 	if j.sums, err = os.OpenFile(fSums, os.O_RDWR|os.O_CREATE, 0o600); err != nil {
 		return err
 	}
 	defer j.sums.Close()
 
-	if j.st.Phase == 1 {
-		if err := j.mark(fresh); err != nil {
+	return j.phases([3]func() error{
+		func() error {
+			if err := j.mark(fresh); err != nil {
+				return err
+			}
+			return j.convert()
+		}, func() error { return j.verify(pw) }, func() error { return j.finish(pw) }})
+}
+
+// phases führt aus, was vom Stand im Journal weg noch fehlt.
+func (j *ipJob) phases(do [3]func() error) error {
+	for j.st.Phase <= 3 {
+		if j.st.Phase == 2 {
+			if id, err := ReadInPlaceMarker(j.d, 0); err != nil {
+				return j.lost(err)
+			} else if id != j.st.ID {
+				return errIPForeign
+			}
+		}
+		if err := do[j.st.Phase-1](); err != nil {
 			return err
 		}
-		if err := j.convert(); err != nil {
-			return err
-		}
-		j.st.Phase = 2
-		if err := j.save(); err != nil {
-			return err
-		}
-	}
-	if j.st.Phase == 2 {
-		if id, err := ReadInPlaceMarker(j.d, 0); err != nil {
-			return err
-		} else if id != j.st.ID {
-			return errIPForeign
-		}
-		if err := j.verify(pw); err != nil {
-			return err
-		}
-		j.st.Phase = 3
-		if err := j.save(); err != nil {
-			return err
-		}
-	}
-	if j.st.Phase == 3 {
-		if err := j.finish(pw); err != nil {
-			return err
-		}
-		j.st.Phase = 4
+		j.st.Phase++
 		if err := j.save(); err != nil {
 			return err
 		}
@@ -134,43 +118,56 @@ func (j *ipJob) run(pw string, fresh bool) error {
 	return nil
 }
 
-// mark ersetzt den Anfang des Dateisystems durch die Kennung. Der erste Sektor kommt zuerst: Fehlt die Kennung, ist
-// sicher noch nichts verändert.
-func (j *ipJob) mark(fresh bool) error {
-	id, err := ReadInPlaceMarker(j.d, 0)
-	if err != nil {
+// lost erkennt, ob das ganze Laufwerk weg ist und nicht nur eine Stelle nicht will.
+func (j *ipJob) lost(err error) error {
+	if errors.Is(err, ErrInPlaceGone) {
 		return err
 	}
-	if id != j.st.ID {
-		if j.st.Done > 0 {
-			return errIPForeign
-		}
-		if !fresh {
-			return ErrInPlaceUntouched
-		}
-		s := disk.AlignedBuf(j.st.Sector)
-		copy(s, ipMagic+j.st.ID+"\n\nEncryption by fpt (Festplatten-Toolkit) was interrupted here. Your files are still there.\n"+
-			"DO NOT FORMAT! Continue on the same computer: fpt encrypt DEVICE --resume\n\n"+
-			"Verschluesselung mit fpt unterbrochen, die Dateien sind noch da.\nNICHT FORMATIEREN! Am selben Rechner weitermachen.\n")
-		if err := j.write("kennung", []extent{{0, s}}); err != nil {
+	if _, e := ReadInPlaceMarker(j.d, 0); e != nil {
+		return fmt.Errorf("%w (%w)", ErrInPlaceGone, err)
+	}
+	return err
+}
+
+// sign ersetzt den ersten Sektor durch die Kennung. Er kommt zuerst: Fehlt die Kennung, ist sicher noch nichts verändert.
+func (j *ipJob) sign(fresh bool, en, de, again string) error {
+	id, err := ReadInPlaceMarker(j.d, 0)
+	if err != nil {
+		return j.lost(err)
+	}
+	if id == j.st.ID {
+		return nil
+	}
+	if j.st.Done > 0 {
+		return errIPForeign
+	}
+	if !fresh {
+		return ErrInPlaceUntouched
+	}
+	s := disk.AlignedBuf(j.st.Sector)
+	copy(s, ipMagic+j.st.ID+"\n\n"+en+" by fpt (Festplatten-Toolkit) was interrupted here. Your files are still there.\n"+
+		"DO NOT FORMAT! Continue on the same computer: fpt "+again+"\n\n"+
+		de+" mit fpt unterbrochen, die Dateien sind noch da.\nNICHT FORMATIEREN! Am selben Rechner weitermachen.\n")
+	return j.write("kennung", []extent{{0, s}})
+}
+
+// mark ersetzt den Anfang des Dateisystems durch die Kennung.
+func (j *ipJob) mark(fresh bool) error {
+	if err := j.sign(fresh, "Encryption", "Verschluesselung", "encrypt DEVICE --resume"); err != nil || j.st.Done > 0 {
+		return err
+	}
+	if _, ext, err := j.loadChunk(); err == nil && ext != nil {
+		return nil // das erste Stück war schon unterwegs, der Anfang ist längst ersetzt
+	}
+	ext := []extent{{int64(j.st.Sector), make([]byte, ipHead-j.st.Sector)}}
+	for _, r := range j.st.Prep { // das angepasste Dateisystem
+		b := make([]byte, r[1])
+		if err := disk.ReadFull(j.v, b, r[0]); err != nil {
 			return err
 		}
+		ext = append(ext, extent{r[0], b})
 	}
-	if j.st.Done == 0 {
-		if _, ext, err := j.loadChunk(); err == nil && ext != nil {
-			return nil // das erste Stück war schon unterwegs, der Anfang ist längst ersetzt
-		}
-		ext := []extent{{int64(j.st.Sector), make([]byte, ipHead-j.st.Sector)}}
-		for _, r := range j.st.Prep { // das angepasste Dateisystem
-			b := make([]byte, r[1])
-			if err := disk.ReadFull(j.v, b, r[0]); err != nil {
-				return err
-			}
-			ext = append(ext, extent{r[0], b})
-		}
-		return j.write("anfang", ext)
-	}
-	return nil
+	return j.write("anfang", ext)
 }
 
 // write schreibt und wartet, bis es sicher auf dem Laufwerk steht.
@@ -182,13 +179,16 @@ func (j *ipJob) write(what string, ext []extent) error {
 		b := disk.AlignedBuf(len(e.data)) // direkter Zugriff verlangt ausgerichteten Speicher
 		copy(b, e.data)
 		if err := disk.WriteSectors(j.d, e.off, b); err != nil {
-			return fmt.Errorf("Schreiben bei Byte %d: %w", e.off, err)
+			return j.lost(fmt.Errorf("Schreiben bei Byte %d: %w", e.off, err))
 		}
 	}
 	if err := j.step(what + "-sync"); err != nil {
 		return err
 	}
-	return j.d.Sync()
+	if err := j.d.Sync(); err != nil {
+		return j.lost(err)
+	}
+	return nil
 }
 
 func (j *ipJob) at(k int64) (off, n int64) { // von hinten nach vorn
@@ -227,7 +227,72 @@ func (j *ipJob) sum(plain []byte, off int64) []byte {
 	return m.Sum(nil)
 }
 
+// ipItem ist ein fertig vorbereitetes Stück.
+type ipItem struct {
+	k            int64
+	sum          []byte
+	ext, journal []extent // was ans Laufwerk kommt; was vorher ins Journal muss
+	bad          []int64
+	err          error
+}
+
+// ipStage beschreibt eine Umwandlung Stück für Stück.
+type ipStage struct {
+	name    string
+	prepare func(k int64) (ipItem, error)
+	pos     func(k int64) int64                               // so viel ist nach Stück k geschafft
+	replay  func(k int64, journal []extent) ([]extent, error) // was laut Journal ans Laufwerk gehört
+}
+
+func (j *ipJob) prepare(k int64) (it ipItem, err error) {
+	off, n := j.at(k)
+	p := disk.AlignedBuf(int(n))
+	if it.bad, err = j.readSource(p, off); err != nil {
+		return it, err
+	}
+	if off < ipHead {
+		copy(p, j.head[off:])
+	}
+	it.sum = j.sum(p, off)
+	it.ext, err = j.v.encryptChunk(newOverlay(j.d), p, off)
+	it.journal = it.ext
+	return it, err
+}
+
 func (j *ipJob) convert() error {
+	return j.pump(ipStage{name: "verschlüsseln", prepare: j.prepare, pos: func(k int64) int64 { off, _ := j.at(k); return j.st.VolSize - off },
+		replay: func(_ int64, ext []extent) ([]extent, error) { return ext, nil }})
+}
+
+// ahead bereitet Stücke im Voraus vor, während das vorige noch geschrieben wird. Das ist gefahrlos: Ein Stück überschreibt
+// höchstens seine eigene Quelle, nie die eines späteren. stop beendet und wartet, bis niemand mehr am Laufwerk liest.
+func (j *ipJob) ahead(from int64, prepare func(k int64) (ipItem, error)) (items <-chan ipItem, stop func()) {
+	out, quit, gone := make(chan ipItem, 1), make(chan struct{}), make(chan struct{})
+	total := j.st.Chunks
+	go func() {
+		defer close(gone)
+		for k := from; k < total; k++ {
+			select {
+			case <-quit:
+				return
+			default:
+			}
+			it, err := prepare(k)
+			it.k, it.err = k, err
+			select {
+			case out <- it:
+			case <-quit:
+				return
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	return out, func() { close(quit); <-gone }
+}
+
+func (j *ipJob) pump(s ipStage) error {
 	_, _, fChunk, _ := ipFiles(j.base)
 	var cf *os.File
 	if j.st.Overlap {
@@ -237,26 +302,31 @@ func (j *ipJob) convert() error {
 		}
 		defer cf.Close()
 	}
-	if j.opt.Progress != nil {
-		n := j.st.Done * j.st.Chunk
-		if n > j.st.VolSize {
-			n = j.st.VolSize
+	progress := func() {
+		if j.opt.Progress == nil {
+			return
 		}
-		j.opt.Progress("verschlüsseln", n, j.st.VolSize)
+		n := int64(0)
+		if j.st.Done > 0 {
+			n = s.pos(j.st.Done - 1)
+		}
+		j.opt.Progress(s.name, n, j.st.VolSize)
 	}
+	progress()
 	advance := func(k int64) error {
 		j.st.Done = k + 1
 		if err := j.save(); err != nil {
 			return err
 		}
-		if j.opt.Progress != nil {
-			off, _ := j.at(k)
-			j.opt.Progress("verschlüsseln", j.st.VolSize-off, j.st.VolSize)
-		}
+		progress()
 		return nil
 	}
 	// Ein vollständig gesichertes Stück, das vielleicht nur halb am Laufwerk steht, zuerst fertig schreiben
-	if k, ext, err := j.loadChunk(); err == nil && j.st.Overlap && k == j.st.Done && k < j.st.Chunks {
+	if k, src, err := j.loadChunk(); err == nil && j.st.Overlap && k == j.st.Done && k < j.st.Chunks {
+		ext, err := s.replay(k, src)
+		if err != nil {
+			return err
+		}
 		if err := j.write("stueck", ext); err != nil {
 			return err
 		}
@@ -264,57 +334,62 @@ func (j *ipJob) convert() error {
 			return err
 		}
 	}
-	like := newOverlay(j.d)
-	buf := disk.AlignedBuf(int(j.st.Chunk))
-	for k := j.st.Done; k < j.st.Chunks; k++ {
+	items, stop := j.ahead(j.st.Done, s.prepare)
+	defer stop()
+	for j.st.Done < j.st.Chunks {
 		if j.opt.Stop != nil && j.opt.Stop() {
 			return ErrInPlacePaused
 		}
-		off, n := j.at(k)
-		p := buf[:n]
-		if err := j.readSource(p, off); err != nil {
-			return err
+		it := <-items
+		if it.err != nil {
+			return it.err
 		}
-		if off < ipHead {
-			copy(p, j.head[off:])
-		}
-		h := j.sum(p, off)
-		ext, err := j.v.encryptChunk(like, p, off)
-		if err != nil {
-			return err
-		}
-		if err := j.step("summen"); err != nil {
-			return err
-		}
-		if _, err := j.sums.WriteAt(h, 32*k); err != nil {
-			return fmt.Errorf("Journal schreiben: %w", err)
-		}
-		if err := j.sums.Sync(); err != nil {
-			return fmt.Errorf("Journal schreiben: %w", err)
-		}
-		if cf != nil {
-			b := encodeExtents(k, ext)
-			err := j.step("journal")
-			if err != nil { // Test: Abbruch mitten im Schreiben des Journals
-				_, _ = cf.WriteAt(b[:len(b)/2], 0)
-				return err
-			}
-			if _, err = cf.WriteAt(b, 0); err == nil {
-				err = cf.Truncate(int64(len(b)))
-			}
-			if err == nil {
-				err = cf.Sync()
-			}
-			if err != nil {
-				return fmt.Errorf("Journal schreiben: %w", err)
+		for _, b := range it.bad {
+			if len(j.st.BadBytes) < 10000 {
+				j.st.BadBytes = append(j.st.BadBytes, b)
 			}
 		}
-		if err := j.write("stueck", ext); err != nil {
+		if err := j.keep(cf, it); err != nil {
 			return err
 		}
-		if err := advance(k); err != nil {
+		if err := j.write("stueck", it.ext); err != nil {
 			return err
 		}
+		if err := advance(it.k); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// keep sichert Prüfsumme und, wenn nötig, das Stück im Journal, bevor am Laufwerk etwas passiert.
+func (j *ipJob) keep(cf *os.File, it ipItem) error {
+	if err := j.step("summen"); err != nil {
+		return err
+	}
+	if _, err := j.sums.WriteAt(it.sum, 32*it.k); err != nil {
+		return fmt.Errorf("Journal schreiben: %w", err)
+	}
+	if err := j.sums.Sync(); err != nil {
+		return fmt.Errorf("Journal schreiben: %w", err)
+	}
+	if cf == nil {
+		return nil
+	}
+	b := encodeExtents(it.k, it.journal)
+	err := j.step("journal")
+	if err != nil { // Test: Abbruch mitten im Schreiben des Journals
+		_, _ = cf.WriteAt(b[:len(b)/2], 0)
+		return err
+	}
+	if _, err = cf.WriteAt(b, 0); err == nil {
+		err = cf.Truncate(int64(len(b)))
+	}
+	if err == nil {
+		err = cf.Sync()
+	}
+	if err != nil {
+		return fmt.Errorf("Journal schreiben: %w", err)
 	}
 	return nil
 }
@@ -322,19 +397,19 @@ func (j *ipJob) convert() error {
 // ipReadWait: Pausen vor einem neuen Leseversuch.
 var ipReadWait = []time.Duration{500 * time.Millisecond, 2 * time.Second, 5 * time.Second}
 
-func (j *ipJob) readSource(p []byte, off int64) error {
+func (j *ipJob) readSource(p []byte, off int64) (bad []int64, err error) {
 	if disk.ReadFull(j.d, p, off) == nil {
-		return nil
+		return nil, nil
 	}
 	// USB-Sticks setzen manchmal kurz aus. Erst warten, dann in kleinen Stücken lesen.
 	for _, wait := range ipReadWait {
 		time.Sleep(wait)
 		if disk.ReadFull(j.d, p, off) == nil {
-			return nil
+			return nil, nil
 		}
 	}
 	if _, err := ReadInPlaceMarker(j.d, 0); err != nil { // nicht nur eine Stelle: Das Laufwerk antwortet gar nicht mehr
-		return fmt.Errorf("%w (Byte %d: %v)", ErrInPlaceGone, off, err)
+		return nil, fmt.Errorf("%w (Byte %d: %w)", ErrInPlaceGone, off, err)
 	}
 	ss := j.st.Sector
 	for i := 0; i < len(p); i += ss {
@@ -346,76 +421,83 @@ func (j *ipJob) readSource(p []byte, off int64) error {
 			}
 		}
 		if e != nil && !j.opt.SkipBad {
-			return fmt.Errorf("Lesen bei Byte %d: %w", off+int64(i), e)
+			return nil, fmt.Errorf("Lesen bei Byte %d: %w", off+int64(i), e)
 		}
 		if e != nil {
 			// Setzt das Laufwerk nur aus, kämen Nullen über heile Daten
 			if _, err := ReadInPlaceMarker(j.d, 0); err != nil {
-				return fmt.Errorf("%w (Byte %d: %v)", ErrInPlaceGone, off+int64(i), e)
+				return nil, fmt.Errorf("%w (Byte %d: %w)", ErrInPlaceGone, off+int64(i), e)
 			}
 			for x := range s {
 				s[x] = 0
 			}
-			if len(j.st.BadBytes) < 10000 {
-				j.st.BadBytes = append(j.st.BadBytes, off+int64(i))
-			}
+			bad = append(bad, off+int64(i))
 		}
 	}
-	return nil
+	return bad, nil
 }
 
 // verify liest alles zurück und entschlüsselt es mit dem Kennwort, so wie später jedes andere Programm.
 func (j *ipJob) verify(pw string) error {
 	if err := disk.FlushCache(j.d); err != nil {
-		return err
+		return j.lost(err)
 	}
 	o := newOverlay(j.d)
 	o.base, o.ext = j.d, append([]extent(nil), j.hdr...)
 	v, err := j.open(o, pw)
 	if err != nil {
-		return fmt.Errorf("Gegenprobe: lässt sich mit dem Kennwort nicht öffnen: %w", err)
+		return j.lost(fmt.Errorf("Gegenprobe: lässt sich mit dem Kennwort nicht öffnen: %w", err))
 	}
-	p := make([]byte, j.st.Chunk)
-	raw := disk.AlignedBuf(int(j.st.Chunk))
-	want := make([]byte, 32)
 	hdr := o.ext
-	if j.opt.Progress != nil {
-		j.opt.Progress("prüfen", 0, j.st.VolSize)
+	return j.compare(j.at, v.off, func(p, raw []byte, off int64) error {
+		o.ext = append([]extent{{v.off + off, raw}}, hdr...) // einmal am Stück lesen, auf allen Kernen entschlüsseln
+		w := v.on(o)
+		return inParallel(len(p), func(a, b int) error { return disk.ReadFull(w, p[a:b], off+int64(a)) })
+	})
+}
+
+// compare liest alles zurück und vergleicht es mit den Prüfsummen. Gelesen wird schon das nächste Stück, während das vorige
+// geprüft wird.
+func (j *ipJob) compare(at func(k int64) (off, n int64), shift int64, plain func(p, raw []byte, off int64) error) error {
+	want := make([]byte, 32)
+	p := make([]byte, j.st.Chunk)
+	done := int64(0)
+	progress := func() {
+		if j.opt.Progress != nil {
+			j.opt.Progress("prüfen", done, j.st.VolSize)
+		}
 	}
+	progress()
+	items, stop := j.ahead(0, func(k int64) (it ipItem, err error) {
+		off, n := at(k)
+		raw := disk.AlignedBuf(int(n))
+		if err := disk.ReadFull(j.d, raw, shift+off); err != nil {
+			return it, j.lost(fmt.Errorf("Prüflesen bei Byte %d: %w", shift+off, err))
+		}
+		it.ext = []extent{{off, raw}}
+		return it, nil
+	})
+	defer stop()
 	for k := int64(0); k < j.st.Chunks; k++ {
 		if j.opt.Stop != nil && j.opt.Stop() {
 			return ErrInPlacePaused
 		}
-		off, n := j.at(k)
-		if err := disk.ReadFull(j.d, raw[:n], v.off+off); err != nil {
-			return fmt.Errorf("Prüflesen bei Byte %d: %w", v.off+off, err)
+		it := <-items
+		if it.err != nil {
+			return it.err
 		}
-		o.ext = append([]extent{{v.off + off, raw[:n]}}, hdr...) // einmal am Stück lesen, auf allen Kernen entschlüsseln
-		parts := splitWork(int(n))
-		errs := make([]error, len(parts))
-		var wg sync.WaitGroup
-		for i, q := range parts {
-			wg.Add(1)
-			go func(i, a, b int) {
-				defer wg.Done()
-				errs[i] = disk.ReadFull(v.on(o), p[a:b], off+int64(a))
-			}(i, q[0], q[1])
-		}
-		wg.Wait()
-		for _, err := range errs {
-			if err != nil {
-				return fmt.Errorf("Prüflesen bei Byte %d: %w", off, err)
-			}
+		off, raw := it.ext[0].off, it.ext[0].data
+		if err := plain(p[:len(raw)], raw, off); err != nil {
+			return fmt.Errorf("Prüflesen bei Byte %d: %w", off, err)
 		}
 		if _, err := j.sums.ReadAt(want, 32*k); err != nil {
 			return fmt.Errorf("Journal lesen: %w", err)
 		}
-		if !hmac.Equal(want, j.sum(p[:n], off)) {
-			return fmt.Errorf("Prüfung: Die Daten bei Byte %d stimmen nicht mit dem Original überein. Das Laufwerk schreibt vermutlich fehlerhaft", v.off+off)
+		if !hmac.Equal(want, j.sum(p[:len(raw)], off)) {
+			return fmt.Errorf("Prüfung: Die Daten bei Byte %d stimmen nicht mit dem Original überein. Das Laufwerk schreibt vermutlich fehlerhaft", shift+off)
 		}
-		if j.opt.Progress != nil {
-			j.opt.Progress("prüfen", j.st.VolSize-off, j.st.VolSize)
-		}
+		done += int64(len(raw))
+		progress()
 	}
 	return nil
 }
@@ -426,7 +508,7 @@ func (j *ipJob) finish(pw string) error {
 	if InPlaceMarker(j.d, 0) != j.st.ID {
 		cur, err := disk.ReadSectors(j.d, 0, j.st.Sector)
 		if err != nil {
-			return err
+			return j.lost(err)
 		}
 		if !bytes.Equal(cur, first[:len(cur)]) {
 			return errIPForeign
@@ -439,11 +521,11 @@ func (j *ipJob) finish(pw string) error {
 	}
 	v, err := j.open(j.d, pw)
 	if err != nil {
-		return fmt.Errorf("Gegenprobe: lässt sich mit dem Kennwort nicht öffnen: %w", err)
+		return j.lost(fmt.Errorf("Gegenprobe: lässt sich mit dem Kennwort nicht öffnen: %w", err))
 	}
 	b := make([]byte, ipHead)
 	if err := disk.ReadFull(v, b, 0); err != nil {
-		return fmt.Errorf("Gegenprobe: %w", err)
+		return j.lost(fmt.Errorf("Gegenprobe: %w", err))
 	}
 	if !bytes.Equal(j.sum(b, 0), j.sum(append([]byte(nil), j.head...), 0)) {
 		return errors.New("Gegenprobe: Der Anfang des Dateisystems stimmt nicht")

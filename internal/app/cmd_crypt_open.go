@@ -365,7 +365,7 @@ if ($r.ReturnValue) { throw ('0x{0:X8}' -f $r.ReturnValue) }`); err != nil {
 		ui.OK("macOS entschlüsselt %s im Hintergrund, die Daten bleiben erhalten. Fortschritt: diskutil apfs list", id)
 		return nil
 	}
-	return fmt.Errorf("Verschlüsselung entfernen geht nur für BitLocker unter Windows und FileVault unter macOS. Hier: Dateien mit --files herausholen, dann das Laufwerk neu formatieren")
+	return fmt.Errorf("BitLocker entfernt nur Windows selbst, FileVault nur macOS. Hier: Dateien mit --files herausholen, dann das Laufwerk neu formatieren")
 }
 
 // openedDrive: Ist p der Ort eines von fpt geöffneten Laufwerks? Nur solche darf die Oberfläche im Dateimanager zeigen.

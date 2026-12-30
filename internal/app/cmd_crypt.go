@@ -22,7 +22,9 @@ func init() {
        unlock QUELLE --files ORDNER   (alle Dateien entschlüsselt in einen Ordner kopieren; das Laufwerk wird nur gelesen)
        unlock QUELLE --mount [--read-only]   (im System öffnen, danach wie ein normales Laufwerk zu benutzen)
        unlock QUELLE --lock           (wieder schließen)
-       unlock QUELLE --remove         (Verschlüsselung entfernen, Daten bleiben – BitLocker unter Windows, FileVault unter macOS)
+       unlock QUELLE --remove [--journal ORDNER|/dev/sdX] [--skip-bad]   (Verschlüsselung entfernen, die Daten bleiben:
+           LUKS und VeraCrypt überall, BitLocker unter Windows, FileVault unter macOS. Nach einer Unterbrechung
+           denselben Befehl noch einmal aufrufen, fpt macht dort weiter)
        unlock QUELLE --out OFFEN.img  (ganzes Laufwerk entschlüsselt als Image)
        unlock QUELLE --info           (Verfahren und Schutzarten, ohne Kennwort)
        Die verschlüsselte Partition findet fpt selbst, sonst --part N oder --offset BYTES.
@@ -47,7 +49,9 @@ func cmdUnlock(args []string) error {
 	mount := fs.Bool("mount", false, "im System öffnen (Linux: alle Arten, Windows: BitLocker, macOS: FileVault)")
 	ro := fs.Bool("read-only", false, "mit --mount: nur lesend öffnen")
 	lock := fs.Bool("lock", false, "ein mit --mount geöffnetes Laufwerk wieder schließen")
-	remove := fs.Bool("remove", false, "Verschlüsselung entfernen, die Daten bleiben (BitLocker unter Windows, FileVault unter macOS)")
+	remove := fs.Bool("remove", false, "Verschlüsselung entfernen, die Daten bleiben (LUKS und VeraCrypt überall, BitLocker unter Windows, FileVault unter macOS)")
+	journal := fs.String("journal", "", "mit --remove (LUKS, VeraCrypt): Ordner oder Laufwerk für das Journal, im Live-System nötig")
+	skipBad := fs.Bool("skip-bad", false, "mit --remove (LUKS, VeraCrypt): unlesbare Stellen durch Nullen ersetzen statt abzubrechen")
 	info := fs.Bool("info", false, "nur Verschlüsselungsinfos anzeigen")
 	pos, err := parse(fs, args)
 	if err != nil {
@@ -60,7 +64,7 @@ func cmdUnlock(args []string) error {
 	case *lock:
 		return lockSystem(pos[0])
 	case *remove:
-		return removeEncryption(pos[0])
+		return (&keepJob{undo: true, part: *partN, journal: *journal, skipBad: *skipBad}).remove(pos[0])
 	case *mount && runtime.GOOS == "windows":
 		return mountWindows(pos[0])
 	}

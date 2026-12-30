@@ -66,7 +66,7 @@ func NewInPlaceID() string { return hex.EncodeToString(randB(16)) }
 
 // InPlaceOptions steuert den Ablauf.
 type InPlaceOptions struct {
-	Progress func(stage string, done, total int64) // stage: „verschlüsseln“ oder „prüfen“
+	Progress func(stage string, done, total int64) // stage: „verschlüsseln“, „entschlüsseln“ oder „prüfen“
 	Stop     func() bool
 	SkipBad  bool                    // unlesbare Sektoren durch Nullen ersetzen statt abzubrechen
 	hook     func(step string) error // Tests: vor jedem Schreiben
@@ -189,7 +189,7 @@ func StartInPlace(d disk.Device, spec InPlaceSpec, base string, opt InPlaceOptio
 	// Reihenfolge in der Datei: erst die Schlüsselbereiche (Anzahl steht als Kennzahl davor), dann der Anfang
 	RemoveInPlaceJournal(base)
 	_, fHead, _, _ := ipFiles(base)
-	if err := writeFileSync(fHead, encodeExtents(int64(len(hdr)), append(append([]extent(nil), hdr...), enc...))); err != nil {
+	if err := writeTwice(fHead, encodeExtents(int64(len(hdr)), append(append([]extent(nil), hdr...), enc...))); err != nil {
 		return err
 	}
 	j := &ipJob{d: d, base: base, st: st, opt: opt}
@@ -213,23 +213,34 @@ func ResumeInPlace(d disk.Device, base, password string, opt InPlaceOptions) err
 	if err != nil {
 		return err
 	}
+	if st.Decrypting() {
+		return errors.New("in diesem Journal steht eine Entschlüsselung, keine Verschlüsselung")
+	}
+	done, err := resumable(d, base, st)
+	if err != nil || done {
+		return err
+	}
+	return (&ipJob{d: d, base: base, st: st, opt: opt}).run(password, false)
+}
+
+// resumable prüft, ob Laufwerk und Journal zusammengehören. done: Es war schon alles fertig.
+func resumable(d disk.Device, base string, st *InPlaceState) (done bool, err error) {
 	if d.Size() != st.Size {
-		return fmt.Errorf("das Laufwerk passt nicht zum Journal (Größe %d statt %d Byte) – falsches Laufwerk?", d.Size(), st.Size)
+		return false, fmt.Errorf("das Laufwerk passt nicht zum Journal (Größe %d statt %d Byte) – falsches Laufwerk?", d.Size(), st.Size)
 	}
 	id, err := ReadInPlaceMarker(d, 0)
 	if err != nil {
-		return err
+		return false, fmt.Errorf("%w (%w)", ErrInPlaceGone, err)
 	}
 	marked := id == st.ID
 	if st.Phase == 4 && !marked { // fertig und geprüft, nur das Aufräumen fehlt noch
 		RemoveInPlaceJournal(base)
-		return nil
+		return true, nil
 	}
-	_, head, _, _ := ipFiles(base)
-	if _, err := os.Stat(head); errors.Is(err, os.ErrNotExist) && !marked && st.Phase == 1 && st.Done == 0 {
-		return ErrInPlaceUntouched // Rest eines verworfenen Anlaufs
+	if _, _, err := readHead(base); errors.Is(err, os.ErrNotExist) && !marked && st.Phase == 1 && st.Done == 0 {
+		return false, ErrInPlaceUntouched // Rest eines verworfenen Anlaufs
 	}
-	return (&ipJob{d: d, base: base, st: st, opt: opt}).run(password, false)
+	return false, nil
 }
 
 var errIPForeign = errors.New("das Laufwerk passt nicht zum Journal oder wurde inzwischen verändert – nichts geschrieben. Ist es das richtige Laufwerk?")

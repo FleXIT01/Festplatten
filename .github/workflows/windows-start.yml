@@ -59,5 +59,6 @@ jobs:
           $env:FPT_WIN = 'C:\'; $env:FPT_KAPUTT = 'ja'
           $env:FPT_ESP = 'S:\'; go test ./internal/sysrepair -run TestRealWindows -v; if ($LASTEXITCODE -ne 0) { throw 'UEFI' }
           bcdedit /store S:\EFI\Microsoft\Boot\BCD /enum /v; if ($LASTEXITCODE -ne 0) { throw 'bcdedit UEFI' }
+          attrib -r -s -h T:\bootmgr; takeown /f T:\bootmgr; icacls T:\bootmgr /grant '*S-1-5-32-544:F'
           $env:FPT_BIOS = 'ja'; $env:FPT_ESP = 'T:\'; go test ./internal/sysrepair -run TestRealWindows -v; if ($LASTEXITCODE -ne 0) { throw 'BIOS' }
           bcdedit /store T:\Boot\BCD /enum /v; if ($LASTEXITCODE -ne 0) { throw 'bcdedit BIOS' }

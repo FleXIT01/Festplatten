@@ -45,11 +45,11 @@ Shell weg; Paketverwaltung kaputt; alles zusammen.
 
 | Nr. | Punkt | Wer | Stand |
 |---|---|---|---|
-| B1 | An Ort und Stelle entschlüsseln (LUKS, VeraCrypt), mit Journal und Fortsetzen | Opus | offen |
-| B2 | Laufwerk weg: warten, dasselbe Laufwerk wiedererkennen, selbst weitermachen | Opus | offen |
-| B3 | Zweite Kopie des Zwischenstands; Test mit Ausfall an vielen Stellen | Opus | offen |
-| B4 | Nach dem Verschlüsseln Kopfsicherung und Notfallschlüssel anbieten | Opus, Oberfläche Sonnet | offen |
-| B5 | Lesen, Verschlüsseln und Schreiben gleichzeitig; vorher und nachher messen | Opus | offen |
+| B1 | An Ort und Stelle entschlüsseln (LUKS, VeraCrypt), mit Journal und Fortsetzen | Opus | Befehlszeile fertig, Oberfläche offen |
+| B2 | Laufwerk weg: warten, dasselbe Laufwerk wiedererkennen, selbst weitermachen | Opus | fertig |
+| B3 | Zweite Kopie des Zwischenstands; Test mit Ausfall an vielen Stellen | Opus | fertig |
+| B4 | Nach dem Verschlüsseln Kopfsicherung und Notfallschlüssel anbieten | Opus, Oberfläche Sonnet | Befehlszeile fertig, Oberfläche offen |
+| B5 | Lesen, Verschlüsseln und Schreiben gleichzeitig; vorher und nachher messen | Opus | fertig |
 
 ## 2.18.0
 

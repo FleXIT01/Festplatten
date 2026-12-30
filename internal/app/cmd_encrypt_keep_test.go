@@ -46,7 +46,7 @@ func saveJournal(t *testing.T, dir string) func() {
 			if err := json.Unmarshal(b, &st); err != nil {
 				t.Fatal(err)
 			}
-			st.Phase, st.Done = 3, st.Chunks
+			st.Phase, st.Done, st.Check = 3, st.Chunks, ""
 			b, _ = json.Marshal(st)
 		}
 		files[f] = b

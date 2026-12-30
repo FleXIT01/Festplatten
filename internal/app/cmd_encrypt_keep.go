@@ -23,6 +23,8 @@ type keepJob struct {
 	kind, cipher, journal, keyDir string
 	part                          int
 	skipBad, full                 bool
+	undo                          bool        // Verschlüsselung entfernen
+	dev                           disk.Device // das offene Laufwerk; wechselt, wenn es neu angesteckt wird
 }
 
 const keepPrefix = "fpt-verschluesseln-"
@@ -66,7 +68,8 @@ func (k *keepJob) run(target string, resume bool) error {
 	if err != nil {
 		return err
 	}
-	defer d.Close()
+	k.dev = d
+	defer func() { k.dev.Close() }()
 	ui.Header("Verschlüsseln, Dateien behalten")
 	if inf != nil {
 		ui.Println("  " + describe(inf))
@@ -273,7 +276,7 @@ func (k *keepJob) start(t *keepTarget, dir, target string) error {
 	base := filepath.Join(dir, keepPrefix+spec.ID[:12])
 	opt, end := k.options()
 	err = fde.StartInPlace(t.d, spec, base, opt)
-	end()
+	t, err = k.again(t, base, err, func(d disk.Device) error { return fde.ResumeInPlace(d, base, pw, opt) }, end)
 	if err != nil {
 		if fde.InPlaceUntouched(t.d, base) { // sicher noch nicht begonnen
 			fde.RemoveInPlaceJournal(base)
@@ -302,6 +305,13 @@ func (k *keepJob) resume(t *keepTarget, dir, target string) error {
 		return err
 	}
 	k.kind = st.Kind
+	if st.Decrypting() {
+		k.undo = true
+		return k.resumeUndo(t, base, st, target)
+	}
+	if k.undo {
+		return fmt.Errorf("auf %s ist das Verschlüsseln noch nicht fertig. Zuerst fortsetzen: fpt encrypt %s --resume – danach lässt sich die Verschlüsselung entfernen", t.path, k.resumeArgs(target))
+	}
 	ui.Info("Unterbrochene Verschlüsselung (%s, %d %% fertig) wird fortgesetzt", fde.InPlaceKindName(st.Kind), 100*st.Done/st.Chunks)
 	pw := os.Getenv("FPT_KEY")
 	if pw == "" {
@@ -309,7 +319,7 @@ func (k *keepJob) resume(t *keepTarget, dir, target string) error {
 	}
 	opt, end := k.options()
 	err = fde.ResumeInPlace(t.d, base, pw, opt)
-	end()
+	t, err = k.again(t, base, err, func(d disk.Device) error { return fde.ResumeInPlace(d, base, pw, opt) }, end)
 	switch {
 	case errors.Is(err, fde.ErrInPlaceUntouched):
 		fde.RemoveInPlaceJournal(base)
@@ -335,6 +345,9 @@ func (k *keepJob) finished(t *keepTarget, pw, fsName string) error {
 		kind = "bitlocker-neu"
 	}
 	(&encryptJob{kind: kind}).howTo(t.open, true)
+	if k.kind != "bitlocker" {
+		ui.Info("Empfehlung: jetzt eine Notfall-Datei anlegen. Sie rettet alles, falls der Anfang des Laufwerks beschädigt wird: fpt password backup %s DATEI", t.open)
+	}
 	return nil
 }
 
@@ -344,6 +357,9 @@ func (k *keepJob) interrupted(err error, target string) error {
 		hint = "\n" + ui.T("Vorher das Laufwerk abstecken und neu anstecken, am besten an einem anderen Anschluss und ohne USB-Hub.")
 	} else if !k.skipBad && strings.Contains(err.Error(), "Lesen bei Byte") {
 		hint = "\n" + ui.T("Das Laufwerk hat unlesbare Stellen. Mit --skip-bad werden sie durch Nullen ersetzt (die betroffenen Dateien sind dort schon jetzt beschädigt).")
+	}
+	if k.undo {
+		return fmt.Errorf("Entschlüsselung unterbrochen: %w\nDie Dateien sind nicht verloren, aber bis zum Ende nicht lesbar. NICHT formatieren! Fortsetzen: fpt unlock %s --remove%s", err, k.resumeArgs(target), hint)
 	}
 	return fmt.Errorf("Verschlüsselung unterbrochen: %w\nDie Dateien sind nicht verloren, aber bis zum Ende nicht lesbar. NICHT formatieren! Fortsetzen: fpt encrypt %s --resume%s", err, k.resumeArgs(target), hint)
 }
@@ -367,7 +383,7 @@ func (k *keepJob) options() (fde.InPlaceOptions, func()) {
 			pr = nil
 		}
 	}
-	names := map[string]string{"verschlüsseln": ui.N("Verschlüsseln"), "prüfen": ui.N("Zurücklesen und vergleichen")}
+	names := map[string]string{"entschlüsseln": ui.N("Entschlüsseln"), "verschlüsseln": ui.N("Verschlüsseln"), "prüfen": ui.N("Zurücklesen und vergleichen")}
 	return fde.InPlaceOptions{Stop: stopRequested, SkipBad: k.skipBad, Progress: func(stage string, done, total int64) {
 		if stage != cur {
 			end()
@@ -462,10 +478,11 @@ func findKeepJournal(t *keepTarget, dir string) (string, *fde.InPlaceState, erro
 	}
 	files, _ := os.ReadDir(dir) // kein Glob: Der Ordnername darf Klammern enthalten
 	for _, f := range files {
-		if !strings.HasPrefix(f.Name(), keepPrefix) || !strings.HasSuffix(f.Name(), ".json") {
+		name := strings.TrimSuffix(f.Name(), "2") // auch wenn nur die zweite Kopie noch da ist
+		if !strings.HasPrefix(name, keepPrefix) || !strings.HasSuffix(name, ".json") {
 			continue
 		}
-		base := filepath.Join(dir, strings.TrimSuffix(f.Name(), ".json"))
+		base := filepath.Join(dir, strings.TrimSuffix(name, ".json"))
 		st, err := fde.ReadInPlaceState(base)
 		if err != nil {
 			continue

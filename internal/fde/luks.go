@@ -193,6 +193,7 @@ type luks2JSON struct {
 		IVTweak    string `json:"iv_tweak"`
 		Encryption string `json:"encryption"`
 		SectorSize int64  `json:"sector_size"`
+		Integrity  any    `json:"integrity"`
 	} `json:"segments"`
 	Digests map[string]struct {
 		Type       string   `json:"type"`
@@ -241,6 +242,14 @@ func openLUKS2(d disk.Device, off int64, h []byte, pw []byte) (*Volume, error) {
 	j, err := luks2Meta(d, off, hdrSize)
 	if err != nil {
 		return nil, err
+	}
+	if len(j.Segments) > 1 { // halb verschlüsselt, halb nicht: Jede Lesart wäre zum Teil Zufall
+		return nil, fmt.Errorf("dieses LUKS-Laufwerk wird gerade von cryptsetup umgebaut und ist damit noch nicht fertig. Zuerst fertig machen: sudo cryptsetup reencrypt --resume-only %s", d.Path())
+	}
+	for _, seg := range j.Segments {
+		if seg.Integrity != nil {
+			return nil, fmt.Errorf("LUKS2 mit Integritätsprüfung (dm-integrity) kann fpt nicht lesen – mit cryptsetup öffnen")
+		}
 	}
 	ids := make([]string, 0, len(j.Keyslots))
 	for k := range j.Keyslots {

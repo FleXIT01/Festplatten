@@ -20,7 +20,7 @@ import (
 
 // InPlaceState ist der Stand im Journal.
 type InPlaceState struct {
-	Version  int        `json:"version"`
+	Version  int        `json:"version"` // 1 verschlüsseln, 2 entschlüsseln
 	ID       string     `json:"id"`
 	Kind     string     `json:"kind"`
 	Cipher   string     `json:"cipher"`
@@ -36,6 +36,7 @@ type InPlaceState struct {
 	Phase    int        `json:"phase"`          // 1 verschlüsseln, 2 prüfen, 3 Schlüsselbereiche schreiben, 4 fertig
 	Prep     [][2]int64 `json:"prep,omitempty"` // geänderte Bereiche des Dateisystems (Inhalt verschlüsselt in NAME.kopf)
 	BadBytes []int64    `json:"unlesbar,omitempty"`
+	Check    string     `json:"check,omitempty"` // Prüfsumme über alles andere
 }
 
 func encodeExtents(tag int64, ext []extent) []byte {
@@ -99,6 +100,45 @@ func writeFileSync(path string, b []byte) error {
 	return nil
 }
 
+// Vom Stand und vom Schlüsselbereich liegt je eine zweite Kopie daneben (NAME.json2, NAME.kopf2): Wird eine Datei
+// unlesbar, wären sonst alle Daten verloren. Beide Kopien sind geschrieben, bevor das nächste Stück drankommt; die zweite
+// ist also höchstens so alt wie nach einem Absturz.
+func writeTwice(path string, b []byte) error {
+	if err := writeFileSync(path, b); err != nil {
+		return err
+	}
+	return writeFileSync(path+"2", b)
+}
+
+// readHead liest den gesicherten Schlüsselbereich, notfalls die zweite Kopie.
+func readHead(base string) (int64, []extent, error) {
+	_, f, _, _ := ipFiles(base)
+	var first error
+	for _, p := range []string{f, f + "2"} {
+		b, err := os.ReadFile(p)
+		if err == nil {
+			var n int64
+			var ext []extent
+			if n, ext, err = decodeExtents(b); err == nil && n >= 1 && n <= int64(len(ext)) {
+				return n, ext, nil
+			}
+			err = fmt.Errorf("Journal %s ist beschädigt", p)
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return 0, nil, fmt.Errorf("Journal lesen: %w", first)
+}
+
+func (st *InPlaceState) check() string {
+	c := *st
+	c.Check = ""
+	b, _ := json.Marshal(c)
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:8])
+}
+
 func ipFiles(base string) (state, head, chunk, sums string) {
 	return base + ".json", base + ".kopf", base + ".stueck", base + ".summen"
 }
@@ -123,6 +163,17 @@ func RemoveInPlaceJournal(base string) {
 // ReadInPlaceState liest den Stand eines Journals (Pfad ohne Endung).
 func ReadInPlaceState(base string) (*InPlaceState, error) {
 	f, _, _, _ := ipFiles(base)
+	st, err := readState(f)
+	if err == nil {
+		return st, nil
+	}
+	if two, e := readState(f + "2"); e == nil {
+		return two, nil
+	}
+	return nil, err
+}
+
+func readState(f string) (*InPlaceState, error) {
 	b, err := os.ReadFile(f)
 	if err != nil {
 		return nil, err
@@ -131,9 +182,12 @@ func ReadInPlaceState(base string) (*InPlaceState, error) {
 	if err := json.Unmarshal(b, st); err != nil {
 		return nil, fmt.Errorf("Journal %s ist beschädigt: %w", f, err)
 	}
-	if st.Version != 1 || st.ID == "" || st.Chunk <= 0 || st.Chunk > 1<<30 || st.Chunks <= 0 || st.VolSize <= 0 || st.VolSize > st.Size || st.Done < 0 || st.Phase < 1 || st.Phase > 4 || st.Done > st.Chunks ||
+	if st.Version != 1 && st.Version != 2 || st.ID == "" || st.Chunk <= 0 || st.Chunk > 1<<30 || st.Chunks <= 0 || st.VolSize <= 0 || st.VolSize > st.Size || st.Done < 0 || st.Phase < 1 || st.Phase > 4 || st.Done > st.Chunks ||
 		(st.VolSize+st.Chunk-1)/st.Chunk != st.Chunks {
 		return nil, fmt.Errorf("Journal %s enthält keinen gültigen Stand", f)
+	}
+	if st.Check != "" && st.Check != st.check() {
+		return nil, fmt.Errorf("Journal %s ist beschädigt", f)
 	}
 	return st, nil
 }

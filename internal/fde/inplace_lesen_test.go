@@ -38,11 +38,12 @@ func TestReadSource(t *testing.T) {
 		data[i] = byte(i * 7)
 	}
 	const off, n = 512 << 10, 64 << 10
-	read := func(good, fail int, bad int64, skip bool) ([]byte, *ipJob, error) {
+	read := func(good, fail int, bad int64, skip bool) ([]byte, []int64, error) {
 		z := &zickig{newStrom(data, 512, -1, 1), good, fail, bad}
 		j := &ipJob{d: z, st: &InPlaceState{Sector: 512}, opt: InPlaceOptions{SkipBad: skip}}
 		p := make([]byte, n)
-		return p, j, j.readSource(p, off)
+		l, err := j.readSource(p, off)
+		return p, l, err
 	}
 	if p, _, err := read(0, 2, 0, false); err != nil || !bytes.Equal(p, data[off:off+n]) {
 		t.Errorf("kurzer Aussetzer: %v", err)
@@ -56,10 +57,10 @@ func TestReadSource(t *testing.T) {
 	if _, _, err := read(0, 0, off+1024, false); err == nil || errors.Is(err, ErrInPlaceGone) {
 		t.Errorf("defekter Sektor: %v", err)
 	}
-	p, j, err := read(0, 0, off+1024, true)
+	p, l, err := read(0, 0, off+1024, true)
 	want := append([]byte(nil), data[off:off+n]...)
 	copy(want[1024:], make([]byte, 512))
-	if err != nil || !bytes.Equal(p, want) || len(j.st.BadBytes) != 1 {
-		t.Errorf("defekten Sektor überspringen: %v, %v", err, j.st.BadBytes)
+	if err != nil || !bytes.Equal(p, want) || len(l) != 1 {
+		t.Errorf("defekten Sektor überspringen: %v, %v", err, l)
 	}
 }
