@@ -171,6 +171,24 @@ func md5sums(root string, p *Installed) (map[string]string, bool) {
 	return nil, false
 }
 
+// listed nennt alle Pfade eines Pakets, ohne führenden Schrägstrich.
+func listed(root string, p *Installed) []string {
+	for _, n := range []string{p.Name + ":" + p.Arch, p.Name} {
+		b, err := readFile(root, "/var/lib/dpkg/info/"+n+".list")
+		if err != nil {
+			continue
+		}
+		var out []string
+		for _, l := range strings.Split(string(b), "\n") {
+			if l = strings.TrimPrefix(l, "/"); l != "" && l != "." {
+				out = append(out, l)
+			}
+		}
+		return out
+	}
+	return nil
+}
+
 func fileMD5(p string) (string, error) {
 	f, err := os.Open(p)
 	if err != nil {
@@ -252,6 +270,18 @@ func verifyPkg(root string, p *Installed, excluded func(string) bool) *Damage {
 			continue
 		}
 		d.Files = append(d.Files, f)
+	}
+	for _, f := range listed(root, p) { // Verknüpfungen und Ordner haben keine Prüfsumme, da zählt, ob es sie gibt
+		if _, ok := sums[f]; ok || p.Conffiles[f] || excluded(f) {
+			continue
+		}
+		dir, err := pkgrepo.Rooted(root, filepath.Dir("/"+f))
+		if err == nil {
+			_, err = os.Lstat(filepath.Join(dir, filepath.Base(f)))
+		}
+		if err != nil && !diverted(root, f) {
+			d.Files = append(d.Files, f)
+		}
 	}
 	if len(d.Files) == 0 {
 		return nil

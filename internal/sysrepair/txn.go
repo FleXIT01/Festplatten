@@ -236,6 +236,46 @@ func (t *Txn) WriteFile(p string, r io.Reader, meta func(tmp string) error) erro
 	})
 }
 
+// guard sichert Dateien, bevor ein Programm des Systems sie neu schreibt. Die Kopien sind eigenständig, denn das Programm
+// könnte in eine Datei hineinschreiben, statt sie zu ersetzen.
+func (t *Txn) guard(paths ...string) error {
+	for _, p := range paths {
+		if err := t.guardOne(p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (t *Txn) guardOne(p string) error {
+	full, rel, err := t.locate(p)
+	if err != nil {
+		return err
+	}
+	if t.done[rel] {
+		return nil
+	}
+	st, err := os.Lstat(full)
+	if err != nil || !st.Mode().IsRegular() {
+		return t.save(full, rel)
+	}
+	tmp := tmpName(full)
+	_ = os.Remove(tmp)
+	if err := copyNode(full, tmp, st); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := t.save(full, rel); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := os.Rename(tmp, full); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return syncDir(filepath.Dir(full))
+}
+
 // Symlink ersetzt p durch eine Verknüpfung.
 func (t *Txn) Symlink(target, p string) error {
 	return t.swap(p, func(tmp string) error { return os.Symlink(target, tmp) })

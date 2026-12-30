@@ -136,21 +136,16 @@ func damageOrder(name string) int {
 }
 
 // repairMergedDirs: Seit Jahren sind /bin, /sbin und /lib nur noch Verknüpfungen nach /usr. Fehlen sie, startet nichts.
+// Erkennbar ist so ein System auch ohne sie: Programme wie ls lägen sonst in /bin und nicht in /usr/bin.
 func repairMergedDirs(t *Txn) error {
-	usr, err := pkgrepo.Rooted(t.Root, "/usr/lib/x86_64-linux-gnu")
-	if err != nil {
-		return err
-	}
-	if _, err := os.Stat(usr); err != nil {
-		return nil
-	}
 	merged := false
 	for _, d := range []string{"bin", "sbin", "lib", "lib64"} {
 		l, err := os.Readlink(t.Root + "/" + d)
 		merged = merged || err == nil && path.Clean("/"+l) == "/usr/"+d
 	}
-	if _, err := readFile(t.Root, "/var/lib/dpkg/info/usr-is-merged.list"); err == nil {
-		merged = true
+	for _, f := range []string{"bin/ls", "bin/cat", "bin/cp", "bin/bash", "bin/dash", "lib/systemd/systemd", "sbin/ldconfig"} {
+		_, err := os.Lstat(t.Root + "/usr/" + f)
+		merged = merged || err == nil
 	}
 	if !merged {
 		return nil
@@ -158,6 +153,9 @@ func repairMergedDirs(t *Txn) error {
 	for _, d := range []string{"bin", "sbin", "lib", "lib64"} {
 		if _, err := os.Lstat(t.Root + "/" + d); !errors.Is(err, os.ErrNotExist) {
 			continue
+		}
+		if _, err := os.Lstat(t.Root + "/usr/" + d); err != nil && d == "lib64" {
+			continue // gibt es nicht auf jedem System
 		}
 		if err := t.Mkdir("/usr/"+d, 0o755, 0, 0); err != nil {
 			return err

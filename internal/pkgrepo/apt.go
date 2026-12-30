@@ -1,6 +1,7 @@
 package pkgrepo
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"crypto/sha256"
@@ -10,6 +11,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/flexit01/festplatten/internal/distro"
 	"github.com/flexit01/festplatten/internal/pgp"
@@ -27,17 +29,17 @@ type AptSource struct {
 // Apt sind die Paketlisten eines Debian- oder Ubuntu-Systems.
 type Apt struct {
 	Arch     string
-	Packages map[string][]*Package // nach Name
-	Problems []error               // Quellen, die sich nicht laden oder nicht prüfen ließen
+	Want     func(name string) bool // welche Pakete behalten werden, nil: alle
+	Packages map[string][]*Package  // nach Name
+	Problems []error                // Quellen, die sich nicht laden oder nicht prüfen ließen
 }
 
 // AptSources liest die eingetragenen Quellen. Fehlen sie oder sind sie unlesbar, gelten die üblichen der Distribution.
 func AptSources(root string) ([]AptSource, error) {
 	var out []AptSource
-	files := append([]string{"/etc/apt/sources.list"}, globRooted(root, "/etc/apt/sources.list.d", ".list", ".sources")...)
-	for _, f := range files {
+	for _, f := range aptFiles(root) {
 		b, err := readRooted(root, f)
-		if err != nil || bytes.IndexByte(b, 0) >= 0 { // zerstörte Datei
+		if err != nil || !isText(b) {
 			continue
 		}
 		if strings.HasSuffix(f, ".sources") {
@@ -60,6 +62,26 @@ func AptSources(root string) ([]AptSource, error) {
 		return nil, errors.New("keine Paketquellen gefunden und die Distribution ist unbekannt")
 	}
 	return out, nil
+}
+
+func aptFiles(root string) []string {
+	return append([]string{"/etc/apt/sources.list"}, globRooted(root, "/etc/apt/sources.list.d", ".list", ".sources")...)
+}
+
+func isText(b []byte) bool { return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 }
+
+// BrokenAptFiles nennt Quellenlisten, die mit Müll überschrieben sind; daran scheitert apt ganz. list ist ein Ersatz mit
+// den offiziellen Quellen, leer bei unbekannter Distribution.
+func BrokenAptFiles(root string) (files []string, list string) {
+	for _, f := range aptFiles(root) {
+		if b, err := readRooted(root, f); err == nil && !isText(b) {
+			files = append(files, f)
+		}
+	}
+	for _, s := range defaultSources(OSRelease(root)) {
+		list += "deb " + s.URI + " " + s.Suite + " " + strings.Join(s.Components, " ") + "\n"
+	}
+	return files, list
 }
 
 func parseList(s string) []AptSource {
@@ -235,12 +257,12 @@ func isOfficial(uri string) bool {
 
 // OpenApt lädt und prüft die Listen aller Quellen des Systems unter root. Einzelne kaputte Quellen stehen in Problems;
 // ein Fehler kommt nur, wenn gar keine brauchbar war.
-func OpenApt(c *distro.Client, root, arch string) (*Apt, error) {
+func OpenApt(c *distro.Client, root, arch string, want func(name string) bool) (*Apt, error) {
 	src, err := AptSources(root)
 	if err != nil {
 		return nil, err
 	}
-	a := &Apt{Arch: arch, Packages: map[string][]*Package{}}
+	a := &Apt{Arch: arch, Want: want, Packages: map[string][]*Package{}}
 	good := 0
 	for _, s := range src {
 		if len(s.Archs) > 0 && !contains(s.Archs, arch) {
@@ -318,7 +340,7 @@ func (a *Apt) loadFrom(c *distro.Client, ring pgp.Keyring, s AptSource, uri stri
 		if comp != "" {
 			dir = comp + "/binary-" + a.Arch + "/"
 		}
-		b, err := index(c, base, dir, sums)
+		r, err := index(c, base, dir, sums)
 		if errors.Is(err, ErrNotFound) {
 			continue // diesen Bereich gibt es für die Architektur nicht
 		}
@@ -326,7 +348,11 @@ func (a *Apt) loadFrom(c *distro.Client, ring pgp.Keyring, s AptSource, uri stri
 			return err
 		}
 		found = true
-		a.add(string(b), uri)
+		err = a.add(r, uri)
+		r.Close()
+		if err != nil {
+			return err
+		}
 	}
 	if !found {
 		return ErrNotFound
@@ -356,11 +382,9 @@ func release(c *distro.Client, ring pgp.Keyring, base string) ([]byte, error) {
 	return b, err
 }
 
-const maxIndex = 512 << 20
-
 // index lädt eine Paketliste und prüft sie gegen die Übersicht, bevor sie ausgepackt wird. by-hash geht vor: Es passt auch
 // dann, wenn die Quelle gerade aktualisiert wird.
-func index(c *distro.Client, base, dir string, sums map[string]string) ([]byte, error) {
+func index(c *distro.Client, base, dir string, sums map[string]string) (io.ReadCloser, error) {
 	for _, ext := range []string{".xz", ".gz", ""} {
 		want := sums[dir+"Packages"+ext]
 		if want == "" {
@@ -377,28 +401,50 @@ func index(c *distro.Client, base, dir string, sums map[string]string) ([]byte, 
 				last = fmt.Errorf("%s: die Prüfsumme der Paketliste stimmt nicht", u)
 				continue
 			}
-			var r io.Reader = bytes.NewReader(b)
 			switch ext {
 			case ".xz":
-				r = xz.NewReader(r)
+				return xz.NewReader(bytes.NewReader(b)), nil
 			case ".gz":
-				if r, err = gzip.NewReader(r); err != nil {
-					return nil, err
-				}
+				return gzip.NewReader(bytes.NewReader(b))
 			}
-			out, err := io.ReadAll(io.LimitReader(r, maxIndex+1))
-			if err == nil && len(out) > maxIndex {
-				err = errors.New("die Paketliste ist zu groß")
-			}
-			return out, err
+			return io.NopCloser(bytes.NewReader(b)), nil
 		}
 		return nil, last
 	}
 	return nil, ErrNotFound
 }
 
-func (a *Apt) add(list, uri string) {
-	stanzas(list, func(m map[string]string) {
+// add liest eine Paketliste Eintrag für Eintrag. Ausgepackt hat sie oft über 100 MB, das soll nie ganz im Speicher stehen.
+func (a *Apt) add(r io.Reader, uri string) error {
+	br := bufio.NewReaderSize(r, 1<<18)
+	var entry []byte
+	for {
+		l, err := br.ReadSlice('\n')
+		if err == bufio.ErrBufferFull || len(entry) > 16<<20 {
+			return errors.New("die Paketliste ist unlesbar")
+		}
+		entry = append(entry, l...)
+		if len(bytes.TrimSpace(l)) == 0 || err == io.EOF {
+			a.addEntry(entry, uri)
+			entry = entry[:0]
+		}
+		if err == io.EOF {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+	}
+}
+
+func (a *Apt) addEntry(entry []byte, uri string) {
+	if a.Want != nil {
+		n := bytes.TrimPrefix(entry, []byte("Package: "))
+		if i := bytes.IndexByte(n, '\n'); len(n) == len(entry) || i < 0 || !a.Want(string(bytes.TrimSpace(n[:i]))) {
+			return
+		}
+	}
+	stanzas(string(entry), func(m map[string]string) {
 		p := &Package{Name: m["Package"], Version: m["Version"], Arch: m["Architecture"], SHA256: strings.ToLower(m["SHA256"])}
 		file := m["Filename"]
 		if p.Name == "" || file == "" || strings.Contains(file, "..") || p.Arch != a.Arch && p.Arch != "all" {

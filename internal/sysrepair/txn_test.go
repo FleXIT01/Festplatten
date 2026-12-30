@@ -3,6 +3,7 @@
 package sysrepair
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,6 +26,14 @@ func put(t *testing.T, p, s string, m os.FileMode) {
 	}
 }
 
+// short kürzt große Dateien auf die Prüfsumme: Ein ganzes System passt sonst nicht in den Speicher.
+func short(b []byte) string {
+	if len(b) > 100 {
+		return fmt.Sprintf("%x", sha256.Sum256(b))
+	}
+	return fmt.Sprintf("%q", b)
+}
+
 // snapshot beschreibt alles unter root außer der Sicherung.
 func snapshot(t *testing.T, root string) string {
 	t.Helper()
@@ -43,9 +52,11 @@ func snapshot(t *testing.T, root string) string {
 		case i.Mode()&os.ModeSymlink != 0:
 			l, _ := os.Readlink(p)
 			out = append(out, rel+" -> "+l)
+		case !i.Mode().IsRegular(): // Gerätedateien: Lesen fände oft kein Ende
+			out = append(out, fmt.Sprintf("%s %v", rel, i.Mode()))
 		default:
 			b, _ := os.ReadFile(p)
-			out = append(out, fmt.Sprintf("%s %v %q", rel, i.Mode(), b))
+			out = append(out, fmt.Sprintf("%s %v %s", rel, i.Mode(), short(b)))
 		}
 		return nil
 	})
