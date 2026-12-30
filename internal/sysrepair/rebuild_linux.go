@@ -310,6 +310,20 @@ func (d *arch) register(in *Inside) error {
 	if out, err := in.Run(time.Hour, "pacman", args...); err != nil {
 		return fmt.Errorf("%w\n%s", err, tail(out))
 	}
+	return d.reload()
+}
+
+// reload liest die neue Datenbank ein. Erst sie nennt die Dateien der Pakete, und daran erkennt fpt bei Manjaro, zu
+// welchem Paket ein Kernel gehört.
+func (d *arch) reload() error {
+	db, err := ReadPacman(d.root)
+	if err != nil {
+		return err
+	}
+	if len(db) == 0 {
+		return errors.New("die neue Paketdatenbank ist leer")
+	}
+	d.db = db
 	return nil
 }
 
