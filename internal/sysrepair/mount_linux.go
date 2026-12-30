@@ -216,13 +216,15 @@ func FindSystems(vs Volumes, tmp string) ([]Candidate, error) {
 
 // Mounted ist ein ganz eingehängtes System.
 type Mounted struct {
-	Root   string
-	Where  map[string]*Volume // Ordner → Dateisystem
-	Vols   Volumes
-	Notes  []string // was nicht eingehängt werden konnte
-	points []string
-	sub    string       // btrfs: Subvolume des Systems
-	lost   []FstabEntry // was in der zerstörten fstab gestanden haben muss
+	Root  string
+	Where map[string]*Volume // Ordner → Dateisystem
+	Vols  Volumes
+	Notes []string // was nicht eingehängt werden konnte
+	// wantsESP: Das System hat einen Platz für die EFI-Partition.
+	wantsESP bool
+	points   []string
+	sub      string       // btrfs: Subvolume des Systems
+	lost     []FstabEntry // was in der zerstörten fstab gestanden haben muss
 }
 
 // Mount hängt ein System samt /boot, EFI und allem ein, was die fstab nennt und zum Reparieren nötig ist.
@@ -253,6 +255,7 @@ func Mount(c Candidate, vs Volumes, dir string, write bool) (*Mounted, error) {
 		if e.Dir == "/" || !needed(e.Dir) || !local(e) || m.Where[e.Dir] != nil {
 			continue
 		}
+		m.wantsESP = m.wantsESP || e.Dir == espDirs[0] || e.Dir == espDirs[1]
 		v := vs.find(e.Spec)
 		if v == nil {
 			v = m.guess(e.Dir)
@@ -275,19 +278,13 @@ func Mount(c Candidate, vs Volumes, dir string, write bool) (*Mounted, error) {
 			}
 		}
 	}
-	if m.Where["/boot/efi"] == nil && m.Where["/efi"] == nil && !m.bootIsESP() { // die fstab ist weg
-		for _, d := range []string{"/boot/efi", "/efi"} {
-			full, err := pkgrepo.Rooted(dir, d)
-			if err != nil {
-				continue
-			}
-			if _, err := os.Stat(full); err == nil {
-				if v := m.guess(d); v != nil {
-					if err := m.add(v, d, "", write); err != nil {
-						m.Notes = append(m.Notes, err.Error())
-					}
+	if !m.hasESP() { // die fstab ist weg oder stimmt nicht mehr
+		if d := m.espDir(gone); d != "" {
+			m.wantsESP = true
+			if v := m.guess(d); v != nil {
+				if err := m.add(v, d, "", write); err != nil {
+					m.Notes = append(m.Notes, err.Error())
 				}
-				break
 			}
 		}
 	}

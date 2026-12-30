@@ -71,7 +71,7 @@ func repairSystems(paths []string, partN int, do repairJob) (err error) {
 		}
 	}
 	if sys != nil {
-		if err := do.linux(*sys, vols); err != nil {
+		if err := do.linux(*sys, &vols); err != nil {
 			bad = append(bad, err)
 		}
 	}
@@ -97,7 +97,7 @@ func (j repairJob) may(sick bool, name, where string) error {
 	return nil
 }
 
-func (j repairJob) linux(sys sysrepair.Candidate, vols sysrepair.Volumes) error {
+func (j repairJob) linux(sys sysrepair.Candidate, vols *sysrepair.Volumes) error {
 	name := sys.Name
 	if name == "" {
 		name = ui.T("Linux (Name nicht lesbar)")
@@ -108,10 +108,10 @@ func (j repairJob) linux(sys sysrepair.Candidate, vols sysrepair.Volumes) error 
 		return sysrepair.ErrSealed
 	}
 	if j.undo {
-		return undoSystem(sys, vols)
+		return undoSystem(sys, *vols)
 	}
 	sick := driveSick(sys.Vol.Disk)
-	rep, err := examine(sys, vols)
+	rep, err := examine(sys, *vols)
 	if err != nil {
 		return err
 	}
@@ -127,7 +127,13 @@ func (j repairJob) linux(sys sysrepair.Candidate, vols sysrepair.Volumes) error 
 	if err := j.may(sick, name, volumeName(sys.Vol)); err != nil {
 		return err
 	}
-	return repairSystem(sys, vols)
+	if rep.LostESP {
+		ui.Info("Das Dateisystem der EFI-Partition ist zerstört. Ich stelle es wieder her.")
+		if err := sysrepair.RestoreESP(sys.Vol.Disk, vols); err != nil {
+			return err
+		}
+	}
+	return repairSystem(sys, *vols)
 }
 
 // askLUKS fragt nach dem Kennwort eines verschlüsselten Teils. Ein mitgegebenes (FPT_KEY) gilt nur für den ersten Versuch.

@@ -85,7 +85,7 @@ func (j repairJob) windows(w *sysrepair.WinSystem, vols *sysrepair.Volumes) erro
 
 func repairWindows(w *sysrepair.WinSystem, vols *sysrepair.Volumes) error {
 	if w.NeedsFormat() {
-		ui.Info("Das Dateisystem der EFI-Partition ist zerstört. Ich lege es neu an.")
+		ui.Info("Das Dateisystem der EFI-Partition ist zerstört. Ich stelle es wieder her.")
 		if err := w.Format(vols); err != nil {
 			return err
 		}

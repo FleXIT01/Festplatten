@@ -19,6 +19,8 @@ type Report struct {
 	Family string   // debian, rpm, pacman; leer: unbekannt
 	Faults []string // was kaputt ist
 	Notes  []string // was sich nicht prüfen ließ
+	// LostESP: Die EFI-Partition muss vor der Reparatur mit RestoreESP wieder lesbar werden.
+	LostESP bool
 }
 
 // Family erkennt, wie ein System seine Programme verwaltet.
@@ -77,6 +79,9 @@ func Diagnose(m *Mounted, arch string) (*Report, error) {
 	}
 	r.Faults = append(r.Faults, d.remains()...)
 	r.Faults = append(r.Faults, m.fullDisks()...)
+	if r.LostESP = m.lostESP(); r.LostESP {
+		r.Faults = append(r.Faults, ui.T("die EFI-Partition ist nicht mehr lesbar"))
+	}
 	return r, nil
 }
 

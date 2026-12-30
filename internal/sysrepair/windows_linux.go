@@ -12,7 +12,6 @@ import (
 
 	"github.com/flexit01/festplatten/internal/bcd"
 	"github.com/flexit01/festplatten/internal/disk"
-	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -414,50 +413,13 @@ func writeAll(dev string, off int64, b []byte) error {
 // NeedsFormat: Die EFI-Partition ist da, aber ihr Dateisystem ist zerstört. Auf ihr liegen nur Startdateien.
 func (w *WinSystem) NeedsFormat() bool { return w.UEFI && w.index != 0 && w.Boot == nil }
 
-// Format legt das Dateisystem der EFI-Partition neu an und nimmt sie in vs auf.
+// Format macht die EFI-Partition wieder lesbar und nimmt sie in vs auf.
 func (w *WinSystem) Format(vs *Volumes) error {
-	p := w.partition(w.index)
-	st, err := os.Stat(w.Disk)
+	v, err := restoreESP(w.Disk, w.table, w.partition(w.index))
 	if err != nil {
 		return err
 	}
-	ss := int64(w.table.SectorSize)
-	dev, off := PartNode(w.Disk, w.index), int64(0)
-	if st.Mode().IsRegular() {
-		dev, off = w.Disk, int64(p.StartLBA)*ss
-	}
-	f, err := os.OpenFile(dev, os.O_RDWR, 0)
-	if err != nil {
-		return err
-	}
-	err = fsx.FormatFAT32(f, off, int64(p.Sectors())*ss, int(ss), "EFI", uint32(p.StartLBA)) // #nosec G115 -- nur ein Hinweisfeld im Dateisystem
-	if err == nil {
-		err = f.Sync()
-	}
-	if e := f.Close(); err == nil {
-		err = e
-	}
-	if err != nil {
-		return err
-	}
-	again, err := scanOne(w.Disk, false)
-	if err != nil {
-		_ = again.Close()
-		return err
-	}
-	w.Boot = again.at(w.Disk, w.index)
-	var rest Volumes
-	for _, v := range again {
-		if v != w.Boot {
-			rest = append(rest, v)
-		}
-	}
-	if err := rest.Close(); err != nil {
-		return err
-	}
-	if w.Boot == nil {
-		return errors.New("die EFI-Partition ist nach dem Formatieren nicht lesbar")
-	}
-	*vs = append(*vs, w.Boot)
+	w.Boot = v
+	*vs = append(*vs, v)
 	return nil
 }
