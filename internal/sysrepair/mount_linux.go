@@ -160,6 +160,7 @@ type Candidate struct {
 	Subvol string // bei btrfs
 	Name   string // aus os-release
 	ID     string
+	Sealed bool // schreibgeschützter Kern: nicht reparierbar
 }
 
 // linuxMarks: Auch von einem schwer beschädigten System ist fast immer noch etwas davon da.
@@ -195,10 +196,13 @@ func FindSystems(vs Volumes, tmp string) ([]Candidate, error) {
 			}
 			rel := pkgrepo.OSRelease(dir)
 			c.Name, c.ID = rel["PRETTY_NAME"], rel["ID"]
+			if n, ok := sealed(dir); ok {
+				c.Name, c.Sealed = n, true
+			}
 			if err := syscall.Unmount(dir, 0); err != nil {
 				return nil, fmt.Errorf("%s aushängen: %w", v.Dev, err)
 			}
-			if hits >= 4 {
+			if hits >= 4 || c.Sealed {
 				out = append(out, c)
 			}
 		}

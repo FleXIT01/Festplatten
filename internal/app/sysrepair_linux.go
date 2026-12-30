@@ -104,6 +104,9 @@ func (j repairJob) linux(sys sysrepair.Candidate, vols sysrepair.Volumes) error 
 	}
 	ui.Header(ui.Tf("Systemreparatur: %s", name))
 	ui.Info("Gefunden auf %s", volumeName(sys.Vol))
+	if sys.Sealed {
+		return sysrepair.ErrSealed
+	}
 	if j.undo {
 		return undoSystem(sys, vols)
 	}

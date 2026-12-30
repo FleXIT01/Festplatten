@@ -99,6 +99,9 @@ func Repair(root string, o Options) (*Result, error) {
 	if o.Client == nil {
 		o.Client = distro.NewClient()
 	}
+	if _, ok := sealed(root); ok {
+		return nil, ErrSealed
+	}
 	d := newRepair(root, &o)
 	if d == nil {
 		return nil, ErrUnknownSystem
