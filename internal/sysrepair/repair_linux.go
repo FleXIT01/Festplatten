@@ -59,6 +59,7 @@ type repair struct {
 	// newKernel: Ein Kernel oder Startarchiv ist neu, das Startmenü muss davon erfahren.
 	newKernel bool
 	dropped   []string // alte Kernel, die Platz machen mussten
+	fresh     bool     // die Paketverwaltung hat selbst Dateien angelegt
 	redo      []string // Pakete, die danach noch richtig eingetragen werden müssen
 }
 
@@ -300,7 +301,10 @@ func (d *repair) inside(in *Inside) error {
 	if err := d.bootFiles(in); err != nil {
 		return err
 	}
-	return d.loader(in)
+	if err := d.loader(in); err != nil {
+		return err
+	}
+	return d.relabel(in)
 }
 
 // kernelPackage: Ist gar kein Kernel installiert, holt die Paketverwaltung den üblichen der Distribution.

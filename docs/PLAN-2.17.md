@@ -29,12 +29,12 @@ Programm den Kernel völlig zerstört hat, soll das System danach wieder starten
 |---|---|---|---|
 | A1 | Pakete lesen: deb, rpm, pacman (`internal/pkgfile`) | Opus | fertig |
 | A2 | Signaturen der Distributionen prüfen (`internal/pgp`) | Opus | fertig |
-| A3 | Paketquellen: apt, dnf/zypper, pacman, samt Archiv für alte Versionen | Opus | apt fertig, dnf/zypper und pacman offen |
-| A4 | System einhängen: LUKS, LVM, btrfs-Subvolumes, `/boot`, EFI, laut fstab | Opus | offen |
-| A5 | Prüfen: Kernel, Module, initramfs, GRUB/systemd-boot, fstab, `/boot` voll, Paketdateien | Opus, Sonnet erweitert | offen |
-| A6 | Reparieren mit Sicherung und Zurücknehmen, Stufen 1–4 | Opus | offen |
-| A7 | Zerstörungstest in der VM: Ubuntu, Debian, Fedora, Arch, openSUSE, alt und neu | Opus beginnt, Sonnet erweitert | offen |
-| A8 | Windows: Startdateien und Startmenü (BCD) ohne Windows neu bauen | Opus | offen |
+| A3 | Paketquellen: apt, dnf/zypper, pacman, samt Archiv für alte Versionen | Opus | fertig, zypper und pacman noch nicht an echten Quellen geprüft |
+| A4 | System einhängen: LUKS, LVM, btrfs-Subvolumes, `/boot`, EFI, laut fstab | Opus | fertig |
+| A5 | Prüfen: Kernel, Module, initramfs, GRUB/systemd-boot, fstab, `/boot` voll, Paketdateien | Opus, Sonnet erweitert | fertig |
+| A6 | Reparieren mit Sicherung und Zurücknehmen, Stufen 1–4 | Opus | Debian/Ubuntu fertig, rpm im Test, Arch ungetestet |
+| A7 | Zerstörungstest in der VM: Ubuntu, Debian, Fedora, Arch, openSUSE, alt und neu | Opus beginnt, Sonnet erweitert | Ubuntu und Amazon Linux bewiesen, Fedora, openSUSE und Arch offen |
+| A8 | Windows: Startdateien und Startmenü (BCD) ohne Windows neu bauen | Opus | fertig, echter Windows-Start offen |
 | A9 | Oberfläche, 7 Sprachen, Anleitung, Bilder | Sonnet | offen |
 
 **Zerstörungstest – muss danach wirklich starten:** Kernel gelöscht; Kernel mit Zufallsdaten überschrieben; `/boot`

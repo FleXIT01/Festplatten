@@ -15,9 +15,8 @@ import (
 // redhat repariert Systeme mit rpm: Fedora, RHEL und Verwandte, openSUSE, Amazon Linux, Azure Linux.
 type redhat struct {
 	*repair
-	db    []*pkgfile.InstalledRPM
-	repo  *pkgrepo.RPM
-	fresh bool // die Paketverwaltung hat selbst Dateien angelegt
+	db   []*pkgfile.InstalledRPM
+	repo *pkgrepo.RPM
 }
 
 func (d *redhat) list() ([]*Installed, string, error) {
@@ -252,7 +251,14 @@ func (d *redhat) bootDone(*Inside) error { return d.blsEntries() }
 // der Verweis auf das Startmenü und ein Programm am Standardplatz, damit jedes UEFI es findet.
 func (d *redhat) grubEFI(in *Inside, esp string) error {
 	if !d.fam.grub().signed {
-		return d.installEFI(in, esp)
+		if err := d.installEFI(in, esp); err != nil || len(glob(d.root, "/usr/sbin", "shim-install")) == 0 {
+			return err
+		}
+		// openSUSE legt die signierten Programme für Secure Boot mit einem eigenen Werkzeug dazu.
+		if out, err := in.Run(10*time.Minute, "shim-install", "--no-nvram", "--removable", "--config-file=/boot/grub2/grub.cfg"); err != nil {
+			d.log("Ohne Secure Boot startet das System, mit Secure Boot vielleicht nicht: %s", tail(out))
+		}
+		return nil
 	}
 	d.log("Ich richte GRUB für den Start über UEFI ein.")
 	if err := d.txn.guardTree(esp + "/EFI"); err != nil {
