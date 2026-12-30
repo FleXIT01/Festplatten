@@ -294,6 +294,20 @@ type xmlSum struct {
 	Value string `xml:",chardata"`
 }
 
+// hex liefert die Prüfsumme als SHA-256 oder SHA-512; beide leer: unbekannte Art.
+func (x xmlSum) hex() (s256, s512 string) {
+	v := strings.ToLower(strings.TrimSpace(x.Value))
+	if b, err := hex.DecodeString(v); err == nil {
+		switch {
+		case x.Type == "sha256" && len(b) == 32:
+			return v, ""
+		case x.Type == "sha512" && len(b) == 64:
+			return "", v
+		}
+	}
+	return "", ""
+}
+
 type xmlHref struct {
 	Href string `xml:"href,attr"`
 }
@@ -320,7 +334,8 @@ func (r *RPM) loadFrom(c *distro.Client, ring pgp.Keyring, base string, sums map
 		if d.Type != "primary" {
 			continue
 		}
-		if d.Checksum.Type != "sha256" || strings.Contains(d.Location.Href, "..") {
+		s256, s512 := d.Checksum.hex()
+		if s256+s512 == "" || strings.Contains(d.Location.Href, "..") {
 			return errors.New("die Paketliste nennt keine Prüfsumme")
 		}
 		tmp, err := os.CreateTemp("", "fpt-liste-")
@@ -329,8 +344,7 @@ func (r *RPM) loadFrom(c *distro.Client, ring pgp.Keyring, base string, sums map
 		}
 		tmp.Close()
 		defer os.Remove(tmp.Name())
-		sum := strings.ToLower(strings.TrimSpace(d.Checksum.Value))
-		if err := c.Fetch(distro.Release{URL: base + "/" + d.Location.Href, File: path.Base(d.Location.Href), SHA256: sum}, tmp.Name()); err != nil {
+		if err := c.Fetch(distro.Release{URL: base + "/" + d.Location.Href, File: path.Base(d.Location.Href), SHA256: s256, SHA512: s512}, tmp.Name()); err != nil {
 			return err
 		}
 		return r.primary(tmp.Name(), base, ring, want)
@@ -415,7 +429,11 @@ func (r *RPM) parse(in io.Reader, base string, ring pgp.Keyring, want func(strin
 		if err := d.DecodeElement(&x, &e); err != nil {
 			return errors.New("die Paketliste ist unlesbar")
 		}
-		if x.Arch != r.Arch && x.Arch != "noarch" || want != nil && !want(x.Name) || x.Checksum.Type != "sha256" {
+		if x.Arch != r.Arch && x.Arch != "noarch" || want != nil && !want(x.Name) {
+			continue
+		}
+		s256, s512 := x.Checksum.hex()
+		if s256+s512 == "" {
 			continue
 		}
 		loc := sameHost(base, x.Location.Href)
@@ -423,7 +441,7 @@ func (r *RPM) parse(in io.Reader, base string, ring pgp.Keyring, want func(strin
 			continue
 		}
 		p := &Package{Name: x.Name, Arch: x.Arch, Version: x.Version.Ver + "-" + x.Version.Rel, URL: loc,
-			SHA256: strings.ToLower(strings.TrimSpace(x.Checksum.Value)), Size: x.Size.Package}
+			SHA256: s256, SHA512: s512, Size: x.Size.Package}
 		if x.Version.Epoch != "" && x.Version.Epoch != "0" {
 			p.Version = x.Version.Epoch + ":" + p.Version
 		}

@@ -80,6 +80,8 @@ func TestGrubConfig(t *testing.T) {
 		{"menuentry 'a' {\n linux /@/boot/vmlinuz-1 ro\n initrd /@/boot/initrd-1\n}", ""}, // btrfs
 		{"menuentry 'a' {\n linux /boot/vmlinuz-2 ro\n initrd /boot/initrd-1\n}", "vmlinuz-2"},
 		{"menuentry 'a' {\n}", "kein Kernel"},
+		{"menuentry 'a' {\n linux /boot/vmlinuz-1 ro\n}\n### BEGIN /etc/grub.d/30_os-prober ###\nmenuentry 'Zweites' {\n linux /boot/vmlinuz-fremd root=/dev/sdb1\n}\n### END /etc/grub.d/30_os-prober ###\n", ""},
+		{"### BEGIN /etc/grub.d/30_os-prober ###\nmenuentry 'Zweites' {\n linux /boot/vmlinuz-1\n}\n### END /etc/grub.d/30_os-prober ###\n", "kein Kernel"},
 		{"\x00\xffmenuentry", "beschädigt"},
 	} {
 		os.WriteFile(root+"/boot/grub/grub.cfg", []byte(c.cfg), 0o644)

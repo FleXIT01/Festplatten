@@ -176,6 +176,7 @@ func configFaults(root, dir string) []string {
 	}
 	var out []string
 	kernels, seen := 0, map[string]bool{}
+	b = otherSystems.ReplaceAll(b, nil)
 	for _, l := range strings.Split(string(b), "\n") {
 		f := strings.Fields(l)
 		if len(f) < 2 || !(strings.HasPrefix(f[0], "linux") || strings.HasPrefix(f[0], "initrd")) || !strings.HasPrefix(f[1], "/") {
@@ -203,6 +204,9 @@ func configFaults(root, dir string) []string {
 	}
 	return out
 }
+
+// otherSystems: Einträge für andere Systeme des Rechners. Deren Dateien liegen auf anderen Partitionen.
+var otherSystems = regexp.MustCompile(`(?s)### BEGIN /etc/grub\.d/\d+_os-prober ###.*?### END /etc/grub\.d/\d+_os-prober ###`)
 
 // unsteadyRoot: Namen nach der Reihenfolge, in der Laufwerke gefunden werden. Steckt ein Stick, heißt das zweite anders.
 var unsteadyRoot = regexp.MustCompile(`(?m)\sroot=/dev/(?:sd|hd|vd|xvd|nvme|mmcblk)[a-z0-9]+`)

@@ -31,6 +31,20 @@ func selinuxPolicy(root string) string {
 	return typ
 }
 
+// onFAT: Auf der EFI-Partition gibt es keine Beschriftungen, setfiles bricht dort mit einem Fehler ab.
+func (d *repair) onFAT(f string) bool {
+	if d.Mounted == nil {
+		return false
+	}
+	f = path.Join("/", f)
+	for at, v := range d.Mounted.Where {
+		if v != nil && v.Type == "vfat" && (f == at || strings.HasPrefix(f, strings.TrimSuffix(at, "/")+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
 // relabel gibt allen neuen Dateien die Beschriftung, die SELinux verlangt. Ohne sie darf systemd nicht einmal starten.
 func (d *repair) relabel(in *Inside) error {
 	typ := selinuxPolicy(d.root)
@@ -41,7 +55,7 @@ func (d *repair) relabel(in *Inside) error {
 	d.log("Ich beschrifte die neuen Dateien für SELinux.")
 	files := make([]string, 0, len(d.txn.done))
 	for f := range d.txn.done {
-		if !strings.Contains(f, "\n") {
+		if !strings.Contains(f, "\n") && !d.onFAT(f) {
 			files = append(files, f)
 		}
 	}

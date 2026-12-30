@@ -23,7 +23,7 @@ var builtin embed.FS
 // Package ist ein Paket in einer geprüften Liste.
 type Package struct {
 	Name, Version, Arch string
-	URL, SHA256         string
+	URL, SHA256, SHA512 string // eine der beiden Prüfsummen genügt
 	Size                int64
 	Depends             []string // je Eintrag die erste Möglichkeit, ohne Versionsangabe
 	Provides            []string
@@ -34,12 +34,13 @@ type Package struct {
 func (p *Package) Fetch(c *distro.Client, dir string) (string, error) {
 	file := path.Base(p.URL)
 	dest := filepath.Join(dir, file)
-	rel := distro.Release{URL: p.URL, File: file, SHA256: p.SHA256, Size: p.Size}
-	if p.check == nil && len(p.SHA256) != 64 {
+	rel := distro.Release{URL: p.URL, File: file, SHA256: p.SHA256, SHA512: p.SHA512, Size: p.Size}
+	summed := len(p.SHA256) == 64 || len(p.SHA512) == 128
+	if p.check == nil && !summed {
 		return "", errors.New("die Paketliste nennt keine Prüfsumme")
 	}
-	load := c.Download       // setzt eine Teildatei fort
-	if len(p.SHA256) != 64 { // aus dem Archiv: Die Signatur reicht
+	load := c.Download // setzt eine Teildatei fort
+	if !summed {       // aus dem Archiv: Die Signatur reicht
 		load = c.FetchUnchecked
 	}
 	if err := c.Retry(func() error { return load(rel, dest) }); err != nil {

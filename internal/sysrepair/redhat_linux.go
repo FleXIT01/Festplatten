@@ -264,6 +264,9 @@ func (d *redhat) grubEFI(in *Inside, esp string) error {
 	if err := d.txn.guardTree(esp + "/EFI"); err != nil {
 		return err
 	}
+	if err := d.packagedEFI(esp); err != nil {
+		return err
+	}
 	boot := esp + "/EFI/BOOT"
 	for _, f := range glob(d.root, esp+"/EFI", "*") {
 		b, err := readFile(d.root, f+"/grubx64.efi")
@@ -290,6 +293,36 @@ func (d *redhat) grubEFI(in *Inside, esp string) error {
 			}
 			if err := d.txn.WriteFile(boot+"/BOOTX64.EFI", bytes.NewReader(b), func(tmp string) error { return os.Chmod(tmp, 0o700) }); err != nil {
 				return err
+			}
+		}
+	}
+	return nil
+}
+
+// packagedEFI: Seit Fedora 45 liegen die signierten Startprogramme unter /usr/lib/efi/PAKET/VERSION. Auf die EFI-Partition
+// kopiert sie sonst das Paket beim Installieren.
+func (d *redhat) packagedEFI(esp string) error {
+	for _, p := range glob(d.root, "/usr/lib/efi", "*") {
+		vers := glob(d.root, p, "*")
+		if len(vers) == 0 {
+			continue
+		}
+		for _, dir := range glob(d.root, vers[len(vers)-1]+"/EFI", "*") {
+			for _, f := range glob(d.root, dir, "*") {
+				b, err := readFile(d.root, f)
+				if ext := strings.ToLower(path.Ext(f)); err != nil || ext != ".efi" && ext != ".csv" {
+					continue
+				}
+				to := "/EFI/" + path.Base(dir)
+				if old, err := readFile(d.root, esp+to+"/"+path.Base(f)); err == nil && bytes.Equal(old, b) {
+					continue
+				}
+				if err := d.mkdirs(esp, to); err != nil {
+					return err
+				}
+				if err := d.txn.WriteFile(esp+to+"/"+path.Base(f), bytes.NewReader(b), func(tmp string) error { return os.Chmod(tmp, 0o700) }); err != nil {
+					return err
+				}
 			}
 		}
 	}

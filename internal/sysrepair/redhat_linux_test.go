@@ -3,8 +3,10 @@ package sysrepair
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/flexit01/festplatten/internal/pkgfile"
 )
@@ -96,5 +98,50 @@ func TestRPMFlags(t *testing.T) {
 	d := VerifyRPM(root, []*pkgfile.InstalledRPM{p})
 	if len(d) != 1 || len(d[0].Files) != 1 || d[0].Files[0] != "a" {
 		t.Errorf("%+v", d)
+	}
+}
+
+// TestPackagedEFI: Fedora 45 liefert die Startprogramme unter /usr/lib/efi. Was auf der EFI-Partition schon stimmt, bleibt.
+func TestPackagedEFI(t *testing.T) {
+	root := t.TempDir()
+	put := func(p, s string) {
+		if err := os.MkdirAll(filepath.Dir(root+p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(root+p, []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for p, s := range map[string]string{"grub2/1:2.12-1/EFI/fedora/grubx64.efi": "grub", "grub2/1:2.12-1/EFI/fedora/grub.cfg": "nicht mitnehmen",
+		"grub2/1:2.12-1/EFI/fedora/tief/x.efi": "nicht mitnehmen", "shim/16-1/EFI/BOOT/BOOTX64.EFI": "shim", "shim/16-1/EFI/fedora/BOOTX64.CSV": "csv"} {
+		put("/usr/lib/efi/"+p, s)
+	}
+	put("/boot/efi/EFI/fedora/grubx64.efi", "Müll")
+	put("/boot/efi/EFI/BOOT/BOOTX64.EFI", "shim")
+	put("/boot/efi/EFI/Microsoft/Boot/bootmgfw.efi", "windows")
+	txn, err := Begin(root, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer txn.Close()
+	d := &redhat{repair: &repair{Options: &Options{}, root: root, txn: txn}}
+	if err := d.packagedEFI("/boot/efi"); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	filepath.Walk(root+"/boot/efi", func(p string, i os.FileInfo, err error) error {
+		if err == nil && i.Mode().IsRegular() {
+			b, _ := os.ReadFile(p)
+			got[strings.TrimPrefix(p, root+"/boot/efi/EFI/")] = string(b)
+		}
+		return nil
+	})
+	want := map[string]string{"fedora/grubx64.efi": "grub", "fedora/BOOTX64.CSV": "csv", "BOOT/BOOTX64.EFI": "shim", "Microsoft/Boot/bootmgfw.efi": "windows"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%v", got)
+	}
+	d.Mounted = &Mounted{Where: map[string]*Volume{"/boot/efi": {Ident: Ident{Type: "vfat"}}, "/": {Ident: Ident{Type: "ext4"}}}}
+	if !d.onFAT("boot/efi/EFI/x") || !d.onFAT("/boot/efi") || d.onFAT("/boot/efi2") || d.onFAT("/etc/x") {
+		t.Error("onFAT")
 	}
 }

@@ -62,12 +62,26 @@ func buildRPM(t *testing.T, top, home, name, version string) string {
 
 func TestRPMRepo(t *testing.T) {
 	need(t, "rpmbuild", "rpmsign", "createrepo_c", "gpg")
+	for _, sum := range []string{"sha256", "sha512"} { // openSUSE nimmt SHA-512
+		t.Run(sum, func(t *testing.T) { testRPMRepo(t, sum) })
+	}
+}
+
+func TestXMLSum(t *testing.T) {
+	for _, c := range []xmlSum{{"sha", strings.Repeat("a", 40)}, {"sha512", strings.Repeat("a", 64)}, {"sha256", strings.Repeat("g", 64)}, {"sha256", ""}} {
+		if a, b := c.hex(); a+b != "" {
+			t.Errorf("%+v angenommen", c)
+		}
+	}
+}
+
+func testRPMRepo(t *testing.T, sum string) {
 	home, top := testKey(t), t.TempDir()
 	buildRPM(t, top, home, "kern", "1.2")
 	buildRPM(t, top, home, "kern", "1.10")
 	buildRPM(t, top, "", "offen", "1")
 	repo := top + "/RPMS/noarch"
-	sh(t, "createrepo_c", repo)
+	sh(t, "createrepo_c", "--checksum", sum, repo)
 	srv := httptest.NewServer(http.StripPrefix("/41/x86_64", http.FileServer(http.Dir(repo))))
 	defer srv.Close()
 	md, err := os.ReadFile(repo + "/repodata/repomd.xml")

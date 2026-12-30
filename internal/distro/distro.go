@@ -25,6 +25,7 @@ type Release struct {
 	File    string // Dateiname
 	Version string
 	SHA256  string // Prüfsumme der herunterzuladenden Datei
+	SHA512  string // gilt statt SHA256, falls angegeben (Paketlisten von openSUSE)
 	// ExtractSHA256: Prüfsumme des entpackten Abbilds (falls die Quelle sie nennt).
 	ExtractSHA256 string
 	Size          int64 // Downloadgröße, falls bekannt

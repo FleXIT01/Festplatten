@@ -3,6 +3,7 @@ package distro
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -154,12 +155,15 @@ func (b *watchBody) Read(p []byte) (int, error) {
 
 // FileSHA256 hasht eine Datei (mit Fortschritt).
 func FileSHA256(path string, p *ui.Progress) (string, int64, error) {
+	return fileSum(sha256.New(), path, p)
+}
+
+func fileSum(h hash.Hash, path string, p *ui.Progress) (string, int64, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", 0, err
 	}
 	defer f.Close()
-	h := sha256.New()
 	n, err := copyProg(h, f, p)
 	return hex.EncodeToString(h.Sum(nil)), n, err
 }
@@ -187,12 +191,21 @@ func copyProg(w io.Writer, r io.Reader, p *ui.Progress) (int64, error) {
 	}
 }
 
-// Download lädt rel nach dest und prüft die SHA-256. Ein abgebrochener Download (dest.part)
+// sum ist die erwartete Prüfsumme, mit dem passenden Rechner und seinem Namen für die Anzeige.
+func (r *Release) sum() (want string, h hash.Hash, name string) {
+	if r.SHA512 != "" {
+		return r.SHA512, sha512.New(), "SHA-512"
+	}
+	return r.SHA256, sha256.New(), "SHA-256"
+}
+
+// Download lädt rel nach dest und prüft die Prüfsumme. Ein abgebrochener Download (dest.part)
 // wird fortgesetzt; eine vorhandene, korrekte Datei wird nicht erneut geladen.
 func (c *Client) Download(rel Release, dest string) error {
 	if st, err := os.Stat(dest); err == nil && !st.IsDir() {
-		got, _, err := FileSHA256(dest, ui.NewProgress("Prüfe vorhandene Datei", st.Size()))
-		if err == nil && got == rel.SHA256 {
+		want, h, _ := rel.sum()
+		got, _, err := fileSum(h, dest, ui.NewProgress("Prüfe vorhandene Datei", st.Size()))
+		if err == nil && got == want {
 			ui.OK("%s ist schon vorhanden und geprüft", filepath.Base(dest))
 			return nil
 		}
@@ -237,7 +250,7 @@ func (c *Client) FetchUnchecked(rel Release, dest string) error {
 // fetch ist ein Versuch; resumed sagt, ob er auf einer Teildatei aufbaut.
 func (c *Client) fetch(rel Release, dest string) (resumed bool, err error) {
 	part := dest + ".part"
-	h := sha256.New()
+	want, h, name := rel.sum()
 	var have int64
 	if st, err := os.Stat(part); err == nil && st.Size() > 0 {
 		if _, n, err := hashInto(h, part); err == nil {
@@ -246,21 +259,21 @@ func (c *Client) fetch(rel Release, dest string) (resumed bool, err error) {
 			h.Reset()
 		}
 	}
-	if have == 0 || hex.EncodeToString(h.Sum(nil)) != rel.SHA256 { // sonst schon vollständig, nur noch nicht umbenannt
+	if have == 0 || hex.EncodeToString(h.Sum(nil)) != want { // sonst schon vollständig, nur noch nicht umbenannt
 		resumed, err = c.load(rel, part, have, h)
 		if err != nil {
 			return resumed, err
 		}
 	}
-	if got := hex.EncodeToString(h.Sum(nil)); got != rel.SHA256 {
+	if got := hex.EncodeToString(h.Sum(nil)); got != want {
 		_ = os.Remove(part)
-		return resumed, errMismatch{fmt.Errorf("Prüfsumme von %s stimmt nicht (erwartet %s, erhalten %s) – Datei verworfen", rel.File, rel.SHA256, got)}
+		return resumed, errMismatch{fmt.Errorf("Prüfsumme von %s stimmt nicht (erwartet %s, erhalten %s) – Datei verworfen", rel.File, want, got)}
 	}
 	_ = os.Remove(dest) // Windows: Rename überschreibt keine vorhandene Datei
 	if err := os.Rename(part, dest); err != nil {
 		return resumed, err
 	}
-	ui.OK("%s geladen und geprüft (SHA-256 %s)", rel.File, rel.SHA256)
+	ui.OK("%s geladen und geprüft (%s %s)", rel.File, name, want)
 	return resumed, nil
 }
 
