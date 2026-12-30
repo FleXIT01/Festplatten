@@ -11,6 +11,7 @@ import (
 	"syscall"
 
 	"github.com/flexit01/festplatten/internal/pkgrepo"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // Report ist das Ergebnis der Untersuchung. Faults leer: Das System sollte starten.
@@ -72,7 +73,7 @@ func Diagnose(m *Mounted, arch string) (*Report, error) {
 	}
 	d.pkgs = pkgs
 	if from != "" {
-		r.Faults = append(r.Faults, "die Liste der installierten Pakete ist zerstört, eine Sicherung ist da")
+		r.Faults = append(r.Faults, ui.T("die Liste der installierten Pakete ist zerstört, eine Sicherung ist da"))
 	}
 	r.Faults = append(r.Faults, d.remains()...)
 	r.Faults = append(r.Faults, m.fullDisks()...)
@@ -98,7 +99,7 @@ func (m *Mounted) fullDisks() []string {
 			continue
 		}
 		if free < need {
-			out = append(out, fmt.Sprintf("auf %s ist zu wenig Platz: %d MB frei, nötig sind %d MB", dir, free>>20, need>>20))
+			out = append(out, ui.Tf("auf %s ist zu wenig Platz: %d MB frei, nötig sind %d MB", dir, free>>20, need>>20))
 		}
 	}
 	sort.Strings(out)

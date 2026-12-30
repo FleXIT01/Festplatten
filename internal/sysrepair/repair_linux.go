@@ -12,6 +12,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/distro"
 	"github.com/flexit01/festplatten/internal/pkgrepo"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // Options steuern eine Reparatur.
@@ -310,7 +311,7 @@ func (d *repair) inside(in *Inside) error {
 // kernelPackage: Ist gar kein Kernel installiert, holt die Paketverwaltung den üblichen der Distribution.
 func (d *repair) kernelPackage(in *Inside) error {
 	for _, k := range d.kernels() {
-		if k.Image != "" && !strings.Contains(strings.Join(k.Faults, " "), "der Kernel") {
+		if !k.noImage {
 			return nil
 		}
 	}
@@ -378,9 +379,9 @@ func (d *repair) packageFaults() []string {
 	}
 	for _, b := range d.fam.verify(pkgs) {
 		if b.Unknown {
-			out = append(out, b.Pkg.Name+": nicht prüfbar, die Prüfsummen fehlen")
+			out = append(out, ui.Tf("%s: nicht prüfbar, die Prüfsummen fehlen", b.Pkg.Name))
 		} else {
-			out = append(out, fmt.Sprintf("%s: %d Dateien stimmen nicht, z. B. /%s", b.Pkg.Name, len(b.Files), b.Files[0]))
+			out = append(out, ui.Tf("%s: %d Dateien stimmen nicht, z. B. /%s", b.Pkg.Name, len(b.Files), b.Files[0]))
 		}
 	}
 	return out
@@ -394,11 +395,11 @@ func (d *repair) bootFaults() []string {
 		if !k.OK() {
 			out = append(out, "Kernel "+k.Version+": "+strings.Join(k.Faults, "; "))
 		} else if src := d.original(k); src != "" && !sameContent(d.root, src, k.Image) {
-			out = append(out, "Kernel "+k.Version+": die Datei in /boot ist nicht mehr das Original")
+			out = append(out, ui.Tf("Kernel %s: die Datei in /boot ist nicht mehr das Original", k.Version))
 		}
 	}
 	if !good {
-		out = append(out, "es gibt noch keinen Kernel, der starten kann")
+		out = append(out, ui.T("es gibt noch keinen Kernel, der starten kann"))
 	}
 	if dev := d.bootDisk(); dev != "" {
 		_, _, _, faults, err := d.loaderState(dev)

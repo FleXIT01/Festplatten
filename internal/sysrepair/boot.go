@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/pkgrepo"
+	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/xz"
 	"github.com/flexit01/festplatten/internal/zstd"
 )
@@ -24,6 +25,7 @@ type Kernel struct {
 	Initrd  string
 	Modules string
 	name    string // so heißen die Dateien in /boot hinter vmlinuz-
+	noImage bool   // der Kernel selbst fehlt oder ist kaputt
 	Faults  []string
 }
 
@@ -234,18 +236,20 @@ func Kernels(root string) []*Kernel {
 func (k *Kernel) check(root string) {
 	at := func(p string) string { f, _ := pkgrepo.Rooted(root, p); return f }
 	if k.Image == "" {
-		k.Faults = append(k.Faults, "der Kernel fehlt")
+		k.noImage = true
+		k.Faults = append(k.Faults, ui.T("der Kernel fehlt"))
 	} else if err := checkImage(at(k.Image)); err != nil {
-		k.Faults = append(k.Faults, "der Kernel ist beschädigt: "+err.Error())
+		k.noImage = true
+		k.Faults = append(k.Faults, ui.Tf("der Kernel ist beschädigt: %v", err))
 	}
 	if k.Initrd == "" {
-		k.Faults = append(k.Faults, "das Startarchiv (initramfs) fehlt")
+		k.Faults = append(k.Faults, ui.T("das Startarchiv (initramfs) fehlt"))
 	} else if err := checkInitrd(at(k.Initrd)); err != nil {
-		k.Faults = append(k.Faults, "das Startarchiv (initramfs) ist beschädigt: "+err.Error())
+		k.Faults = append(k.Faults, ui.Tf("das Startarchiv (initramfs) ist beschädigt: %v", err))
 	}
 	dep, err := os.ReadFile(filepath.Join(at(k.Modules), "modules.dep"))
 	if err != nil || len(dep) == 0 {
-		k.Faults = append(k.Faults, "die Treiber (Module) fehlen")
+		k.Faults = append(k.Faults, ui.T("die Treiber (Module) fehlen"))
 		return
 	}
 	missing, total := 0, 0
@@ -258,6 +262,6 @@ func (k *Kernel) check(root string) {
 		}
 	}
 	if missing > 0 || total == 0 {
-		k.Faults = append(k.Faults, fmt.Sprintf("%d von %d Treibern (Modulen) fehlen", missing, total))
+		k.Faults = append(k.Faults, ui.Tf("%d von %d Treibern (Modulen) fehlen", missing, total))
 	}
 }

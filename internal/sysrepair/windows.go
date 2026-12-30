@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/bcd"
+	"github.com/flexit01/festplatten/internal/ui"
 	"github.com/flexit01/festplatten/internal/winreg"
 )
 
@@ -322,7 +323,7 @@ func (w *WinBoot) Faults() (out []string, err error) {
 		return nil, err
 	}
 	if len(bad) > 0 {
-		out = append(out, fmt.Sprintf("%d Startdateien von Windows fehlen oder sind beschädigt, z. B. %s", len(bad), bad[0]))
+		out = append(out, ui.Tf("%d Startdateien von Windows fehlen oder sind beschädigt, z. B. %s", len(bad), bad[0]))
 	}
 	if err := w.storeFault(); err != nil {
 		out = append(out, err.Error())
@@ -345,7 +346,7 @@ func (s WinRoot) KernelFaults(uefi bool) (out []string) {
 			err = errors.New("fehlt")
 		}
 		if err != nil {
-			out = append(out, fmt.Sprintf("Windows selbst ist beschädigt: \\Windows\\System32\\%s (%v)", f, err))
+			out = append(out, ui.Tf("Windows selbst ist beschädigt: \\Windows\\System32\\%s (%v)", f, err))
 		}
 	}
 	for _, f := range []string{"SYSTEM", "SOFTWARE"} {
@@ -354,7 +355,7 @@ func (s WinRoot) KernelFaults(uefi bool) (out []string) {
 			_, err = winreg.Open(b)
 		}
 		if err != nil {
-			out = append(out, fmt.Sprintf("die Registry von Windows ist beschädigt: %s", f))
+			out = append(out, ui.Tf("die Registry von Windows ist beschädigt: %s", f))
 		}
 	}
 	return out

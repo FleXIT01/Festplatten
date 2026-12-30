@@ -14,6 +14,7 @@ import (
 	"github.com/flexit01/festplatten/internal/loopdev"
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/pkgrepo"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // Volume ist ein Dateisystem auf einem der untersuchten Laufwerke.
@@ -249,7 +250,7 @@ func Mount(c Candidate, vs Volumes, dir string, write bool) (*Mounted, error) {
 			v = m.guess(e.Dir)
 		}
 		if v == nil {
-			m.Notes = append(m.Notes, fmt.Sprintf("%s (%s) wurde nicht gefunden", e.Dir, e.Spec))
+			m.Notes = append(m.Notes, ui.Tf("%s (%s) wurde nicht gefunden", e.Dir, e.Spec))
 			continue
 		}
 		if err := m.add(v, e.Dir, e.value("subvol"), write); err != nil {

@@ -14,6 +14,7 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fsx"
 	"github.com/flexit01/festplatten/internal/part"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // WinSystem ist ein Startbereich mit den Windows, die dazugehören.
@@ -238,7 +239,7 @@ func (w *WinSystem) Examine() (faults, stuck []string, err error) {
 	}
 	switch {
 	case w.index == 0:
-		return nil, append(stuck, "es gibt keine EFI-Partition, von der Windows starten könnte – mit „fpt part add GERÄT --size 300M --type efi --format fat32“ anlegen, dann noch einmal reparieren"), nil
+		return nil, append(stuck, ui.T("es gibt keine EFI-Partition, von der Windows starten könnte – mit „fpt part add GERÄT --size 300M --type efi --format fat32“ anlegen, dann noch einmal reparieren")), nil
 	case w.Boot == nil:
 		faults = append(faults, fmt.Sprintf("Partition %d zum Starten hat kein lesbares Dateisystem mehr", w.index))
 		if !w.UEFI {
@@ -328,10 +329,10 @@ func mbrFault(s []byte, active int) string {
 		known = known || bytes.Contains(s[:440], []byte(m))
 	}
 	if !known && !bytes.Equal(s[:440], mbrCode) {
-		return "der Startcode am Anfang des Laufwerks fehlt oder ist zerstört"
+		return ui.T("der Startcode am Anfang des Laufwerks fehlt oder ist zerstört")
 	}
 	if active >= 1 && active <= 4 && s[446+16*(active-1)] != 0x80 {
-		return "keine Partition ist als aktiv markiert"
+		return ui.T("keine Partition ist als aktiv markiert")
 	}
 	return ""
 }

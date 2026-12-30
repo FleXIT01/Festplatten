@@ -100,6 +100,10 @@ func sourceTexts(t *testing.T) map[string]string {
 				if !ok {
 					return true
 				}
+				if sel.Sel.Name == "log" && filepath.Base(filepath.Dir(p)) == "sysrepair" && len(x.Args) > 0 { // Protokoll der Reparatur
+					add(x.Args[0])
+					return true
+				}
 				recv, _ := sel.X.(*ast.Ident)
 				if recv == nil {
 					return true

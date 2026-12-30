@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/pkgrepo"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // systemd-boot ist das zweite verbreitete Startprogramm: ein einzelnes Programm auf der EFI-Partition und je Kernel eine
@@ -36,7 +37,7 @@ func (d *repair) sdbootFaults(esp string) []string {
 		good = good || rerr == nil && checkPE(b) && (err != nil || len(b) >= len(want)/2)
 	}
 	if !good {
-		out = append(out, "auf der EFI-Partition fehlt systemd-boot oder es ist beschädigt")
+		out = append(out, ui.T("auf der EFI-Partition fehlt systemd-boot oder es ist beschädigt"))
 	}
 	if d.unified(esp) {
 		return out
@@ -49,13 +50,13 @@ func (d *repair) sdbootFaults(esp string) []string {
 			continue
 		}
 		if m["uki"] == "" && !d.sdbootEntryOK(esp, m) {
-			out = append(out, "der Eintrag "+path.Base(f)+" im Startmenü ist beschädigt")
+			out = append(out, ui.Tf("der Eintrag %s im Startmenü ist beschädigt", path.Base(f)))
 			continue
 		}
 		entries++
 	}
 	if entries == 0 {
-		out = append(out, "im Startmenü steht kein Kernel")
+		out = append(out, ui.T("im Startmenü steht kein Kernel"))
 	}
 	return out
 }

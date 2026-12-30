@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/pkgrepo"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // Fedora und Verwandte schreiben je Kernel eine kleine Datei nach /boot/loader/entries. Das Startmenü liest sie beim
@@ -160,7 +161,7 @@ func (d *repair) blsFaults() []string {
 	var out []string
 	for _, k := range d.kernels() {
 		if _, m := blsFor(d.root, k.Version); k.OK() && !blsOK(d.root, m) {
-			out = append(out, "im Startmenü fehlt der Eintrag für Kernel "+k.Version+" oder er ist beschädigt")
+			out = append(out, ui.Tf("im Startmenü fehlt der Eintrag für Kernel %s oder er ist beschädigt", k.Version))
 		}
 	}
 	return out

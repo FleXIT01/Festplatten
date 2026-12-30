@@ -13,6 +13,7 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/pkgrepo"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // bootDisk ist das Laufwerk, von dem das System startet, leer bei einer Abbild-Datei oder ohne Angaben.
@@ -86,7 +87,7 @@ func (d *repair) loaderState(dev string) (l Layout, bios, uefi bool, faults []st
 	defer f.Close()
 	faults = loaderFaults(d.root, g, l, f, bios, uefi)
 	if uefi && (g.signed || d.installed("grub-efi-amd64-signed")) && !d.stubOK(l.ESP) {
-		faults = append(faults, "auf der EFI-Partition fehlt der Verweis auf das Startmenü oder er zeigt ins Leere")
+		faults = append(faults, ui.T("auf der EFI-Partition fehlt der Verweis auf das Startmenü oder er zeigt ins Leere"))
 	}
 	return
 }

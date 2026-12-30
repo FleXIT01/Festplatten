@@ -1,9 +1,10 @@
 package sysrepair
 
 import (
-	"fmt"
 	"path"
 	"strings"
+
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // FstabEntry ist eine Zeile aus /etc/fstab.
@@ -144,7 +145,7 @@ func CheckFstab(b []byte, here map[string]Ident, all []Ident) []FstabFault {
 		if found || !known {
 			continue
 		}
-		f := FstabFault{Entry: e, Text: fmt.Sprintf("%s für %s gibt es nicht mehr", e.Spec, e.Dir)}
+		f := FstabFault{Entry: e, Text: ui.Tf("%s für %s gibt es nicht mehr", e.Spec, e.Dir)}
 		if v, ok := here[e.Dir]; ok && v.UUID != "" {
 			n := e
 			n.Spec = "UUID=" + v.UUID

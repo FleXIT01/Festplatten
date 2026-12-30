@@ -3,7 +3,6 @@ package sysrepair
 import (
 	"bytes"
 	"encoding/binary"
-	"fmt"
 	"io"
 	"os"
 	"path"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/part"
 	"github.com/flexit01/festplatten/internal/pkgrepo"
+	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // Layout beschreibt, was ein Startprogramm auf dem Laufwerk vorfindet.
@@ -86,9 +86,9 @@ func loaderFaults(root string, g grubNames, l Layout, r io.ReaderAt, bios, uefi 
 	dir := g.dir
 	if bios {
 		if !l.hasGrub() {
-			out = append(out, "im Startbereich des Laufwerks fehlt GRUB")
+			out = append(out, ui.T("im Startbereich des Laufwerks fehlt GRUB"))
 		} else if !coreMatches(root, dir, l, r) {
-			out = append(out, "GRUB im Startbereich ist beschädigt")
+			out = append(out, ui.T("GRUB im Startbereich ist beschädigt"))
 		}
 		out = append(out, moduleFaults(root, dir, "i386-pc")...)
 	}
@@ -101,14 +101,14 @@ func loaderFaults(root string, g grubNames, l Layout, r io.ReaderAt, bios, uefi 
 					continue
 				}
 				if !checkPE(b) {
-					out = append(out, f+"/"+n+" ist beschädigt")
+					out = append(out, ui.Tf("%s ist beschädigt", f+"/"+n))
 				} else if n == "grubx64.efi" {
 					good = true
 				}
 			}
 		}
 		if !good {
-			out = append(out, "auf der EFI-Partition fehlt GRUB")
+			out = append(out, ui.T("auf der EFI-Partition fehlt GRUB"))
 		}
 		if !g.signed {
 			out = append(out, moduleFaults(root, dir, "x86_64-efi")...)
@@ -162,7 +162,7 @@ func moduleFaults(root, dir, target string) []string {
 		}
 	}
 	if bad > 0 {
-		return []string{fmt.Sprintf("%d Teile von GRUB unter %s/%s fehlen oder sind beschädigt", bad, dir, target)}
+		return []string{ui.Tf("%d Teile von GRUB unter %s/%s fehlen oder sind beschädigt", bad, dir, target)}
 	}
 	return nil
 }
@@ -171,7 +171,7 @@ func moduleFaults(root, dir, target string) []string {
 func configFaults(root, dir string) []string {
 	b, err := readFile(root, dir+"/grub.cfg")
 	if err != nil || !isText(b) || !bytes.Contains(b, []byte("menuentry")) && !bytes.Contains(b, []byte("blscfg")) {
-		return []string{"das Startmenü (grub.cfg) fehlt oder ist beschädigt"}
+		return []string{ui.T("das Startmenü (grub.cfg) fehlt oder ist beschädigt")}
 	}
 	var out []string
 	kernels, seen := 0, map[string]bool{}
@@ -186,7 +186,7 @@ func configFaults(root, dir string) []string {
 				break
 			}
 			if !seen[p] && !bootFileExists(root, p) {
-				out = append(out, "das Startmenü zeigt auf "+p+", das es nicht gibt")
+				out = append(out, ui.Tf("das Startmenü zeigt auf %s, das es nicht gibt", p))
 			}
 			seen[p] = true
 			if strings.HasPrefix(f[0], "linux") {
@@ -195,7 +195,7 @@ func configFaults(root, dir string) []string {
 		}
 	}
 	if kernels == 0 && !bytes.Contains(b, []byte("blscfg")) {
-		out = append(out, "im Startmenü steht kein Kernel")
+		out = append(out, ui.T("im Startmenü steht kein Kernel"))
 	}
 	return out
 }
