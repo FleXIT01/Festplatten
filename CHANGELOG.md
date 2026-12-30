@@ -2,6 +2,29 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+### Neu
+
+- **System startet nicht mehr** (`fpt sysrepair`, vom fpt-Live-Stick): fpt untersucht ein installiertes Linux auf
+  Intel- und AMD-Rechnern und bringt es wieder zum Starten, auch wenn Kernel, Treiber, Startdateien und Teile des
+  Grundsystems zerstört sind.
+  - Zuerst liest fpt nur und sagt, was kaputt ist. Repariert wird erst mit `--apply` und nach einer Rückfrage.
+  - Ersatz kommt aus den Paketquellen des Systems und wird nur mit gültiger Signatur eingebaut. Dafür braucht es Internet.
+  - Eigene Dateien und Einstellungen bleiben. Ersetztes wird gesichert, `--undo` nimmt die letzte Reparatur zurück.
+  - Für Systeme mit apt, rpm oder pacman, auch auf LUKS, LVM und btrfs. Systeme mit schreibgeschütztem Kern
+    (z. B. Silverblue, Bazzite, SteamOS) erkennt fpt und lässt sie unverändert. ARM, Alpine und Void folgen später.
+  - Zeigt das Laufwerk Zeichen eines Defekts, rät fpt zuerst zur Datenrettung.
+- **Windows-Startdateien und Startmenü (BCD)** baut fpt jetzt auch vom Live-Stick aus neu, ohne laufendes Windows.
+- **Verschlüsselung entfernen und die Dateien behalten:** geht jetzt auch bei LUKS und VeraCrypt direkt auf dem
+  Laufwerk (`fpt unlock … --remove`). Nach einem Abbruch geht es dort weiter.
+
+### Verbessert
+
+- **Verschlüsseln mit „Dateien behalten“:** Meldet sich das Laufwerk ab, wartet fpt, erkennt es wieder und macht selbst
+  weiter. Vom Zwischenstand gibt es eine zweite Kopie. Lesen, Verschlüsseln und Schreiben laufen gleichzeitig.
+- **Downloads:** Bei gestörter Verbindung versucht fpt es mehrmals und setzt fort.
+
 ## [2.16.1] – 2026-12-29
 
 ### Behoben
