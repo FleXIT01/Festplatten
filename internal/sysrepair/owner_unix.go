@@ -1,0 +1,19 @@
+//go:build !windows
+
+package sysrepair
+
+import (
+	"os"
+	"syscall"
+)
+
+func copyOwner(dst string, st os.FileInfo) error {
+	s, ok := st.Sys().(*syscall.Stat_t)
+	if !ok {
+		return nil
+	}
+	if err := os.Lchown(dst, int(s.Uid), int(s.Gid)); err != nil && os.Getuid() == 0 {
+		return err
+	}
+	return nil
+}
