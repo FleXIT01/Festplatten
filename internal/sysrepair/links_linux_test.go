@@ -2,6 +2,7 @@ package sysrepair
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -77,5 +78,29 @@ func TestUnsteadyRoot(t *testing.T) {
 	put("/etc/default/grub", "GRUB_DISABLE_LINUX_UUID=true\n")
 	if found() {
 		t.Error("gemeldet, obwohl der Besitzer es so eingestellt hat")
+	}
+}
+
+// TestNewGrubDefault liest die neue Datei so ein, wie es grub-mkconfig macht: als sh, das beim ersten Fehler abbricht.
+func TestNewGrubDefault(t *testing.T) {
+	for _, have := range []bool{true, false} {
+		dir := t.TempDir()
+		text := strings.NewReplacer("/etc/os-release", dir+"/fehlt", "/usr/lib/os-release", dir+"/os").Replace(newGrubDefault)
+		want := "Linux"
+		if have {
+			want = "Arch Linux"
+			if err := os.WriteFile(dir+"/os", []byte("NAME=\"Arch Linux\"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(dir+"/grub", []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		for _, sh := range [][]string{{"bash", "--posix"}, {"sh"}} {
+			out, err := exec.Command(sh[0], append(sh[1:], "-ec", ". "+dir+"/grub; echo \"$GRUB_DISTRIBUTOR\"")...).CombinedOutput()
+			if err != nil || strings.TrimSpace(string(out)) != want {
+				t.Errorf("%v: %q %v", sh, out, err)
+			}
+		}
 	}
 }

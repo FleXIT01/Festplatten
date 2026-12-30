@@ -2,6 +2,7 @@ package sysrepair
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -218,6 +219,12 @@ func TestPacmanDB(t *testing.T) {
 	if d := VerifyPacman(root, pkgs); len(d) != 1 || len(d[0].Files) != 2 {
 		t.Errorf("%+v", d)
 	}
+	var z bytes.Buffer // ein Sammelpaket ohne eigene Dateien ist nicht kaputt
+	w := gzip.NewWriter(&z)
+	w.Write([]byte("#mtree\n/set type=file uid=0 gid=0 mode=644\n./.PKGINFO time=1.0 size=832 sha256digest=ab\n"))
+	w.Close()
+	put(db+"/mtree", z.Bytes())
+	check("", false)
 	put(db+"/desc", []byte("\x00\xff"))
 	put(db+"/mtree", []byte("Müll"))
 	check("", true)

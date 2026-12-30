@@ -17,6 +17,12 @@ import (
 )
 
 // bootDisk ist das Laufwerk, von dem das System startet, leer bei einer Abbild-Datei oder ohne Angaben.
+// newGrubDefault: grub-mkconfig bricht beim ersten Fehler wortlos ab, auch hier drin. Deshalb vorher nachsehen, ob es die
+// Datei mit dem Namen des Systems gibt.
+const newGrubDefault = "# Von fpt neu angelegt, weil die alte Datei zerstört war.\nGRUB_DEFAULT=0\nGRUB_TIMEOUT=5\n" +
+	"GRUB_DISTRIBUTOR=`for f in /etc/os-release /usr/lib/os-release; do if [ -r $f ]; then . $f; break; fi; done; echo ${NAME:-Linux}`\n" +
+	"GRUB_CMDLINE_LINUX_DEFAULT=\"quiet\"\nGRUB_CMDLINE_LINUX=\"\"\n"
+
 func (d *repair) bootDisk() string {
 	if d.Mounted == nil {
 		return ""
@@ -250,8 +256,7 @@ func (d *repair) etcFiles() error {
 	world := func(tmp string) error { return os.Chmod(tmp, 0o644) }
 	if b, err := readFile(d.root, "/etc/default/grub"); err == nil && !isText(b) {
 		d.log("%s war zerstört.", "/etc/default/grub")
-		if err := d.txn.WriteFile("/etc/default/grub", strings.NewReader("# Von fpt neu angelegt, weil die alte Datei zerstört war.\nGRUB_DEFAULT=0\nGRUB_TIMEOUT=5\n"+
-			"GRUB_DISTRIBUTOR=`. /etc/os-release 2>/dev/null; echo ${NAME:-Linux}`\nGRUB_CMDLINE_LINUX_DEFAULT=\"quiet\"\nGRUB_CMDLINE_LINUX=\"\"\n"), world); err != nil {
+		if err := d.txn.WriteFile("/etc/default/grub", strings.NewReader(newGrubDefault), world); err != nil {
 			return err
 		}
 	}

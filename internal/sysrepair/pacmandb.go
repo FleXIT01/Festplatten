@@ -63,7 +63,7 @@ func ReadPacman(root string) ([]*PacmanPkg, error) {
 		if err == nil {
 			p.Files = parseMtree(string(b))
 		}
-		p.NoSums = len(p.Files) == 0
+		p.NoSums = err != nil || len(p.Files) == 0 && !strings.Contains(string(b), "./.PKGINFO") // Sammelpakete haben keine Dateien
 		out = append(out, p)
 	}
 	if len(out) == 0 {
