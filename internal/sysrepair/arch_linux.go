@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 
@@ -77,6 +78,9 @@ func (d *arch) find(name, version string) (*pkgrepo.Package, error) {
 	return d.repo.Find(name, version)
 }
 
+// manjaroKernel: Aus linux612 wird /boot/vmlinuz-6.12-x86_64.
+var manjaroKernel = regexp.MustCompile(`^linux(\d)(\d+)$`)
+
 // ownsKernel: Aus linux-zen 6.12.1.zen1-1 wird der Kernel 6.12.1-zen1-1-zen. Fehlen die Module samt der Angabe, zu welchem
 // Paket sie gehören, heißt der Kernel nur noch wie die Datei in /boot, also linux-zen.
 func (d *arch) ownsKernel(p *Installed, v string) bool {
@@ -85,6 +89,19 @@ func (d *arch) ownsKernel(p *Installed, v string) bool {
 	}
 	if p.Name == v {
 		return true
+	}
+	if m := manjaroKernel.FindStringSubmatch(p.Name); m != nil && v == m[1]+"."+m[2]+"-x86_64" {
+		return true
+	}
+	for _, q := range d.db { // am sichersten: Das Paket nennt den Ordner mit den Modulen selbst
+		if q.Name != p.Name {
+			continue
+		}
+		for _, f := range q.Files {
+			if strings.HasSuffix(f.path, "lib/modules/"+v+"/pkgbase") {
+				return true
+			}
+		}
 	}
 	norm := func(s string) string { return strings.ReplaceAll(s, "-", ".") }
 	_, ver, ok := strings.Cut(p.Version, ":")

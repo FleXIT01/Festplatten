@@ -196,11 +196,16 @@ func Kernels(root string) []*Kernel {
 			fn(e.Name())
 		}
 	}
-	// Bei Arch heißen die Dateien in /boot nach dem Paket, die Version steht nur bei den Modulen.
+	// Bei Arch heißen die Dateien in /boot nach dem Paket, bei Manjaro nach „kernelbase“. Die Version steht nur bei den Modulen.
 	named, base := map[string]bool{}, map[string]string{}
 	list("/lib/modules", func(n string) {
-		if b, err := readFile(root, "/lib/modules/"+n+"/pkgbase"); err == nil && len(b) < 100 && isText(b) {
-			base[n] = strings.TrimSpace(string(b))
+		for _, f := range []string{"pkgbase", "kernelbase"} {
+			b, err := readFile(root, "/lib/modules/"+n+"/"+f)
+			if s := strings.TrimSpace(string(b)); err == nil && s != "" && len(s) < 100 && isText(b) && !strings.ContainsAny(s, "/ \n") {
+				base[n] = s
+			}
+		}
+		if base[n] != "" {
 			named[base[n]] = true
 		}
 	})
