@@ -1,0 +1,515 @@
+package pkgrepo
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+
+	"github.com/flexit01/festplatten/internal/distro"
+	"github.com/flexit01/festplatten/internal/pgp"
+	"github.com/flexit01/festplatten/internal/xz"
+)
+
+// AptSource ist eine Quelle aus sources.list oder einer .sources-Datei.
+type AptSource struct {
+	URI, Suite string
+	Components []string // leer: Suite ist ein Pfad (endet mit „/“)
+	Archs      []string // leer: alle
+	SignedBy   string   // Datei, Fingerabdruck oder ganzer Schlüssel
+}
+
+// Apt sind die Paketlisten eines Debian- oder Ubuntu-Systems.
+type Apt struct {
+	Arch     string
+	Packages map[string][]*Package // nach Name
+	Problems []error               // Quellen, die sich nicht laden oder nicht prüfen ließen
+}
+
+// AptSources liest die eingetragenen Quellen. Fehlen sie oder sind sie unlesbar, gelten die üblichen der Distribution.
+func AptSources(root string) ([]AptSource, error) {
+	var out []AptSource
+	files := append([]string{"/etc/apt/sources.list"}, globRooted(root, "/etc/apt/sources.list.d", ".list", ".sources")...)
+	for _, f := range files {
+		b, err := readRooted(root, f)
+		if err != nil || bytes.IndexByte(b, 0) >= 0 { // zerstörte Datei
+			continue
+		}
+		if strings.HasSuffix(f, ".sources") {
+			out = append(out, parseDeb822(string(b))...)
+		} else {
+			out = append(out, parseList(string(b))...)
+		}
+	}
+	official := defaultSources(OSRelease(root))
+	for _, d := range official { // die Reparatur braucht die Quellen der Distribution selbst, auch wenn nur fremde da sind
+		found := false
+		for _, s := range out {
+			found = found || s.Suite == d.Suite
+		}
+		if !found {
+			out = append(out, d)
+		}
+	}
+	if len(out) == 0 {
+		return nil, errors.New("keine Paketquellen gefunden und die Distribution ist unbekannt")
+	}
+	return out, nil
+}
+
+func parseList(s string) []AptSource {
+	var out []AptSource
+	for _, l := range strings.Split(s, "\n") {
+		l, _, _ = strings.Cut(l, "#")
+		l = strings.TrimSpace(l)
+		if !strings.HasPrefix(l, "deb ") && !strings.HasPrefix(l, "deb\t") && !strings.HasPrefix(l, "deb[") {
+			continue
+		}
+		l = strings.TrimSpace(l[3:])
+		var a AptSource
+		if strings.HasPrefix(l, "[") {
+			opt, rest, ok := strings.Cut(l[1:], "]")
+			if !ok {
+				continue
+			}
+			l = rest
+			for _, o := range strings.Fields(opt) {
+				k, v, _ := strings.Cut(o, "=")
+				switch k {
+				case "arch":
+					a.Archs = strings.Split(v, ",")
+				case "signed-by":
+					a.SignedBy = v
+				}
+			}
+		}
+		f := strings.Fields(l)
+		if len(f) < 2 || len(f) < 3 && !strings.HasSuffix(f[1], "/") {
+			continue
+		}
+		a.URI, a.Suite, a.Components = f[0], f[1], f[2:]
+		out = append(out, a)
+	}
+	return out
+}
+
+// stanzas zerlegt das Format mit „Feld: Wert“ und Leerzeilen dazwischen.
+func stanzas(s string, fn func(map[string]string)) {
+	cur, last := map[string]string{}, ""
+	flush := func() {
+		if len(cur) > 0 {
+			fn(cur)
+		}
+		cur, last = map[string]string{}, ""
+	}
+	for len(s) > 0 {
+		var l string
+		l, s, _ = strings.Cut(s, "\n")
+		l = strings.TrimRight(l, "\r \t")
+		switch {
+		case l == "":
+			flush()
+		case l[0] == '#':
+		case l[0] == ' ' || l[0] == '\t':
+			if last != "" {
+				if l = strings.TrimSpace(l); l == "." {
+					l = ""
+				}
+				cur[last] += "\n" + l
+			}
+		default:
+			if k, v, ok := strings.Cut(l, ":"); ok {
+				last = k
+				cur[k] = strings.TrimSpace(v)
+			}
+		}
+	}
+	flush()
+}
+
+func parseDeb822(s string) []AptSource {
+	var out []AptSource
+	stanzas(s, func(m map[string]string) {
+		if en := strings.ToLower(m["Enabled"]); en == "no" || en == "false" || en == "0" {
+			return
+		}
+		if !strings.Contains(" "+m["Types"]+" ", " deb ") {
+			return
+		}
+		for _, u := range strings.Fields(m["URIs"]) {
+			for _, su := range strings.Fields(m["Suites"]) {
+				out = append(out, AptSource{URI: u, Suite: su, Components: strings.Fields(m["Components"]),
+					Archs: strings.Fields(m["Architectures"]), SignedBy: strings.TrimSpace(m["Signed-By"])})
+			}
+		}
+	})
+	return out
+}
+
+// defaultSources sind die offiziellen Quellen, auch für Abkömmlinge, die auf Ubuntu oder Debian aufbauen.
+func defaultSources(osr map[string]string) []AptSource {
+	code := osr["VERSION_CODENAME"]
+	mk := func(uri string, comps []string, suites ...string) (out []AptSource) {
+		for _, s := range suites {
+			out = append(out, AptSource{URI: uri, Suite: s, Components: comps})
+		}
+		return
+	}
+	switch u := osr["UBUNTU_CODENAME"]; {
+	case osr["ID"] == "ubuntu" || u != "":
+		if u != "" {
+			code = u
+		}
+		if code != "" {
+			return mk("http://archive.ubuntu.com/ubuntu", []string{"main", "restricted", "universe"}, code, code+"-updates", code+"-security")
+		}
+	case osr["ID"] == "debian" && code != "":
+		out := mk("http://deb.debian.org/debian", []string{"main"}, code, code+"-updates")
+		switch code {
+		case "jessie", "stretch", "buster":
+			return append(out, mk("http://security.debian.org/debian-security", []string{"main"}, code+"/updates")...)
+		}
+		return append(out, mk("http://security.debian.org/debian-security", []string{"main"}, code+"-security")...)
+	}
+	return nil
+}
+
+// fallbacks: Wohin offizielle Quellen umziehen, wenn eine Version zu alt ist, und der eigene Server für ARM.
+func (a *Apt) fallbacks(uri string) []string {
+	out := []string{strings.TrimSuffix(uri, "/")}
+	host := func(old, repl string) {
+		if strings.Contains(uri, old) {
+			out = append(out, repl)
+		}
+	}
+	if a.Arch != "amd64" && a.Arch != "i386" {
+		host("archive.ubuntu.com/", "http://ports.ubuntu.com/ubuntu-ports")
+	}
+	host("ubuntu.com/ubuntu", "http://old-releases.ubuntu.com/ubuntu")
+	host("debian.org/debian-security", "http://archive.debian.org/debian-security")
+	if strings.HasSuffix(out[0], "debian.org/debian") {
+		out = append(out, "http://archive.debian.org/debian")
+	}
+	return out
+}
+
+// aptKeys: Welchen Schlüsseln diese Quelle vertraut. Ist einer angegeben, zählt nur er, wie bei apt selbst. Offizielle
+// Quellen dürfen immer auch mit den in fpt eingebauten Schlüsseln der Distribution geprüft werden.
+func aptKeys(root string, s AptSource, official bool) pgp.Keyring {
+	var ring pgp.Keyring
+	add := func(b []byte) {
+		if k, err := pgp.ReadKeyring(b); err == nil {
+			ring = append(ring, k...)
+		}
+	}
+	switch {
+	case strings.Contains(s.SignedBy, "BEGIN PGP"):
+		add([]byte(s.SignedBy))
+	case strings.HasPrefix(s.SignedBy, "/"):
+		if b, err := readRooted(root, s.SignedBy); err == nil {
+			add(b)
+		}
+	default:
+		for _, f := range append([]string{"/etc/apt/trusted.gpg"}, globRooted(root, "/etc/apt/trusted.gpg.d", ".gpg", ".asc")...) {
+			if b, err := readRooted(root, f); err == nil {
+				add(b)
+			}
+		}
+	}
+	if official {
+		ring = append(append(ring, builtinKeys("debian")...), builtinKeys("ubuntu")...)
+	}
+	return ring
+}
+
+func isOfficial(uri string) bool {
+	_, h, _ := strings.Cut(uri, "://")
+	h, _, _ = strings.Cut(h, "/")
+	return h == "ubuntu.com" || h == "debian.org" || strings.HasSuffix(h, ".ubuntu.com") || strings.HasSuffix(h, ".debian.org")
+}
+
+// OpenApt lädt und prüft die Listen aller Quellen des Systems unter root. Einzelne kaputte Quellen stehen in Problems;
+// ein Fehler kommt nur, wenn gar keine brauchbar war.
+func OpenApt(c *distro.Client, root, arch string) (*Apt, error) {
+	src, err := AptSources(root)
+	if err != nil {
+		return nil, err
+	}
+	a := &Apt{Arch: arch, Packages: map[string][]*Package{}}
+	good := 0
+	for _, s := range src {
+		if len(s.Archs) > 0 && !contains(s.Archs, arch) {
+			continue
+		}
+		if err := a.load(c, root, s); err != nil {
+			a.Problems = append(a.Problems, fmt.Errorf("%s %s: %w", s.URI, s.Suite, err))
+			continue
+		}
+		good++
+	}
+	if good == 0 {
+		if len(a.Problems) > 0 {
+			return nil, a.Problems[0]
+		}
+		return nil, errors.New("keine passende Paketquelle")
+	}
+	return a, nil
+}
+
+func contains(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *Apt) load(c *distro.Client, root string, s AptSource) error {
+	if !strings.HasPrefix(s.URI, "http://") && !strings.HasPrefix(s.URI, "https://") {
+		return errors.New("diese Art von Quelle kann fpt nicht laden")
+	}
+	ring := aptKeys(root, s, isOfficial(s.URI))
+	if len(ring) == 0 {
+		return errors.New("kein Schlüssel zum Prüfen vorhanden")
+	}
+	var first error
+	for _, uri := range a.fallbacks(s.URI) {
+		err := a.loadFrom(c, ring, s, uri)
+		if err == nil {
+			return nil
+		}
+		if errors.Is(err, distro.ErrStopped) {
+			return err
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return first
+}
+
+func (a *Apt) loadFrom(c *distro.Client, ring pgp.Keyring, s AptSource, uri string) error {
+	base := uri + "/dists/" + s.Suite
+	comps := s.Components
+	if len(comps) == 0 {
+		base, comps = uri+"/"+strings.Trim(s.Suite, "/"), []string{""}
+	}
+	rel, err := release(c, ring, base)
+	if err != nil {
+		return err
+	}
+	sums := map[string]string{}
+	stanzas(string(rel), func(m map[string]string) {
+		for _, l := range strings.Split(m["SHA256"], "\n") {
+			if f := strings.Fields(l); len(f) == 3 && len(f[0]) == 64 {
+				sums[f[2]] = strings.ToLower(f[0])
+			}
+		}
+	})
+	found := false
+	for _, comp := range comps {
+		dir := ""
+		if comp != "" {
+			dir = comp + "/binary-" + a.Arch + "/"
+		}
+		b, err := index(c, base, dir, sums)
+		if errors.Is(err, ErrNotFound) {
+			continue // diesen Bereich gibt es für die Architektur nicht
+		}
+		if err != nil {
+			return err
+		}
+		found = true
+		a.add(string(b), uri)
+	}
+	if !found {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// release lädt die signierte Übersicht: InRelease oder, bei alten Quellen, Release und Release.gpg.
+func release(c *distro.Client, ring pgp.Keyring, base string) ([]byte, error) {
+	b, err := c.Get(base + "/InRelease")
+	if err == nil {
+		text, _, err := ring.VerifyClear(b)
+		return text, err
+	}
+	if errors.Is(err, distro.ErrStopped) {
+		return nil, err
+	}
+	b, err = c.Get(base + "/Release")
+	if err != nil {
+		return nil, err
+	}
+	sig, err := c.Get(base + "/Release.gpg")
+	if err != nil {
+		return nil, err
+	}
+	_, err = ring.Verify(bytes.NewReader(b), sig)
+	return b, err
+}
+
+const maxIndex = 512 << 20
+
+// index lädt eine Paketliste und prüft sie gegen die Übersicht, bevor sie ausgepackt wird. by-hash geht vor: Es passt auch
+// dann, wenn die Quelle gerade aktualisiert wird.
+func index(c *distro.Client, base, dir string, sums map[string]string) ([]byte, error) {
+	for _, ext := range []string{".xz", ".gz", ""} {
+		want := sums[dir+"Packages"+ext]
+		if want == "" {
+			continue
+		}
+		var last error
+		for _, u := range []string{dir + "by-hash/SHA256/" + want, dir + "Packages" + ext} {
+			b, err := c.Get(base + "/" + u)
+			if err != nil {
+				last = err
+				continue
+			}
+			if h := sha256.Sum256(b); hex.EncodeToString(h[:]) != want {
+				last = fmt.Errorf("%s: die Prüfsumme der Paketliste stimmt nicht", u)
+				continue
+			}
+			var r io.Reader = bytes.NewReader(b)
+			switch ext {
+			case ".xz":
+				r = xz.NewReader(r)
+			case ".gz":
+				if r, err = gzip.NewReader(r); err != nil {
+					return nil, err
+				}
+			}
+			out, err := io.ReadAll(io.LimitReader(r, maxIndex+1))
+			if err == nil && len(out) > maxIndex {
+				err = errors.New("die Paketliste ist zu groß")
+			}
+			return out, err
+		}
+		return nil, last
+	}
+	return nil, ErrNotFound
+}
+
+func (a *Apt) add(list, uri string) {
+	stanzas(list, func(m map[string]string) {
+		p := &Package{Name: m["Package"], Version: m["Version"], Arch: m["Architecture"], SHA256: strings.ToLower(m["SHA256"])}
+		file := m["Filename"]
+		if p.Name == "" || file == "" || strings.Contains(file, "..") || p.Arch != a.Arch && p.Arch != "all" {
+			return
+		}
+		p.URL = uri + "/" + strings.TrimPrefix(file, "./")
+		p.Size, _ = strconv.ParseInt(m["Size"], 10, 64)
+		p.Depends = append(depNames(m["Pre-Depends"]), depNames(m["Depends"])...)
+		p.Provides = depNames(m["Provides"])
+		a.Packages[p.Name] = append(a.Packages[p.Name], p)
+	})
+}
+
+func depNames(s string) []string {
+	var out []string
+	for _, d := range strings.Split(s, ",") {
+		d, _, _ = strings.Cut(d, "|")
+		d, _, _ = strings.Cut(d, "(")
+		d, _, _ = strings.Cut(strings.TrimSpace(d), ":")
+		if d = strings.TrimSpace(d); d != "" {
+			out = append(out, d)
+		}
+	}
+	return out
+}
+
+// Find liefert genau diese Version; ist version leer oder nicht mehr zu haben, die neueste.
+func (a *Apt) Find(name, version string) (*Package, error) {
+	var best *Package
+	for _, p := range a.Packages[name] {
+		if p.Version == version {
+			return p, nil
+		}
+		if best == nil || CompareDeb(p.Version, best.Version) > 0 {
+			best = p
+		}
+	}
+	if best == nil {
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, name)
+	}
+	return best, nil
+}
+
+// CompareDeb vergleicht zwei Versionen nach den Regeln von Debian (-1, 0, 1).
+func CompareDeb(a, b string) int {
+	split := func(v string) (epoch int, up, rev string) {
+		if e, r, ok := strings.Cut(v, ":"); ok {
+			epoch, _ = strconv.Atoi(e)
+			v = r
+		}
+		if i := strings.LastIndexByte(v, '-'); i >= 0 {
+			return epoch, v[:i], v[i+1:]
+		}
+		return epoch, v, ""
+	}
+	ea, ua, ra := split(a)
+	eb, ub, rb := split(b)
+	if ea != eb {
+		if ea < eb {
+			return -1
+		}
+		return 1
+	}
+	if c := cmpDebPart(ua, ub); c != 0 {
+		return c
+	}
+	return cmpDebPart(ra, rb)
+}
+
+func cmpDebPart(a, b string) int {
+	digit := func(c byte) bool { return c >= '0' && c <= '9' }
+	order := func(s string) int { // „~“ kommt vor dem Ende, Buchstaben vor allem anderen
+		switch {
+		case s == "" || digit(s[0]):
+			return 0
+		case s[0] == '~':
+			return -1
+		case s[0] >= 'A' && s[0] <= 'Z' || s[0] >= 'a' && s[0] <= 'z':
+			return int(s[0])
+		}
+		return int(s[0]) + 256
+	}
+	for a != "" || b != "" {
+		for a != "" && !digit(a[0]) || b != "" && !digit(b[0]) {
+			if x, y := order(a), order(b); x != y {
+				if x < y {
+					return -1
+				}
+				return 1
+			}
+			a, b = a[1:], b[1:]
+		}
+		num := func(s string) (string, string) {
+			i := 0
+			for i < len(s) && digit(s[i]) {
+				i++
+			}
+			return strings.TrimLeft(s[:i], "0"), s[i:]
+		}
+		var x, y string
+		x, a = num(a)
+		y, b = num(b)
+		if len(x) != len(y) {
+			if len(x) < len(y) {
+				return -1
+			}
+			return 1
+		}
+		if c := strings.Compare(x, y); c != 0 {
+			return c
+		}
+	}
+	return 0
+}

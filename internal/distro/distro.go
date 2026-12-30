@@ -83,6 +83,9 @@ func (c *Client) get(url string) ([]byte, error) {
 	return nil, lastErr
 }
 
+// Get lädt eine Liste bis 32 MiB in den Speicher, bei Netzwerkfehlern mit neuen Versuchen.
+func (c *Client) Get(url string) ([]byte, error) { return c.get(url) }
+
 var retryPause = 2 * time.Second
 
 func (c *Client) getOnce(url string) ([]byte, error, bool) {

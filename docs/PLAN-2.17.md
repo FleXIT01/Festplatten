@@ -29,7 +29,7 @@ Programm den Kernel völlig zerstört hat, soll das System danach wieder starten
 |---|---|---|---|
 | A1 | Pakete lesen: deb, rpm, pacman (`internal/pkgfile`) | Opus | fertig |
 | A2 | Signaturen der Distributionen prüfen (`internal/pgp`) | Opus | fertig |
-| A3 | Paketquellen: apt, dnf/zypper, pacman, samt Archiv für alte Versionen | Opus | offen |
+| A3 | Paketquellen: apt, dnf/zypper, pacman, samt Archiv für alte Versionen | Opus | apt fertig, dnf/zypper und pacman offen |
 | A4 | System einhängen: LUKS, LVM, btrfs-Subvolumes, `/boot`, EFI, laut fstab | Opus | offen |
 | A5 | Prüfen: Kernel, Module, initramfs, GRUB/systemd-boot, fstab, `/boot` voll, Paketdateien | Opus, Sonnet erweitert | offen |
 | A6 | Reparieren mit Sicherung und Zurücknehmen, Stufen 1–4 | Opus | offen |
