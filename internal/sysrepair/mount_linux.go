@@ -183,10 +183,14 @@ func FindSystems(vs Volumes, tmp string) ([]Candidate, error) {
 		if v.Type == "btrfs" {
 			subs = append(subs, "@", "root", "@rootfs")
 		}
+		seen := map[syscall.Fsid]bool{} // btrfs: Das Standard-Subvolume kann zugleich eines der bekannten Namen sein
 		for _, sub := range subs {
 			if mountFS(v, dir, sub, false) != nil { // kaputtes Dateisystem oder anderes Subvolume
 				continue
 			}
+			var st syscall.Statfs_t
+			again := syscall.Statfs(dir, &st) == nil && v.Type == "btrfs" && seen[st.Fsid]
+			seen[st.Fsid] = true
 			c := Candidate{Vol: v, Subvol: sub}
 			hits := 0
 			for _, m := range linuxMarks {
@@ -202,7 +206,7 @@ func FindSystems(vs Volumes, tmp string) ([]Candidate, error) {
 			if err := syscall.Unmount(dir, 0); err != nil {
 				return nil, fmt.Errorf("%s aushängen: %w", v.Dev, err)
 			}
-			if hits >= 4 || c.Sealed {
+			if (hits >= 4 || c.Sealed) && !again {
 				out = append(out, c)
 			}
 		}
