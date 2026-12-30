@@ -140,7 +140,7 @@ func TestPackagedEFI(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("%v", got)
 	}
-	d.Mounted = &Mounted{Where: map[string]*Volume{"/boot/efi": {Ident: Ident{Type: "vfat"}}, "/": {Ident: Ident{Type: "ext4"}}}}
+	d.Mounted = &Mounted{Where: map[string]*Volume{"/boot/efi": {Ident: Ident{Type: "FAT32"}}, "/": {Ident: Ident{Type: "ext4"}}}}
 	if !d.onFAT("boot/efi/EFI/x") || !d.onFAT("/boot/efi") || d.onFAT("/boot/efi2") || d.onFAT("/etc/x") {
 		t.Error("onFAT")
 	}

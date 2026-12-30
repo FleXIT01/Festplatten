@@ -31,6 +31,14 @@ func selinuxPolicy(root string) string {
 	return typ
 }
 
+func (v *Volume) isFAT() bool {
+	if v == nil {
+		return false
+	}
+	n, _, _ := kernelFS(v.Type)
+	return n == "vfat"
+}
+
 // onFAT: Auf der EFI-Partition gibt es keine Beschriftungen, setfiles bricht dort mit einem Fehler ab.
 func (d *repair) onFAT(f string) bool {
 	if d.Mounted == nil {
@@ -38,7 +46,7 @@ func (d *repair) onFAT(f string) bool {
 	}
 	f = path.Join("/", f)
 	for at, v := range d.Mounted.Where {
-		if v != nil && v.Type == "vfat" && (f == at || strings.HasPrefix(f, strings.TrimSuffix(at, "/")+"/")) {
+		if v.isFAT() && (f == at || strings.HasPrefix(f, strings.TrimSuffix(at, "/")+"/")) {
 			return true
 		}
 	}
@@ -69,7 +77,7 @@ func (d *repair) relabel(in *Inside) error {
 	args := []string{"-F", "-i", "-m"}
 	if d.Mounted != nil {
 		for at, v := range d.Mounted.Where {
-			if v != nil && v.Type == "vfat" {
+			if v.isFAT() {
 				args = append(args, "-e", at)
 			}
 		}
