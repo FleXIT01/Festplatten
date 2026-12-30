@@ -29,11 +29,11 @@ Programm den Kernel völlig zerstört hat, soll das System danach wieder starten
 |---|---|---|
 | A1 | Pakete lesen: deb, rpm, pacman (`internal/pkgfile`) | fertig |
 | A2 | Signaturen der Distributionen prüfen (`internal/pgp`) | fertig |
-| A3 | Paketquellen: apt, dnf/zypper, pacman, samt Archiv für alte Versionen | fertig, zypper und pacman noch nicht an echten Quellen geprüft |
+| A3 | Paketquellen: apt, dnf/zypper, pacman, samt Archiv für alte Versionen | fertig, an echten Quellen geprüft |
 | A4 | System einhängen: LUKS, LVM, btrfs-Subvolumes, `/boot`, EFI, laut fstab | fertig |
 | A5 | Prüfen: Kernel, Module, initramfs, GRUB/systemd-boot, fstab, `/boot` voll, Paketdateien | fertig |
-| A6 | Reparieren mit Sicherung und Zurücknehmen, Stufen 1–4 | Debian/Ubuntu fertig, rpm im Test, Arch ungetestet |
-| A7 | Zerstörungstest in der VM: Ubuntu, Debian, Fedora, Arch, openSUSE, alt und neu | Ubuntu und Amazon Linux bewiesen, Fedora, openSUSE und Arch offen |
+| A6 | Reparieren mit Sicherung und Zurücknehmen, Stufen 1–4 | fertig für apt, rpm und pacman |
+| A7 | Zerstörungstest in der VM: Ubuntu, Debian, Fedora, Arch, openSUSE, alt und neu | Ubuntu, Debian, Azure Linux und Arch bewiesen; Amazon Linux mit SELinux nur BIOS; Fedora, openSUSE, Mint, Rocky und Manjaro im Test |
 | A8 | Windows: Startdateien und Startmenü (BCD) ohne Windows neu bauen | fertig, echter Windows-Start offen |
 | A9 | Oberfläche, 7 Sprachen, Anleitung, Bilder | offen |
 
@@ -54,10 +54,13 @@ Shell weg; Paketverwaltung kaputt; alles zusammen.
 ## 2.18.0
 
 - ARM: Raspberry Pi und ARM-PCs, eigener ARM-Live-Stick.
+- Alpine und Void (eigene Paketsysteme apk und xbps).
 - Windows-Kernel über einen Reparatur-Stick aus der eigenen Windows-ISO, hängende Updates zurücknehmen.
 
 ## Grenzen, die fpt offen sagt
 
 - Überschriebene eigene Dateien bringt die Reparatur nicht zurück.
 - Nach einem Virus startet das System vielleicht wieder, sauber ist es damit nicht.
+- Systeme mit schreibgeschütztem Kern (Silverblue, Bazzite, SteamOS, MicroOS) erkennt fpt und lässt sie unverändert.
+- Gentoo, Slackware und NixOS kennt die Reparatur nicht. Dort bleibt die Datenrettung.
 - macOS kann nur Apples eigene Wiederherstellung reparieren.
