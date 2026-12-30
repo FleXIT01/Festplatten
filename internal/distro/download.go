@@ -31,6 +31,42 @@ var errRange = errors.New("Teildatei passt nicht zum Download")
 // errMismatch: vollständig geladen, aber mit falscher Prüfsumme.
 type errMismatch struct{ error }
 
+// errStatus: Der Server hat geantwortet, aber mit einem Fehler.
+type errStatus struct {
+	error
+	code int
+}
+
+// Temporary: Ein neuer Versuch kann helfen. Das gilt für alles, was die Leitung oder ein überlasteter Server verursacht,
+// nicht für eine klare Absage (404), eine falsche Prüfsumme, ein volles Laufwerk oder den Wunsch anzuhalten.
+func Temporary(err error) bool {
+	var status errStatus
+	var bad errMismatch
+	var file *os.PathError
+	switch {
+	case err == nil, errors.Is(err, ErrStopped), errors.Is(err, errRange), errors.As(err, &bad), errors.As(err, &file):
+		return false
+	case errors.As(err, &status):
+		return status.code >= 500 || status.code == http.StatusTooManyRequests || status.code == http.StatusRequestTimeout
+	}
+	return true
+}
+
+// Retry wiederholt f bei Störungen der Leitung bis zu fünfmal, mit immer längeren Pausen.
+func (c *Client) Retry(f func() error) error {
+	err := f()
+	for i := 0; i < 4 && Temporary(err); i++ {
+		ui.Info("Die Verbindung ist gestört, ich versuche es gleich noch einmal …")
+		for end := time.Now().Add(retryPause << uint(i)); time.Now().Before(end); time.Sleep(retryPause / 10) {
+			if c.stopped() {
+				return ErrStopped
+			}
+		}
+		err = f()
+	}
+	return err
+}
+
 func (c *Client) stopped() bool { return c.Stop != nil && c.Stop() }
 
 // context endet beim Anhalten, auch wenn gerade nichts über die Leitung kommt.
@@ -83,7 +119,7 @@ func (c *Client) open(url string, from int64) (*http.Response, func(), error) {
 	if resp.StatusCode != 200 && resp.StatusCode != 206 {
 		resp.Body.Close()
 		cancel()
-		return nil, nil, fmt.Errorf("%s: Antwort %d", url, resp.StatusCode)
+		return nil, nil, errStatus{fmt.Errorf("%s: Antwort %d", url, resp.StatusCode), resp.StatusCode}
 	}
 	w := &watchdog{}
 	w.t = time.AfterFunc(stallTimeout, func() { w.stalled.Store(true); cancel() })

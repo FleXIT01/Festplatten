@@ -38,11 +38,11 @@ func (p *Package) Fetch(c *distro.Client, dir string) (string, error) {
 	if p.check == nil && len(p.SHA256) != 64 {
 		return "", errors.New("die Paketliste nennt keine Prüfsumme")
 	}
+	load := c.Download       // setzt eine Teildatei fort
 	if len(p.SHA256) != 64 { // aus dem Archiv: Die Signatur reicht
-		if err := c.FetchUnchecked(rel, dest); err != nil {
-			return "", err
-		}
-	} else if err := c.Download(rel, dest); err != nil {
+		load = c.FetchUnchecked
+	}
+	if err := c.Retry(func() error { return load(rel, dest) }); err != nil {
 		return "", err
 	}
 	if p.check != nil {

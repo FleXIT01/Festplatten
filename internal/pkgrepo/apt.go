@@ -561,13 +561,15 @@ var ErrOffline = errors.New("keine Verbindung zu den Paketquellen – das Intern
 
 // online prüft vorab, ob überhaupt ein Server antwortet. Sonst liefe jede Quelle einzeln in alle Wartezeiten.
 func online(c *distro.Client, src []string) error {
-	seen := map[string]bool{}
 	var last error
-	for _, s := range src {
-		if u, err := url.Parse(s); err == nil && u.Host != "" && !seen[u.Host] && len(seen) < 3 {
-			seen[u.Host] = true
-			if last = c.Reachable(s); last == nil {
-				return nil
+	for try := 0; try < 2; try++ { // ein einzelner Aussetzer heißt noch nicht „kein Internet“
+		seen := map[string]bool{}
+		for _, s := range src {
+			if u, err := url.Parse(s); err == nil && u.Host != "" && !seen[u.Host] && len(seen) < 3 {
+				seen[u.Host] = true
+				if last = c.Reachable(s); last == nil {
+					return nil
+				}
 			}
 		}
 	}

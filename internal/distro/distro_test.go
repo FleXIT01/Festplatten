@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -416,5 +417,32 @@ func TestGetRetriesAfterDroppedConnection(t *testing.T) {
 	n = 1
 	if _, err := c.get(srv.URL + "/404"); err == nil || n != 2 {
 		t.Fatalf("404 wurde wiederholt oder nicht gemeldet: err=%v Versuche=%d", err, n-1)
+	}
+}
+
+// TestRetry: Störungen werden überbrückt, klare Absagen nicht wiederholt.
+func TestRetry(t *testing.T) {
+	old := retryPause
+	retryPause = time.Millisecond
+	defer func() { retryPause = old }()
+	c := &Client{}
+	for name, x := range map[string]struct {
+		errs []error
+		want int
+		ok   bool
+	}{
+		"Leitung":         {[]error{io.ErrUnexpectedEOF, errors.New("http2: timeout"), nil}, 3, true},
+		"überlastet":      {[]error{errStatus{errors.New("x"), 503}, nil}, 2, true},
+		"gibt es nicht":   {[]error{errStatus{errors.New("x"), 404}, nil}, 1, false},
+		"falscher Inhalt": {[]error{errMismatch{errors.New("x")}, nil}, 1, false},
+		"Laufwerk voll":   {[]error{&os.PathError{Op: "write", Err: errors.New("voll")}, nil}, 1, false},
+		"angehalten":      {[]error{ErrStopped, nil}, 1, false},
+		"dauernd weg":     {[]error{io.EOF, io.EOF, io.EOF, io.EOF, io.EOF, nil}, 5, false},
+	} {
+		n := 0
+		err := c.Retry(func() error { n++; return x.errs[n-1] })
+		if n != x.want || (err == nil) != x.ok {
+			t.Errorf("%s: %d Versuche, %v", name, n, err)
+		}
 	}
 }
