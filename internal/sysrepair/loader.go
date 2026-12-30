@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 
@@ -194,10 +195,29 @@ func configFaults(root, dir string) []string {
 			}
 		}
 	}
+	if m := unsteadyRoot.Find(b); m != nil && !wantsDeviceName(root) {
+		out = append(out, ui.Tf("das Startmenü sucht das System unter %s, dieser Name kann sich bei jedem Start ändern", strings.TrimPrefix(strings.TrimSpace(string(m)), "root=")))
+	}
 	if kernels == 0 && !bytes.Contains(b, []byte("blscfg")) {
 		out = append(out, ui.T("im Startmenü steht kein Kernel"))
 	}
 	return out
+}
+
+// unsteadyRoot: Namen nach der Reihenfolge, in der Laufwerke gefunden werden. Steckt ein Stick, heißt das zweite anders.
+var unsteadyRoot = regexp.MustCompile(`(?m)\sroot=/dev/(?:sd|hd|vd|xvd|nvme|mmcblk)[a-z0-9]+`)
+
+// wantsDeviceName: Der Besitzer hat solche Namen selbst eingestellt.
+func wantsDeviceName(root string) bool {
+	for _, f := range append(glob(root, "/etc/default/grub.d", "*.cfg"), "/etc/default/grub") {
+		b, _ := readFile(root, f)
+		for _, l := range strings.Split(string(b), "\n") {
+			if l = strings.TrimSpace(l); !strings.HasPrefix(l, "#") && (strings.Contains(l, "root=/dev/") || strings.HasPrefix(l, "GRUB_DISABLE_LINUX_UUID=") && strings.Contains(l, "true")) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // bootFileExists: Im Startmenü zählen Pfade ab dem Dateisystem, auf dem /boot liegt, bei btrfs samt Subvolume.

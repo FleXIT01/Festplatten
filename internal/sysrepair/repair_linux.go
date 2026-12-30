@@ -137,7 +137,12 @@ func Repair(root string, o Options) (*Result, error) {
 	if err != nil {
 		return res, err
 	}
-	err = d.inside(in)
+	if d.Mounted != nil {
+		err = in.links("/dev", d.Mounted.Vols)
+	}
+	if err == nil {
+		err = d.inside(in)
+	}
 	if cerr := in.Close(); err == nil {
 		err = cerr
 	}

@@ -19,6 +19,7 @@ import (
 type Inside struct {
 	Root   string
 	mounts []string
+	made   []string // Verweise unter /dev/disk, die links angelegt hat
 }
 
 // Enter bindet ein, was die Programme brauchen: /proc, /sys, /dev, ein leeres /run und das Netz.
@@ -148,8 +149,35 @@ func (in *Inside) Close() error {
 			first = err
 		}
 	}
-	in.mounts = nil
+	for _, l := range in.made {
+		_ = os.Remove(l)
+	}
+	in.mounts, in.made = nil, nil
 	return first
+}
+
+// links legt die Verweise auf Kennungen an (/dev/disk/by-uuid), wo sie fehlen. Im Live-System macht das niemand, und ohne
+// sie schreiben GRUB und dracut Namen wie /dev/sda3 fest: Nach dem Abstecken des Sticks heißt das Laufwerk oft anders.
+func (in *Inside) links(dev string, vs Volumes) error {
+	for _, v := range vs {
+		for dir, id := range map[string]string{"by-uuid": v.UUID, "by-partuuid": v.PartUUID} {
+			if id == "" || strings.Contains(id, "/") || !strings.HasPrefix(v.Dev, "/dev/") {
+				continue
+			}
+			l := filepath.Join(dev, "disk", dir, id)
+			if _, err := os.Lstat(l); err == nil {
+				continue
+			}
+			if err := os.MkdirAll(filepath.Dir(l), 0o755); err != nil {
+				return err
+			}
+			if err := os.Symlink("../../"+strings.TrimPrefix(v.Dev, "/dev/"), l); err != nil {
+				return err
+			}
+			in.made = append(in.made, l)
+		}
+	}
+	return nil
 }
 
 func sleepShort() { time.Sleep(100 * time.Millisecond) }
