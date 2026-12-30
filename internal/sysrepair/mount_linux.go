@@ -212,11 +212,13 @@ type Mounted struct {
 	Vols   Volumes
 	Notes  []string // was nicht eingehängt werden konnte
 	points []string
+	sub    string       // btrfs: Subvolume des Systems
+	lost   []FstabEntry // was in der zerstörten fstab gestanden haben muss
 }
 
 // Mount hängt ein System samt /boot, EFI und allem ein, was die fstab nennt und zum Reparieren nötig ist.
 func Mount(c Candidate, vs Volumes, dir string, write bool) (*Mounted, error) {
-	m := &Mounted{Root: dir, Vols: vs, Where: map[string]*Volume{}}
+	m := &Mounted{Root: dir, Vols: vs, Where: map[string]*Volume{}, sub: c.Subvol}
 	if err := mountFS(c.Vol, dir, c.Subvol, write); err != nil {
 		return nil, err
 	}
@@ -229,6 +231,14 @@ func Mount(c Candidate, vs Volumes, dir string, write bool) (*Mounted, error) {
 	}
 	b, _ := readFile(dir, "/etc/fstab")
 	entries := ParseFstab(b)
+	gone := len(entries) == 0
+	if gone {
+		var err error
+		if m.lost, err = m.lostEntries(c.Vol, c.Subvol); err != nil {
+			m.Notes = append(m.Notes, err.Error())
+		}
+		entries = append(entries, m.lost...)
+	}
 	sort.SliceStable(entries, func(i, j int) bool { return len(entries[i].Dir) < len(entries[j].Dir) })
 	for _, e := range entries {
 		if e.Dir == "/" || !needed(e.Dir) || !local(e) || m.Where[e.Dir] != nil {
@@ -246,7 +256,7 @@ func Mount(c Candidate, vs Volumes, dir string, write bool) (*Mounted, error) {
 			m.Notes = append(m.Notes, err.Error())
 		}
 	}
-	if len(entries) == 0 {
+	if gone && m.Where["/boot"] == nil {
 		if v, err := m.guessBoot(); err != nil {
 			m.Close()
 			return nil, err

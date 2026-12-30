@@ -107,7 +107,7 @@ func needed(dir string) bool {
 	case "/", "/usr", "/var", "/boot", "/boot/efi", "/efi", "/var/lib", "/var/log", "/etc":
 		return true
 	}
-	return false
+	return strings.HasPrefix(dir, "/boot/grub") // openSUSE hat dafür eigene Subvolumes
 }
 
 func local(e FstabEntry) bool {

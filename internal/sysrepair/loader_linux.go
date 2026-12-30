@@ -217,7 +217,7 @@ func (d *debian) etcFiles() error {
 	}
 	if bad("/etc/fstab") {
 		d.log("%s war zerstört. Ich lege sie aus den gefundenen Partitionen neu an.", "/etc/fstab")
-		return d.txn.WriteFile("/etc/fstab", bytes.NewReader(NewFstab(d.Mounted.Idents())), world)
+		return d.txn.WriteFile("/etc/fstab", bytes.NewReader(NewFstab(d.Mounted.Idents(), d.Mounted.sub, d.Mounted.lost)), world)
 	}
 	b, err := readFile(d.root, "/etc/fstab")
 	if err != nil {

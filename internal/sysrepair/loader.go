@@ -206,12 +206,16 @@ func bootFileExists(root, p string) bool {
 
 func isText(b []byte) bool { return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 }
 
-// NewFstab baut eine fstab aus dem, was eingehängt ist.
-func NewFstab(here map[string]Ident) []byte {
+// NewFstab baut eine fstab aus dem, was eingehängt ist. sub: btrfs-Subvolume des Systems; more: was sonst noch dazugehört.
+func NewFstab(here map[string]Ident, sub string, more []FstabEntry) []byte {
 	out := "# Von fpt neu angelegt, weil die alte Datei fehlte oder zerstört war.\n"
 	for _, d := range []string{"/", "/usr", "/var", "/boot", "/boot/efi", "/efi"} {
 		v, ok := here[d]
-		if !ok || v.UUID == "" {
+		listed := false
+		for _, e := range more {
+			listed = listed || e.Dir == d
+		}
+		if !ok || listed || v.UUID == "" {
 			continue
 		}
 		typ, _, _ := kernelFS(v.Type)
@@ -221,10 +225,16 @@ func NewFstab(here map[string]Ident) []byte {
 			opts, check = "umask=0077", "1"
 		case typ == "btrfs" || typ == "xfs":
 			check = "0"
+			if d == "/" && sub != "" {
+				opts = "defaults,subvol=" + sub
+			}
 		case d == "/":
 			check = "1"
 		}
 		out += FstabEntry{Spec: "UUID=" + v.UUID, Dir: d, Type: typ, Options: opts, Dump: "0", Check: check}.String() + "\n"
+	}
+	for _, e := range more {
+		out += e.String() + "\n"
 	}
 	return []byte(out)
 }
