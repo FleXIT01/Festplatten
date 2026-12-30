@@ -25,17 +25,17 @@ Programm den Kernel völlig zerstört hat, soll das System danach wieder starten
 
 **Bausteine**
 
-| Nr. | Baustein | Wer | Stand |
-|---|---|---|---|
-| A1 | Pakete lesen: deb, rpm, pacman (`internal/pkgfile`) | Opus | fertig |
-| A2 | Signaturen der Distributionen prüfen (`internal/pgp`) | Opus | fertig |
-| A3 | Paketquellen: apt, dnf/zypper, pacman, samt Archiv für alte Versionen | Opus | fertig, zypper und pacman noch nicht an echten Quellen geprüft |
-| A4 | System einhängen: LUKS, LVM, btrfs-Subvolumes, `/boot`, EFI, laut fstab | Opus | fertig |
-| A5 | Prüfen: Kernel, Module, initramfs, GRUB/systemd-boot, fstab, `/boot` voll, Paketdateien | Opus, Sonnet erweitert | fertig |
-| A6 | Reparieren mit Sicherung und Zurücknehmen, Stufen 1–4 | Opus | Debian/Ubuntu fertig, rpm im Test, Arch ungetestet |
-| A7 | Zerstörungstest in der VM: Ubuntu, Debian, Fedora, Arch, openSUSE, alt und neu | Opus beginnt, Sonnet erweitert | Ubuntu und Amazon Linux bewiesen, Fedora, openSUSE und Arch offen |
-| A8 | Windows: Startdateien und Startmenü (BCD) ohne Windows neu bauen | Opus | fertig, echter Windows-Start offen |
-| A9 | Oberfläche, 7 Sprachen, Anleitung, Bilder | Sonnet | offen |
+| Nr. | Baustein | Stand |
+|---|---|---|
+| A1 | Pakete lesen: deb, rpm, pacman (`internal/pkgfile`) | fertig |
+| A2 | Signaturen der Distributionen prüfen (`internal/pgp`) | fertig |
+| A3 | Paketquellen: apt, dnf/zypper, pacman, samt Archiv für alte Versionen | fertig, zypper und pacman noch nicht an echten Quellen geprüft |
+| A4 | System einhängen: LUKS, LVM, btrfs-Subvolumes, `/boot`, EFI, laut fstab | fertig |
+| A5 | Prüfen: Kernel, Module, initramfs, GRUB/systemd-boot, fstab, `/boot` voll, Paketdateien | fertig |
+| A6 | Reparieren mit Sicherung und Zurücknehmen, Stufen 1–4 | Debian/Ubuntu fertig, rpm im Test, Arch ungetestet |
+| A7 | Zerstörungstest in der VM: Ubuntu, Debian, Fedora, Arch, openSUSE, alt und neu | Ubuntu und Amazon Linux bewiesen, Fedora, openSUSE und Arch offen |
+| A8 | Windows: Startdateien und Startmenü (BCD) ohne Windows neu bauen | fertig, echter Windows-Start offen |
+| A9 | Oberfläche, 7 Sprachen, Anleitung, Bilder | offen |
 
 **Zerstörungstest – muss danach wirklich starten:** Kernel gelöscht; Kernel mit Zufallsdaten überschrieben; `/boot`
 leer; Module weg; initramfs beschädigt; GRUB weg; EFI-Partition neu formatiert; falsche fstab; `/boot` voll; libc und
@@ -43,13 +43,13 @@ Shell weg; Paketverwaltung kaputt; alles zusammen.
 
 ## Verschlüsselung
 
-| Nr. | Punkt | Wer | Stand |
-|---|---|---|---|
-| B1 | An Ort und Stelle entschlüsseln (LUKS, VeraCrypt), mit Journal und Fortsetzen | Opus | Befehlszeile fertig, Oberfläche offen |
-| B2 | Laufwerk weg: warten, dasselbe Laufwerk wiedererkennen, selbst weitermachen | Opus | fertig |
-| B3 | Zweite Kopie des Zwischenstands; Test mit Ausfall an vielen Stellen | Opus | fertig |
-| B4 | Nach dem Verschlüsseln Kopfsicherung und Notfallschlüssel anbieten | Opus, Oberfläche Sonnet | Befehlszeile fertig, Oberfläche offen |
-| B5 | Lesen, Verschlüsseln und Schreiben gleichzeitig; vorher und nachher messen | Opus | fertig |
+| Nr. | Punkt | Stand |
+|---|---|---|
+| B1 | An Ort und Stelle entschlüsseln (LUKS, VeraCrypt), mit Journal und Fortsetzen | Befehlszeile fertig, Oberfläche offen |
+| B2 | Laufwerk weg: warten, dasselbe Laufwerk wiedererkennen, selbst weitermachen | fertig |
+| B3 | Zweite Kopie des Zwischenstands; Test mit Ausfall an vielen Stellen | fertig |
+| B4 | Nach dem Verschlüsseln Kopfsicherung und Notfallschlüssel anbieten | Befehlszeile fertig, Oberfläche offen |
+| B5 | Lesen, Verschlüsseln und Schreiben gleichzeitig; vorher und nachher messen | fertig |
 
 ## 2.18.0
 
