@@ -61,7 +61,7 @@ try:
     run("until [ -e /tmp/.module-fertig ]; do sleep 1; done", 600)
     if server:
         run("echo '%s' >> /etc/hosts" % " ".join(server), 60)
-    print(run("ip -4 addr show | grep inet; fpt disks", 120)[0])
+    print(run("ip -4 addr show | grep inet; fpt list", 120)[0])
     out, code = run("fpt --no-color sysrepair", 900)
     print("=== UNTERSUCHT: Exit %d\n%s" % (code, out))
     out, code = run("fpt --no-color --yes sysrepair --apply", 3000)

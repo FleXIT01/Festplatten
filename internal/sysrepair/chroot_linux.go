@@ -159,6 +159,17 @@ func (in *Inside) Close() error {
 // links legt die Verweise auf Kennungen an (/dev/disk/by-uuid), wo sie fehlen. Im Live-System macht das niemand, und ohne
 // sie schreiben GRUB und dracut Namen wie /dev/sda3 fest: Nach dem Abstecken des Sticks heißt das Laufwerk oft anders.
 func (in *Inside) links(dev string, vs Volumes) error {
+	// mkinitcpio und dracut lesen über /dev/fd und /dev/stdin; anderswo legt udev sie an.
+	for n, to := range map[string]string{"fd": "/proc/self/fd", "stdin": "/proc/self/fd/0", "stdout": "/proc/self/fd/1", "stderr": "/proc/self/fd/2"} {
+		l := filepath.Join(dev, n)
+		if _, err := os.Lstat(l); err == nil {
+			continue
+		}
+		if err := os.Symlink(to, l); err != nil {
+			return err
+		}
+		in.made = append(in.made, l)
+	}
 	for _, v := range vs {
 		for dir, id := range map[string]string{"by-uuid": v.UUID, "by-partuuid": v.PartUUID} {
 			if id == "" || strings.Contains(id, "/") || !strings.HasPrefix(v.Dev, "/dev/") {

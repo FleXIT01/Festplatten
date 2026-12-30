@@ -27,6 +27,9 @@ func TestLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if got, _ := os.Readlink(filepath.Join(dev, "stdin")); got != "/proc/self/fd/0" {
+		t.Errorf("stdin: %q", got)
+	}
 	for l, want := range map[string]string{"by-uuid/a-1": "../../alt", "by-uuid/b-2": "../../sda2", "by-partuuid/p-2": "../../sda2", "by-uuid/c-3": "../../mapper/vg-root"} {
 		if got, _ := os.Readlink(filepath.Join(dev, "disk", l)); got != want {
 			t.Errorf("%s: %q statt %q", l, got, want)
@@ -34,6 +37,9 @@ func TestLinks(t *testing.T) {
 	}
 	if err := in.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if l, _ := os.ReadDir(dev); len(l) != 1 {
+		t.Errorf("in /dev übrig: %v", l)
 	}
 	left, _ := filepath.Glob(filepath.Join(dev, "disk", "*", "*"))
 	if len(left) != 1 || filepath.Base(left[0]) != "a-1" {

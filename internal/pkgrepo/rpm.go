@@ -85,25 +85,55 @@ func RPMSources(root, arch string) []RPMSource {
 			}
 		}
 	}
+	changed := map[string]map[string]string{}
+	eachINI(root, []string{"/etc/dnf/repos.override.d", "/usr/share/dnf5/repos.override.d"}, func(id string, kv map[string]string) {
+		if changed[id] == nil {
+			changed[id] = map[string]string{}
+		}
+		for k, v := range kv {
+			changed[id][k] = v
+		}
+	})
+	pats := make([]string, 0, len(changed))
+	for pat := range changed {
+		pats = append(pats, pat)
+	}
+	sort.Strings(pats)
 	var out []RPMSource
 	seen := map[string]bool{}
-	for _, dir := range []string{"/etc/yum.repos.d", "/etc/zypp/repos.d"} {
+	eachINI(root, []string{"/etc/yum.repos.d", "/etc/distro.repos.d", "/usr/share/dnf5/repos.d", "/etc/zypp/repos.d"}, func(id string, kv map[string]string) {
+		for _, pat := range pats {
+			if ok, _ := path.Match(pat, id); ok {
+				for k, v := range changed[pat] {
+					kv[k] = v
+				}
+			}
+		}
+		if v := strings.ToLower(kv["enabled"]); v == "0" || v == "false" || v == "no" || seen[id] {
+			return
+		}
+		seen[id] = true
+		out = append(out, RPMSource{ID: id, Base: strings.Fields(expand(kv["baseurl"], vars)), Metalink: expand(kv["metalink"], vars),
+			Mirrors: expand(kv["mirrorlist"], vars), Keys: strings.FieldsFunc(expand(kv["gpgkey"], vars), func(r rune) bool { return r == ' ' || r == ',' })})
+	})
+	return out
+}
+
+// eachINI liest die .repo-Dateien aller Ordner. Gibt es einen Dateinamen mehrmals, gilt der frühere Ordner: So überstimmt
+// der Besitzer mit einer Datei in /etc die Vorgabe der Distribution (seit Fedora 45 unter /usr/share).
+func eachINI(root string, dirs []string, fn func(id string, kv map[string]string)) {
+	names := map[string]bool{}
+	for _, dir := range dirs {
 		for _, f := range globRooted(root, dir, ".repo") {
-			b, err := readRooted(root, f)
-			if err != nil || !isText(b) {
+			if names[path.Base(f)] {
 				continue
 			}
-			ini(string(b), func(id string, kv map[string]string) {
-				if v := strings.ToLower(kv["enabled"]); v == "0" || v == "false" || v == "no" || seen[id] {
-					return
-				}
-				seen[id] = true
-				out = append(out, RPMSource{ID: id, Base: strings.Fields(expand(kv["baseurl"], vars)), Metalink: expand(kv["metalink"], vars),
-					Mirrors: expand(kv["mirrorlist"], vars), Keys: strings.FieldsFunc(expand(kv["gpgkey"], vars), func(r rune) bool { return r == ' ' || r == ',' })})
-			})
+			names[path.Base(f)] = true
+			if b, err := readRooted(root, f); err == nil && isText(b) {
+				ini(string(b), fn)
+			}
 		}
 	}
-	return out
 }
 
 // expand setzt $name und ${name} ein. Lange Namen zuerst, sonst träfe $releasever auch $releasever_major.

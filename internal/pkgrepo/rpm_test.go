@@ -204,3 +204,26 @@ func TestCompareRPM(t *testing.T) {
 		}
 	}
 }
+
+// TestRPMSourcePlaces: Fedora ab 45 liefert die Quellen unter /usr/share; eine Datei in /etc geht vor.
+func TestRPMSourcePlaces(t *testing.T) {
+	root := t.TempDir()
+	write(t, root+"/etc/os-release", "ID=fedora\nVERSION_ID=45\n")
+	write(t, root+"/usr/share/dnf5/repos.d/fedora.repo", "[fedora]\nbaseurl=http://a/$releasever/\n[fedora-source]\nbaseurl=http://q/\nenabled=0\n")
+	write(t, root+"/usr/share/dnf5/repos.d/updates.repo", "[updates]\nbaseurl=http://b/\n[updates-test]\nbaseurl=http://t/\nenabled=0\n")
+	list := func() string {
+		s := ""
+		for _, x := range RPMSources(root, "x86_64") {
+			s += x.ID + "=" + strings.Join(x.Base, ",") + " "
+		}
+		return s
+	}
+	if g := list(); g != "fedora=http://a/45/ updates=http://b/ " {
+		t.Error(g)
+	}
+	write(t, root+"/etc/yum.repos.d/fedora.repo", "[fedora]\nbaseurl=http://eigen/\n")
+	write(t, root+"/etc/dnf/repos.override.d/50-ich.repo", "[updates*]\nenabled=1\n[updates]\nbaseurl=http://neu/\n")
+	if g := list(); g != "fedora=http://eigen/ updates=http://neu/ updates-test=http://t/ " {
+		t.Error(g)
+	}
+}
