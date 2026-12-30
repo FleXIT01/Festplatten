@@ -112,9 +112,6 @@ func (j repairJob) linux(sys sysrepair.Candidate, vols sysrepair.Volumes) error 
 	if err != nil {
 		return err
 	}
-	if rep.Family != "debian" {
-		return fmt.Errorf("diese Linux-Art kann fpt noch nicht reparieren")
-	}
 	if len(rep.Faults) == 0 {
 		ui.OK("Kernel, Startdateien und Programme sind in Ordnung.")
 		ui.Info("Startet es trotzdem nicht, liegt es eher an der Hardware, am BIOS/UEFI oder an der Grafik.")
@@ -300,7 +297,7 @@ func repairSystem(sys sysrepair.Candidate, vols sysrepair.Volumes) error {
 	}
 	var res *sysrepair.Result
 	err := inside(sys, vols, true, func(m *sysrepair.Mounted) (err error) {
-		res, err = sysrepair.RepairDebian(m.Root, sysrepair.Options{Client: distro.NewClient(), Arch: runtime.GOARCH, Now: time.Now(), Mounted: m,
+		res, err = sysrepair.Repair(m.Root, sysrepair.Options{Client: distro.NewClient(), Arch: runtime.GOARCH, Now: time.Now(), Mounted: m,
 			Log: func(f string, a ...any) { ui.Info(f, a...) }})
 		return err
 	})

@@ -16,7 +16,7 @@ import (
 )
 
 // bootDisk ist das Laufwerk, von dem das System startet, leer bei einer Abbild-Datei oder ohne Angaben.
-func (d *debian) bootDisk() string {
+func (d *repair) bootDisk() string {
 	if d.Mounted == nil {
 		return ""
 	}
@@ -30,7 +30,7 @@ func (d *debian) bootDisk() string {
 	return v.Disk
 }
 
-func (d *debian) layout(dev string) (Layout, error) {
+func (d *repair) layout(dev string) (Layout, error) {
 	f, err := disk.Open(dev, disk.OpenOptions{})
 	if err != nil {
 		return Layout{}, err
@@ -49,7 +49,7 @@ func (d *debian) layout(dev string) (Layout, error) {
 	return l, err
 }
 
-func (d *debian) installed(name string) bool {
+func (d *repair) installed(name string) bool {
 	for _, p := range d.pkgs {
 		if p.Name == name {
 			return true
@@ -59,12 +59,21 @@ func (d *debian) installed(name string) bool {
 }
 
 // loaderState sagt, wo GRUB hingehört und was daran nicht stimmt.
-func (d *debian) loaderState(dev string) (l Layout, bios, uefi bool, faults []string, err error) {
+func (d *repair) loaderState(dev string) (l Layout, bios, uefi bool, faults []string, err error) {
 	if l, err = d.layout(dev); err != nil {
 		return
 	}
-	bios, uefi = l.Targets(d.installed, func(t string) bool {
-		full, err := pkgrepo.Rooted(d.root, "/boot/grub/"+t)
+	if d.usesSDBoot(l.ESP) {
+		return l, false, true, d.sdbootFaults(l.ESP), nil
+	}
+	g := d.fam.grub()
+	bios, uefi = l.Targets(func(n string) bool {
+		if n == "grub-pc" {
+			return d.installed(n) || strings.HasPrefix(g.bios[0], "grub2") && d.installed(g.bios[0])
+		}
+		return d.installed(n) || strings.HasPrefix(g.uefi[0], "grub2") && d.installed(g.uefi[0])
+	}, func(t string) bool {
+		full, err := pkgrepo.Rooted(d.root, g.dir+"/"+t)
 		if err == nil {
 			_, err = os.Stat(full)
 		}
@@ -75,12 +84,34 @@ func (d *debian) loaderState(dev string) (l Layout, bios, uefi bool, faults []st
 		return
 	}
 	defer f.Close()
-	faults = loaderFaults(d.root, l, f, bios, uefi)
+	faults = loaderFaults(d.root, g, l, f, bios, uefi)
+	if uefi && (g.signed || d.installed("grub-efi-amd64-signed")) && !d.stubOK(l.ESP) {
+		faults = append(faults, "auf der EFI-Partition fehlt der Verweis auf das Startmenü oder er zeigt ins Leere")
+	}
 	return
 }
 
+// stubOK: Ein signiertes GRUB liest auf der EFI-Partition nur eine kleine Datei, die das Laufwerk mit dem Startmenü nennt.
+// Verweise anderer Systeme können daneben liegen, einer muss zu diesem hier gehören.
+func (d *repair) stubOK(esp string) bool {
+	v, _ := d.bootVolume()
+	if v == nil || v.UUID == "" {
+		return true // nicht zu beurteilen
+	}
+	files := []string{esp + "/boot/grub2/grub.cfg"}
+	for _, dir := range glob(d.root, esp+"/EFI", "*") {
+		files = append(files, dir+"/grub.cfg")
+	}
+	for _, f := range files {
+		if b, err := readFile(d.root, f); err == nil && isText(b) && strings.Contains(string(b), v.UUID) {
+			return true
+		}
+	}
+	return false
+}
+
 // loader bringt GRUB und das Startmenü in Ordnung.
-func (d *debian) loader(in *Inside) error {
+func (d *repair) loader(in *Inside) error {
 	dev := d.bootDisk()
 	if dev == "" {
 		return nil
@@ -96,10 +127,14 @@ func (d *debian) loader(in *Inside) error {
 	for _, f := range faults {
 		d.log("Startprogramm: %s.", f)
 	}
-	if err := d.txn.guardTree("/boot/grub"); err != nil {
+	if d.usesSDBoot(l.ESP) {
+		return d.fixSDBoot(l.ESP)
+	}
+	g := d.fam.grub()
+	if err := d.txn.guardTree(g.dir); err != nil {
 		return err
 	}
-	if err := d.grubPackages(in, bios, uefi); err != nil {
+	if err := d.grubPackages(in, g, bios, uefi); err != nil {
 		return err
 	}
 	if bios {
@@ -109,54 +144,67 @@ func (d *debian) loader(in *Inside) error {
 				return err
 			}
 		}
-		if out, err := in.Run(10*time.Minute, "grub-install", "--target=i386-pc", "--recheck", dev); err != nil {
+		if out, err := in.Run(10*time.Minute, g.install, "--target=i386-pc", "--recheck", dev); err != nil {
 			return fmt.Errorf("%w\n%s", err, tail(out))
 		}
 	}
 	if uefi {
-		if err := d.grubEFI(in, l.ESP); err != nil {
+		if err := d.fam.grubEFI(in, l.ESP); err != nil {
 			return err
 		}
 	}
-	if out, err := in.Run(10*time.Minute, "update-grub"); err != nil {
+	if out, err := in.Run(10*time.Minute, g.config[0], g.config[1:]...); err != nil {
 		return fmt.Errorf("%w\n%s", err, tail(out))
 	}
 	return nil
 }
 
-func (d *debian) grubEFI(in *Inside, esp string) error {
+// installEFI legt GRUB mit seinem eigenen Werkzeug auf die EFI-Partition.
+func (d *repair) installEFI(in *Inside, esp string) error {
+	tool := d.fam.grub().install
 	d.log("Ich installiere GRUB für den Start über UEFI neu.")
 	if err := d.txn.guardTree(esp + "/EFI"); err != nil {
 		return err
 	}
+	fallback := d.hasFallback(esp + "/EFI/BOOT")
 	args := []string{"--target=x86_64-efi", "--efi-directory=" + esp, "--recheck"}
-	help, _ := in.Run(time.Minute, "grub-install", "--help")
+	help, _ := in.Run(time.Minute, tool, "--help")
 	if strings.Contains(help, "--force-extra-removable") { // damit der Rechner auch ohne Eintrag im UEFI-Menü startet
 		args = append(args, "--force-extra-removable")
+		fallback = true
+	}
+	if !fallback {
+		if out, err := in.Run(10*time.Minute, tool, append([]string{"--removable", "--no-nvram"}, args...)...); err != nil {
+			return fmt.Errorf("%w\n%s", err, tail(out))
+		}
 	}
 	if _, err := os.Stat("/sys/firmware/efi/efivars"); err != nil {
 		args = append(args, "--no-nvram")
-	} else if out, err := in.Run(10*time.Minute, "grub-install", args...); err == nil {
+	} else if out, err := in.Run(10*time.Minute, tool, args...); err == nil {
 		return nil
 	} else { // manche UEFI lassen sich nicht beschreiben, die Dateien allein reichen meistens
 		d.log("Der Eintrag im UEFI-Menü ging nicht: %s", tail(out))
 		args = append(args, "--no-nvram")
 	}
-	if out, err := in.Run(10*time.Minute, "grub-install", args...); err != nil {
+	if out, err := in.Run(10*time.Minute, tool, args...); err != nil {
 		return fmt.Errorf("%w\n%s", err, tail(out))
 	}
 	return nil
 }
 
 // grubPackages holt GRUB, falls es für eine Startart gar nicht installiert ist.
-func (d *debian) grubPackages(in *Inside, bios, uefi bool) error {
+func (d *repair) grubPackages(in *Inside, n grubNames, bios, uefi bool) error {
 	var miss []string
 	for _, g := range []struct {
 		need bool
 		dir  string
 		pkgs []string
-	}{{bios, "i386-pc", []string{"grub-pc-bin", "grub2-common"}}, {uefi, "x86_64-efi", []string{"grub-efi-amd64-bin", "grub-efi-amd64-signed", "shim-signed", "grub2-common"}}} {
-		if g.need && len(glob(d.root, "/usr/lib/grub/"+g.dir, "*.mod")) == 0 {
+	}{{bios, "i386-pc", n.bios}, {uefi, "x86_64-efi", n.uefi}} {
+		have := len(glob(d.root, "/usr/lib/grub/"+g.dir, "*.mod")) > 0
+		if n.signed && g.dir == "x86_64-efi" {
+			have = d.installed(n.uefi[0])
+		}
+		if g.need && !have {
 			miss = append(miss, g.pkgs...)
 		}
 	}
@@ -164,12 +212,12 @@ func (d *debian) grubPackages(in *Inside, bios, uefi bool) error {
 		return nil
 	}
 	d.redo = miss
-	return d.reinstall(in)
+	return d.fam.reinstall(in)
 }
 
 // etcFiles ersetzt Dateien, ohne die kein System startet, wenn sie fehlen oder nur noch Müll enthalten. Alles andere
 // unter /etc bleibt unberührt.
-func (d *debian) etcFiles() error {
+func (d *repair) etcFiles() error {
 	bad := func(p string) bool {
 		b, err := readFile(d.root, p)
 		return errors.Is(err, os.ErrNotExist) || err == nil && (!isText(b) || len(bytes.TrimSpace(b)) == 0)

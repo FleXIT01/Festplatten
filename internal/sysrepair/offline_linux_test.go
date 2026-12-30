@@ -20,7 +20,8 @@ func TestOlderKernelOffline(t *testing.T) {
 	put("/boot/vmlinuz-2.0-generic", []byte("Müll"))
 	put("/boot/initrd.img-2.0-generic", []byte("Müll"))
 	put("/lib/modules/2.0-generic/modules.dep", nil)
-	d := &debian{Options: &Options{}, root: root}
+	d := &repair{Options: &Options{}, root: root}
+	d.fam = &debian{repair: d}
 	image := Damage{Pkg: &Installed{Name: "linux-image-2.0-generic"}}
 	if d.useOlderKernel([]Damage{image}) {
 		t.Error("es gibt keinen heilen Kernel")

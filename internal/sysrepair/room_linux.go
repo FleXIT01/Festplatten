@@ -60,10 +60,10 @@ func freeSpace(root, dir string) (int64, error) {
 }
 
 // makeRoom schafft Platz, bevor irgendetwas geschrieben wird. Alles Entfernte liegt in der Sicherung.
-func (d *debian) makeRoom() error {
+func (d *repair) makeRoom() error {
 	if free, err := freeSpace(d.root, "/"); err == nil && free < rootRoom {
 		n := 0
-		for _, f := range glob(d.root, "/var/cache/apt/archives", "*.deb") { // jederzeit wieder zu laden, eine Sicherung kostete nur Platz
+		for _, f := range d.fam.clean() { // jederzeit wieder zu laden, eine Sicherung kostete nur Platz
 			if full, err := pkgrepo.Rooted(d.root, f); err == nil && os.Remove(full) == nil {
 				n++
 			}
@@ -82,7 +82,7 @@ func (d *debian) makeRoom() error {
 	if d.Mounted == nil || d.Mounted.Where["/boot"] == nil {
 		return nil
 	}
-	ks := Kernels(d.root)
+	ks := d.kernels()
 	need := bootNeed(d.root, ks)
 	for _, last := range []bool{false, true} {
 		for i := len(ks) - 1; i > 0; i-- {
@@ -119,8 +119,8 @@ func spare(ks []*Kernel, i int) bool {
 	return false
 }
 
-func (d *debian) dropKernel(k *Kernel) error {
-	files := append(initrdNames(k.Version), "/boot/vmlinuz-"+k.Version, "/boot/System.map-"+k.Version, "/boot/config-"+k.Version, "/boot/abi-"+k.Version)
+func (d *repair) dropKernel(k *Kernel) error {
+	files := append(initrdNames(k.Version), "/boot/vmlinuz-"+k.name, "/boot/initramfs-"+k.name+".img", "/boot/initramfs-"+k.name+"-fallback.img", "/boot/vmlinuz-"+k.Version, "/boot/System.map-"+k.Version, "/boot/config-"+k.Version, "/boot/abi-"+k.Version)
 	for _, f := range files {
 		if err := d.txn.Remove(f); err != nil {
 			return err
@@ -154,9 +154,9 @@ func (d *debian) dropKernel(k *Kernel) error {
 }
 
 // isDropped: Das Paket gehört zu einem Kernel, der gerade entfernt wurde.
-func (d *debian) isDropped(pkg string) bool {
+func (d *repair) isDropped(p *Installed) bool {
 	for _, v := range d.dropped {
-		if strings.HasPrefix(pkg, "linux-") && strings.HasSuffix(pkg, "-"+v) {
+		if d.fam.ownsKernel(p, v) {
 			return true
 		}
 	}
@@ -165,33 +165,40 @@ func (d *debian) isDropped(pkg string) bool {
 
 // guardPackage sichert alles, was laut Dateiliste zu einem Paket gehört, samt den Ordnern.
 func (d *debian) guardPackage(pkg string) error {
-	var dirs []string
 	for _, pat := range []string{pkg + ".list", pkg + ":*.list"} {
 		for _, l := range glob(d.root, "/var/lib/dpkg/info", pat) {
 			b, err := readFile(d.root, l)
 			if err != nil {
 				return err
 			}
-			for _, f := range strings.Split(string(b), "\n") {
-				if f = path.Clean("/" + f); f == "/" {
-					continue
-				}
-				dir, err := pkgrepo.Rooted(d.root, path.Dir(f))
-				if err != nil {
-					return err
-				}
-				st, err := os.Lstat(filepath.Join(dir, path.Base(f)))
-				switch {
-				case os.IsNotExist(err):
-				case err != nil:
-					return err
-				case st.IsDir():
-					dirs = append(dirs, f)
-				default:
-					if err := d.txn.guardOne(f); err != nil {
-						return err
-					}
-				}
+			if err := d.guardFiles(strings.Split(string(b), "\n")); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (d *repair) guardFiles(files []string) error {
+	var dirs []string
+	for _, f := range files {
+		if f = path.Clean("/" + f); f == "/" {
+			continue
+		}
+		dir, err := pkgrepo.Rooted(d.root, path.Dir(f))
+		if err != nil {
+			return err
+		}
+		st, err := os.Lstat(filepath.Join(dir, path.Base(f)))
+		switch {
+		case os.IsNotExist(err):
+		case err != nil:
+			return err
+		case st.IsDir():
+			dirs = append(dirs, f)
+		default:
+			if err := d.txn.guardOne(f); err != nil {
+				return err
 			}
 		}
 	}
@@ -205,11 +212,11 @@ func (d *debian) guardPackage(pkg string) error {
 	return nil
 }
 
-// forgetDropped trägt entfernte Kernel auch in der Paketverwaltung aus.
-func (d *debian) forgetDropped(in *Inside) error {
+// forget trägt entfernte Kernel auch in der Paketverwaltung aus.
+func (d *debian) forget(in *Inside) error {
 	var pkgs []string
 	for _, p := range d.pkgs {
-		if d.isDropped(p.Name) && (strings.HasPrefix(p.Name, "linux-image") || strings.HasPrefix(p.Name, "linux-modules")) {
+		if d.isDropped(p) && (strings.HasPrefix(p.Name, "linux-image") || strings.HasPrefix(p.Name, "linux-modules")) {
 			pkgs = append(pkgs, p.Name)
 		}
 	}

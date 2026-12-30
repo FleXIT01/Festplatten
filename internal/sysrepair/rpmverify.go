@@ -9,7 +9,9 @@ import (
 	"hash"
 	"io"
 	"os"
+	"path"
 	"sort"
+	"strings"
 
 	"github.com/flexit01/festplatten/internal/pkgfile"
 	"github.com/flexit01/festplatten/internal/pkgrepo"
@@ -26,6 +28,9 @@ func ReadRPMDB(root string) ([]*pkgfile.InstalledRPM, error) {
 		b, rerr := readFile(root, p)
 		if rerr != nil {
 			continue
+		}
+		if wal, werr := readFile(root, p+"-wal"); werr == nil {
+			b = sqliteWAL(b, wal)
 		}
 		var out []*pkgfile.InstalledRPM
 		bad := false
@@ -97,6 +102,11 @@ func VerifyRPM(root string, pkgs []*pkgfile.InstalledRPM) []Damage {
 	return out
 }
 
+// isDepmod: Diese Listen baut depmod auf jedem Rechner selbst. Ob sie stimmen, zeigt die Prüfung des Kernels.
+func isDepmod(p string) bool {
+	return strings.Contains(p, "lib/modules/") && strings.HasPrefix(path.Base(p), "modules.") && path.Base(p) != "modules.order"
+}
+
 func fileOK(root string, f pkgfile.RPMFile) bool {
 	full, err := lastLink(root, f.Path)
 	if err != nil {
@@ -121,7 +131,7 @@ func fileOK(root string, f pkgfile.RPMFile) bool {
 			return false
 		}
 		h := rpmHash(f.Algo)
-		if f.Digest == "" || h == nil {
+		if f.Digest == "" || h == nil || f.Varies || isDepmod(f.Path) {
 			return st.Size() > 0 || f.Size == 0
 		}
 		sum, err := hashFile(full, h)

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -73,7 +74,7 @@ func RPMSources(root, arch string) []RPMSource {
 	vars := map[string]string{"basearch": arch, "arch": arch, "releasever": rel["VERSION_ID"]}
 	if maj, min, ok := strings.Cut(rel["VERSION_ID"], "."); ok {
 		vars["releasever_major"], vars["releasever_minor"] = maj, min
-		if rel["ID"] != "opensuse-leap" && rel["ID"] != "sles" { // RHEL und Verwandte: nur die Hauptversion
+		if id := " " + rel["ID"] + " " + rel["ID_LIKE"] + " "; strings.Contains(id, " rhel ") || strings.Contains(id, " centos ") { // nur die Hauptversion
 			vars["releasever"] = maj
 		}
 	}
@@ -146,7 +147,10 @@ func OpenRPM(c *distro.Client, root, arch string, want func(name string) bool) (
 	}
 	var urls []string
 	for _, s := range src {
-		urls = append(append(urls, s.Metalink, s.Mirrors), s.Base...)
+		urls = append(urls, s.Metalink, s.Mirrors)
+		for _, b := range s.Base { // ein Ordner allein beantwortet nicht jeder Server
+			urls = append(urls, strings.TrimSuffix(b, "/")+"/repodata/repomd.xml")
+		}
 	}
 	if err := online(c, urls); err != nil {
 		return nil, err
@@ -349,6 +353,20 @@ type xmlPackage struct {
 	Location xmlHref `xml:"location"`
 }
 
+// sameHost setzt den Ort eines Pakets ein. Manche Quellen legen die Pakete neben die Liste („../..“), auf einen anderen
+// Server darf sie aber nicht zeigen.
+func sameHost(base, href string) string {
+	b, err := url.Parse(base + "/")
+	if err != nil {
+		return ""
+	}
+	u, err := b.Parse(href)
+	if err != nil || u.Host != b.Host || u.Scheme != b.Scheme {
+		return ""
+	}
+	return u.String()
+}
+
 func (r *RPM) parse(in io.Reader, base string, ring pgp.Keyring, want func(string) bool) error {
 	d := xml.NewDecoder(in)
 	for {
@@ -367,10 +385,14 @@ func (r *RPM) parse(in io.Reader, base string, ring pgp.Keyring, want func(strin
 		if err := d.DecodeElement(&x, &e); err != nil {
 			return errors.New("die Paketliste ist unlesbar")
 		}
-		if x.Arch != r.Arch && x.Arch != "noarch" || want != nil && !want(x.Name) || x.Checksum.Type != "sha256" || strings.Contains(x.Location.Href, "..") {
+		if x.Arch != r.Arch && x.Arch != "noarch" || want != nil && !want(x.Name) || x.Checksum.Type != "sha256" {
 			continue
 		}
-		p := &Package{Name: x.Name, Arch: x.Arch, Version: x.Version.Ver + "-" + x.Version.Rel, URL: base + "/" + x.Location.Href,
+		loc := sameHost(base, x.Location.Href)
+		if loc == "" {
+			continue
+		}
+		p := &Package{Name: x.Name, Arch: x.Arch, Version: x.Version.Ver + "-" + x.Version.Rel, URL: loc,
 			SHA256: strings.ToLower(strings.TrimSpace(x.Checksum.Value)), Size: x.Size.Package}
 		if x.Version.Epoch != "" && x.Version.Epoch != "0" {
 			p.Version = x.Version.Epoch + ":" + p.Version

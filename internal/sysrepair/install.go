@@ -119,7 +119,8 @@ var errCaps = errors.New("Dateirechte des Kernels lassen sich hier nicht setzen"
 
 // baseFirst: Reihenfolge, in der ein zerstörtes Grundsystem wieder heil werden muss. Ohne diese Pakete läuft kein einziges
 // Programm des Systems.
-var baseFirst = []string{"base-files", "usr-is-merged", "libc6", "libgcc-s1", "libcrypt1", "libtinfo6", "libselinux1", "libpcre2-8-0", "dash", "bash",
+var baseFirst = []string{"base-files", "usr-is-merged", "filesystem", "glibc", "glibc-common", "libgcc", "ncurses-libs", "libselinux", "pcre2", "libcap", "libacl", "libattr",
+	"gmp", "coreutils-common", "zlib", "xz-libs", "bzip2-libs", "openssl-libs", "sqlite-libs", "popt", "lua-libs", "rpm-libs", "rpm", "libc6", "libgcc-s1", "libcrypt1", "libtinfo6", "libselinux1", "libpcre2-8-0", "dash", "bash",
 	"coreutils", "tar", "gzip", "libzstd1", "liblzma5", "zlib1g", "libbz2-1.0", "libmd0", "dpkg", "perl-base", "libc-bin"}
 
 // damageOrder: Grundsystem zuerst, dann nach Namen. So ist nach einem Abbruch das Wichtigste schon heil.
@@ -129,7 +130,7 @@ func damageOrder(name string) int {
 			return i
 		}
 	}
-	if strings.HasPrefix(name, "linux-") {
+	if strings.HasPrefix(name, "linux-") || strings.HasPrefix(name, "kernel") {
 		return len(baseFirst) + 1
 	}
 	return len(baseFirst)

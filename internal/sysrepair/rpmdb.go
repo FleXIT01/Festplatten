@@ -146,6 +146,58 @@ func sqliteBlobs(b []byte, fn func([]byte)) error {
 	})
 }
 
+// sqliteWAL spielt das Protokoll neben der Datenbank ein. Nach einem Absturz steht das Neueste nur dort. Gültig sind alle
+// Seiten bis zum letzten abgeschlossenen Vorgang; b bleibt unverändert.
+func sqliteWAL(b, wal []byte) []byte {
+	be := binary.BigEndian
+	if len(wal) < 32 || be.Uint32(wal)&^1 != 0x377f0682 {
+		return b
+	}
+	order := binary.ByteOrder(binary.LittleEndian)
+	if wal[3]&1 == 1 {
+		order = be
+	}
+	var s0, s1 uint32
+	sum := func(p []byte) {
+		for ; len(p) >= 8; p = p[8:] {
+			s0 += order.Uint32(p) + s1
+			s1 += order.Uint32(p[4:]) + s0
+		}
+	}
+	ps := uint64(be.Uint32(wal[8:]))
+	if sum(wal[:24]); ps < 512 || ps > 65536 || ps&(ps-1) != 0 || s0 != be.Uint32(wal[24:]) || s1 != be.Uint32(wal[28:]) {
+		return b
+	}
+	pages, open := map[uint32][]byte{}, map[uint32][]byte{}
+	size := uint32(0)
+	for f := wal[32:]; uint64(len(f)) >= 24+ps; f = f[24+ps:] {
+		sum(f[:8])
+		sum(f[24 : 24+ps])
+		if string(f[8:16]) != string(wal[16:24]) || s0 != be.Uint32(f[16:]) || s1 != be.Uint32(f[20:]) {
+			break // ab hier Reste von früher oder nicht fertig geschrieben
+		}
+		open[be.Uint32(f)] = f[24 : 24+ps]
+		if n := be.Uint32(f[4:]); n != 0 {
+			size = n
+			for k, v := range open {
+				pages[k] = v
+			}
+			open = map[uint32][]byte{}
+		}
+	}
+	if size == 0 || uint64(size)*ps > uint64(len(b)+len(wal)) {
+		return b
+	}
+	out := make([]byte, uint64(size)*ps)
+	copy(out, b)
+	for n, p := range pages {
+		if n > 0 && n <= size {
+			copy(out[uint64(n-1)*ps:], p)
+		}
+	}
+	return out
+}
+
 func (d *sqliteDB) page(n uint64) []byte {
 	if n == 0 || n > uint64(len(d.b))/d.ps {
 		return nil

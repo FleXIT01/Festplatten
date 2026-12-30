@@ -83,7 +83,7 @@ func TestGrubConfig(t *testing.T) {
 		{"\x00\xffmenuentry", "beschädigt"},
 	} {
 		os.WriteFile(root+"/boot/grub/grub.cfg", []byte(c.cfg), 0o644)
-		got := strings.Join(configFaults(root), "; ")
+		got := strings.Join(configFaults(root, "/boot/grub"), "; ")
 		if (c.want == "") != (got == "") || !strings.Contains(got, c.want) {
 			t.Errorf("%q: %s", c.cfg, got)
 		}

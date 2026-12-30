@@ -23,6 +23,14 @@ type Layout struct {
 	Areas    []Area // hierhin schreibt GRUB beim Start über das BIOS
 }
 
+// grubNames: So heißen GRUB und seine Teile in dieser Distribution.
+type grubNames struct {
+	dir, install string
+	config       []string // Befehl, der das Startmenü baut
+	bios, uefi   []string // Pakete, das wichtigste zuerst
+	signed       bool     // für UEFI kommt GRUB fertig aus dem Paket, seine Teile liegen nicht unter /boot
+}
+
 // Area ist ein Bereich des Laufwerks in Bytes.
 type Area struct{ Off, Len int64 }
 
@@ -73,15 +81,16 @@ func checkPE(b []byte) bool {
 }
 
 // loaderFaults prüft die Startprogramme; leer heißt in Ordnung.
-func loaderFaults(root string, l Layout, r io.ReaderAt, bios, uefi bool) []string {
+func loaderFaults(root string, g grubNames, l Layout, r io.ReaderAt, bios, uefi bool) []string {
 	var out []string
+	dir := g.dir
 	if bios {
 		if !l.hasGrub() {
 			out = append(out, "im Startbereich des Laufwerks fehlt GRUB")
-		} else if !coreMatches(root, l, r) {
+		} else if !coreMatches(root, dir, l, r) {
 			out = append(out, "GRUB im Startbereich ist beschädigt")
 		}
-		out = append(out, moduleFaults(root, "i386-pc")...)
+		out = append(out, moduleFaults(root, dir, "i386-pc")...)
 	}
 	if uefi {
 		good := false
@@ -101,15 +110,17 @@ func loaderFaults(root string, l Layout, r io.ReaderAt, bios, uefi bool) []strin
 		if !good {
 			out = append(out, "auf der EFI-Partition fehlt GRUB")
 		}
-		out = append(out, moduleFaults(root, "x86_64-efi")...)
+		if !g.signed {
+			out = append(out, moduleFaults(root, dir, "x86_64-efi")...)
+		}
 	}
-	return append(out, configFaults(root)...)
+	return append(out, configFaults(root, dir)...)
 }
 
 // coreMatches vergleicht den Hauptteil von GRUB im Startbereich mit der Kopie unter /boot/grub. Der erste Teil wird beim
 // Installieren angepasst und zählt nicht.
-func coreMatches(root string, l Layout, r io.ReaderAt) bool {
-	core, err := readFile(root, "/boot/grub/i386-pc/core.img")
+func coreMatches(root, dir string, l Layout, r io.ReaderAt) bool {
+	core, err := readFile(root, dir+"/i386-pc/core.img")
 	if err != nil || len(core) < 8192 {
 		return false
 	}
@@ -140,26 +151,26 @@ func glob(root, dir, pat string) []string {
 }
 
 // moduleFaults vergleicht die Teile von GRUB unter /boot mit denen aus dem Paket.
-func moduleFaults(root, target string) []string {
+func moduleFaults(root, dir, target string) []string {
 	src := glob(root, "/usr/lib/grub/"+target, "*.mod")
 	bad := 0
 	for _, f := range src {
 		a, err1 := readFile(root, f)
-		b, err2 := readFile(root, "/boot/grub/"+target+"/"+path.Base(f))
+		b, err2 := readFile(root, dir+"/"+target+"/"+path.Base(f))
 		if err1 == nil && (err2 != nil || !bytes.Equal(a, b)) {
 			bad++
 		}
 	}
 	if bad > 0 {
-		return []string{fmt.Sprintf("%d Teile von GRUB unter /boot/grub/%s fehlen oder sind beschädigt", bad, target)}
+		return []string{fmt.Sprintf("%d Teile von GRUB unter %s/%s fehlen oder sind beschädigt", bad, dir, target)}
 	}
 	return nil
 }
 
 // configFaults prüft das Startmenü: Alles, worauf es zeigt, muss es geben.
-func configFaults(root string) []string {
-	b, err := readFile(root, "/boot/grub/grub.cfg")
-	if err != nil || !isText(b) || !bytes.Contains(b, []byte("menuentry")) {
+func configFaults(root, dir string) []string {
+	b, err := readFile(root, dir+"/grub.cfg")
+	if err != nil || !isText(b) || !bytes.Contains(b, []byte("menuentry")) && !bytes.Contains(b, []byte("blscfg")) {
 		return []string{"das Startmenü (grub.cfg) fehlt oder ist beschädigt"}
 	}
 	var out []string
@@ -183,7 +194,7 @@ func configFaults(root string) []string {
 			}
 		}
 	}
-	if kernels == 0 {
+	if kernels == 0 && !bytes.Contains(b, []byte("blscfg")) {
 		out = append(out, "im Startmenü steht kein Kernel")
 	}
 	return out

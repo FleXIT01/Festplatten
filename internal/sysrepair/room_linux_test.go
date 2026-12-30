@@ -72,7 +72,7 @@ func TestBootFull(t *testing.T) {
 	if x := m.fullDisks(); len(x) == 0 || !strings.Contains(strings.Join(x, " "), "/boot") {
 		t.Errorf("volles /boot nicht erkannt: %v", x)
 	}
-	res, err := RepairDebian(r, Options{Arch: "amd64", Now: time.Now(), Log: t.Logf, Mounted: m})
+	res, err := Repair(r, Options{Arch: "amd64", Now: time.Now(), Log: t.Logf, Mounted: m})
 	if err != nil {
 		t.Fatal(err)
 	}

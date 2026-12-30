@@ -23,6 +23,7 @@ type RPMFile struct {
 	Ghost  bool // gehört dazu, liegt aber nicht im Paket
 	Doc    bool
 	Absent bool // absichtlich nicht installiert (z. B. ohne Dokumentation)
+	Varies bool // der Inhalt darf sich laut Paket ändern
 }
 
 // ReadInstalledRPM liest einen Eintrag der Datenbank: ein Paketkopf ohne die einleitenden Kennzeichen.
@@ -39,6 +40,7 @@ func ReadInstalledRPM(b []byte) (*InstalledRPM, error) {
 	names := h.fileNames()
 	modes, sizes, digests, links := h.shorts(1030), h.ints(1028), h.strings(1035), h.strings(1036)
 	flags, states := h.ints(tagFileFlags), h.chars(1029)
+	verify := h.ints(1045)
 	algo := uint32(1)
 	if a := h.ints(5011); len(a) == 1 {
 		algo = a[0]
@@ -59,6 +61,9 @@ func ReadInstalledRPM(b []byte) (*InstalledRPM, error) {
 		}
 		if i < len(flags) {
 			f.Config, f.Doc, f.Ghost = flags[i]&1 != 0, flags[i]&2 != 0, flags[i]&64 != 0
+		}
+		if i < len(verify) {
+			f.Varies = verify[i]&1 == 0
 		}
 		if i < len(states) {
 			f.Absent = states[i] != 0

@@ -222,3 +222,47 @@ func TestPacmanDB(t *testing.T) {
 	put(db+"/mtree", []byte("Müll"))
 	check("", true)
 }
+
+// TestSQLiteWAL: Das Neueste steht nach einem Absturz nur im Protokoll. Ein halber Vorgang am Ende zählt nicht.
+func TestSQLiteWAL(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python3 fehlt")
+	}
+	dir := t.TempDir()
+	out, err := exec.Command("python3", "-I", "-c", `
+import sqlite3,sys,shutil
+d=sys.argv[1]; c=sqlite3.connect(d+"/a"); c.execute("pragma journal_mode=wal"); c.execute("pragma wal_autocheckpoint=0")
+c.execute("create table Packages(hnum integer primary key, blob blob not null)")
+c.executemany("insert into Packages(blob) values(?)",[(bytes([i%251])*(300*i+1),) for i in range(60)]); c.commit()
+c.execute("pragma wal_checkpoint(truncate)")
+c.execute("delete from Packages where hnum<=20"); c.executemany("insert into Packages(blob) values(?)",[(b"neu%d"%i,) for i in range(30)]); c.commit()
+shutil.copy(d+"/a",d+"/db"); shutil.copy(d+"/a-wal",d+"/wal")
+`, dir).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v %s", err, out)
+	}
+	db, _ := os.ReadFile(dir + "/db")
+	wal, _ := os.ReadFile(dir + "/wal")
+	count := func(wal []byte) (n, fresh int) {
+		if err := rpmBlobs(sqliteWAL(db, wal), func(b []byte) {
+			n++
+			if strings.HasPrefix(string(b), "neu") {
+				fresh++
+			}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	if n, f := count(wal); n != 70 || f != 30 {
+		t.Errorf("mit Protokoll: %d, neu %d", n, f)
+	}
+	if n, f := count(wal[:len(wal)-1]); n != 60 || f != 0 {
+		t.Errorf("halber Vorgang: %d, neu %d", n, f)
+	}
+	for i := 0; i < len(wal); i += 97 { // kaputte Protokolle dürfen nie stören
+		w := append([]byte(nil), wal...)
+		w[i] ^= 0xFF
+		_ = rpmBlobs(sqliteWAL(db, w), func([]byte) {})
+	}
+}

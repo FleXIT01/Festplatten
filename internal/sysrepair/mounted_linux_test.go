@@ -12,7 +12,7 @@ func TestRepairMounted(t *testing.T) {
 	if root == "" || root == "/" {
 		t.Skip("FPT_REPARIEREN nicht gesetzt")
 	}
-	res, err := RepairDebian(root, Options{Arch: "amd64", Now: time.Now(), Log: t.Logf})
+	res, err := Repair(root, Options{Arch: "amd64", Now: time.Now(), Log: t.Logf})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +43,7 @@ func TestRepairDisk(t *testing.T) {
 	for _, n := range m.Notes {
 		t.Logf("Hinweis: %s", n)
 	}
-	res, err := RepairDebian(m.Root, Options{Arch: "amd64", Now: time.Now(), Log: t.Logf, Mounted: m})
+	res, err := Repair(m.Root, Options{Arch: "amd64", Now: time.Now(), Log: t.Logf, Mounted: m})
 	if err != nil {
 		t.Error(err)
 	} else {

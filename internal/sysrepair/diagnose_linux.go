@@ -31,25 +31,28 @@ func Family(root string) string {
 	}
 	rel := pkgrepo.OSRelease(root)
 	id := " " + rel["ID"] + " " + rel["ID_LIKE"] + " "
-	for _, f := range []struct {
-		name string
-		ids  []string
-		dirs []string
+	fams := []struct {
+		name  string
+		ids   []string
+		files []string // die Paketdatenbank
 	}{
-		{"debian", []string{"debian", "ubuntu"}, []string{"/var/lib/dpkg"}},
-		{"rpm", []string{"fedora", "rhel", "centos", "suse", "opensuse"}, []string{"/var/lib/rpm", "/usr/lib/sysimage/rpm"}},
-		{"pacman", []string{"arch"}, []string{"/var/lib/pacman"}},
-	} {
+		{"debian", []string{"debian", "ubuntu"}, []string{"/var/lib/dpkg/status", "/var/lib/dpkg/info"}},
+		{"rpm", []string{"fedora", "rhel", "centos", "suse", "opensuse", "azurelinux", "mariner"}, []string{"/var/lib/rpm/rpmdb.sqlite", "/var/lib/rpm/Packages",
+			"/var/lib/rpm/Packages.db", "/usr/lib/sysimage/rpm/rpmdb.sqlite", "/usr/lib/sysimage/rpm/Packages.db"}},
+		{"pacman", []string{"arch", "archarm", "manjaro"}, []string{"/var/lib/pacman/local"}},
+	}
+	for _, f := range fams {
 		for _, i := range f.ids {
 			if strings.Contains(id, " "+i+" ") {
 				return f.name
 			}
 		}
-		if rel["ID"] == "" {
-			for _, d := range f.dirs {
-				if has(d) {
-					return f.name
-				}
+	}
+	// Kein bekannter Name oder gar keiner mehr lesbar: Dann entscheidet die Paketdatenbank.
+	for _, f := range fams {
+		for _, d := range f.files {
+			if has(d) {
+				return f.name
 			}
 		}
 	}
@@ -59,16 +62,16 @@ func Family(root string) string {
 // Diagnose untersucht ein eingehängtes System, ohne etwas zu ändern.
 func Diagnose(m *Mounted, arch string) (*Report, error) {
 	r := &Report{Family: Family(m.Root), Notes: append([]string(nil), m.Notes...)}
-	if r.Family != "debian" {
-		return r, nil
+	d := newRepair(m.Root, &Options{Mounted: m, Arch: arch})
+	if d == nil {
+		return r, ErrUnknownSystem
 	}
-	d := &debian{Options: &Options{Mounted: m, Arch: arch}, root: m.Root}
-	pkgs, from, err := ReadDpkg(m.Root)
+	pkgs, from, err := d.fam.list()
 	if err != nil {
 		return nil, err
 	}
 	d.pkgs = pkgs
-	if from != "/var/lib/dpkg/status" {
+	if from != "" {
 		r.Faults = append(r.Faults, "die Liste der installierten Pakete ist zerstört, eine Sicherung ist da")
 	}
 	r.Faults = append(r.Faults, d.remains()...)

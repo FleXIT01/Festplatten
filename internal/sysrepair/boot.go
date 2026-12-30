@@ -23,6 +23,7 @@ type Kernel struct {
 	Image   string // Pfad im System, leer: fehlt
 	Initrd  string
 	Modules string
+	name    string // so heißen die Dateien in /boot hinter vmlinuz-
 	Faults  []string
 }
 
@@ -193,8 +194,16 @@ func Kernels(root string) []*Kernel {
 			fn(e.Name())
 		}
 	}
+	// Bei Arch heißen die Dateien in /boot nach dem Paket, die Version steht nur bei den Modulen.
+	named, base := map[string]bool{}, map[string]string{}
+	list("/lib/modules", func(n string) {
+		if b, err := readFile(root, "/lib/modules/"+n+"/pkgbase"); err == nil && len(b) < 100 && isText(b) {
+			base[n] = strings.TrimSpace(string(b))
+			named[base[n]] = true
+		}
+	})
 	list("/boot", func(n string) {
-		if v := strings.TrimPrefix(n, "vmlinuz-"); v != n && !strings.HasSuffix(v, ".old") && !strings.Contains(v, "rescue") {
+		if v := strings.TrimPrefix(n, "vmlinuz-"); v != n && !named[v] && !strings.HasSuffix(v, ".old") && !strings.Contains(v, "rescue") {
 			vers[v] = true
 		}
 	})
@@ -202,10 +211,15 @@ func Kernels(root string) []*Kernel {
 	var out []*Kernel
 	for v := range vers {
 		k := &Kernel{Version: v, Modules: "/lib/modules/" + v}
-		if exists("/boot/vmlinuz-" + v) {
-			k.Image = "/boot/vmlinuz-" + v
+		f := v
+		if base[v] != "" {
+			f = base[v]
 		}
-		for _, n := range initrdNames(v) {
+		if exists("/boot/vmlinuz-" + f) {
+			k.Image = "/boot/vmlinuz-" + f
+		}
+		k.name = f
+		for _, n := range initrdNames(f) {
 			if exists(n) {
 				k.Initrd = n
 			}

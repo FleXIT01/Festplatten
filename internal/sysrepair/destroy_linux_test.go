@@ -81,7 +81,7 @@ func TestDestroyAndRepair(t *testing.T) {
 				f(t, r)
 			}
 			before := snapshot(t, r)
-			res, err := RepairDebian(r, Options{Arch: "amd64", Now: time.Now(), Log: t.Logf})
+			res, err := Repair(r, Options{Arch: "amd64", Now: time.Now(), Log: t.Logf})
 			if err != nil {
 				t.Fatal(err)
 			}
