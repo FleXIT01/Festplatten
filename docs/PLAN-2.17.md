@@ -33,7 +33,7 @@ Programm den Kernel völlig zerstört hat, soll das System danach wieder starten
 | A4 | System einhängen: LUKS, LVM, btrfs-Subvolumes, `/boot`, EFI, laut fstab | fertig |
 | A5 | Prüfen: Kernel, Module, initramfs, GRUB/systemd-boot, fstab, `/boot` voll, Paketdateien | fertig |
 | A6 | Reparieren mit Sicherung und Zurücknehmen, Stufen 1–4 | fertig für apt, rpm und pacman |
-| A7 | Zerstörungstest in der VM: Ubuntu, Debian, Fedora, Arch, openSUSE, alt und neu | Ubuntu, Debian, Azure Linux, Arch, Fedora 45 und openSUSE Leap 16 bewiesen; Amazon Linux mit SELinux nur BIOS; Mint, Rocky, Manjaro sowie Fedora und openSUSE auf btrfs im Test |
+| A7 | Zerstörungstest in der VM: Ubuntu, Debian, Fedora, Arch, openSUSE, alt und neu | Bewiesen (BIOS und UEFI): Ubuntu, Debian, Azure Linux, Arch, Manjaro, Mint, Rocky 9, Fedora 45 (auch mit SELinux) und openSUSE Leap 16, die beiden letzten auch auf btrfs; Amazon Linux mit SELinux nur BIOS. Im Test: Paketdatenbank von rpm und pacman ganz zerstört |
 | A8 | Windows: Startdateien und Startmenü (BCD) ohne Windows neu bauen | fertig, echter Windows-Start offen |
 | A9 | Oberfläche, 7 Sprachen, Anleitung, Bilder | offen |
 

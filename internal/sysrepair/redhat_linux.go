@@ -21,11 +21,13 @@ type redhat struct {
 
 func (d *redhat) list() ([]*Installed, string, error) {
 	db, err := ReadRPMDB(d.root)
-	if len(db) == 0 {
-		if err == nil {
-			err = errNoPackages
+	if d.traced = len(db) == 0; d.traced {
+		l := traceRPM(d.root)
+		if len(l) == 0 {
+			return nil, "", errNoTraces
 		}
-		return nil, "", err
+		d.adopt(l)
+		return l, "", nil
 	}
 	if err != nil {
 		d.log("Ein Teil der Paketdatenbank ist unlesbar. Ich arbeite mit den %d Paketen, die noch drinstehen.", len(db))

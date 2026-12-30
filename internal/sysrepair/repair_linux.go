@@ -46,7 +46,9 @@ type family interface {
 	bootDone(in *Inside) error // nach allen Startarchiven
 	grub() grubNames
 	grubEFI(in *Inside, esp string) error
-	clean() (files []string) // zwischengespeicherte Pakete, die jederzeit wieder zu laden sind
+	adopt(pkgs []*Installed)   // die Liste nach rebuild
+	register(in *Inside) error // neue Paketdatenbank aus den Paketen in keep
+	clean() (files []string)   // zwischengespeicherte Pakete, die jederzeit wieder zu laden sind
 }
 
 // repair ist eine laufende Reparatur oder Untersuchung.
@@ -62,6 +64,8 @@ type repair struct {
 	dropped   []string // alte Kernel, die Platz machen mussten
 	fresh     bool     // die Paketverwaltung hat selbst Dateien angelegt
 	redo      []string // Pakete, die danach noch richtig eingetragen werden müssen
+	traced    bool     // die Paketdatenbank ist weg, die Liste stammt aus den Protokollen
+	keep      []string // geladene Pakete für die neue Datenbank
 }
 
 // newRepair erkennt die Distribution; nil: Diese Art kennt fpt nicht.
@@ -90,8 +94,6 @@ type Result struct {
 
 // ErrUnknownSystem: Diese Linux-Art kann fpt nicht reparieren.
 var ErrUnknownSystem = errors.New("diese Linux-Art kann fpt noch nicht reparieren")
-
-var errNoPackages = errors.New("die Paketdatenbank ist leer, daher ist nicht mehr zu erkennen, was installiert war")
 
 // Repair bringt Programme, Kernel und Startarchiv in Ordnung. Das System muss unter root ganz eingehängt sein, samt
 // /boot. Ein Fehler heißt: abgebrochen, der Stand bis dahin lässt sich mit Undo zurücknehmen.
@@ -159,6 +161,9 @@ func Repair(root string, o Options) (*Result, error) {
 
 // packages ersetzt alle beschädigten Dateien aus Originalpaketen, ohne ein Programm des Systems zu benutzen.
 func (d *repair) packages() (int, error) {
+	if d.traced {
+		return d.rebuild()
+	}
 	keep := d.pkgs[:0:0]
 	for _, p := range d.pkgs {
 		if !d.isDropped(p) {
@@ -293,7 +298,12 @@ func (d *repair) inside(in *Inside) error {
 	if out, err := in.Run(5*time.Minute, "ldconfig"); err != nil {
 		return fmt.Errorf("%w\n%s", err, tail(out))
 	}
-	if err := d.fam.forget(in); err != nil {
+	forget := d.fam.forget
+	if d.traced {
+		forget = d.fam.register
+		d.log("Ich lege die Paketdatenbank neu an.")
+	}
+	if err := forget(in); err != nil {
 		return err
 	}
 	if len(d.redo) > 0 {
@@ -384,6 +394,9 @@ func (d *repair) packageFaults() []string {
 	pkgs, _, err := d.fam.list()
 	if err != nil {
 		return []string{err.Error()}
+	}
+	if d.traced {
+		return []string{ui.Tf("die Liste der installierten Pakete ist zerstört, aus den Protokollen sind noch %d Pakete bekannt", len(pkgs))}
 	}
 	for _, b := range d.fam.verify(pkgs) {
 		if b.Unknown {
