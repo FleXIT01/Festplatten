@@ -152,7 +152,7 @@ func openLUKS1(d disk.Device, off int64, h []byte, pw []byte) (*Volume, error) {
 			if err != nil {
 				return nil, err
 			}
-			v := &Volume{key: mk, slot: slot, src: d, off: off + payload, size: d.Size() - off - payload, sectorSize: 512, c: c, kind: "LUKS1",
+			v := &Volume{key: mk, slot: slot, src: d, off: off + payload, size: d.Size() - off - payload, sectorSize: 512, c: c, kind: "LUKS1", dm: ci + "-" + mode,
 				Info: fmt.Sprintf("LUKS1, %s-%s, %d-Bit, Schlüsselplatz %d", ci, mode, keyBytes*8, slot)}
 			return v, nil
 		}
@@ -334,7 +334,7 @@ func openLUKS2(d disk.Device, off int64, h []byte, pw []byte) (*Volume, error) {
 					return nil, err
 				}
 				slot, _ := strconv.Atoi(id)
-				return &Volume{key: mk, slot: slot, src: d, off: off + soff, size: size / ss * ss, sectorSize: ss, ivOffset: tweak, ivStep: luksIVStep(d, off+soff, ss, tweak, c, cstr(h[24:72])), c: c, kind: "LUKS2",
+				return &Volume{key: mk, slot: slot, src: d, off: off + soff, size: size / ss * ss, sectorSize: ss, ivOffset: tweak, ivStep: luksIVStep(d, off+soff, ss, tweak, c, cstr(h[24:72])), c: c, kind: "LUKS2", dm: seg.Encryption,
 					Info: fmt.Sprintf("LUKS2, %s, %d-Bit, Sektor %d B, Schlüsselplatz %s (%s)", seg.Encryption, len(mk)*8, ss, id, ks.KDF.Type)}, nil
 			}
 		}
@@ -384,3 +384,20 @@ func contains(l []string, s string) bool {
 }
 
 func volumeKeyHex(v *Volume) string { return fmt.Sprintf("%x", v.key) }
+
+// DMTable beschreibt den geöffneten LUKS-Bereich so, wie ihn dmsetup unter Linux braucht. dev ist das Gerät, das ab dem
+// LUKS-Kopf beginnt. Der Text enthält den Schlüssel.
+func (v *Volume) DMTable(dev string) (string, error) {
+	if v.dm == "" || v.off%512 != 0 {
+		return "", fmt.Errorf("%s lässt sich so nicht öffnen", v.kind)
+	}
+	t := fmt.Sprintf("0 %d crypt %s %x %d %s %d", v.size/512, v.dm, v.key, v.ivOffset, dev, v.off/512)
+	if v.sectorSize != 512 {
+		opts := []string{fmt.Sprintf("sector_size:%d", v.sectorSize)}
+		if v.ivStep < 2 { // zählt hier nicht in 512ern
+			opts = append(opts, "iv_large_sectors")
+		}
+		t += fmt.Sprintf(" %d %s", len(opts), strings.Join(opts, " "))
+	}
+	return t + "\n", nil
+}

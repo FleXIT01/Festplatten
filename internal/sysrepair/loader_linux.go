@@ -209,6 +209,12 @@ func (d *debian) etcFiles() error {
 	if d.Mounted == nil {
 		return nil
 	}
+	if t := d.Mounted.newCrypttab(); t != nil && bad("/etc/crypttab") {
+		d.log("%s war zerstört. Ich lege sie aus den gefundenen Partitionen neu an.", "/etc/crypttab")
+		if err := d.txn.WriteFile("/etc/crypttab", bytes.NewReader(t), world); err != nil {
+			return err
+		}
+	}
 	if bad("/etc/fstab") {
 		d.log("%s war zerstört. Ich lege sie aus den gefundenen Partitionen neu an.", "/etc/fstab")
 		return d.txn.WriteFile("/etc/fstab", bytes.NewReader(NewFstab(d.Mounted.Idents())), world)

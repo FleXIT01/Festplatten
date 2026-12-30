@@ -66,6 +66,7 @@ func ParseFstab(b []byte) []FstabEntry {
 type Ident struct {
 	Dev, Type, UUID, Label string
 	PartUUID, PartLabel    string
+	Names                  []string // weitere Namen: /dev/GRUPPE/VOLUME und was unter /dev/disk/by-id steht
 }
 
 // Is sagt, ob eine Angabe aus der fstab dieses Dateisystem meint. Namen wie /dev/sda1 ändern sich von Rechner zu Rechner,
@@ -88,6 +89,11 @@ func (v Ident) Is(spec string) (match, known bool) {
 		return eq(v.PartUUID, val), true
 	case "PARTLABEL":
 		return v.PartLabel != "" && v.PartLabel == val, true
+	case "ID":
+		return containsStr(v.Names, val), strings.HasPrefix(val, "dm-") && v.Names != nil
+	}
+	if containsStr(v.Names, spec) {
+		return true, true
 	}
 	if strings.HasPrefix(spec, "/dev/mapper/") {
 		return v.Dev == spec, true
@@ -192,4 +198,13 @@ func kernelFS(typ string) (name, quiet string, ok bool) {
 		return "vfat", "", true
 	}
 	return "", "", false
+}
+
+func containsStr(l []string, s string) bool {
+	for _, x := range l {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }

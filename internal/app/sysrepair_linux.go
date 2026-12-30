@@ -49,7 +49,10 @@ func cmdSysRepair(args []string) (err error) {
 	if err != nil {
 		return err
 	}
-	defer closeInto(&err, vols.Close)
+	defer closeInto(&err, func() error { return vols.Close() })
+	if err := vols.OpenNested(askLUKS, write); err != nil {
+		return err
+	}
 	sys, err := chooseSystem(vols, *partN)
 	if err != nil {
 		return err
@@ -87,6 +90,20 @@ func cmdSysRepair(args []string) (err error) {
 		return errors.New("abgebrochen")
 	}
 	return repairSystem(sys, vols)
+}
+
+// askLUKS fragt nach dem Kennwort eines verschlüsselten Teils. Ein mitgegebenes (FPT_KEY) gilt nur für den ersten Versuch.
+func askLUKS(v *sysrepair.Volume, try int) []byte {
+	if pw := os.Getenv("FPT_KEY"); pw != "" && try == 0 {
+		return []byte(pw)
+	}
+	if !ui.IsTerminal(os.Stdin) {
+		return nil
+	}
+	if try > 0 {
+		ui.Warn("Das Kennwort stimmt nicht.")
+	}
+	return []byte(ui.ReadPassword(ui.Tf("Kennwort für den verschlüsselten Teil auf %s (leer: auslassen): ", volumeName(v))))
 }
 
 func closeInto(err *error, f func() error) {
@@ -145,8 +162,8 @@ func chooseSystem(vols sysrepair.Volumes, partN int) (sysrepair.Candidate, error
 		return none, errors.New("es gibt mehrere Systeme – das richtige mit GERÄT und --part N auswählen")
 	}
 	for _, v := range vols {
-		if strings.HasPrefix(v.Type, "LUKS") || v.Type == "LVM2-PV" {
-			return none, fmt.Errorf("%s ist %s – solche Systeme kann fpt noch nicht reparieren", volumeName(v), v.Type)
+		if strings.HasPrefix(v.Type, "LUKS") && !vols.Opened(v) {
+			return none, fmt.Errorf("%s ist verschlüsselt (%s) – ohne das richtige Kennwort kann fpt dort nichts reparieren", volumeName(v), v.Type)
 		}
 	}
 	return none, errors.New("kein Linux-System gefunden")

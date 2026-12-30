@@ -21,14 +21,18 @@ type Volume struct {
 	Ident
 	Disk string // Laufwerk oder Abbild-Datei
 	Part int    // 0: ohne Partitionstabelle
-	loop bool
+	// Crypt: Der Teil liegt in einem LUKS-Bereich.
+	Crypt  *Crypt
+	loop   bool
+	mapper string // Name beim Device-Mapper
+	opened bool   // LUKS oder LVM: schon versucht
 }
 
 // Volumes sind alle Dateisysteme; Close löst, was dafür angelegt wurde.
 type Volumes []*Volume
 
 func (vs Volumes) Close() error {
-	var first error
+	first := vs.closeMapped()
 	for _, v := range vs {
 		if v.loop {
 			if err := loopdev.Detach(v.Dev); err != nil && first == nil {
@@ -217,6 +221,12 @@ func Mount(c Candidate, vs Volumes, dir string, write bool) (*Mounted, error) {
 		return nil, err
 	}
 	m.points, m.Where["/"] = []string{dir}, c.Vol
+	if b, err := readFile(dir, "/etc/crypttab"); err == nil {
+		if err := vs.nameLikeSystem(b); err != nil {
+			m.Close()
+			return nil, err
+		}
+	}
 	b, _ := readFile(dir, "/etc/fstab")
 	entries := ParseFstab(b)
 	sort.SliceStable(entries, func(i, j int) bool { return len(entries[i].Dir) < len(entries[j].Dir) })

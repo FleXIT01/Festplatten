@@ -32,6 +32,7 @@ type Volume struct {
 	Info     string
 	Hash     string       // VeraCrypt: Kurzname der erkannten Schlüsselableitung (sha512, …, argon2); sonst leer
 	Hidden   bool         // VeraCrypt: verstecktes Volume
+	dm       string       // LUKS: Verfahren in der Schreibweise des Kernels, z. B. aes-xts-plain64
 	cipher   string       // VeraCrypt, selbst angelegt: Name des Verfahrens
 	rw       bool         // selbst angelegter Container (CreateLUKS2): beschreibbar
 	mu       sync.RWMutex // exklusiv nur, wenn ein Schreibzugriff Sektoren erst einlesen muss

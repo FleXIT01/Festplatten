@@ -32,11 +32,12 @@ type Txn struct {
 
 // record ist eine Zeile der Notizen. Backup leer: Den Pfad gab es vorher nicht.
 type record struct {
-	Path   string `json:"path"` // aus Sicht des Systems, ohne Verknüpfungen in den Ordnern
-	Backup string `json:"backup,omitempty"`
-	Dir    bool   `json:"dir,omitempty"`  // angelegter Ordner
-	Tree   bool   `json:"tree,omitempty"` // Ordner, in den ein Programm schreibt: Was nicht gesichert ist, war vorher nicht da
-	Area   *Area  `json:"area,omitempty"` // Bereich des Laufwerks statt einer Datei
+	Path   string   `json:"path"` // aus Sicht des Systems, ohne Verknüpfungen in den Ordnern
+	Backup string   `json:"backup,omitempty"`
+	Dir    bool     `json:"dir,omitempty"`  // angelegter Ordner
+	Tree   bool     `json:"tree,omitempty"` // Ordner, in den ein Programm schreibt: Was nicht gesichert ist, war vorher nicht da
+	Area   *Area    `json:"area,omitempty"` // Bereich des Laufwerks statt einer Datei
+	Kept   *keptDir `json:"kept,omitempty"` // Ordner, den ein fremdes Programm gleich löscht
 }
 
 // Begin legt eine neue Sicherung an.
@@ -394,6 +395,12 @@ func Undo(root, dir, dev string) (restored int, err error) {
 			}
 			continue
 		}
+		if r.Kept != nil {
+			if err := undoKept(full, *r.Kept); err != nil {
+				return restored, fmt.Errorf("%s zurücknehmen: %w", r.Path, err)
+			}
+			continue
+		}
 		if r.Dir {
 			_ = os.Remove(full) // nur, wenn er leer ist; Fremdes darin bleibt
 			continue
@@ -404,6 +411,45 @@ func Undo(root, dir, dev string) (restored int, err error) {
 		restored++
 	}
 	return restored, os.Rename(dir, dir+"_zurueckgenommen")
+}
+
+type keptDir struct {
+	Mode     os.FileMode `json:"mode"`
+	UID, GID int
+}
+
+// keepDir merkt sich einen Ordner, den ein fremdes Programm gleich löschen könnte.
+func (t *Txn) keepDir(p string) error {
+	full, rel, err := t.locate(p)
+	if err != nil || t.done[rel+"/."] {
+		return err
+	}
+	st, err := os.Lstat(full)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !st.IsDir() {
+		return fmt.Errorf("%s ist kein Ordner", rel)
+	}
+	uid, gid := owner(st)
+	t.done[rel+"/."] = true
+	return t.note(record{Path: rel, Kept: &keptDir{st.Mode(), uid, gid}})
+}
+
+func undoKept(full string, k keptDir) error {
+	if _, err := os.Lstat(full); !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(full, 0o755); err != nil {
+		return err
+	}
+	if err := os.Lchown(full, k.UID, k.GID); err != nil {
+		return err
+	}
+	return os.Chmod(full, k.Mode)
 }
 
 func undoArea(dev, backup string, a Area) error {

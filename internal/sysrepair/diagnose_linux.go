@@ -85,12 +85,12 @@ func (m *Mounted) fullDisks() []string {
 		if err != nil || syscall.Statfs(full, &s) != nil {
 			continue
 		}
-		free, need := int64(s.Bavail)*int64(s.Bsize), int64(500<<20)
+		free, need := int64(s.Bavail)*int64(s.Bsize), int64(rootLow)
 		switch {
 		case strings.HasPrefix(m.Where[dir].Type, "FAT"):
 			need = 5 << 20
 		case dir == "/boot":
-			need = 150 << 20
+			need = bootLow
 		case dir != "/" && dir != "/usr" && dir != "/var":
 			continue
 		}

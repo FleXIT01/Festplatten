@@ -258,6 +258,7 @@ type Stripe struct {
 // LV ist ein logisches Volume.
 type LV struct {
 	Name     string
+	ID       string // ohne Bindestriche
 	Visible  bool
 	Segments []Segment
 	Extents  int64
@@ -266,7 +267,8 @@ type LV struct {
 // VG ist eine Volumegruppe mit den gefundenen PVs.
 type VG struct {
 	Name       string
-	ExtentSize int64 // Bytes
+	ID         string // ohne Bindestriche
+	ExtentSize int64  // Bytes
 	PVs        map[string]*pvInfo
 	LVs        map[string]*LV
 }
@@ -304,7 +306,7 @@ func Open(devs []disk.Device, names []string) (*VG, error) {
 	if newest == nil {
 		return nil, errors.New("keine Volumegruppe in den LVM-Metadaten")
 	}
-	vg := &VG{Name: newest.str("_name"), ExtentSize: newest.num("extent_size") * 512, PVs: map[string]*pvInfo{}, LVs: map[string]*LV{}}
+	vg := &VG{Name: newest.str("_name"), ID: strings.ReplaceAll(newest.str("id"), "-", ""), ExtentSize: newest.num("extent_size") * 512, PVs: map[string]*pvInfo{}, LVs: map[string]*LV{}}
 	if vg.ExtentSize <= 0 {
 		return nil, errors.New("LVM: ungültige Extent-Größe")
 	}
@@ -321,7 +323,7 @@ func Open(devs []disk.Device, names []string) (*VG, error) {
 	if lvs := newest.kids["logical_volumes"]; lvs != nil {
 		for _, k := range lvs.order {
 			n := lvs.kids[k]
-			lv := &LV{Name: k}
+			lv := &LV{Name: k, ID: strings.ReplaceAll(n.str("id"), "-", "")}
 			for _, s := range n.list("status") {
 				if s == "VISIBLE" {
 					lv.Visible = true
@@ -382,6 +384,40 @@ func (vg *VG) Missing() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// DMTable beschreibt ein Volume so, wie es dmsetup unter Linux braucht, samt der Kennung, an der LVM es erkennt. Geht nur
+// bei Volumes, die einfach auf den Laufwerken liegen.
+func (vg *VG) DMTable(name string) (table, id string, err error) {
+	if _, err := vg.Volume(name); err != nil {
+		return "", "", err
+	}
+	lv := vg.LVs[name]
+	ext := vg.ExtentSize / 512
+	at := func(s Stripe) string {
+		p := vg.PVs[s.PV]
+		return fmt.Sprintf("%s %d", p.name, p.PEStart/512+s.Extent*ext)
+	}
+	next := int64(0)
+	segs := append([]Segment(nil), lv.Segments...)
+	sort.Slice(segs, func(i, j int) bool { return segs[i].Start < segs[j].Start })
+	for _, s := range segs {
+		if s.Type != "striped" && s.Type != "linear" || s.Start != next {
+			return "", "", fmt.Errorf("LVM: Segmenttyp %q von %s wird nicht unterstützt (linear, striped, raid1, mirror)", s.Type, name)
+		}
+		next += s.Count
+		table += fmt.Sprintf("%d %d ", s.Start*ext, s.Count*ext)
+		if len(s.Stripes) == 1 {
+			table += "linear " + at(s.Stripes[0]) + "\n"
+			continue
+		}
+		table += fmt.Sprintf("striped %d %d", len(s.Stripes), s.StripeSize/512)
+		for _, x := range s.Stripes {
+			table += " " + at(x)
+		}
+		table += "\n"
+	}
+	return table, "LVM-" + vg.ID + lv.ID, nil
 }
 
 // Volume öffnet ein logisches Volume als nur lesbares Gerät.

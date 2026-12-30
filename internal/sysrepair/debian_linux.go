@@ -40,6 +40,7 @@ type debian struct {
 	apt   *pkgrepo.Apt
 	// newKernel: Ein Kernel oder Startarchiv ist neu, das Startmenü muss davon erfahren.
 	newKernel bool
+	dropped   []string // alte Kernel, die Platz machen mussten
 	redo      []string // Pakete, die danach noch richtig eingetragen werden müssen
 }
 
@@ -82,6 +83,9 @@ func RepairDebian(root string, o Options) (*Result, error) {
 	if err := d.etcFiles(); err != nil {
 		return res, err
 	}
+	if err := d.makeRoom(); err != nil {
+		return res, err
+	}
 	if res.Files, err = d.packages(); err != nil {
 		return res, err
 	}
@@ -114,7 +118,13 @@ func (d *debian) restoreStatus(from string) error {
 
 // packages ersetzt alle beschädigten Dateien aus Originalpaketen, ohne ein Programm des Systems zu benutzen.
 func (d *debian) packages() (int, error) {
-	bad := VerifyDpkg(d.root, d.pkgs, nil)
+	keep := d.pkgs[:0:0]
+	for _, p := range d.pkgs {
+		if !d.isDropped(p.Name) {
+			keep = append(keep, p)
+		}
+	}
+	bad := VerifyDpkg(d.root, keep, nil)
 	if len(bad) == 0 {
 		d.log("Alle Programmdateien stimmen.")
 		return 0, nil
@@ -260,6 +270,9 @@ func (d *debian) inside(in *Inside) error {
 	}
 	if out, err := in.Run(5*time.Minute, "ldconfig"); err != nil {
 		return fmt.Errorf("%w\n%s", err, tail(out))
+	}
+	if err := d.forgetDropped(in); err != nil {
+		return err
 	}
 	if len(d.redo) > 0 {
 		if err := d.reinstall(in); err != nil {
