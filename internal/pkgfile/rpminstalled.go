@@ -38,7 +38,7 @@ func ReadInstalledRPM(b []byte) (*InstalledRPM, error) {
 	}
 	out := &InstalledRPM{Info: *info}
 	names := h.fileNames()
-	modes, sizes, digests, links := h.shorts(1030), h.ints(1028), h.strings(1035), h.strings(1036)
+	modes, sizes, digests, links := h.shorts(tagModes), h.sizes(), h.strings(1035), h.strings(tagLinks)
 	flags, states := h.ints(tagFileFlags), h.chars(1029)
 	verify := h.ints(1045)
 	algo := uint32(1)

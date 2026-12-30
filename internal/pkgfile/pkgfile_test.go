@@ -200,14 +200,57 @@ cp -a %s/. %%{buildroot}/
 /usr/lib/*
 `
 
+// checkInstalled: In der Paketdatenbank steht derselbe Kopf. Größen und Prüfsummen müssen zu den Dateien passen.
+func checkInstalled(t *testing.T, file string) {
+	t.Helper()
+	f, err := os.Open(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	_, hd, err := openRPM(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := ReadInstalledRPM(hd.raw[8:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := map[string]int64{}
+	f.Seek(0, io.SeekStart)
+	if _, err := Walk(f, func(e Entry, _ io.Reader) error {
+		if e.Type == File {
+			size[e.Path] = e.Size
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, x := range p.Files {
+		if n, ok := size[x.Path]; ok {
+			if seen++; x.Size != n || len(x.Digest) != 64 {
+				t.Errorf("%s: %+v statt %d Bytes", file, x, n)
+			}
+		}
+	}
+	if seen != len(size) || seen == 0 {
+		t.Errorf("%d von %d Dateien", seen, len(size))
+	}
+}
+
 func buildRPM(t *testing.T, payload string) (file, want string) {
 	t.Helper()
 	need(t, "rpmbuild")
+	payload, format, six := strings.Cut(payload, " ") // „ 6“: Paketformat 6, das kann erst rpm 6; ältere bauen wie immer
+	if !six {
+		format = "4"
+	}
 	d, top := tree(t), t.TempDir()
 	want = listing(t, d)
 	s := filepath.Join(top, "t.spec")
 	os.WriteFile(s, []byte(fmt.Sprintf(spec, payload, d)), 0o644)
-	command(t, "rpmbuild", "-bb", "--define", "_topdir "+top, "--target", "x86_64", s)
+	command(t, "rpmbuild", "-bb", "--define", "_rpmformat "+format, "--define", "_topdir "+top, "--target", "x86_64", s)
 	l, _ := filepath.Glob(filepath.Join(top, "RPMS/*/*.rpm"))
 	if len(l) != 1 {
 		t.Fatalf("rpm: %v", l)
@@ -216,8 +259,9 @@ func buildRPM(t *testing.T, payload string) (file, want string) {
 }
 
 func TestRPM(t *testing.T) {
-	for _, z := range []string{"w9.gzdio", "w9.bzdio", "w6.xzdio", "w6.lzdio", "w5.zstdio"} {
+	for _, z := range []string{"w9.gzdio", "w9.bzdio", "w6.xzdio", "w6.lzdio", "w5.zstdio", "w5.zstdio 6", "w9.gzdio 6"} {
 		f, want := buildRPM(t, z)
+		checkInstalled(t, f)
 		info, got, err := fromPackage(t, f)
 		if err != nil || got != want {
 			t.Fatalf("%s: %v\n%s\nerwartet\n%s", z, err, got, want)
@@ -248,7 +292,13 @@ func TestRPM(t *testing.T) {
 // TestRPMSignature signiert ein Paket mit den echten Werkzeugen.
 func TestRPMSignature(t *testing.T) {
 	need(t, "rpmsign", "gpg")
-	f, _ := buildRPM(t, "w5.zstdio")
+	for _, z := range []string{"w5.zstdio", "w5.zstdio 6"} {
+		testRPMSignature(t, z)
+	}
+}
+
+func testRPMSignature(t *testing.T, z string) {
+	f, _ := buildRPM(t, z)
 	home, err := os.MkdirTemp("", "rpmsig")
 	if err != nil {
 		t.Fatal(err)
@@ -309,10 +359,11 @@ func FuzzWalk(f *testing.F) {
 			return err
 		}
 		Walk(bytes.NewReader(b), count)
-		walkCPIO(bytes.NewReader(b), nil, count)
+		walkCPIO(bytes.NewReader(b), nil, nil, count)
 		ReadRPMSignature(bytes.NewReader(b))
 		if h, err := readRPMHeader(bytes.NewReader(b)); err == nil {
 			h.info()
+			h.stripped()
 		}
 	})
 }

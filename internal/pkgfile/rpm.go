@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"crypto/sha512"
+	"encoding/base64"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -35,6 +36,9 @@ const (
 	tagFileFlags, tagFileUser, tagFileGroup                     = 1037, 1039, 1040
 	tagDirIndex, tagBase, tagDirs, tagOldNames, tagCaps         = 1116, 1117, 1118, 1027, 5010
 	tagPayloadDigest, tagPayloadAlgo, tagPayloadFmt, fileConfig = 5092, 5093, 1124, 1
+	sigOpenPGP, fileGhost                                       = 278, 64
+	tagSizes, tagModes, tagRdevs, tagTimes, tagLinks            = 1028, 1030, 1033, 1034, 1036
+	tagDevices, tagInodes, tagLongSizes                         = 1095, 1096, 5008
 )
 
 func readRPMHeader(r io.Reader) (*rpmHeader, error) {
@@ -90,13 +94,35 @@ func (h *rpmHeader) string(tag uint32) string {
 }
 
 func (h *rpmHeader) ints(tag uint32) []uint32 {
-	t, ok := h.tags[tag]
-	if !ok || t.typ != 4 || uint64(t.count)*4 > uint64(len(h.data))-uint64(t.off) {
+	if h.tags[tag].typ != 4 {
 		return nil
 	}
-	out := make([]uint32, t.count)
+	l := h.numbers(tag)
+	out := make([]uint32, len(l))
+	for i, v := range l {
+		out[i] = uint32(v)
+	}
+	return out
+}
+
+// numbers liest Zahlen mit 16, 32 oder 64 Bit.
+func (h *rpmHeader) numbers(tag uint32) []uint64 {
+	t := h.tags[tag]
+	width := map[uint32]int{3: 2, 4: 4, 5: 8}[t.typ]
+	if width == 0 || uint64(t.count)*uint64(width) > uint64(len(h.data))-uint64(t.off) {
+		return nil
+	}
+	b := h.data[t.off:]
+	out := make([]uint64, t.count)
 	for i := range out {
-		out[i] = binary.BigEndian.Uint32(h.data[num.Len(t.off)+i*4:])
+		switch width {
+		case 2:
+			out[i] = uint64(binary.BigEndian.Uint16(b[i*2:]))
+		case 4:
+			out[i] = uint64(binary.BigEndian.Uint32(b[i*4:]))
+		default:
+			out[i] = binary.BigEndian.Uint64(b[i*8:])
+		}
 	}
 	return out
 }
@@ -140,6 +166,17 @@ func ReadRPMSignature(r io.Reader) (*RPMSignature, error) {
 		return nil, err
 	}
 	if hd.string(tagPayloadDigest) != "" {
+		var all []byte // seit rpm 6: beliebig viele Signaturen als Text, hintereinander gültig wie eine
+		for _, l := range sig.strings(sigOpenPGP) {
+			b, err := base64.StdEncoding.DecodeString(strings.TrimSpace(l))
+			if err != nil {
+				return nil, ErrFormat
+			}
+			all = append(all, b...)
+		}
+		if len(all) > 0 {
+			return &RPMSignature{Sig: all, Header: hd.raw}, nil
+		}
 		for _, t := range []uint32{sigRSA, sigDSA} {
 			if b := sig.bytes(t); b != nil {
 				return &RPMSignature{Sig: b, Header: hd.raw}, nil
@@ -226,7 +263,7 @@ func walkRPM(r io.Reader, fn func(Entry, io.Reader) error) (*Info, error) {
 		return nil, err
 	}
 	defer d.Close()
-	if err := walkCPIO(bufio.NewReaderSize(d, 1<<16), meta, fn); err != nil {
+	if err := walkCPIO(bufio.NewReaderSize(d, 1<<16), meta, hd.stripped, fn); err != nil {
 		return nil, err
 	}
 	if _, err := io.Copy(io.Discard, dr); err != nil {
@@ -240,11 +277,35 @@ func walkRPM(r io.Reader, fn func(Entry, io.Reader) error) (*Info, error) {
 
 // walkCPIO liest das Format „newc“. Bei harten Verknüpfungen stehen die Daten erst beim letzten Namen; die anderen kommen
 // deshalb danach.
-func walkCPIO(r io.Reader, meta map[string]fileMeta, fn func(Entry, io.Reader) error) error {
+//
+// Bei Paketen im Format 6 und bei Dateien ab 4 GB steht statt des Dateikopfs nur eine Nummer („07070X“). Alles andere
+// kommt dann aus dem Kopf des Pakets, den files liefert.
+func walkCPIO(r io.Reader, meta map[string]fileMeta, files func() []cpioFile, fn func(Entry, io.Reader) error) error {
 	pending := map[[3]int64][]Entry{}
+	var list []cpioFile
 	for {
 		var h [110]byte
-		if _, err := io.ReadFull(r, h[:]); err != nil {
+		if _, err := io.ReadFull(r, h[:14]); err != nil {
+			return fmt.Errorf("%w: Ende fehlt", ErrFormat)
+		}
+		if string(h[:6]) == "07070X" && files != nil {
+			if list == nil {
+				list = files()
+			}
+			i, err := strconv.ParseUint(string(h[6:14]), 16, 32)
+			if err != nil || i >= uint64(len(list)) {
+				return ErrFormat
+			}
+			if _, err := io.CopyN(io.Discard, r, 2); err != nil { // auf 4 Bytes auffüllen
+				return ErrFormat
+			}
+			f := list[i]
+			if err := cpioBody(r, f.Entry, f.mode, f.nlink, f.id, meta, pending, fn); err != nil {
+				return err
+			}
+			continue
+		}
+		if _, err := io.ReadFull(r, h[14:]); err != nil {
 			return fmt.Errorf("%w: Ende fehlt", ErrFormat)
 		}
 		if m := string(h[:6]); m != "070701" && m != "070702" {
@@ -274,21 +335,78 @@ func walkCPIO(r io.Reader, meta map[string]fileMeta, fn func(Entry, io.Reader) e
 			_, err := io.Copy(io.Discard, r)
 			return err
 		}
-		e := Entry{Mode: uint32(mode) & 0o7777, UID: int(v[2]), GID: int(v[3]), Size: size, ModTime: time.Unix(v[5], 0), Major: v[9], Minor: v[10]}
-		var err error
-		if e.Path, err = cleanPath(n); err != nil {
+		e := Entry{Path: n, Mode: uint32(mode) & 0o7777, UID: int(v[2]), GID: int(v[3]), Size: size, ModTime: time.Unix(v[5], 0), Major: v[9], Minor: v[10]}
+		if err := cpioBody(r, e, mode, nlink, [3]int64{v[7], v[8], ino}, meta, pending, fn); err != nil {
 			return err
-		}
-		m := meta[e.Path]
-		e.User, e.Group, e.Caps = m.user, m.group, m.caps
-		body := &io.LimitedReader{R: r, N: size}
-		if err := cpioEntry(e, mode, nlink, [3]int64{v[7], v[8], ino}, body, pending, fn); err != nil {
-			return err
-		}
-		if _, err := io.CopyN(io.Discard, r, body.N+(4-size%4)%4); err != nil {
-			return ErrFormat
 		}
 	}
+}
+
+// sizes: Dateigrößen. Das Format 6 und Pakete mit sehr großen Dateien haben dafür eine eigene Kennzahl mit 64 Bit.
+func (h *rpmHeader) sizes() []uint64 {
+	if l := h.numbers(tagLongSizes); l != nil {
+		return l
+	}
+	return h.numbers(tagSizes)
+}
+
+// cpioFile ist eine Datei, wie sie im Kopf des Pakets steht.
+type cpioFile struct {
+	Entry
+	mode, nlink int64
+	id          [3]int64
+}
+
+// stripped liefert alle Dateien des Pakets in der Reihenfolge ihrer Nummern.
+func (h *rpmHeader) stripped() []cpioFile {
+	names, modes, times, rdevs := h.fileNames(), h.numbers(tagModes), h.numbers(tagTimes), h.numbers(tagRdevs)
+	devs, inodes, flags, links, sizes := h.numbers(tagDevices), h.numbers(tagInodes), h.numbers(tagFileFlags), h.strings(tagLinks), h.sizes()
+	at := func(l []uint64, i int) int64 {
+		if i < len(l) && l[i] < 1<<62 {
+			return int64(l[i])
+		}
+		return 0
+	}
+	out := make([]cpioFile, len(names))
+	last, count := map[[3]int64]int{}, map[[3]int64]int64{}
+	for i, n := range names {
+		f := cpioFile{mode: at(modes, i), nlink: 1, id: [3]int64{at(devs, i), 0, at(inodes, i)}}
+		f.Entry = Entry{Path: n, Mode: uint32(f.mode) & 0o7777, Size: at(sizes, i), ModTime: time.Unix(at(times, i), 0), Major: at(rdevs, i) >> 8, Minor: at(rdevs, i) & 0xff}
+		if f.mode&0o170000 == 0o120000 && i < len(links) {
+			f.Size = int64(len(links[i]))
+		}
+		if f.mode&0o170000 == 0o100000 && at(flags, i)&fileGhost == 0 && f.id[2] > 0 {
+			last[f.id] = i
+			count[f.id]++
+		}
+		out[i] = f
+	}
+	for i := range out { // die Daten harter Verknüpfungen kommen erst beim letzten Namen
+		if l, ok := last[out[i].id]; ok && out[i].mode&0o170000 == 0o100000 && count[out[i].id] > 1 {
+			if out[i].nlink = count[out[i].id]; i != l {
+				out[i].Size = 0
+			}
+		}
+	}
+	return out
+}
+
+// cpioBody gibt eine Datei weiter und liest danach bis zum nächsten Eintrag.
+func cpioBody(r io.Reader, e Entry, mode, nlink int64, id [3]int64, meta map[string]fileMeta, pending map[[3]int64][]Entry, fn func(Entry, io.Reader) error) error {
+	var err error
+	if e.Path, err = cleanPath(e.Path); err != nil {
+		return err
+	}
+	m := meta[e.Path]
+	e.User, e.Group, e.Caps = m.user, m.group, m.caps
+	body := &io.LimitedReader{R: r, N: e.Size}
+	if err := cpioEntry(e, mode, nlink, id, body, pending, fn); err != nil {
+		return err
+	}
+	if _, err := io.CopyN(io.Discard, r, body.N+(4-e.Size%4)%4); err != nil {
+		return ErrFormat
+	}
+	return nil
 }
 
 func cpioEntry(e Entry, mode, nlink int64, id [3]int64, body *io.LimitedReader, pending map[[3]int64][]Entry, fn func(Entry, io.Reader) error) error {
