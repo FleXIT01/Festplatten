@@ -221,6 +221,15 @@ RAID 5 made of VHDX files.
 | SMART, surface test, benchmark, fake check | `fpt smart`, `fpt surface`, `fpt bench`, `fpt fakecheck` | ATA and NVMe; **per-model drive database** (correct units, known firmware bugs), NVMe error log; also **NVMe SSDs in USB enclosures** (JMicron, ASMedia, Realtek) |
 | **Boot & firmware security** | `fpt bootsec [DEVICE] [--keys]` | Secure Boot, boot mode, BIOS version; check the EFI partition for unknown boot loaders; boot-menu keys per vendor |
 
+### When the computer no longer boots
+
+From the fpt live stick, `fpt sysrepair` examines an installed Linux (apt, rpm or pacman, Intel and AMD) and repairs it;
+for Windows it renews the boot files and the boot menu. It reads first, repairs only after a yes, and the last repair can
+be undone. Limits: your own overwritten files do not come back, no macOS, after a virus the system is not clean, ARM,
+Alpine and Void are planned for 2.18.0, systems with a read-only core are left unchanged. So far the repair has only been
+tested in virtual machines.
+[Step by step](docs/GUIDE.md#my-computer-no-longer-boots)
+
 ### USB sticks, live system
 
 | Function | Command | Notes |

@@ -294,6 +294,15 @@ degradierten RAID 5 aus VHDX-Dateien.
 | Fälschungstest USB/SD | `fpt fakecheck` | Rohprobe in Sekunden oder voller Test; bei einem Fund ein PDF-Bericht für den Händler |
 | **Boot- & Firmware-Sicherheit** | `fpt bootsec [GERÄT] [--keys]` | Secure Boot, Boot-Modus, BIOS-Version; EFI-Partition auf unbekannte Bootloader prüfen; Boot-Tasten je Hersteller |
 
+### Wenn der Rechner nicht mehr startet
+
+Vom fpt-Live-Stick aus untersucht `fpt sysrepair` ein installiertes Linux (apt, rpm oder pacman, Intel und AMD) und
+repariert es; bei Windows erneuert es Startdateien und Startmenü. Zuerst wird nur gelesen, repariert erst nach einem Ja,
+und die letzte Reparatur lässt sich zurücknehmen. Grenzen: Überschriebene eigene Dateien kommen nicht zurück, kein
+macOS, nach einem Virus ist das System nicht sauber, ARM, Alpine und Void sind erst für 2.18.0 geplant, Systeme mit
+schreibgeschütztem Kern bleiben unverändert. Erprobt ist die Reparatur bisher nur in virtuellen Rechnern.
+[Schritt für Schritt](docs/ANLEITUNG.md#mein-rechner-startet-nicht-mehr)
+
 ### USB-Sticks, Live-System, Hersteller
 
 | Funktion | Befehl | Besonderheiten |

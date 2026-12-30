@@ -49,6 +49,7 @@ die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte
 | Ist der billige Stick wirklich so groß? | Diagnose → **Fälschungstest USB/SD** | `fpt fakecheck` |
 | Ist die Platte noch gesund? | Diagnose → **Gesundheit / SMART** | `fpt smart` |
 | Windows startet nach Klonen/Umbau nicht mehr | USB & Start → **Windows-Startreparatur** | `fpt bootrepair` |
+| Rechner (Linux oder Windows) startet nicht mehr | Vom Live-Stick: USB & Start → **System startet nicht** ([Anleitung](#mein-rechner-startet-nicht-mehr)) | `fpt sysrepair` |
 | Bootfähigen USB-Stick erstellen | USB & Start → **Stick erstellen** | `fpt usb` |
 
 Jede dieser Aufgaben ist unten ausführlich beschrieben; ganz durchgespielte Beispiele mit allen
@@ -393,6 +394,48 @@ Auch aus CDs, ISO-Abbildern und SquashFS-Dateien lassen sich Dateien holen. Dort
 ---
 
 ## 6. Weitere häufige Aufgaben
+
+### Mein Rechner startet nicht mehr
+
+fpt kann ein installiertes **Linux** auf Intel- und AMD-Rechnern wieder zum Starten bringen, auch wenn Kernel, Treiber,
+Startdateien oder Teile des Grundsystems kaputt sind. Bei **Windows** erneuert es die Startdateien und das Startmenü.
+Das geht nur vom **fpt-Live-Stick** aus: Ein laufendes System kann sich nicht selbst reparieren.
+
+1. **Stick erstellen** – an einem Rechner, der funktioniert: **USB & Start** → **fpt-Live-Stick erstellen**. Ein älterer
+   Stick kennt die Reparatur noch nicht: zuerst **fpt-Live-Stick aktualisieren**.
+2. **Vom Stick starten** – am defekten Rechner, siehe [Live-System](#rechner-startet-nicht-mehr-live-system).
+3. **Internet** – zum Reparieren von Linux holt fpt die Originalpakete aus dem Netz. Netzwerkkabel anstecken oder im
+   Menü Punkt **25** „Netzwerk & WLAN“ wählen. Für Windows braucht es kein Internet.
+4. **Oberfläche aufs Handy holen** – Menüpunkt **20**, QR-Code scannen. Dann **USB & Start** → **System startet nicht**.
+5. **Untersuchen** – Laufwerk wählen, bei einem verschlüsselten System auch das Kennwort eingeben. Dabei wird nur
+   gelesen. fpt sagt in einfachen Worten, was kaputt ist.
+6. **Reparieren** – erst nach Ihrer Bestätigung mit „JA“. Den Rechner dabei eingeschaltet lassen.
+7. **Neu starten** – Stick abziehen. Startet es nicht oder ist etwas schlechter als vorher:
+   **Letzte Reparatur zurücknehmen**.
+
+**Ohne Handy**, direkt am Rechner: im Menü **0** (Beenden) wählen, dann in der Befehlszeile:
+
+```bash
+fpt sysrepair                      # sucht alle Laufwerke ab und liest nur
+fpt sysrepair /dev/sda --apply     # repariert
+fpt sysrepair /dev/sda --undo      # nimmt die letzte Reparatur zurück
+```
+
+Meldet fpt, dass das **Laufwerk selbst** Zeichen eines Defekts zeigt, zuerst die Daten sichern
+(**Defektes Laufwerk sichern**) und erst danach reparieren.
+
+**Was die Reparatur nicht kann:**
+
+* Überschriebene eigene Dateien kommen nicht zurück. Eigene Dateien und Einstellungen lässt fpt, wie sie sind.
+* Nach einem Virus startet das System vielleicht wieder, sauber ist es damit nicht.
+* macOS repariert nur Apples eigene Wiederherstellung.
+* ARM-Rechner (z. B. Raspberry Pi), Alpine und Void sind erst für 2.18.0 geplant.
+* Systeme mit schreibgeschütztem Kern (Silverblue, Bazzite, SteamOS, MicroOS) lässt fpt unverändert.
+* Gentoo, Slackware und NixOS kennt die Reparatur nicht. Dort bleibt die Datenrettung.
+
+**Wie weit ist das erprobt?** Bisher nur in virtuellen Rechnern (Ubuntu, Debian, Mint, Fedora, Rocky, openSUSE, Arch,
+Manjaro, Azure Linux, Amazon Linux), **noch nicht an echten Rechnern**. Bei Windows ist noch nicht geprüft, ob ein echtes
+Windows nach dem Neuaufbau startet. Wichtige Daten deshalb, wenn möglich, vorher sichern.
 
 ### Laufwerk prüfen
 

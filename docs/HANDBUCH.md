@@ -2011,9 +2011,43 @@ mit Vorab-Prüfung, Probelauf und Journal wie oben – **trotzdem vorher sichern
 ### Windows-Startreparatur
 
 Nach dem Klonen oder nach MBR→GPT startet Windows manchmal nicht mehr. `fpt bootrepair GERÄT` findet die
-EFI-Systempartition und die Windows-Partition, liest `bootmgfw.efi` direkt aus dem NTFS (ohne Windows) und
-stellt es mit `--apply` auf der ESP wieder her (Standard- und Ausweichpfad). Den BCD-Speicher baut nur
-Windows selbst neu auf – in der Wiederherstellung: `bcdboot C:\Windows /s S: /f UEFI`.
+EFI-Systempartition und die Windows-Partition und prüft, ob Windows davon starten kann (UEFI und BIOS). Mit `--apply`
+legt fpt fehlende oder beschädigte Startdateien und das Startmenü (BCD) neu an, auch wenn die EFI-Partition zerstört
+ist. Die Dateien kommen aus dem Windows-Ordner auf dem Laufwerk, Internet braucht es keines. Zurücknehmen:
+`fpt sysrepair GERÄT --undo`. Reparieren geht nur unter Linux mit root, am einfachsten vom fpt-Live-Stick. Noch nicht
+geprüft ist, ob ein echtes Windows nach dem Neuaufbau startet.
+
+### System startet nicht (`fpt sysrepair`)
+
+```bash
+sudo fpt sysrepair                        # sucht auf allen Laufwerken, liest nur
+sudo fpt sysrepair /dev/sda               # ein Laufwerk untersuchen
+sudo fpt sysrepair /dev/sda --apply       # reparieren (mit Rückfrage)
+sudo fpt sysrepair /dev/sda --part 3      # bei mehreren Systemen: welches
+sudo fpt sysrepair /dev/sda --undo        # die letzte Reparatur zurücknehmen
+```
+
+Am besten vom fpt-Live-Stick; das laufende System kann sich nicht selbst reparieren. In der Oberfläche: *USB & Start →
+System startet nicht*.
+
+**Linux** (apt, rpm, pacman; Intel und AMD): fpt prüft Kernel, Treiber, Startarchiv, GRUB bzw. systemd-boot, `fstab`,
+eine volle `/boot` und die Dateien der Pakete, auch auf LUKS, LVM und btrfs. Repariert wird mit dem sanftesten Mittel,
+das reicht: älteren heilen Kernel eintragen, Kernel mit den Werkzeugen des Systems neu installieren, sonst die
+Originalpakete selbst laden, ihre Signatur prüfen und auspacken. Ohne gültige Signatur wird nichts eingebaut. Dafür
+braucht es Internet. Ist die Liste der installierten Pakete zerstört, baut fpt sie wieder auf.
+
+**Windows:** wie bei der Startreparatur oben.
+
+Eigene Dateien, Programme und Einstellungen bleiben, geänderte Dateien unter `/etc` werden nicht überschrieben. Alles
+Ersetzte liegt danach unter `/var/lib/fpt-reparatur` im System (bei Windows auf der Startpartition). Zeigt das Laufwerk
+Zeichen eines Defekts, repariert fpt nicht und rät zuerst zur Datenrettung (`fpt rescue`); danach geht es mit `--force`.
+
+**Grenzen:** Überschriebene eigene Dateien kommen nicht zurück. Nach einem Virus ist das System nicht sauber. Kein
+macOS. ARM, Alpine und Void sind erst für 2.18.0 geplant. Systeme mit schreibgeschütztem Kern (Silverblue, Bazzite,
+SteamOS, MicroOS) bleiben unverändert, Gentoo, Slackware und NixOS kennt die Reparatur nicht.
+
+**Erprobt** nur in virtuellen Rechnern, nicht an echten: Ubuntu, Debian, Mint, Fedora 45, Rocky 9, openSUSE Leap 16,
+Arch, Manjaro und Azure Linux (BIOS und UEFI), Amazon Linux mit SELinux nur mit BIOS.
 
 ### Fotos sortieren und Duplikate finden
 

@@ -44,6 +44,7 @@ command line; in the interface use the path shown in the middle column.
 | Is the cheap stick really that big? | Diagnostics → **Fake-capacity test USB/SD** | `fpt fakecheck` |
 | Is the drive still healthy? | Diagnostics → **Health / SMART** | `fpt smart` |
 | Windows won't boot after cloning/rebuild | USB & start → **Windows boot repair** | `fpt bootrepair` |
+| Computer (Linux or Windows) no longer boots | From the live stick: USB & boot → **System does not boot** ([steps](#my-computer-no-longer-boots)) | `fpt sysrepair` |
 | Create a bootable USB stick (Windows, Linux, Raspberry Pi), with presets such as local account, data storage or Wi-Fi | USB & start → **Create stick** | `fpt usb` |
 
 Each task is described in full below; complete worked examples with every step are in the
@@ -357,6 +358,47 @@ has that the current state no longer has.
 ---
 
 ## 6. Other common tasks
+
+### My computer no longer boots
+
+fpt can get an installed **Linux** on Intel and AMD computers to boot again, even if the kernel, drivers, boot files or
+parts of the base system are broken. For **Windows** it renews the boot files and the boot menu. This only works from the
+**fpt live stick**: a running system cannot repair itself.
+
+1. **Create the stick** on a computer that works: **USB & boot** → **Create fpt live stick**. An older stick does not
+   know the repair yet: run **Update fpt live stick** first.
+2. **Boot from the stick** on the broken computer, see [live system](#computer-no-longer-boots-live-system).
+3. **Internet:** to repair Linux, fpt downloads the original packages. Plug in a network cable or choose menu item **25**
+   “Network & Wi-Fi”. Windows needs no internet.
+4. **Put the interface on your phone:** menu item **20**, scan the QR code. Then **USB & boot** → **System does not boot**.
+5. **Examine:** choose the drive, and for an encrypted system also enter the password. This only reads. fpt says in plain
+   words what is broken.
+6. **Repair:** only after you confirm with “YES”. Keep the computer switched on.
+7. **Restart** without the stick. If it does not boot, or something is worse than before: **Undo the last repair**.
+
+**Without a phone**, directly on the computer: choose **0** (Quit) in the menu, then on the command line:
+
+```bash
+fpt sysrepair                      # searches all drives, read only
+fpt sysrepair /dev/sda --apply     # repairs
+fpt sysrepair /dev/sda --undo      # takes the last repair back
+```
+
+If fpt says that the **drive itself** shows signs of a defect, copy your data first (**Image failing drive**) and repair
+afterwards.
+
+**What the repair cannot do:**
+
+* It does not bring back overwritten files of your own. It leaves your files and settings as they are.
+* After a virus the system may boot again, but it is not clean.
+* macOS can only be repaired by Apple's own recovery.
+* ARM computers (e.g. Raspberry Pi), Alpine and Void are planned for 2.18.0.
+* Systems with a read-only core (Silverblue, Bazzite, SteamOS, MicroOS) are left unchanged.
+* The repair does not know Gentoo, Slackware or NixOS. There, data recovery is what remains.
+
+**How well is this tested?** So far only in virtual machines (Ubuntu, Debian, Mint, Fedora, Rocky, openSUSE, Arch,
+Manjaro, Azure Linux, Amazon Linux), **not yet on real computers**. For Windows it has not yet been checked that a real
+Windows boots after the rebuild. So back up important data first if you can.
 
 * **Check a drive:** the overview already shows the health. For details use **Diagnostics** → **Health / SMART**
   (you can also start the drive's self-test there). **Surface scan** reads the whole drive and shows slow or bad
