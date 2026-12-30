@@ -1384,6 +1384,113 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (fails === failsBefore) ok('„System startet nicht“: untersuchen, Rückfrage, reparieren, zurücknehmen; abgelehnte Systeme ohne „Reparieren“, 7 Sprachen');
   }
 
+  // Verschlüsselung: „Daten bleiben“ mit Rückfrage, Fortsetzen nach Unterbrechung, Notfall-Datei nach dem Verschlüsseln.
+  {
+    const failsBefore = fails;
+    const stick = { path: '/dev/stick', name: 'stick', model: 'Crypt stick', serial: 'S-crypt', size: 6e10, media: 'USB', transport: 'usb', removable: true, system: false, partitions: [] };
+    const dev = 'dev=%2Fdev%2Fstick', enc = kind => ['encrypt', '/dev/stick', '--keep', '--type', kind];
+    const hint = '» alpha: fpt unlock /dev/stick --remove'; // Hinweis vor dem Start: heißt NICHT „unterbrochen“
+    const jobs = {
+      stopped: [['unlock', '/dev/stick', '--remove'], 1, [hint, '✖ alpha-cause', 'alpha: fpt unlock /dev/stick --remove']],
+      refused: [['unlock', '/dev/stick', '--remove'], 1, [hint, '✖ alpha-cause']],
+      removed: [['unlock', '/dev/stick', '--remove'], 0, [hint]],
+      luks: [enc('luks'), 0, []], bitlocker: [enc('bitlocker'), 0, []], apfs: [['encrypt', '/dev/stick', '--type', 'apfs'], 0, []],
+    };
+    let runs = [];
+    const match = u => ['/api/disks', '/api/disk-mark', '/api/usage', '/api/run', '/api/job'].includes(u.pathname);
+    await page.route(match, r => {
+      const u = new URL(r.request().url());
+      if (u.pathname === '/api/disk-mark') return r.fulfill({ json: { mark: 'm1' } });
+      if (u.pathname === '/api/usage') return r.fulfill({ json: { used: 1e9, known: 1e10, unknown: 0 } });
+      if (u.pathname === '/api/run') { runs.push(r.request().postDataJSON()); return r.fulfill({ json: { id: 'removed-' + runs.length } }); }
+      if (u.pathname === '/api/disks') return antwort(r, [stick]);
+      const [args, code, lines] = jobs[u.searchParams.get('id').split('-')[0]];
+      return r.fulfill({ json: { id: u.searchParams.get('id'), title: args[0], args, done: true, code, lines, kind: '', meta: {} } });
+    });
+    const open = async lang => {
+      await page.goto(url);
+      await ready();
+      if (await page.evaluate(() => LANG) !== lang) await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.evaluate(l => setLang(l), lang)]);
+      await page.waitForFunction(l => typeof S !== 'undefined' && LANG === l && S.info && $('#view h1'), lang, { timeout: 20000 }).catch(() => fail(`[${lang}] Seite lädt nicht`));
+      await ready();
+    };
+    const task = async (id, q) => {
+      await page.evaluate(h => { location.hash = h; }, '#/task/' + id + (q ? '?' + q : ''));
+      await page.waitForFunction(id => W && W.t.id === id && $('#startBtn'), id);
+    };
+    const show = async name => {
+      await page.evaluate(() => { location.hash = '#/jobs'; });
+      await page.waitForFunction(() => !$('#jresult'));
+      await page.evaluate(n => { location.hash = '#/job/' + n; }, name);
+      await page.waitForFunction(n => location.hash === '#/job/' + n && $('#jresult'), name);
+      await page.waitForTimeout(400);
+    };
+    const links = () => page.evaluate(() => [...document.querySelectorAll('#view a[href^="#/task/"]')].filter(a => !a.closest('nav')).map(a => a.getAttribute('href')));
+    const start = async (n, what) => {
+      await page.click('#startBtn');
+      await page.waitForSelector('#confIn', { timeout: 5000 }).catch(() => fail(what + ': keine Rückfrage'));
+      const text = await page.textContent('#modal');
+      if (!/NICHT formatieren/.test(text)) fail(what + ': Rückfrage ohne „NICHT formatieren“: ' + text);
+      await page.fill('#confIn', 'JA');
+      await page.click('#confOk');
+      await page.waitForFunction(() => location.hash.startsWith('#/job/')); // erst dann ist der Auftrag wirklich gestartet
+      if (runs.length !== n) fail(what + ': nicht genau ein Auftrag');
+    };
+
+    await open('de');
+    await task('decryptd');
+    await page.selectOption('#f-dev', '/dev/stick');
+    if (await page.inputValue('#f-how') !== 'copy') fail('Entschlüsseln: unter Linux ist nicht mehr „kopieren“ voreingestellt');
+    await page.selectOption('#f-how', 'keep');
+    await page.fill('#f-key', 'geheim-Wort-1');
+    await start(1, 'Entschlüsseln');
+    await task('decresume', dev);
+    await page.fill('#f-key', 'geheim-Wort-1');
+    await start(2, 'Fortsetzen');
+    for (const r of [0, 1].map(i => runs[i])) {
+      if (!r || r.args.join(' ') !== 'unlock /dev/stick --remove' || r.env.FPT_KEY !== 'geheim-Wort-1') fail('Entschlüsseln: falscher Auftrag ' + JSON.stringify(r && r.args));
+      else if (!String(r.env.FPT_EXPECT).startsWith('/dev/stick=S-crypt:')) fail('Entschlüsseln: bestätigtes Laufwerk nicht mitgegeben: ' + r.env.FPT_EXPECT);
+    }
+
+    await show('stopped');
+    if (!await page.$('#decResume') || await page.$('#decBack') || !(await links()).includes('#/task/decresume?' + dev)) fail('Unterbrochene Entschlüsselung: kein „Fortsetzen“');
+    if (!/NICHT formatieren/.test(await page.textContent('#jresult'))) fail('Unterbrochene Entschlüsselung: ohne „NICHT formatieren“');
+    await show('refused');
+    if (!await page.$('#decBack') || (await links()).some(h => h.includes('decresume'))) fail('Abgelehnte Entschlüsselung gilt als unterbrochen (Hinweis vor dem Start gezählt)');
+    await show('removed');
+    if (await page.$('#decBack') || await page.$('#decResume')) fail('Fertige Entschlüsselung zeigt einen Fehler');
+    for (const [name, want] of [['luks', true], ['bitlocker', true], ['apfs', false]]) {
+      await show(name);
+      const got = (await links()).some(h => h === '#/task/hdrsave?' + dev);
+      if (got !== want) fail(`Notfall-Datei nach dem Verschlüsseln (${name}): ${got ? 'angeboten' : 'fehlt'}`);
+    }
+    await show('luks');
+    await page.click('a[href="#/task/hdrsave?' + dev + '"]');
+    await page.waitForFunction(() => W && W.t.id === 'hdrsave' && $('#f-dev'));
+    if (await page.inputValue('#f-dev') !== '/dev/stick') fail('Notfall-Datei: Laufwerk nicht vorgewählt');
+
+    for (const lang of ['en', 'es', 'fr', 'it', 'nl', 'pl']) {
+      await open(lang);
+      const check = async (what, where) => {
+        const rest = germanLines(await visibleText(where)).filter(l => !l.includes('alpha') && (lang === 'en' || /\b(und|oder|nicht|bitte)\b/.test(l)));
+        const offen = lang === 'en' ? [] : await page.evaluate(w => { const v = new Set(Object.values(FPT_XL)); return [...new Set($(w).innerText.split('\n').map(x => x.trim()))].filter(l => FPT_XL[l] !== undefined && FPT_XL[l] !== l && !v.has(l)); }, where);
+        if (rest.length || offen.length) fail(`[${lang}] Verschlüsselung, ${what}: unübersetzt: ` + [...rest, ...offen].join(' | '));
+      };
+      await task('decryptd', dev);
+      await page.selectOption('#f-how', 'keep');
+      await check('Entschlüsseln', '#view');
+      await task('decresume', dev);
+      await check('Fortsetzen', '#view');
+      await show('stopped');
+      await check('unterbrochen', '#jresult');
+      await show('luks');
+      await check('nach dem Verschlüsseln', '#view .next');
+    }
+    await page.unroute(match);
+    await open('de');
+    if (fails === failsBefore) ok('Verschlüsselung: Daten bleiben mit Rückfrage, Fortsetzen nach Unterbrechung, Notfall-Datei; 7 Sprachen');
+  }
+
   // Nur mit der Tastatur und mit Screenreader: Jedes Bedienelement auf allen Seiten hat einen Namen, jedes Feld seine
   // Beschriftung, nichts geht nur per Maus. Danach ein Assistent ohne Maus: Kachel → Feld → Dateidialog → Übernehmen.
   {

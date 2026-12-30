@@ -17,6 +17,11 @@ import (
 // remove entfernt die Verschlüsselung, die Dateien bleiben. LUKS und VeraCrypt macht fpt selbst, BitLocker und FileVault
 // das System.
 func (k *keepJob) remove(target string) error {
+	if runtime.GOOS != "darwin" {
+		if err := refuseFileVault(target); err != nil {
+			return err
+		}
+	}
 	own, err := k.ownRemoval(target)
 	if err != nil {
 		return err
@@ -107,6 +112,23 @@ func (k *keepJob) find(d disk.Device, inf *disk.Info, target string) (*keepTarge
 	return nil, nil, fmt.Errorf("Partition %d gibt es nicht", at.Part)
 }
 
+// refuseFileVault: FileVault entfernt nur macOS selbst. Ohne diese Prüfung hieße es unter Linux „nicht verschlüsselt“,
+// unter Windows liefe es in den BitLocker-Weg.
+func refuseFileVault(target string) error {
+	d, err := disk.Open(target, disk.OpenOptions{})
+	if err != nil {
+		return nil // das meldet der normale Weg
+	}
+	defer d.Close()
+	if found, _ := fde.Locate(d); len(found) > 0 {
+		return nil
+	}
+	if a, _ := findFileVault(d, 0); a == nil {
+		return nil
+	}
+	return errors.New("FileVault entfernt nur macOS selbst: das Laufwerk an einem Mac anstecken und dort „fpt unlock … --remove“ aufrufen. Hier geht: Dateien mit --files herausholen")
+}
+
 func (k *keepJob) startUndo(d disk.Device, inf *disk.Info, target, dir string) error {
 	if os.Getenv("FPT_KEY") == "" && os.Getenv("FPT_KEYFILE") == "" {
 		os.Setenv("FPT_KEY", ui.ReadPassword("Kennwort: ")) // wird mehrmals gebraucht, gefragt wird nur einmal
@@ -162,7 +184,7 @@ func (k *keepJob) resumeUndo(t *keepTarget, base string, st *fde.InPlaceState, t
 	t, err = k.again(t, base, err, resume, end)
 	switch {
 	case errors.Is(err, fde.ErrInPlacePassword):
-		return err
+		return fmt.Errorf("%w\nDie Entschlüsselung ist noch unterbrochen, die Dateien sind bis zum Ende nicht lesbar. NICHT formatieren! Mit dem richtigen Kennwort fortsetzen: fpt unlock %s --remove", err, k.resumeArgs(target))
 	case err != nil:
 		return k.interrupted(err, target)
 	}

@@ -29,6 +29,7 @@ function nextSteps(j) {
     // Der Strich über dem Ergebnis steht nur da, wenn es ein Ergebnis gibt (nicht bei „abgebrochen“ oder fehlenden Rechten)
     if ((cmd === 'check' || (cmd === 'smart' && a.includes('--wait'))) && isDev(sub) && (j.lines || []).some(l => l.startsWith('──'))) add('life', 'q-red', 'Daten jetzt sichern', 'Schonend: überspringt defekte Stellen und lässt sich fortsetzen.', link('rescue', { dev: sub }));
     if (cmd === 'encrypt' && (a.includes('--keep') || a.includes('--resume')) && (j.lines || []).some(l => l.includes('--resume') && !/^\s*»/.test(l))) add('refresh', 'q-blue', 'Verschlüsselung fortsetzen', 'fpt macht dort weiter, wo es aufgehört hat. Bis dahin nicht formatieren.', link('encresume', { dev: sub }));
+    if (cmd === 'unlock' && a.includes('--remove') && decInterrupted(j)) add('refresh', 'q-blue', 'Entschlüsselung fortsetzen', 'NICHT formatieren! fpt macht dort weiter, wo es aufgehört hat.', link('decresume', { dev: sub }));
     if (cmd === 'part' && (j.lines || []).some(l => l.includes('--resume') && !/^\s*»/.test(l))) add('refresh', 'q-blue', 'Umbau fortsetzen', 'fpt macht dort weiter, wo es aufgehört hat. Bis dahin die Partitionen nicht benutzen.', link('presume', { dev: a[2] }));
     return out;
   }
@@ -71,7 +72,9 @@ function nextSteps(j) {
     add('folder', 'q-green', 'Im Dateimanager öffnen', 'Danach wie jedes andere Laufwerk benutzen.', link('unlock', { ...q, how: 'mount' }));
   } else if (cmd === 'encrypt' && !a.includes('--zip')) {
     const kind = a[a.indexOf('--type') + 1];
-    if (kind !== 'apfs' && kind !== 'bitlocker') add('key', 'q-green', 'Gleich öffnen', 'Kennwort eingeben und das Laufwerk benutzen.', link('unlock', { dev: ((j.lines || []).join('\n').match(new RegExp(sub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.(luks|hc|vhd)')) || [sub])[0], how: S.info.os === 'linux' ? 'mount' : 'list' }));
+    const made = ((j.lines || []).join('\n').match(new RegExp(sub.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\.(luks|hc|vhd)')) || [sub])[0];
+    if (kind !== 'apfs') add('archive', 'q-amber', 'Notfall-Datei anlegen', 'Wird der Anfang des Laufwerks beschädigt, rettet nur diese Datei die Daten. Auf einem anderen Laufwerk aufbewahren.', link('hdrsave', { dev: made }));
+    if (kind !== 'apfs' && kind !== 'bitlocker') add('key', 'q-green', 'Gleich öffnen', 'Kennwort eingeben und das Laufwerk benutzen.', link('unlock', { dev: made, how: S.info.os === 'linux' ? 'mount' : 'list' }));
   } else if (cmd === 'part' && sub === 'create-table') {
     add('pie', 'q-violet', 'Partition anlegen', 'Erst mit einer Partition lässt sich das Laufwerk benutzen.', link('padd', { dev: a[2] }));
   } else if (cmd === 'part' && ['shrink', 'platz'].includes(sub)) {

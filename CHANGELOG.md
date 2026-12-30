@@ -23,12 +23,22 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Windows-Startdateien und Startmenü (BCD)** baut fpt jetzt auch vom Live-Stick aus neu, ohne laufendes Windows.
 - **Verschlüsselung entfernen und die Dateien behalten:** geht jetzt auch bei LUKS und VeraCrypt direkt auf dem
   Laufwerk (`fpt unlock … --remove`). Nach einem Abbruch geht es dort weiter.
+- **Verschlüsselung in der Oberfläche:** „Daten bleiben“ geht unter „Dauerhaft entschlüsseln“ auch bei LUKS und
+  VeraCrypt, mit Rückfrage. Neuer Punkt „Unterbrochene Entschlüsselung fortsetzen“. Nach dem Verschlüsseln bietet die
+  Oberfläche an, eine Notfall-Datei anzulegen.
 
 ### Verbessert
 
 - **Verschlüsseln mit „Dateien behalten“:** Meldet sich das Laufwerk ab, wartet fpt, erkennt es wieder und macht selbst
   weiter. Vom Zwischenstand gibt es eine zweite Kopie. Lesen, Verschlüsseln und Schreiben laufen gleichzeitig.
 - **Downloads:** Bei gestörter Verbindung versucht fpt es mehrmals und setzt fort.
+
+### Behoben
+
+- **FileVault unter Linux und Windows:** Beim Entfernen der Verschlüsselung hieß es, das Laufwerk sei nicht
+  verschlüsselt. Jetzt sagt fpt, dass das nur ein Mac kann.
+- **Falsches Kennwort beim Fortsetzen der Entschlüsselung:** fpt sagt jetzt dazu, dass sie noch unterbrochen ist und
+  nicht formatiert werden darf.
 
 ## [2.16.1] – 2026-12-29
 

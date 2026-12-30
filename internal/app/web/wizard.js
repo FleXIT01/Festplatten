@@ -125,7 +125,8 @@ function renderTask(v) {
   $('#form').addEventListener('input', upd);
   W.rendered = JSON.stringify(W.val); // Stand beim Zeichnen: abhängige Felder/Hilfetexte neu zeichnen, wenn sich etwas geändert hat
   $('#form').addEventListener('change', e => { upd(); // Häkchen, das die Laufwerksauswahl sperrt, zeichnet ebenfalls neu
-    const redraw = t.fields.some(f => typeof f.write === 'function') || (t.stop || t.fields.some(f => f.show || typeof f.help === 'function')) && e.target.tagName !== 'INPUT';
+    const typed = e.target.tagName === 'INPUT' && e.target.type !== 'checkbox'; // neu zeichnen würde den nächsten Klick verschlucken
+    const redraw = t.fields.some(f => typeof f.write === 'function') && !typed || (t.stop || t.fields.some(f => f.show || typeof f.help === 'function')) && e.target.tagName !== 'INPUT';
     if (redraw && W.rendered !== JSON.stringify(W.val)) renderTask(v); });
   $('#startBtn').onclick = startTask;
   if ($('#undoBtn')) $('#undoBtn').onclick = undoFromForm;
@@ -179,17 +180,19 @@ async function startTask() {
   const danger = typeof t.danger === 'function' ? t.danger(v) : !!t.danger;
   // Bestätigt wird das Laufwerk, das jetzt gewählt ist. Steckt danach unter dem Namen ein anderes, verweigert
   // fpt das Schreiben (FPT_EXPECT) – deshalb hier merken und nicht nach dem Bestätigen neu nachschlagen.
-  const picked = diskOf(v[t.target || 'dev'] || v.dev), expect = expectOf(v[t.target || 'dev'] || v.dev);
+  const key = (typeof t.target === 'function' ? t.target(v) : t.target) || 'dev'; // das Feld, in das geschrieben wird
+  const picked = diskOf(v[key] || v.dev), expect = expectOf(v[key] || v.dev);
   if (danger) {
-    const target = t.cat === 'case' ? v.fall || S.fall : v[t.target || 'dev'] || v.dev || v.path || '';
+    const target = t.cat === 'case' ? v.fall || S.fall : v[key] || v.dev || v.path || '';
     const d = diskOf(target);
     if (d && d.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
     const ok = await confirmDanger(t.title, target, d, args[0] === 'wipe' ? args : null, args[0] === 'part' && t.umbau);
     if (!ok || stale()) return;
   }
-  if (t.risky && t.risky(v)) { // schreibt, löscht aber nichts: dieselbe Rückfrage wie in der Befehlszeile
+  const risky = t.risky && t.risky(v);
+  if (risky) { // schreibt, löscht aber nichts: dieselbe Rückfrage wie in der Befehlszeile
     if (picked && picked.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
-    if (!await confirmRisky(t.title, v.dev, picked) || stale()) return;
+    if (!await confirmRisky(t.title, v.dev, picked, typeof risky === 'string' ? risky : '') || stale()) return;
   }
   const ask = t.ask && t.ask(v);
   if (ask) {
@@ -228,10 +231,24 @@ async function startTask() {
 }
 // Öffnen gescheitert: den Grund groß anzeigen, mit dem Weg zurück zum Formular
 function renderUnlockError(box, j) {
+  if (j.args.includes('--remove')) { renderRemoveError(box, j); return; }
   const pick = re => (j.lines || []).filter(l => re.test(l)).map(l => l.replace(/^\s*[✖»⚠]\s*/, ''));
   const why = pick(/^\s*✖/).slice(-1)[0], tips = pick(/^\s*»/).slice(-2);
   box.innerHTML = `<div class="badbox" style="margin-top:12px"><b>Das Laufwerk ließ sich nicht öffnen.</b>${why ? `<p>${esc(why)}</p>` : ''}${tips.map(t => `<p class="small">${esc(t)}</p>`).join('')}
     <a class="btn" href="#/task/unlock?${esc(new URLSearchParams({ dev: ((j.meta || {}).dev || j.args[1] || '').replace(/^crypt:/, '').replace(/#\d+$/, '') }).toString())}">Noch einmal versuchen</a></div>`;
+}
+// Entschlüsseln an Ort und Stelle: unterbrochen heißt fortsetzen, niemals formatieren. Nur die Fehlermeldung zählt
+// (ab dem letzten „✖“) – den Befehl nennt fpt als Hinweis schon vor dem Start.
+const decInterrupted = j => {
+  const lines = j.lines || [], at = lines.map(l => /^\s*✖/.test(l)).lastIndexOf(true);
+  return at >= 0 && lines.slice(at).some(l => /fpt unlock .*--remove/.test(l));
+};
+function renderRemoveError(box, j) {
+  const why = (j.lines || []).filter(l => /^\s*✖/.test(l)).map(l => l.replace(/^\s*✖\s*/, '')).slice(-1)[0], stopped = decInterrupted(j);
+  const href = '#/task/' + (stopped ? 'decresume' : 'decryptd') + '?' + new URLSearchParams(stopped ? { dev: j.args[1] } : { dev: j.args[1], how: 'keep' });
+  box.innerHTML = `<div class="badbox" style="margin-top:12px"><b>${stopped ? 'Die Entschlüsselung ist unterbrochen. NICHT formatieren!' : 'Die Verschlüsselung wurde nicht entfernt.'}</b>
+    ${stopped ? '<p>Die Dateien sind nicht verloren, aber bis zum Ende nicht lesbar.</p>' : ''}${why ? `<p class="small">${esc(why)}</p>` : ''}
+    <a class="btn" id="${stopped ? 'decResume' : 'decBack'}" href="${esc(href)}">${stopped ? 'Fortsetzen' : 'Noch einmal versuchen'}</a></div>`;
 }
 function confirmRescue(plan, resumeOnly) {
   return new Promise(resolve => {
@@ -286,10 +303,10 @@ function confirmDanger(title, target, d, planArgs, umbau) {
 
 // Rückfrage vor einem Eingriff, bei dem Daten verloren gehen können – mit demselben Wort wie in der Befehlszeile.
 const YES = { de: 'JA', en: 'YES', es: 'SÍ', fr: 'OUI', it: 'SÌ', nl: 'JA', pl: 'TAK' };
-function confirmRisky(title, target, d) {
+function confirmRisky(title, target, d, more) {
   const word = YES[LANG] || YES.en, valid = [foldWord(word), 'JA'];
   return new Promise(res => {
-    openModal(`<header>${ic('refresh')}<b>${esc(title)}</b></header><div class="mb"><div class="badbox"><b>Geht dabei etwas schief, können Daten verloren gehen – Wichtiges vorher sichern.</b></div>
+    openModal(`<header>${ic('refresh')}<b>${esc(title)}</b></header><div class="mb"><div class="badbox"><b>Geht dabei etwas schief, können Daten verloren gehen – Wichtiges vorher sichern.</b></div>${more ? `<p>${esc(more)}</p>` : ''}
       <div class="kv"><span>Ziel</span><span class="mono">${esc(target)}</span>${d ? `<span>Modell</span><span>${esc(d.model || '')}</span><span>Größe</span><span>${sz(d.size)}</span><span>Seriennummer</span><span class="mono">${esc(d.serial || '–')}</span>` : ''}</div>
       <p><label for="confIn">Zum Bestätigen <b>${word}</b> eintippen:</label></p><input id="confIn" autocomplete="off"></div>
       <footer><button data-click="closeModal">Abbrechen</button><button class="danger" id="confOk" disabled>Ausführen</button></footer>`);

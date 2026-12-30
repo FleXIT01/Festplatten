@@ -945,7 +945,25 @@ const EN = {
   "Das Laufwerk selbst ist krank. Zuerst die Daten sichern. Hier wird deshalb nicht repariert. Nach dem Sichern geht es nur über die Befehlszeile:": "The drive itself is failing. Back up the data first. That is why nothing is repaired here. After the backup it only works from the command line:",
   "Reparieren": "Repair",
   "Zum Reparieren braucht fpt meist das Internet. Was fpt ersetzt, hebt es auf – zurücknehmen geht jederzeit.": "Repairing usually needs the internet. fpt keeps what it replaces – you can undo it at any time.",
-  "Geht dabei etwas schief, können Daten verloren gehen – Wichtiges vorher sichern.": "If something goes wrong, data can be lost – back up important things first."
+  "Geht dabei etwas schief, können Daten verloren gehen – Wichtiges vorher sichern.": "If something goes wrong, data can be lost – back up important things first.",
+  "Verschlüsselung entfernen, Daten bleiben": "Remove the encryption, data stays",
+  "Unterbrochene Entschlüsselung fortsetzen": "Resume an interrupted decryption",
+  "Nach Abbruch, Stromausfall oder abgestecktem Laufwerk: am selben Rechner dort weitermachen, wo fpt aufgehört hat. Bis dahin NICHT formatieren!": "After a cancel, power cut or unplugged drive: continue on the same computer where fpt stopped. Until then do NOT format it!",
+  "fpt entfernt die Verschlüsselung weiter. War nichts unterbrochen, beginnt fpt damit von vorne. NICHT formatieren!": "fpt continues removing the encryption. If nothing was interrupted, fpt starts it from the beginning. Do NOT format!",
+  "Das Kennwort der Verschlüsselung.": "The password of the encryption.",
+  "Im Live-System verschwindet alles im Arbeitsspeicher bei einem Stromausfall. Auf diesem Stick merkt sich fpt den Stand, damit sich eine unterbrochene Entschlüsselung fortsetzen lässt. Der Stick wird nicht gelöscht.": "In the live system everything in memory is lost on a power cut. fpt records its progress on this stick so that an interrupted decryption can be resumed. The stick is not erased.",
+  "Geht bei LUKS und VeraCrypt. BitLocker entfernt nur Windows, FileVault nur macOS – dort mit den Mitteln des Systems.": "Works with LUKS and VeraCrypt. BitLocker can only be removed by Windows, FileVault only by macOS – use the system's own tools there.",
+  "Geht bei BitLocker, LUKS und VeraCrypt. FileVault entfernt nur macOS.": "Works with BitLocker, LUKS and VeraCrypt. FileVault can only be removed by macOS.",
+  "Geht bei FileVault, LUKS und VeraCrypt. BitLocker entfernt nur Windows.": "Works with FileVault, LUKS and VeraCrypt. BitLocker can only be removed by Windows.",
+  "Die Entschlüsselung ist unterbrochen. NICHT formatieren!": "The decryption was interrupted. Do NOT format!",
+  "Die Verschlüsselung wurde nicht entfernt.": "The encryption was not removed.",
+  "Die Dateien sind nicht verloren, aber bis zum Ende nicht lesbar.": "The files are not lost, but they cannot be read until it is finished.",
+  "Fortsetzen": "Resume",
+  "Notfall-Datei anlegen": "Create an emergency file",
+  "Wird der Anfang des Laufwerks beschädigt, rettet nur diese Datei die Daten. Auf einem anderen Laufwerk aufbewahren.": "If the start of the drive gets damaged, only this file saves the data. Keep it on another drive.",
+  "Entschlüsselung fortsetzen": "Resume decryption",
+  "NICHT formatieren! fpt macht dort weiter, wo es aufgehört hat.": "Do NOT format! fpt continues where it stopped.",
+  "Laufwerk nicht abstecken und den Rechner eingeschaltet lassen. Bei LUKS und VeraCrypt ist es bis zum Ende nicht lesbar. Nach einer Unterbrechung NICHT formatieren, sondern fortsetzen.": "Do not unplug the drive and keep the computer on. With LUKS and VeraCrypt it cannot be read until it is finished. After an interruption do NOT format it – resume instead."
 };
 
 // Texte mit eingesetzten Werten

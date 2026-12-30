@@ -9,8 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"bytes"
+	"compress/gzip"
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fde"
+	"io"
+	"runtime"
+	"strings"
 )
 
 func imageSums(t *testing.T, img string, off int64) map[string][32]byte {
@@ -135,5 +140,67 @@ func TestKeepRejoin(t *testing.T) {
 	}
 	if now, _ := os.ReadFile(other); !reflect.DeepEqual(now, raw) {
 		t.Error("fremdes Laufwerk verändert")
+	}
+}
+
+// Falsches Kennwort mitten in der Entschlüsselung: Das Laufwerk ist halb fertig, das muss dabeistehen.
+func TestUnlockRemoveResumeWrongPassword(t *testing.T) {
+	dir := keepSetup(t)
+	img := keepImage(t, 60<<20)
+	if err := cmdEncrypt([]string{img, "--keep", "--type", "luks", "--journal", dir}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := disk.Open(img, disk.OpenOptions{Write: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := fde.NewInPlaceID()
+	spec := fde.DecryptSpec{Kind: "luks", ID: id, Open: openAtStart}
+	err = fde.StartDecryptInPlace(disk.Window(&weg{f, 6}, 1<<20, 58<<20), spec, filepath.Join(dir, keepPrefix+id[:12]), fde.InPlaceOptions{})
+	f.Close()
+	if !errors.Is(err, fde.ErrInPlaceGone) {
+		t.Fatal(err)
+	}
+	t.Setenv("FPT_KEY", "falsch-falsch")
+	err = cmdUnlock([]string{img, "--remove", "--journal", dir})
+	if !errors.Is(err, fde.ErrInPlacePassword) {
+		t.Fatalf("falsches Kennwort: %v", err)
+	}
+	if !strings.Contains(err.Error(), "NICHT formatieren") || !strings.Contains(err.Error(), "--remove") {
+		t.Errorf("Warnung und Fortsetzen-Befehl fehlen: %v", err)
+	}
+}
+
+// FileVault entfernt nur macOS: unter Linux klar ablehnen, statt das Kennwort als VeraCrypt zu probieren.
+// Das Abbild kommt aus dissect.apfs (tests/_data), wie bei den Tests in internal/fsx.
+func TestUnlockRemoveFileVault(t *testing.T) {
+	data := os.Getenv("FPT_APFS_DATA")
+	if data == "" || runtime.GOOS != "linux" {
+		t.Skip("FPT_APFS_DATA nicht gesetzt")
+	}
+	dir := keepSetup(t)
+	z, err := os.Open(filepath.Join(data, "encrypted.bin.gz"))
+	if err != nil {
+		t.Skip(err)
+	}
+	defer z.Close()
+	r, err := gzip.NewReader(z)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img := filepath.Join(t.TempDir(), "mac.img")
+	if err := os.WriteFile(img, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err = cmdUnlock([]string{img, "--remove", "--journal", dir})
+	if err == nil || !strings.Contains(err.Error(), "FileVault") || !strings.Contains(err.Error(), "Mac") {
+		t.Errorf("keine klare Ablehnung: %v", err)
+	}
+	if now, _ := os.ReadFile(img); !bytes.Equal(now, raw) {
+		t.Error("Abbild verändert")
 	}
 }

@@ -46,6 +46,13 @@ const encMode = { k: 'mode', type: 'select', label: 'Dateien auf dem Laufwerk', 
 const encJournal = { k: 'journal', type: 'disk', label: 'Zweiter USB-Stick für das Journal', removable: 1, show: v => !!S.info.live && (v.mode === undefined || encKeep(v)),
   help: 'Im Live-System verschwindet alles im Arbeitsspeicher bei einem Stromausfall. Auf diesem Stick merkt sich fpt den Stand, damit sich eine unterbrochene Verschlüsselung fortsetzen lässt. Der Stick wird nicht gelöscht.' };
 const encJArgs = v => S.info.live && v.journal ? ['--journal', v.journal] : [];
+const decJournal = { ...encJournal, show: v => !!S.info.live && v.how !== 'copy', help: 'Im Live-System verschwindet alles im Arbeitsspeicher bei einem Stromausfall. Auf diesem Stick merkt sich fpt den Stand, damit sich eine unterbrochene Entschlüsselung fortsetzen lässt. Der Stick wird nicht gelöscht.' };
+// Was „Daten bleiben“ je System kann: BitLocker und FileVault entfernt nur der Hersteller selbst.
+const DEC_HELP = {
+  linux: 'Geht bei LUKS und VeraCrypt. BitLocker entfernt nur Windows, FileVault nur macOS – dort mit den Mitteln des Systems.',
+  windows: 'Geht bei BitLocker, LUKS und VeraCrypt. FileVault entfernt nur macOS.',
+  darwin: 'Geht bei FileVault, LUKS und VeraCrypt. BitLocker entfernt nur Windows.',
+};
 // Verschlüsselungsverfahren je Art; das erste ist der Standard
 const ENC_CIPHERS = {
   luks: [['aes', 'AES-256 (empfohlen, am schnellsten)'], ['serpent', 'Serpent-256'], ['twofish', 'Twofish-256'], ['camellia', 'Camellia-256']],
@@ -231,10 +238,15 @@ const TASKS = [
     target: 'none', args: v => { const a = ['crack', v.dev, '--wordlist', v.wl]; if (v.rules) a.push('--rules'); return a; } },
   { id: 'findkey', cat: 'crypt', icon: 'search', title: 'Schlüssel im Speicherabbild suchen', desc: 'AES-Schlüssel (z. B. BitLocker/LUKS eines laufenden Systems) in einem RAM-Abbild oder hiberfil.sys finden. Nur eigene Systeme.',
     fields: [{ k: 'file', type: 'file', label: 'Speicherabbild (RAM-Dump, hiberfil.sys)' }], target: 'none', args: v => ['findkey', v.file] },
-  { id: 'decryptd', cat: 'crypt', icon: 'lock', danger: v => v.how !== 'keep' && isDevPath(v.out), target: 'out', title: 'Dauerhaft entschlüsseln', desc: 'Die Verschlüsselung entfernen oder das Laufwerk entschlüsselt an einen anderen Ort kopieren.',
-    fields: [{ k: 'dev', type: 'disk', label: 'Verschlüsseltes Laufwerk', allowFile: 1 }, { k: 'how', type: 'select', label: 'Was soll passieren?', def: () => S.info.os === 'linux' ? 'copy' : 'keep', options: () => [...(S.info.os === 'windows' ? [['keep', 'Verschlüsselung entfernen, Daten bleiben (BitLocker)']] : S.info.os === 'darwin' ? [['keep', 'Verschlüsselung entfernen, Daten bleiben (FileVault)']] : []), ['copy', 'Entschlüsselt kopieren (Image oder anderes Laufwerk)']] },
-      { k: 'out', show: v => v.how !== 'keep', type: 'save', label: 'Ziel (offenes Image oder Laufwerk)', def: () => S.info.outDir + S.info.sep + 'entschluesselt.img' }, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort' }],
-    args: v => v.how === 'keep' ? ['unlock', v.dev, '--remove'] : ['decrypt', v.dev, v.out] },
+  { id: 'decryptd', cat: 'crypt', icon: 'lock', danger: v => v.how !== 'keep' && isDevPath(v.out), target: v => v.how === 'keep' ? 'dev' : 'out', title: 'Dauerhaft entschlüsseln', desc: 'Die Verschlüsselung entfernen oder das Laufwerk entschlüsselt an einen anderen Ort kopieren.',
+    risky: v => v.how === 'keep' && 'Laufwerk nicht abstecken und den Rechner eingeschaltet lassen. Bei LUKS und VeraCrypt ist es bis zum Ende nicht lesbar. Nach einer Unterbrechung NICHT formatieren, sondern fortsetzen.',
+    fields: [{ k: 'dev', type: 'disk', label: 'Verschlüsseltes Laufwerk', allowFile: 1, parts: 1, write: v => v.how === 'keep' }, { k: 'how', type: 'select', label: 'Was soll passieren?', def: () => S.info.os === 'linux' ? 'copy' : 'keep', options: () => [['keep', 'Verschlüsselung entfernen, Daten bleiben'], ['copy', 'Entschlüsselt kopieren (Image oder anderes Laufwerk)']], help: v => v.how === 'keep' ? DEC_HELP[S.info.os] || '' : '' },
+      { k: 'out', show: v => v.how !== 'keep', type: 'save', label: 'Ziel (offenes Image oder Laufwerk)', def: () => S.info.outDir + S.info.sep + 'entschluesselt.img' }, decJournal, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort' }],
+    args: v => v.how === 'keep' ? ['unlock', v.dev, '--remove', ...encJArgs(v)] : ['decrypt', v.dev, v.out] },
+  { id: 'decresume', cat: 'crypt', icon: 'refresh', title: 'Unterbrochene Entschlüsselung fortsetzen', desc: 'Nach Abbruch, Stromausfall oder abgestecktem Laufwerk: am selben Rechner dort weitermachen, wo fpt aufgehört hat. Bis dahin NICHT formatieren!',
+    risky: () => 'fpt entfernt die Verschlüsselung weiter. War nichts unterbrochen, beginnt fpt damit von vorne. NICHT formatieren!',
+    fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk/Partition', write: 1, parts: 1, allowFile: 1 }, decJournal, { k: 'key', type: 'password', env: 'FPT_KEY', label: 'Kennwort', help: 'Das Kennwort der Verschlüsselung.' }],
+    args: v => ['unlock', v.dev, '--remove', ...encJArgs(v)] },
   { id: 'encdev', cat: 'crypt', icon: 'lock', danger: v => v.kind !== 'bitlocker' && !encKeep(v), ask: v => encKeep(v) && 'Die Dateien bleiben erhalten. Bis alles fertig ist, lässt sich das Laufwerk nicht benutzen. Bitte nicht abstecken und den Rechner eingeschaltet lassen.', title: 'Laufwerk oder USB-Stick verschlüsseln', desc: 'Mit Kennwort schützen. Die Dateien bleiben auf Wunsch erhalten.',
     fields: [{ k: 'dev', type: 'disk', label: 'Laufwerk/Partition', write: 1, parts: 1 }, { k: 'kind', type: 'select', label: 'Verfahren', def: () => encDefault(), options: () => encKinds(1), help: v => ENC_HELP[v.kind] },
       encMode, encCipher, { k: 'fs', type: 'select', label: 'Dateisystem', def: 'exfat', options: encFS, show: v => encOwn(v) && !encKeep(v) }, { k: 'name', type: 'text', label: 'Name des Laufwerks', opt: 1, show: v => v.kind !== 'bitlocker' && !encKeep(v) },
