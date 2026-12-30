@@ -151,9 +151,19 @@ func glob(root, dir, pat string) []string {
 	return l
 }
 
+// grubModules: die Teile von GRUB aus dem Paket. openSUSE hat dafür einen eigenen Ordner.
+func grubModules(root, target string) []string {
+	for _, d := range []string{"/usr/lib/grub/", "/usr/share/grub2/"} {
+		if l := glob(root, d+target, "*.mod"); len(l) > 0 {
+			return l
+		}
+	}
+	return nil
+}
+
 // moduleFaults vergleicht die Teile von GRUB unter /boot mit denen aus dem Paket.
 func moduleFaults(root, dir, target string) []string {
-	src := glob(root, "/usr/lib/grub/"+target, "*.mod")
+	src := grubModules(root, target)
 	bad := 0
 	for _, f := range src {
 		a, err1 := readFile(root, f)

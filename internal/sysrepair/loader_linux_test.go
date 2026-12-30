@@ -114,3 +114,25 @@ func TestTargets(t *testing.T) {
 		}
 	}
 }
+
+// TestGrubModules: openSUSE hat die Teile von GRUB unter /usr/share/grub2, alle anderen unter /usr/lib/grub.
+func TestGrubModules(t *testing.T) {
+	for _, dir := range []string{"/usr/lib/grub", "/usr/share/grub2"} {
+		root := t.TempDir()
+		for _, d := range []string{dir, "/boot/grub2"} {
+			os.MkdirAll(root+d+"/i386-pc", 0o755)
+		}
+		os.WriteFile(root+dir+"/i386-pc/ext2.mod", []byte("gut"), 0o644)
+		os.WriteFile(root+"/boot/grub2/i386-pc/ext2.mod", []byte("gut"), 0o644)
+		if len(grubModules(root, "i386-pc")) != 1 || grubModules(root, "x86_64-efi") != nil {
+			t.Errorf("%s: nicht gefunden", dir)
+		}
+		if f := moduleFaults(root, "/boot/grub2", "i386-pc"); len(f) != 0 {
+			t.Errorf("%s: %v", dir, f)
+		}
+		os.WriteFile(root+"/boot/grub2/i386-pc/ext2.mod", []byte("Müll"), 0o644)
+		if f := moduleFaults(root, "/boot/grub2", "i386-pc"); len(f) != 1 {
+			t.Errorf("%s: Schaden nicht gemeldet", dir)
+		}
+	}
+}

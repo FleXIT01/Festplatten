@@ -207,7 +207,7 @@ func (d *repair) grubPackages(in *Inside, n grubNames, bios, uefi bool) error {
 		dir  string
 		pkgs []string
 	}{{bios, "i386-pc", n.bios}, {uefi, "x86_64-efi", n.uefi}} {
-		have := len(glob(d.root, "/usr/lib/grub/"+g.dir, "*.mod")) > 0
+		have := len(grubModules(d.root, g.dir)) > 0
 		if n.signed && g.dir == "x86_64-efi" {
 			have = d.installed(n.uefi[0])
 		}

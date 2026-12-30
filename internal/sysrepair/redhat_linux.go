@@ -255,8 +255,11 @@ func (d *redhat) grubEFI(in *Inside, esp string) error {
 			return err
 		}
 		// openSUSE legt die signierten Programme für Secure Boot mit einem eigenen Werkzeug dazu.
-		if out, err := in.Run(10*time.Minute, "shim-install", "--no-nvram", "--removable", "--config-file=/boot/grub2/grub.cfg"); err != nil {
-			d.log("Ohne Secure Boot startet das System, mit Secure Boot vielleicht nicht: %s", tail(out))
+		// Einmal an die Stelle, auf die der Eintrag im UEFI-Menü zeigt, einmal für den Start ganz ohne Eintrag.
+		for _, more := range [][]string{nil, {"--removable"}} {
+			if out, err := in.Run(10*time.Minute, "shim-install", append([]string{"--no-nvram", "--config-file=/boot/grub2/grub.cfg"}, more...)...); err != nil {
+				d.log("Ohne Secure Boot startet das System, mit Secure Boot vielleicht nicht: %s", tail(out))
+			}
 		}
 		return nil
 	}
