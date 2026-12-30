@@ -152,11 +152,8 @@ func ReadRPMSignature(r io.Reader) (*RPMSignature, error) {
 	return nil, fmt.Errorf("das Paket ist nicht prüfbar signiert")
 }
 
-func (h *rpmHeader) info() (*Info, map[string]fileMeta) {
-	info := &Info{Name: h.string(tagName), Version: h.string(tagVersion) + "-" + h.string(tagRelease), Arch: h.string(tagArch)}
-	if e := h.ints(tagEpoch); len(e) == 1 && e[0] != 0 {
-		info.Version = strconv.FormatUint(uint64(e[0]), 10) + ":" + info.Version
-	}
+// fileNames liefert alle Pfade ohne führenden Schrägstrich.
+func (h *rpmHeader) fileNames() []string {
 	names := h.strings(tagOldNames)
 	if names == nil {
 		dirs, idx := h.strings(tagDirs), h.ints(tagDirIndex)
@@ -167,6 +164,18 @@ func (h *rpmHeader) info() (*Info, map[string]fileMeta) {
 			names = append(names, b)
 		}
 	}
+	for i := range names {
+		names[i] = strings.TrimPrefix(names[i], "/")
+	}
+	return names
+}
+
+func (h *rpmHeader) info() (*Info, map[string]fileMeta) {
+	info := &Info{Name: h.string(tagName), Version: h.string(tagVersion) + "-" + h.string(tagRelease), Arch: h.string(tagArch)}
+	if e := h.ints(tagEpoch); len(e) == 1 && e[0] != 0 {
+		info.Version = strconv.FormatUint(uint64(e[0]), 10) + ":" + info.Version
+	}
+	names := h.fileNames()
 	flags, users, groups, caps := h.ints(tagFileFlags), h.strings(tagFileUser), h.strings(tagFileGroup), h.strings(tagCaps)
 	at := func(l []string, i int) string {
 		if i < len(l) {
@@ -176,7 +185,6 @@ func (h *rpmHeader) info() (*Info, map[string]fileMeta) {
 	}
 	meta := make(map[string]fileMeta, len(names))
 	for i, n := range names {
-		n = strings.TrimPrefix(n, "/")
 		meta[n] = fileMeta{at(users, i), at(groups, i), at(caps, i)}
 		if i < len(flags) && flags[i]&fileConfig != 0 {
 			info.Conffiles = append(info.Conffiles, n)
