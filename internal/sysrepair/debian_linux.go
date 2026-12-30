@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -108,17 +109,37 @@ func (d *debian) reinstall(in *Inside) error {
 // aptFiles ersetzt Quellenlisten, die nur noch Müll enthalten.
 func (d *debian) aptFiles() error {
 	files, list := pkgrepo.BrokenAptFiles(d.root)
-	for _, f := range files {
-		d.log("%s war zerstört.", f)
-		if err := d.txn.Remove(f); err != nil {
+	r := pkgrepo.Replacement{Broken: files}
+	if len(files) > 0 && list != "" {
+		r.File, r.Text = "/etc/apt/sources.list.d/fpt-reparatur.list", "# Von fpt angelegt, weil die Quellenliste zerstört war.\n"+list
+	}
+	return d.newSources(r)
+}
+
+// newSources setzt Ersatz für zerstörte Quellenlisten ein. Die alten liegen danach in der Sicherung.
+func (d *repair) newSources(list ...pkgrepo.Replacement) error {
+	for _, r := range list {
+		for _, f := range r.Broken {
+			d.log("%s war zerstört.", f)
+			if f == r.File {
+				continue // wird gleich ersetzt
+			}
+			if err := d.txn.Remove(f); err != nil {
+				return err
+			}
+		}
+		if r.File == "" {
+			continue
+		}
+		d.log("Ich trage die offiziellen Paketquellen neu ein: %s.", r.File)
+		if err := d.txn.Mkdir(path.Dir(r.File), 0o755, 0, 0); err != nil {
+			return err
+		}
+		if err := d.txn.WriteFile(r.File, strings.NewReader(r.Text), func(tmp string) error { return os.Chmod(tmp, 0o644) }); err != nil {
 			return err
 		}
 	}
-	if len(files) == 0 || list == "" {
-		return nil
-	}
-	return d.txn.WriteFile("/etc/apt/sources.list.d/fpt-reparatur.list", strings.NewReader("# Von fpt angelegt, weil die Quellenliste zerstört war.\n"+list),
-		func(tmp string) error { return os.Chmod(tmp, 0o644) })
+	return nil
 }
 
 // bootDone stellt /boot/vmlinuz und /boot/initrd.img wieder her, falls sie ins Leere zeigen.

@@ -63,6 +63,9 @@ func (d *redhat) open() error {
 		have[p.Name] = true
 	}
 	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[d.Arch]
+	if err := d.newSources(pkgrepo.LostRPMSources(d.root, arch)); err != nil {
+		return err
+	}
 	r, err := pkgrepo.OpenRPM(d.Client, d.root, arch, func(n string) bool { return have[n] || strings.HasPrefix(n, "kernel") })
 	if err != nil {
 		return fmt.Errorf("Paketquellen: %w", err)

@@ -63,6 +63,9 @@ func (d *arch) open() error {
 	for _, p := range d.pkgs {
 		have[p.Name] = true
 	}
+	if err := d.newSources(pkgrepo.LostPacmanSources(d.root)...); err != nil {
+		return err
+	}
 	p, err := pkgrepo.OpenPacman(d.Client, d.root, map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[d.Arch], func(n string) bool { return have[n] || strings.HasPrefix(n, "linux") })
 	if err != nil {
 		return fmt.Errorf("Paketquellen: %w", err)
