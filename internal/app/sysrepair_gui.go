@@ -1,0 +1,40 @@
+package app
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+)
+
+// Was die Oberfläche über eine Untersuchung oder Reparatur wissen muss. Aus dem Text der Ausgabe lässt sich das nicht
+// sicher lesen (sieben Sprachen), deshalb schreibt fpt im Auftrag der Oberfläche eigene Zeilen.
+const sysRepairPrefix = "\x1eFPT-SYSREPAIR "
+
+type sysRepairReport struct {
+	Kind   string   `json:"kind,omitempty"` // linux, windows, choice (eines von mehreren); leer: Fehler des Auftrags
+	Name   string   `json:"name,omitempty"`
+	Part   int      `json:"part,omitempty"`  // bei choice: Nummer der Partition für --part
+	State  string   `json:"state,omitempty"` // fine, faults, stuck (nicht ersetzbar), repaired, partly, undone
+	Faults []string `json:"faults,omitempty"`
+	Stuck  []string `json:"stuck,omitempty"` // beschädigt, aber fpt kann es nicht ersetzen
+	Sick   bool     `json:"sick,omitempty"`  // das Laufwerk selbst zeigt Zeichen eines Defekts
+	Error  string   `json:"error,omitempty"` // Grund aus sysRepairCode
+}
+
+func reportSysRepair(r sysRepairReport) {
+	if os.Getenv("FPT_GUI") == "" {
+		return
+	}
+	data, _ := json.Marshal(r)
+	fmt.Printf("%s%s\n", sysRepairPrefix, data)
+}
+
+// codedError gibt einem Fehler einen Grund, den die Oberfläche versteht. Der Text bleibt, wie er ist.
+type codedError struct {
+	code string
+	error
+}
+
+func (e codedError) Unwrap() error { return e.error }
+
+func coded(code string, err error) error { return codedError{code, err} }

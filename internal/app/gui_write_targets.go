@@ -90,6 +90,8 @@ func guiWritePaths(c *command, args []string) []string {
 		return []string{pos[i]}
 	}
 	switch c.name {
+	case "sysrepair", "bootrepair":
+		return repairWritePaths(c.name, pos, flag)
 	case "wipe":
 		if !flag("plan") && !flag("list-methods") {
 			return pos
@@ -166,6 +168,17 @@ func guiWritePaths(c *command, args []string) []string {
 		return []string{opts["out"], opts["files"]}
 	case "repair", "dbrecover", "cert":
 		return []string{opts["out"]}
+	}
+	return nil
+}
+
+// Reparaturen am System und am Windows-Start schreiben nur mit --apply (sysrepair auch mit --undo).
+func repairWritePaths(cmd string, pos []string, flag func(string) bool) []string {
+	switch {
+	case cmd == "sysrepair" && (flag("apply") || flag("undo")):
+		return pos
+	case cmd == "bootrepair" && flag("apply"):
+		return pos[:1]
 	}
 	return nil
 }

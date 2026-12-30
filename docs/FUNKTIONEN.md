@@ -263,7 +263,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Platz für Linux schaffen | Eine Partition (z. B. Windows) verkleinern, sodass am Ende des Laufwerks freier Platz für ein weiteres System entsteht. Partitionen dahinter rücken nach. | `fpt part platz` |
 | Partition verkleinern | Dateisystem und Partition verkleinern (NTFS, ext2/3/4, btrfs, Swap) – etwa als Vorstufe zum Klonen auf eine kleinere SSD. Vorher sichern! | `fpt part shrink` |
 | Unterbrochenen Umbau fortsetzen | Nach Abbruch oder Stromausfall: am selben Rechner dort weitermachen, wo fpt aufgehört hat. Die Partitionen bis dahin nicht benutzen. | `fpt part umbau` |
-| Windows-Startreparatur | EFI-Bootdateien wiederherstellen (z. B. nach Klonen oder MBR→GPT). Zuerst nur prüfen, dann mit „anwenden“. | `fpt bootrepair` |
+| Windows-Startreparatur | Prüft, ob Windows von diesem Laufwerk starten kann (UEFI und BIOS). Mit „Tatsächlich anwenden“ legt fpt fehlende oder beschädigte Startdateien und das Startmenü (BCD) neu an, auch wenn die EFI-Partition zerstört ist. Die Dateien kommen aus dem Windows-Ordner auf dem Laufwerk, Internet braucht es keines. Reparieren geht nur unter Linux mit Administratorrechten, am einfachsten vom fpt-Live-Stick. Zurücknehmen lässt es sich unter „System startet nicht“. | `fpt bootrepair` |
 | Neue Partitionstabelle | GPT oder MBR – vorhandene Partitionen gehen verloren. | `fpt part create-table` |
 | Partition anlegen | Im freien Bereich, optional gleich formatieren. | `fpt part add` |
 | MBR ↔ GPT umwandeln | Tabellenart wechseln, ohne Daten zu verlieren (z. B. GPT für Windows 11/UEFI). Vorher wird die alte Tabelle gesichert. | `fpt part convert` |
@@ -276,6 +276,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 
 | Assistent | Wozu | Befehl |
 |---|---|---|
+| System startet nicht | Windows oder Linux startet nicht mehr: Laufwerk wählen und untersuchen. Dabei wird nur gelesen. Repariert wird erst, wenn du zustimmst. | — |
 | fpt-Live-Stick erstellen | Bootfähiger USB-Stick, der jeden PC direkt in fpt startet – auch ohne Betriebssystem. Damit lassen sich das eingebaute Systemlaufwerk sicher löschen, Daten retten oder verschlüsselte Platten öffnen. Einfach den Stick wählen – liegt keine fpt-live.iso bereit, lädt fpt sie selbst (ca. 65 MB) und prüft die Prüfsumme. | `fpt usb live` |
 | fpt-Live-Stick aktualisieren | Bringt einen vorhandenen fpt-Live-Stick auf die neueste Version, ohne ihn neu zu erstellen: fpt lädt die aktuelle fpt-live.iso (Prüfsumme wird geprüft), schreibt nur die geänderten Bereiche und liest zur Kontrolle alles zurück. Andere Sticks werden nicht angetastet. Geht auch im Live-System selbst – die neue Version gilt dann ab dem nächsten Start. | `fpt usb update` |
 | Linux-Stick erstellen | Installations- oder Live-Stick für Ubuntu, Debian, Linux Mint, Fedora, openSUSE, Arch, Alpine, Kali – für PCs und für ARM (Raspberry Pi, ARM-Laptops). fpt sucht die aktuelle Version auf der offiziellen Seite, lädt sie, prüft die Prüfsumme, entpackt beim Schreiben, entfernt alte Partitionsreste und liest zur Kontrolle alles zurück. | `fpt usb linux` |
@@ -317,7 +318,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 128 Assistenten.
+Insgesamt 129 Assistenten.
 
 ---
 

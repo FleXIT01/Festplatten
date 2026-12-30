@@ -1244,6 +1244,143 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (fails === failsBefore) ok('Laufwerke werden beim An- und Abstecken erkannt; umgestecktes Laufwerk verliert die Auswahl, Löschdialog schließt');
   }
 
+  // „System startet nicht“: Untersuchen, Rückfrage, Reparieren, Zurücknehmen. Abgelehnte Systeme bekommen kein „Reparieren“.
+  {
+    const failsBefore = fails;
+    const mk = (path, model, system) => ({ path, name: path.slice(5), model, serial: 'S-' + model, size: 5e11, media: 'SSD', transport: 'sata', removable: false, system, partitions: [] });
+    const platten = [mk('/dev/kaputt', 'Disk one', false), mk('/dev/eigen', 'Disk two', true)];
+    const sys = (state, o = {}) => ({ kind: 'linux', name: 'Testlinux 1', state, ...o }), bad = error => ({ error });
+    // Fall: [Optionen des Auftrags, Ergebnis, Ende, erwartete Knöpfe]
+    const cases = {
+      faults: [[], [sys('faults', { faults: ['alpha-fault'] })], 0, ['sysFix']],
+      fine: [[], [sys('fine')], 0, []],
+      stuck: [[], [{ kind: 'windows', name: 'Windows 11', state: 'stuck', stuck: ['alpha-part'] }], 1, ['sysRescue']],
+      sealed: [[], [bad('sealed')], 1, ['sysRescue']],
+      unknown: [[], [bad('unknown')], 1, ['sysRescue']],
+      none: [[], [bad('none')], 1, ['sysRescue']],
+      busy: [[], [bad('busy')], 1, []],
+      locked: [[], [bad('locked')], 1, []],
+      several: [[], [{ kind: 'choice', name: 'Alpha', part: 2 }, { kind: 'choice', name: 'Beta', part: 5 }, bad('several')], 1, []],
+      sick: [[], [sys('faults', { faults: ['alpha-fault'], sick: true })], 0, ['sysRescue']],
+      offline: [['--apply'], [sys('faults', { faults: ['alpha-fault'] }), bad('offline')], 1, ['sysFix', 'sysUndo']],
+      repaired: [['--apply'], [sys('faults', { faults: ['alpha-fault'] }), sys('repaired')], 0, ['sysUndo']],
+      partly: [['--apply'], [sys('partly', { faults: ['alpha-fault'] })], 1, ['sysRescue', 'sysUndo']],
+      undone: [['--undo'], [sys('undone')], 0, []],
+    };
+    let runs = [], next = 'faults';
+    const match = u => ['/api/disks', '/api/disk-mark', '/api/usage', '/api/run', '/api/job'].includes(u.pathname);
+    await page.route(match, r => {
+      const u = new URL(r.request().url());
+      if (u.pathname === '/api/disk-mark') return r.fulfill({ json: { mark: 'm1' } });
+      if (u.pathname === '/api/usage') return r.fulfill({ json: { used: 1e9, known: 1e10, unknown: 0 } });
+      if (u.pathname === '/api/run') { runs.push(r.request().postDataJSON()); return r.fulfill({ json: { id: next + '-' + runs.length } }); }
+      if (u.pathname === '/api/disks') return antwort(r, platten);
+      const [flags, repair, code] = cases[u.searchParams.get('id').split('-')[0]];
+      return r.fulfill({ json: { id: u.searchParams.get('id'), title: 'sysrepair', args: ['sysrepair', '/dev/kaputt', ...flags], done: true, code, lines: [], kind: '', meta: {}, repair } });
+    });
+    const open = async lang => { // wie ein Mensch: Sprache in der Oberfläche umstellen
+      await page.goto(url);
+      await ready();
+      if (await page.evaluate(() => LANG) !== lang) await Promise.all([page.waitForNavigation({ timeout: 20000 }).catch(() => {}), page.evaluate(l => setLang(l), lang)]);
+      await page.waitForFunction(l => typeof S !== 'undefined' && LANG === l && S.info && $('#view h1'), lang, { timeout: 20000 }).catch(() => fail(`[${lang}] Seite lädt nicht`));
+      await ready();
+    };
+    const task = async (id = 'sysrepair') => {
+      await page.evaluate(id => { location.hash = '#/task/' + id; }, id);
+      await page.waitForFunction(id => W && W.t.id === id && $('#startBtn'), id);
+    };
+    const confirmWith = async word => {
+      await page.waitForSelector('#confIn');
+      await page.fill('#confIn', 'nein');
+      if (!await page.isDisabled('#confOk')) fail('Systemreparatur: falsches Wort genügt zum Bestätigen');
+      await page.fill('#confIn', word);
+      await page.click('#confOk');
+    };
+    const waitRuns = async n => { for (let i = 0; i < 100 && runs.length < n; i++) await page.waitForTimeout(50); };
+    const buttons = () => page.evaluate(() => ['sysFix', 'sysRescue', 'sysUndo'].filter(i => $('#' + i)));
+    const show = async name => {
+      await page.evaluate(() => { location.hash = '#/jobs'; });
+      await page.waitForFunction(() => !$('#jresult')); // sonst zählt noch das Ergebnis von vorher
+      await page.evaluate(n => { location.hash = '#/job/' + n; }, name);
+      await page.waitForFunction(n => location.hash === '#/job/' + n && $('#jresult') && $('#jresult').children.length, name, { timeout: 8000 }).catch(() => fail('Systemreparatur: kein Ergebnis bei ' + name));
+    };
+
+    await open('de');
+    await task();
+    await page.selectOption('#f-dev', '/dev/kaputt');
+    await page.fill('#f-key', 'geheim-Wort-1');
+    if ((await page.textContent('#startBtn')).trim() !== 'Untersuchen') fail('Systemreparatur: erster Knopf heißt nicht „Untersuchen“');
+    await page.click('#startBtn');
+    await waitRuns(1);
+    await page.waitForSelector('#sysFix', { timeout: 8000 }).catch(() => fail('Systemreparatur: nach dem Untersuchen kein „Reparieren“'));
+    await page.click('#sysFix');
+    await confirmWith('ja');
+    await waitRuns(2);
+    const [look, fix] = runs;
+    if (!look || look.args.join(' ') !== 'sysrepair /dev/kaputt' || !fix || fix.args.join(' ') !== 'sysrepair /dev/kaputt --apply') fail('Systemreparatur: falsche Befehle ' + JSON.stringify(runs.map(r => r.args)));
+    else if (look.env.FPT_KEY !== 'geheim-Wort-1' || fix.env.FPT_KEY !== 'geheim-Wort-1' || JSON.stringify([look.args, fix.args]).includes('geheim')) fail('Systemreparatur: Kennwort nicht nur in der Umgebung');
+    else if (!fix.env.FPT_EXPECT || !fix.env.FPT_EXPECT.startsWith('/dev/kaputt=S-Disk one:')) fail('Systemreparatur: bestätigtes Laufwerk nicht mitgegeben: ' + fix.env.FPT_EXPECT);
+
+    for (const [name, [, , , want]] of Object.entries(cases)) {
+      await show(name);
+      const got = await buttons();
+      if (got.join() !== want.join()) fail(`Systemreparatur, ${name}: Knöpfe [${got}] statt [${want}]`);
+    }
+    await show('several');
+    const parts = await page.$$eval('#jresult a[href*="part="]', a => a.map(x => x.getAttribute('href')));
+    if (parts.length !== 2 || !/part=2/.test(parts[0]) || !/part=5/.test(parts[1])) fail('Systemreparatur: Auswahl bei mehreren Systemen ' + parts);
+
+    // Zurücknehmen geht auch ohne vorheriges Untersuchen, mit derselben Rückfrage
+    runs = []; next = 'undone';
+    await task();
+    await page.selectOption('#f-dev', '/dev/kaputt');
+    await page.click('#undoBtn');
+    await confirmWith('JA');
+    await waitRuns(1);
+    if (!runs[0] || runs[0].args.join(' ') !== 'sysrepair /dev/kaputt --undo') fail('Systemreparatur: Zurücknehmen startet ' + JSON.stringify(runs));
+    // Die Windows-Startreparatur fragt vor dem Anwenden ebenfalls nach
+    runs = [];
+    await task('bootrepair');
+    await page.selectOption('#f-dev', '/dev/kaputt');
+    await page.check('#f-apply');
+    await page.click('#startBtn');
+    await page.waitForSelector('#confIn', { timeout: 5000 }).catch(() => fail('Startreparatur: keine Rückfrage vor dem Anwenden'));
+    await page.click('#modal [data-click=closeModal]');
+    if (runs.length) fail('Startreparatur: trotz Abbrechen gestartet');
+
+    // Laufendes System und anderes Betriebssystem: erklären, Live-Stick anbieten, nicht starten
+    const stopped = () => page.evaluate(() => ({ start: !!$('#startBtn').offsetParent, stick: !!$('#view a[href="#/task/usblive"]'), box: ($('#view .warnbox') || {}).textContent || '' }));
+    await task();
+    await page.selectOption('#f-dev', '/dev/eigen');
+    let st = await stopped();
+    if (st.start || !st.stick) fail('Systemreparatur: Systemlaufwerk nicht abgefangen ' + JSON.stringify(st));
+    await page.evaluate(() => { S.info.os = 'windows'; location.hash = '#/jobs'; });
+    await task();
+    st = await stopped();
+    if (st.start || !st.stick || await page.$('#f-dev')) fail('Systemreparatur unter Windows: ' + JSON.stringify(st));
+
+    for (const lang of ['en', 'es', 'fr', 'it', 'nl', 'pl']) {
+      await open(lang);
+      const check = async what => {
+        const rest = germanLines(await visibleText('#view'));
+        const offen = lang === 'en' ? [] : await page.evaluate(() => { const v = new Set(Object.values(FPT_XL)); return [...new Set($('#view').innerText.split('\n').map(x => x.trim()))].filter(l => FPT_XL[l] !== undefined && FPT_XL[l] !== l && !v.has(l)); });
+        if (rest.filter(l => lang === 'en' || /\b(und|oder|nicht|bitte)\b/.test(l)).length || offen.length) fail(`[${lang}] Systemreparatur, ${what}: unübersetzt: ` + [...rest, ...offen].join(' | '));
+      };
+      await task();
+      await page.selectOption('#f-dev', '/dev/kaputt');
+      await check('Assistent');
+      for (const name of Object.keys(cases)) { await show(name); await check(name); }
+      await task('bootrepair');
+      await check('Startreparatur');
+      await page.evaluate(() => { S.info.os = 'darwin'; location.hash = '#/jobs'; });
+      await task();
+      await check('anderes System');
+    }
+    await page.unroute(match);
+    await open('de');
+    if (fails === failsBefore) ok('„System startet nicht“: untersuchen, Rückfrage, reparieren, zurücknehmen; abgelehnte Systeme ohne „Reparieren“, 7 Sprachen');
+  }
+
   // Nur mit der Tastatur und mit Screenreader: Jedes Bedienelement auf allen Seiten hat einen Namen, jedes Feld seine
   // Beschriftung, nichts geht nur per Maus. Danach ein Assistent ohne Maus: Kachel → Feld → Dateidialog → Übernehmen.
   {

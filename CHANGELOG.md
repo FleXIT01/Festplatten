@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Neu
 
+- **Assistent „System startet nicht“** in der Oberfläche (USB & Start): Laufwerk wählen, untersuchen, erst dann
+  reparieren – mit Rückfrage. Die letzte Reparatur lässt sich dort zurücknehmen. Vor dem Schreiben prüft fpt, ob noch
+  dasselbe Laufwerk steckt. Die Windows-Startreparatur fragt vor dem Anwenden jetzt ebenfalls nach.
 - **System startet nicht mehr** (`fpt sysrepair`, vom fpt-Live-Stick): fpt untersucht ein installiertes Linux auf
   Intel- und AMD-Rechnern und bringt es wieder zum Starten, auch wenn Kernel, Treiber, Startdateien und Teile des
   Grundsystems zerstört sind.

@@ -103,6 +103,7 @@ function onJobDone(j) {
   if (j.args && j.args[0] === 'hwtest') renderHWSubmit($('#jresult'), j);
   if (!$('#hwSubmit')) renderReport($('#jreport'), j);
   if (j.args && j.args[0] === 'unlock' && j.code !== 0) renderUnlockError($('#jresult'), j);
+  if (j.args && j.args[0] === 'sysrepair') renderSysRepair($('#jresult'), j);
   if (j.kind === 'rescue') renderRescueResult($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.meta?.open) renderUnlockError($('#jresult'), j);

@@ -112,22 +112,23 @@ function renderTask(v) {
     if (o.length && !o.some(x => x[0] === W.val[f.k])) W.val[f.k] = o[0][0];
   }
   const { t, val } = W;
-  const danger = typeof t.danger === 'function' ? t.danger(val) : !!t.danger;
+  const danger = typeof t.danger === 'function' ? t.danger(val) : !!t.danger, stop = t.stop ? t.stop(val) : '';
   let h = `<div class="row"><a href="#/cat/${t.cat}" class="btn ghost">← ${esc((CATS.find(c => c[0] === t.cat) || [])[1] || '')}</a></div>
    <div class="row" style="margin:8px 0 4px"><div class="dicon" style="${danger ? 'background:var(--badbg);color:var(--bad)' : ''}">${ic(t.icon, 22)}</div><div><h1>${esc(t.title)}</h1><div class="mut">${esc(t.desc || '')}</div></div></div>
    <div class="grid task-grid ${t.fields.some(f => f.type === 'parted') ? 'one' : ''}"><div class="card" id="form">`;
   for (const f of t.fields) if (!f.show || f.show(val)) h += fieldHTML(f, val);
   const pf = t.fields.find(f => f.type === 'parted');
-  h += `</div>${pf ? '<div class="card pe" id="pe"></div>' : ''}<div class="card"><h2 class="h3">Zusammenfassung</h2><div id="sum"></div><div style="margin-top:14px" class="row"><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic(isRescueTask(t.id) ? 'eye' : 'play')} ${isRescueTask(t.id) ? 'Vorschau' : danger ? 'Ausführen …' : 'Starten'}</button></div>
+  h += `</div>${pf ? '<div class="card pe" id="pe"></div>' : ''}<div class="card"><h2 class="h3">Zusammenfassung</h2><div id="sum"></div>${stop ? `<div style="margin-top:14px">${stop}</div>` : ''}<div style="margin-top:14px" class="row"${stop ? ' hidden' : ''}><button class="${danger ? 'danger' : 'primary'}" id="startBtn">${ic(isRescueTask(t.id) ? 'eye' : 'play')} ${isRescueTask(t.id) ? 'Vorschau' : danger ? 'Ausführen …' : t.go || 'Starten'}</button>${t.undo ? '<button id="undoBtn">Letzte Reparatur zurücknehmen</button>' : ''}</div>
    ${danger ? `<p class="small" style="color:var(--bad);margin-top:10px">${t.umbau ? 'Achtung: Diese Aktion baut die Partitionen um. Vorher sichern!' : 'Achtung: Diese Aktion verändert bzw. löscht Daten unwiderruflich.'}</p>` : ''}${S.info.admin ? '' : '<p class="small warnbox" style="margin-top:10px">fpt läuft ohne Administrator-/Root-Rechte – Laufwerkszugriffe schlagen fehl.</p>'}</div></div>`;
   keepFocus(v, () => { v.innerHTML = h; });
-  const upd = () => { readForm(); let txt; try { txt = 'fpt ' + taskArgs().map(a => /\s/.test(a) ? `"${a}"` : a).join(' '); } catch (e) { txt = '…'; } $('#sum').innerHTML = summaryHTML() + `<div class="cmd" style="margin-top:10px">${esc(txt)}</div>`; };
+  const upd = () => { readForm(); let txt; try { txt = 'fpt ' + taskArgs().map(a => /\s/.test(a) ? `"${a}"` : a).join(' '); } catch (e) { txt = '…'; } $('#sum').innerHTML = stop ? '' : summaryHTML() + `<div class="cmd" style="margin-top:10px">${esc(txt)}</div>`; };
   $('#form').addEventListener('input', upd);
   W.rendered = JSON.stringify(W.val); // Stand beim Zeichnen: abhängige Felder/Hilfetexte neu zeichnen, wenn sich etwas geändert hat
   $('#form').addEventListener('change', e => { upd(); // Häkchen, das die Laufwerksauswahl sperrt, zeichnet ebenfalls neu
-    const redraw = t.fields.some(f => typeof f.write === 'function') || t.fields.some(f => f.show || typeof f.help === 'function') && e.target.tagName !== 'INPUT';
+    const redraw = t.fields.some(f => typeof f.write === 'function') || (t.stop || t.fields.some(f => f.show || typeof f.help === 'function')) && e.target.tagName !== 'INPUT';
     if (redraw && W.rendered !== JSON.stringify(W.val)) renderTask(v); });
   $('#startBtn').onclick = startTask;
+  if ($('#undoBtn')) $('#undoBtn').onclick = undoFromForm;
   upd();
   if (pf) peMount(val.dev, pf.k, upd);
 }
@@ -185,6 +186,10 @@ async function startTask() {
     if (d && d.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
     const ok = await confirmDanger(t.title, target, d, args[0] === 'wipe' ? args : null, args[0] === 'part' && t.umbau);
     if (!ok || stale()) return;
+  }
+  if (t.risky && t.risky(v)) { // schreibt, löscht aber nichts: dieselbe Rückfrage wie in der Befehlszeile
+    if (picked && picked.system) { toast('Systemlaufwerk – aus Sicherheitsgründen gesperrt.', 'bad'); return; }
+    if (!await confirmRisky(t.title, v.dev, picked) || stale()) return;
   }
   const ask = t.ask && t.ask(v);
   if (ask) {
@@ -277,6 +282,30 @@ function confirmDanger(title, target, d, planArgs, umbau) {
     i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!b.disabled && !e.repeat) b.click(); } };
     $('#modal').onclose = () => res(false);
   });
+}
+
+// Rückfrage vor einem Eingriff, bei dem Daten verloren gehen können – mit demselben Wort wie in der Befehlszeile.
+const YES = { de: 'JA', en: 'YES', es: 'SÍ', fr: 'OUI', it: 'SÌ', nl: 'JA', pl: 'TAK' };
+function confirmRisky(title, target, d) {
+  const word = YES[LANG] || YES.en, valid = [foldWord(word), 'JA'];
+  return new Promise(res => {
+    openModal(`<header>${ic('refresh')}<b>${esc(title)}</b></header><div class="mb"><div class="badbox"><b>Geht dabei etwas schief, können Daten verloren gehen – Wichtiges vorher sichern.</b></div>
+      <div class="kv"><span>Ziel</span><span class="mono">${esc(target)}</span>${d ? `<span>Modell</span><span>${esc(d.model || '')}</span><span>Größe</span><span>${sz(d.size)}</span><span>Seriennummer</span><span class="mono">${esc(d.serial || '–')}</span>` : ''}</div>
+      <p><label for="confIn">Zum Bestätigen <b>${word}</b> eintippen:</label></p><input id="confIn" autocomplete="off"></div>
+      <footer><button data-click="closeModal">Abbrechen</button><button class="danger" id="confOk" disabled>Ausführen</button></footer>`);
+    const i = $('#confIn'), b = $('#confOk');
+    i.focus();
+    i.oninput = () => b.disabled = !valid.includes(foldWord(i.value));
+    b.onclick = () => { $('#modal').onclose = null; closeModal(); res(true); };
+    i.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); if (!b.disabled && !e.repeat) b.click(); } };
+    $('#modal').onclose = () => res(false);
+  });
+}
+function undoFromForm() {
+  readForm();
+  const v = W.val, f = W.t.fields[0];
+  if (!v.dev) { toast(`Bitte „${esc(f.label)}“ angeben.`, 'bad'); $('#f-dev').focus(); return; }
+  startSysRepair('--undo', v.dev, v.part, { ...(v.key ? { FPT_KEY: v.key } : {}), ...(S.fall ? { FPT_FALL: S.fall } : {}) });
 }
 
 // ---------- Modale Dialoge & Dateiauswahl ----------

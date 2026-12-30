@@ -47,6 +47,14 @@ func (j repairJob) windows(w *sysrepair.WinSystem, vols *sysrepair.Volumes) erro
 	for _, f := range append(append([]string{}, faults...), stuck...) {
 		ui.Warn("%s", f)
 	}
+	found := sysRepairReport{Kind: "windows", Name: name, State: "faults", Faults: faults, Stuck: stuck, Sick: sick}
+	switch {
+	case len(faults) == 0 && len(stuck) == 0:
+		found.State = "fine"
+	case len(faults) == 0:
+		found.State = "stuck"
+	}
+	reportSysRepair(found)
 	broken := errors.New("bei Windows sind Teile beschädigt, die fpt nicht ersetzen kann – zuerst die eigenen Dateien sichern, dann mit dem Windows-Stick reparieren oder neu installieren")
 	if len(faults) == 0 {
 		if len(stuck) > 0 {
@@ -72,6 +80,11 @@ func (j repairJob) windows(w *sysrepair.WinSystem, vols *sysrepair.Volumes) erro
 	for _, f := range append(append([]string{}, faults...), stuck...) {
 		ui.Warn("%s", f)
 	}
+	done := sysRepairReport{Kind: "windows", Name: name, State: "repaired", Faults: faults, Stuck: stuck}
+	if len(faults) > 0 || len(stuck) > 0 {
+		done.State = "partly"
+	}
+	reportSysRepair(done)
 	switch {
 	case len(faults) > 0:
 		return errors.New("das System ist noch nicht ganz in Ordnung")
@@ -131,6 +144,7 @@ func undoWindows(w *sysrepair.WinSystem) error {
 			return err
 		}
 		ui.OK("%d Änderungen zurückgenommen.", n)
+		reportSysRepair(sysRepairReport{Kind: "windows", State: "undone"})
 		return nil
 	})
 }

@@ -66,6 +66,7 @@ type job struct {
 	lines  []string
 	result bytes.Buffer
 	rescue *rescueJobReport
+	repair []sysRepairReport
 	cmd    *exec.Cmd
 	stopW  io.WriteCloser // siehe stopFromPipe
 	subs   []chan struct{}
@@ -753,6 +754,11 @@ func (j *job) take(line string, isStdout, rescue bool) {
 		if json.Unmarshal([]byte(line[len(ui.ProgressPrefix):]), &items) == nil {
 			j.Progress = items
 		}
+	case strings.HasPrefix(line, sysRepairPrefix):
+		var report sysRepairReport
+		if json.Unmarshal([]byte(line[len(sysRepairPrefix):]), &report) == nil {
+			j.repair = append(j.repair, report)
+		}
 	case rescue && strings.HasPrefix(line, rescueReportPrefix):
 		var report rescueJobReport
 		if json.Unmarshal([]byte(strings.TrimPrefix(line, rescueReportPrefix)), &report) == nil {
@@ -815,6 +821,9 @@ func (s *guiServer) getJob(w http.ResponseWriter, r *http.Request) {
 		"done": j.Done, "code": j.Code, "progress": j.Progress, "kind": j.Kind, "meta": j.Meta, "lines": j.lines}
 	if j.Done && j.rescue != nil {
 		res["rescue"] = j.rescue
+	}
+	if j.Done && j.repair != nil {
+		res["repair"] = j.repair
 	}
 	if j.JSON && j.Done {
 		res["result"] = json.RawMessage(bytes.TrimSpace(j.result.Bytes()))
