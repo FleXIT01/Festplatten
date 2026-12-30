@@ -97,7 +97,7 @@ func TestDestroyAndRepair(t *testing.T) {
 				}
 			}
 			if name == "Kernel" { // hier läuft alles über die Sicherung, also muss der alte Stand genau zurückkommen
-				if _, err := Undo(r, res.Backup); err != nil {
+				if _, err := Undo(r, res.Backup, ""); err != nil {
 					t.Fatal(err)
 				}
 				old := map[string]bool{}

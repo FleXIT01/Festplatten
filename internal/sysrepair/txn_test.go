@@ -108,7 +108,7 @@ func TestTxnUndo(t *testing.T) {
 		t.Errorf("Ordner-Verknüpfung /lib ersetzt: %q", l)
 	}
 	x.Close()
-	if _, err := Undo(root, x.Dir); err != nil {
+	if _, err := Undo(root, x.Dir, ""); err != nil {
 		t.Fatal(err)
 	}
 	if after := snapshot(t, root); after != before {
@@ -140,7 +140,7 @@ func TestTxnCutAnywhere(t *testing.T) {
 			// erster Versuch bricht ab: eine Sicherung fehlt vorübergehend
 			if _, err := os.Lstat(x.Dir + "/1"); err == nil {
 				os.Rename(x.Dir+"/1", x.Dir+"/weg")
-				if _, err := Undo(root, x.Dir); err == nil {
+				if _, err := Undo(root, x.Dir, ""); err == nil {
 					t.Fatal("fehlende Sicherung nicht bemerkt")
 				}
 				os.Rename(x.Dir+"/weg", x.Dir+"/1")
@@ -148,7 +148,7 @@ func TestTxnCutAnywhere(t *testing.T) {
 			if _, err := os.Stat(log); err != nil {
 				t.Fatal("Notizen nach abgebrochenem Zurücknehmen weg")
 			}
-			if _, err := Undo(root, x.Dir); err != nil {
+			if _, err := Undo(root, x.Dir, ""); err != nil {
 				t.Fatalf("nach %d Schritten: %v", n, err)
 			}
 			if after := snapshot(t, root); after != before {

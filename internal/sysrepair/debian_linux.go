@@ -20,6 +20,8 @@ type Options struct {
 	Arch   string                        // Schreibweise der Distribution, z. B. amd64
 	Log    func(format string, a ...any) // Fortschritt in ganzen Sätzen
 	Now    time.Time
+	// Mounted: wo die Teile des Systems liegen. Ohne diese Angabe bleiben fstab und Startprogramm unangetastet.
+	Mounted *Mounted
 }
 
 func (o *Options) log(f string, a ...any) {
@@ -36,7 +38,9 @@ type debian struct {
 	cache string
 	pkgs  []*Installed
 	apt   *pkgrepo.Apt
-	redo  []string // Pakete, die danach noch richtig eingetragen werden müssen
+	// newKernel: Ein Kernel oder Startarchiv ist neu, das Startmenü muss davon erfahren.
+	newKernel bool
+	redo      []string // Pakete, die danach noch richtig eingetragen werden müssen
 }
 
 // Result sagt, was die Reparatur erreicht hat.
@@ -72,6 +76,9 @@ func RepairDebian(root string, o Options) (*Result, error) {
 		}
 	}
 	if err := repairMergedDirs(d.txn); err != nil {
+		return res, err
+	}
+	if err := d.etcFiles(); err != nil {
 		return res, err
 	}
 	if res.Files, err = d.packages(); err != nil {
@@ -206,7 +213,10 @@ func (d *debian) inside(in *Inside) error {
 	if err := d.kernelPackage(in); err != nil {
 		return err
 	}
-	return d.bootFiles(in)
+	if err := d.bootFiles(in); err != nil {
+		return err
+	}
+	return d.loader(in)
 }
 
 // reinstall lässt die Paketverwaltung Pakete neu einrichten, deren Eintrag nicht mehr stimmt.
@@ -265,7 +275,7 @@ func (d *debian) kernelPackage(in *Inside) error {
 		return errors.New("in den Paketquellen gibt es keinen Kernel für dieses System")
 	}
 	d.log("Es ist kein brauchbarer Kernel da. Ich installiere %s.", name)
-	d.redo = []string{name}
+	d.redo, d.newKernel = []string{name}, true
 	return d.reinstall(in)
 }
 
@@ -276,6 +286,7 @@ func (d *debian) bootFiles(in *Inside) error {
 			continue
 		}
 		d.log("Kernel %s: Ich baue Treiberliste und Startarchiv neu.", k.Version)
+		d.newKernel = true
 		if err := d.txn.guard(depmodFiles(k.Modules)...); err != nil {
 			return err
 		}
@@ -351,6 +362,19 @@ func (d *debian) remains() []string {
 	}
 	if !good {
 		out = append(out, "es gibt noch keinen Kernel, der starten kann")
+	}
+	if dev := d.bootDisk(); dev != "" {
+		_, _, _, faults, err := d.loaderState(dev)
+		if err != nil {
+			faults = append(faults, err.Error())
+		}
+		out = append(out, faults...)
+	}
+	if d.Mounted != nil {
+		b, _ := readFile(d.root, "/etc/fstab")
+		for _, f := range CheckFstab(b, d.Mounted.Idents(), d.Mounted.Vols.idents()) {
+			out = append(out, "fstab: "+f.Text)
+		}
 	}
 	return out
 }

@@ -3,7 +3,6 @@ package sysrepair
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -144,18 +143,16 @@ func (in *Inside) Close() error {
 	in.stopAll()
 	var first error
 	for i := len(in.mounts) - 1; i >= 0; i-- {
-		err := syscall.Unmount(in.mounts[i], 0)
-		for try := 0; errors.Is(err, syscall.EBUSY) && try < 20; try++ {
-			time.Sleep(100 * time.Millisecond)
-			err = syscall.Unmount(in.mounts[i], 0)
-		}
+		err := unmountRetry(in.mounts[i])
 		if err != nil && first == nil {
-			first = fmt.Errorf("%s aushängen: %w", in.mounts[i], err)
+			first = err
 		}
 	}
 	in.mounts = nil
 	return first
 }
+
+func sleepShort() { time.Sleep(100 * time.Millisecond) }
 
 // stopAll: Pakete starten manchmal Dienste. Beendet wird nur, was dieses System als Wurzel hat.
 func (in *Inside) stopAll() {

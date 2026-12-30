@@ -34,7 +34,9 @@ type Txn struct {
 type record struct {
 	Path   string `json:"path"` // aus Sicht des Systems, ohne Verknüpfungen in den Ordnern
 	Backup string `json:"backup,omitempty"`
-	Dir    bool   `json:"dir,omitempty"` // angelegter Ordner
+	Dir    bool   `json:"dir,omitempty"`  // angelegter Ordner
+	Tree   bool   `json:"tree,omitempty"` // Ordner, in den ein Programm schreibt: Was nicht gesichert ist, war vorher nicht da
+	Area   *Area  `json:"area,omitempty"` // Bereich des Laufwerks statt einer Datei
 }
 
 // Begin legt eine neue Sicherung an.
@@ -358,19 +360,40 @@ func (t *Txn) Close() error {
 }
 
 // Undo stellt den Stand vor der Reparatur wieder her. Es darf jederzeit abbrechen und noch einmal laufen: Die Sicherung
-// bleibt, bis alles zurück ist.
-func Undo(root, dir string) (restored int, err error) {
+// bleibt, bis alles zurück ist. dev ist das Laufwerk, von dem das System startet; gebraucht wird es nur, wenn auch der
+// Startbereich geändert wurde.
+func Undo(root, dir, dev string) (restored int, err error) {
 	recs, err := readLog(filepath.Join(dir, "aenderungen"))
 	if err != nil {
 		return 0, err
 	}
+	saved := map[string]bool{}
+	for _, r := range recs {
+		saved[r.Path] = saved[r.Path] || r.Backup != ""
+		if r.Area != nil && dev == "" {
+			return 0, errors.New("der Startbereich wurde geändert, dafür braucht es das Laufwerk")
+		}
+	}
 	for i := len(recs) - 1; i >= 0; i-- {
 		r := recs[i]
+		if r.Area != nil {
+			if err := undoArea(dev, filepath.Join(dir, filepath.Base(r.Backup)), *r.Area); err != nil {
+				return restored, err
+			}
+			restored++
+			continue
+		}
 		full, err := pkgrepo.Rooted(root, filepath.Dir(r.Path))
 		if err != nil {
 			return restored, err
 		}
 		full = filepath.Join(full, filepath.Base(r.Path))
+		if r.Tree {
+			if err := undoTree(root, full, saved); err != nil {
+				return restored, err
+			}
+			continue
+		}
 		if r.Dir {
 			_ = os.Remove(full) // nur, wenn er leer ist; Fremdes darin bleibt
 			continue
@@ -381,6 +404,55 @@ func Undo(root, dir string) (restored int, err error) {
 		restored++
 	}
 	return restored, os.Rename(dir, dir+"_zurueckgenommen")
+}
+
+func undoArea(dev, backup string, a Area) error {
+	b, err := os.ReadFile(backup)
+	if err != nil {
+		return err
+	}
+	if int64(len(b)) != a.Len {
+		return errors.New("die Sicherung des Startbereichs ist unvollständig")
+	}
+	f, err := os.OpenFile(dev, os.O_RDWR, 0)
+	if err != nil {
+		return err
+	}
+	_, err = f.WriteAt(b, a.Off)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
+}
+
+func undoTree(root, dir string, saved map[string]bool) error {
+	var dirs []string
+	err := filepath.Walk(dir, func(f string, st os.FileInfo, err error) error {
+		if err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return err
+		}
+		if st.IsDir() {
+			dirs = append(dirs, f)
+			return nil
+		}
+		rel, err := filepath.Rel(root, f)
+		if err != nil || saved["/"+rel] {
+			return err
+		}
+		return os.Remove(f)
+	})
+	for i := len(dirs) - 1; i > 0; i-- {
+		if es, rerr := os.ReadDir(dirs[i]); rerr == nil && len(es) == 0 {
+			_ = os.Remove(dirs[i])
+		}
+	}
+	return err
 }
 
 func undoOne(full, backup string, had bool) error {
