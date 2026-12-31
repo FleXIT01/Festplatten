@@ -415,7 +415,11 @@ Das geht nur vom **fpt-Live-Stick** aus: Ein laufendes System kann sich nicht se
    **2) Letzte Reparatur zurücknehmen**.
 
 **Lieber am Handy?** Menüpunkt **20** wählen und den QR-Code scannen. Dann **USB & Start** → **System startet nicht**:
-dieselben Schritte mit Knöpfen (**Untersuchen**, **Reparieren**, **Letzte Reparatur zurücknehmen**).
+dieselben Schritte mit Knöpfen (**Untersuchen**, **Reparieren**, **Letzte Reparatur zurücknehmen**). So sieht das aus
+(Beispiel mit erfundenem Laufwerk):
+
+![Untersuchung mit zwei Fehlern und dem Knopf „Reparieren“ (Beispiel)](bilder/11-system-untersucht.png)
+![Fertige Reparatur mit dem Knopf „Letzte Reparatur zurücknehmen“ (Beispiel)](bilder/12-system-repariert.png)
 
 **Als Befehl:** im Menü **0** (Beenden) wählen, dann in der Befehlszeile:
 

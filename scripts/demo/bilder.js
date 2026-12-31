@@ -126,6 +126,29 @@ const certs = () => ({ dir: '/x', chainIntact: true, chainLen: 3, certs: ['WDC W
       await page.evaluate(() => { $('#jlog').scrollTop = 1e6; window.scrollTo(0, 0); });
       await bild(name);
     }
+
+    // System startet nicht: Fund der Untersuchung und fertige Reparatur – erfundener Fall mit den Meldungen aus fpt
+    const faelle = de
+      ? { titel: 'System startet nicht', kopf: ['  Systemreparatur: Ubuntu 24.04 LTS', '» Gefunden auf /dev/sda, Partition 2', '» Ich untersuche das System, dabei wird nur gelesen …'],
+        fehler: ['im Startmenü fehlt der Eintrag für Kernel 6.8.0-45-generic oder er ist beschädigt', 'Kernel 6.8.0-45-generic: die Datei in /boot ist nicht mehr das Original'],
+        nichts: '» Geändert wurde nichts. Reparieren: fpt sysrepair /dev/sda --apply',
+        gut: ['✔ Repariert. Alles ist noch einmal geprüft und stimmt jetzt.', '» Jetzt den Stick abstecken und neu starten. Falls etwas nicht passt: fpt sysrepair /dev/sda --undo'] }
+      : { titel: 'System does not boot', kopf: ['  System repair: Ubuntu 24.04 LTS', '» Found on /dev/sda, partition 2', '» I am examining the system, only reading …'],
+        fehler: ['the boot menu entry for kernel 6.8.0-45-generic is missing or damaged', 'kernel 6.8.0-45-generic: the file in /boot is no longer the original'],
+        nichts: '» Nothing was changed. To repair: fpt sysrepair /dev/sda --apply',
+        gut: ['✔ Repaired. Everything has been checked again and is now correct.', '» Now unplug the stick and restart. If something is not right: fpt sysrepair /dev/sda --undo'] };
+    const system = (state, o) => ({ kind: 'linux', name: 'Ubuntu 24.04 LTS', state, ...o }), fund = system('faults', { faults: faelle.fehler });
+    const gefunden = [...faelle.kopf, ...faelle.fehler.map(f => '⚠ ' + f)];
+    for (const [name, id, flag, repair, text] of [
+      ['11-system-untersucht', 'fund', [], [fund], [...gefunden, faelle.nichts]],
+      ['12-system-repariert', 'fertig', ['--apply'], [fund, system('repaired')], [...gefunden, ...faelle.gut]],
+    ]) {
+      const args = ['sysrepair', '/dev/sda', ...flag];
+      await zeigen({ id, title: `${faelle.titel} – WDC WD40EFRX-68N32N0`, args, done: true, code: 0, started: at(1), ended: at(1), progress: [], repair },
+        ['$ fpt ' + args.join(' '), '', ...text], () => $('#jresult') && $('#jresult').children.length && $('#jlog').textContent.length > 100);
+      await page.evaluate(() => { $('#jlog').scrollTop = 1e6; window.scrollTo(0, 0); });
+      await bild(name);
+    }
     await ende();
   }
 })().catch(e => { console.error(e); process.exit(1); });

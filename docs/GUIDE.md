@@ -379,7 +379,11 @@ parts of the base system are broken. For **Windows** it renews the boot files an
    **2) Undo the last repair**.
 
 **Rather use your phone?** Choose menu item **20** and scan the QR code. Then **USB & boot** → **System does not boot**:
-the same steps with buttons (**Examine**, **Repair**, **Undo the last repair**).
+the same steps with buttons (**Examine**, **Repair**, **Undo the last repair**). This is what it looks like (example with
+an invented drive):
+
+![Examination with two faults and the "Repair" button (example)](bilder/11-system-untersucht-en.png)
+![Finished repair with the "Undo the last repair" button (example)](bilder/12-system-repariert-en.png)
 
 **As a command:** choose **0** (Quit) in the menu, then on the command line:
 
