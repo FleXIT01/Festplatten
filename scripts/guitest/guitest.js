@@ -1296,7 +1296,10 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       await page.fill('#confIn', word);
       await page.click('#confOk');
     };
-    const waitRuns = async n => { for (let i = 0; i < 100 && runs.length < n; i++) await page.waitForTimeout(50); };
+    const waitRuns = async n => { // nach dem Start springt die Oberfläche auf den Auftrag – erst dann weiterklicken
+      for (let i = 0; i < 100 && runs.length < n; i++) await page.waitForTimeout(50);
+      await page.waitForFunction(h => location.hash === h, `#/job/${next}-${n}`, { timeout: 15000 }).catch(() => fail(`Systemreparatur: Auftrag ${next}-${n} nicht geöffnet`));
+    };
     const buttons = () => page.evaluate(() => ['sysFix', 'sysRescue', 'sysUndo'].filter(i => $('#' + i)));
     const show = async name => {
       await page.evaluate(() => { location.hash = '#/jobs'; });
