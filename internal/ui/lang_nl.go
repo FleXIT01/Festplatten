@@ -4699,6 +4699,13 @@ var nlPairs = [...][2]string{
 	{"neither a file nor a link", "geen bestand en geen koppeling"},
 	{"Only macOS can remove FileVault: connect the drive to a Mac and run “fpt unlock … --remove” there. What works here: get the files out with --files", "Alleen macOS verwijdert FileVault: sluit de schijf aan op een Mac en voer daar „fpt unlock … --remove” uit. Wat hier wel kan: de bestanden eruit halen met --files"},
 	{"%w\nThe decryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt unlock %s --remove", "%w\nDe ontsleuteling is nog onderbroken, de bestanden zijn pas leesbaar als alles klaar is. NIET formatteren! Hervat met het juiste wachtwoord: fpt unlock %s --remove"},
+	{"System no longer boots (examine and repair Linux or Windows, from the live stick)", "Systeem start niet meer (Linux of Windows onderzoeken en repareren, vanaf de live-stick)"},
+	{"Examine and repair", "Onderzoeken en repareren"},
+	{"Which drive does not boot?", "Welke schijf start niet?"},
+	{"Partition with the system (number, empty = back)", "Partitie met het systeem (nummer, leeg = terug)"},
+	{"Repair now?", "Nu repareren?"},
+	{"There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again.", "Er is geen internet. Kies eerst in het menu punt %d „Netwerk & wifi”, maak verbinding en probeer het hier opnieuw."},
+	{"The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards.", "De schijf zelf vertoont tekenen van een defect. Red eerst de gegevens (menupunt %d), repareer pas daarna."},
 }
 
 func init() { register("nl", nlPairs[:]) }

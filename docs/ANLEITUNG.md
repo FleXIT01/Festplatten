@@ -406,14 +406,18 @@ Das geht nur vom **fpt-Live-Stick** aus: Ein laufendes System kann sich nicht se
 2. **Vom Stick starten** – am defekten Rechner, siehe [Live-System](#rechner-startet-nicht-mehr-live-system).
 3. **Internet** – zum Reparieren von Linux holt fpt die Originalpakete aus dem Netz. Netzwerkkabel anstecken oder im
    Menü Punkt **25** „Netzwerk & WLAN“ wählen. Für Windows braucht es kein Internet.
-4. **Oberfläche aufs Handy holen** – Menüpunkt **20**, QR-Code scannen. Dann **USB & Start** → **System startet nicht**.
-5. **Untersuchen** – Laufwerk wählen, bei einem verschlüsselten System auch das Kennwort eingeben. Dabei wird nur
-   gelesen. fpt sagt in einfachen Worten, was kaputt ist.
-6. **Reparieren** – erst nach Ihrer Bestätigung mit „JA“. Den Rechner dabei eingeschaltet lassen.
-7. **Neu starten** – Stick abziehen. Startet es nicht oder ist etwas schlechter als vorher:
-   **Letzte Reparatur zurücknehmen**.
+4. **Menüpunkt 29 „System startet nicht mehr“** → **1) Untersuchen und reparieren**, dann das Laufwerk wählen. Bei einem
+   verschlüsselten System fragt fpt nach dem Kennwort.
+5. **Untersuchen** – dabei wird nur gelesen. fpt sagt, was kaputt ist.
+6. **Reparieren** – fpt fragt „Jetzt reparieren?“ und vor dem Schreiben noch einmal nach dem Wort „JA“ (bei einem
+   verschlüsselten System auch noch einmal nach dem Kennwort). Den Rechner dabei eingeschaltet lassen.
+7. **Neu starten** – Stick abziehen. Startet es nicht oder ist etwas schlechter als vorher: Punkt **29** →
+   **2) Letzte Reparatur zurücknehmen**.
 
-**Ohne Handy**, direkt am Rechner: im Menü **0** (Beenden) wählen, dann in der Befehlszeile:
+**Lieber am Handy?** Menüpunkt **20** wählen und den QR-Code scannen. Dann **USB & Start** → **System startet nicht**:
+dieselben Schritte mit Knöpfen (**Untersuchen**, **Reparieren**, **Letzte Reparatur zurücknehmen**).
+
+**Als Befehl:** im Menü **0** (Beenden) wählen, dann in der Befehlszeile:
 
 ```bash
 fpt sysrepair                      # sucht alle Laufwerke ab und liest nur

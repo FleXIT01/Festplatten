@@ -4699,6 +4699,13 @@ var esPairs = [...][2]string{
 	{"neither a file nor a link", "ni archivo ni enlace"},
 	{"Only macOS can remove FileVault: connect the drive to a Mac and run “fpt unlock … --remove” there. What works here: get the files out with --files", "FileVault solo lo quita macOS: conecta la unidad a un Mac y ejecuta allí «fpt unlock … --remove». Aquí sí se puede: sacar los archivos con --files"},
 	{"%w\nThe decryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt unlock %s --remove", "%w\nEl descifrado sigue interrumpido, los archivos no se pueden leer hasta que termine. ¡NO formatees! Continúa con la contraseña correcta: fpt unlock %s --remove"},
+	{"System no longer boots (examine and repair Linux or Windows, from the live stick)", "El sistema ya no arranca (examinar y reparar Linux o Windows, desde la memoria live)"},
+	{"Examine and repair", "Examinar y reparar"},
+	{"Which drive does not boot?", "¿Qué unidad no arranca?"},
+	{"Partition with the system (number, empty = back)", "Partición con el sistema (número, vacío = volver)"},
+	{"Repair now?", "¿Reparar ahora?"},
+	{"There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again.", "No hay internet. Primero elige en el menú el punto %d «Red y Wi-Fi», conéctate y vuelve a intentarlo aquí."},
+	{"The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards.", "La propia unidad muestra señales de avería. Primero rescata los datos (punto %d del menú) y solo después repara."},
 }
 
 func init() { register("es", esPairs[:]) }

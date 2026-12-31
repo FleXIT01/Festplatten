@@ -4699,6 +4699,13 @@ var frPairs = [...][2]string{
 	{"neither a file nor a link", "ni fichier ni lien"},
 	{"Only macOS can remove FileVault: connect the drive to a Mac and run “fpt unlock … --remove” there. What works here: get the files out with --files", "Seul macOS supprime FileVault : branchez le disque sur un Mac et lancez-y « fpt unlock … --remove ». Ce qui marche ici : récupérer les fichiers avec --files"},
 	{"%w\nThe decryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt unlock %s --remove", "%w\nLe déchiffrement est toujours interrompu, les fichiers sont illisibles tant que ce n’est pas terminé. Ne formatez PAS ! Reprenez avec le bon mot de passe : fpt unlock %s --remove"},
+	{"System no longer boots (examine and repair Linux or Windows, from the live stick)", "Le système ne démarre plus (examiner et réparer Linux ou Windows, depuis la clé live)"},
+	{"Examine and repair", "Examiner et réparer"},
+	{"Which drive does not boot?", "Quel disque ne démarre pas ?"},
+	{"Partition with the system (number, empty = back)", "Partition du système (numéro, vide = retour)"},
+	{"Repair now?", "Réparer maintenant ?"},
+	{"There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again.", "Pas d’internet. Choisissez d’abord dans le menu le point %d « Réseau et Wi-Fi », connectez-vous, puis réessayez ici."},
+	{"The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards.", "Le disque lui-même montre des signes de panne. Sauvez d’abord les données (point %d du menu), ne réparez qu’ensuite."},
 }
 
 func init() { register("fr", frPairs[:]) }

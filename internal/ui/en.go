@@ -4743,4 +4743,12 @@ var enPairs = [...][2]string{
 	{"weder Datei noch Verknüpfung", "neither a file nor a link"},
 	{"FileVault entfernt nur macOS selbst: das Laufwerk an einem Mac anstecken und dort „fpt unlock … --remove“ aufrufen. Hier geht: Dateien mit --files herausholen", "Only macOS can remove FileVault: connect the drive to a Mac and run “fpt unlock … --remove” there. What works here: get the files out with --files"},
 	{"%w\nDie Entschlüsselung ist noch unterbrochen, die Dateien sind bis zum Ende nicht lesbar. NICHT formatieren! Mit dem richtigen Kennwort fortsetzen: fpt unlock %s --remove", "%w\nThe decryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt unlock %s --remove"},
+	{"System startet nicht mehr (Linux oder Windows untersuchen und reparieren, vom Live-Stick)", "System no longer boots (examine and repair Linux or Windows, from the live stick)"},
+	{"Untersuchen und reparieren", "Examine and repair"},
+	{"Letzte Reparatur zurücknehmen", "Undo the last repair"},
+	{"Welches Laufwerk startet nicht?", "Which drive does not boot?"},
+	{"Partition mit dem System (Nummer, leer = zurück)", "Partition with the system (number, empty = back)"},
+	{"Jetzt reparieren?", "Repair now?"},
+	{"Das Internet fehlt. Zuerst im Menü Punkt %d „Netzwerk & WLAN“ wählen und verbinden, danach hier noch einmal.", "There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again."},
+	{"Das Laufwerk selbst zeigt Zeichen eines Defekts. Zuerst die Daten retten (Menüpunkt %d), erst danach reparieren.", "The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards."},
 }

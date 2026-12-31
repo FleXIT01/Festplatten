@@ -21,7 +21,13 @@ type sysRepairReport struct {
 	Error  string   `json:"error,omitempty"` // Grund aus sysRepairCode
 }
 
+// sysRepairSeen hört mit, wenn das Textmenü wissen muss, was gefunden wurde.
+var sysRepairSeen func(sysRepairReport)
+
 func reportSysRepair(r sysRepairReport) {
+	if sysRepairSeen != nil {
+		sysRepairSeen(r)
+	}
 	if os.Getenv("FPT_GUI") == "" {
 		return
 	}

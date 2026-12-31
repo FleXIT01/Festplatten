@@ -108,6 +108,7 @@ var menuItems = []string{
 	"Diagnose speichern – für Fehlermeldungen (Netzwerk, Treiber, Hardware, Laufwerke; ohne Kennwörter)",
 	"Welches Betriebssystem ist auf einem Laufwerk? (Windows, Linux, macOS, Android – nur lesen)",
 	"Sichern & Wiederherstellen (Laufwerk sichern, Stände, Dateien holen, zurückspielen)",
+	"System startet nicht mehr (Linux oder Windows untersuchen und reparieren, vom Live-Stick)",
 }
 
 // langMenuLabel steht in allen Sprachen da – wer die aktuelle nicht lesen kann, findet so die Auswahl.

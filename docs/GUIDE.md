@@ -370,13 +370,18 @@ parts of the base system are broken. For **Windows** it renews the boot files an
 2. **Boot from the stick** on the broken computer, see [live system](#computer-no-longer-boots-live-system).
 3. **Internet:** to repair Linux, fpt downloads the original packages. Plug in a network cable or choose menu item **25**
    “Network & Wi-Fi”. Windows needs no internet.
-4. **Put the interface on your phone:** menu item **20**, scan the QR code. Then **USB & boot** → **System does not boot**.
-5. **Examine:** choose the drive, and for an encrypted system also enter the password. This only reads. fpt says in plain
-   words what is broken.
-6. **Repair:** only after you confirm with “YES”. Keep the computer switched on.
-7. **Restart** without the stick. If it does not boot, or something is worse than before: **Undo the last repair**.
+4. **Menu item 29 “System no longer boots”** → **1) Examine and repair**, then choose the drive. For an encrypted system
+   fpt asks for the password.
+5. **Examine:** this only reads. fpt says what is broken.
+6. **Repair:** fpt asks “Repair now?” and, before writing, asks you to type “YES” (for an encrypted system also the
+   password once more). Keep the computer switched on.
+7. **Restart** without the stick. If it does not boot, or something is worse than before: item **29** →
+   **2) Undo the last repair**.
 
-**Without a phone**, directly on the computer: choose **0** (Quit) in the menu, then on the command line:
+**Rather use your phone?** Choose menu item **20** and scan the QR code. Then **USB & boot** → **System does not boot**:
+the same steps with buttons (**Examine**, **Repair**, **Undo the last repair**).
+
+**As a command:** choose **0** (Quit) in the menu, then on the command line:
 
 ```bash
 fpt sysrepair                      # searches all drives, read only

@@ -6,6 +6,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ### Neu
 
+- **Textmenü (auch auf dem Live-Stick):** neuer Punkt **29 „System startet nicht mehr“** – untersuchen (liest nur),
+  erst dann die Frage, ob repariert werden soll, mit der Rückfrage des Befehls; dazu „Letzte Reparatur zurücknehmen“.
+  Die Nummern der anderen Punkte bleiben.
 - **Assistent „System startet nicht“** in der Oberfläche (USB & Start): Laufwerk wählen, untersuchen, erst dann
   reparieren – mit Rückfrage. Die letzte Reparatur lässt sich dort zurücknehmen. Vor dem Schreiben prüft fpt, ob noch
   dasselbe Laufwerk steckt. Die Windows-Startreparatur fragt vor dem Anwenden jetzt ebenfalls nach.

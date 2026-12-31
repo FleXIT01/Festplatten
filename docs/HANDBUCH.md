@@ -2019,6 +2019,14 @@ geprüft ist, ob ein echtes Windows nach dem Neuaufbau startet.
 
 ### System startet nicht (`fpt sysrepair`)
 
+**Vom fpt-Live-Stick, im Menü:** Punkt **29 „System startet nicht mehr“** → **1) Untersuchen und reparieren** →
+Laufwerk wählen. Zuerst wird nur gelesen; danach fragt fpt „Jetzt reparieren?“ und vor dem Schreiben nach dem Wort „JA“.
+Zurücknehmen: Punkt 29 → **2)**. Fehlt das Internet, zuerst Punkt **25 „Netzwerk & WLAN“**.
+
+**Am Handy:** Menüpunkt **20**, QR-Code scannen, dann *USB & Start → System startet nicht*.
+
+**Als Befehl:**
+
 ```bash
 sudo fpt sysrepair                        # sucht auf allen Laufwerken, liest nur
 sudo fpt sysrepair /dev/sda               # ein Laufwerk untersuchen
@@ -2027,8 +2035,7 @@ sudo fpt sysrepair /dev/sda --part 3      # bei mehreren Systemen: welches
 sudo fpt sysrepair /dev/sda --undo        # die letzte Reparatur zurücknehmen
 ```
 
-Am besten vom fpt-Live-Stick; das laufende System kann sich nicht selbst reparieren. In der Oberfläche: *USB & Start →
-System startet nicht*.
+Am besten vom fpt-Live-Stick; das laufende System kann sich nicht selbst reparieren.
 
 **Linux** (apt, rpm, pacman; Intel und AMD): fpt prüft Kernel, Treiber, Startarchiv, GRUB bzw. systemd-boot, `fstab`,
 eine volle `/boot` und die Dateien der Pakete, auch auf LUKS, LVM und btrfs. Repariert wird mit dem sanftesten Mittel,
