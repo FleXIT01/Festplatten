@@ -37,7 +37,7 @@ jobs:
           sudo apt-get install -y -qq --no-install-recommends 7zip bzip2 cryptsetup-bin dosfstools e2fsprogs ewf-tools \
             exfatprogs fdisk ffmpeg gdisk genisoimage groff gzip lzfse mtools ntfs-3g openssl poppler-utils python3 \
             qemu-utils sqlite3 squashfs-tools wimtools dcmtk djvulibre-bin xorriso xz-utils zbar-tools zip zstd
-      - run: go test ./...
+      - run: go test -timeout 30m ./...
         env:
           FPT_NEED_TOOLS: "1" # kein Vergleich darf still ausfallen
       - name: Laufwerkszugriffe an echten Blockgeräten (Loop, als root)

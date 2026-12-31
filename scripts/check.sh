@@ -42,11 +42,11 @@ for t in linux/amd64 linux/386 linux/arm linux/arm64 windows/amd64 windows/386 w
 done
 
 schritt "Tests"
-lauf "go test (64 Bit)" go test ./...
+lauf "go test (64 Bit)" go test -timeout 30m ./...
 # 32 Bit: Die VeraCrypt-Referenztests leiten Schlüssel mit den echten Rundenzahlen ab (bis 500 000 je
 # Verfahren); ohne 64-Bit-Register dauert das im Paket fde rund 8–9 Minuten. Unter Last überschritt es
 # Gos Standardlimit von 10 Minuten je Paket – daher ein ausdrückliches, großzügiges Limit.
-lauf "go test (32 Bit)" env GOARCH=386 go test -timeout 30m ./...
+lauf "go test (32 Bit)" env GOARCH=386 go test -timeout 60m ./...
 # (Testdateien für Windows/macOS prüft „go vet“ oben mit)
 
 schritt "Kreuzkompilieren (alle Programme)"
