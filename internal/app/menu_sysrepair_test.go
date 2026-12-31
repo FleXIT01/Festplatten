@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -46,6 +47,9 @@ func menuTyped(t *testing.T, input string, f func()) string {
 // „System startet nicht mehr“ im Textmenü: erst untersuchen, dann fragen. Geschrieben wird nur über den Befehl selbst,
 // ohne --yes und ohne --force, damit seine Rückfrage bleibt.
 func TestMenuSysRepair(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("außerhalb von Linux nennt der Menüpunkt nur den Live-Stick")
+	}
 	if menuItems[len(menuItems)-1] != "System startet nicht mehr (Linux oder Windows untersuchen und reparieren, vom Live-Stick)" {
 		t.Fatal("der neue Punkt steht nicht am Ende: keine vorhandene Nummer darf sich verschieben")
 	}
