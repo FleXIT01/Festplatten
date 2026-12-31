@@ -34,7 +34,7 @@ jobs:
       # Die VeraCrypt-Referenztests im Paket fde dauern je nach Runner sehr unterschiedlich: auf langsamen über Gos
       # Standardlimit von 10 Minuten je Paket, als 32-Bit-Programm über 30 Minuten. Daher ausdrückliche Limits wie in
       # scripts/check.sh.
-      - run: go test -count=1 -timeout 30m ./...
+      - run: go test -count=1 ./... -timeout 30m
       - run: GOARCH=386 go test -count=1 -timeout 60m ./...
 
   binaries:
