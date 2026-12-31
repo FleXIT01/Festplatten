@@ -325,7 +325,7 @@ func (k *keepJob) resume(t *keepTarget, dir, target string) error {
 		fde.RemoveInPlaceJournal(base)
 		return fmt.Errorf("%w – einfach neu starten (mit --keep)", err)
 	case errors.Is(err, fde.ErrInPlacePassword):
-		return err
+		return fmt.Errorf("%w\nDie Verschlüsselung ist noch unterbrochen, die Dateien sind bis zum Ende nicht lesbar. NICHT formatieren! Mit dem richtigen Kennwort fortsetzen: fpt encrypt %s --resume", err, k.resumeArgs(target))
 	case err != nil:
 		return k.interrupted(err, target)
 	}

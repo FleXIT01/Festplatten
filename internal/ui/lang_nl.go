@@ -4706,6 +4706,7 @@ var nlPairs = [...][2]string{
 	{"Repair now?", "Nu repareren?"},
 	{"There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again.", "Er is geen internet. Kies eerst in het menu punt %d „Netwerk & wifi”, maak verbinding en probeer het hier opnieuw."},
 	{"The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards.", "De schijf zelf vertoont tekenen van een defect. Red eerst de gegevens (menupunt %d), repareer pas daarna."},
+	{"%w\nThe encryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt encrypt %s --resume", "%w\nDe versleuteling is nog onderbroken, de bestanden zijn tot het einde niet leesbaar. NIET formatteren! Hervatten met het juiste wachtwoord: fpt encrypt %s --resume"},
 }
 
 func init() { register("nl", nlPairs[:]) }

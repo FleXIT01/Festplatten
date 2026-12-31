@@ -1413,6 +1413,22 @@ Ein verschlüsseltes Laufwerk dauerhaft in ein offenes umwandeln:
 FPT_KEY=… fpt decrypt /dev/sdb entschluesselt.img    # oder direkt auf ein Ziel-Laufwerk
 ```
 
+Oder die Verschlüsselung direkt auf dem Laufwerk entfernen, **die Dateien bleiben** (Oberfläche: **Dauerhaft
+entschlüsseln** → „Verschlüsselung entfernen, Daten bleiben“):
+
+```bash
+sudo fpt unlock /dev/sdb --remove                      # nach einer Unterbrechung: derselbe Befehl macht weiter
+sudo fpt unlock /dev/sdb --remove --journal /dev/sdc   # im Live-System: Stand auf einem zweiten USB-Stick merken
+```
+
+* **Welche Art wo:** LUKS und VeraCrypt auf jedem System, BitLocker nur unter Windows, FileVault nur unter macOS.
+* **Unterbrechung und Stromausfall** (LUKS, VeraCrypt): Bis zum Ende ist das Laufwerk nicht lesbar. **Nicht formatieren**,
+  sondern am selben Rechner denselben Befehl noch einmal aufrufen (Oberfläche: **Unterbrochene Entschlüsselung
+  fortsetzen**). Den Stand merkt sich fpt im Einstellungsordner des Benutzers oder dort, wohin `--journal` zeigt. Dieses
+  Journal bis zum Ende nicht löschen.
+* **Defekte Sektoren:** fpt hält an. `--skip-bad` ersetzt sie durch Nullen.
+* Wichtige Dateien vorher sichern. Danach kann jeder das Laufwerk ohne Kennwort lesen.
+
 Alle diese Funktionen sind nur für eigene Datenträger bzw. mit Erlaubnis des Besitzers gedacht.
 
 ## 7. NAS und RAID

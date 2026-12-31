@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -13,7 +14,7 @@ import (
 // gpgKey erzeugt mit dem echten GnuPG einen Schlüssel samt Unterschlüssel zum Signieren und liefert den Aufruf von gpg.
 func gpgKey(t *testing.T, algo, subAlgo string) (run func(args ...string) []byte, dir string) {
 	t.Helper()
-	if _, err := exec.LookPath("gpg"); err != nil {
+	if _, err := exec.LookPath("gpg"); err != nil || runtime.GOOS == "windows" { // das gpg von Git versteht keine Windows-Pfade
 		t.Skip("gpg fehlt")
 	}
 	dir, err := os.MkdirTemp("", "pgp") // kurzer Pfad: der gpg-agent legt darin einen Socket an

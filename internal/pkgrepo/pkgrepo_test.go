@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -48,6 +49,9 @@ func TestAptSources(t *testing.T) {
 
 // TestRooted: Verknüpfungen dürfen nie aus dem reparierten System hinausführen.
 func TestRooted(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("gebraucht wird es nur für Linux-Systeme")
+	}
 	r := t.TempDir()
 	os.MkdirAll(r+"/usr/lib", 0o755)
 	os.Symlink("usr/lib", r+"/lib")
@@ -94,7 +98,7 @@ func TestCompareDeb(t *testing.T) {
 // aptServer stellt eine kleine, mit echtem GnuPG signierte Paketquelle bereit.
 func aptServer(t *testing.T) (root string, files map[string][]byte, c *distro.Client) {
 	t.Helper()
-	if _, err := exec.LookPath("gpg"); err != nil {
+	if _, err := exec.LookPath("gpg"); err != nil || runtime.GOOS == "windows" { // das gpg von Git versteht keine Windows-Pfade
 		t.Skip("gpg fehlt")
 	}
 	home, err := os.MkdirTemp("", "repo")

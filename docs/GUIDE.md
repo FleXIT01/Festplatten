@@ -489,6 +489,10 @@ Windows boots after the rebuild. So back up important data first if you can.
   ext4. The drive cannot be used until fpt has finished. If it is unplugged or the power fails, choose **Resume an
   interrupted encryption** on the same computer and **never format it**, even if Windows suggests it. A backup of
   important files is still advisable. “Erase and set up the drive anew” empties the drive.
+* **Remove the encryption again:** **Encryption** → **Decrypt permanently** → “Remove the encryption, data stays”. LUKS and VeraCrypt work on every system,
+  BitLocker only on Windows, FileVault only on a Mac. Do not unplug the drive and keep the computer switched on. If it
+  stops with LUKS or VeraCrypt anyway, choose **Resume an interrupted decryption** on the same computer and **never format the drive**. Back up
+  important files first.
 * **Clean an infected disk:** **Secure erase** → **Safely clean an infected drive**, or `fpt clean DEVICE --proof`.
   fpt mounts and runs nothing; it overwrites the whole drive (boot sectors, EFI partition, HPA included),
   checks that nothing is recoverable and creates a fresh partition. Never plug an infected disk into a

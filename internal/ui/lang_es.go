@@ -4706,6 +4706,7 @@ var esPairs = [...][2]string{
 	{"Repair now?", "¿Reparar ahora?"},
 	{"There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again.", "No hay internet. Primero elige en el menú el punto %d «Red y Wi-Fi», conéctate y vuelve a intentarlo aquí."},
 	{"The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards.", "La propia unidad muestra señales de avería. Primero rescata los datos (punto %d del menú) y solo después repara."},
+	{"%w\nThe encryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt encrypt %s --resume", "%w\nEl cifrado sigue interrumpido; los archivos no se podrán leer hasta que termine. ¡NO formatear! Continuar con la contraseña correcta: fpt encrypt %s --resume"},
 }
 
 func init() { register("es", esPairs[:]) }

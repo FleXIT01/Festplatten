@@ -4751,4 +4751,5 @@ var enPairs = [...][2]string{
 	{"Jetzt reparieren?", "Repair now?"},
 	{"Das Internet fehlt. Zuerst im Menü Punkt %d „Netzwerk & WLAN“ wählen und verbinden, danach hier noch einmal.", "There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again."},
 	{"Das Laufwerk selbst zeigt Zeichen eines Defekts. Zuerst die Daten retten (Menüpunkt %d), erst danach reparieren.", "The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards."},
+	{"%w\nDie Verschlüsselung ist noch unterbrochen, die Dateien sind bis zum Ende nicht lesbar. NICHT formatieren! Mit dem richtigen Kennwort fortsetzen: fpt encrypt %s --resume", "%w\nThe encryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt encrypt %s --resume"},
 }

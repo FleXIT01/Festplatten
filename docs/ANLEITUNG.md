@@ -575,6 +575,11 @@ nicht benutzen. Wird es vorher abgesteckt oder fällt der Strom aus: am selben R
 fortsetzen** wählen und **auf keinen Fall formatieren**, auch wenn Windows das vorschlägt. Eine Sicherung wichtiger
 Dateien ist trotzdem ratsam. Mit „löschen und Laufwerk neu anlegen“ wird das Laufwerk geleert.
 
+**Verschlüsselung wieder entfernen:** **Verschlüsselung** → **Dauerhaft entschlüsseln** → „Verschlüsselung entfernen, Daten
+bleiben“. LUKS und VeraCrypt gehen auf jedem System, BitLocker nur unter Windows, FileVault nur auf dem Mac. Das Laufwerk
+nicht abstecken und den Rechner eingeschaltet lassen. Bricht es bei LUKS oder VeraCrypt trotzdem ab: am selben Rechner
+**Unterbrochene Entschlüsselung fortsetzen** wählen und **auf keinen Fall formatieren**. Wichtige Dateien vorher sichern.
+
 ### Kommandozeile
 
 Alles geht auch ohne Oberfläche, z. B. für Skripte. Jeder Assistent zeigt den passenden Befehl.

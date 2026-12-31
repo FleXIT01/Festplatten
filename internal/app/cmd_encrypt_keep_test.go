@@ -202,6 +202,8 @@ func TestEncryptKeep(t *testing.T) {
 			t.Setenv("FPT_KEY", "falsches-Kennwort")
 			if err := cmdEncrypt([]string{img, "--resume", "--journal", jr}); !errors.Is(err, fde.ErrInPlacePassword) {
 				t.Fatalf("falsches Kennwort: %v", err)
+			} else if !strings.Contains(err.Error(), "NICHT formatieren") || !strings.Contains(err.Error(), "--resume") {
+				t.Errorf("falsches Kennwort: Warnung und Fortsetzen-Befehl fehlen: %v", err)
 			}
 			t.Setenv("FPT_KEY", "Pruef-Kennwort-2026")
 			if err := cmdEncrypt([]string{img, "--resume", "--journal", t.TempDir()}); err == nil || !strings.Contains(err.Error(), "NICHT formatieren") {

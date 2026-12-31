@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.17.0] – 2026-12-31
 
 ### Neu
 
@@ -40,8 +40,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 - **FileVault unter Linux und Windows:** Beim Entfernen der Verschlüsselung hieß es, das Laufwerk sei nicht
   verschlüsselt. Jetzt sagt fpt, dass das nur ein Mac kann.
-- **Falsches Kennwort beim Fortsetzen der Entschlüsselung:** fpt sagt jetzt dazu, dass sie noch unterbrochen ist und
-  nicht formatiert werden darf.
+- **Falsches Kennwort beim Fortsetzen (Verschlüsseln und Entschlüsseln):** fpt sagt jetzt dazu, dass die Arbeit noch
+  unterbrochen ist und nicht formatiert werden darf.
 
 ## [2.16.1] – 2026-12-29
 
