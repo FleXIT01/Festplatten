@@ -54,7 +54,7 @@ jobs:
         with:
           go-version: stable
       - run: GOARCH=386 go vet ./...
-      - run: GOARCH=386 go test -timeout 30m ./... # fde braucht als 32-Bit-Programm fast 10 Minuten
+      - run: GOARCH=386 go test -timeout 60m ./... # fde braucht als 32-Bit-Programm je nach Rechner 17 bis über 30 Minuten
       - run: GOOS=linux GOARCH=arm go vet ./...
 
   systeme:
