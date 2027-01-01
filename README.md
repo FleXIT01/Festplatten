@@ -195,6 +195,7 @@ Programm (Flexera Policy Tool).
 | `fpt-macos-universal` / `fpt-macos-arm64` / `fpt-macos-amd64` | macOS 11+ für das Terminal (Universal / Apple Silicon / Intel) |
 | `fpt-macos-legacy-amd64` | macOS 10.13 – 10.15 |
 | `fpt-live.iso` | **bootfähiges Rettungssystem** (CD/DVD/USB, BIOS + UEFI + Secure Boot) |
+| `fpt-live-arm64.iso` | ab 2.18.0: dasselbe für **ARM-PCs mit UEFI** und **Raspberry Pi 3, 4, 5 und Zero 2** |
 | `fpt-fernbedienung.apk` | **Android-App „fpt Fernbedienung“**: QR-Code scannen, Oberfläche ohne Zertifikatswarnung bedienen, aktualisiert sich mit einem Tipp (iPhone: Web-App über „Zum Home-Bildschirm“) |
 | `boot-assets/` | Bootbausteine für Multiboot- und Windows-Sticks (liegen auch im Live-ISO unter `/fpt-assets`; fehlen sie, lädt fpt sie automatisch) |
 
@@ -296,18 +297,21 @@ degradierten RAID 5 aus VHDX-Dateien.
 
 ### Wenn der Rechner nicht mehr startet
 
-Vom fpt-Live-Stick aus untersucht `fpt sysrepair` ein installiertes Linux (apt, rpm oder pacman, Intel und AMD) und
-repariert es; bei Windows erneuert es Startdateien und Startmenü. Zuerst wird nur gelesen, repariert erst nach einem Ja,
+Vom fpt-Live-Stick aus untersucht `fpt sysrepair` ein installiertes Linux (Debian, Ubuntu,
+Fedora, openSUSE, Arch, Alpine, Void und Verwandte, auf ARM Raspberry Pi OS und Ubuntu) und repariert es; bei Windows erneuert es
+Startdateien und Startmenü. Zerstörte Windows-Systemdateien ersetzt der Reparatur-Stick aus deiner eigenen Windows-ISO
+(`fpt usb windows ISO GERÄT --repair`). Zuerst wird nur gelesen, repariert erst nach einem Ja,
 und die letzte Reparatur lässt sich zurücknehmen. Grenzen: Überschriebene eigene Dateien kommen nicht zurück, kein
-macOS, nach einem Virus ist das System nicht sauber, ARM, Alpine und Void sind erst für 2.18.0 geplant, Systeme mit
-schreibgeschütztem Kern bleiben unverändert. Erprobt ist die Reparatur bisher nur in virtuellen Rechnern.
+macOS, nach einem Virus ist das System nicht sauber, Systeme mit
+schreibgeschütztem Kern bleiben unverändert. ARM, Alpine, Void und der
+Windows-Reparatur-Stick kommen mit 2.18.0 und werden noch geprüft. Erprobt ist die Reparatur bisher nur in virtuellen Rechnern.
 [Schritt für Schritt](docs/ANLEITUNG.md#mein-rechner-startet-nicht-mehr)
 
 ### USB-Sticks, Live-System, Hersteller
 
 | Funktion | Befehl | Besonderheiten |
 |---|---|---|
-| **fpt-Live-Stick erstellen** | `fpt usb live GERÄT` | eigener Assistent in der Oberfläche („USB & Start → fpt-Live-Stick erstellen“): findet die `fpt-live.iso` selbst oder lädt sie (Prüfsumme wird geprüft), nur noch Stick wählen |
+| **fpt-Live-Stick erstellen** | `fpt usb live GERÄT` | für Intel/AMD oder mit `--arch arm64` für ARM-PCs und Raspberry Pi; eigener Assistent in der Oberfläche („USB & Start → fpt-Live-Stick erstellen“): findet die `fpt-live.iso` selbst oder lädt sie (Prüfsumme wird geprüft), nur noch Stick wählen |
 | **fpt-Live-Stick aktualisieren** | `fpt usb update [GERÄT]` | bringt einen vorhandenen fpt-Live-Stick auf die neueste Version, ohne ihn neu zu erstellen: erkennt Stick und Version, lädt die neueste `fpt-live.iso` (Prüfsumme wird geprüft), schreibt nur die Änderungen und prüft alles nach; geht auch im Live-System für den eigenen Startstick (neue Version ab dem nächsten Start) |
 | **Linux-Stick** (PC + ARM) | `fpt usb linux NAME GERÄT` | Ubuntu, Kubuntu, Xubuntu, Mint, Debian, Fedora, openSUSE, Arch, Alpine, Kali für PCs; Raspberry Pi OS, Ubuntu für Pi, Fedora/Debian/openSUSE/Alpine/Kali für ARM – **aktuelle Version** von der offiziellen Seite, **SHA-256 geprüft**, Fortsetzen nach Abbruch, `.img.xz/.zst/.gz` beim Schreiben entpackt, alte GPT-Reste am Stick-Ende entfernt, vollständig verifiziert; auf Wunsch mit **Datenspeicher** (Ubuntu, Mint, Debian Live, Kali Live: `--persistence`) oder fertig eingerichtetem **Raspberry Pi** (Benutzer, WLAN, SSH) |
 | Stick zurücksetzen | `fpt usb reset GERÄT` | nach Linux-/Installationssticks wieder ein normaler FAT32-Datenstick über die ganze Größe; wahlweise exFAT oder ext4 (`--fs`) |

@@ -110,6 +110,7 @@ Good to know:
 | `fpt-macos-app.zip` | **macOS app** (Intel + Apple Silicon) |
 | `fpt-macos-universal` / `-arm64` / `-amd64` / `-legacy-amd64` | macOS for the terminal (11+, legacy: 10.13–10.15) |
 | `fpt-live.iso` | **bootable rescue system** (CD/DVD/USB, BIOS + UEFI + Secure Boot, network boot) |
+| `fpt-live-arm64.iso` | from 2.18.0: the same for **ARM PCs with UEFI** and **Raspberry Pi 3, 4, 5 and Zero 2** |
 | `fpt-fernbedienung.apk` | **Android app “fpt Remote”**: scan the QR code, use the interface without a certificate warning, updates itself with one tap (iPhone: web app via “Add to Home Screen”) |
 
 Drive access needs **administrator** or **root** rights. Files and images can be processed without them.
@@ -223,18 +224,19 @@ RAID 5 made of VHDX files.
 
 ### When the computer no longer boots
 
-From the fpt live stick, `fpt sysrepair` examines an installed Linux (apt, rpm or pacman, Intel and AMD) and repairs it;
-for Windows it renews the boot files and the boot menu. It reads first, repairs only after a yes, and the last repair can
-be undone. Limits: your own overwritten files do not come back, no macOS, after a virus the system is not clean, ARM,
-Alpine and Void are planned for 2.18.0, systems with a read-only core are left unchanged. So far the repair has only been
-tested in virtual machines.
+From the fpt live stick, `fpt sysrepair` examines an installed Linux (Debian, Ubuntu, Fedora, openSUSE, Arch, Alpine,
+Void and relatives, on ARM Raspberry Pi OS and Ubuntu) and repairs it; for Windows it renews the boot files and the boot menu.
+Destroyed Windows system files are replaced by the repair stick made from your own Windows ISO
+(`fpt usb windows ISO DEVICE --repair`). It reads first, repairs only after a yes, and the last repair can
+be undone. Limits: your own overwritten files do not come back, no macOS, after a virus the system is not clean, systems with a read-only core are left unchanged. ARM, Alpine, Void and the
+Windows repair stick arrive with 2.18.0 and are still being tested. So far the repair has only been tested in virtual machines.
 [Step by step](docs/GUIDE.md#my-computer-no-longer-boots)
 
 ### USB sticks, live system
 
 | Function | Command | Notes |
 |---|---|---|
-| **Create fpt live stick** | `fpt usb live DEVICE` | dedicated wizard in the GUI (“USB & boot → Create fpt live stick”): finds the `fpt-live.iso` itself or downloads it (checksum verified), then just pick the stick |
+| **Create fpt live stick** | `fpt usb live DEVICE` | for Intel/AMD, or with `--arch arm64` for ARM PCs and Raspberry Pi; dedicated wizard in the GUI (“USB & boot → Create fpt live stick”): finds the `fpt-live.iso` itself or downloads it (checksum verified), then just pick the stick |
 | **Update fpt live stick** | `fpt usb update [DEVICE]` | brings an existing fpt live stick to the latest version without recreating it: detects the stick and its version, downloads the latest `fpt-live.iso` (checksum verified), writes only the changed parts and verifies everything; also works inside the live system for its own boot stick (the new version applies from the next start) |
 | **Linux stick** (PC + ARM) | `fpt usb linux NAME DEVICE` | Ubuntu, Kubuntu, Xubuntu, Mint, Debian, Fedora, openSUSE, Arch, Alpine, Kali for PCs; Raspberry Pi OS, Ubuntu for Pi, Fedora/Debian/openSUSE/Alpine/Kali for ARM – **current version** from the official site, **SHA-256 verified**, resumes after interruption, `.img.xz/.zst/.gz` decompressed while writing, old GPT remnants at the end of the stick removed, fully verified; optionally with **data storage** (Ubuntu, Mint, Debian Live, Kali Live: `--persistence`) or a **Raspberry Pi** set up in advance (user, Wi-Fi, SSH) |
 | Reset stick | `fpt usb reset DEVICE` | after Linux/installer sticks: a normal FAT32 data stick over the full size again; optionally exFAT or ext4 (`--fs`) |

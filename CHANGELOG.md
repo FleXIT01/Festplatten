@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+- **Systemreparatur für ARM:** fpt repariert jetzt auch Raspberry Pi OS (ab Version 12), Ubuntu am Raspberry Pi und Ubuntu auf ARM-PCs. Am Raspberry Pi
+  legt es auch eine zerstörte Startpartition samt Firmware, `config.txt` und `cmdline.txt` neu an.
+- **Live-Stick für ARM:** `fpt-live-arm64.iso` startet auf ARM-PCs mit UEFI und auf Raspberry Pi 3, 4, 5 und Zero 2. Erstellen mit
+  `fpt usb live GERÄT --arch arm64`.
+- **Systemreparatur für Alpine und Void**, auch wenn die Paketdatenbank zerstört ist.
+- **Windows-Reparatur-Stick:** `fpt usb windows ISO GERÄT --repair` macht aus deiner Windows-ISO einen Stick, der ein kaputtes Windows repariert:
+  hängende Updates zurücknehmen, zerstörte Systemdateien samt Kernel ersetzen, Startmenü neu anlegen. Die Arbeit machen Microsofts eigene Werkzeuge.
+- **Debian und Ubuntu ganz ohne Paketliste:** Ist die Liste samt allen Sicherungen zerstört, baut fpt sie aus den Dateilisten, dem Protokoll und den
+  Paketquellen neu auf.
+- **Falsche Uhr:** Ein Raspberry Pi ohne eigene Uhr beginnt im Jahr 1970, dann scheitern Paketquellen, und auf Zertifikaten steht ein falsches Datum. Der
+  ARM-Live-Stick und die Systemreparatur stellen eine offensichtlich falsche Uhr jetzt nach dem Internet.
+- **Startdatei von Windows:** `fpt bootrepair` nimmt auf ARM und bei 32 Bit den richtigen Dateinamen.
 - **Systemreparatur:** fpt erkennt jetzt, für welchen Prozessor das kaputte System gebaut ist. Passt es nicht zum Rechner (z. B. die SD-Karte eines
   Raspberry Pi im PC oder ein altes Linux mit 32 Bit), sagt fpt das und ändert nichts.
 - **Systemreparatur, Fehlalarm behoben:** Hat ein Paket die Datei eines anderen absichtlich verlegt (`dpkg-divert`), hielt fpt sie
