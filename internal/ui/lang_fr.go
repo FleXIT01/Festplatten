@@ -4785,6 +4785,7 @@ var frPairs = [...][2]string{
 	{"%s was destroyed, with no backup. I am rebuilding the list of users from the remaining files.", "%s était détruit, sans sauvegarde. Je reconstruis la liste des utilisateurs à partir des autres fichiers."},
 	{"%s is destroyed and there is no backup. Logging in may not work afterwards.", "%s est détruit et il n’y a pas de sauvegarde. La connexion pourrait ne plus fonctionner ensuite."},
 	{"System repair: %s", "Réparation du système : %s"},
+	{"For the repair I add the official package sources that are missing here: %s.", "Pour la réparation, j’ajoute les sources de paquets officielles qui manquent ici : %s."},
 }
 
 func init() { register("fr", frPairs[:]) }

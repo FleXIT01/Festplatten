@@ -38,7 +38,15 @@ type Apt struct {
 
 // AptSources liest die eingetragenen Quellen. Fehlen sie oder sind sie unlesbar, gelten die üblichen der Distribution.
 func AptSources(root string) ([]AptSource, error) {
-	var out []AptSource
+	out := append(ownSources(root), missingSources(root)...)
+	if len(out) == 0 {
+		return nil, errors.New("keine Paketquellen gefunden und die Distribution ist unbekannt")
+	}
+	return out, nil
+}
+
+// ownSources sind die lesbaren Quellen, die im System selbst eingetragen sind.
+func ownSources(root string) (out []AptSource) {
 	for _, f := range aptFiles(root) {
 		b, err := readRooted(root, f)
 		if err != nil || !isText(b) {
@@ -50,20 +58,23 @@ func AptSources(root string) ([]AptSource, error) {
 			out = append(out, parseList(string(b))...)
 		}
 	}
-	official := officialSources(root)
-	for _, d := range official { // die Reparatur braucht die Quellen der Distribution selbst, auch wenn nur fremde da sind
+	return out
+}
+
+// missingSources sind die Quellen der Distribution selbst, die im System nicht eingetragen sind. Die Reparatur braucht sie
+// trotzdem. Was schon da ist, darf nicht doppelt hinein: Mit anderem Schlüssel dabei bricht apt ganz ab.
+func missingSources(root string) (out []AptSource) {
+	own := ownSources(root)
+	for _, d := range officialSources(root) {
 		found := false
-		for _, s := range out {
+		for _, s := range own {
 			found = found || s.Suite == d.Suite && isPiHost(s.URI) == isPiHost(d.URI)
 		}
 		if !found {
 			out = append(out, d)
 		}
 	}
-	if len(out) == 0 {
-		return nil, errors.New("keine Paketquellen gefunden und die Distribution ist unbekannt")
-	}
-	return out, nil
+	return out
 }
 
 func aptFiles(root string) []string {
@@ -76,14 +87,20 @@ func isText(b []byte) bool { return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 }
 const ubuntuPorts = "http://ports.ubuntu.com/ubuntu-ports"
 
 // BrokenAptFiles nennt Quellenlisten, die mit Müll überschrieben sind; daran scheitert apt ganz. list ist ein Ersatz mit
-// den offiziellen Quellen, leer bei unbekannter Distribution.
+// den offiziellen Quellen, die sonst fehlen; leer bei unbekannter Distribution.
 func BrokenAptFiles(root, arch string) (files []string, list string) {
 	for _, f := range aptFiles(root) {
 		if b, err := readRooted(root, f); err == nil && !isText(b) {
 			files = append(files, f)
 		}
 	}
-	for _, s := range officialSources(root) {
+	list, _ = MissingAptList(root, arch)
+	return files, list
+}
+
+// MissingAptList nennt die offiziellen Quellen, die im System nicht eingetragen sind, im Format von sources.list.
+func MissingAptList(root, arch string) (list string, suites []string) {
+	for _, s := range missingSources(root) {
 		opt := ""
 		if s.SignedBy != "" {
 			opt = "[signed-by=" + s.SignedBy + "] "
@@ -92,8 +109,9 @@ func BrokenAptFiles(root, arch string) (files []string, list string) {
 			s.URI = strings.Replace(s.URI, "http://archive.ubuntu.com/ubuntu", ubuntuPorts, 1)
 		}
 		list += "deb " + opt + s.URI + " " + s.Suite + " " + strings.Join(s.Components, " ") + "\n"
+		suites = append(suites, s.Suite)
 	}
-	return files, list
+	return list, suites
 }
 
 func parseList(s string) []AptSource {
@@ -189,6 +207,13 @@ func parseDeb822(s string) []AptSource {
 func officialSources(root string) []AptSource {
 	osr := OSRelease(root)
 	out := defaultSources(osr)
+	for i, s := range out {
+		if name := map[string]string{"ubuntu.com": "ubuntu", "debian.org": "debian"}[lastTwo(hostOf(s.URI))]; name != "" {
+			if l := globRooted(root, "/usr/share/keyrings", name+"-archive-keyring.pgp", name+"-archive-keyring.gpg"); len(l) > 0 {
+				out[i].SignedBy = l[0]
+			}
+		}
+	}
 	if _, err := readRooted(root, "/etc/rpi-issue"); err == nil && osr["ID"] == "debian" && len(out) > 0 { // Raspberry Pi OS: Debian und dazu Kernel und Firmware
 		pi := AptSource{URI: "http://archive.raspberrypi.com/debian", Suite: osr["VERSION_CODENAME"], Components: []string{"main"}}
 		if l := globRooted(root, "/usr/share/keyrings", "raspberrypi-archive-keyring.pgp", "raspberrypi-archive-keyring.gpg"); len(l) > 0 {
@@ -197,6 +222,14 @@ func officialSources(root string) []AptSource {
 		out = append(out, pi)
 	}
 	return out
+}
+
+func lastTwo(host string) string {
+	p := strings.Split(host, ".")
+	if len(p) > 2 {
+		p = p[len(p)-2:]
+	}
+	return strings.Join(p, ".")
 }
 
 func isPiHost(uri string) bool {

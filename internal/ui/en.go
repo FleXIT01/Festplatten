@@ -4830,4 +4830,5 @@ var enPairs = [...][2]string{
 	{"%s war zerstört, ohne Sicherung. Ich baue die Liste der Benutzer aus den übrigen Dateien neu auf.", "%s was destroyed, with no backup. I am rebuilding the list of users from the remaining files."},
 	{"%s ist zerstört, und eine Sicherung gibt es nicht. Anmelden könnte danach nicht gehen.", "%s is destroyed and there is no backup. Logging in may not work afterwards."},
 	{"Systemreparatur: %s", "System repair: %s"},
+	{"Für die Reparatur nehme ich die offiziellen Paketquellen dazu, die hier fehlen: %s.", "For the repair I add the official package sources that are missing here: %s."},
 }

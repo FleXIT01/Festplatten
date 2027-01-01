@@ -60,3 +60,32 @@ func TestPiSources(t *testing.T) {
 		t.Error("der Schlüssel fehlt")
 	}
 }
+
+// Fehlt eine offizielle Quelle, bekommt apt genau diese dazu. Was schon eingetragen ist, kommt nicht doppelt hinein.
+func TestMissingAptList(t *testing.T) {
+	root := t.TempDir()
+	put := func(p, s string) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, p), []byte(s), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("/etc/os-release", "ID=ubuntu\nVERSION_CODENAME=noble\n")
+	put("/usr/share/keyrings/ubuntu-archive-keyring.gpg", "x")
+	put("/etc/apt/sources.list.d/ubuntu.sources", "Types: deb\nURIs: http://ports.ubuntu.com/ubuntu-ports/\nSuites: noble noble-security\nComponents: main\n")
+	list, suites := MissingAptList(root, "arm64")
+	want := "deb [signed-by=/usr/share/keyrings/ubuntu-archive-keyring.gpg] http://ports.ubuntu.com/ubuntu-ports noble-updates main restricted universe\n"
+	if list != want || len(suites) != 1 || suites[0] != "noble-updates" {
+		t.Errorf("%q %v", list, suites)
+	}
+	put("/etc/apt/sources.list.d/kaputt.list", "\x00\xff")
+	if files, l := BrokenAptFiles(root, "arm64"); len(files) != 1 || l != want {
+		t.Errorf("%v %q", files, l)
+	}
+	put("/etc/apt/sources.list", "deb http://spiegel.example/ubuntu noble-updates main\n")
+	if list, _ := MissingAptList(root, "arm64"); list != "" {
+		t.Errorf("doppelt: %q", list)
+	}
+}

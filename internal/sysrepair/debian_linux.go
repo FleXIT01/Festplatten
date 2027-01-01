@@ -141,9 +141,47 @@ func (d *debian) reinstall(in *Inside) error {
 	if out, err := in.Run(10*time.Minute, "dpkg", "--configure", "-a", "--force-confold"); err != nil {
 		d.log("dpkg meldet: %s", tail(out))
 	}
-	if out, err := in.Run(10*time.Minute, "apt-get", "update"); err != nil {
-		return fmt.Errorf("%w\n%s", err, tail(out))
+	done, err := d.moreSources()
+	if err != nil {
+		return err
 	}
+	if out, err := in.Run(10*time.Minute, "apt-get", "update"); err != nil {
+		// Für sehr alte Systeme gibt es manche offizielle Quelle nicht mehr. Dann nur mit den eigenen.
+		if err := done(); err != nil {
+			return err
+		}
+		done = func() error { return nil }
+		if _, err2 := in.Run(10*time.Minute, "apt-get", "update"); err2 != nil {
+			return fmt.Errorf("%w\n%s", err, tail(out))
+		}
+	}
+	if err := d.aptInstall(in); err != nil {
+		_ = done() // der erste Fehler zählt
+		return err
+	}
+	return done()
+}
+
+// moreSources trägt die offiziellen Quellen, die im System fehlen, für die Dauer der Reparatur ein: fpt holt auch von dort
+// Pakete, und apt muss dieselben Fassungen finden. done nimmt sie wieder heraus.
+func (d *debian) moreSources() (done func() error, err error) {
+	const file = "/etc/apt/sources.list.d/fpt-voruebergehend.list"
+	list, suites := pkgrepo.MissingAptList(d.root, d.Arch)
+	if list == "" {
+		return func() error { return nil }, nil
+	}
+	d.log("Für die Reparatur nehme ich die offiziellen Paketquellen dazu, die hier fehlen: %s.", strings.Join(suites, ", "))
+	if err := d.txn.Mkdir(path.Dir(file), 0o755, 0, 0); err != nil {
+		return nil, err
+	}
+	text := "# Von fpt für die Reparatur angelegt, kann gelöscht werden.\n" + list
+	if err := d.txn.WriteFile(file, strings.NewReader(text), func(tmp string) error { return os.Chmod(tmp, 0o644) }); err != nil {
+		return nil, err
+	}
+	return func() error { return d.txn.Remove(file) }, nil
+}
+
+func (d *debian) aptInstall(in *Inside) error {
 	args := []string{"-y", "-o", "Dpkg::Options::=--force-confold", "-o", "Dpkg::Options::=--force-confmiss", "--allow-downgrades", "--reinstall", "install"}
 	if out, err := in.Run(time.Hour, "apt-get", append(args, d.redo...)...); err != nil {
 		return fmt.Errorf("%w\n%s", err, tail(out))
