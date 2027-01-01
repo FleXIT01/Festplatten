@@ -25,6 +25,7 @@ func system() (state, bool) {
 	if s.total == 0 {
 		return s, false
 	}
+	s.avail -= (m["Dirty:"] + m["Writeback:"]) << 10
 	b, _ := os.ReadFile(root + "/proc/self/cgroup")
 	for _, l := range strings.Split(string(b), "\n") {
 		f := strings.SplitN(l, ":", 3)
@@ -34,23 +35,24 @@ func system() (state, bool) {
 		switch {
 		case f[1] == "": // Fassung 2
 			for _, base := range []string{"/sys/fs/cgroup", "/sys/fs/cgroup/unified"} {
-				s.groups(base, f[2], "memory.max", "memory.current", "")
+				s.groups(base, f[2], "memory.max", "memory.current", "", "file_")
 			}
 		case hasWord(f[1], "memory"):
-			s.groups("/sys/fs/cgroup/memory", f[2], "memory.limit_in_bytes", "memory.usage_in_bytes", "total_")
+			s.groups("/sys/fs/cgroup/memory", f[2], "memory.limit_in_bytes", "memory.usage_in_bytes", "total_", "total_")
 		}
 	}
 	return s, true
 }
 
-// groups wendet die Grenzen der Gruppe p und aller darüber an. Zwischengespeicherte Dateien gibt der Kernel bei Bedarf her.
-func (s *state) groups(base, p, limit, usage, prefix string) {
+// groups wendet die Grenzen der Gruppe p und aller darüber an. Zwischengespeicherte Dateien gibt der Kernel bei Bedarf her,
+// aber nicht sofort, solange sie noch nicht auf dem Laufwerk stehen.
+func (s *state) groups(base, p, limit, usage, prefix, wait string) {
 	for p = path.Clean("/" + p); ; p = path.Dir(p) {
 		dir := root + base + p
 		if max, ok := number(path.Join(dir, limit)); ok && max > 0 && max < s.total {
 			used, _ := number(path.Join(dir, usage))
 			st := fields(path.Join(dir, "memory.stat"))
-			free := max - used + st[prefix+"inactive_file"] + st[prefix+"active_file"]
+			free := max - used + st[prefix+"inactive_file"] + st[prefix+"active_file"] - st[wait+"dirty"] - st[wait+"writeback"]
 			if free > max {
 				free = max
 			}

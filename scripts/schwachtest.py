@@ -21,6 +21,7 @@ ap.add_argument("--max", type=int, default=0)
 ap.add_argument("--groesse", type=int, default=256, help="Größe des Testlaufwerks in MB")
 ap.add_argument("--ordner", default=None)
 ap.add_argument("--nur", default="")
+ap.add_argument("--hast", type=float, default=0.5, help="in so vielen Sekunden nimmt sich das andere Programm seinen Speicher")
 ap.add_argument("--alt", default="", help="ältere Fassung zum Vergleichen")
 o = ap.parse_args()
 fpt = os.path.abspath(o.fpt)
@@ -65,7 +66,7 @@ def eng():
 
 def nimm(mb):
     """Ein anderes Programm in derselben Gruppe, das nach und nach mb MB belegt, während fpt arbeitet."""
-    code = "import time\nx=[]\nfor i in range(%d):\n x.append(bytearray(b'x')*1048576)\n time.sleep(%f)\ntime.sleep(60)" % (mb, 0.5 / mb)
+    code = "import time\nx=[]\nfor i in range(%d):\n x.append(bytearray(b'x')*1048576)\n time.sleep(%f)\ntime.sleep(60)" % (mb, o.hast / mb)
     return subprocess.Popen([sys.executable, "-c", code], preexec_fn=eng)
 
 

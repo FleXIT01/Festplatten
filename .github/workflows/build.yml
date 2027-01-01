@@ -83,7 +83,7 @@ jobs:
           GOARCH=386 go build -o /tmp/fpt32 ./cmd/fpt
           sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil >/dev/null
       - name: 256 MB Speicher
-        run: sudo python3 scripts/schwachtest.py /tmp/fpt64 --mb 256
+        run: sudo python3 scripts/schwachtest.py /tmp/fpt64 --mb 256 --hast 0.1
       - name: 256 MB Speicher, ein Kern
         run: sudo python3 scripts/schwachtest.py /tmp/fpt64 --mb 256 --kerne 1
       - name: 256 MB Speicher, ein Kern, 32 Bit

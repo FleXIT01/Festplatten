@@ -69,7 +69,11 @@ func own() int64 {
 
 // now liefert die aktuelle Lage. mu muss gehalten werden.
 func now() (s state, ok bool) {
-	if t := time.Now(); at.IsZero() || t.Sub(at) >= refresh || t.Before(at) {
+	every := refresh
+	if known && last.avail < 3*last.reserve() {
+		every /= 5
+	}
+	if t := time.Now(); at.IsZero() || t.Sub(at) >= every || t.Before(at) {
 		last, known = probe()
 		at, spent = t, 0
 	}
@@ -83,6 +87,9 @@ func now() (s state, ok bool) {
 // reserve bleibt für das System und alle anderen Programme frei.
 func (s state) reserve() int64 {
 	r := s.total / 16
+	if s.total < 1<<30 { // hier nimmt ein einziges anderes Programm schnell einen großen Teil
+		r = s.total / 6
+	}
 	if r < 32*mib {
 		r = 32 * mib
 	}
@@ -90,6 +97,14 @@ func (s state) reserve() int64 {
 		r = 256 * mib
 	}
 	return r
+}
+
+// cushion ist der Abstand, den die Speicherbereinigung hält: Abfall soll nicht den Platz belegen, den gleich jemand braucht.
+func (s state) cushion() int64 {
+	if c := s.total / 4; c < 256*mib {
+		return c
+	}
+	return 256 * mib
 }
 
 // Available ist der freie Arbeitsspeicher in Bytes; ok ist false, wenn er sich nicht feststellen lässt.
@@ -120,7 +135,8 @@ func take(n int64) bool {
 	return true
 }
 
-// Fit sagt, wie viele von want Arbeitern zu je each Bytes in die Hälfte des freien Speichers passen, mindestens aber min.
+// Fit sagt, wie viele von want Arbeitern zu je each Bytes in die Hälfte des freien Speichers passen (ist wenig da: in ein
+// Drittel), mindestens aber min.
 func Fit(want, min int, each int64) int {
 	mu.Lock()
 	s, ok := now()
@@ -128,7 +144,11 @@ func Fit(want, min int, each int64) int {
 	if !ok || each <= 0 {
 		return want
 	}
-	n := s.avail / 2 / each
+	part := int64(2)
+	if s.avail < 512*mib {
+		part = 3
+	}
+	n := s.avail / part / each
 	if n >= int64(want) {
 		return want
 	}
@@ -218,7 +238,7 @@ func Start() {
 		var freed time.Time
 		for {
 			if free, ok := Available(); ok && free < 1<<30 { // wo es eng werden kann, schneller nachsehen
-				time.Sleep(200 * time.Millisecond)
+				time.Sleep(50 * time.Millisecond)
 			} else {
 				time.Sleep(time.Second)
 			}
@@ -235,13 +255,13 @@ func tune(freed *time.Time) bool {
 	if !ok {
 		return false
 	}
-	room := s.avail - s.reserve()
+	if s.avail < s.reserve() && freed != nil && time.Since(*freed) > 250*time.Millisecond {
+		debug.FreeOSMemory()
+		*freed = time.Now()
+	}
+	room := s.avail - s.cushion()
 	if room < 0 {
 		room = 0
-		if freed != nil && time.Since(*freed) > time.Second {
-			debug.FreeOSMemory()
-			*freed = time.Now()
-		}
 	}
 	limit := own() + room
 	if limit < 48*mib {
