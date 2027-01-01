@@ -39,7 +39,7 @@ func (m *Mounted) hasESP() bool {
 
 // lostESP: Das System nutzt eine EFI-Partition, ihr Dateisystem ist aber nicht mehr zu erkennen.
 func (m *Mounted) lostESP() bool {
-	pi := isPiOS(m.Root)
+	pi := isRaspberry(m.Root)
 	if pi && m.Where[piBoot] != nil || !pi && (m.hasESP() || !m.wantsESP) {
 		return false
 	}
@@ -75,8 +75,9 @@ func (vs Volumes) unreadableESP(dev string, pi bool) (*part.Table, *part.Partiti
 }
 
 // RestoreESP macht die zerstörte EFI-Partition eines Laufwerks wieder lesbar.
-func RestoreESP(dev string, vs *Volumes, pi bool) error {
-	t, p, err := vs.unreadableESP(dev, pi)
+// pi ist der Name der Startpartition, wenn es ein Raspberry Pi ist, sonst leer.
+func RestoreESP(dev string, vs *Volumes, pi string) error {
+	t, p, err := vs.unreadableESP(dev, pi != "")
 	if err != nil {
 		return err
 	}
@@ -84,8 +85,8 @@ func RestoreESP(dev string, vs *Volumes, pi bool) error {
 		return errors.New("keine zerstörte EFI-Partition gefunden")
 	}
 	label := "EFI"
-	if pi {
-		label = "bootfs"
+	if pi != "" {
+		label = pi
 	}
 	v, err := restoreESP(dev, t, p, label)
 	if err == nil {
@@ -114,7 +115,7 @@ func restoreESP(dev string, t *part.Table, p *part.Partition, label string) (*Vo
 	if b := backupSector(f, off, size, ss); b != nil {
 		_, err = f.WriteAt(b, off)
 	} else {
-		err = fsx.FormatFAT32(f, off, size, int(ss), label, uint32(p.StartLBA)) // #nosec G115 -- nur ein Hinweisfeld im Dateisystem
+		err = fsx.FormatFAT32Exact(f, off, size, int(ss), label, uint32(p.StartLBA)) // #nosec G115 -- nur ein Hinweisfeld im Dateisystem
 	}
 	if err == nil {
 		err = f.Sync()

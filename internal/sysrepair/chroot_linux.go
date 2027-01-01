@@ -118,7 +118,8 @@ func (in *Inside) Run(limit time.Duration, name string, args ...string) (string,
 	c := exec.CommandContext(ctx, prog, args...)
 	c.Path, c.Err = prog, nil
 	c.Dir = "/"
-	c.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "LC_ALL=C", "TERM=dumb", "DEBIAN_FRONTEND=noninteractive", "SYSTEMD_OFFLINE=1"}
+	c.Env = []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=/root", "LC_ALL=C", "TERM=dumb", "DEBIAN_FRONTEND=noninteractive", "SYSTEMD_OFFLINE=1",
+		"FK_MACHINE=none"} // flash-kernel (Ubuntu am Raspberry Pi) soll nichts tun, die Startpartition füllt fpt selbst
 	for _, k := range []string{"http_proxy", "https_proxy", "no_proxy"} {
 		if v := os.Getenv(k); v != "" {
 			c.Env = append(c.Env, k+"="+v)

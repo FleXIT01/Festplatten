@@ -48,7 +48,21 @@ func checkPiAge(root string) error {
 	return nil
 }
 
-func (d *repair) isPi() bool { return machineOf(d.Arch) == arm64 && isPiOS(d.root) }
+func (d *repair) isPi() bool { return machineOf(d.Arch) == arm64 && isRaspberry(d.root) }
+
+// isRaspberry: Auf root liegt ein System für den Raspberry Pi, Raspberry Pi OS oder Ubuntu.
+func isRaspberry(root string) bool { return isPiOS(root) || isPiUbuntu(root) }
+
+// piLabel ist der Name, unter dem das System seine Startpartition sucht. Leer: kein Raspberry Pi.
+func piLabel(root string) string {
+	switch {
+	case isPiOS(root):
+		return "bootfs"
+	case isPiUbuntu(root):
+		return "system-boot"
+	}
+	return ""
+}
 
 // guessPi findet die Startpartition eines Raspberry Pi: die einzige mit FAT auf demselben Laufwerk, oder die einzige mit
 // config.txt darauf.
@@ -60,7 +74,7 @@ func (m *Mounted) guessPi() (*Volume, error) {
 		}
 		fat = append(fat, v)
 		err := withMounted(v, "", func(dir string) error {
-			if exists(dir, "/config.txt") || exists(dir, "/overlays") {
+			if exists(dir, "/config.txt") || exists(dir, "/overlays") || exists(dir, piCurrent) {
 				sure = append(sure, v)
 			}
 			return nil
@@ -103,6 +117,9 @@ func piNames(version string) (kernel, initrd string) {
 
 // piCopies ist alles, was auf der Startpartition liegen muss.
 func (d *repair) piCopies() []piCopy {
+	if isPiUbuntu(d.root) {
+		return d.ubuntuCopies()
+	}
 	var out []piCopy
 	for _, f := range glob(d.root, piFirmware, "*") {
 		out = append(out, piCopy{piBoot + "/" + path.Base(f), f})
@@ -135,7 +152,11 @@ func (d *repair) piCopies() []piCopy {
 			out = append(out, piCopy{piBoot + "/" + initrd, k.Initrd})
 		}
 	}
-	// Beide Kernel bringen dieselben Gerätebeschreibungen mit. Es zählt die des ersten.
+	return firstCopies(out) // Beide Kernel bringen dieselben Gerätebeschreibungen mit. Es zählt die des ersten.
+}
+
+// firstCopies behält je Ziel das erste Original.
+func firstCopies(out []piCopy) []piCopy {
 	first := map[string]bool{}
 	n := 0
 	for _, c := range out {
@@ -173,6 +194,9 @@ func (d *repair) piStale() []piCopy {
 		if !same(c) {
 			out = append(out, c)
 		}
+	}
+	if d.ubuntuState() {
+		out = append([]piCopy{{dst: d.piDir() + "/state"}}, out...)
 	}
 	return out
 }
@@ -239,7 +263,7 @@ func (d *repair) piFaults() []string {
 		out = append(out, ui.Tf("%s fehlt oder ist zerstört", "config.txt"))
 	}
 	if v := d.rootVolume(); v != nil {
-		b, _ := readFile(d.root, piBoot+"/cmdline.txt")
+		b, _ := readFile(d.root, d.piDir()+"/cmdline.txt")
 		if _, fault := piCmdline(b, v.Ident); fault != "" {
 			out = append(out, fault)
 		}
@@ -279,10 +303,19 @@ func (d *repair) fixPi() error {
 		d.log("Startpartition: %s.", f)
 	}
 	plain := func(string) error { return nil } // FAT kennt keine Rechte
-	if err := d.txn.Mkdir(piBoot+"/overlays", 0o755, 0, 0); err != nil {
-		return err
+	dir := d.piDir()                           // gilt auch nachher, wenn config.txt neu ist
+	for _, n := range []string{dir, dir + "/overlays"} {
+		if err := d.txn.Mkdir(n, 0o755, 0, 0); err != nil {
+			return err
+		}
 	}
 	for _, c := range d.piStale() {
+		if c.src == "" {
+			if err := d.txn.WriteFile(c.dst, strings.NewReader(piGood), plain); err != nil {
+				return err
+			}
+			continue
+		}
 		full, err := pkgrepo.Rooted(d.root, c.src)
 		if err != nil {
 			return err
@@ -303,7 +336,7 @@ func (d *repair) fixPi() error {
 		}
 	}
 	if b, err := readFile(d.root, piBoot+"/config.txt"); err != nil || !isText(b) || len(bytes.TrimSpace(b)) == 0 {
-		if err := d.txn.WriteFile(piBoot+"/config.txt", strings.NewReader(piConfig), plain); err != nil {
+		if err := d.newPiConfig(dir, plain); err != nil {
 			return err
 		}
 	}
@@ -311,9 +344,9 @@ func (d *repair) fixPi() error {
 	if v == nil {
 		return nil
 	}
-	b, _ := readFile(d.root, piBoot+"/cmdline.txt")
+	b, _ := readFile(d.root, dir+"/cmdline.txt")
 	if fixed, fault := piCmdline(b, v.Ident); fault != "" {
-		return d.txn.WriteFile(piBoot+"/cmdline.txt", strings.NewReader(fixed), plain)
+		return d.txn.WriteFile(dir+"/cmdline.txt", strings.NewReader(fixed), plain)
 	}
 	return nil
 }

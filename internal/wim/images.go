@@ -92,11 +92,14 @@ func parseImages(b []byte) ([]Image, error) {
 }
 
 // Match sucht das Windows, aus dem sich ein installiertes reparieren lässt: dieselbe Ausgabe, derselbe Prozessor und
-// dieselbe Versionsnummer. Mit einer anderen Version lehnt Windows die Dateien ab. nil: keines passt.
+// dieselbe Versionsnummer. Mit einer anderen Version lehnt Windows die Dateien ab. Ein selbst aufgenommenes Abbild nennt
+// oft keine Ausgabe, es kommt infrage, wenn sonst nichts passt. nil: keines passt.
 func Match(l []Image, edition string, build int, arch string) *Image {
-	for i := range l {
-		if strings.EqualFold(l[i].Edition, edition) && baseBuild(l[i].Build) == baseBuild(build) && l[i].Arch == arch {
-			return &l[i]
+	for _, want := range []string{edition, ""} {
+		for i := range l {
+			if strings.EqualFold(l[i].Edition, want) && build > 0 && baseBuild(l[i].Build) == baseBuild(build) && l[i].Arch == arch {
+				return &l[i]
+			}
 		}
 	}
 	return nil

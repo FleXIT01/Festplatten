@@ -72,7 +72,7 @@ func TestRestoreESP(t *testing.T) {
 		if vs, err = Scan([]string{img}, false); err != nil {
 			t.Fatal(err)
 		}
-		if err := RestoreESP(img, &vs, false); err != nil || len(vs) != 1 {
+		if err := RestoreESP(img, &vs, ""); err != nil || len(vs) != 1 {
 			t.Errorf("%s: %v, %d Dateisysteme", c.name, err, len(vs))
 		}
 		if err := vs.Close(); err != nil {
@@ -81,7 +81,7 @@ func TestRestoreESP(t *testing.T) {
 		if kept := run("", "mdir", "-i", img+"@@1M", "::/merk.txt") == nil; kept != c.kept {
 			t.Errorf("%s: Inhalt erhalten %v, erwartet %v", c.name, kept, c.kept)
 		}
-		if err := RestoreESP(img, &Volumes{&Volume{Disk: img, Part: 1}}, false); err == nil {
+		if err := RestoreESP(img, &Volumes{&Volume{Disk: img, Part: 1}}, ""); err == nil {
 			t.Errorf("%s: eine lesbare Partition darf nie neu angelegt werden", c.name)
 		}
 	}

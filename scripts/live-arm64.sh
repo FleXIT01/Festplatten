@@ -136,6 +136,24 @@ arm_licenses() {
   done
 }
 
+CD_MARK=@PARTITION@
+
+# arm_cd_offset ersetzt den Platzhalter durch Anfang+Länge der Partition 1, ohne die Länge der Datei zu ändern.
+arm_cd_offset() {
+  python3 -I - "$1" "$CD_MARK" <<'EOF'
+import struct, sys
+mark = sys.argv[2].ljust(24).encode()
+with open(sys.argv[1], "r+b") as f:
+    start, size = struct.unpack("<II", f.read(512)[454:462])
+    f.seek(0)
+    head = f.read(start * 512)
+    if head.count(mark) != 1:
+        sys.exit("Platzhalter für den Start von CD nicht gefunden")
+    f.seek(head.index(mark))
+    f.write(("%d+%d" % (start, size)).ljust(24).encode())
+EOF
+}
+
 # arm_medium setzt das Medium zusammen.
 arm_medium() {
   local fat="$WORK/fat" iso="$WORK/iso" img="$WORK/fat.img" mb f
@@ -155,12 +173,17 @@ arm_medium() {
   mkdir -p "$WORK/efi/boot/grub"
   cp -a "$fat/EFI" "$WORK/efi/"
   printf 'search --no-floppy --set=root --file /boot/fpt-live-arm.id\nset prefix=($root)/boot/grub\nconfigfile /boot/grub/grub.cfg\n' > "$WORK/efi/boot/grub/grub.cfg"
+  # Von einer CD gestartet, sucht GRUB seine Einstellungen im Dateisystem der CD. Die Partition findet es dort nicht, weil es
+  # mit Blöcken zu 2048 Byte rechnet. Wo sie liegt, trägt arm_cd_offset nachher ein.
+  mkdir -p "$iso/boot/grub"
+  printf 'loopback fpt ($root)%-24s\nset root=fpt\nset prefix=($root)/boot/grub\nconfigfile /boot/grub/grub.cfg\n' "$CD_MARK" > "$iso/boot/grub/grub.cfg"
   truncate -s 16M "$iso/boot/efi.img"
   mkfs.vfat "$iso/boot/efi.img" >/dev/null
   mcopy -s -i "$iso/boot/efi.img" "$WORK/efi/EFI" "$WORK/efi/boot" ::/
   # Partition 1 der Tabelle (MBR, FAT32) ist die Startpartition: Dort sucht der Raspberry Pi, und UEFI findet EFI/BOOT.
   xorriso -as mkisofs -quiet -iso-level 3 -V FPT_ARM64 -o "$OUT/fpt-live-arm64.iso" \
     -append_partition 1 0x0c "$img" -c boot/boot.cat -e boot/efi.img -no-emul-boot "$iso"
+  arm_cd_offset "$OUT/fpt-live-arm64.iso"
   if [ -n "${SUDO_UID:-}" ] && [ -n "${SUDO_GID:-}" ]; then chown -R "$SUDO_UID:$SUDO_GID" "$OUT"; fi
   echo "Fertig: $OUT/fpt-live-arm64.iso ($(du -h "$OUT/fpt-live-arm64.iso" | cut -f1))"
 }

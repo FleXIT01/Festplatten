@@ -55,3 +55,23 @@ func TestFormatFAT32(t *testing.T) {
 		t.Error("zu große Reserve angenommen")
 	}
 }
+
+// Der genaue Name muss auch für Linux stimmen, und zwar im Startsektor und im Stammverzeichnis.
+func TestFormatFAT32Exact(t *testing.T) {
+	testutil.Need(t, "blkid")
+	p := filepath.Join(t.TempDir(), "x.img")
+	f, err := os.Create(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if err := f.Truncate(100 << 20); err != nil {
+		t.Fatal(err)
+	}
+	if err := FormatFAT32Exact(f, 0, 100<<20, 512, "system-boot", 0); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("blkid", "-p", "-s", "LABEL", "-o", "value", p).Output(); err != nil || string(out) != "system-boot\n" {
+		t.Errorf("%q %v", out, err)
+	}
+}

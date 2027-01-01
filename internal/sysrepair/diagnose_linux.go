@@ -21,7 +21,7 @@ type Report struct {
 	Notes  []string // was sich nicht prüfen ließ
 	// LostESP: Die EFI-Partition muss vor der Reparatur mit RestoreESP wieder lesbar werden.
 	LostESP bool
-	Pi      bool // ein Raspberry Pi: dort ist es die Startpartition
+	Pi      string // ein Raspberry Pi: dort ist es die Startpartition mit diesem Namen
 }
 
 // Family erkennt, wie ein System seine Programme verwaltet.
@@ -88,8 +88,8 @@ func Diagnose(m *Mounted, arch string) (*Report, error) {
 	}
 	r.Faults = append(r.Faults, d.remains()...)
 	r.Faults = append(r.Faults, m.fullDisks()...)
-	r.LostESP, r.Pi = m.lostESP(), isPiOS(m.Root)
-	if r.LostESP && r.Pi {
+	r.LostESP, r.Pi = m.lostESP(), piLabel(m.Root)
+	if r.LostESP && r.Pi != "" {
 		r.Faults = append(r.Faults, ui.T("die Startpartition des Raspberry Pi ist nicht mehr lesbar"))
 	} else if r.LostESP {
 		r.Faults = append(r.Faults, ui.T("die EFI-Partition ist nicht mehr lesbar"))

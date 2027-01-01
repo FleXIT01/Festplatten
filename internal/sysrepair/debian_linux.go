@@ -38,6 +38,9 @@ func (d *debian) ownsKernel(p *Installed, v string) bool {
 
 // kernelNames: Was in einer Zeile steht, gehört zusammen.
 func (d *debian) kernelNames() []string {
+	if d.isPi() && isPiUbuntu(d.root) {
+		return []string{"linux-raspi", "linux-image-raspi"}
+	}
 	if d.isPi() {
 		return []string{"linux-image-rpi-v8 linux-image-rpi-2712"}
 	}
@@ -155,7 +158,7 @@ func (d *repair) newSources(list ...pkgrepo.Replacement) error {
 
 // bootDone stellt /boot/vmlinuz und /boot/initrd.img wieder her, falls sie ins Leere zeigen.
 func (d *debian) bootDone(*Inside) error {
-	if d.isPi() { // gibt es dort nicht
+	if d.isPi() && isPiOS(d.root) { // gibt es dort nicht
 		return nil
 	}
 	var best *Kernel

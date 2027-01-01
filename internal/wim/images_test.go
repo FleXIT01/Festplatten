@@ -44,3 +44,19 @@ func FuzzImages(f *testing.F) {
 	f.Add(wide(twoEditions))
 	f.Fuzz(func(t *testing.T, b []byte) { _, _ = parseImages(b) })
 }
+
+func TestMatchUnnamed(t *testing.T) {
+	l := []Image{{Index: 1, Build: 26100, Arch: "amd64"}, {Index: 2, Edition: "Professional", Build: 26100, Arch: "amd64"}}
+	if m := Match(l, "Professional", 26200, "amd64"); m == nil || m.Index != 2 {
+		t.Errorf("%+v", m)
+	}
+	if m := Match(l, "Core", 26200, "amd64"); m == nil || m.Index != 1 {
+		t.Errorf("%+v", m)
+	}
+	if m := Match(l, "Core", 22631, "amd64"); m != nil {
+		t.Errorf("andere Version angenommen: %+v", m)
+	}
+	if m := Match([]Image{{Index: 1}}, "", 0, ""); m != nil {
+		t.Errorf("unbekanntes Windows angenommen: %+v", m)
+	}
+}

@@ -136,6 +136,18 @@ func (g *fat32Geo) fsinfo() []byte {
 
 // FormatFAT32Reserve lässt die ersten reserve Bytes (außer den Bootsektoren) unbenutzt.
 func FormatFAT32Reserve(w WriterAt, off, size int64, bps int, label string, hiddenLBA uint32, reserve int64) error {
+	return formatFAT32(w, off, size, bps, fatName(label), hiddenLBA, reserve)
+}
+
+// FormatFAT32Exact übernimmt den Namen Zeichen für Zeichen. Linux unterscheidet groß und klein, und Ubuntu sucht die
+// Startpartition des Raspberry Pi als „system-boot“.
+func FormatFAT32Exact(w WriterAt, off, size int64, bps int, label string, hiddenLBA uint32) error {
+	lbl := fatName("")
+	copy(lbl[:], label+"           ")
+	return formatFAT32(w, off, size, bps, lbl, hiddenLBA, 0)
+}
+
+func formatFAT32(w WriterAt, off, size int64, bps int, lbl [11]byte, hiddenLBA uint32, reserve int64) error {
 	if bps <= 0 {
 		bps = 512
 	}
@@ -143,7 +155,6 @@ func FormatFAT32Reserve(w WriterAt, off, size int64, bps int, label string, hidd
 	if err != nil {
 		return err
 	}
-	lbl := fatName(label)
 	bs, info := g.boot(lbl, hiddenLBA), g.fsinfo()
 	sec := func(n int64) int64 { return off + n*g.bps }
 	if err := writeZeros(w, sec(0), g.reserved*g.bps); err != nil {
@@ -172,7 +183,7 @@ func FormatFAT32Reserve(w WriterAt, off, size int64, bps int, label string, hidd
 	}
 	// Stammverzeichnis mit Datenträgername
 	root := make([]byte, g.spc*g.bps)
-	if label != "" {
+	if lbl != fatName("") {
 		copy(root, lbl[:])
 		root[11] = 0x08
 	}

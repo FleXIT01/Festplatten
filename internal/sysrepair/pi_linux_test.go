@@ -161,3 +161,91 @@ func TestFixPi(t *testing.T) {
 		t.Error(f)
 	}
 }
+
+// TestFixPiUbuntu: Ubuntu in beiden Bauarten. Eine wartende neue Version in new bleibt unberührt.
+func TestFixPiUbuntu(t *testing.T) {
+	for _, sub := range []string{"", "/current"} {
+		root := t.TempDir()
+		put := func(p, b string) {
+			t.Helper()
+			if err := os.MkdirAll(filepath.Dir(root+p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(root+p, []byte(b), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		get := func(p string) string {
+			b, err := os.ReadFile(root + p)
+			if err != nil {
+				return "FEHLT"
+			}
+			return string(b)
+		}
+		kernel := func(c string) string {
+			b := bytes.Repeat([]byte(c), 9000)
+			copy(b[56:], "ARM\x64")
+			return string(b)
+		}
+		for _, v := range []string{"7.0.0-1017-raspi", "7.0.0-1018-raspi"} {
+			put("/boot/vmlinuz-"+v, kernel(v[6:10]))
+			put("/boot/initrd.img-"+v, "init"+v)
+			put("/usr/lib/modules/"+v+"/modules.dep", "")
+			put("/usr/lib/firmware/"+v+"/device-tree/broadcom/bcm2711-rpi-4-b.dtb", "dtb"+v)
+			put("/usr/lib/firmware/"+v+"/device-tree/overlays/x.dtbo", "ovl"+v)
+		}
+		put("/usr/lib/linux-firmware-raspi/start4.elf", "firmware")
+		if sub != "" {
+			put("/usr/share/flash-kernel/functions-piboot", "")
+			put(piBoot+"/new/vmlinuz", "wartet")
+		}
+		d := &repair{Options: &Options{Arch: "arm64"}, root: root}
+		d.fam = &debian{repair: d}
+		if !d.isPi() || d.piDir() != piBoot+sub {
+			t.Fatalf("%q: nicht erkannt, %s", sub, d.piDir())
+		}
+		fix := func() {
+			t.Helper()
+			var err error
+			if d.txn, err = Begin(root, d.Now); err != nil {
+				t.Fatal(err)
+			}
+			d.piGuarded = false
+			if err := d.fixPi(); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.txn.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if f := d.piFaults(); len(f) != 0 {
+				t.Errorf("%q: %v", sub, f)
+			}
+		}
+		fix() // alles weg
+		dir := piBoot + sub
+		for p, want := range map[string]string{
+			piBoot + "/start4.elf": "firmware", dir + "/vmlinuz": kernel("1018"), dir + "/initrd.img": "init7.0.0-1018-raspi",
+			dir + "/bcm2711-rpi-4-b.dtb": "dtb7.0.0-1018-raspi", dir + "/overlays/x.dtbo": "ovl7.0.0-1018-raspi",
+		} {
+			if got := get(p); got != want {
+				t.Errorf("%q %s: %.40q", sub, p, got)
+			}
+		}
+		if c := get(piBoot + "/config.txt"); strings.Contains(c, "os_prefix=current/") != (sub != "") || d.piDir() != dir {
+			t.Errorf("%q: %s", sub, c)
+		}
+		if sub != "" && (get(dir+"/state") != "good\n" || get(piBoot+"/new/vmlinuz") != "wartet" || get(piBoot+"/autoboot.txt") == "FEHLT") {
+			t.Error("Vermerk, autoboot.txt oder wartender Kernel stimmt nicht")
+		}
+
+		// Auf der Startpartition läuft noch der ältere Kernel: Das ist in Ordnung, und nur seine Dateien zählen.
+		put(dir+"/vmlinuz", kernel("1017"))
+		put(dir+"/initrd.img", "init7.0.0-1017-raspi")
+		put(dir+"/overlays/x.dtbo", "ovl7.0.0-1017-raspi")
+		put(dir+"/bcm2711-rpi-4-b.dtb", "müll")
+		fix()
+		if get(dir+"/vmlinuz") != kernel("1017") || get(dir+"/bcm2711-rpi-4-b.dtb") != "dtb7.0.0-1017-raspi" {
+			t.Errorf("%q: älterer Kernel nicht geachtet", sub)
+		}
+	}
+}

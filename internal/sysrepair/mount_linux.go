@@ -281,7 +281,7 @@ func Mount(c Candidate, vs Volumes, dir string, write bool) (*Mounted, error) {
 			}
 		}
 	}
-	if m.Where[piBoot] == nil && isPiOS(dir) {
+	if m.Where[piBoot] == nil && isRaspberry(dir) {
 		if v, err := m.guessPi(); err != nil {
 			m.Notes = append(m.Notes, err.Error())
 		} else if v != nil {
