@@ -4908,4 +4908,5 @@ var enPairs = [...][2]string{
 	{"Laufwerk löschen", "Wipe drive"},
 	{"Freien Speicher überschreiben", "Wipe free space"},
 	{"Schreibschutz", "Write protection"},
+	{"Abbild erstellen oder zurückspielen", "Create or restore image"},
 }

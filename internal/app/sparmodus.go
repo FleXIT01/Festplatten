@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/mem"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -15,4 +16,5 @@ func startMem() {
 		fmt.Fprintln(os.Stderr, ui.Yellow("⚠ ")+ui.Tf("Wenig Arbeitsspeicher (%d MB frei): fpt macht weniger gleichzeitig. Das dauert länger, das Ergebnis ist dasselbe.", free>>20))
 	}
 	mem.Start()
+	disk.Unwritten = mem.Unwritten
 }

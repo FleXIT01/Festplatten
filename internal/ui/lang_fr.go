@@ -4863,6 +4863,7 @@ var frPairs = [...][2]string{
 	{"Wipe drive", "Effacer le disque"},
 	{"Wipe free space", "Écraser l'espace libre"},
 	{"Write protection", "Protection en écriture"},
+	{"Create or restore image", "Créer ou restaurer une image"},
 }
 
 func init() { register("fr", frPairs[:]) }

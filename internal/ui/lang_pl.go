@@ -4863,6 +4863,7 @@ var plPairs = [...][2]string{
 	{"Wipe drive", "Kasowanie dysku"},
 	{"Wipe free space", "Nadpisywanie wolnego miejsca"},
 	{"Write protection", "Ochrona przed zapisem"},
+	{"Create or restore image", "Tworzenie lub przywracanie obrazu"},
 }
 
 func init() { register("pl", plPairs[:]) }

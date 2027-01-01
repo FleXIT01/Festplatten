@@ -13,6 +13,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   das Live-System Zertifikate, Nachweise und Berichte von selbst, und beim Aktualisieren des Sticks bleiben sie erhalten. Ein zweiter Stick geht
   weiterhin. Ältere Sticks musst du dafür einmal neu erstellen.
 - **Später melden:** Steckst du den Live-Stick am PC an, zeigt fpt, wie viele Berichte darauf noch nicht gemeldet sind.
+- **Seriennummer im Live-System:** Bei SATA-Laufwerken fehlte sie dort in der Laufwerksliste. Jetzt steht sie da und damit auch im
+  Arbeitsnachweis.
 - **Systemreparatur für ARM:** fpt repariert jetzt auch Raspberry Pi OS (ab Version 12), Ubuntu am Raspberry Pi und Ubuntu auf ARM-PCs. Am Raspberry Pi
   legt es auch eine zerstörte Startpartition samt Firmware, `config.txt` und `cmdline.txt` neu an.
 - **Live-Stick für ARM:** `fpt-live-arm64.iso` startet auf ARM-PCs mit UEFI und auf Raspberry Pi 3, 4, 5 und Zero 2. Erstellen mit

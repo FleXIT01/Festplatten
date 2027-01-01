@@ -146,6 +146,7 @@ type dev struct {
 	mark     uint64 // Linux: welches Anstecken hinter dem Griff steckt (openMark)
 	releases []func()
 	watch    bool // nur lesend geöffnet: ein Abstecken wird vermerkt
+	waiting  brake
 }
 
 // Lost meldet, ob das geöffnete Laufwerk abgesteckt oder die Karte getauscht wurde. Der Griff zeigt dann ins
@@ -173,6 +174,9 @@ func (d *dev) WriteAt(p []byte, off int64) (int, error) {
 	n, err := d.f.WriteAt(p, off)
 	if err != nil && retryWrite != nil {
 		n, err = retryWrite(d, p, off, n, err)
+	}
+	if err == nil {
+		err = d.brake(n)
 	}
 	if err != nil {
 		d.trouble()

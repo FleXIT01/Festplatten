@@ -4863,6 +4863,7 @@ var itPairs = [...][2]string{
 	{"Wipe drive", "Cancellare l'unità"},
 	{"Wipe free space", "Sovrascrivere lo spazio libero"},
 	{"Write protection", "Protezione da scrittura"},
+	{"Create or restore image", "Creare o ripristinare un'immagine"},
 }
 
 func init() { register("it", itPairs[:]) }

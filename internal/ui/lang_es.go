@@ -4863,6 +4863,7 @@ var esPairs = [...][2]string{
 	{"Wipe drive", "Borrar la unidad"},
 	{"Wipe free space", "Sobrescribir el espacio libre"},
 	{"Write protection", "Protección contra escritura"},
+	{"Create or restore image", "Crear o restaurar una imagen"},
 }
 
 func init() { register("es", esPairs[:]) }

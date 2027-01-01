@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -277,6 +278,15 @@ func runQuiet(args ...string) int { return Run(args) }
 func TestRecordNamesTranslated(t *testing.T) {
 	defer ui.SetLang(ui.Lang)
 	same := map[string]bool{"RAID": true, "Firmware": true}
+	web, err := os.ReadFile("web/i18n.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for cmd, n := range recordNames {
+		if !regexp.MustCompile(`(?m)^\s*["']` + regexp.QuoteMeta(n[0]) + `["']\s*:`).Match(web) {
+			t.Errorf("Oberfläche: %q (%s) fehlt in i18n.js", n[0], cmd)
+		}
+	}
 	for _, lang := range []string{"en", "es", "fr", "it", "nl", "pl"} {
 		ui.SetLang(lang)
 		for cmd, n := range recordNames {

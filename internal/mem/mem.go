@@ -270,3 +270,15 @@ func tune(freed *time.Time) bool {
 	debug.SetMemoryLimit(limit)
 	return true
 }
+
+// Unwritten ist die Grenze für Daten, die aufs Schreiben warten: ab 1 GiB freiem Speicher keine (0), darunter ein Sechzehntel.
+func Unwritten() int64 {
+	free, ok := Available()
+	if !ok || free >= 1<<30 {
+		return 0
+	}
+	if free < 64*mib {
+		return 4 * mib
+	}
+	return free / 16
+}

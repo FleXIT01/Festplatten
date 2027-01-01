@@ -36,7 +36,7 @@ const sentFile = "gemeldet.txt" // im Ordner der Berichte: Namen der schon gemel
 type reportEntry struct {
 	File  string    `json:"file"`
 	Time  time.Time `json:"time"`
-	Title string    `json:"title"`
+	Title string    `json:"title"` // deutsch, übersetzt wird beim Anzeigen
 	Drive string    `json:"drive,omitempty"`
 	OK    bool      `json:"ok"`
 	Sent  bool      `json:"sent"`
@@ -104,7 +104,7 @@ func listReports() []reportEntry {
 // openReport liest einen Bericht; text wird erst auf Abruf gebaut.
 func openReport(file string) (e *reportEntry, text func(lang string) reportText, err error) {
 	if rec, err := loadRecord(file); err == nil {
-		e = &reportEntry{File: file, Time: rec.Time, Title: ui.T(recordNames[rec.Name][0]), OK: rec.OK}
+		e = &reportEntry{File: file, Time: rec.Time, Title: recordNames[rec.Name][0], OK: rec.OK}
 		if len(rec.Drives) > 0 {
 			e.Drive = rec.Drives[0].Model
 		}
@@ -125,7 +125,7 @@ func openReport(file string) (e *reportEntry, text func(lang string) reportText,
 	var sys sysReport
 	if json.Unmarshal(b, &sys) == nil && sys.Format == sysIssueMarker && len(sys.Systems) > 0 {
 		last := sys.Systems[len(sys.Systems)-1]
-		return &reportEntry{File: file, Time: st.ModTime(), Title: ui.T("System startet nicht"), Drive: last.Name, OK: sys.Error == ""},
+		return &reportEntry{File: file, Time: st.ModTime(), Title: ui.N("System startet nicht"), Drive: last.Name, OK: sys.Error == ""},
 			func(string) reportText {
 				title, body, link := sysIssue(&sys)
 				return reportText{title, body, link, sysQuickLink(&sys), "reparatur-protokoll.md"}
@@ -137,7 +137,7 @@ func openReport(file string) (e *reportEntry, text func(lang string) reportText,
 		for _, s := range hw.Steps {
 			ok = ok && s.Status != "FEHLER"
 		}
-		return &reportEntry{File: file, Time: hw.Date, Title: ui.T("Hardware-Prüfung"), Drive: strings.TrimSpace(hw.Model), OK: ok},
+		return &reportEntry{File: file, Time: hw.Date, Title: ui.N("Hardware-Prüfung"), Drive: strings.TrimSpace(hw.Model), OK: ok},
 			func(string) reportText {
 				title, body, link := hwIssue(&hw)
 				return reportText{title, body, link, "", "hardware-protokoll.md"}
@@ -278,7 +278,7 @@ func showReports(list []reportEntry, all bool) {
 		if e.Sent {
 			where += ui.T(" · schon gemeldet")
 		}
-		fmt.Printf("  %3d  %s  %s  %s\n", i+1, state, e.Time.Local().Format("02.01.2006 15:04"), strings.TrimSuffix(e.Title+" – "+e.Drive, " – ")+ui.Dim(where))
+		fmt.Printf("  %3d  %s  %s  %s\n", i+1, state, e.Time.Local().Format("02.01.2006 15:04"), strings.TrimSuffix(ui.T(e.Title)+" – "+e.Drive, " – ")+ui.Dim(where))
 	}
 	if n == 0 {
 		ui.Info("Keine offenen Berichte. Sie entstehen nach jedem Auftrag.")

@@ -4863,6 +4863,7 @@ var nlPairs = [...][2]string{
 	{"Wipe drive", "Schijf wissen"},
 	{"Wipe free space", "Vrije ruimte overschrijven"},
 	{"Write protection", "Schrijfbeveiliging"},
+	{"Create or restore image", "Image maken of terugzetten"},
 }
 
 func init() { register("nl", nlPairs[:]) }
