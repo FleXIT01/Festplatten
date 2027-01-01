@@ -1556,13 +1556,17 @@ gibst du den Zugangsschlüssel der Freigabe erneut ein.
 `fpt-live.iso` startet auf PCs per BIOS und UEFI, auch mit **aktivem Secure Boot**:
 
 * CD/DVD: ISO brennen.
-* USB, Oberfläche (am einfachsten): Kategorie **„USB & Start“ → „fpt-Live-Stick erstellen“**, nur den Stick
-  wählen. Der Assistent sucht die passende `fpt-live.iso` selbst (neben dem Programm, im Download-Ordner, im
-  Live-System unter `/fpt-assets`). Liegt keine bereit, **lädt fpt sie beim Start selbst** aus der
-  Veröffentlichung der eigenen Version (ca. 65 MB; ist die nicht veröffentlicht, aus der neuesten), prüft sie
+* USB, Oberfläche (am einfachsten): Kategorie **„USB & Start“ → „fpt-Live-Stick erstellen“**, den Stick
+  wählen und bei **„Für welchen Rechner?“** Intel/AMD (Vorgabe) oder ARM-PC und Raspberry Pi. Für Intel/AMD
+  sucht der Assistent eine vorhandene `fpt-live.iso` selbst (neben dem Programm, im Download-Ordner, im
+  Live-System unter `/fpt-assets`). Liegt keine bereit, **lädt fpt die passende Datei beim Start selbst** aus der
+  Veröffentlichung der eigenen Version (`fpt-live.iso` ca. 130 MB, `fpt-live-arm64.iso` ca. 245 MB; ist die
+  Version nicht veröffentlicht, aus der neuesten), prüft sie
   gegen `SHA256SUMS.txt` derselben Veröffentlichung und legt sie im Zwischenspeicher ab (Windows
   `%LocalAppData%\fpt`, Linux `~/.cache/fpt`, macOS `~/Library/Caches/fpt`) – beim nächsten Mal wird nur die
   Prüfsumme verglichen. Ohne Internet wird eine früher geladene ISO verwendet; sonst eine ISO auswählen.
+* **ARM:** `fpt-live-arm64.iso` startet auf ARM-PCs mit UEFI und auf Raspberry Pi 3, 4, 5 und Zero 2. Erstellen
+  mit `fpt usb live /dev/sdd --arch arm64`.
 * USB, Befehlszeile: `fpt usb live /dev/sdd` (ISO automatisch, wie oben) bzw. `fpt usb live /dev/sdd --iso
   fpt-live.iso` oder `fpt usb write fpt-live.iso /dev/sdd` (oder mit jedem anderen ISO-Schreiber).
   `fpt usb fetch` lädt ISO und Bootbausteine vorab (z. B. bevor es ohne Internet weitergeht).

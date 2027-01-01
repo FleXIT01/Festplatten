@@ -616,12 +616,10 @@ window.FPT_XL = {
   "Raspberry Pi 3/4/5 – files on FAT32": "Raspberry Pi 3/4/5 – file su FAT32",
   "older Raspberry Pi (1, 2, Zero)": "Raspberry Pi più vecchi (1, 2, Zero)",
   "older Raspberry Pi (2, 3)": "Raspberry Pi più vecchi (2, 3)",
-  "Bootable USB stick that starts any PC straight into fpt – even without an operating system. Use it to securely erase the built-in system drive, recover data or open encrypted disks. Just pick the stick – if no fpt-live.iso is at hand, fpt downloads it itself (about 65 MB) and verifies the checksum.": "Chiavetta USB avviabile che avvia qualsiasi PC direttamente in fpt – anche senza sistema operativo. Per cancellare in modo sicuro l’unità di sistema integrata, recuperare dati o aprire dischi cifrati. Scegli semplicemente la chiavetta – se non hai una fpt-live.iso, fpt la scarica da sé (circa 65 MB) e verifica il checksum.",
   "fpt-live.iso": "fpt-live.iso",
   "fpt-live.iso (optional)": "fpt-live.iso (opzionale)",
   "USB stick (all data will be lost)": "Chiavetta USB (tutti i dati andranno persi)",
   "Found automatically – can be changed.": "Trovato automaticamente – modificabile.",
-  "Leave empty: fpt downloads the matching fpt-live.iso itself when started (about 65 MB, checksum is verified). Without internet: select a ready-made ISO.": "Lascia vuoto: fpt scarica da sé la fpt-live.iso adatta all’avvio (circa 65 MB, checksum verificato). Senza Internet: seleziona una ISO già pronta.",
   "not present – downloaded automatically when needed (multiboot/BIOS boot)": "non presente – scaricato automaticamente se necessario (multiboot/avvio BIOS)",
   "Windows install stick": "Chiavetta di installazione Windows",
   "From a Windows ISO: UEFI (Secure Boot) and BIOS, large install.wim is split.": "Da una ISO di Windows: UEFI (Secure Boot) e BIOS, il grande install.wim viene suddiviso.",
@@ -1473,5 +1471,12 @@ window.FPT_XL = {
   "+ Add system": "+ Aggiungi sistema",
   "fpt downloads each system from the official site and verifies it before the stick is erased.": "fpt scarica ogni sistema dal sito ufficiale e lo verifica prima di cancellare la chiavetta.",
   "Your own ISO files": "File ISO propri",
-  "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space.": "Ad esempio una ISO di Windows di Microsoft. Su ogni chiavetta può stare un Windows, più tutti i sistemi Linux che ci stanno."
+  "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space.": "Ad esempio una ISO di Windows di Microsoft. Su ogni chiavetta può stare un Windows, più tutti i sistemi Linux che ci stanno.",
+  "Which computer is it for?": "Per quale computer?",
+  "PC or laptop (Intel/AMD)": "PC o portatile (Intel/AMD)",
+  "ARM PC or Raspberry Pi 3, 4, 5, Zero 2": "PC ARM o Raspberry Pi 3, 4, 5, Zero 2",
+  "fpt-live-arm64.iso": "fpt-live-arm64.iso",
+  "Bootable USB stick that starts the computer straight into fpt – even without an operating system. Use it to securely erase the built-in system drive, recover data or open encrypted disks. Just pick the stick – if no matching ISO is at hand, fpt downloads it itself and verifies the checksum.": "Chiavetta USB avviabile che avvia il computer direttamente in fpt – anche senza sistema operativo. Per cancellare in sicurezza l’unità di sistema integrata, recuperare dati o aprire dischi cifrati. Scegli solo la chiavetta – se non c’è una ISO adatta, fpt la scarica da sé e verifica il checksum.",
+  "Leave empty: fpt downloads the matching fpt-live.iso itself when started (about 130 MB, checksum is verified). Without internet: select a ready-made ISO.": "Lascia vuoto: fpt scarica da sé la fpt-live.iso adatta all’avvio (circa 130 MB, checksum verificato). Senza Internet: seleziona una ISO già pronta.",
+  "Leave empty: fpt downloads fpt-live-arm64.iso itself when started (about 245 MB, checksum is verified). Without internet: select a ready-made ISO.": "Lascia vuoto: fpt scarica da sé la fpt-live-arm64.iso all’avvio (circa 245 MB, checksum verificato). Senza Internet: seleziona una ISO già pronta."
 };

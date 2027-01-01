@@ -616,12 +616,10 @@ window.FPT_XL = {
   "Raspberry Pi 3/4/5 – files on FAT32": "Raspberry Pi 3/4/5 – fichiers sur FAT32",
   "older Raspberry Pi (1, 2, Zero)": "anciens Raspberry Pi (1, 2, Zero)",
   "older Raspberry Pi (2, 3)": "anciens Raspberry Pi (2, 3)",
-  "Bootable USB stick that starts any PC straight into fpt – even without an operating system. Use it to securely erase the built-in system drive, recover data or open encrypted disks. Just pick the stick – if no fpt-live.iso is at hand, fpt downloads it itself (about 65 MB) and verifies the checksum.": "Clé USB amorçable qui démarre n’importe quel PC directement dans fpt – même sans système d’exploitation. Pour effacer en toute sécurité le disque système intégré, récupérer des données ou ouvrir des disques chiffrés. Choisissez simplement la clé – si aucun fpt-live.iso n’est disponible, fpt le télécharge lui-même (environ 65 Mo) et vérifie la somme de contrôle.",
   "fpt-live.iso": "fpt-live.iso",
   "fpt-live.iso (optional)": "fpt-live.iso (facultatif)",
   "USB stick (all data will be lost)": "Clé USB (toutes les données seront perdues)",
   "Found automatically – can be changed.": "Trouvé automatiquement – modifiable.",
-  "Leave empty: fpt downloads the matching fpt-live.iso itself when started (about 65 MB, checksum is verified). Without internet: select a ready-made ISO.": "Laisser vide : fpt télécharge lui-même le fpt-live.iso adapté au démarrage (environ 65 Mo, somme de contrôle vérifiée). Sans Internet : sélectionnez un ISO déjà prêt.",
   "not present – downloaded automatically when needed (multiboot/BIOS boot)": "absent – téléchargé automatiquement si nécessaire (multiboot/démarrage BIOS)",
   "Windows install stick": "Clé d’installation Windows",
   "From a Windows ISO: UEFI (Secure Boot) and BIOS, large install.wim is split.": "À partir d’un ISO Windows : UEFI (Secure Boot) et BIOS, le gros install.wim est découpé.",
@@ -1473,5 +1471,12 @@ window.FPT_XL = {
   "+ Add system": "+ Ajouter un système",
   "fpt downloads each system from the official site and verifies it before the stick is erased.": "fpt télécharge chaque système depuis le site officiel et le vérifie avant d'effacer la clé.",
   "Your own ISO files": "Vos propres fichiers ISO",
-  "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space.": "Par exemple une ISO Windows de Microsoft. Chaque clé accepte un Windows et autant de systèmes Linux que la place le permet."
+  "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space.": "Par exemple une ISO Windows de Microsoft. Chaque clé accepte un Windows et autant de systèmes Linux que la place le permet.",
+  "Which computer is it for?": "Pour quel ordinateur ?",
+  "PC or laptop (Intel/AMD)": "PC ou portable (Intel/AMD)",
+  "ARM PC or Raspberry Pi 3, 4, 5, Zero 2": "PC ARM ou Raspberry Pi 3, 4, 5, Zero 2",
+  "fpt-live-arm64.iso": "fpt-live-arm64.iso",
+  "Bootable USB stick that starts the computer straight into fpt – even without an operating system. Use it to securely erase the built-in system drive, recover data or open encrypted disks. Just pick the stick – if no matching ISO is at hand, fpt downloads it itself and verifies the checksum.": "Clé USB amorçable qui démarre l’ordinateur directement dans fpt – même sans système d’exploitation. Pour effacer en toute sécurité le disque système intégré, récupérer des données ou ouvrir des disques chiffrés. Choisissez simplement la clé – si aucun ISO adapté n’est disponible, fpt le télécharge lui-même et vérifie la somme de contrôle.",
+  "Leave empty: fpt downloads the matching fpt-live.iso itself when started (about 130 MB, checksum is verified). Without internet: select a ready-made ISO.": "Laisser vide : fpt télécharge lui-même le fpt-live.iso adapté au démarrage (environ 130 Mo, somme de contrôle vérifiée). Sans Internet : sélectionnez un ISO déjà prêt.",
+  "Leave empty: fpt downloads fpt-live-arm64.iso itself when started (about 245 MB, checksum is verified). Without internet: select a ready-made ISO.": "Laisser vide : fpt télécharge lui-même le fpt-live-arm64.iso au démarrage (environ 245 Mo, somme de contrôle vérifiée). Sans Internet : sélectionnez un ISO déjà prêt."
 };

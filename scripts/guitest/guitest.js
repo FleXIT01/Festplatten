@@ -723,6 +723,39 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     else if (!cmd.startsWith('fpt usb multiboot ' + sim + ' --label FPT-BOOT --system ubuntu,debian --iso ' + img) || !/Debian/.test(sum)) fail('Multiboot: Befehl ' + cmd);
     else ok('Multiboot-Stick: Systeme aus der Liste wählen und wieder entfernen');
   }
+  // fpt-Live-Stick für ARM: Die Wahl „Für welchen Rechner?“ hängt --arch arm64 an, und die von selbst
+  // gefundene ISO (nur Intel/AMD) geht dabei nie mit.
+  {
+    const failsBefore = fails;
+    await page.evaluate(l => localStorage.setItem('fptLang', l), 'de');
+    await page.goto(url);
+    await ready();
+    const sim = 'sim:ata:stick:usb:lx', found = '/gefunden/fpt-live.iso';
+    const stick = auto => page.evaluate(([sim, auto]) => { S.info.liveIso = auto; location.hash = '#/jobs'; return new Promise(res => setTimeout(() => { location.hash = '#/task/usblive'; setTimeout(() => { W.val.dev = sim; renderTask($('#view')); res(); }, 30); }, 30)); }, [sim, auto]);
+    const view = () => page.evaluate(() => ({ cmd: $('#sum .cmd').textContent, iso: $$('#view input[data-k^="iso"]').map(i => i.value), text: $('#view').textContent }));
+    await stick(found);
+    let now = await view();
+    const choice = await page.$$eval('#f-arch option', o => o.map(x => x.value + '|' + x.textContent));
+    if (choice.join(';') !== 'amd64|PC oder Laptop (Intel/AMD);arm64|ARM-PC oder Raspberry Pi 3, 4, 5, Zero 2') fail('Live-Stick: Auswahl „Für welchen Rechner?“ ' + choice.join(';'));
+    else {
+      if (now.cmd !== `fpt usb live ${sim} --iso ${found}`) fail('Live-Stick Intel/AMD: Befehl ' + now.cmd);
+      await page.selectOption('#f-arch', 'arm64');
+      now = await view();
+      if (now.cmd !== `fpt usb live ${sim} --arch arm64` || now.iso.includes(found) || now.text.includes(found)) fail('Live-Stick ARM: Intel-ISO geht mit oder Befehl falsch: ' + now.cmd + ' ' + now.iso);
+      if (!/fpt-live-arm64\.iso beim Start selbst herunter \(ca\. 245 MB/.test(now.text)) fail('Live-Stick ARM: Hilfe nennt nicht die ARM-Datei mit ihrer Größe');
+      await page.fill('#view input[data-k^="iso"]', '/eigene/fpt-live-arm64.iso');
+      now = await view();
+      if (now.cmd !== `fpt usb live ${sim} --iso /eigene/fpt-live-arm64.iso --arch arm64`) fail('Live-Stick ARM mit eigener Datei: ' + now.cmd);
+      await page.selectOption('#f-arch', 'amd64');
+      now = await view();
+      if (now.cmd !== `fpt usb live ${sim} --iso ${found}`) fail('Live-Stick zurück auf Intel/AMD: ' + now.cmd);
+      await stick('');
+      now = await view();
+      if (now.cmd !== `fpt usb live ${sim}` || !/passende fpt-live\.iso beim Start selbst herunter \(ca\. 130 MB/.test(now.text)) fail('Live-Stick ohne gefundene ISO: ' + now.cmd);
+    }
+    if (/65 MB/.test(now.text)) fail('Live-Stick: alte Größenangabe 65 MB');
+    if (fails === failsBefore) ok('Live-Stick: Wahl Intel/AMD oder ARM, ARM ohne die gefundene Intel-ISO');
+  }
   // fpt-Live-Stick wie ein Einsteiger: keine ISO vorhanden → fpt lädt sie selbst (hier von einem
   // lokalen Veröffentlichungs-Server), prüft die Prüfsumme, schreibt den (simulierten) Stick und
   // verifiziert ihn. Vorher derselbe Ablauf mit falscher Prüfsumme: dann darf nichts geschrieben werden.
@@ -731,11 +764,13 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     fs.mkdirSync(rel);
     const iso = require('crypto').randomBytes(3 << 20);
     const isoSum = require('crypto').createHash('sha256').update(iso).digest('hex');
+    const armIso = require('crypto').randomBytes(3 << 20), armSum = require('crypto').createHash('sha256').update(armIso).digest('hex');
     let sums = '0'.repeat(64) + '  fpt-live.iso\n';
     const server = require('http').createServer((req, res) => {
       if (req.url === '/SHA256SUMS.txt') { res.end(sums); return; }
       if (req.url === '/SHA256SUMS.txt.sig') { res.end(signSums(sums)); return; }
       if (req.url === '/fpt-live.iso') { res.setHeader('Content-Length', iso.length); res.end(iso); return; }
+      if (req.url === '/fpt-live-arm64.iso') { res.setHeader('Content-Length', armIso.length); res.end(armIso); return; }
       res.statusCode = 404; res.end();
     });
     server.listen(0, '127.0.0.1');
@@ -745,14 +780,16 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await exited;
     env.FPT_RELEASE_URL = `http://127.0.0.1:${server.address().port}`;
     url = await startGUI(tmp); // Arbeitsordner ohne dist/fpt-live.iso, HOME ohne Downloads
-    const cached = path.join(tmp, '.cache', 'fpt', 'fpt-live.iso');
-    const live = async (sim, wantOK) => {
+    const live = async (sim, wantOK, arch = 'amd64') => {
+      const name = arch === 'arm64' ? 'fpt-live-arm64.iso' : 'fpt-live.iso', cached = path.join(tmp, '.cache', 'fpt', name);
+      const [data, sum] = arch === 'arm64' ? [armIso, armSum] : [iso, isoSum];
       await page.evaluate(l => localStorage.setItem('fptLang', l), 'de');
       await page.goto(url);
       await ready();
       if (await page.evaluate(() => S.info.liveIso || '')) fail('Live-Stick: ISO schon vorhanden – Download wird nicht geprüft');
-      const cmd = await fill('usblive', sim);
-      if (cmd !== 'fpt usb live ' + sim) fail('Live-Stick: Befehl ohne automatische ISO: ' + cmd);
+      let cmd = await fill('usblive', sim);
+      if (arch === 'arm64') { await page.selectOption('#f-arch', arch); cmd = await page.textContent('#sum .cmd'); }
+      if (cmd !== 'fpt usb live ' + sim + (arch === 'arm64' ? ' --arch arm64' : '')) fail('Live-Stick: Befehl ohne automatische ISO: ' + cmd);
       await page.click('#startBtn');
       await page.waitForTimeout(100);
       if (await page.locator('#confIn').isVisible().catch(() => false)) {
@@ -771,15 +808,16 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
         else ok('Live-Stick: Download mit falscher Prüfsumme verworfen, Stick nicht beschrieben');
         return;
       }
-      const okAll = j.code === 0 && /fpt-live\.iso geladen und geprüft/.test(lines) && lines.includes('Stick geschrieben') && lines.includes(isoSum) && /Verifikation erfolgreich/.test(lines) && /Startmenü/.test(lines);
+      const okAll = j.code === 0 && lines.includes(name + ' geladen und geprüft') && lines.includes('Stick geschrieben') && lines.includes(sum) && /Verifikation erfolgreich/.test(lines) && (arch === 'arm64' ? /Raspberry Pi: Stick oder SD-Karte/ : /Secure Boot darf eingeschaltet/).test(lines);
       if (!okAll) { fail(`Live-Stick: Auftrag endete mit ${j.code}\n` + lines.split('\n').slice(-10).join('\n')); return; }
-      if (!fs.existsSync(cached) || !fs.readFileSync(cached).equals(iso)) fail('Live-Stick: geladene ISO weicht ab');
+      if (!fs.existsSync(cached) || !fs.readFileSync(cached).equals(data)) fail('Live-Stick: geladene ISO weicht ab');
       await page.locator('#jstat .ok').waitFor({ timeout: 8000 }).catch(() => fail('Live-Stick: Erfolg nicht angezeigt'));
-      ok('Live-Stick: ISO selbst geladen, Prüfsumme geprüft, Stick geschrieben und verifiziert (SHA-256 gleich)');
+      ok(`Live-Stick: ${name} selbst geladen, Prüfsumme geprüft, Stick geschrieben und verifiziert (SHA-256 gleich)`);
     };
     await live('sim:ata:stick:usb:l1', false);
-    sums = isoSum + '  fpt-live.iso\n';
+    sums = isoSum + '  fpt-live.iso\n' + armSum + '  fpt-live-arm64.iso\n';
     await live('sim:ata:stick:usb:l2', true);
+    await live('sim:ata:stick:usb:l3', true, 'arm64');
     server.close();
   }
 

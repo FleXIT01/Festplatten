@@ -616,12 +616,10 @@ window.FPT_XL = {
   "Raspberry Pi 3/4/5 – files on FAT32": "Raspberry Pi 3/4/5 – bestanden op FAT32",
   "older Raspberry Pi (1, 2, Zero)": "oudere Raspberry Pi (1, 2, Zero)",
   "older Raspberry Pi (2, 3)": "oudere Raspberry Pi (2, 3)",
-  "Bootable USB stick that starts any PC straight into fpt – even without an operating system. Use it to securely erase the built-in system drive, recover data or open encrypted disks. Just pick the stick – if no fpt-live.iso is at hand, fpt downloads it itself (about 65 MB) and verifies the checksum.": "Opstartbare USB-stick die elke pc direct in fpt start – ook zonder besturingssysteem. Om de ingebouwde systeemschijf veilig te wissen, gegevens te redden of versleutelde schijven te openen. Kies gewoon de stick – is er geen fpt-live.iso bij de hand, dan downloadt fpt die zelf (ongeveer 65 MB) en controleert de checksum.",
   "fpt-live.iso": "fpt-live.iso",
   "fpt-live.iso (optional)": "fpt-live.iso (optioneel)",
   "USB stick (all data will be lost)": "USB-stick (alle gegevens gaan verloren)",
   "Found automatically – can be changed.": "Automatisch gevonden – kan worden gewijzigd.",
-  "Leave empty: fpt downloads the matching fpt-live.iso itself when started (about 65 MB, checksum is verified). Without internet: select a ready-made ISO.": "Leeg laten: fpt downloadt bij de start zelf de passende fpt-live.iso (ongeveer 65 MB, checksum wordt gecontroleerd). Zonder internet: selecteer een kant-en-klare ISO.",
   "not present – downloaded automatically when needed (multiboot/BIOS boot)": "niet aanwezig – wordt indien nodig automatisch gedownload (multiboot/BIOS-start)",
   "Windows install stick": "Windows-installatiestick",
   "From a Windows ISO: UEFI (Secure Boot) and BIOS, large install.wim is split.": "Van een Windows-ISO: UEFI (Secure Boot) en BIOS, grote install.wim wordt gesplitst.",
@@ -1473,5 +1471,12 @@ window.FPT_XL = {
   "+ Add system": "+ Systeem toevoegen",
   "fpt downloads each system from the official site and verifies it before the stick is erased.": "fpt downloadt elk systeem van de officiële site en controleert het voordat de stick wordt gewist.",
   "Your own ISO files": "Eigen ISO-bestanden",
-  "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space.": "Bijvoorbeeld een Windows-ISO van Microsoft. Op elke stick past één Windows, plus zoveel Linux-systemen als er ruimte is."
+  "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space.": "Bijvoorbeeld een Windows-ISO van Microsoft. Op elke stick past één Windows, plus zoveel Linux-systemen als er ruimte is.",
+  "Which computer is it for?": "Voor welke computer?",
+  "PC or laptop (Intel/AMD)": "Pc of laptop (Intel/AMD)",
+  "ARM PC or Raspberry Pi 3, 4, 5, Zero 2": "ARM-pc of Raspberry Pi 3, 4, 5, Zero 2",
+  "fpt-live-arm64.iso": "fpt-live-arm64.iso",
+  "Bootable USB stick that starts the computer straight into fpt – even without an operating system. Use it to securely erase the built-in system drive, recover data or open encrypted disks. Just pick the stick – if no matching ISO is at hand, fpt downloads it itself and verifies the checksum.": "Opstartbare USB-stick die de computer direct in fpt start – ook zonder besturingssysteem. Om het ingebouwde systeemstation veilig te wissen, gegevens te redden of versleutelde schijven te openen. Kies gewoon de stick – is er geen passende ISO, dan downloadt fpt die zelf en controleert de checksum.",
+  "Leave empty: fpt downloads the matching fpt-live.iso itself when started (about 130 MB, checksum is verified). Without internet: select a ready-made ISO.": "Leeg laten: fpt downloadt bij de start zelf de passende fpt-live.iso (ongeveer 130 MB, checksum wordt gecontroleerd). Zonder internet: selecteer een kant-en-klare ISO.",
+  "Leave empty: fpt downloads fpt-live-arm64.iso itself when started (about 245 MB, checksum is verified). Without internet: select a ready-made ISO.": "Leeg laten: fpt downloadt bij de start zelf de fpt-live-arm64.iso (ongeveer 245 MB, checksum wordt gecontroleerd). Zonder internet: selecteer een kant-en-klare ISO."
 };

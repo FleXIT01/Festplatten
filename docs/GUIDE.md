@@ -186,9 +186,11 @@ described in the [README](../README.en.md#install-with-a-package-manager-from-29
 ### Computer no longer boots (live system)
 
 1. On a working computer (with internet) start fpt.
-2. **USB & boot** → **Create fpt live stick** → just choose the USB stick → **Run** (the stick is erased).
-   fpt downloads `fpt-live.iso` itself (about 65 MB) and verifies it; an ISO already at hand is used
-   automatically. **New fpt version?** Do not create the stick again: choose **USB & boot** → **Update fpt live
+2. **USB & boot** → **Create fpt live stick** → choose the USB stick → **Run** (the stick is erased).
+   Leave **Which computer is it for?** at "PC or laptop (Intel/AMD)"; for an ARM PC or a Raspberry Pi 3, 4, 5
+   and Zero 2 choose the other entry. fpt downloads the ISO itself and verifies it (`fpt-live.iso` about
+   130 MB, `fpt-live-arm64.iso` about 245 MB). A `fpt-live.iso` already at hand is used automatically.
+   **New fpt version?** Do not create the stick again: choose **USB & boot** → **Update fpt live
    stick**, fpt replaces only what has changed (also inside the live system, menu item 13 → 7).
 3. Plug the stick into the broken computer and open the **boot menu** when switching on (depending on
    the vendor **F12**, **F11**, **F8**, **Esc** or **F9**), then choose the USB stick.

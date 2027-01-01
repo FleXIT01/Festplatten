@@ -25,7 +25,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Systemreparatur für ARM:** fpt repariert jetzt auch Raspberry Pi OS (ab Version 12), Ubuntu am Raspberry Pi und Ubuntu auf ARM-PCs. Am Raspberry Pi
   legt es auch eine zerstörte Startpartition samt Firmware, `config.txt` und `cmdline.txt` neu an.
 - **Live-Stick für ARM:** `fpt-live-arm64.iso` startet auf ARM-PCs mit UEFI und auf Raspberry Pi 3, 4, 5 und Zero 2. Erstellen mit
-  `fpt usb live GERÄT --arch arm64`.
+  `fpt usb live GERÄT --arch arm64`. In der Oberfläche fragt *fpt-Live-Stick erstellen* jetzt *Für welchen Rechner?*; bei ARM geht die für Intel/AMD
+  gefundene ISO nicht mit. Die Größenangaben zu den ISO-Dateien stimmen wieder (rund 130 MB, für ARM rund 245 MB).
 - **Systemreparatur für Alpine und Void**, auch wenn die Paketdatenbank zerstört ist.
 - **Systemreparatur auf GitHub melden:** Nach einer Reparatur steht wie bei der Hardware-Prüfung ein fertiger Bericht bereit: System, Rechner (Intel, AMD
   oder ARM), was kaputt war, was fpt gemacht hat und was offen blieb. Namen, eigene Dateien und Seriennummern sind nicht dabei. In der Oberfläche

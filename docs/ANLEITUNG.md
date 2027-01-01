@@ -214,9 +214,11 @@ Wenn Windows nicht mehr startet oder Sie ein Laufwerk ohne installiertes System 
 starten Sie fpt direkt von einem USB-Stick:
 
 1. Auf einem funktionierenden Rechner (mit Internet) fpt starten.
-2. **USB & Start** → **fpt-Live-Stick erstellen** → nur den USB-Stick wählen → **Ausführen** (der Stick wird
-   dabei gelöscht). Die `fpt-live.iso` lädt fpt dabei selbst (ca. 65 MB) und prüft sie; eine schon
-   vorhandene ISO wird automatisch verwendet.
+2. **USB & Start** → **fpt-Live-Stick erstellen** → den USB-Stick wählen → **Ausführen** (der Stick wird
+   dabei gelöscht). Bei **Für welchen Rechner?** bleibt „PC oder Laptop (Intel/AMD)“ stehen; für einen ARM-PC
+   oder Raspberry Pi 3, 4, 5 und Zero 2 wählst du den anderen Eintrag. Die ISO lädt fpt selbst und prüft sie
+   (`fpt-live.iso` ca. 130 MB, `fpt-live-arm64.iso` ca. 245 MB). Eine schon vorhandene `fpt-live.iso` wird
+   automatisch verwendet.
    **Neue fpt-Version?** Den Stick nicht neu erstellen, sondern **USB & Start** → **fpt-Live-Stick
    aktualisieren** wählen: fpt ersetzt nur, was sich geändert hat (geht auch im Live-System, Menüpunkt 13 → 7).
 3. Den Stick in den defekten Rechner stecken und beim Einschalten das **Startmenü** öffnen
