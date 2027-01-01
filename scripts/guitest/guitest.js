@@ -756,6 +756,23 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (/65 MB/.test(now.text)) fail('Live-Stick: alte Größenangabe 65 MB');
     if (fails === failsBefore) ok('Live-Stick: Wahl Intel/AMD oder ARM, ARM ohne die gefundene Intel-ISO');
   }
+  // Windows-Reparatur-Stick: eigener Eintrag bei „USB & Start“, ehrlich beschrieben, Befehl mit --repair.
+  {
+    const failsBefore = fails;
+    await page.evaluate(l => localStorage.setItem('fptLang', l), 'de');
+    await page.goto(url);
+    await ready();
+    const sim = 'sim:ata:stick:usb:lx';
+    const t = await page.evaluate(() => { const t = TASKS.find(x => x.id === 'usbrepair'); return t && { title: t.title, cat: t.cat, danger: t.danger, desc: t.desc, fields: t.fields.map(f => f.k + ':' + f.type + ':' + f.label) }; });
+    if (!t) fail('Windows-Reparatur-Stick: kein Eintrag');
+    else {
+      if (t.title !== 'Windows-Reparatur-Stick' || t.cat !== 'usb' || t.danger !== 1 || t.fields.join() !== 'iso:file:Windows-ISO,dev:disk:USB-Stick (alle Daten gehen verloren)') fail('Windows-Reparatur-Stick: ' + JSON.stringify(t));
+      for (const want of [/dieselbe Ausgabe und Jahresversion/, /ARM-Prozessor.*Windows-ISO für ARM/, /Der Stick wird gelöscht/, /erst nach einer Rückfrage/]) if (!want.test(t.desc)) fail('Windows-Reparatur-Stick: Beschreibung sagt nicht ' + want);
+      const cmd = await page.evaluate(([sim, img]) => { location.hash = '#/task/usbrepair'; return new Promise(res => setTimeout(() => { W.val.dev = sim; W.val.iso = img; renderTask($('#view')); res($('#sum .cmd').textContent); }, 30)); }, [sim, img]);
+      if (cmd !== `fpt usb windows ${img} ${sim} --repair`) fail('Windows-Reparatur-Stick: Befehl ' + cmd);
+    }
+    if (fails === failsBefore) ok('Windows-Reparatur-Stick: Eintrag bei USB, ehrliche Beschreibung, Befehl mit --repair');
+  }
   // fpt-Live-Stick wie ein Einsteiger: keine ISO vorhanden → fpt lädt sie selbst (hier von einem
   // lokalen Veröffentlichungs-Server), prüft die Prüfsumme, schreibt den (simulierten) Stick und
   // verifiziert ihn. Vorher derselbe Ablauf mit falscher Prüfsumme: dann darf nichts geschrieben werden.
@@ -1317,6 +1334,9 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       repaired: [['--apply'], [sys('faults', { faults: ['alpha-fault'] }), sys('repaired')], 0, ['sysUndo']],
       partly: [['--apply'], [sys('partly', { faults: ['alpha-fault'] })], 1, ['sysRescue', 'sysUndo']],
       undone: [['--undo'], [sys('undone')], 0, []],
+      winfiles: [[], [{ kind: 'windows', name: 'Windows 11', state: 'stuck', stuck: ['alpha-part'], files: true }], 1, ['sysRescue']],
+      winpartly: [['--apply'], [{ kind: 'windows', name: 'Windows 11', state: 'partly', stuck: ['alpha-part'], files: true }], 1, ['sysRescue', 'sysUndo']],
+      winsick: [[], [{ kind: 'windows', name: 'Windows 11', state: 'stuck', stuck: ['alpha-part'], files: true, sick: true }], 1, ['sysRescue']],
     };
     let runs = [], next = 'faults';
     const match = u => ['/api/disks', '/api/disk-mark', '/api/usage', '/api/run', '/api/job'].includes(u.pathname);
@@ -1379,6 +1399,12 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       await show(name);
       const got = await buttons();
       if (got.join() !== want.join()) fail(`Systemreparatur, ${name}: Knöpfe [${got}] statt [${want}]`);
+    }
+    // Zerstörte Windows-Systemdateien: Hinweis auf den Reparatur-Stick – nur dann, und nie bei krankem Laufwerk
+    for (const name of ['winfiles', 'winpartly', 'winsick', 'stuck', 'faults']) {
+      await show(name);
+      const got = !!await page.$('#jresult a[href="#/task/usbrepair"]'), want = name === 'winfiles' || name === 'winpartly';
+      if (got !== want) fail(`Systemreparatur, ${name}: Hinweis auf den Windows-Reparatur-Stick ${got ? 'zu viel' : 'fehlt'}`);
     }
     // Der fertige Bericht steht unter dem Ergebnis, und das Ergebnis bleibt sichtbar
     const melden = 'Bericht einreichen: https://github.com/FleXIT01/Festplatten/issues/new?title=T&body=Testbericht';

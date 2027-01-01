@@ -286,6 +286,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Stick wieder normal nutzbar machen | Nach einem Linux- oder Installationsstick zeigt Windows oft nur eine winzige Partition oder will den Stick nicht formatieren. Das löscht alle alten Reste (auch am Stick-Ende) und legt eine FAT32-Partition über den ganzen Stick an – lesbar unter Windows, macOS, Linux, am Fernseher und im Auto. | `fpt usb reset` |
 | macOS-Installationsstick | Geht nur auf einem Mac: Das nötige Programm von Apple läuft nirgends sonst. Lade zuerst macOS bei Apple (App Store oder Softwareupdate), dann schreibt fpt es auf den Stick (mindestens 16 GB). | `fpt usb macos` |
 | Windows-Installationsstick | Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt. Auf Wunsch mit Voreinstellungen, z. B. ohne Microsoft-Konto oder für PCs ohne TPM. | `fpt usb windows` |
+| Windows-Reparatur-Stick | Repariert ein Windows, das nicht mehr startet, mit Microsofts eigenen Werkzeugen. Die Windows-ISO muss dieselbe Ausgabe und Jahresversion haben wie das kaputte Windows. Für einen Rechner mit ARM-Prozessor braucht es eine Windows-ISO für ARM. Der Stick wird gelöscht. Das kaputte Windows wird erst nach einer Rückfrage geändert, und was Windows dabei repariert, lässt sich nicht zurücknehmen. | `fpt usb windows` |
 | ISO/Image auf Stick schreiben | Beliebiges ISO/Abbild 1:1 – auch gepackt (.img.xz, .gz, .zst, .bz2), mit Verifikation. | `fpt usb write` |
 | Multiboot-Stick | Mehrere Betriebssysteme auf einem Stick. Beim Start wählst du aus, welches du willst. | `fpt usb multiboot` |
 | fpt-Werkzeugstick | Stick formatieren und fpt für alle Systeme draufkopieren. | `fpt usb kit` |
@@ -322,7 +323,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | Hersteller & Firmware | Firmware-Stand, Slots, passende Hersteller-Werkzeuge. | `fpt vendor` |
 | Firmware-Update | Nur mit offiziellem Image des Herstellers! | `fpt firmware` |
 
-Insgesamt 131 Assistenten.
+Insgesamt 132 Assistenten.
 
 ---
 

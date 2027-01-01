@@ -7,6 +7,7 @@ import (
 	"os"
 
 	"github.com/flexit01/festplatten/internal/pkgrepo"
+	"github.com/flexit01/festplatten/internal/sysrepair"
 )
 
 // Was die Oberfläche über eine Untersuchung oder Reparatur wissen muss. Aus dem Text der Ausgabe lässt sich das nicht
@@ -21,7 +22,19 @@ type sysRepairReport struct {
 	Faults []string `json:"faults,omitempty"`
 	Stuck  []string `json:"stuck,omitempty"` // beschädigt, aber fpt kann es nicht ersetzen
 	Sick   bool     `json:"sick,omitempty"`  // das Laufwerk selbst zeigt Zeichen eines Defekts
+	Files  bool     `json:"files,omitempty"` // windows: Systemdateien oder Registry zerstört, dafür gibt es den Reparatur-Stick
 	Error  string   `json:"error,omitempty"` // Grund aus sysRepairCode
+}
+
+// winSystemFiles sagt, ob bei einem Windows Systemdateien oder die Registry zerstört sind. Die ersetzt fpt von Linux aus
+// nicht, das macht der Windows-Reparatur-Stick (anders als bei einer fehlenden EFI-Partition).
+func winSystemFiles(systems []sysrepair.WinRoot, uefi bool) bool {
+	for _, s := range systems {
+		if len(s.KernelFaults(uefi)) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // sysRepairSeen hört mit, wenn das Textmenü wissen muss, was gefunden wurde.

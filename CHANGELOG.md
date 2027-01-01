@@ -43,6 +43,8 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Liste der reparierten Systeme:** [Getestete Hardware](docs/HARDWARE.md) zeigt jetzt auch, welche Systeme nach der Reparatur wieder gestartet sind.
 - **Windows-Reparatur-Stick:** `fpt usb windows ISO GERÄT --repair` macht aus deiner Windows-ISO einen Stick, der ein kaputtes Windows repariert:
   hängende Updates zurücknehmen, zerstörte Systemdateien samt Kernel ersetzen, Startmenü neu anlegen. Die Arbeit machen Microsofts eigene Werkzeuge.
+  In der Oberfläche steht er unter *USB & Start* → *Windows-Reparatur-Stick*, und *System startet nicht* weist darauf hin, wenn bei Windows
+  Systemdateien zerstört sind.
 - **Debian und Ubuntu ganz ohne Paketliste:** Ist die Liste samt allen Sicherungen zerstört, baut fpt sie aus den Dateilisten, dem Protokoll und den
   Paketquellen neu auf.
 - **Zerstörte Benutzerliste:** Ist `/etc/passwd` ohne Sicherung weg, baut fpt sie aus den übrigen Dateien und den Ordnern der Benutzer neu auf.

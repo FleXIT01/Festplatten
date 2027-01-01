@@ -24,7 +24,7 @@ func (j repairJob) windows(w *sysrepair.WinSystem, vols *sysrepair.Volumes) erro
 	if j.undo {
 		return undoWindows(w)
 	}
-	name := "Windows"
+	name, files := "Windows", false
 	look := func() (faults, stuck []string, err error) {
 		err = openWindows(w, false, func() error {
 			var names []string
@@ -33,6 +33,7 @@ func (j repairJob) windows(w *sysrepair.WinSystem, vols *sysrepair.Volumes) erro
 			}
 			name = strings.Join(names, ", ")
 			faults, stuck, err = w.Examine()
+			files = len(stuck) > 0 && winSystemFiles(w.Systems, w.UEFI)
 			return err
 		})
 		return faults, stuck, err
@@ -47,7 +48,7 @@ func (j repairJob) windows(w *sysrepair.WinSystem, vols *sysrepair.Volumes) erro
 	for _, f := range append(append([]string{}, faults...), stuck...) {
 		ui.Warn("%s", f)
 	}
-	found := sysRepairReport{Kind: "windows", Name: name, State: "faults", Faults: faults, Stuck: stuck, Sick: sick}
+	found := sysRepairReport{Kind: "windows", Name: name, State: "faults", Faults: faults, Stuck: stuck, Sick: sick, Files: files}
 	switch {
 	case len(faults) == 0 && len(stuck) == 0:
 		found.State = "fine"
@@ -80,7 +81,7 @@ func (j repairJob) windows(w *sysrepair.WinSystem, vols *sysrepair.Volumes) erro
 	for _, f := range append(append([]string{}, faults...), stuck...) {
 		ui.Warn("%s", f)
 	}
-	done := sysRepairReport{Kind: "windows", Name: name, State: "repaired", Faults: faults, Stuck: stuck}
+	done := sysRepairReport{Kind: "windows", Name: name, State: "repaired", Faults: faults, Stuck: stuck, Files: files}
 	if len(faults) > 0 || len(stuck) > 0 {
 		done.State = "partly"
 	}

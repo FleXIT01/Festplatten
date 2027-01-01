@@ -72,6 +72,8 @@ function renderSysRepair(box, j) {
     h += '</div>';
   }
   if (j.code !== 0 && !errors.length && why) h += `<div class="badbox sr-error" style="margin-top:12px"><b>${applied ? 'Die Reparatur ist nicht fertig geworden.' : 'Das hat nicht geklappt.'}</b><p>${esc(why)}</p></div>`;
+  // Zerstörte Systemdateien von Windows ersetzt nicht dieser Weg, sondern der Reparatur-Stick. Bei krankem Laufwerk zuerst retten.
+  if (!sick && systems.some(r => r.files)) h += `<div class="warnbox sr-winstick" style="margin-top:12px"><p style="margin:0">Systemdateien von Windows sind zerstört. Dafür gibt es den Windows-Reparatur-Stick: Er ersetzt sie mit Microsofts eigenen Werkzeugen aus deiner Windows-ISO. Zuerst die eigenen Dateien sichern.</p><div class="row" style="margin-top:8px"><a class="btn" href="#/task/usbrepair">Windows-Reparatur-Stick erstellen</a></div></div>`;
   if (sick) h += `<div class="warnbox sr-sick" style="margin-top:12px"><p style="margin:0">Das Laufwerk selbst ist krank. Zuerst die Daten sichern. Hier wird deshalb nicht repariert. Nach dem Sichern geht es nur über die Befehlszeile:</p><div class="cmd" style="margin-top:8px">fpt ${esc(sysRepairArgs(dev, part, '--apply').join(' '))} --force</div></div>`;
   const fix = !sick && (scan && systems.some(r => r.state === 'faults') || errors.includes('offline'));
   const undo = applied && !sick && !errors.some(e => e === 'sealed' || e === 'unknown');
