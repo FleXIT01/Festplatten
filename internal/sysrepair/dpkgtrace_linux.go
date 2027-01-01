@@ -141,6 +141,10 @@ func changelogVersion(root, name string) string {
 var indexOnly = map[string]bool{"Package": true, "Version": true, "Architecture": true, "Status": true, "Filename": true, "Size": true, "MD5sum": true, "SHA1": true,
 	"SHA256": true, "SHA512": true, "Description-md5": true, "Phased-Update-Percentage": true, "Conffiles": true, "Task": true, "Multi-Arch": true}
 
+// relations: Was eine andere Version braucht oder nicht verträgt, gilt für die installierte nicht. Stünde es trotzdem da, hielte
+// apt das System für kaputt und täte nichts mehr. Beim Neuinstallieren holt es dann selbst, was die neue Version braucht.
+var relations = map[string]bool{"Depends": true, "Pre-Depends": true, "Recommends": true, "Suggests": true, "Enhances": true, "Breaks": true, "Conflicts": true, "Replaces": true}
+
 // dpkgStatus baut die Paketliste neu. find sucht ein Paket in den Quellen, genau diese Version oder die neueste. redo sind
 // die Pakete, deren Version nicht feststeht oder die es so nicht mehr gibt: Ihre Angaben stammen von der neuesten Version, und
 // die muss die Paketverwaltung deshalb neu installieren.
@@ -148,13 +152,14 @@ func dpkgStatus(l []*tracedDeb, arch string, find func(name, version string) *pk
 	var b strings.Builder
 	for _, p := range l {
 		var q *pkgrepo.Package
+		foreign := false
 		if p.Arch == arch || p.Arch == "all" {
 			q = find(p.Name, p.Version)
 		}
 		if q != nil {
 			p.Arch, p.Depends = q.Arch, q.Depends
 			if p.Version != q.Version {
-				redo = append(redo, p.Name)
+				redo, foreign = append(redo, p.Name), true
 			}
 			if !p.Sure {
 				p.Version = q.Version
@@ -170,7 +175,7 @@ func dpkgStatus(l []*tracedDeb, arch string, find func(name, version string) *pk
 			for _, line := range strings.Split(strings.TrimRight(q.Control, "\n"), "\n") {
 				if !strings.HasPrefix(line, " ") && !strings.HasPrefix(line, "\t") {
 					k, v, ok := strings.Cut(line, ":")
-					keep = ok && !indexOnly[k]
+					keep = ok && !indexOnly[k] && !(foreign && relations[k])
 					if k == "Multi-Arch" && !same {
 						b.WriteString("Multi-Arch: " + strings.TrimSpace(v) + "\n")
 					}

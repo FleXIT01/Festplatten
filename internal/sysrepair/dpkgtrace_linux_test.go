@@ -47,7 +47,7 @@ func TestTraceDpkg(t *testing.T) {
 	sources := map[string]*pkgrepo.Package{
 		"libc6": {Name: "libc6", Version: "2.39-1", Arch: "amd64", Control: "Package: libc6\nVersion: 2.39-1\nMulti-Arch: same\nDepends: libgcc-s1\nFilename: pool/x\nDescription: C\n lang\n"},
 		"bash":  {Name: "bash", Version: "5.2-1", Arch: "amd64", Control: "Package: bash\nEssential: yes\nMulti-Arch: foreign\n"},
-		"alt":   {Name: "alt", Version: "2.0", Arch: "all", Control: "Package: alt\n"},
+		"alt":   {Name: "alt", Version: "2.0", Arch: "all", Control: "Package: alt\nDepends: neu\nSection: x\n"},
 		"fremd": {Name: "fremd", Version: "7", Arch: "all", Control: "Package: fremd\n"},
 	}
 	text, redo := dpkgStatus(l, "amd64", func(n, _ string) *pkgrepo.Package { return sources[n] })
@@ -59,7 +59,7 @@ func TestTraceDpkg(t *testing.T) {
 		t.Fatalf("Liste unlesbar:\n%s", text)
 	}
 	for _, s := range []string{"Package: libc6\nStatus: install ok installed\nVersion: 2.39-1\nArchitecture: amd64\nDepends: libgcc-s1\nDescription: C\n lang\nMulti-Arch: same\n\n",
-		"Architecture: i386\nMaintainer: ", "Essential: yes\n", "Multi-Arch: foreign\n", "Conffiles:\n /etc/alt 0000", "Package: alt\nStatus: install ok installed\nVersion: 1.0\n",
+		"Architecture: i386\nMaintainer: ", "Essential: yes\n", "Multi-Arch: foreign\n", "Conffiles:\n /etc/alt 0000", "Package: alt\nStatus: install ok installed\nVersion: 1.0\nArchitecture: all\nSection: x\n\n",
 		"Package: fremd\nStatus: install ok installed\nVersion: 7\nArchitecture: all\n"} {
 		if !strings.Contains(text, s) {
 			t.Errorf("fehlt: %q\n%s", s, text)
