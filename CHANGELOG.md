@@ -13,6 +13,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   hängende Updates zurücknehmen, zerstörte Systemdateien samt Kernel ersetzen, Startmenü neu anlegen. Die Arbeit machen Microsofts eigene Werkzeuge.
 - **Debian und Ubuntu ganz ohne Paketliste:** Ist die Liste samt allen Sicherungen zerstört, baut fpt sie aus den Dateilisten, dem Protokoll und den
   Paketquellen neu auf.
+- **Zerstörte Benutzerliste:** Ist `/etc/passwd` ohne Sicherung weg, baut fpt sie aus den übrigen Dateien und den Ordnern der Benutzer neu auf.
+- **Fehlende Paketquellen:** Sind in einem Debian oder Ubuntu nicht alle offiziellen Quellen eingetragen (bei Ubuntu-Abbildern für den Raspberry Pi
+  üblich), brach die Reparatur beim Einrichten der Pakete ab. fpt nimmt die fehlenden jetzt für die Dauer der Reparatur dazu.
 - **Falsche Uhr:** Ein Raspberry Pi ohne eigene Uhr beginnt im Jahr 1970, dann scheitern Paketquellen, und auf Zertifikaten steht ein falsches Datum. Der
   ARM-Live-Stick und die Systemreparatur stellen eine offensichtlich falsche Uhr jetzt nach dem Internet.
 - **Startdatei von Windows:** `fpt bootrepair` nimmt auf ARM und bei 32 Bit den richtigen Dateinamen.

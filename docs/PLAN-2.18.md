@@ -31,4 +31,6 @@ zurücknehmen.
 
 ## E. Tests schneller
 
-`internal/fde` braucht als 32-Bit-Programm auf langsamen Rechnern fast 30 Minuten.
+`internal/fde` braucht als 32-Bit-Programm auf langsamen Rechnern fast 30 Minuten. Die Zeit geht in die Tests, die an
+jeder Abbruchstelle den Strom ausfallen lassen. Die bleiben vollständig; auf GitHub läuft `fde` jetzt neben den anderen Paketen in
+einem eigenen Teil.

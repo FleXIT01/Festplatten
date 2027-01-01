@@ -47,15 +47,27 @@ jobs:
 
   test-32bit:
     # alte PCs, Raspberry Pi, Windows 32 Bit: Ausrichtung, Überläufe
+    # fde läuft für sich: Verschlüsselung ohne Prozessorhilfe dauert als 32-Bit-Programm so lang wie alles andere zusammen
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [fde, rest]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - run: GOARCH=386 go vet ./...
-      - run: GOARCH=386 go test -timeout 60m ./... # fde braucht als 32-Bit-Programm je nach Rechner 17 bis über 30 Minuten
-      - run: GOOS=linux GOARCH=arm go vet ./...
+      - if: matrix.teil == 'fde'
+        run: GOARCH=386 go test -timeout 60m ./internal/fde
+      - if: matrix.teil == 'rest'
+        run: GOARCH=386 go vet ./... && GOOS=linux GOARCH=arm go vet ./...
+      - if: matrix.teil == 'rest'
+        run: |
+          go list ./... > alle.txt
+          grep -v '/internal/fde$' alle.txt > rest.txt
+          [ $(wc -l < rest.txt) = $(($(wc -l < alle.txt) - 1)) ] # genau ein Paket fehlt hier, das läuft im anderen Teil
+          GOARCH=386 go test -timeout 60m $(cat rest.txt)
 
   systeme:
     # für alle Systeme prüfen (auch die Tests) und mit der ältesten unterstützten Go-Version übersetzen
