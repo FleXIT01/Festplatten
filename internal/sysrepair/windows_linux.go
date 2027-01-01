@@ -415,7 +415,7 @@ func (w *WinSystem) NeedsFormat() bool { return w.UEFI && w.index != 0 && w.Boot
 
 // Format macht die EFI-Partition wieder lesbar und nimmt sie in vs auf.
 func (w *WinSystem) Format(vs *Volumes) error {
-	v, err := restoreESP(w.Disk, w.table, w.partition(w.index))
+	v, err := restoreESP(w.Disk, w.table, w.partition(w.index), "EFI")
 	if err != nil {
 		return err
 	}

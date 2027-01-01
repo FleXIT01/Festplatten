@@ -132,6 +132,9 @@ func (d *repair) stubOK(esp string) bool {
 
 // loader bringt GRUB und das Startmenü in Ordnung.
 func (d *repair) loader(in *Inside) error {
+	if d.isPi() {
+		return d.fixPi()
+	}
 	dev := d.bootDisk()
 	if dev == "" {
 		return nil

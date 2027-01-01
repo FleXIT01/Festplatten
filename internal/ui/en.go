@@ -4756,4 +4756,12 @@ var enPairs = [...][2]string{
 	{"dieses System ist für einen Prozessor gebaut (%s), den die Reparatur nicht kennt", "this system is built for a processor (%s) that the repair does not support"},
 	{"die Systemreparatur gibt es nur für Rechner mit 64 Bit (Intel, AMD oder ARM)", "system repair is only available for 64-bit computers (Intel, AMD or ARM)"},
 	{"der gepackte Inhalt ist zerstört", "the compressed content is damaged"},
+	{"%s fehlt oder ist zerstört", "%s is missing or damaged"},
+	{"%s nennt ein Laufwerk, das es nicht gibt", "%s names a drive that does not exist"},
+	{"%s nennt kein Systemlaufwerk", "%s does not name a system drive"},
+	{"auf der Startpartition des Raspberry Pi stimmen %d Dateien nicht, z. B. %s", "on the boot partition of the Raspberry Pi %d files are wrong, e.g. %s"},
+	{"die Startpartition des Raspberry Pi (%s) fehlt", "the boot partition of the Raspberry Pi (%s) is missing"},
+	{"die Startpartition des Raspberry Pi ist nicht mehr lesbar", "the boot partition of the Raspberry Pi can no longer be read"},
+	{"dieses Raspberry Pi OS ist zu alt für die Reparatur (sie geht ab Version 12). Zuerst die Daten retten und dann neu installieren", "this Raspberry Pi OS is too old for the repair (it works from version 12). Rescue your data first, then reinstall"},
+	{"Das Dateisystem der Startpartition ist zerstört. Ich stelle es wieder her.", "The file system of the boot partition is destroyed. I am restoring it."},
 }

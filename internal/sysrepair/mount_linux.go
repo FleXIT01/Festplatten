@@ -117,6 +117,9 @@ func scanOne(p string, readOnly bool) (out Volumes, err error) {
 	for i := range t.Partitions {
 		q := &t.Partitions[i]
 		id := Ident{PartLabel: q.Name, PartUUID: strings.ToLower(q.GUIDStr)}
+		if t.Kind == "mbr" && t.MBRSig != 0 { // so nennt sie auch der Kernel
+			id.PartUUID = fmt.Sprintf("%08x-%02x", t.MBRSig, q.Index)
+		}
 		if err := add(q.Index, int64(q.StartLBA)*ss, int64(q.Sectors())*ss, id); err != nil {
 			return out, err
 		}
@@ -277,6 +280,16 @@ func Mount(c Candidate, vs Volumes, dir string, write bool) (*Mounted, error) {
 				m.Notes = append(m.Notes, err.Error())
 			}
 		}
+	}
+	if m.Where[piBoot] == nil && isPiOS(dir) {
+		if v, err := m.guessPi(); err != nil {
+			m.Notes = append(m.Notes, err.Error())
+		} else if v != nil {
+			if err := m.add(v, piBoot, "", write); err != nil {
+				m.Notes = append(m.Notes, err.Error())
+			}
+		}
+		return m, nil
 	}
 	if !m.hasESP() { // die fstab ist weg oder stimmt nicht mehr
 		if d := m.espDir(gone); d != "" {

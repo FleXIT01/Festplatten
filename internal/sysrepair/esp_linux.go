@@ -39,15 +39,17 @@ func (m *Mounted) hasESP() bool {
 
 // lostESP: Das System nutzt eine EFI-Partition, ihr Dateisystem ist aber nicht mehr zu erkennen.
 func (m *Mounted) lostESP() bool {
-	if m.hasESP() || !m.wantsESP {
+	pi := isPiOS(m.Root)
+	if pi && m.Where[piBoot] != nil || !pi && (m.hasESP() || !m.wantsESP) {
 		return false
 	}
-	_, p, err := m.Vols.unreadableESP(m.Where["/"].Disk)
+	_, p, err := m.Vols.unreadableESP(m.Where["/"].Disk, pi)
 	return err == nil && p != nil
 }
 
-// unreadableESP findet die EFI-Partition eines Laufwerks, wenn es genau eine gibt und sie kein Dateisystem mehr hat.
-func (vs Volumes) unreadableESP(dev string) (*part.Table, *part.Partition, error) {
+// unreadableESP findet die EFI-Partition eines Laufwerks, wenn es genau eine gibt und sie kein Dateisystem mehr hat. pi: die
+// Startpartition eines Raspberry Pi, sie ist als gewöhnliches FAT32 eingetragen.
+func (vs Volumes) unreadableESP(dev string, pi bool) (*part.Table, *part.Partition, error) {
 	d, err := disk.Open(dev, disk.OpenOptions{})
 	if err != nil {
 		return nil, nil, err
@@ -59,7 +61,7 @@ func (vs Volumes) unreadableESP(dev string) (*part.Table, *part.Partition, error
 	}
 	var hit *part.Partition
 	for i := range t.Partitions {
-		if p := &t.Partitions[i]; isESPPart(p) {
+		if p := &t.Partitions[i]; isESPPart(p) || pi && (p.Type == 0x0C || p.Type == 0x0B) {
 			if hit != nil {
 				return t, nil, nil
 			}
@@ -73,15 +75,19 @@ func (vs Volumes) unreadableESP(dev string) (*part.Table, *part.Partition, error
 }
 
 // RestoreESP macht die zerstörte EFI-Partition eines Laufwerks wieder lesbar.
-func RestoreESP(dev string, vs *Volumes) error {
-	t, p, err := vs.unreadableESP(dev)
+func RestoreESP(dev string, vs *Volumes, pi bool) error {
+	t, p, err := vs.unreadableESP(dev, pi)
 	if err != nil {
 		return err
 	}
 	if p == nil {
 		return errors.New("keine zerstörte EFI-Partition gefunden")
 	}
-	v, err := restoreESP(dev, t, p)
+	label := "EFI"
+	if pi {
+		label = "bootfs"
+	}
+	v, err := restoreESP(dev, t, p, label)
 	if err == nil {
 		*vs = append(*vs, v)
 	}
@@ -90,7 +96,7 @@ func RestoreESP(dev string, vs *Volumes) error {
 
 // restoreESP versucht es zuerst mit der Kopie des ersten Sektors, dann bleibt alles auf der Partition erhalten. Sonst legt
 // es das Dateisystem neu an.
-func restoreESP(dev string, t *part.Table, p *part.Partition) (*Volume, error) {
+func restoreESP(dev string, t *part.Table, p *part.Partition, label string) (*Volume, error) {
 	st, err := os.Stat(dev)
 	if err != nil {
 		return nil, err
@@ -108,7 +114,7 @@ func restoreESP(dev string, t *part.Table, p *part.Partition) (*Volume, error) {
 	if b := backupSector(f, off, size, ss); b != nil {
 		_, err = f.WriteAt(b, off)
 	} else {
-		err = fsx.FormatFAT32(f, off, size, int(ss), "EFI", uint32(p.StartLBA)) // #nosec G115 -- nur ein Hinweisfeld im Dateisystem
+		err = fsx.FormatFAT32(f, off, size, int(ss), label, uint32(p.StartLBA)) // #nosec G115 -- nur ein Hinweisfeld im Dateisystem
 	}
 	if err == nil {
 		err = f.Sync()

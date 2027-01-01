@@ -49,11 +49,11 @@ func AptSources(root string) ([]AptSource, error) {
 			out = append(out, parseList(string(b))...)
 		}
 	}
-	official := defaultSources(OSRelease(root))
+	official := officialSources(root)
 	for _, d := range official { // die Reparatur braucht die Quellen der Distribution selbst, auch wenn nur fremde da sind
 		found := false
 		for _, s := range out {
-			found = found || s.Suite == d.Suite
+			found = found || s.Suite == d.Suite && isPiHost(s.URI) == isPiHost(d.URI)
 		}
 		if !found {
 			out = append(out, d)
@@ -79,8 +79,12 @@ func BrokenAptFiles(root string) (files []string, list string) {
 			files = append(files, f)
 		}
 	}
-	for _, s := range defaultSources(OSRelease(root)) {
-		list += "deb " + s.URI + " " + s.Suite + " " + strings.Join(s.Components, " ") + "\n"
+	for _, s := range officialSources(root) {
+		opt := ""
+		if s.SignedBy != "" {
+			opt = "[signed-by=" + s.SignedBy + "] "
+		}
+		list += "deb " + opt + s.URI + " " + s.Suite + " " + strings.Join(s.Components, " ") + "\n"
 	}
 	return files, list
 }
@@ -174,6 +178,31 @@ func parseDeb822(s string) []AptSource {
 	return out
 }
 
+// officialSources sind die Quellen, ohne die sich das System unter root nicht reparieren lässt.
+func officialSources(root string) []AptSource {
+	osr := OSRelease(root)
+	out := defaultSources(osr)
+	if _, err := readRooted(root, "/etc/rpi-issue"); err == nil && osr["ID"] == "debian" && len(out) > 0 { // Raspberry Pi OS: Debian und dazu Kernel und Firmware
+		pi := AptSource{URI: "http://archive.raspberrypi.com/debian", Suite: osr["VERSION_CODENAME"], Components: []string{"main"}}
+		if l := globRooted(root, "/usr/share/keyrings", "raspberrypi-archive-keyring.pgp", "raspberrypi-archive-keyring.gpg"); len(l) > 0 {
+			pi.SignedBy = l[0]
+		}
+		out = append(out, pi)
+	}
+	return out
+}
+
+func isPiHost(uri string) bool {
+	h := hostOf(uri)
+	return h == "archive.raspberrypi.com" || h == "archive.raspberrypi.org"
+}
+
+func hostOf(uri string) string {
+	_, h, _ := strings.Cut(uri, "://")
+	h, _, _ = strings.Cut(h, "/")
+	return h
+}
+
 // defaultSources sind die offiziellen Quellen, auch für Abkömmlinge, die auf Ubuntu oder Debian aufbauen.
 func defaultSources(osr map[string]string) []AptSource {
 	code := osr["VERSION_CODENAME"]
@@ -251,6 +280,9 @@ func aptKeys(root string, s AptSource, official bool) pgp.Keyring {
 			}
 		}
 	}
+	if isPiHost(s.URI) {
+		ring = append(ring, builtinKeys("raspberrypi")...)
+	}
 	if official {
 		ring = append(append(ring, builtinKeys("debian")...), builtinKeys("ubuntu")...)
 	}
@@ -258,8 +290,7 @@ func aptKeys(root string, s AptSource, official bool) pgp.Keyring {
 }
 
 func isOfficial(uri string) bool {
-	_, h, _ := strings.Cut(uri, "://")
-	h, _, _ = strings.Cut(h, "/")
+	h := hostOf(uri)
 	return h == "ubuntu.com" || h == "debian.org" || strings.HasSuffix(h, ".ubuntu.com") || strings.HasSuffix(h, ".debian.org")
 }
 

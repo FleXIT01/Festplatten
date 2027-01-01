@@ -36,7 +36,11 @@ func (d *debian) ownsKernel(p *Installed, v string) bool {
 	return strings.HasPrefix(p.Name, "linux-") && strings.HasSuffix(p.Name, "-"+v)
 }
 
+// kernelNames: Was in einer Zeile steht, gehört zusammen.
 func (d *debian) kernelNames() []string {
+	if d.isPi() {
+		return []string{"linux-image-rpi-v8 linux-image-rpi-2712"}
+	}
 	return []string{"linux-generic", "linux-image-generic", "linux-image-" + d.Arch}
 }
 
@@ -49,6 +53,9 @@ func (d *debian) grub() grubNames {
 }
 
 func (d *debian) initrd(in *Inside, k *Kernel) error {
+	if err := d.guardPi(); err != nil {
+		return err
+	}
 	if err := d.txn.guard(initrdNames(k.Version)[0], "/var/lib/initramfs-tools/"+k.Version); err != nil {
 		return err
 	}
@@ -91,6 +98,9 @@ func (d *debian) open() error {
 // reinstall lässt die Paketverwaltung Pakete neu einrichten, deren Eintrag nicht mehr stimmt.
 func (d *debian) reinstall(in *Inside) error {
 	d.log("Die Paketverwaltung trägt neu ein: %s.", strings.Join(d.redo, ", "))
+	if err := d.guardPi(); err != nil {
+		return err
+	}
 	if err := d.aptFiles(); err != nil {
 		return err
 	}
@@ -145,6 +155,9 @@ func (d *repair) newSources(list ...pkgrepo.Replacement) error {
 
 // bootDone stellt /boot/vmlinuz und /boot/initrd.img wieder her, falls sie ins Leere zeigen.
 func (d *debian) bootDone(*Inside) error {
+	if d.isPi() { // gibt es dort nicht
+		return nil
+	}
 	var best *Kernel
 	for _, k := range Kernels(d.root) {
 		if k.OK() {

@@ -4711,6 +4711,14 @@ var nlPairs = [...][2]string{
 	{"this system is built for a processor (%s) that the repair does not support", "dit systeem is gemaakt voor een processor (%s) die de reparatie niet kent"},
 	{"system repair is only available for 64-bit computers (Intel, AMD or ARM)", "de systeemreparatie is er alleen voor 64-bits computers (Intel, AMD of ARM)"},
 	{"the compressed content is damaged", "de gecomprimeerde inhoud is beschadigd"},
+	{"%s is missing or damaged", "%s ontbreekt of is beschadigd"},
+	{"%s names a drive that does not exist", "%s noemt een schijf die niet bestaat"},
+	{"%s does not name a system drive", "%s noemt geen systeemschijf"},
+	{"on the boot partition of the Raspberry Pi %d files are wrong, e.g. %s", "op de opstartpartitie van de Raspberry Pi kloppen %d bestanden niet, bijv. %s"},
+	{"the boot partition of the Raspberry Pi (%s) is missing", "de opstartpartitie van de Raspberry Pi (%s) ontbreekt"},
+	{"the boot partition of the Raspberry Pi can no longer be read", "de opstartpartitie van de Raspberry Pi is niet meer leesbaar"},
+	{"this Raspberry Pi OS is too old for the repair (it works from version 12). Rescue your data first, then reinstall", "dit Raspberry Pi OS is te oud voor de reparatie (die werkt vanaf versie 12). Red eerst de gegevens en installeer daarna opnieuw"},
+	{"The file system of the boot partition is destroyed. I am restoring it.", "Het bestandssysteem van de opstartpartitie is vernield. Ik herstel het."},
 }
 
 func init() { register("nl", nlPairs[:]) }

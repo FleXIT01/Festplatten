@@ -65,6 +65,7 @@ type repair struct {
 	fresh     bool     // die Paketverwaltung hat selbst Dateien angelegt
 	redo      []string // Pakete, die danach noch richtig eingetragen werden müssen
 	traced    bool     // die Paketdatenbank ist weg, die Liste stammt aus den Protokollen
+	piGuarded bool     // die Startpartition des Raspberry Pi ist gesichert
 	keep      []string // geladene Pakete für die neue Datenbank
 }
 
@@ -112,6 +113,9 @@ func Repair(root string, o Options) (*Result, error) {
 		return nil, ErrUnknownSystem
 	}
 	if err := checkMachine(root, o.Arch); err != nil {
+		return nil, err
+	}
+	if err := checkPiAge(root); err != nil {
 		return nil, err
 	}
 	pkgs, from, err := d.fam.list()
@@ -251,6 +255,9 @@ func (d *repair) boots() bool {
 	for _, k := range d.kernels() {
 		good = good || k.OK()
 	}
+	if good && d.isPi() {
+		return len(d.piFaults()) == 0
+	}
 	if dev := d.bootDisk(); good && dev != "" {
 		_, _, _, faults, err := d.loaderState(dev)
 		return err == nil && len(faults) == 0
@@ -282,7 +289,10 @@ func (d *repair) replace(b Damage) (int, error) {
 		return 0, err
 	}
 	defer f.Close()
+	moved := readDiversions(d.root)
+	d.txn.Where = func(p string) string { return moved.path(b.Pkg.Name, p) }
 	info, n, err := Install(d.txn, f, pick)
+	d.txn.Where = nil
 	if err != nil {
 		return n, err
 	}
@@ -342,18 +352,22 @@ func (d *repair) kernelPackage(in *Inside) error {
 	if err := d.fam.open(); err != nil {
 		return err
 	}
-	name := ""
-	for _, n := range d.fam.kernelNames() {
-		if _, err := d.fam.find(n, ""); err == nil {
-			name = n
+	var names []string
+	for _, group := range d.fam.kernelNames() {
+		for _, n := range strings.Fields(group) {
+			if _, err := d.fam.find(n, ""); err == nil {
+				names = append(names, n)
+			}
+		}
+		if len(names) > 0 {
 			break
 		}
 	}
-	if name == "" {
+	if len(names) == 0 {
 		return errors.New("in den Paketquellen gibt es keinen Kernel für dieses System")
 	}
-	d.log("Es ist kein brauchbarer Kernel da. Ich installiere %s.", name)
-	d.redo, d.newKernel = []string{name}, true
+	d.log("Es ist kein brauchbarer Kernel da. Ich installiere %s.", strings.Join(names, ", "))
+	d.redo, d.newKernel = names, true
 	if err := d.fam.reinstall(in); err != nil {
 		return err
 	}
@@ -428,7 +442,9 @@ func (d *repair) bootFaults() []string {
 	if !good {
 		out = append(out, ui.T("es gibt noch keinen Kernel, der starten kann"))
 	}
-	if dev := d.bootDisk(); dev != "" {
+	if d.isPi() {
+		out = append(out, d.piFaults()...)
+	} else if dev := d.bootDisk(); dev != "" {
 		_, _, _, faults, err := d.loaderState(dev)
 		if err != nil {
 			faults = append(faults, err.Error())

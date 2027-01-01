@@ -208,7 +208,7 @@ func fileMD5(p string) (string, error) {
 // VerifyDpkg vergleicht alle Dateien der Pakete mit ihren Prüfsummen. Einstellungen zählen nicht, die darf der Benutzer
 // ändern. progress (darf nil sein) bekommt die Zahl der fertigen Pakete.
 func VerifyDpkg(root string, pkgs []*Installed, progress func(done int)) []Damage {
-	excluded := dpkgExcludes(root)
+	excluded, moved := dpkgExcludes(root), readDiversions(root)
 	out := make([]*Damage, len(pkgs))
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -229,7 +229,7 @@ func VerifyDpkg(root string, pkgs []*Installed, progress func(done int)) []Damag
 				if i >= len(pkgs) {
 					return
 				}
-				out[i] = verifyPkg(root, pkgs[i], excluded)
+				out[i] = verifyPkg(root, pkgs[i], excluded, moved)
 				mu.Lock()
 				done++
 				if progress != nil {
@@ -249,7 +249,7 @@ func VerifyDpkg(root string, pkgs []*Installed, progress func(done int)) []Damag
 	return list
 }
 
-func verifyPkg(root string, p *Installed, excluded func(string) bool) *Damage {
+func verifyPkg(root string, p *Installed, excluded func(string) bool, moved diversions) *Damage {
 	sums, ok := md5sums(root, p)
 	if !ok {
 		return &Damage{Pkg: p, Unknown: true}
@@ -259,14 +259,14 @@ func verifyPkg(root string, p *Installed, excluded func(string) bool) *Damage {
 		if p.Conffiles[f] {
 			continue
 		}
-		full, err := pkgrepo.Rooted(root, f)
+		full, err := pkgrepo.Rooted(root, moved.path(p.Name, f))
 		if err == nil {
 			var got string
-			if got, err = fileMD5(full); err == nil && got == want {
+			if got, err = fileMD5(full); err == nil && (got == want || patched[f] && textFile(full)) {
 				continue
 			}
 		}
-		if errors.Is(err, os.ErrNotExist) && (excluded(f) || diverted(root, f)) {
+		if errors.Is(err, os.ErrNotExist) && (excluded(f) || moved[f].to != "") {
 			continue
 		}
 		d.Files = append(d.Files, f)
@@ -279,7 +279,7 @@ func verifyPkg(root string, p *Installed, excluded func(string) bool) *Damage {
 		if err == nil {
 			_, err = os.Lstat(filepath.Join(dir, filepath.Base(f)))
 		}
-		if err != nil && !diverted(root, f) {
+		if err != nil && moved[f].to == "" {
 			d.Files = append(d.Files, f)
 		}
 	}
@@ -290,19 +290,41 @@ func verifyPkg(root string, p *Installed, excluded func(string) bool) *Damage {
 	return d
 }
 
-// diverted: dpkg-divert hat die Datei absichtlich umbenannt.
-func diverted(root, f string) bool {
+// diversion ist eine Umleitung durch dpkg-divert: Die Datei aller anderen Pakete liegt unter einem neuen Namen, an ihrer
+// Stelle steht die von owner. Ohne owner gehört sie dem Benutzer.
+type diversion struct{ to, owner string }
+
+type diversions map[string]diversion
+
+func readDiversions(root string) diversions {
 	b, err := readFile(root, "/var/lib/dpkg/diversions")
-	if err != nil {
-		return false
+	if err != nil || !isText(b) {
+		return nil
 	}
+	out := diversions{}
 	l := strings.Split(string(b), "\n")
 	for i := 0; i+2 < len(l); i += 3 {
-		if strings.TrimPrefix(l[i], "/") == f {
-			return true
-		}
+		out[strings.TrimPrefix(l[i], "/")] = diversion{strings.TrimPrefix(l[i+1], "/"), l[i+2]}
 	}
-	return false
+	return out
+}
+
+// path sagt, wo die Datei f des Pakets pkg wirklich liegt.
+func (v diversions) path(pkg, f string) string {
+	if d, ok := v[f]; ok && d.owner != pkg {
+		return d.to
+	}
+	return f
+}
+
+func textFile(p string) bool {
+	b, err := os.ReadFile(p)
+	return err == nil && len(b) > 0 && isText(b)
+}
+
+// patched: Diese Dateien ändert das Paket beim Einrichten selbst, ihre Prüfsumme stimmt deshalb nie.
+var patched = map[string]bool{
+	"usr/lib/modprobe.d/g_ether.conf": true, // Raspberry Pi OS trägt dort die Seriennummer ein
 }
 
 // dpkgExcludes: Schlanke Systeme lassen Anleitungen und Übersetzungen absichtlich weg (path-exclude).

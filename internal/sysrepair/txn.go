@@ -24,6 +24,8 @@ const BackupDir = "/var/lib/fpt-reparatur"
 type Txn struct {
 	Root string
 	Dir  string // Sicherung, voller Pfad
+	// Where sagt, wohin eine Datei des gerade eingespielten Pakets gehört, wenn eine Umleitung sie verlegt hat. Darf nil sein.
+	Where func(string) string
 
 	log  *os.File
 	n    int

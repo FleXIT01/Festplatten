@@ -105,7 +105,7 @@ func (v Ident) Is(spec string) (match, known bool) {
 // needed sind Ordner, ohne die ein System nicht startet oder sich nicht reparieren lässt.
 func needed(dir string) bool {
 	switch dir {
-	case "/", "/usr", "/var", "/boot", "/boot/efi", "/efi", "/var/lib", "/var/log", "/etc":
+	case "/", "/usr", "/var", "/boot", "/boot/efi", "/boot/firmware", "/efi", "/var/lib", "/var/log", "/etc":
 		return true
 	}
 	return strings.HasPrefix(dir, "/boot/grub") // openSUSE hat dafür eigene Subvolumes

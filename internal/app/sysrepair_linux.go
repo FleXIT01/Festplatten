@@ -151,8 +151,12 @@ func (j repairJob) linux(sys sysrepair.Candidate, vols *sysrepair.Volumes) error
 		return err
 	}
 	if rep.LostESP {
-		ui.Info("Das Dateisystem der EFI-Partition ist zerstört. Ich stelle es wieder her.")
-		if err := sysrepair.RestoreESP(sys.Vol.Disk, vols); err != nil {
+		if rep.Pi {
+			ui.Info("Das Dateisystem der Startpartition ist zerstört. Ich stelle es wieder her.")
+		} else {
+			ui.Info("Das Dateisystem der EFI-Partition ist zerstört. Ich stelle es wieder her.")
+		}
+		if err := sysrepair.RestoreESP(sys.Vol.Disk, vols, rep.Pi); err != nil {
 			return err
 		}
 	}

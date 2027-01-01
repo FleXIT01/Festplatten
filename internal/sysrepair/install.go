@@ -84,6 +84,9 @@ func installEntry(t *Txn, e pkgfile.Entry, c io.Reader, own owners) (bool, error
 	case pkgfile.Hardlink:
 		return true, t.Link(e.Link, e.Path)
 	case pkgfile.File:
+		if t.Where != nil {
+			e.Path = t.Where(e.Path)
+		}
 		return true, t.WriteFile(e.Path, c, func(tmp string) error {
 			if err := os.Lchown(tmp, uid, gid); err != nil && os.Getuid() == 0 {
 				return err

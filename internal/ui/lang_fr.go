@@ -4711,6 +4711,14 @@ var frPairs = [...][2]string{
 	{"this system is built for a processor (%s) that the repair does not support", "ce système est conçu pour un processeur (%s) que la réparation ne connaît pas"},
 	{"system repair is only available for 64-bit computers (Intel, AMD or ARM)", "la réparation du système n'existe que pour les ordinateurs 64 bits (Intel, AMD ou ARM)"},
 	{"the compressed content is damaged", "le contenu compressé est endommagé"},
+	{"%s is missing or damaged", "%s est manquant ou endommagé"},
+	{"%s names a drive that does not exist", "%s indique un disque qui n'existe pas"},
+	{"%s does not name a system drive", "%s n'indique aucun disque système"},
+	{"on the boot partition of the Raspberry Pi %d files are wrong, e.g. %s", "sur la partition de démarrage du Raspberry Pi, %d fichiers sont incorrects, p. ex. %s"},
+	{"the boot partition of the Raspberry Pi (%s) is missing", "la partition de démarrage du Raspberry Pi (%s) est manquante"},
+	{"the boot partition of the Raspberry Pi can no longer be read", "la partition de démarrage du Raspberry Pi n'est plus lisible"},
+	{"this Raspberry Pi OS is too old for the repair (it works from version 12). Rescue your data first, then reinstall", "ce Raspberry Pi OS est trop ancien pour la réparation (possible à partir de la version 12). Sauvez d'abord les données, puis réinstallez"},
+	{"The file system of the boot partition is destroyed. I am restoring it.", "Le système de fichiers de la partition de démarrage est détruit. Je le rétablis."},
 }
 
 func init() { register("fr", frPairs[:]) }

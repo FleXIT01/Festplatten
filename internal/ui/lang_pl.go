@@ -4711,6 +4711,14 @@ var plPairs = [...][2]string{
 	{"this system is built for a processor (%s) that the repair does not support", "ten system jest zbudowany dla procesora (%s), którego naprawa nie obsługuje"},
 	{"system repair is only available for 64-bit computers (Intel, AMD or ARM)", "naprawa systemu jest dostępna tylko dla komputerów 64-bitowych (Intel, AMD lub ARM)"},
 	{"the compressed content is damaged", "skompresowana zawartość jest uszkodzona"},
+	{"%s is missing or damaged", "brak pliku %s lub jest uszkodzony"},
+	{"%s names a drive that does not exist", "%s wskazuje dysk, który nie istnieje"},
+	{"%s does not name a system drive", "%s nie wskazuje dysku systemowego"},
+	{"on the boot partition of the Raspberry Pi %d files are wrong, e.g. %s", "na partycji startowej Raspberry Pi nie zgadza się %d plików, np. %s"},
+	{"the boot partition of the Raspberry Pi (%s) is missing", "brak partycji startowej Raspberry Pi (%s)"},
+	{"the boot partition of the Raspberry Pi can no longer be read", "partycji startowej Raspberry Pi nie da się już odczytać"},
+	{"this Raspberry Pi OS is too old for the repair (it works from version 12). Rescue your data first, then reinstall", "ten Raspberry Pi OS jest za stary na naprawę (działa od wersji 12). Najpierw uratuj dane, potem zainstaluj system od nowa"},
+	{"The file system of the boot partition is destroyed. I am restoring it.", "System plików partycji rozruchowej jest zniszczony. Przywracam go."},
 }
 
 func init() { register("pl", plPairs[:]) }
