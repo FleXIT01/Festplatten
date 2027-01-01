@@ -9,9 +9,10 @@ zurücknehmen, Ersatz nur mit geprüfter Signatur, und als fertig gilt nur, was 
 | System | Stand |
 |---|---|
 | Prozessor des kaputten Systems erkennen, fremde ablehnen | gebaut |
-| Raspberry Pi OS (Pi 3, 4, 5, Zero 2): Kernel, Startpartition, Firmware, `config.txt`, `cmdline.txt` | gebaut, Beweis in der Nachbildung läuft |
-| Ubuntu, Debian, Fedora auf ARM-PCs mit UEFI | gebaut, Beweis offen |
-| Ubuntu auf dem Raspberry Pi | offen |
+| Raspberry Pi OS (Pi 3, 4, 5, Zero 2): Kernel, Startpartition, Firmware, `config.txt`, `cmdline.txt` | in der Nachbildung zerstört, repariert, gestartet |
+| Ubuntu auf ARM-PCs mit UEFI, samt zerstörter Paketliste und Benutzerliste | in der Nachbildung zerstört, repariert, gestartet |
+| Debian und Fedora auf ARM-PCs | gleicher Weg, nicht einzeln bewiesen |
+| Ubuntu auf dem Raspberry Pi | gebaut, Beweis läuft |
 
 Nicht dabei: 32-Bit-Systeme, Raspberry Pi OS vor Version 12, Arch Linux ARM.
 
@@ -27,7 +28,8 @@ Pakete lesen (apk, xbps), Signaturen prüfen, Kernel und Grundsystem ersetzen, S
 ## D. Windows mit Reparatur-Stick
 
 Stick aus der eigenen Windows-ISO. Darauf laufen Microsofts Werkzeuge (`dism`, `sfc`), fpt steuert sie. Hängende Updates
-zurücknehmen.
+zurücknehmen. Auf GitHub wird ein echtes Windows Server zerstört und repariert, die Systemdateien sind danach gleich wie vorher.
+Offen: ein Windows danach wirklich starten, und der Stick mit einer echten Windows-ISO.
 
 ## E. Tests schneller
 
