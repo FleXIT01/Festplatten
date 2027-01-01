@@ -32,8 +32,6 @@ type packedBlock struct {
 	z []byte
 }
 
-// createCompressed schreibt src als gzip-Datei aus einzeln komprimierten Blöcken. Gelesen wird der Reihe nach,
-// komprimiert auf allen Kernen.
 // partSize ist die Größe der einzeln gepackten Teile; bei wenig Arbeitsspeicher kleiner, das braucht ein Viertel der Puffer.
 func partSize() int {
 	if free, ok := mem.Available(); ok && free < 512<<20 {
@@ -42,6 +40,8 @@ func partSize() int {
 	return 4 << 20
 }
 
+// createCompressed schreibt src als gzip-Datei aus einzeln komprimierten Blöcken. Gelesen wird der Reihe nach,
+// komprimiert auf allen Kernen.
 func createCompressed(src disk.Device, path string, o Options) (*Result, error) {
 	if o.BlockSize <= 0 {
 		o.BlockSize = partSize()
