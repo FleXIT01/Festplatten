@@ -1,7 +1,7 @@
 name: Windows-Reparatur
 
-# Beschädigt ein kleines Windows auf einem virtuellen Laufwerk und lässt fpt es mit Microsofts Werkzeugen reparieren.
-# Als Windows dient das Wiederherstellungssystem des Rechners. Es verlässt ihn nicht.
+# Beschädigt ein Windows auf einem virtuellen Laufwerk und lässt fpt es mit Microsofts Werkzeugen reparieren.
+# Als Windows dient eine Kopie des Rechners, auf dem der Test läuft. Sie verlässt ihn nicht.
 on:
   workflow_dispatch:
   push:
@@ -14,7 +14,7 @@ permissions:
 jobs:
   reparatur:
     runs-on: windows-latest
-    timeout-minutes: 60
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -23,23 +23,27 @@ jobs:
       - name: fpt bauen
         shell: pwsh
         run: go build -o "$env:RUNNER_TEMP\fpt.exe" ./cmd/fpt; if ($LASTEXITCODE -ne 0) { throw 'Bau' }
-      - name: Kleines Windows suchen
+      - name: Windows kopieren
         shell: pwsh
         run: |
-          $da = @('C:\Windows\System32\Recovery\Winre.wim', 'C:\Recovery\WindowsRE\Winre.wim') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          if (-not $da) {
-            reagentc /info | Out-Host
-            reagentc /disable | Out-Host
-            $da = @('C:\Windows\System32\Recovery\Winre.wim', 'C:\Recovery\WindowsRE\Winre.wim') | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
-          }
-          if (-not $da) { throw 'Kein Wiederherstellungssystem auf diesem Rechner' }
-          New-Item -ItemType Directory "$env:RUNNER_TEMP\ganz", "$env:RUNNER_TEMP\teile" | Out-Null
-          Copy-Item -LiteralPath $da "$env:RUNNER_TEMP\ganz\install.wim" -Force
-          attrib -h -s -r "$env:RUNNER_TEMP\ganz\install.wim"
-          dism /English /Get-WimInfo "/WimFile:$env:RUNNER_TEMP\ganz\install.wim" /Index:1 | Out-Host
-          dism /English /Split-Image "/ImageFile:$env:RUNNER_TEMP\ganz\install.wim" "/SWMFile:$env:RUNNER_TEMP\teile\install.swm" /FileSize:150 | Out-Host
+          Get-Volume | Out-Host
+          $platz = (Get-Volume | Where-Object { $_.DriveLetter -in 'C', 'D' } | Sort-Object SizeRemaining -Descending | Select-Object -First 1).DriveLetter + ':\probe'
+          "PLATZ=$platz" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory "$platz\ganz", "$platz\teile" | Out-Null
+          # Nur den Ordner Windows, und daraus nur, was die Reparatur braucht.
+          $weg = Get-ChildItem C:\ -Force | Where-Object Name -ne 'Windows' | ForEach-Object { "\$($_.Name)" }
+          $weg += '\Windows\Temp', '\Windows\Installer', '\Windows\SoftwareDistribution', '\Windows\Logs', '\Windows\assembly', '\Windows\Microsoft.NET'
+          @('[ExclusionList]') + $weg | Set-Content -Encoding ascii "$platz\liste.ini"
+          $r = Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{ Volume = 'C:\' }
+          if ($r.ReturnValue -ne 0) { throw "Schattenkopie $($r.ReturnValue)" }
+          $schatten = (Get-CimInstance Win32_ShadowCopy | Where-Object ID -eq $r.ShadowID).DeviceObject
+          cmd /c mklink /d C:\schatten "$schatten\"
+          dism /English /Capture-Image "/ImageFile:$platz\ganz\install.wim" /CaptureDir:C:\schatten\ /Name:Probe "/ConfigFile:$platz\liste.ini" /Compress:fast | Select-Object -Last 4 | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw 'Capture' }
+          dism /English /Get-WimInfo "/WimFile:$platz\ganz\install.wim" /Index:1 | Out-Host
+          dism /English /Split-Image "/ImageFile:$platz\ganz\install.wim" "/SWMFile:$platz\teile\install.swm" /FileSize:3800 | Select-Object -Last 3 | Out-Host
           if ($LASTEXITCODE -ne 0) { throw 'Split' }
-          Get-ChildItem "$env:RUNNER_TEMP\ganz", "$env:RUNNER_TEMP\teile" | Out-Host
+          Get-ChildItem "$platz\ganz", "$platz\teile" | Out-Host
       - name: Beschädigen und reparieren
         shell: pwsh
         run: |
@@ -49,20 +53,20 @@ jobs:
             $s = [IO.File]::Open($datei, 'Open', 'Write'); $s.Position = 4096; $s.Write((New-Object byte[] 65536), 0, 65536); $s.Close()
           }
           foreach ($art in 'ganz', 'teile') {
-            $vhd = "$env:RUNNER_TEMP\$art.vhdx"
-            "create vdisk file=`"$vhd`" maximum=12000 type=expandable`r`nselect vdisk file=`"$vhd`"`r`nattach vdisk`r`nconvert gpt`r`ncreate partition efi size=200`r`nformat quick fs=fat32`r`ncreate partition primary`r`nformat quick fs=ntfs`r`nassign letter=V" | Set-Content -Encoding ascii "$env:RUNNER_TEMP\dp.txt"
+            $vhd = "$env:PLATZ\$art.vhdx"
+            "create vdisk file=`"$vhd`" maximum=70000 type=expandable`r`nselect vdisk file=`"$vhd`"`r`nattach vdisk`r`nconvert gpt`r`ncreate partition efi size=200`r`nformat quick fs=fat32`r`ncreate partition primary`r`nformat quick fs=ntfs`r`nassign letter=V" | Set-Content -Encoding ascii "$env:RUNNER_TEMP\dp.txt"
             diskpart /s "$env:RUNNER_TEMP\dp.txt" | Out-Host; if ($LASTEXITCODE -ne 0) { throw 'diskpart' }
-            dism /English /Apply-Image "/ImageFile:$env:RUNNER_TEMP\ganz\install.wim" /Index:1 /ApplyDir:V:\ | Select-Object -Last 3 | Out-Host
+            dism /English /Apply-Image "/ImageFile:$env:PLATZ\ganz\install.wim" /Index:1 /ApplyDir:V:\ | Select-Object -Last 3 | Out-Host
             if ($LASTEXITCODE -ne 0) { throw 'Apply' }
             $teile = 'V:\Windows\System32\ntoskrnl.exe', 'V:\Windows\System32\ntdll.dll'
             $gut = $teile | ForEach-Object { (Get-FileHash $_).Hash }
             $teile | ForEach-Object { Schaden $_ }
-            $quelle = Get-ChildItem "$env:RUNNER_TEMP\$art\install.*wim", "$env:RUNNER_TEMP\$art\install.swm" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+            $quelle = Get-ChildItem "$env:PLATZ\$art\install.*wim", "$env:PLATZ\$art\install.swm" -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
             Write-Host "== $art untersuchen"
             & "$env:RUNNER_TEMP\fpt.exe" sysrepair V: --source $quelle; if ($LASTEXITCODE -ne 0) { throw "untersuchen $art" }
             Write-Host "== $art reparieren"
             & "$env:RUNNER_TEMP\fpt.exe" sysrepair V: --source $quelle --apply --yes; $ende = $LASTEXITCODE
-            if ($ende -ne 0) { Get-Content C:\Windows\Logs\DISM\dism.log -Tail 60 | Out-Host; throw "reparieren $art" }
+            if ($ende -ne 0) { Get-Content C:\Windows\Logs\DISM\dism.log -Tail 25 | Out-Host; throw "reparieren $art" }
             $neu = $teile | ForEach-Object { (Get-FileHash $_).Hash }
             if (Compare-Object $gut $neu) { throw 'Die Systemdateien sind nicht wieder wie vorher' }
             if (Test-Path V:\fpt-reparatur\zwischen) { throw 'Zwischendateien liegen noch da' }
@@ -73,5 +77,5 @@ jobs:
             bcdedit /store S:\EFI\Microsoft\Boot\BCD /enum | Out-Host; if ($LASTEXITCODE -ne 0) { throw 'Startmenü' }
             if (-not (Test-Path S:\EFI\Boot\bootx64.efi)) { throw 'Startdatei fehlt' }
             $esp | Remove-PartitionAccessPath -AccessPath S:\
-            Dismount-DiskImage -ImagePath $vhd | Out-Null
+            Dismount-DiskImage -ImagePath $vhd | Out-Null; Remove-Item $vhd
           }

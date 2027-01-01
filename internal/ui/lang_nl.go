@@ -4778,6 +4778,8 @@ var nlPairs = [...][2]string{
 	{"windows --repair: use this fpt for Windows (default: downloaded from the release)", "windows --repair: deze fpt voor Windows gebruiken (standaard: gedownload uit de release)"},
 	{"windows: repair stick instead of installation – starts fpt, which repairs a broken Windows with the files from this ISO", "windows: reparatiestick in plaats van installatie – start fpt, dat een kapotte Windows repareert met de bestanden uit deze ISO"},
 	{"Windows is stored in parts on the stick. I am joining it temporarily on the drive.", "Windows staat in delen op de stick. Ik voeg het tijdelijk samen op het station."},
+	{"the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair", "de Windows op de stick is ouder dan de kapotte. Download de nieuwste ISO van Microsoft, maak de stick daarmee opnieuw en herhaal de reparatie"},
+	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "De Windows op de stick is ouder dan de kapotte. Bestanden uit nieuwere updates ontbreken daar. De nieuwste ISO van Microsoft is beter."},
 }
 
 func init() { register("nl", nlPairs[:]) }

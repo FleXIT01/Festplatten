@@ -85,6 +85,9 @@ func fixWindows(pos []string, source string, apply, force, ask bool) error {
 		return err
 	}
 	ui.Info("Ersatz kommt aus %s", r.Source)
+	if r.Older() {
+		ui.Warn("Das Windows auf dem Stick ist älter als das kaputte. Dateien aus neueren Updates fehlen dort. Besser ist die neueste ISO von Microsoft.")
+	}
 	if !apply && !ask {
 		ui.Info("Geändert wurde nichts. Reparieren: fpt sysrepair %s --apply", strings.TrimSuffix(s.Dir, `\`))
 		return nil

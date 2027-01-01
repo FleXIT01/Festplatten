@@ -15,6 +15,7 @@ type Image struct {
 	Build     int    // z. B. 22631
 	Arch      string // amd64, arm64, 386
 	Languages []string
+	Patch     int // Stand der Updates (die Zahl hinter dem Punkt, z. B. 22631.2861), 0 = unbekannt
 }
 
 // Images liest, welche Ausgaben von Windows in der Datei stecken. Bei einer geteilten (install.swm, install2.swm …) steht
@@ -71,6 +72,7 @@ func parseImages(b []byte) ([]Image, error) {
 				Edition   string   `xml:"EDITIONID"`
 				Languages []string `xml:"LANGUAGES>LANGUAGE"`
 				Build     int      `xml:"VERSION>BUILD"`
+				Patch     int      `xml:"VERSION>SPBUILD"`
 			} `xml:"WINDOWS"`
 		} `xml:"IMAGE"`
 	}
@@ -80,7 +82,7 @@ func parseImages(b []byte) ([]Image, error) {
 	var out []Image
 	for _, i := range d.Image {
 		if i.Index > 0 {
-			out = append(out, Image{i.Index, i.Windows.Edition, i.Windows.Build, map[int]string{0: "386", 9: "amd64", 12: "arm64"}[i.Windows.Arch], i.Windows.Languages})
+			out = append(out, Image{i.Index, i.Windows.Edition, i.Windows.Build, map[int]string{0: "386", 9: "amd64", 12: "arm64"}[i.Windows.Arch], i.Windows.Languages, i.Windows.Patch})
 		}
 	}
 	if len(out) == 0 {

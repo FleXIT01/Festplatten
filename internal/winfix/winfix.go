@@ -24,6 +24,7 @@ type System struct {
 	Edition string
 	Arch    string
 	Build   int
+	Patch   int  // Stand der Updates, 0 = unbekannt
 	Pending bool // ein Update hängt auf halbem Weg
 }
 
@@ -59,6 +60,9 @@ func (s *System) version() {
 	}
 	s.Edition = k.String("EditionID")
 	s.Build, _ = strconv.Atoi(k.String("CurrentBuild"))
+	if u, ok := k.Uint("UBR"); ok {
+		s.Patch = int(u)
+	}
 	lab := k.String("BuildLabEx") // z. B. 22621.1.amd64fre.ni_release.220506-1250
 	for _, a := range [][2]string{{".amd64", "amd64"}, {".arm64", "arm64"}, {".x86", "386"}} {
 		if strings.Contains(lab, a[0]) {
@@ -117,6 +121,13 @@ func (r *Repair) source() (string, int, error) {
 func (r *Repair) Usable() error {
 	_, _, err := r.source()
 	return err
+}
+
+// Older: Das Windows auf dem Stick hat ältere Updates als das kaputte. Dateien, die erst ein späteres Update gebracht
+// hat, fehlen dann darin, und dism kann sie nicht ersetzen.
+func (r *Repair) Older() bool {
+	m := wim.Match(r.Images, r.Edition, r.Build, r.Arch)
+	return m != nil && m.Patch > 0 && m.Patch < r.Patch
 }
 
 // split: Auf einem Stick mit FAT32 liegt die Abbild-Datei in Teilen.
@@ -212,6 +223,9 @@ func (r *Repair) Do() (err error) {
 	}
 	for _, b := range bad {
 		problems = append(problems, errors.New(b))
+	}
+	if r.Older() {
+		problems = append(problems, errors.New("das Windows auf dem Stick ist älter als das kaputte. Bitte die neueste ISO von Microsoft laden, den Stick damit neu erstellen und die Reparatur wiederholen"))
 	}
 	var s []string
 	for _, p := range problems {

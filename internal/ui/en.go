@@ -4823,4 +4823,6 @@ var enPairs = [...][2]string{
 	{"windows --repair: dieses fpt für Windows nehmen (Standard: aus der Veröffentlichung geladen)", "windows --repair: use this fpt for Windows (default: downloaded from the release)"},
 	{"windows: Reparatur-Stick statt Installation – startet fpt, das ein kaputtes Windows mit den Dateien aus dieser ISO repariert", "windows: repair stick instead of installation – starts fpt, which repairs a broken Windows with the files from this ISO"},
 	{"Das Windows liegt auf dem Stick in Teilen. Ich füge es auf dem Laufwerk vorübergehend zusammen.", "Windows is stored in parts on the stick. I am joining it temporarily on the drive."},
+	{"das Windows auf dem Stick ist älter als das kaputte. Bitte die neueste ISO von Microsoft laden, den Stick damit neu erstellen und die Reparatur wiederholen", "the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair"},
+	{"Das Windows auf dem Stick ist älter als das kaputte. Dateien aus neueren Updates fehlen dort. Besser ist die neueste ISO von Microsoft.", "The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better."},
 }

@@ -4778,6 +4778,8 @@ var frPairs = [...][2]string{
 	{"windows --repair: use this fpt for Windows (default: downloaded from the release)", "windows --repair : utiliser ce fpt pour Windows (par défaut : téléchargé depuis la publication)"},
 	{"windows: repair stick instead of installation – starts fpt, which repairs a broken Windows with the files from this ISO", "windows : clé de réparation au lieu d'installation – démarre fpt, qui répare un Windows endommagé avec les fichiers de cette ISO"},
 	{"Windows is stored in parts on the stick. I am joining it temporarily on the drive.", "Windows se trouve en plusieurs parties sur la clé. Je l'assemble provisoirement sur le lecteur."},
+	{"the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair", "le Windows de la clé est plus ancien que celui en panne. Télécharge la dernière ISO de Microsoft, recrée la clé avec elle et recommence la réparation"},
+	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "Le Windows de la clé est plus ancien que celui en panne. Il y manque des fichiers de mises à jour plus récentes. La dernière ISO de Microsoft convient mieux."},
 }
 
 func init() { register("fr", frPairs[:]) }

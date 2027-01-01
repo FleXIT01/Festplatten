@@ -4778,6 +4778,8 @@ var itPairs = [...][2]string{
 	{"windows --repair: use this fpt for Windows (default: downloaded from the release)", "windows --repair: usare questo fpt per Windows (predefinito: scaricato dalla pubblicazione)"},
 	{"windows: repair stick instead of installation – starts fpt, which repairs a broken Windows with the files from this ISO", "windows: chiavetta di riparazione invece dell'installazione – avvia fpt, che ripara un Windows danneggiato con i file di questa ISO"},
 	{"Windows is stored in parts on the stick. I am joining it temporarily on the drive.", "Windows è diviso in parti sulla chiavetta. Lo unisco temporaneamente sull'unità."},
+	{"the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair", "il Windows sulla chiavetta è più vecchio di quello danneggiato. Scarica la ISO più recente da Microsoft, ricrea la chiavetta e ripeti la riparazione"},
+	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "Il Windows sulla chiavetta è più vecchio di quello danneggiato. Mancano i file degli aggiornamenti più recenti. È meglio la ISO più recente di Microsoft."},
 }
 
 func init() { register("it", itPairs[:]) }

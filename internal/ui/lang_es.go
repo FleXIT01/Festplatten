@@ -4778,6 +4778,8 @@ var esPairs = [...][2]string{
 	{"windows --repair: use this fpt for Windows (default: downloaded from the release)", "windows --repair: usar este fpt para Windows (predeterminado: descargado de la publicación)"},
 	{"windows: repair stick instead of installation – starts fpt, which repairs a broken Windows with the files from this ISO", "windows: memoria de reparación en lugar de instalación; inicia fpt, que repara un Windows dañado con los archivos de esta ISO"},
 	{"Windows is stored in parts on the stick. I am joining it temporarily on the drive.", "Windows está en partes en la memoria. Lo uno temporalmente en la unidad."},
+	{"the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair", "el Windows de la memoria es más antiguo que el dañado. Descarga la ISO más reciente de Microsoft, vuelve a crear la memoria con ella y repite la reparación"},
+	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "El Windows de la memoria es más antiguo que el dañado. Allí faltan archivos de actualizaciones más recientes. Es mejor la ISO más reciente de Microsoft."},
 }
 
 func init() { register("es", esPairs[:]) }

@@ -4778,6 +4778,8 @@ var plPairs = [...][2]string{
 	{"windows --repair: use this fpt for Windows (default: downloaded from the release)", "windows --repair: użyj tego fpt dla Windows (domyślnie: pobrane z wydania)"},
 	{"windows: repair stick instead of installation – starts fpt, which repairs a broken Windows with the files from this ISO", "windows: pendrive naprawczy zamiast instalacji – uruchamia fpt, które naprawia uszkodzony Windows plikami z tego obrazu ISO"},
 	{"Windows is stored in parts on the stick. I am joining it temporarily on the drive.", "Windows jest na pendrivie w częściach. Łączę go tymczasowo na dysku."},
+	{"the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair", "Windows na pendrivie jest starszy niż uszkodzony. Pobierz najnowszy obraz ISO od Microsoftu, utwórz pendrive od nowa i powtórz naprawę"},
+	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "Windows na pendrivie jest starszy niż uszkodzony. Brakuje tam plików z nowszych aktualizacji. Lepszy jest najnowszy obraz ISO od Microsoftu."},
 }
 
 func init() { register("pl", plPairs[:]) }

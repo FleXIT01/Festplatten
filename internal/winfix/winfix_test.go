@@ -89,6 +89,11 @@ func TestDo(t *testing.T) {
 			!strings.Contains(all, "/Source:WIM:"+filepath.Join(r.Work, "windows.wim")+":1 ") {
 			t.Error(all)
 		}
+		// Ältere ISO: Der Grund steht in der Meldung.
+		r.Images[1].Patch, s.Patch = 1, 3007
+		if err := r.Do(); err == nil || !strings.Contains(err.Error(), "neueste ISO") {
+			t.Error(err)
+		}
 		// Ohne passende Ausgabe wird nichts angefasst.
 		r.Images, calls = r.Images[:1], nil
 		if err := r.Do(); !errors.Is(err, errImage) || len(calls) != 0 {
