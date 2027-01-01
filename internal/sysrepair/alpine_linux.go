@@ -337,15 +337,18 @@ func (d *repair) initFaults() []string {
 
 // bootOptions: Das Startarchiv von Alpine lädt nur, was ihm die Kernelzeile nennt.
 func (d *alpine) bootOptions() string {
-	typ := "ext4"
+	typ, crypt := "ext4", ""
 	if d.Mounted != nil {
 		if v := d.Mounted.Where["/"]; v != nil {
+			if v.Crypt != nil && v.Crypt.UUID != "" {
+				crypt = " cryptroot=UUID=" + v.Crypt.UUID + " cryptdm=root"
+			}
 			if t, _, _ := kernelFS(v.Type); t != "" {
 				typ = t
 			}
 		}
 	}
-	return "modules=sd-mod,usb-storage," + typ + ",nvme quiet rootfstype=" + typ
+	return "modules=sd-mod,usb-storage," + typ + ",nvme quiet rootfstype=" + typ + crypt
 }
 
 func (d *alpine) initrd(in *Inside, k *Kernel) error {

@@ -4744,6 +4744,9 @@ var nlPairs = [...][2]string{
 	{"Windows is checking its store of system files and fetching damaged ones from the stick. This can take more than an hour.", "Windows controleert zijn voorraad systeembestanden en haalt beschadigde van de stick. Dit kan meer dan een uur duren."},
 	{"Windows is replacing damaged system files.", "Windows vervangt beschadigde systeembestanden."},
 	{"Windows is creating the boot files and the boot menu again.", "Windows maakt de opstartbestanden en het opstartmenu opnieuw aan."},
+	{"the boot menu does not point the kernel to the right system", "het opstartmenu wijst de kernel niet het juiste systeem"},
+	{"%s points to the wrong system. I am correcting that.", "%s wijst naar het verkeerde systeem. Ik verbeter dat."},
+	{"%s does not say where the system is. I am adding it.", "In %s staat niet waar het systeem staat. Ik vul het in."},
 }
 
 func init() { register("nl", nlPairs[:]) }

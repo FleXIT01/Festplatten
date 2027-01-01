@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -74,7 +75,7 @@ func (d *repair) extMenu() []string {
 		return []string{ui.T("das Startmenü (extlinux.conf) fehlt oder ist beschädigt")}
 	}
 	var out []string
-	kernels := 0
+	kernels, roots := 0, []string{}
 	for _, line := range strings.Split(string(b), "\n") {
 		f := strings.Fields(line)
 		if len(f) < 2 {
@@ -86,6 +87,13 @@ func (d *repair) extMenu() []string {
 				continue
 			}
 			kernels++
+		case "APPEND":
+			for _, o := range f[1:] {
+				if strings.HasPrefix(o, "root=") {
+					roots = append(roots, strings.TrimPrefix(o, "root="))
+				}
+			}
+			continue
 		case "INITRD":
 		default:
 			continue
@@ -98,6 +106,8 @@ func (d *repair) extMenu() []string {
 	}
 	if kernels == 0 {
 		out = append(out, ui.T("im Startmenü steht kein Kernel"))
+	} else if !d.extRootOK(roots) {
+		out = append(out, ui.T("das Startmenü nennt dem Kernel nicht das richtige System"))
 	}
 	return out
 }
@@ -191,6 +201,36 @@ func (d *repair) bootStart(dev string) (int64, error) {
 	return 0, fmt.Errorf("%s: die Partition mit /boot steht nicht in der Partitionstabelle", dev)
 }
 
+var (
+	extRootLine = regexp.MustCompile(`(?m)^root=.*$`)
+	extOptsLine = regexp.MustCompile(`(?m)^default_kernel_opts=(.*)$`)
+)
+
+// extRoot liest root= aus den Einstellungen für update-extlinux, false: nichts eingetragen.
+func extRoot(b []byte) (string, bool) {
+	v := strings.Trim(strings.TrimPrefix(extRootLine.FindString(string(b)), "root="), "\"' \t\r")
+	return v, v != ""
+}
+
+// wrongRoot: Die Angabe meint sicher ein anderes Dateisystem. Gerätenamen sind von hier aus nicht zu beurteilen.
+func (d *repair) wrongRoot(spec string) bool {
+	if d.Mounted == nil || d.Mounted.Where["/"] == nil || strings.HasPrefix(spec, "/dev/") && !strings.HasPrefix(spec, "/dev/disk/by-uuid/") {
+		return false
+	}
+	match, known := d.Mounted.Where["/"].Ident.Is(spec)
+	return known && !match
+}
+
+// extRootOK: Mindestens ein Eintrag im Startmenü führt zu diesem System. Die anderen dürfen zu weiteren Systemen gehören.
+func (d *repair) extRootOK(roots []string) bool {
+	for _, r := range roots {
+		if !d.wrongRoot(r) {
+			return true
+		}
+	}
+	return false
+}
+
 // extSettings: Aus dieser Datei baut update-extlinux das Startmenü.
 func (d *repair) extSettings() error {
 	a, ok := d.fam.(*alpine)
@@ -199,8 +239,21 @@ func (d *repair) extSettings() error {
 	}
 	root := "root=UUID=" + d.Mounted.Where["/"].UUID
 	b, err := readFile(d.root, extSource)
-	if err == nil && isText(b) && strings.Contains(string(b), "\nroot=") {
+	if err != nil || !isText(b) {
+		b = nil
+	}
+	// Ohne root= trägt update-extlinux den Gerätenamen ein, den das System im Rettungssystem hat. So steht es auch in der
+	// Vorlage aus dem Paket. Am eigenen Rechner heißt es anders, und der Kernel findet es nicht.
+	if old, ok := extRoot(b); ok && !d.wrongRoot(old) {
 		return nil
+	} else if ok {
+		d.log("%s zeigt auf das falsche System. Ich berichtige das.", extSource)
+		s := extRootLine.ReplaceAllString(string(b), root)
+		return d.txn.WriteFile(extSource, strings.NewReader(s), func(tmp string) error { return os.Chmod(tmp, 0o644) })
+	} else if o := extOptsLine.FindSubmatch(b); o != nil && strings.Trim(string(o[1]), "\"' \t\r") != "quiet" { // eigene Einstellungen bleiben
+		d.log("In %s fehlt, wo das System liegt. Ich trage es ein.", extSource)
+		s := strings.TrimRight(extRootLine.ReplaceAllString(string(b), ""), "\n") + "\n" + root + "\n"
+		return d.txn.WriteFile(extSource, strings.NewReader(s), func(tmp string) error { return os.Chmod(tmp, 0o644) })
 	}
 	mods, opts, _ := strings.Cut(a.bootOptions(), " ")
 	kind := "lts"

@@ -4789,4 +4789,7 @@ var enPairs = [...][2]string{
 	{"Windows prüft seinen Vorrat an Systemdateien und holt Kaputtes vom Stick. Das kann über eine Stunde dauern.", "Windows is checking its store of system files and fetching damaged ones from the stick. This can take more than an hour."},
 	{"Windows ersetzt beschädigte Systemdateien.", "Windows is replacing damaged system files."},
 	{"Windows legt Startdateien und Startmenü neu an.", "Windows is creating the boot files and the boot menu again."},
+	{"das Startmenü nennt dem Kernel nicht das richtige System", "the boot menu does not point the kernel to the right system"},
+	{"%s zeigt auf das falsche System. Ich berichtige das.", "%s points to the wrong system. I am correcting that."},
+	{"In %s fehlt, wo das System liegt. Ich trage es ein.", "%s does not say where the system is. I am adding it."},
 }

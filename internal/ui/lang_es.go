@@ -4744,6 +4744,9 @@ var esPairs = [...][2]string{
 	{"Windows is checking its store of system files and fetching damaged ones from the stick. This can take more than an hour.", "Windows comprueba su almacén de archivos del sistema y toma de la memoria USB los dañados. Puede tardar más de una hora."},
 	{"Windows is replacing damaged system files.", "Windows sustituye los archivos del sistema dañados."},
 	{"Windows is creating the boot files and the boot menu again.", "Windows crea de nuevo los archivos y el menú de arranque."},
+	{"the boot menu does not point the kernel to the right system", "el menú de arranque no indica al núcleo el sistema correcto"},
+	{"%s points to the wrong system. I am correcting that.", "%s apunta al sistema equivocado. Lo corrijo."},
+	{"%s does not say where the system is. I am adding it.", "En %s falta dónde está el sistema. Lo añado."},
 }
 
 func init() { register("es", esPairs[:]) }

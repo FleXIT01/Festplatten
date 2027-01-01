@@ -4744,6 +4744,9 @@ var itPairs = [...][2]string{
 	{"Windows is checking its store of system files and fetching damaged ones from the stick. This can take more than an hour.", "Windows controlla la sua scorta di file di sistema e prende dalla chiavetta quelli danneggiati. Può durare più di un'ora."},
 	{"Windows is replacing damaged system files.", "Windows sostituisce i file di sistema danneggiati."},
 	{"Windows is creating the boot files and the boot menu again.", "Windows ricrea i file e il menu di avvio."},
+	{"the boot menu does not point the kernel to the right system", "il menu di avvio non indica al kernel il sistema giusto"},
+	{"%s points to the wrong system. I am correcting that.", "%s punta al sistema sbagliato. Lo correggo."},
+	{"%s does not say where the system is. I am adding it.", "In %s manca dove si trova il sistema. Lo aggiungo."},
 }
 
 func init() { register("it", itPairs[:]) }
