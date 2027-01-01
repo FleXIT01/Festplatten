@@ -4864,6 +4864,8 @@ var esPairs = [...][2]string{
 	{"Wipe free space", "Sobrescribir el espacio libre"},
 	{"Write protection", "Protección contra escritura"},
 	{"Create or restore image", "Crear o restaurar una imagen"},
+	{"Windows or another program is holding the drive. Close Explorer windows and programs with files on it, unplug the drive, plug it back in and try again.", "Windows u otro programa tiene ocupada la unidad. Cierre las ventanas del Explorador y los programas con archivos en ella, desconecte la unidad, vuelva a conectarla e inténtelo de nuevo."},
+	{"Removing old partitions: %w", "Eliminar las particiones antiguas: %w"},
 }
 
 func init() { register("es", esPairs[:]) }

@@ -4864,6 +4864,8 @@ var frPairs = [...][2]string{
 	{"Wipe free space", "Écraser l'espace libre"},
 	{"Write protection", "Protection en écriture"},
 	{"Create or restore image", "Créer ou restaurer une image"},
+	{"Windows or another program is holding the drive. Close Explorer windows and programs with files on it, unplug the drive, plug it back in and try again.", "Windows ou un autre programme occupe le disque. Fermez les fenêtres de l'Explorateur et les programmes qui y ont des fichiers ouverts, débranchez le disque, rebranchez-le et réessayez."},
+	{"Removing old partitions: %w", "Suppression des anciennes partitions : %w"},
 }
 
 func init() { register("fr", frPairs[:]) }

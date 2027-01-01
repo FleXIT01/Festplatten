@@ -55,6 +55,9 @@ func (e *encryptJob) newBitLocker(d disk.Device, name string, table bool) (*fde.
 			return nil, err
 		}
 		t.Partitions = []part.Partition{p}
+		if err := part.Blank(d, t); err != nil {
+			return nil, err
+		}
 		if err := part.Write(d, t); err != nil {
 			return nil, err
 		}

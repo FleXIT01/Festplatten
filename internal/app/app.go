@@ -139,6 +139,9 @@ func Run(args []string) int {
 		if disk.SaysFull(err) {
 			ui.Info("Das Ziellaufwerk ist voll – dort Platz schaffen oder ein größeres Laufwerk nehmen.")
 		}
+		if runtime.GOOS == "windows" && errors.Is(err, os.ErrPermission) && disk.Trouble() == "" && strings.Contains(strings.ToLower(strings.Join(rest, " ")), "physicaldrive") {
+			ui.Info("Windows oder ein anderes Programm hält das Laufwerk fest. Explorer-Fenster und Programme mit Dateien darauf schließen, das Laufwerk ab- und wieder anstecken und noch einmal versuchen.")
+		}
 		if h := fakeHint(c.name, disk.Trouble(), disk.FindInfo); h != "" && !errors.Is(err, errSuspectFake) {
 			ui.Info("%s", h)
 		}

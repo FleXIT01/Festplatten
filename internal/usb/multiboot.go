@@ -93,11 +93,11 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 	if d.SectorSize() != 512 {
 		return fmt.Errorf("BIOS-Start von GRUB erfordert 512-Byte-Sektoren")
 	}
-	// 1) Partitionstabelle + FAT32
+	// 1) FAT32
 	if o.Label == "" {
 		o.Label = "FPT-BOOT"
 	}
-	w, p, err := prepareFAT32(d, o.Label)
+	w, t, err := prepareStick(d, "mbr", o.Label)
 	if err != nil {
 		return err
 	}
@@ -158,18 +158,8 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 	if err := putBytes("/LIESMICH.txt", []byte(readme)); err != nil {
 		return err
 	}
-	if err := w.Close(); err != nil {
-		return err
-	}
-	// 3) GRUB für BIOS: boot.img in den MBR, core.img in die Lücke vor der Partition
-	if err := installGrubBIOS(d, p, o.Assets); err != nil {
-		return err
-	}
-	if err := d.Sync(); err != nil {
-		return err
-	}
-	_ = disk.RereadPartitions(d)
-	return nil
+	// 3) GRUB für BIOS (boot.img in den MBR, core.img in die Lücke vor der Partition) und die Partitionstabelle
+	return finishStick(d, w, t, o.Assets)
 }
 
 func fileExists(p string) bool {

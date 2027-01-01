@@ -158,14 +158,16 @@ func init() { suspendWrite, retryWrite = winSuspend, winRetryWrite }
 // winRetryWrite: Windows bindet neue Volumes nebenläufig ein, manchmal erst nach dem Sperren. In deren Bereich verweigert es
 // dann das Schreiben. Hält fpt die Sperren des Laufwerks, sperrt es das neue Volume mit und schreibt noch einmal.
 func winRetryWrite(d *dev, p []byte, off int64, n int, err error) (int, error) {
-	for i := 0; i < 5 && errors.Is(err, syscall.ERROR_ACCESS_DENIED); i++ {
-		lockMu.Lock()
-		held := locks[strings.ToLower(d.path)] != nil
-		lockMu.Unlock()
-		if !held || relock(d.path) != nil {
-			break
-		}
+	lockMu.Lock()
+	held := locks[strings.ToLower(d.path)] != nil
+	lockMu.Unlock()
+	var lockErr error
+	for i := 0; held && i < 5 && errors.Is(err, syscall.ERROR_ACCESS_DENIED); i++ {
+		lockErr = relock(d.path) // scheitert es (Volume kommt oder geht gerade), hilft oft der nächste Versuch
 		n, err = d.f.WriteAt(p, off)
+	}
+	if err != nil && lockErr != nil {
+		err = fmt.Errorf("%w (%v)", err, lockErr)
 	}
 	return n, err
 }

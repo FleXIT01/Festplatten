@@ -241,7 +241,10 @@ func Reset(d disk.Device, label string) (int64, error) {
 
 // ResetAs löscht alte Signaturen am Anfang und Ende (auch GPT-Sicherung, ISO-Kennung) und legt eine Partition über den
 // ganzen Stick an.
-func ResetAs(d disk.Device, o ResetOptions) (int64, error) {
+func ResetAs(d disk.Device, o ResetOptions) (int64, error) { return resetWith(d, o, nil) }
+
+// resetWith füllt die neue Partition mit fill (nil: bleibt leer), bevor die Tabelle sie dem System zeigt.
+func resetWith(d disk.Device, o ResetOptions, fill func(off int64) error) (int64, error) {
 	ss := d.SectorSize()
 	if ss <= 0 {
 		ss = 512
@@ -265,7 +268,7 @@ func ResetAs(d disk.Device, o ResetOptions) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	if err := part.Write(d, t); err != nil {
+	if err := part.Blank(d, t); err != nil {
 		return 0, err
 	}
 	pss := int64(t.SectorSize)
@@ -278,24 +281,27 @@ func ResetAs(d disk.Device, o ResetOptions) (int64, error) {
 	case "ext4":
 		err = fsx.FormatExt4(sectorRW{d}, off, size, o.Label, nil)
 	}
+	if err == nil && fill != nil {
+		err = fill(off)
+	}
 	if err != nil {
 		return 0, err
 	}
-	if err := d.Sync(); err != nil {
-		return 0, err
-	}
-	_ = disk.RereadPartitions(d)
-	return off, nil
+	return off, part.Write(d, t)
 }
 
 // WriteArchive legt einen FAT32-Stick an und entpackt ein tar-Archiv (bereits entpackt aus
 // gz/xz …) darauf – für Systeme, die als Dateisammlung statt als Abbild kommen (z. B. Alpine
 // für den Raspberry Pi). Symbolische Links kennt FAT nicht; sie werden gezählt und übersprungen.
 func WriteArchive(r io.Reader, d disk.Device, label string, p *ui.Progress) (files int, skipped int, err error) {
-	off, err := Reset(d, label)
-	if err != nil {
-		return 0, 0, err
-	}
+	_, err = resetWith(d, ResetOptions{Label: label, FS: "fat32", Scheme: "mbr"}, func(off int64) error {
+		files, skipped, err = unpackTar(r, d, off, p)
+		return err
+	})
+	return files, skipped, err
+}
+
+func unpackTar(r io.Reader, d disk.Device, off int64, p *ui.Progress) (files int, skipped int, err error) {
 	w, err := fsx.NewFATWriter(d, off)
 	if err != nil {
 		return 0, 0, err
@@ -333,10 +339,6 @@ func WriteArchive(r io.Reader, d disk.Device, label string, p *ui.Progress) (fil
 	if err := w.Close(); err != nil {
 		return files, skipped, err
 	}
-	if err := d.Sync(); err != nil {
-		return files, skipped, err
-	}
-	_ = disk.RereadPartitions(d)
 	if files == 0 {
 		return 0, skipped, fmt.Errorf("das Archiv enthält keine Dateien")
 	}

@@ -88,7 +88,7 @@ func MakeKit(d disk.Device, label string) (int64, error) {
 		return 0, err
 	}
 	p.Bootable = true
-	if err := part.Write(d, t); err != nil {
+	if err := part.Blank(d, t); err != nil {
 		return 0, err
 	}
 	ss := int64(t.SectorSize)
@@ -97,11 +97,7 @@ func MakeKit(d disk.Device, label string) (int64, error) {
 	if err := fsx.FormatFAT32(d, off, size, int(ss), label, uint32(p.StartLBA)); err != nil {
 		return 0, err
 	}
-	if err := d.Sync(); err != nil {
-		return 0, err
-	}
-	_ = disk.RereadPartitions(d)
-	return off, nil
+	return off, part.Write(d, t)
 }
 
 // CopyKit kopiert fpt-Binaries (alle Plattformen, falls vorhanden) und

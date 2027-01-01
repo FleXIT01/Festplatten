@@ -1,0 +1,96 @@
+name: Sticks unter Windows erstellen
+
+# Legt unter Windows ein virtuelles Laufwerk in der Größe eines Sticks an (123 GB), auf dem schon ein exFAT mit Dateien
+# liegt, und macht daraus mit fpt Multiboot-, Werkzeug- und Datensticks. Danach prüft Windows selbst das Ergebnis.
+# Zum Vergleich läuft zuerst die letzte Version mit dem Fehler (Issue #45).
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["internal/usb/**", "internal/part/**", "internal/disk/disk_windows.go", "internal/fsx/fat*.go", "internal/fsx/*format.go", ".github/workflows/stick-windows.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  sticks:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: fpt bauen und 2.17.0 holen
+        shell: pwsh
+        run: |
+          go build -o "$env:RUNNER_TEMP\neu.exe" ./cmd/fpt; if ($LASTEXITCODE -ne 0) { throw 'Bau' }
+          curl.exe -fsSL --retry 3 -o "$env:RUNNER_TEMP\alt.exe" https://github.com/FleXIT01/Festplatten/releases/download/v2.17.0/fpt-windows-amd64.exe
+          if ($LASTEXITCODE -ne 0) { throw 'Download' }
+      - name: Sticks erstellen und von Windows prüfen
+        shell: pwsh
+        run: |
+          $vhd = "$env:RUNNER_TEMP\stick.vhdx"
+          function DP($text) { $text | Set-Content -Encoding ascii "$env:RUNNER_TEMP\dp.txt"; diskpart /s "$env:RUNNER_TEMP\dp.txt" | Out-Host; if ($LASTEXITCODE -ne 0) { throw 'diskpart' } }
+          function Anlegen {
+            DP "create vdisk file=`"$vhd`" maximum=117312 type=expandable`r`nselect vdisk file=`"$vhd`"`r`nattach vdisk`r`nconvert mbr`r`ncreate partition primary align=1024`r`nformat quick fs=exfat label=ALT`r`nassign letter=V"
+            1..20 | ForEach-Object { Set-Content "V:\datei$_.txt" ('x' * 5000) }
+            (Get-DiskImage $vhd | Get-Disk).Number
+          }
+          function Weg { Dismount-DiskImage -ImagePath $vhd | Out-Null; Remove-Item $vhd }
+          function Pruefen($nr, $fs, $dateien) {
+            Start-Sleep 2; Update-Disk -Number $nr -ErrorAction SilentlyContinue
+            $p = @(Get-Partition -DiskNumber $nr | Where-Object Type -ne 'Reserved')
+            if ($p.Count -ne 1) { $p | Out-Host; throw "$($p.Count) Partitionen statt einer" }
+            if (-not [int]$p[0].DriveLetter) { $p[0] | Add-PartitionAccessPath -AssignDriveLetter; $p = @(Get-Partition -DiskNumber $nr | Where-Object Type -ne 'Reserved') }
+            $l = "$($p[0].DriveLetter):"
+            $v = Get-Volume -DriveLetter $p[0].DriveLetter; $v | Out-Host
+            if ($v.FileSystem -ne $fs) { throw "Dateisystem $($v.FileSystem) statt $fs" }
+            foreach ($d in $dateien) { if (-not (Test-Path "$l\$d")) { throw "$d fehlt" } }
+            chkdsk $l | Out-Host; if ($LASTEXITCODE -ne 0) { throw "chkdsk $LASTEXITCODE" }
+            Set-Content "$l\probe.txt" 'geht'
+          }
+          # Ein Programm, das ständig in alle Laufwerke schaut, wie Explorer und Virenscanner
+          $schauen = Start-Job { while ($true) { Get-Volume -ErrorAction SilentlyContinue | Where-Object DriveLetter | ForEach-Object { Get-ChildItem "$($_.DriveLetter):\" -ErrorAction SilentlyContinue | Out-Null }; Start-Sleep -Milliseconds 100 } }
+
+          Write-Host '===== 2.17.0 zum Vergleich'
+          foreach ($i in 1..3) {
+            $nr = Anlegen | Select-Object -Last 1
+            & "$env:RUNNER_TEMP\alt.exe" --no-color --yes usb multiboot "\\.\PhysicalDrive$nr" --label PROBE | Out-Host
+            Write-Host "2.17.0, Versuch ${i}: Ende mit $LASTEXITCODE"
+            Weg
+          }
+          $gut = @(
+            @('Multiboot', 'FAT32', @('boot\grub\grub.cfg', 'EFI\BOOT\BOOTX64.EFI', 'iso', 'LIESMICH.txt'), @('usb', 'multiboot', 'DEV', '--label', 'PROBE')),
+            @('Werkzeugstick', 'FAT32', @(), @('usb', 'kit', 'DEV')),
+            @('Datenstick FAT32', 'FAT32', @(), @('usb', 'reset', 'DEV')),
+            @('Datenstick exFAT', 'exFAT', @(), @('usb', 'reset', 'DEV', '--fs', 'exfat')),
+            @('Datenstick exFAT GPT', 'exFAT', @(), @('usb', 'reset', 'DEV', '--fs', 'exfat', '--scheme', 'gpt'))
+          )
+          $fehler = @()
+          foreach ($runde in 1..2) {
+            foreach ($g in $gut) {
+              Write-Host "===== $($g[0]), Runde $runde"
+              $nr = Anlegen | Select-Object -Last 1
+              try {
+                $a = $g[3] | ForEach-Object { if ($_ -eq 'DEV') { "\\.\PhysicalDrive$nr" } else { $_ } }
+                $t = Get-Date
+                & "$env:RUNNER_TEMP\neu.exe" --no-color --yes @a | Out-Host
+                if ($LASTEXITCODE -ne 0) { throw "fpt endet mit $LASTEXITCODE" }
+                Write-Host ("Dauer {0:n1} s" -f ((Get-Date) - $t).TotalSeconds)
+                Pruefen $nr $g[1] $g[2]
+                Write-Host "OK $($g[0])"
+              } catch { Write-Host "::error::$($g[0]): $_"; $fehler += $g[0] }
+              Weg
+            }
+          }
+          Write-Host '===== Partition anlegen und formatieren'
+          $nr = Anlegen | Select-Object -Last 1
+          try {
+            & "$env:RUNNER_TEMP\neu.exe" --no-color --yes part create-table "\\.\PhysicalDrive$nr" mbr | Out-Host; if ($LASTEXITCODE -ne 0) { throw 'create-table' }
+            & "$env:RUNNER_TEMP\neu.exe" --no-color --yes part add "\\.\PhysicalDrive$nr" --format fat32 --label PROBE | Out-Host; if ($LASTEXITCODE -ne 0) { throw 'part add' }
+            Pruefen $nr 'FAT32' @()
+          } catch { Write-Host "::error::part add: $_"; $fehler += 'part add' }
+          Weg
+          Stop-Job $schauen
+          if ($fehler) { throw "Gescheitert: $($fehler -join ', ')" }

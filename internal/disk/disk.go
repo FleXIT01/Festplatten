@@ -178,7 +178,7 @@ func (d *dev) WriteAt(p []byte, off int64) (int, error) {
 	if err == nil {
 		err = d.brake(n)
 	}
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrPermission) { // verweigert hat das System, nicht das Laufwerk
 		d.trouble()
 	}
 	return n, err

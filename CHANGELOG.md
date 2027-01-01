@@ -13,6 +13,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   das Live-System Zertifikate, Nachweise und Berichte von selbst, und beim Aktualisieren des Sticks bleiben sie erhalten. Ein zweiter Stick geht
   weiterhin. Ältere Sticks musst du dafür einmal neu erstellen.
 - **Später melden:** Steckst du den Live-Stick am PC an, zeigt fpt, wie viele Berichte darauf noch nicht gemeldet sind.
+- **Sticks unter Windows:** Beim Erstellen eines Multiboot-Sticks brach fpt manchmal mit „Zugriff verweigert“ ab, wenn auf dem Stick schon ein
+  Dateisystem war (#45). Windows hängte es mitten im Formatieren wieder ein. Jetzt räumt fpt den Stick zuerst leer und trägt die neue Partition erst
+  ganz zum Schluss ein. Das gilt auch für Windows-, Werkzeug- und Datensticks. Den falschen Hinweis auf gefälschte Kapazität gibt es dabei nicht mehr.
 - **Seriennummer im Live-System:** Bei SATA-Laufwerken fehlte sie dort in der Laufwerksliste. Jetzt steht sie da und damit auch im
   Arbeitsnachweis.
 - **Systemreparatur für ARM:** fpt repariert jetzt auch Raspberry Pi OS (ab Version 12), Ubuntu am Raspberry Pi und Ubuntu auf ARM-PCs. Am Raspberry Pi

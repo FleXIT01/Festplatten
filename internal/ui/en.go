@@ -4909,4 +4909,6 @@ var enPairs = [...][2]string{
 	{"Freien Speicher überschreiben", "Wipe free space"},
 	{"Schreibschutz", "Write protection"},
 	{"Abbild erstellen oder zurückspielen", "Create or restore image"},
+	{"Windows oder ein anderes Programm hält das Laufwerk fest. Explorer-Fenster und Programme mit Dateien darauf schließen, das Laufwerk ab- und wieder anstecken und noch einmal versuchen.", "Windows or another program is holding the drive. Close Explorer windows and programs with files on it, unplug the drive, plug it back in and try again."},
+	{"Alte Partitionen entfernen: %w", "Removing old partitions: %w"},
 }

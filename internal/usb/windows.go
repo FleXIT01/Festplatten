@@ -111,12 +111,9 @@ type WindowsOptions struct {
 	RepairLang string // Sprache dafür
 }
 
-// prepareFAT32 legt MBR + eine aktive FAT32-Partition über den ganzen Stick an.
-func prepareFAT32(d disk.Device, label string) (*fsx.FATWriter, *part.Partition, error) {
-	return prepareStick(d, "mbr", label)
-}
-
-func prepareStick(d disk.Device, scheme, label string) (*fsx.FATWriter, *part.Partition, error) {
+// prepareStick formatiert eine FAT32-Partition über den ganzen Stick. Die Tabelle t dazu schreibt erst finishStick, wenn
+// alles andere am Stick ist (siehe part.Blank).
+func prepareStick(d disk.Device, scheme, label string) (*fsx.FATWriter, *part.Table, error) {
 	t := part.NewTable(d, scheme)
 	typ := "fat32"
 	if scheme == "gpt" {
@@ -127,7 +124,7 @@ func prepareStick(d disk.Device, scheme, label string) (*fsx.FATWriter, *part.Pa
 		return nil, nil, err
 	}
 	p.Bootable = scheme == "mbr"
-	if err := part.Write(d, t); err != nil {
+	if err := part.Blank(d, t); err != nil {
 		return nil, nil, err
 	}
 	ss := int64(d.SectorSize())
@@ -137,7 +134,20 @@ func prepareStick(d disk.Device, scheme, label string) (*fsx.FATWriter, *part.Pa
 		return nil, nil, err
 	}
 	w, err := fsx.NewFATWriter(d, off)
-	return w, p, err
+	return w, t, err
+}
+
+// finishStick schließt das Dateisystem ab, schreibt mit assets den Startcode für BIOS und trägt zuletzt die Partition ein.
+func finishStick(d disk.Device, w *fsx.FATWriter, t *part.Table, assets string) error {
+	if err := w.Close(); err != nil {
+		return err
+	}
+	if assets != "" {
+		if err := installGrubBIOS(d, &t.Partitions[0], assets); err != nil {
+			return err
+		}
+	}
+	return part.Write(d, t)
 }
 
 // installGrubBIOS schreibt boot.img in den MBR und core.img in die Lücke vor der Partition.
@@ -265,7 +275,7 @@ func makeWindows(d disk.Device, iso string, o WindowsOptions, res *WindowsResult
 		o.Scheme = "mbr"
 	}
 	bios = bios && o.Scheme == "mbr"
-	w, p, err := prepareStick(d, o.Scheme, o.Label)
+	w, t, err := prepareStick(d, o.Scheme, o.Label)
 	if err != nil {
 		return err
 	}
@@ -290,18 +300,13 @@ func makeWindows(d disk.Device, iso string, o WindowsOptions, res *WindowsResult
 			return err
 		}
 	}
-	if err := w.Close(); err != nil {
-		return err
-	}
+	assets := ""
 	if bios {
-		if err := installGrubBIOS(d, p, o.Assets); err != nil {
-			return err
-		}
+		assets = o.Assets
 	}
-	if err := d.Sync(); err != nil {
+	if err := finishStick(d, w, t, assets); err != nil {
 		return err
 	}
-	_ = disk.RereadPartitions(d)
 	res.BIOS = bios
 	return nil
 }

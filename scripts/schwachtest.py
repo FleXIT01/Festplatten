@@ -168,11 +168,11 @@ def vergleich(alt, runden=5, erlaubt=1.2):
                         os.remove(os.path.join(work, rest))
                 for rest in ("v", "vb"):
                     shutil.rmtree(os.path.join(work, rest), ignore_errors=True)
-                p = subprocess.Popen([prog, "--no-color", "--yes", *args], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, cwd=work, preexec_fn=eng)
+                p = subprocess.Popen([prog, "--no-color", "--yes", *args], stdin=subprocess.DEVNULL, stdout=open(os.path.join(work, "log"), "wb"), stderr=subprocess.STDOUT, env=env, cwd=work, preexec_fn=eng)
                 _, status, ru = os.wait4(p.pid, 0)
                 p.returncode = os.waitstatus_to_exitcode(status)
                 if p.returncode:
-                    sys.exit("%s: %s endet mit %d" % (prog, name, p.returncode))
+                    sys.exit("%s: %s endet mit %d\n%s" % (prog, name, p.returncode, open(os.path.join(work, "log"), errors="replace").read()[-1500:]))
                 zeit.setdefault((name, prog), []).append(ru.ru_utime + ru.ru_stime)
     for name in auftraege:
         a, n = (sorted(zeit[name, prog])[runden // 2] for prog in (alt, fpt))

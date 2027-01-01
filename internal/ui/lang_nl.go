@@ -4864,6 +4864,8 @@ var nlPairs = [...][2]string{
 	{"Wipe free space", "Vrije ruimte overschrijven"},
 	{"Write protection", "Schrijfbeveiliging"},
 	{"Create or restore image", "Image maken of terugzetten"},
+	{"Windows or another program is holding the drive. Close Explorer windows and programs with files on it, unplug the drive, plug it back in and try again.", "Windows of een ander programma houdt de schijf bezet. Sluit Verkenner-vensters en programma's met bestanden erop, koppel de schijf los, sluit hem weer aan en probeer het opnieuw."},
+	{"Removing old partitions: %w", "Oude partities verwijderen: %w"},
 }
 
 func init() { register("nl", nlPairs[:]) }

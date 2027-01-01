@@ -233,6 +233,15 @@ func (o *partOpts) add() error {
 		return fmt.Errorf("abgebrochen")
 	}
 	pc := *p
+	if o.mkfs != "" { // sonst hängt Windows ein altes Dateisystem an dieser Stelle sofort ein und sperrt das Formatieren
+		n := int64(part.Align)
+		if s := int64(pc.Sectors()) * ss; s < n {
+			n = s
+		}
+		if err := disk.WriteSectors(d, int64(pc.StartLBA)*ss, make([]byte, n)); err != nil {
+			return err
+		}
+	}
 	if err := part.Write(d, t); err != nil {
 		return err
 	}
