@@ -9,6 +9,7 @@ on:
     branches: [main]
     paths:
       - "internal/osdetect/**"
+      - "internal/fsx/browse.go"
       - "internal/winreg/**"
       - "internal/app/cmd_os.go"
       - ".github/workflows/os-erkennung.yml"
@@ -42,6 +43,17 @@ jobs:
           Write-Host "Windows meldet: $name $($cv.DisplayVersion) Build $($cv.CurrentBuild).$($cv.UBR) $($cv.EditionID) $env:COMPUTERNAME"
           go test ./internal/osdetect -run TestEchteRegistry -count=1 -v
           if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Echtes Systemlaufwerk erkennen (nur lesend) und die Zeit messen
+        shell: pwsh
+        run: |
+          go build -o fpt.exe ./cmd/fpt
+          $cv = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          $nr = (Get-Partition -DriveLetter C).DiskNumber
+          $t = Measure-Command { $script:out = & ./fpt.exe os "\\.\PhysicalDrive$nr" 2>&1 | Out-String }
+          Write-Host $out
+          Write-Host "Dauer: $([math]::Round($t.TotalSeconds, 2)) s"
+          if ($out -notmatch "Build $($cv.CurrentBuild)\.") { Write-Error "Windows nicht erkannt"; exit 1 }
+          if ($t.TotalSeconds -gt 30) { Write-Error "zu langsam"; exit 1 }
 
   macos:
     runs-on: macos-latest

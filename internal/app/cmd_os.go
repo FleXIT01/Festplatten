@@ -190,7 +190,7 @@ func inspectOS(src disk.Device, r fsx.ReaderAt, off int64, p *osPart) {
 	case "swap", "Linux-Swap":
 		return
 	}
-	l, err := fsx.OpenAny(r, off)
+	l, err := fsx.OpenBrowse(r, off)
 	if err != nil {
 		if !strings.Contains(err.Error(), "nicht unterstützt") {
 			p.Note = err.Error()

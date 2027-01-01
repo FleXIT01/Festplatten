@@ -76,7 +76,7 @@ type F2FS struct {
 }
 
 func (f *F2FS) markLive(a uint32) {
-	if uint64(a) < f.blocks {
+	if uint64(a) < f.blocks && int(a/64) < len(f.liveBlks) { // ohne List gibt es das Bitfeld nicht
 		f.liveBlks[a/64] |= 1 << (a % 64)
 	}
 }

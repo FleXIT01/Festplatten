@@ -3,9 +3,13 @@ package osdetect
 import (
 	"bytes"
 	"compress/gzip"
+	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -61,7 +65,24 @@ func inspect(t *testing.T, files map[string][]byte) []Result {
 	if err != nil {
 		t.Fatal(err)
 	}
+	b := newBrowseFS(files)
+	q, err := Inspect(b)
+	if err != nil || !reflect.DeepEqual(names(q), names(r)) {
+		t.Errorf("gezielt %q, mit der ganzen Liste %q (%v)", names(q), names(r), err)
+	}
+	if b.listed {
+		t.Error("gezielte Erkennung hat die ganze Liste gelesen")
+	}
 	return r
+}
+
+func names(rs []Result) []string {
+	out := []string{}
+	for _, r := range rs {
+		out = append(out, fmt.Sprintf("%+v", r))
+	}
+	sort.Strings(out)
+	return out
 }
 
 func detail(r Result, k string) string {
@@ -244,6 +265,83 @@ func TestEchteRegistry(t *testing.T) {
 	for k, want := range map[string]string{"Edition": os.Getenv("FPT_SOLL_EDITION"), "Computername": os.Getenv("FPT_SOLL_COMPUTER"), "Architektur": "64-Bit (x64)"} {
 		if got := detail(r[0], k); !strings.EqualFold(got, want) {
 			t.Errorf("%s = %q, Windows meldet %q", k, got, want)
+		}
+	}
+}
+
+// browseFS ist ein fakeFS, das einzelne Ordner öffnen kann (Nummer = Platz in paths).
+type browseFS struct {
+	fakeFS
+	paths  []string // "" ist die Wurzel
+	dirs   map[string]bool
+	listed bool
+	broken string // dieser Ordner ist beschädigt
+}
+
+func newBrowseFS(files map[string][]byte) *browseFS {
+	b := &browseFS{fakeFS: fakeFS{files: files}, paths: []string{""}, dirs: map[string]bool{"": true}, broken: "–"}
+	for p := range files {
+		full := strings.TrimSuffix(p, "/")
+		b.paths = append(b.paths, full)
+		b.dirs[full] = b.dirs[full] || strings.HasSuffix(p, "/")
+		for d := filepath.Dir(full); d != "."; d = filepath.Dir(d) {
+			if !b.dirs[d] {
+				b.paths = append(b.paths, d)
+				b.dirs[d] = true
+			}
+		}
+	}
+	return b
+}
+
+func (b *browseFS) List(live bool, p func(int64, int64)) ([]*fsx.FileEntry, error) {
+	b.listed = true
+	return b.fakeFS.List(live, p)
+}
+
+func (b *browseFS) Root() uint64 { return 0 }
+
+func (b *browseFS) ReadDir(id uint64) ([]fsx.DirEntry, error) {
+	dir := b.paths[id]
+	if !b.dirs[dir] {
+		return nil, fsx.ErrNoDir
+	}
+	if dir == b.broken {
+		return nil, errors.New("beschädigt")
+	}
+	var out []fsx.DirEntry
+	for i, p := range b.paths {
+		if p == "" {
+			continue
+		}
+		if d := filepath.Dir(p); d == dir || d == "." && dir == "" {
+			out = append(out, fsx.DirEntry{Name: filepath.Base(p), ID: uint64(i), File: !b.dirs[p]})
+		}
+	}
+	return out, nil
+}
+
+func (b *browseFS) File(id uint64, name, _ string) (*fsx.FileEntry, error) {
+	p := b.paths[id]
+	return &fsx.FileEntry{Path: "/" + p, Name: name, Size: int64(len(b.files[p])), Dir: b.dirs[p]}, nil
+}
+
+// Ist ein Ordner beschädigt und dadurch kein System zu finden, liest fpt doch die ganze Liste.
+func TestGezieltBeschaedigt(t *testing.T) {
+	b := newBrowseFS(map[string][]byte{"etc/os-release": []byte("ID=debian\nPRETTY_NAME=\"Debian 12\"\n"), "usr/bin/sh": nil})
+	b.broken = "etc"
+	r, err := Inspect(b)
+	if err != nil || len(r) != 1 || !b.listed {
+		t.Errorf("%+v, Liste gelesen: %v, %v", r, b.listed, err)
+	}
+}
+
+// Systeme in Unterordnern: btrfs-Untervolumen, Sicherung, Windows.old, zwei Ebenen tief.
+func TestGezieltUnterordner(t *testing.T) {
+	rel := []byte("ID=arch\nPRETTY_NAME=\"Arch Linux\"\n")
+	for _, dir := range []string{"", "@/", "sicherung/pc1/"} {
+		if r := inspect(t, map[string][]byte{dir + "etc/os-release": rel, dir + "usr/lib/modules/6.1/vmlinuz": nil, "anderes/datei.txt": nil}); len(r) != 1 {
+			t.Errorf("%q: %+v", dir, r)
 		}
 	}
 }

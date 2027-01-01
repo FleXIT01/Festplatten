@@ -51,7 +51,9 @@ func (s *sparseR) ReadAt(p []byte, off int64) (int, error) {
 	return n, nil
 }
 
-func loadSparse(t *testing.T, name string) *sparseR {
+func loadSparse(t *testing.T, name string) *sparseR { return loadSparseTB(t, name) }
+
+func loadSparseTB(t testing.TB, name string) *sparseR {
 	f, err := os.Open("testdata/" + name + ".sparse.gz")
 	if err != nil {
 		t.Fatal(err)

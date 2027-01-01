@@ -104,6 +104,10 @@ func menuRepair(dev string) {
 		return
 	}
 	if yesNo("Jetzt reparieren?", false) {
-		runSysRepair(append(args, "--apply")...)
+		reports = runSysRepair(append(args, "--apply")...)
+		done := anyReport(reports, func(r sysRepairReport) bool { return r.State == "repaired" || r.State == "partly" })
+		if done && yesNo("Ergebnis jetzt auf GitHub melden?", false) {
+			runSysRepair("--submit")
+		}
 	}
 }

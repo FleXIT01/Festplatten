@@ -4797,6 +4797,13 @@ var esPairs = [...][2]string{
 	{"please give only one report file", "indica solo un archivo de informe"},
 	{"no repair report in %s – run “fpt sysrepair” first or give the file", "no hay ningún informe de reparación en %s: ejecuta primero «fpt sysrepair» o indica el archivo"},
 	{"with --submit: do not open the report in the browser, only show it", "con --submit: no abrir el informe en el navegador, solo mostrarlo"},
+	{"No browser: open the QR code with your phone. The result is already in the title there, just submit it.", "Sin navegador: abre el código QR con el móvil. El resultado ya está en el título, solo queda enviarlo."},
+	{"Please submit before restarting: the live system forgets the report when it is switched off.", "Envíalo antes de reiniciar: el sistema live olvida el informe al apagarse."},
+	{"Submit the result on GitHub now?", "¿Enviar ahora el resultado en GitHub?"},
+	{"entry not readable", "entrada ilegible"},
+	{"not a folder", "no es una carpeta"},
+	{"no %s signature", "sin firma %s"},
+	{"implausible attribute size %d", "tamaño de atributo inverosímil %d"},
 }
 
 func init() { register("es", esPairs[:]) }

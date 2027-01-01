@@ -4797,6 +4797,13 @@ var nlPairs = [...][2]string{
 	{"please give only one report file", "geef maar één rapportbestand op"},
 	{"no repair report in %s – run “fpt sysrepair” first or give the file", "geen reparatierapport in %s – voer eerst ‘fpt sysrepair’ uit of geef het bestand op"},
 	{"with --submit: do not open the report in the browser, only show it", "met --submit: het rapport niet in de browser openen, alleen tonen"},
+	{"No browser: open the QR code with your phone. The result is already in the title there, just submit it.", "Zonder browser: open de QR-code met je telefoon. Het resultaat staat daar al in de titel, alleen nog verzenden."},
+	{"Please submit before restarting: the live system forgets the report when it is switched off.", "Meld het vóór het herstarten: het live-systeem vergeet het rapport bij het uitschakelen."},
+	{"Submit the result on GitHub now?", "Resultaat nu op GitHub melden?"},
+	{"entry not readable", "item niet leesbaar"},
+	{"not a folder", "geen map"},
+	{"no %s signature", "geen %s-handtekening"},
+	{"implausible attribute size %d", "onwaarschijnlijke attribuutgrootte %d"},
 }
 
 func init() { register("nl", nlPairs[:]) }

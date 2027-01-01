@@ -4797,6 +4797,13 @@ var frPairs = [...][2]string{
 	{"please give only one report file", "indiquer un seul fichier de rapport"},
 	{"no repair report in %s – run “fpt sysrepair” first or give the file", "aucun rapport de réparation dans %s – exécuter d’abord « fpt sysrepair » ou indiquer le fichier"},
 	{"with --submit: do not open the report in the browser, only show it", "avec --submit : ne pas ouvrir le rapport dans le navigateur, seulement l’afficher"},
+	{"No browser: open the QR code with your phone. The result is already in the title there, just submit it.", "Sans navigateur : ouvrez le code QR avec le téléphone. Le résultat figure déjà dans le titre, il ne reste qu’à l’envoyer."},
+	{"Please submit before restarting: the live system forgets the report when it is switched off.", "Veuillez l’envoyer avant de redémarrer : le système live oublie le rapport à l’arrêt."},
+	{"Submit the result on GitHub now?", "Envoyer le résultat sur GitHub maintenant ?"},
+	{"entry not readable", "entrée illisible"},
+	{"not a folder", "pas un dossier"},
+	{"no %s signature", "pas de signature %s"},
+	{"implausible attribute size %d", "taille d’attribut invraisemblable %d"},
 }
 
 func init() { register("fr", frPairs[:]) }

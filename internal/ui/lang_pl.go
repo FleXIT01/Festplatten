@@ -4797,6 +4797,13 @@ var plPairs = [...][2]string{
 	{"please give only one report file", "podaj tylko jeden plik raportu"},
 	{"no repair report in %s – run “fpt sysrepair” first or give the file", "brak raportu z naprawy w %s – najpierw uruchom „fpt sysrepair” albo podaj plik"},
 	{"with --submit: do not open the report in the browser, only show it", "z --submit: nie otwieraj raportu w przeglądarce, tylko pokaż"},
+	{"No browser: open the QR code with your phone. The result is already in the title there, just submit it.", "Bez przeglądarki: otwórz kod QR telefonem. Wynik jest już w tytule, wystarczy wysłać."},
+	{"Please submit before restarting: the live system forgets the report when it is switched off.", "Wyślij przed ponownym uruchomieniem: system live zapomina raport po wyłączeniu."},
+	{"Submit the result on GitHub now?", "Wysłać teraz wynik na GitHub?"},
+	{"entry not readable", "wpis nieczytelny"},
+	{"not a folder", "to nie jest folder"},
+	{"no %s signature", "brak sygnatury %s"},
+	{"implausible attribute size %d", "nieprawdopodobny rozmiar atrybutu %d"},
 }
 
 func init() { register("pl", plPairs[:]) }

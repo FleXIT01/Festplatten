@@ -4842,4 +4842,11 @@ var enPairs = [...][2]string{
 	{"bitte nur eine Berichtsdatei angeben", "please give only one report file"},
 	{"kein Reparaturbericht in %s – zuerst „fpt sysrepair“ ausführen oder die Datei angeben", "no repair report in %s – run “fpt sysrepair” first or give the file"},
 	{"mit --submit: den Bericht nicht im Browser öffnen, nur anzeigen", "with --submit: do not open the report in the browser, only show it"},
+	{"Ohne Browser: QR-Code mit dem Handy öffnen. Das Ergebnis steht dort schon im Titel, nur noch absenden.", "No browser: open the QR code with your phone. The result is already in the title there, just submit it."},
+	{"Bitte vor dem Neustart melden: Das Live-System vergisst den Bericht beim Ausschalten.", "Please submit before restarting: the live system forgets the report when it is switched off."},
+	{"Ergebnis jetzt auf GitHub melden?", "Submit the result on GitHub now?"},
+	{"Eintrag nicht lesbar", "entry not readable"},
+	{"kein Ordner", "not a folder"},
+	{"keine %s-Signatur", "no %s signature"},
+	{"unplausible Attributgröße %d", "implausible attribute size %d"},
 }

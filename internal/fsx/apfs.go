@@ -25,7 +25,8 @@ type APFS struct {
 	volOmap   uint64
 	rootTree  uint64 // virtuell
 	encrypted bool
-	DeepScan  bool // alle Blöcke nach alten Knoten durchsuchen (Standard: an)
+	cache     map[uint64][]byte // gelesene Blöcke, nur beim gezielten Lesen (browse.go)
+	DeepScan  bool              // alle Blöcke nach alten Knoten durchsuchen (Standard: an)
 
 	nxUUID    []byte
 	volUUID   []byte
@@ -58,7 +59,14 @@ func (a *APFS) block(n uint64) []byte {
 	if n == 0 || (a.blocks > 0 && n >= a.blocks && !a.fusionBlock(n)) {
 		return nil
 	}
-	return read(a.r, a.off+int64(n)*a.bs, int(a.bs))
+	if b, ok := a.cache[n]; ok {
+		return b
+	}
+	b := read(a.r, a.off+int64(n)*a.bs, int(a.bs))
+	if a.cache != nil {
+		a.cache[n] = b
+	}
+	return b
 }
 
 // OpenAPFS öffnet einen APFS-Container ab off.
@@ -416,23 +424,28 @@ func (ix *apIndex) addRecord(k, v []byte, xid uint64) {
 	}
 }
 
+// treeNode liest und prüft einen Knoten des Dateisystem-Baums.
+func (a *APFS) treeNode(oid uint64) []byte {
+	p, fl := a.omapLookup(a.volOmap, oid, a.lookupXID())
+	b := a.block(p)
+	if b != nil && fl&4 != 0 && a.vek != nil { // OMAP_VAL_ENCRYPTED
+		b = a.decryptMeta(b, p)
+	}
+	if b == nil || !validObj(b) {
+		return nil
+	}
+	return b
+}
+
 // walkTree liest alle Datensätze des aktuellen Dateisystem-Baums.
 func (a *APFS) walkTree(ix *apIndex) {
-	var walk func(oid uint64, virtual bool, depth int)
-	walk = func(oid uint64, virtual bool, depth int) {
+	var walk func(oid uint64, depth int)
+	walk = func(oid uint64, depth int) {
 		if depth > 16 {
 			return
 		}
-		p := oid
-		var fl uint32
-		if virtual {
-			p, fl = a.omapLookup(a.volOmap, oid, a.lookupXID())
-		}
-		b := a.block(p)
-		if b != nil && fl&4 != 0 && a.vek != nil { // OMAP_VAL_ENCRYPTED
-			b = a.decryptMeta(b, p)
-		}
-		if b == nil || !validObj(b) {
+		b := a.treeNode(oid)
+		if b == nil {
 			return
 		}
 		es, lvl, ok := nodeEntries(b, int(a.bs))
@@ -443,14 +456,14 @@ func (a *APFS) walkTree(ix *apIndex) {
 		for _, e := range es {
 			if lvl > 0 {
 				if len(e.val) >= 8 {
-					walk(le64(e.val, 0), true, depth+1)
+					walk(le64(e.val, 0), depth+1)
 				}
 				continue
 			}
 			ix.addRecord(e.key, e.val, xid)
 		}
 	}
-	walk(a.rootTree, true, 0)
+	walk(a.rootTree, 0)
 }
 
 // scanAll durchsucht alle Blöcke nach (auch veralteten) Dateisystem-Knoten.
@@ -552,17 +565,7 @@ func (a *APFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 		if len(exts) == 0 {
 			exts = live.extents[in.dstream]
 		}
-		keys := make([]uint64, 0, len(exts))
-		for k := range exts {
-			keys = append(keys, k)
-		}
-		sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
-		for _, k := range keys {
-			e := exts[k]
-			fe.Runs = append(fe.Runs, Run{LCN: int64(e.phys), Length: int64(e.length)}) // Länge in Bytes
-			fe.xfsExt = append(fe.xfsExt, xfsExt{off: e.logical, block: e.phys, count: e.length})
-			info.exts = append(info.exts, e)
-		}
+		fe.setAPFSExtents(info, exts)
 		a.attachCompression(fe, info, in, ix, live)
 		if !del {
 			fe.Chance = "vorhanden"
@@ -619,6 +622,14 @@ func (a *APFS) List(deletedOnly bool, progress func(done, total int64)) ([]*File
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	a.markFusionMissing(out)
 	return out, nil
+}
+
+func (fe *FileEntry) setAPFSExtents(info *apFile, exts map[uint64]apExtent) {
+	for _, e := range sortedExtents(exts) {
+		fe.Runs = append(fe.Runs, Run{LCN: int64(e.phys), Length: int64(e.length)}) // Länge in Bytes
+		fe.xfsExt = append(fe.xfsExt, xfsExt{off: e.logical, block: e.phys, count: e.length})
+		info.exts = append(info.exts, e)
+	}
 }
 
 // Recover schreibt eine Datei – entschlüsselt (FileVault) und dekomprimiert

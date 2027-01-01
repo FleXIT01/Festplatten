@@ -165,6 +165,18 @@ func filetime(v uint64) time.Time {
 	return time.Unix(0, (int64(v)-116444736000000000)*100)
 }
 
+// OpenBrowse öffnet ein Dateisystem zum gezielten Lesen; bei NTFS ohne die Belegungstabelle (32 MB je TB).
+func OpenBrowse(r ReaderAt, off int64) (Lister, error) {
+	if inf := Detect(r, off); inf != nil && inf.Type == "NTFS" {
+		return openNTFSHeader(r, off)
+	}
+	l, err := OpenAny(r, off)
+	if err == nil {
+		LiveOnly(l)
+	}
+	return l, err
+}
+
 // OpenNTFS öffnet das NTFS-Volume ab Offset off.
 func OpenNTFS(r ReaderAt, off int64) (*NTFS, error) {
 	n, err := openNTFSHeader(r, off)
@@ -262,9 +274,11 @@ type writerFunc struct{ f func([]byte) }
 
 func (w *writerFunc) Write(p []byte) (int, error) { w.f(p); return len(p), nil }
 
-func (n *NTFS) applyFixup(b []byte) error {
-	if string(b[0:4]) != "FILE" {
-		return fmt.Errorf("keine FILE-Signatur")
+func (n *NTFS) applyFixup(b []byte) error { return ntfsFixup(b, "FILE") }
+
+func ntfsFixup(b []byte, magic string) error {
+	if string(b[0:4]) != magic {
+		return fmt.Errorf("keine %s-Signatur", magic)
 	}
 	uo := int(le16(b, 4))
 	uc := int(le16(b, 6))

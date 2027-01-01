@@ -17,23 +17,63 @@ on:
   workflow_dispatch:
     inputs:
       name:
-        description: 'Laufwerk oder System, z. B. „Ubuntu 24.04“ (leer: Liste nur neu erzeugen)'
-      art:
-        description: 'Was wurde getestet?'
-        type: choice
-        options: [system, laufwerk]
+        description: 'System oder Laufwerk, z. B. „Ubuntu 24.04“ oder „Samsung 870 EVO“ (leer: Liste nur neu erzeugen)'
       ergebnis:
-        description: 'Ergebnis (die ersten drei gelten für ein System, die anderen für ein Laufwerk)'
+        description: 'Ergebnis'
         type: choice
-        options: [startet wieder, startet nicht, 'repariert, Start offen', nur lesend geprüft, Löschung bestanden, Löschung fehlgeschlagen]
+        options:
+          - 'System: startet wieder'
+          - 'System: startet nicht'
+          - 'System: repariert, Start offen'
+          - 'System: nur untersucht'
+          - 'System: nicht repariert'
+          - 'System: zurückgenommen'
+          - 'Laufwerk: Löschung bestanden'
+          - 'Laufwerk: Löschung fehlgeschlagen'
+          - 'Laufwerk: nur lesend geprüft'
+          - 'Laufwerk: Klonen bestanden'
+          - 'Laufwerk: Datenrettung bestanden'
+          - 'Laufwerk: Fälschung erkannt'
       rechner:
-        description: 'Rechner, z. B. „Lenovo T14, Intel, UEFI“ – beim Laufwerk der Anschluss'
+        description: 'Rechner, z. B. „Lenovo T14“ oder „Raspberry Pi 4“'
+      geraet:
+        description: 'Worauf wurde getestet?'
+        type: choice
+        options: [echtes Gerät, virtuelle Maschine]
+      prozessor:
+        description: 'Prozessor'
+        type: choice
+        options: ['–', Intel/AMD (64 Bit), Intel/AMD (32 Bit), ARM (64 Bit), ARM (32 Bit)]
+      start:
+        description: 'Startet über'
+        type: choice
+        options: ['–', UEFI, UEFI mit Secure Boot, BIOS, BIOS + UEFI]
+      schaden:
+        description: 'System: Was war kaputt? z. B. „Kernel gelöscht“'
+      verschluesselung:
+        description: 'Verschlüsselung'
+        type: choice
+        options: ['–', LUKS, BitLocker, VeraCrypt, FileVault, Opal]
+      laufwerk:
+        description: 'Laufwerk: Art und Anschluss'
+        type: choice
+        options: ['–', Festplatte (SATA), Festplatte (USB), SSD (SATA), SSD (NVMe), SSD (USB), Festplatte/SSD (SAS), USB-Stick, Speicherkarte]
       groesse:
-        description: 'Größe (nur beim Laufwerk), z. B. 1 TB'
+        description: 'Laufwerk: Größe, z. B. 1 TB'
+      verfahren:
+        description: 'Laufwerk: Löschverfahren'
+        type: choice
+        options: ['–', Überschreiben, ATA Secure Erase, ATA Enhanced Secure Erase, ATA Sanitize, NVMe Format, NVMe Sanitize, SCSI Sanitize, Opal (PSID)]
+      notiz:
+        description: 'Notiz (kurz, erscheint öffentlich in der Liste)'
       version:
         description: 'fpt-Version, z. B. 2.18.0'
       issue:
         description: 'Nummer der Meldung auf GitHub, falls es eine gibt'
+      aktion:
+        description: 'Eintragen ersetzt dasselbe Gerät. Löschen entfernt einen von Hand eingetragenen Eintrag'
+        type: choice
+        options: [eintragen, löschen]
 
 permissions:
   contents: write
@@ -68,8 +108,16 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NAME: ${{ inputs.name }}
-          ART: ${{ inputs.art }}
           ERGEBNIS: ${{ inputs.ergebnis }}
+          AKTION: ${{ inputs.aktion }}
+          GERAET: ${{ inputs.geraet }}
+          PROZESSOR: ${{ inputs.prozessor }}
+          START: ${{ inputs.start }}
+          SCHADEN: ${{ inputs.schaden }}
+          VERSCHLUESSELUNG: ${{ inputs.verschluesselung }}
+          LAUFWERK: ${{ inputs.laufwerk }}
+          VERFAHREN: ${{ inputs.verfahren }}
+          NOTIZ: ${{ inputs.notiz }}
           RECHNER: ${{ inputs.rechner }}
           GROESSE: ${{ inputs.groesse }}
           VERSION: ${{ inputs.version }}

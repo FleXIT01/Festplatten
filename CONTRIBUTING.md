@@ -20,7 +20,8 @@ Dasselbe geht nach einer Systemreparatur (*System startet nicht*): *Auf GitHub e
 
 **Liste pflegen (mit Schreibrecht):** Eingereichte Berichte kommen von selbst hinein. Ein Ergebnis selbst eintragen:
 [Actions → Getestete Liste](https://github.com/FleXIT01/Festplatten/actions/workflows/hardware.yml) → *Run workflow*, Felder
-ausfüllen, fertig. Dasselbe System am selben Rechner noch einmal eintragen ersetzt die alte Zeile. Bericht gesichtet: dem Issue das
+ausfüllen, fertig. Pflicht sind nur Name und Ergebnis; dazu passen Rechner, Prozessor, Startart, Schaden, Verschlüsselung, Laufwerk,
+Löschverfahren und eine Notiz. Dasselbe Gerät noch einmal eintragen ersetzt die alte Zeile, *Aktion: löschen* entfernt sie. Bericht gesichtet: dem Issue das
 Label `bestätigt` geben. Aussortieren: Label `ungültig`.
 
 ## 2. Fehler melden

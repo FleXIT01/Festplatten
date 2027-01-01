@@ -82,12 +82,33 @@ func (ix *index) find(suffix string, depth int) []string {
 	return out
 }
 
-// Inspect listet das Dateisystem und sucht nach installierten Systemen.
+// Inspect sucht nach installierten Systemen: gezielt, wo das Dateisystem es kann, sonst über die ganze Dateiliste. Ist beim
+// gezielten Lesen ein Ordner beschädigt und kein System gefunden, hilft auch dort die ganze Liste (bei NTFS die MFT).
 func Inspect(l fsx.Lister) ([]Result, error) {
 	rec, ok := l.(fsx.Recoverer)
 	if !ok {
 		return nil, fmt.Errorf("%s: Dateien nicht lesbar", l.Kind())
 	}
+	if b, ok := l.(fsx.Browser); ok {
+		ix, damaged := quickIndex(rec, b)
+		out := evaluate(ix)
+		if !damaged || hasSystem(out) {
+			return out, nil
+		}
+	}
+	return inspectList(l, rec)
+}
+
+func hasSystem(rs []Result) bool {
+	for _, r := range rs {
+		if r.Family != "boot" && r.Family != "recovery" {
+			return true
+		}
+	}
+	return false
+}
+
+func inspectList(l fsx.Lister, rec fsx.Recoverer) ([]Result, error) {
 	files, err := l.List(false, nil)
 	if err != nil {
 		return nil, err
@@ -106,6 +127,10 @@ func Inspect(l fsx.Lister) ([]Result, error) {
 			ix.files[p] = f
 		}
 	}
+	return evaluate(ix), nil
+}
+
+func evaluate(ix *index) []Result {
 	var out []Result
 	add := func(r *Result) {
 		if r == nil {
@@ -129,7 +154,7 @@ func Inspect(l fsx.Lister) ([]Result, error) {
 	}
 	add(efi(ix))
 	add(winre(ix))
-	return out, nil
+	return out
 }
 
 // ---------- Windows ----------

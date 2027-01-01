@@ -42,18 +42,18 @@ virtual machine, not on a real computer.
 
 | System | Rechner<br>Computer | Ergebnis<br>Result | fpt | Bericht<br>Report |
 |---|---|---|---|---|
-| Alpine Linux | virtuell / virtual, Intel/AMD | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
-| Amazon Linux | virtuell / virtual, Intel/AMD, BIOS | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
-| Arch Linux | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
-| Azure Linux | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
-| Debian | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
-| Fedora 45 | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
-| Linux Mint | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
-| Manjaro | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
-| openSUSE Leap 16 | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
-| Raspberry Pi OS | virtuell / virtual, Raspberry Pi 3 | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
-| Rocky Linux 9 | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
-| Ubuntu 24.04 | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
-| Ubuntu 24.04 | virtuell / virtual, Raspberry Pi 3 | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
-| Ubuntu 24.04 | virtuell / virtual, ARM, UEFI | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
-| Void Linux | virtuell / virtual, Intel/AMD | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
+| Alpine Linux<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · virtuell / virtual | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
+| Amazon Linux<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Arch Linux<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS + UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Azure Linux<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS + UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Debian<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS + UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Fedora 45<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS + UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Linux Mint<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS + UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Manjaro<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS + UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| openSUSE Leap 16<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS + UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Raspberry Pi OS<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Raspberry Pi 3 · ARM (64 Bit) · virtuell / virtual | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
+| Rocky Linux 9<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS + UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Ubuntu 24.04<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS + UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Ubuntu 24.04<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Raspberry Pi 3 · ARM (64 Bit) · virtuell / virtual | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
+| Ubuntu 24.04<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | ARM (64 Bit) · UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
+| Void Linux<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · virtuell / virtual | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |

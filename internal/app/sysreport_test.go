@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/pkgrepo"
+	"github.com/flexit01/festplatten/internal/qr"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -84,5 +85,37 @@ func TestSysSubmitDatei(t *testing.T) {
 	}
 	if code, _ := runFpt(t, "sysrepair", "--submit", dir+"/gibtsnicht.json"); code == 0 {
 		t.Fatal("fehlende Datei nicht gemeldet")
+	}
+}
+
+// Im Live-System gibt es keinen Browser: Der QR-Code muss das Ergebnis schon enthalten. Dieselben Titel liest
+// TestKurzfassung in scripts/hardwareliste.
+func TestSysQuickLink(t *testing.T) {
+	long := strings.Repeat("Übergroßer Name ", 8)
+	for _, c := range []struct {
+		lang string
+		rep  sysReport
+		want string
+	}{
+		{"de", sysReport{Version: "2.18.0", Arch: "arm64", Boot: "UEFI", Machine: "Raspberry Pi 4 Model B", Systems: []sysReportEntry{{Kind: "linux", Name: "Ubuntu 24.04", State: "repaired"}}},
+			"Systemreparatur: Ubuntu 24.04 / Raspberry Pi 4 Model B (fpt 2.18.0 arm64 UEFI linux repaired)"},
+		{"en", sysReport{Version: "2.18.0", Arch: "amd64", Virtual: true, Systems: []sysReportEntry{{Kind: "linux", Name: "Void", State: "repaired"}}},
+			"System repair: Void / - (fpt 2.18.0 amd64 - linux repaired virtual)"},
+		{"de", sysReport{Version: "2.18.0", Arch: "amd64", Boot: "BIOS", Machine: long, Virtual: true, Systems: []sysReportEntry{{Kind: "windows", Name: long, State: "undone"}}}, ""},
+	} {
+		old := ui.Lang
+		ui.Lang = c.lang
+		link := sysQuickLink(&c.rep)
+		ui.Lang = old
+		if _, err := qr.Encode(link); err != nil {
+			t.Errorf("%d Zeichen: %v", len(link), err)
+		}
+		u, err := url.Parse(link)
+		if err != nil || u.Query().Get("template") != "reparatur-protokoll.md" {
+			t.Fatal(link, err)
+		}
+		if got := u.Query().Get("title"); c.want != "" && got != c.want {
+			t.Errorf("Titel %q, erwartet %q", got, c.want)
+		}
 	}
 }

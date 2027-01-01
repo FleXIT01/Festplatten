@@ -16,6 +16,7 @@ import (
 
 	fpt "github.com/flexit01/festplatten"
 	"github.com/flexit01/festplatten/internal/inventory"
+	"github.com/flexit01/festplatten/internal/qr"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -286,7 +287,7 @@ func sysSubmit(files []string, noOpen bool) error {
 
 func showSysSubmission(rep *sysReport, file string, noOpen bool) {
 	_, body, link := sysIssue(rep)
-	showSubmission("Reparaturbericht einreichen", body, link, "reparatur-protokoll.md", file, noOpen)
+	showSubmission("Reparaturbericht einreichen", body, link, sysQuickLink(rep), "reparatur-protokoll.md", file, noOpen)
 }
 
 // sysTexts: die festen Texte des Berichts, auf GitHub deutsch oder englisch (siehe reportLang).
@@ -333,6 +334,36 @@ func sysIssue(rep *sysReport) (title, body, link string) {
 		}
 	}
 	return title, body, link
+}
+
+// sysQuickLink ist die Adresse für den QR-Code im Live-System: Das Ergebnis steht im Titel, die Kästchen stehen in der Vorlage.
+// Der ganze Bericht passt in keinen Code, den ein Handy vom Bildschirm lesen kann. Den Titel liest scripts/hardwareliste
+// (parseQuick), deshalb Aufbau nur an beiden Stellen zugleich ändern.
+func sysQuickLink(rep *sysReport) string {
+	s := rep.Systems[len(rep.Systems)-1]
+	word := func(x string) string { // ohne Leerzeichen, nie leer
+		if x = strings.Join(strings.Fields(x), ""); x == "" {
+			return "-"
+		}
+		return x
+	}
+	clean := func(x string, n int) string {
+		return word(clip(strings.Join(strings.Fields(strings.NewReplacer("/", "-", "(", " ", ")", " ").Replace(x)), "_"), n))
+	}
+	link := ""
+	for _, n := range []int{40, 30, 20, 12, 6} {
+		title := fmt.Sprintf("%s: %s / %s (fpt %s %s %s %s %s", sysTextsFor[reportLang(ui.Lang)].title,
+			strings.ReplaceAll(clean(s.Name, n), "_", " "), strings.ReplaceAll(clean(rep.Machine, n), "_", " "),
+			word(rep.Version), word(rep.Arch), word(rep.Boot), word(s.Kind), word(s.State))
+		if rep.Virtual {
+			title += " virtual"
+		}
+		link = hwRepo + "/issues/new?" + url.Values{"template": {"reparatur-protokoll.md"}, "title": {title + ")"}}.Encode()
+		if _, err := qr.Encode(link); err == nil {
+			break
+		}
+	}
+	return link
 }
 
 func firstOf(l []string, n int) []string {

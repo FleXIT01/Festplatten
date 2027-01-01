@@ -44,6 +44,26 @@ func parseSys(body string) (*sysSummary, bool) {
 	return nil, false
 }
 
+var quickStates = map[string]bool{"fine": true, "faults": true, "stuck": true, "repaired": true, "partly": true, "undone": true, "refused": true}
+
+var quickTitle = regexp.MustCompile(`^(?:Systemreparatur|System repair): (.{1,80}) / (.{1,80}) \(fpt (\S{1,20}) (\S{1,12}) (UEFI|BIOS|-) (linux|windows) ([a-z]{1,12})( virtual)?\)$`)
+
+// parseQuick liest die Kurzfassung aus dem QR-Code des Live-Systems; sie steht im Titel (sysQuickLink in
+// internal/app/sysreport.go).
+func parseQuick(title string) (*sysSummary, bool) {
+	m := quickTitle.FindStringSubmatch(strings.TrimSpace(title))
+	if m == nil || !quickStates[m[7]] {
+		return nil, false
+	}
+	for i := range m {
+		if m[i] == "-" {
+			m[i] = ""
+		}
+	}
+	return &sysSummary{Version: m[3], Arch: m[4], Machine: m[2], Virtual: m[8] != "", Boot: m[5],
+		Systems: []sysEntry{{Kind: m[6], Name: m[1], State: m[7]}}}, true
+}
+
 var (
 	bootsYes = regexp.MustCompile(`(?mi)^\s*[-*] \[x\] startet wieder`)
 	bootsNo  = regexp.MustCompile(`(?mi)^\s*[-*] \[x\] startet nicht`)
@@ -88,6 +108,9 @@ func sysRows(issues []issue) []sysRow {
 	var rows []sysRow
 	for _, is := range issues {
 		s, ok := parseSys(is.Body)
+		if !ok {
+			s, ok = parseQuick(is.Title)
+		}
 		if !ok || skip(is) {
 			continue
 		}
@@ -116,20 +139,33 @@ const eintraegeFile = "scripts/hardwareliste/eintraege.json"
 
 // entry ist ein Ergebnis, das jemand mit Schreibrecht über das Formular „Run workflow“ eingetragen hat.
 type entry struct {
-	Art      string `json:"art"` // laufwerk oder system
-	Name     string `json:"name"`
-	Rechner  string `json:"rechner,omitempty"` // beim Laufwerk der Anschluss
-	Groesse  string `json:"groesse,omitempty"`
-	Ergebnis string `json:"ergebnis"`
-	Version  string `json:"version,omitempty"`
-	Issue    int    `json:"issue,omitempty"`
+	Art         string `json:"art"` // laufwerk oder system
+	Name        string `json:"name"`
+	Rechner     string `json:"rechner,omitempty"` // beim Laufwerk der Anschluss
+	Prozessor   string `json:"prozessor,omitempty"`
+	Start       string `json:"start,omitempty"`  // BIOS, UEFI …
+	Geraet      string `json:"geraet,omitempty"` // „virtuelle Maschine“; leer: echtes Gerät
+	Laufwerk    string `json:"laufwerk,omitempty"`
+	Groesse     string `json:"groesse,omitempty"`
+	Verfahren   string `json:"verfahren,omitempty"`
+	Verschluess string `json:"verschluesselung,omitempty"`
+	Schaden     string `json:"schaden,omitempty"`
+	Ergebnis    string `json:"ergebnis"`
+	Notiz       string `json:"notiz,omitempty"`
+	Version     string `json:"version,omitempty"`
+	Issue       int    `json:"issue,omitempty"`
 }
 
-// entryResults: die Auswahl im Formular und was daraus in der Liste wird.
+const virtual = "virtuelle Maschine"
+
+// entryResults: die Auswahl im Formular und was daraus in der Liste wird. Im Formular steht die Art davor („System: …“).
 var entryResults = map[string]map[string]string{
-	"system": {"startet wieder": resBoots, "startet nicht": resDead, "repariert, Start offen": resRepair},
+	"system": {"startet wieder": resBoots, "startet nicht": resDead, "repariert, Start offen": resRepair,
+		"nur untersucht": "nur untersucht / examined only", "nicht repariert": "❌ nicht repariert / not repaired",
+		"zurückgenommen": "zurückgenommen / undone"},
 	"laufwerk": {"nur lesend geprüft": "nur lesend geprüft / read-only check", "Löschung bestanden": "✅ bestanden / passed",
-		"Löschung fehlgeschlagen": "❌ fehlgeschlagen / failed"},
+		"Löschung fehlgeschlagen": "❌ fehlgeschlagen / failed", "Klonen bestanden": "✅ geklont / cloned",
+		"Datenrettung bestanden": "✅ Dateien gerettet / files recovered", "Fälschung erkannt": "⚠️ Fälschung erkannt / fake detected"},
 }
 
 func (e entry) check() error {
@@ -146,6 +182,39 @@ func (e entry) check() error {
 		return errors.New("die Nummer der Meldung ist ungültig")
 	}
 	return nil
+}
+
+// key: Gleicher Schlüssel heißt dasselbe Gerät, das neue Ergebnis ersetzt dann das alte.
+func (e entry) key() string {
+	return strings.ToLower(strings.Join([]string{e.Art, e.Name, e.Rechner, e.Prozessor, e.Start, e.Geraet, e.Laufwerk, e.Groesse, e.Verfahren, e.Verschluess}, "\x00"))
+}
+
+// join setzt die ausgefüllten Angaben für eine Tabellenzelle zusammen.
+func join(parts ...string) string {
+	var out []string
+	for _, p := range parts {
+		if p != "" {
+			out = append(out, esc(p))
+		}
+	}
+	return strings.Join(out, " · ")
+}
+
+func (e entry) machine() string {
+	g := ""
+	if e.Geraet == virtual {
+		g = "virtuell / virtual"
+	}
+	return join(e.Rechner, e.Prozessor, e.Start, g)
+}
+
+// title: der Name, darunter klein Schaden, Verschlüsselung und Notiz.
+func (e entry) title() string {
+	s := esc(e.Name)
+	if x := join(e.Schaden, e.Verschluess, e.Notiz); x != "" {
+		s += "<br><sub>" + x + "</sub>"
+	}
+	return s
 }
 
 func (e entry) report() string {
@@ -168,35 +237,94 @@ func manual(data []byte) ([]entry, error) {
 	return l, nil
 }
 
-// addEntry hängt den Eintrag aus dem Formular an. Die Werte kommen aus Umgebungsvariablen, nie aus einer Befehlszeile.
-func addEntry(data []byte, env func(string) string) ([]byte, []entry, error) {
+// formEntry liest das Formular. Die Werte kommen aus Umgebungsvariablen, nie aus einer Befehlszeile.
+func formEntry(env func(string) string) (entry, error) {
+	get := func(k string) string {
+		v := strings.TrimSpace(env(k))
+		if v == "–" { // in den Auswahllisten: keine Angabe
+			return ""
+		}
+		return v
+	}
+	e := entry{Name: get("NAME"), Rechner: get("RECHNER"), Prozessor: get("PROZESSOR"), Start: get("START"), Geraet: get("GERAET"),
+		Laufwerk: get("LAUFWERK"), Groesse: get("GROESSE"), Verfahren: get("VERFAHREN"), Verschluess: get("VERSCHLUESSELUNG"),
+		Schaden: get("SCHADEN"), Notiz: get("NOTIZ"), Version: strings.TrimPrefix(get("VERSION"), "v")}
+	if e.Geraet != virtual {
+		e.Geraet = ""
+	}
+	art, result, _ := strings.Cut(get("ERGEBNIS"), ": ")
+	e.Art, e.Ergebnis = strings.ToLower(art), result
+	if n := strings.TrimPrefix(get("ISSUE"), "#"); n != "" {
+		var err error
+		if e.Issue, err = strconv.Atoi(n); err != nil {
+			return e, fmt.Errorf("Meldung %q ist keine Nummer", n)
+		}
+	}
+	return e, e.check()
+}
+
+// change trägt den Eintrag aus dem Formular ein oder löscht ihn.
+func change(data []byte, env func(string) string) ([]byte, []entry, error) {
 	l, err := manual(data)
 	if err != nil {
 		return nil, nil, err
 	}
-	e := entry{Art: strings.ToLower(env("ART")), Name: strings.TrimSpace(env("NAME")), Rechner: strings.TrimSpace(env("RECHNER")),
-		Groesse: strings.TrimSpace(env("GROESSE")), Ergebnis: env("ERGEBNIS"), Version: strings.TrimPrefix(strings.TrimSpace(env("VERSION")), "v")}
-	if n := strings.TrimPrefix(strings.TrimSpace(env("ISSUE")), "#"); n != "" {
-		if e.Issue, err = strconv.Atoi(n); err != nil {
-			return nil, nil, fmt.Errorf("Meldung %q ist keine Nummer", n)
-		}
-	}
-	if err := e.check(); err != nil {
+	e, err := formEntry(env)
+	if err != nil {
 		return nil, nil, err
 	}
-	for i, old := range l { // dasselbe noch einmal: neues Ergebnis statt zweiter Zeile
-		if old.Art == e.Art && strings.EqualFold(old.Name, e.Name) && strings.EqualFold(old.Rechner, e.Rechner) {
-			l = append(l[:i], l[i+1:]...)
-			break
+	if env("AKTION") == "löschen" {
+		if l, err = remove(l, e); err != nil {
+			return nil, nil, err
 		}
+	} else {
+		pos := len(l)
+		for i, old := range l {
+			if old.key() == e.key() { // dasselbe noch einmal: neues Ergebnis statt zweiter Zeile
+				pos = i
+			}
+		}
+		l = append(l[:pos:pos], append([]entry{e}, l[min(pos+1, len(l)):]...)...)
 	}
-	l = append(l, e)
+	b, err := encode(l)
+	return b, l, err
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// remove löscht genau einen Eintrag: gleicher Name und gleiche Art; weitere ausgefüllte Felder grenzen ein.
+func remove(l []entry, e entry) ([]entry, error) {
+	same := func(want, have string) bool { return want == "" || strings.EqualFold(want, have) }
+	hit := -1
+	for i, o := range l {
+		if o.Art != e.Art || !strings.EqualFold(o.Name, e.Name) || !same(e.Rechner, o.Rechner) || !same(e.Prozessor, o.Prozessor) ||
+			!same(e.Start, o.Start) || !same(e.Geraet, o.Geraet) || !same(e.Laufwerk, o.Laufwerk) || !same(e.Groesse, o.Groesse) ||
+			!same(e.Verfahren, o.Verfahren) || !same(e.Verschluess, o.Verschluess) {
+			continue
+		}
+		if hit >= 0 {
+			return nil, fmt.Errorf("%q gibt es mehrmals – bitte auch Rechner, Prozessor und die anderen Felder wie in der Liste ausfüllen", e.Name)
+		}
+		hit = i
+	}
+	if hit < 0 {
+		return nil, fmt.Errorf("%q steht nicht unter den von Hand eingetragenen Ergebnissen", e.Name)
+	}
+	return append(l[:hit:hit], l[hit+1:]...), nil
+}
+
+func encode(l []entry) ([]byte, error) {
 	var b strings.Builder
 	b.WriteString("[\n")
 	for i, x := range l {
 		j, err := json.Marshal(x)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		b.WriteString("  " + string(j))
 		if i < len(l)-1 {
@@ -205,7 +333,7 @@ func addEntry(data []byte, env func(string) string) ([]byte, []entry, error) {
 		b.WriteString("\n")
 	}
 	b.WriteString("]\n")
-	return []byte(b.String()), l, nil
+	return []byte(b.String()), nil
 }
 
 func saveEntry() ([]entry, error) {
@@ -213,7 +341,7 @@ func saveEntry() ([]entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	out, l, err := addEntry(data, os.Getenv)
+	out, l, err := change(data, os.Getenv)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +352,7 @@ func renderSystems(w io.Writer, issues []issue, hand []entry) {
 	rows := sysRows(issues)
 	for _, e := range hand {
 		if e.Art == "system" {
-			rows = append(rows, sysRow{esc(e.Name), esc(e.Rechner), entryResults[e.Art][e.Ergebnis], esc(e.Version), e.report(), e.Issue})
+			rows = append(rows, sysRow{e.title(), e.machine(), entryResults[e.Art][e.Ergebnis], esc(e.Version), e.report(), e.Issue})
 		}
 	}
 	sort.SliceStable(rows, func(i, j int) bool {

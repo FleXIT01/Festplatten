@@ -33,6 +33,8 @@ type Btrfs struct {
 	chunks   []btrfsChunk
 	label    string
 	DeepScan bool
+	subs     map[uint64]uint64 // nur beim gezielten Lesen (browse.go), wie nodes
+	nodes    map[uint64][]byte
 }
 
 type btrfsChunk struct {
@@ -500,18 +502,12 @@ func (b *Btrfs) List(deletedOnly bool, progress func(done, total int64)) ([]*Fil
 		if in.mode&0xF000 != 0x8000 {
 			return
 		}
-		fe := &FileEntry{ID: id, Path: pathOf(id), Size: in.size, Deleted: del, Modified: in.mtime, Accessed: in.atime, Changed: in.ctime, Created: in.otime, Note: note, fs: b}
-		fe.Name = fe.Path[strings.LastIndex(fe.Path, "/")+1:]
-		var list []btExtent
-		for _, e := range exts {
-			list = append(list, e)
-		}
-		sort.Slice(list, func(i, j int) bool { return list[i].off < list[j].off })
-		fe.extra = list
+		fe := b.fileEntry(id, in, pathOf(id), exts)
+		fe.Deleted, fe.Note = del, note
 		switch {
 		case !del:
 			fe.Chance = "vorhanden"
-		case len(list) == 0 && in.size > 0:
+		case len(exts) == 0 && in.size > 0:
 			fe.Chance = "verloren (keine Extents gefunden)"
 		default:
 			fe.Chance = "gut (Copy-on-Write-Kopie)"
@@ -561,6 +557,18 @@ func (b *Btrfs) List(deletedOnly bool, progress func(done, total int64)) ([]*Fil
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, nil
+}
+
+func (b *Btrfs) fileEntry(id uint64, in *btInode, path string, exts map[uint64]btExtent) *FileEntry {
+	fe := &FileEntry{ID: id, Path: path, Size: in.size, Modified: in.mtime, Accessed: in.atime, Changed: in.ctime, Created: in.otime, fs: b}
+	fe.Name = path[strings.LastIndex(path, "/")+1:]
+	var list []btExtent
+	for _, e := range exts {
+		list = append(list, e)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].off < list[j].off })
+	fe.extra = list
+	return fe
 }
 
 // extSig beschreibt den Inhalt einer Dateiversion unabhängig von Generationsnummern.

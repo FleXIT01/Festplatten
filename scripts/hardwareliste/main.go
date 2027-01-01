@@ -27,6 +27,7 @@ import (
 type issue struct {
 	Number    int       `json:"number"`
 	HTMLURL   string    `json:"html_url"`
+	Title     string    `json:"title"`
 	Body      string    `json:"body"`
 	State     string    `json:"state"`
 	CreatedAt time.Time `json:"created_at"`
@@ -201,6 +202,15 @@ func skip(is issue) bool {
 	return len(is.PullRequest) > 0 && string(is.PullRequest) != "null" || has(is, "ungültig") || has(is, "invalid")
 }
 
+// erase: Ergebnis mit Verfahren, z. B. „✅ bestanden / passed<br>ATA Secure Erase“.
+func (e entry) erase() string {
+	s := entryResults[e.Art][e.Ergebnis]
+	if e.Verfahren != "" {
+		s += "<br>" + esc(e.Verfahren)
+	}
+	return s
+}
+
 // link verweist auf die Meldung, mit Vermerk, wenn sie von Hand gesichtet wurde.
 func link(is issue) string {
 	s := fmt.Sprintf("[#%d](https://github.com/FleXIT01/Festplatten/issues/%d)", is.Number, is.Number)
@@ -273,14 +283,14 @@ func render(w io.Writer, issues []issue, hand []entry, rows ...row) {
 			esc(s.Model), esc(s.Firmware), si(s.Size), conn, methods, proof, fails, esc(s.Version), esc(s.System), link(r.is))
 	}
 	for _, e := range own {
-		fmt.Fprintf(w, "| %s | %s | %s | %s | – | – | %s | – | %s |\n", esc(e.Name), esc(e.Groesse), esc(e.Rechner),
-			entryResults[e.Art][e.Ergebnis], esc(e.Version), e.report())
+		fmt.Fprintf(w, "| %s | %s | %s | %s | – | – | %s | – | %s |\n", e.title(), esc(e.Groesse), join(e.Laufwerk, e.machine()),
+			e.erase(), esc(e.Version), e.report())
 	}
 }
 
 func main() {
 	file := flag.String("issues", "", "Issues aus dieser JSON-Datei statt von der GitHub-API")
-	add := flag.Bool("eintragen", false, "zuerst das Ergebnis aus ART, NAME, RECHNER, GROESSE, ERGEBNIS, VERSION und ISSUE in eintraege.json aufnehmen")
+	add := flag.Bool("eintragen", false, "zuerst das Ergebnis aus dem Formular (Umgebungsvariablen wie in hardware.yml) in eintraege.json aufnehmen")
 	flag.Parse()
 	hand, err := manual(eintraege)
 	if *add {

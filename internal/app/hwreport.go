@@ -229,12 +229,13 @@ func hwSubmit(args []string, outDir string, noOpen bool) error {
 
 func showHWSubmission(rep *hwReport, file string, noOpen bool) {
 	_, body, link := hwIssue(rep)
-	showSubmission("Hardware-Bericht einreichen", body, link, "hardware-protokoll.md", file, noOpen)
+	showSubmission("Hardware-Bericht einreichen", body, link, "", "hardware-protokoll.md", file, noOpen)
 }
 
 // showSubmission zeigt, was übertragen wird, und öffnet das ausgefüllte Formular. template ist die Vorlage für den
 // kurzen Weg ohne Browser.
-func showSubmission(head, body, link, template, file string, noOpen bool) {
+// quick ist eine kurze, schon ausgefüllte Adresse für den QR-Code im Live-System (leer: nur die leere Vorlage).
+func showSubmission(head, body, link, quick, template, file string, noOpen bool) {
 	ui.Header(ui.T(head))
 	ui.Info("Das wird übertragen (Seriennummer gekürzt, keine Dateiinhalte, keine Namen):")
 	ui.Printf("%s\n", ui.Dim(strings.TrimRight(body, "\n")))
@@ -250,6 +251,12 @@ func showSubmission(head, body, link, template, file string, noOpen bool) {
 		ui.Printf("Bericht einreichen: %s\n", link)
 	}
 	if runningLive() || noOpen || os.Getenv("FPT_GUI") != "" || !ui.IsTerminal(os.Stdout) {
+		if c, err := qr.Encode(quick); quick != "" && err == nil && runningLive() {
+			ui.Printf("%s\n", c.Terminal())
+			ui.Info("Ohne Browser: QR-Code mit dem Handy öffnen. Das Ergebnis steht dort schon im Titel, nur noch absenden.")
+			ui.Warn("Bitte vor dem Neustart melden: Das Live-System vergisst den Bericht beim Ausschalten.")
+			return
+		}
 		short := hwRepo + "/issues/new?template=" + template
 		if c, err := qr.Encode(short); err == nil && runningLive() {
 			ui.Printf("%s\n", c.Terminal())

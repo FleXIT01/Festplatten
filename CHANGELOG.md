@@ -12,6 +12,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Systemreparatur auf GitHub melden:** Nach einer Reparatur steht wie bei der Hardware-Prüfung ein fertiger Bericht bereit: System, Rechner (Intel, AMD
   oder ARM), was kaputt war, was fpt gemacht hat und was offen blieb. Namen, eigene Dateien und Seriennummern sind nicht dabei. In der Oberfläche
   *Auf GitHub einreichen*, im Textmenü Punkt 29 → 3, sonst `fpt sysrepair --submit`. Ob der Rechner danach startet, kreuzt man später auf GitHub an.
+- **Im Live-System melden:** Der QR-Code öffnete am Handy bisher nur ein leeres Formular. Nach einer Reparatur steht das Ergebnis jetzt schon drin,
+  und das Textmenü fragt gleich danach, ob du es melden willst.
+- **Betriebssystem erkennen geht viel schneller** (`fpt os`): fpt öffnet nur noch die Ordner, in denen ein System seine Kennung hat, statt alle Dateien
+  aufzulisten und nach gelöschten zu suchen. Das gilt für NTFS, ext2/3/4, XFS, btrfs, F2FS und APFS. Ist ein Ordner beschädigt, liest fpt wie bisher alles.
 - **Liste der reparierten Systeme:** [Getestete Hardware](docs/HARDWARE.md) zeigt jetzt auch, welche Systeme nach der Reparatur wieder gestartet sind.
 - **Windows-Reparatur-Stick:** `fpt usb windows ISO GERÄT --repair` macht aus deiner Windows-ISO einen Stick, der ein kaputtes Windows repariert:
   hängende Updates zurücknehmen, zerstörte Systemdateien samt Kernel ersetzen, Startmenü neu anlegen. Die Arbeit machen Microsofts eigene Werkzeuge.

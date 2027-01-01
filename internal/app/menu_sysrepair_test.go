@@ -70,6 +70,8 @@ func TestMenuSysRepair(t *testing.T) {
 		says        string
 	}{
 		{"Fehler, ja", "1\nx.img\nj\n\n", []result{faults, {}}, []string{"x.img", "x.img --apply"}, ""},
+		{"repariert, melden", "1\nx.img\nj\nj\n\n", []result{faults, {reports: []sysRepairReport{found("repaired", false)}}, {}}, []string{"x.img", "x.img --apply", "--submit"}, ""},
+		{"repariert, nicht melden", "1\nx.img\nj\n\n\n", []result{faults, {reports: []sysRepairReport{found("repaired", false)}}}, []string{"x.img", "x.img --apply"}, ""},
 		{"Fehler, nein", "1\nx.img\n\n\n", []result{faults}, []string{"x.img"}, ""},
 		{"alles in Ordnung", "1\nx.img\n\n", []result{{reports: []sysRepairReport{found("fine", false)}}}, []string{"x.img"}, ""},
 		{"Laufwerk krank", "1\nx.img\nj\n\n", []result{{reports: []sysRepairReport{found("faults", true)}}}, []string{"x.img"}, "8"},
