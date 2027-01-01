@@ -106,6 +106,7 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 | ✅ WLAN (WPA2/WPA3; Intel, Realtek, MediaTek, Qualcomm/Atheros, Broadcom), Neustart/Ausschalten, schneller Start, Stick aktualisieren statt neu erstellen, Diagnose auf Stick (Menü 26) | – | – |
 | ✅ Bedienung per Handy: eigene Ansicht, Web-App, Android-App mit Zertifikat-Pinning | – | – |
 | 🧑 Android-App wird von Google Play Protect als „schädlich“ gemeldet (Fehlalarm; Selbst-Installation und eigenes Zertifikat) | ★★ | ★ (Updates über den Browser) bzw. Play Store (Konto nötig) |
+| ✅ Live-System für ARM (ARM-PCs mit UEFI, Raspberry Pi 3, 4, 5 und Zero 2; ab 2.18.0) | – | – |
 | WLAN mit Benutzername (WPA-Enterprise) | ★ | ★★ |
 
 ## 8. USB-Sticks und Verschlüsselung
