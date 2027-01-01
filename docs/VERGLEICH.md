@@ -107,7 +107,6 @@ Vergleich: Hard Disk Sentinel, CrystalDiskInfo, smartmontools
 | ✅ Bedienung per Handy: eigene Ansicht, Web-App, Android-App mit Zertifikat-Pinning | – | – |
 | 🧑 Android-App wird von Google Play Protect als „schädlich“ gemeldet (Fehlalarm; Selbst-Installation und eigenes Zertifikat) | ★★ | ★ (Updates über den Browser) bzw. Play Store (Konto nötig) |
 | WLAN mit Benutzername (WPA-Enterprise) | ★ | ★★ |
-| Live-System selbst für ARM (Linux-Installationssticks für ARM gehen schon) | ★ | ★★★ |
 
 ## 8. USB-Sticks und Verschlüsselung
 Vergleich: Rufus, Raspberry Pi Imager, VeraCrypt, cryptsetup

@@ -12,7 +12,8 @@ zurücknehmen, Ersatz nur mit geprüfter Signatur, und als fertig gilt nur, was 
 | Raspberry Pi OS (Pi 3, 4, 5, Zero 2): Kernel, Startpartition, Firmware, `config.txt`, `cmdline.txt` | in der Nachbildung zerstört, repariert, gestartet |
 | Ubuntu auf ARM-PCs mit UEFI, samt zerstörter Paketliste und Benutzerliste | in der Nachbildung zerstört, repariert, gestartet |
 | Debian und Fedora auf ARM-PCs | gleicher Weg, nicht einzeln bewiesen |
-| Ubuntu auf dem Raspberry Pi | gebaut, Beweis läuft |
+| Ubuntu 24.04 auf dem Raspberry Pi | in der Nachbildung zerstört, repariert, gestartet |
+| Ubuntu 26.04 auf dem Raspberry Pi | gebaut, Beweis läuft |
 
 Nicht dabei: 32-Bit-Systeme, Raspberry Pi OS vor Version 12, Arch Linux ARM.
 

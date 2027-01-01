@@ -304,7 +304,8 @@ Startdateien und Startmenü. Zerstörte Windows-Systemdateien ersetzt der Repara
 und die letzte Reparatur lässt sich zurücknehmen. Grenzen: Überschriebene eigene Dateien kommen nicht zurück, kein
 macOS, nach einem Virus ist das System nicht sauber, Systeme mit
 schreibgeschütztem Kern bleiben unverändert. ARM, Alpine, Void und der
-Windows-Reparatur-Stick kommen mit 2.18.0 und werden noch geprüft. Erprobt ist die Reparatur bisher nur in virtuellen Rechnern.
+Windows-Reparatur-Stick kommen mit 2.18.0. Erprobt ist die Reparatur bisher nur in virtuellen Rechnern; ob ein zerstörtes Windows
+nach der Reparatur wieder startet, ist noch nicht gezeigt.
 [Schritt für Schritt](docs/ANLEITUNG.md#mein-rechner-startet-nicht-mehr)
 
 ### USB-Sticks, Live-System, Hersteller
