@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
 	"github.com/flexit01/festplatten/internal/ordered"
 	"github.com/flexit01/festplatten/internal/pack"
 	"github.com/flexit01/festplatten/internal/ui"
@@ -33,9 +34,17 @@ type packedBlock struct {
 
 // createCompressed schreibt src als gzip-Datei aus einzeln komprimierten Blöcken. Gelesen wird der Reihe nach,
 // komprimiert auf allen Kernen.
+// partSize ist die Größe der einzeln gepackten Teile; bei wenig Arbeitsspeicher kleiner, das braucht ein Viertel der Puffer.
+func partSize() int {
+	if free, ok := mem.Available(); ok && free < 512<<20 {
+		return 1 << 20
+	}
+	return 4 << 20
+}
+
 func createCompressed(src disk.Device, path string, o Options) (*Result, error) {
 	if o.BlockSize <= 0 {
-		o.BlockSize = 4 << 20
+		o.BlockSize = partSize()
 	}
 	if o.Level == 0 {
 		o.Level = gzip.DefaultCompression
@@ -54,7 +63,7 @@ func createCompressed(src disk.Device, path string, o Options) (*Result, error) 
 	defer f.Close()
 	t0 := time.Now()
 	res := &Result{Bytes: size}
-	bw := bufio.NewWriterSize(f, 4<<20)
+	bw := bufio.NewWriterSize(disk.Braked(f), o.BlockSize)
 	h := sha256.New()
 	hashes := ordered.NewHashes(h)
 	bs := int64(o.BlockSize)
