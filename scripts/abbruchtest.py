@@ -47,14 +47,15 @@ def muss(args):
 
 
 def mit_abbruechen(args, dauer, nachher=None, weiter=None, hoechstens=6):
-    """Tötet fpt bis zu sechsmal an zufälligen Stellen, danach läuft es zu Ende. Liefert die Zahl der Treffer."""
+    """Tötet fpt bis zu sechsmal an zufälligen Stellen, danach läuft es zu Ende. Liefert die Zahl der Treffer.
+    nachher prüft nach jedem Abschuss und liefert True, wenn die Arbeit schon fertig war."""
     treffer = 0
     for _ in range(hoechstens):
         r, out, _ = lauf(args, dauer * rnd.uniform(0.05, 0.95))
         if r is None:
             treffer += 1
-            if nachher:
-                nachher()
+            if nachher and nachher():
+                return treffer  # der Abschuss kam erst nach getaner Arbeit
             if weiter and os.path.exists(p("aus", "fpt-carve-stand.json")):
                 args = weiter
         elif r == 0:
@@ -134,10 +135,23 @@ def t_wipe():
     weg("zert")
     shutil.copyfile(p("quelle"), p("ziel"))
 
+    def erfolg():
+        return os.path.isdir(p("zert")) and any('"success": true' in open(p("zert", f), errors="replace").read()
+                                                for f in os.listdir(p("zert")) if f.endswith(".json"))
+
     def nachher():
-        if any('"success": true' in open(p("zert", f), errors="replace").read() for f in os.listdir(p("zert")) if f.endswith(".json")):
-            raise SystemExit("FEHLER: Zertifikat über Erfolg trotz Abbruch")
-    n = mit_abbruechen(args, d, lambda: os.path.isdir(p("zert")) and nachher())
+        # Nach dem Zertifikat schreibt fpt noch den Bericht. Trifft der Abschuss dieses Fenster, ist das Zertifikat nur
+        # richtig, wenn wirklich jeder Block den letzten Durchgang (Zufall) hat: weder alte Daten noch 00 oder FF.
+        if not erfolg():
+            return False
+        with open(p("quelle"), "rb") as q, open(p("ziel"), "rb") as z:
+            while True:
+                x, y = q.read(4096), z.read(4096)
+                if not x:
+                    return True
+                if x == y or len(set(y)) < 20:
+                    raise SystemExit("FEHLER: Zertifikat über Erfolg trotz Abbruch, Rest bei Byte %d" % (q.tell() - len(x)))
+    n = mit_abbruechen(args, d, nachher)
     with open(p("quelle"), "rb") as q, open(p("ziel"), "rb") as z:
         while True:
             x, y = q.read(1 << 20), z.read(1 << 20)
@@ -145,7 +159,7 @@ def t_wipe():
                 break
             if x[:64] == y[:64] or x[-64:] == y[-64:]:
                 raise SystemExit("FEHLER: alte Daten nach dem Löschen")
-    if not any('"success": true' in open(p("zert", f), errors="replace").read() for f in os.listdir(p("zert")) if f.endswith(".json")):
+    if not erfolg():
         raise SystemExit("FEHLER: kein Zertifikat")
     weg("ziel", "zert")
     return n
