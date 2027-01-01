@@ -27,6 +27,7 @@ type Package struct {
 	Size                int64
 	Depends             []string // je Eintrag die erste Möglichkeit, ohne Versionsangabe
 	Provides            []string
+	Control             string                                    // der ganze Eintrag der Paketliste, nur auf Wunsch (Apt.Full)
 	Priority            int                                       // wer gewinnt, wenn mehrere Pakete dasselbe mitbringen (Alpine)
 	InstallIf           []string                                  // kommt von selbst mit, sobald all das da ist (Alpine)
 	Alternatives        []string                                  // Verknüpfungen „sh:/usr/bin/dash“ (Void)

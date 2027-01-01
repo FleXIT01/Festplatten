@@ -137,7 +137,7 @@ func aptServer(t *testing.T) (root string, files map[string][]byte, c *distro.Cl
 
 func TestAptSigned(t *testing.T) {
 	root, files, c := aptServer(t)
-	a, err := OpenApt(c, root, "amd64", nil)
+	a, err := OpenApt(c, root, "amd64", nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,21 +162,21 @@ func TestAptSigned(t *testing.T) {
 	if _, err := a.Find("boese", ""); err == nil {
 		t.Error("Pfad aus der Quelle hinaus angenommen")
 	}
-	if a, err := OpenApt(c, root, "amd64", func(n string) bool { return n == "anders" }); err != nil || len(a.Packages) != 0 {
+	if a, err := OpenApt(c, root, "amd64", func(n string) bool { return n == "anders" }, nil); err != nil || len(a.Packages) != 0 {
 		t.Errorf("Auswahl: %v %v", a, err)
 	}
 	good := files["/dists/test/InRelease"]
 	files["/dists/test/InRelease"] = []byte(strings.Replace(string(good), "Origin: Test", "Origin: Best", 1))
-	if _, err := OpenApt(c, root, "amd64", nil); err == nil {
+	if _, err := OpenApt(c, root, "amd64", nil, nil); err == nil {
 		t.Error("veränderte Übersicht angenommen")
 	}
 	files["/dists/test/InRelease"] = good
 	files["/dists/test/main/binary-amd64/Packages"] = append(files["/dists/test/main/binary-amd64/Packages"], '\n')
-	if _, err := OpenApt(c, root, "amd64", nil); err == nil {
+	if _, err := OpenApt(c, root, "amd64", nil, nil); err == nil {
 		t.Error("veränderte Paketliste angenommen")
 	}
 	os.Remove(root + "/usr/share/keyrings/test.gpg")
-	if _, err := OpenApt(c, root, "amd64", nil); err == nil {
+	if _, err := OpenApt(c, root, "amd64", nil, nil); err == nil {
 		t.Error("ohne Schlüssel angenommen")
 	}
 }
@@ -193,7 +193,7 @@ func TestAptReal(t *testing.T) {
 			r := t.TempDir()
 			write(t, r+"/etc/os-release", o)
 			c := distro.NewClient()
-			a, err := OpenApt(c, r, "amd64", nil)
+			a, err := OpenApt(c, r, "amd64", nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

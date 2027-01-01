@@ -4780,6 +4780,8 @@ var esPairs = [...][2]string{
 	{"Windows is stored in parts on the stick. I am joining it temporarily on the drive.", "Windows está en partes en la memoria. Lo uno temporalmente en la unidad."},
 	{"the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair", "el Windows de la memoria es más antiguo que el dañado. Descarga la ISO más reciente de Microsoft, vuelve a crear la memoria con ella y repite la reparación"},
 	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "El Windows de la memoria es más antiguo que el dañado. Allí faltan archivos de actualizaciones más recientes. Es mejor la ISO más reciente de Microsoft."},
+	{"This computer’s clock was wrong. I have set it from the internet.", "El reloj de este equipo estaba mal. Lo he puesto en hora por Internet."},
+	{"I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards.", "He vuelto a registrar %d paquetes; en %d de ellos, el gestor de paquetes lo configurará todo de nuevo después."},
 }
 
 func init() { register("es", esPairs[:]) }

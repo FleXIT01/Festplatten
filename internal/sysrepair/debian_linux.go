@@ -15,13 +15,24 @@ import (
 // debian repariert Debian, Ubuntu und Abkömmlinge.
 type debian struct {
 	*repair
-	apt *pkgrepo.Apt
+	apt    *pkgrepo.Apt
+	traces []*tracedDeb // die Paketliste ist samt allen Sicherungen weg
 }
 
 func (d *debian) list() ([]*Installed, string, error) {
 	p, from, err := ReadDpkg(d.root)
 	if from == "/var/lib/dpkg/status" {
 		from = ""
+	}
+	if err != nil {
+		if d.traces = traceDpkg(d.root, d.Arch); d.traces == nil {
+			return nil, "", err
+		}
+		from = dpkgInfo
+		for _, t := range d.traces {
+			p = append(p, &t.Installed)
+		}
+		err = nil
 	}
 	return p, from, err
 }
@@ -69,6 +80,9 @@ func (d *debian) initrd(in *Inside, k *Kernel) error {
 }
 
 func (d *debian) restore(from string) error {
+	if from == dpkgInfo {
+		return d.restoreTraces()
+	}
 	b, err := readFile(d.root, from)
 	if err == nil && strings.HasSuffix(from, ".gz") {
 		b, err = gunzip(b)
@@ -79,6 +93,23 @@ func (d *debian) restore(from string) error {
 	return d.txn.WriteFile("/var/lib/dpkg/status", bytes.NewReader(b), func(tmp string) error { return os.Chmod(tmp, 0o644) })
 }
 
+// restoreTraces schreibt die Paketliste aus den Spuren und den Paketquellen neu.
+func (d *debian) restoreTraces() error {
+	if err := d.open(); err != nil {
+		return err
+	}
+	text, redo := dpkgStatus(d.traces, d.Arch, func(n, v string) *pkgrepo.Package {
+		q, err := d.apt.Find(n, v)
+		if err != nil {
+			return nil
+		}
+		return q
+	})
+	d.log("Ich habe %d Pakete wieder eingetragen, bei %d davon richtet die Paketverwaltung nachher alles neu ein.", len(d.traces), len(redo))
+	d.redo = append(d.redo, redo...)
+	return d.txn.WriteFile("/var/lib/dpkg/status", strings.NewReader(text), func(tmp string) error { return os.Chmod(tmp, 0o644) })
+}
+
 func (d *debian) open() error {
 	if d.apt != nil {
 		return nil
@@ -87,7 +118,7 @@ func (d *debian) open() error {
 	for _, p := range d.pkgs {
 		have[p.Name] = true
 	}
-	a, err := pkgrepo.OpenApt(d.Client, d.root, d.Arch, func(n string) bool { return have[n] || strings.HasPrefix(n, "linux-") })
+	a, err := pkgrepo.OpenApt(d.Client, d.root, d.Arch, func(n string) bool { return have[n] || strings.HasPrefix(n, "linux-") }, func(n string) bool { return d.traces != nil && have[n] })
 	if err != nil {
 		return fmt.Errorf("Paketquellen: %w", err)
 	}

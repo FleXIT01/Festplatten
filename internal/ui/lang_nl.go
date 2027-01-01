@@ -4780,6 +4780,8 @@ var nlPairs = [...][2]string{
 	{"Windows is stored in parts on the stick. I am joining it temporarily on the drive.", "Windows staat in delen op de stick. Ik voeg het tijdelijk samen op het station."},
 	{"the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair", "de Windows op de stick is ouder dan de kapotte. Download de nieuwste ISO van Microsoft, maak de stick daarmee opnieuw en herhaal de reparatie"},
 	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "De Windows op de stick is ouder dan de kapotte. Bestanden uit nieuwere updates ontbreken daar. De nieuwste ISO van Microsoft is beter."},
+	{"This computer’s clock was wrong. I have set it from the internet.", "De klok van deze computer liep verkeerd. Ik heb hem via internet gelijkgezet."},
+	{"I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards.", "Ik heb %d pakketten opnieuw geregistreerd; bij %d daarvan stelt het pakketbeheer daarna alles opnieuw in."},
 }
 
 func init() { register("nl", nlPairs[:]) }

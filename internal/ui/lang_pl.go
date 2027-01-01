@@ -4780,6 +4780,8 @@ var plPairs = [...][2]string{
 	{"Windows is stored in parts on the stick. I am joining it temporarily on the drive.", "Windows jest na pendrivie w częściach. Łączę go tymczasowo na dysku."},
 	{"the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair", "Windows na pendrivie jest starszy niż uszkodzony. Pobierz najnowszy obraz ISO od Microsoftu, utwórz pendrive od nowa i powtórz naprawę"},
 	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "Windows na pendrivie jest starszy niż uszkodzony. Brakuje tam plików z nowszych aktualizacji. Lepszy jest najnowszy obraz ISO od Microsoftu."},
+	{"This computer’s clock was wrong. I have set it from the internet.", "Zegar tego komputera źle chodził. Ustawiłem go przez Internet."},
+	{"I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards.", "Ponownie zarejestrowałem %d pakietów; dla %d z nich menedżer pakietów skonfiguruje potem wszystko od nowa."},
 }
 
 func init() { register("pl", plPairs[:]) }

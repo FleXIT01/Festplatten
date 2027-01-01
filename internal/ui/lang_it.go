@@ -4780,6 +4780,8 @@ var itPairs = [...][2]string{
 	{"Windows is stored in parts on the stick. I am joining it temporarily on the drive.", "Windows è diviso in parti sulla chiavetta. Lo unisco temporaneamente sull'unità."},
 	{"the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair", "il Windows sulla chiavetta è più vecchio di quello danneggiato. Scarica la ISO più recente da Microsoft, ricrea la chiavetta e ripeti la riparazione"},
 	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "Il Windows sulla chiavetta è più vecchio di quello danneggiato. Mancano i file degli aggiornamenti più recenti. È meglio la ISO più recente di Microsoft."},
+	{"This computer’s clock was wrong. I have set it from the internet.", "L’orologio di questo computer era sbagliato. L’ho regolato tramite Internet."},
+	{"I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards.", "Ho registrato di nuovo %d pacchetti; per %d di questi il gestore dei pacchetti configurerà poi tutto da capo."},
 }
 
 func init() { register("it", itPairs[:]) }

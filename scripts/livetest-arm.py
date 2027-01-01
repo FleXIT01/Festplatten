@@ -67,7 +67,7 @@ def pc():
         check(False, "ARM-PC: Firmware fehlt (Paket qemu-efi-aarch64)")
         return
     port = 18544
-    vm = VM("pc", ["-M", "virt", "-cpu", "cortex-a72", "-m", "1536", "-smp", "2", "-bios" if "QEMU_EFI" in fw else "-drive",
+    vm = VM("pc", ["-M", "virt", "-rtc", "base=2001-02-03T04:05:06", "-cpu", "cortex-a72", "-m", "1536", "-smp", "2", "-bios" if "QEMU_EFI" in fw else "-drive",
                    fw if "QEMU_EFI" in fw else "if=pflash,format=raw,readonly=on,file=" + fw,
                    "-device", "qemu-xhci", "-drive", "if=none,id=s,format=raw,snapshot=on,file=" + iso, "-device", "usb-storage,drive=s,removable=on",
                    "-nic", "user,model=virtio-net-pci,hostfwd=tcp:127.0.0.1:%d-:8444" % port])
@@ -77,16 +77,31 @@ def pc():
     if ok:
         vm.send("\x1b[B\x1b[B\r")
         ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE
-        got = ""
+        got, year = "", ""
+
+        def ask():
+            rq = urllib.request.Request("https://127.0.0.1:%d/" % port, headers={"Host": "10.0.2.15:8444"})
+            try:
+                a = urllib.request.urlopen(rq, context=ctx, timeout=10)
+            except urllib.error.HTTPError as e:
+                a = e
+            return a.read().decode("utf-8", "replace") or str(a), (a.headers.get("Date") or "")[12:16]
+
         while time.time() - t0 < 900 and not got and vm.p.poll() is None:
             try:
-                rq = urllib.request.Request("https://127.0.0.1:%d/" % port, headers={"Host": "10.0.2.15:8444"})
-                got = urllib.request.urlopen(rq, context=ctx, timeout=10).read().decode("utf-8", "replace")
-            except urllib.error.HTTPError as e:
-                got = e.read().decode("utf-8", "replace") or str(e)
+                got, year = ask()
             except Exception:
                 time.sleep(3)
         check("fpt" in got.lower() or "festplatten" in got.lower(), "ARM-PC: Die Oberfläche antwortet über das Netz (%d s)" % (time.time() - t0))
+        # Der Rechner startet mit einer Uhr von 2001, so wie ein Raspberry Pi ohne Uhr mit 1970.
+        end = time.time() + 180
+        while got and year < "2026" and time.time() < end and vm.p.poll() is None:
+            time.sleep(5)
+            try:
+                year = ask()[1]
+            except Exception:
+                pass
+        check(year >= "2026", "ARM-PC: Die falsche Uhr wird nach dem Internet gestellt (%s)" % year)
     vm.end()
 
 

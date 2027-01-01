@@ -249,6 +249,13 @@ for m in $(cat /lib/modules/order); do insmod /lib/modules/$m 2>/dev/null; done
     # -A 3: ohne Antwort nach 3 s erneut fragen (Standard 20 s – ein später angestecktes Kabel wartete so lange)
     udhcpc -b -q -A 3 -i "$n" -s /usr/share/udhcpc/default.script >/dev/null 2>&1 &
   done; sleep 3; done ) &
+# Ein Raspberry Pi hat meist keine eigene Uhr und stünde auf 1970: Sobald das Netz da ist, die Zeit eines Servers nehmen.
+# Eine glaubhafte Uhr bleibt unberührt. Unverschlüsselt, denn mit falscher Uhr klappt nichts anderes.
+( while [ "$(date +%Y)" -lt 2026 ]; do
+    for s in deb.debian.org ports.ubuntu.com archive.raspberrypi.com; do
+      d=$(timeout 15 wget -S -O /dev/null "http://$s/" 2>&1 | sed -n 's/^ *[Dd]ate: [A-Za-z]*, \(.*\) GMT.*/\1/p' | head -1)
+      [ -n "$d" ] && date -u -D "%d %b %Y %T" -s "$d" >/dev/null 2>&1 && break
+    done; sleep 5; done ) &
 ip link set lo up
 hostname fpt-live
 export FPT_OPERATOR=""

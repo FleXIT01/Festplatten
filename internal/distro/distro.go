@@ -89,19 +89,29 @@ func (c *Client) Get(url string) ([]byte, error) { return c.get(url) }
 
 // Reachable versucht einmal kurz, einen Server zu erreichen. Jede Antwort zählt, auch eine Absage.
 func (c *Client) Reachable(url string) error {
+	_, err := c.ServerTime(url)
+	return err
+}
+
+// ServerTime fragt einen Server kurz nach seiner Uhrzeit. Nennt er keine, ist sie leer.
+func (c *Client) ServerTime(url string) (time.Time, error) {
 	parent, end := c.context()
 	defer end()
 	ctx, cancel := context.WithTimeout(parent, 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "HEAD", c.u(url), nil)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
-		return err
+		return time.Time{}, err
 	}
-	return resp.Body.Close()
+	t, err := http.ParseTime(resp.Header.Get("Date"))
+	if err != nil {
+		t = time.Time{}
+	}
+	return t, resp.Body.Close()
 }
 
 var retryPause = 2 * time.Second

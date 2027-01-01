@@ -31,6 +31,7 @@ type AptSource struct {
 type Apt struct {
 	Arch     string
 	Want     func(name string) bool // welche Pakete behalten werden, nil: alle
+	Full     func(name string) bool // von welchen der ganze Eintrag behalten wird, nil: von keinem
 	Packages map[string][]*Package  // nach Name
 	Problems []error                // Quellen, die sich nicht laden oder nicht prüfen ließen
 }
@@ -296,12 +297,12 @@ func isOfficial(uri string) bool {
 
 // OpenApt lädt und prüft die Listen aller Quellen des Systems unter root. Einzelne kaputte Quellen stehen in Problems;
 // ein Fehler kommt nur, wenn gar keine brauchbar war.
-func OpenApt(c *distro.Client, root, arch string, want func(name string) bool) (*Apt, error) {
+func OpenApt(c *distro.Client, root, arch string, want, full func(name string) bool) (*Apt, error) {
 	src, err := AptSources(root)
 	if err != nil {
 		return nil, err
 	}
-	a := &Apt{Arch: arch, Want: want, Packages: map[string][]*Package{}}
+	a := &Apt{Arch: arch, Want: want, Full: full, Packages: map[string][]*Package{}}
 	var urls []string
 	for _, s := range src {
 		urls = append(urls, s.URI)
@@ -500,6 +501,9 @@ func (a *Apt) addEntry(entry []byte, uri string) {
 		p.Size, _ = strconv.ParseInt(m["Size"], 10, 64)
 		p.Depends = append(depNames(m["Pre-Depends"]), depNames(m["Depends"])...)
 		p.Provides = depNames(m["Provides"])
+		if a.Full != nil && a.Full(p.Name) {
+			p.Control = string(entry)
+		}
 		a.Packages[p.Name] = append(a.Packages[p.Name], p)
 	})
 }

@@ -4825,4 +4825,6 @@ var enPairs = [...][2]string{
 	{"Das Windows liegt auf dem Stick in Teilen. Ich füge es auf dem Laufwerk vorübergehend zusammen.", "Windows is stored in parts on the stick. I am joining it temporarily on the drive."},
 	{"das Windows auf dem Stick ist älter als das kaputte. Bitte die neueste ISO von Microsoft laden, den Stick damit neu erstellen und die Reparatur wiederholen", "the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair"},
 	{"Das Windows auf dem Stick ist älter als das kaputte. Dateien aus neueren Updates fehlen dort. Besser ist die neueste ISO von Microsoft.", "The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better."},
+	{"Die Uhr dieses Rechners ging falsch. Ich habe sie nach dem Internet gestellt.", "This computer’s clock was wrong. I have set it from the internet."},
+	{"Ich habe %d Pakete wieder eingetragen, bei %d davon richtet die Paketverwaltung nachher alles neu ein.", "I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards."},
 }

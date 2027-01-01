@@ -131,6 +131,9 @@ func Repair(root string, o Options) (*Result, error) {
 	if err := checkPiAge(root); err != nil {
 		return nil, err
 	}
+	if err := fixClock(&o, time.Now(), setClock); err != nil {
+		return nil, err
+	}
 	pkgs, from, err := d.fam.list()
 	if err != nil {
 		return nil, err

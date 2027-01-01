@@ -4780,6 +4780,8 @@ var frPairs = [...][2]string{
 	{"Windows is stored in parts on the stick. I am joining it temporarily on the drive.", "Windows se trouve en plusieurs parties sur la clé. Je l'assemble provisoirement sur le lecteur."},
 	{"the Windows on the stick is older than the broken one. Please download the latest ISO from Microsoft, create the stick again with it and repeat the repair", "le Windows de la clé est plus ancien que celui en panne. Télécharge la dernière ISO de Microsoft, recrée la clé avec elle et recommence la réparation"},
 	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "Le Windows de la clé est plus ancien que celui en panne. Il y manque des fichiers de mises à jour plus récentes. La dernière ISO de Microsoft convient mieux."},
+	{"This computer’s clock was wrong. I have set it from the internet.", "L’horloge de cet ordinateur était fausse. Je l’ai réglée par Internet."},
+	{"I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards.", "J’ai réinscrit %d paquets ; pour %d d’entre eux, le gestionnaire de paquets réinstallera tout ensuite."},
 }
 
 func init() { register("fr", frPairs[:]) }
