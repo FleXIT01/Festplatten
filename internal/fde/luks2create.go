@@ -14,6 +14,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/crypt"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
 )
 
 // Verschlüsselte Images: fpt schreibt einen genormten LUKS2-Container (wie „cryptsetup luksFormat“
@@ -115,7 +116,7 @@ func luks2Artifacts(password []byte, o *CreateOptions) (mk, h1, h2, area []byte,
 		o.Time = 4
 	}
 	if o.Memory == 0 {
-		o.Memory = 256 << 10
+		o.Memory, o.Time = mem.KDF(256<<10, o.Time)
 	}
 	if o.CPUs == 0 {
 		o.CPUs = 4

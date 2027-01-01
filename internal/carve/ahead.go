@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
 )
 
 // Vorauslesen: Während ein Block ausgewertet wird, kommen die nächsten schon vom Laufwerk und werden auf den übrigen
@@ -36,14 +37,13 @@ type readAhead struct {
 	size int64
 	end  int64
 	scan func(base int64, b []byte, lim int64) scanned
-	bufs [][]byte
+	pool *mem.Pool
 
 	mu    sync.Mutex
 	more  *sync.Cond   // neuer Eintrag in list oder Leser beendet
 	list  []*scanChunk // der ausgewertete Block und die vorausgelesenen, nach Position
 	skip  int64        // bis hier braucht niemand mehr etwas
 	alive bool         // der Leser läuft
-	free  chan []byte
 	quit  chan struct{}
 	wg    sync.WaitGroup
 }
@@ -62,20 +62,22 @@ func (a *readAhead) span(base int64) (n, lim int64) {
 
 // buffer liefert einen Block Speicher für jemanden, der selbst liest (nur bei angehaltenem Leser).
 func (a *readAhead) buffer() []byte {
-	if len(a.bufs) == 0 {
-		a.bufs = append(a.bufs, disk.AlignedBuf(chunkSize+chunkOverlap))
+	a.buffers()
+	return a.pool.First()
+}
+
+// buffers holt alle Blöcke zurück (nur bei angehaltenem Leser).
+func (a *readAhead) buffers() {
+	if a.pool == nil {
+		a.pool = mem.NewPool(chunkSize+chunkOverlap, 1, chunkBufs)
+		return
 	}
-	return a.bufs[0]
+	a.pool.Reset()
 }
 
 func (a *readAhead) start(base int64) {
-	for len(a.bufs) < chunkBufs {
-		a.bufs = append(a.bufs, disk.AlignedBuf(chunkSize+chunkOverlap))
-	}
-	a.free, a.quit = make(chan []byte, chunkBufs), make(chan struct{})
-	for _, b := range a.bufs {
-		a.free <- b
-	}
+	a.buffers()
+	a.quit = make(chan struct{})
 	a.alive = true
 	a.wg.Add(1)
 	go a.reader(base)
@@ -105,7 +107,7 @@ func (a *readAhead) reader(base int64) {
 	for ; base < a.end; base += chunkSize {
 		var buf []byte
 		select {
-		case buf = <-a.free:
+		case buf = <-a.pool.C:
 		case <-a.quit:
 			return
 		}
@@ -119,7 +121,7 @@ func (a *readAhead) reader(base int64) {
 		a.mu.Lock()
 		if base+lim <= a.skip { // gehört ganz zu einem Fund
 			a.mu.Unlock()
-			a.free <- buf
+			a.pool.Put(buf)
 			continue
 		}
 		a.list = append(a.list, c)
@@ -152,7 +154,7 @@ func (a *readAhead) next(base int64) *scanChunk {
 			if old.ok {
 				<-old.done
 			}
-			a.free <- old.b[:cap(old.b)]
+			a.pool.Put(old.b)
 			a.mu.Lock()
 		}
 		if len(a.list) > 0 || !a.alive {

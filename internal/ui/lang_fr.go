@@ -4804,6 +4804,8 @@ var frPairs = [...][2]string{
 	{"not a folder", "pas un dossier"},
 	{"no %s signature", "pas de signature %s"},
 	{"implausible attribute size %d", "taille d’attribut invraisemblable %d"},
+	{"Low memory (%d MB free): fpt does less at the same time. This takes longer, the result is the same.", "Peu de mémoire (%d Mo libres) : fpt fait moins de choses à la fois. C'est plus long, le résultat est le même."},
+	{"not enough memory: %d MB needed, %d MB free", "mémoire insuffisante : %d Mo nécessaires, %d Mo libres"},
 }
 
 func init() { register("fr", frPairs[:]) }

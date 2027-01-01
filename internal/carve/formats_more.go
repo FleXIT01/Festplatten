@@ -7,6 +7,7 @@ import (
 	"hash/crc32"
 	"io"
 
+	"github.com/flexit01/festplatten/internal/mem"
 	"github.com/flexit01/festplatten/internal/xz"
 	"github.com/flexit01/festplatten/internal/zstd"
 )
@@ -137,12 +138,25 @@ func xzLen(r Reader, off, max int64) (int64, string) {
 	if len(h) < 12 || h[6] != 0 || h[7]&0xF0 != 0 || crc32.ChecksumIEEE(h[6:8]) != binary.LittleEndian.Uint32(h[8:12]) {
 		return 0, ""
 	}
-	b := rd(r, off, int(min64(max, 512<<20)))
-	n, err := xz.StreamLen(b)
-	if err != nil || n <= 0 {
-		return 0, ""
+	if n, raw := xz.Measure(r, off, max); n > 0 && unpacks(r, off, n, raw, xz.StreamLen) {
+		return n, "xz"
 	}
-	return int64(n), "xz"
+	return 0, ""
+}
+
+// unpacks packt kleine Archive zur Kontrolle aus. Bei großen steht die Länge schon durch ihren Aufbau fest, und Auspacken
+// bräuchte viel Speicher.
+func unpacks(r Reader, off, n, raw int64, check func([]byte) (int, error)) bool {
+	if n > 16<<20 || raw > 64<<20 {
+		return true
+	}
+	done, err := mem.Big(n + raw)
+	if err != nil {
+		return true
+	}
+	defer done()
+	_, err = check(rd(r, off, int(n)))
+	return err == nil
 }
 
 // zstdLen liest die zstd-Frames exakt (Frame-Struktur).
@@ -151,12 +165,10 @@ func zstdLen(r Reader, off, max int64) (int64, string) {
 	if h := rd(r, off, 5); len(h) < 5 || h[4]&0x08 != 0 {
 		return 0, ""
 	}
-	b := rd(r, off, int(min64(max, 512<<20)))
-	n, err := zstd.StreamLen(b)
-	if err != nil || n <= 0 {
-		return 0, ""
+	if n, raw := zstd.Measure(r, off, max); n > 0 && unpacks(r, off, n, raw, zstd.StreamLen) {
+		return n, "zst"
 	}
-	return int64(n), "zst"
+	return 0, ""
 }
 
 func lz4Len(r Reader, off, max int64) (int64, string) { return streamToNext(r, off, max, "lz4") }

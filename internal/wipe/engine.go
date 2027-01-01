@@ -19,6 +19,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -548,13 +549,10 @@ type chunkJob struct {
 }
 
 // pipeline erzeugt die Datenblöcke neben dem Schreiben, bei Zufall auf mehreren Kernen. Geliefert werden sie der Reihe nach.
-func pipeline(o Options, gen generator, from, to int64) (<-chan *chunkJob, chan<- []byte, chan struct{}) {
+func pipeline(o Options, gen generator, from, to int64) (<-chan *chunkJob, *mem.Pool, chan struct{}) {
 	w := workers(o, gen)
 	nbuf := w + 2
-	free := make(chan []byte, nbuf)
-	for i := 0; i < nbuf; i++ {
-		free <- disk.AlignedBuf(o.ChunkSize)
-	}
+	free := mem.NewPool(o.ChunkSize, 1, nbuf)
 	out, work := make(chan *chunkJob, nbuf), make(chan *chunkJob, nbuf)
 	quit := make(chan struct{})
 	for i := 0; i < w; i++ {
@@ -575,7 +573,7 @@ func pipeline(o Options, gen generator, from, to int64) (<-chan *chunkJob, chan<
 			}
 			var buf []byte
 			select {
-			case buf = <-free:
+			case buf = <-free.C:
 			case <-quit:
 				return
 			}
@@ -622,7 +620,7 @@ func writePass(d disk.Device, o Options, gen generator, from int64, pr *PassResu
 		if o.Progress != nil {
 			o.Progress.Set(j.off + int64(len(j.buf)) - o.Start)
 		}
-		free <- j.buf[:cap(j.buf)]
+		free.Put(j.buf)
 		if time.Since(lastCk) > checkpointEvery {
 			// Erst sichern, dann merken: Beim Abstecken ginge verloren, was nur im Zwischenspeicher steht.
 			if d.Sync() == nil {

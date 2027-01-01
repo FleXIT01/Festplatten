@@ -69,6 +69,31 @@ jobs:
           [ $(wc -l < rest.txt) = $(($(wc -l < alle.txt) - 1)) ] # genau ein Paket fehlt hier, das läuft im anderen Teil
           GOARCH=386 go test -timeout 60m $(cat rest.txt)
 
+  # Wie auf einem Raspberry Pi oder alten PC: wenig Arbeitsspeicher, ein Kern. Und nicht langsamer als die letzte Version.
+  schwacher-rechner:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+      - name: fpt bauen (64 und 32 Bit)
+        run: |
+          go build -o /tmp/fpt64 ./cmd/fpt
+          GOARCH=386 go build -o /tmp/fpt32 ./cmd/fpt
+          sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil >/dev/null
+      - name: 256 MB Speicher
+        run: sudo python3 scripts/schwachtest.py /tmp/fpt64 --mb 256
+      - name: 256 MB Speicher, ein Kern
+        run: sudo python3 scripts/schwachtest.py /tmp/fpt64 --mb 256 --kerne 1
+      - name: 256 MB Speicher, ein Kern, 32 Bit
+        run: sudo python3 scripts/schwachtest.py /tmp/fpt32 --mb 256 --kerne 1
+      - name: Tempo gegen die letzte Version
+        run: |
+          curl -fsSL --retry 3 -o /tmp/fpt-alt https://github.com/${{ github.repository }}/releases/latest/download/fpt-linux-amd64
+          chmod +x /tmp/fpt-alt
+          python3 scripts/schwachtest.py /tmp/fpt64 --alt /tmp/fpt-alt
+
   systeme:
     # für alle Systeme prüfen (auch die Tests) und mit der ältesten unterstützten Go-Version übersetzen
     runs-on: ubuntu-latest

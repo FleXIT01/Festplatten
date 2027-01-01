@@ -4804,6 +4804,8 @@ var nlPairs = [...][2]string{
 	{"not a folder", "geen map"},
 	{"no %s signature", "geen %s-handtekening"},
 	{"implausible attribute size %d", "onwaarschijnlijke attribuutgrootte %d"},
+	{"Low memory (%d MB free): fpt does less at the same time. This takes longer, the result is the same.", "Weinig geheugen (%d MB vrij): fpt doet minder tegelijk. Dat duurt langer, het resultaat is hetzelfde."},
+	{"not enough memory: %d MB needed, %d MB free", "te weinig geheugen: %d MB nodig, %d MB vrij"},
 }
 
 func init() { register("nl", nlPairs[:]) }

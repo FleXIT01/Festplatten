@@ -1,6 +1,9 @@
 package carve
 
-import "github.com/flexit01/festplatten/internal/disk"
+import (
+	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
+)
 
 // cacheReader puffert Lesezugriffe der Format-Parser, der Bildprüfung und des
 // Herausschreibens. Ohne ihn ging jeder Zugriff einzeln ans Laufwerk – an
@@ -17,6 +20,7 @@ type cacheReader struct {
 	ar    Reader // ungepufferter Weg (wie bisher)
 	size  int64
 	slots map[int64]*cacheSlot
+	max   int // so viele Fenster höchstens
 	tick  uint64
 	tmp   []byte // ausgerichteter Puffer für das Laden mehrerer Fenster
 
@@ -39,7 +43,7 @@ const (
 )
 
 func newCacheReader(src disk.Device) *cacheReader {
-	return &cacheReader{src: src, ar: disk.NewAlignedReader(src), size: src.Size(), slots: map[int64]*cacheSlot{}}
+	return &cacheReader{src: src, ar: disk.NewAlignedReader(src), size: src.Size(), slots: map[int64]*cacheSlot{}, max: mem.Fit(cacheSlots, 2*cacheRun, 8*cacheWin)}
 }
 
 // setChunk meldet den vollständig gelesenen Suchblock (nil: keiner).
@@ -131,7 +135,7 @@ func (c *cacheReader) slot(w int64) *cacheSlot {
 		return s
 	}
 	var s *cacheSlot
-	if len(c.slots) >= cacheSlots {
+	if n := len(c.slots); n >= c.max || n > cacheRun && mem.Low() {
 		var ow int64
 		for k, v := range c.slots {
 			if s == nil || v.used < s.used {

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -33,7 +34,7 @@ func workers(o Options, gen generator) int {
 	if n < 1 {
 		n = 1
 	}
-	return n
+	return mem.Fit(n, 1, 2*int64(o.ChunkSize))
 }
 
 type readJob struct {
@@ -45,13 +46,10 @@ type readJob struct {
 }
 
 // readBack liest alle Blöcke, die next liefert, und vergleicht sie. stop wartet, bis nichts mehr liest.
-func readBack(d disk.Device, o Options, gen generator, next func() (off, n int64, ok bool)) (jobs <-chan *readJob, free chan<- []byte, stop func()) {
+func readBack(d disk.Device, o Options, gen generator, next func() (off, n int64, ok bool)) (jobs <-chan *readJob, free *mem.Pool, stop func()) {
 	w := workers(o, gen)
 	nbuf := w + 2
-	bufs := make(chan []byte, nbuf)
-	for i := 0; i < nbuf; i++ {
-		bufs <- disk.AlignedBuf(o.ChunkSize)
-	}
+	bufs := mem.NewPool(o.ChunkSize, 1, nbuf)
 	out, work := make(chan *readJob, nbuf), make(chan *readJob, nbuf)
 	quit, ended := make(chan struct{}), make(chan struct{})
 	for i := 0; i < w; i++ {
@@ -75,7 +73,7 @@ func readBack(d disk.Device, o Options, gen generator, next func() (off, n int64
 			}
 			var b []byte
 			select {
-			case b = <-bufs:
+			case b = <-bufs.C:
 			case <-quit:
 				return
 			}
@@ -132,7 +130,7 @@ func verifyPass(d disk.Device, o Options, gen generator, from int64, pr *PassRes
 		if o.Progress != nil {
 			o.Progress.Set(done)
 		}
-		free <- j.buf[:cap(j.buf)]
+		free.Put(j.buf)
 		if offsets == nil && time.Since(last) > checkpointEvery {
 			checkpoint(j.off + n)
 			last = time.Now()

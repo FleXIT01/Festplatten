@@ -14,6 +14,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -101,7 +102,7 @@ func newRun(src disk.Device, o Options) (*run, error) {
 	if o.End <= 0 || o.End > src.Size() {
 		o.End = src.Size()
 	}
-	r := &run{src: src, o: o, st: &Stats{PerType: map[string]int{}}, base: o.Start / 512 * 512, sem: make(chan struct{}, healthWorkers()), room: make(chan struct{}, saveRoom)}
+	r := &run{src: src, o: o, st: &Stats{PerType: map[string]int{}}, base: o.Start / 512 * 512, sem: make(chan struct{}, healthWorkers()), room: make(chan struct{}, mem.Fit(saveRoom, 8, 6<<20))}
 	if !o.DryRun {
 		if err := os.MkdirAll(o.OutDir, 0o755); err != nil {
 			return nil, err

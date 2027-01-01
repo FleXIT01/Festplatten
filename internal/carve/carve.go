@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/mem"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -133,10 +134,7 @@ func healthWorkers() int {
 	if n > lim {
 		n = lim
 	}
-	if n < 1 {
-		n = 1
-	}
-	return n
+	return mem.Fit(n, 1, 32<<20)
 }
 
 // noAnchor schaltet für Tests die Anker-Optimierung ab (Vergleich).

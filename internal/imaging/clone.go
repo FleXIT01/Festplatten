@@ -16,6 +16,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/atomicfile"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
 	"github.com/flexit01/festplatten/internal/ordered"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -172,6 +173,7 @@ func HashInto(d disk.Device, size int64, bs, workers int, p *ui.Progress, unused
 	if bs <= 0 {
 		bs = defaultCloneBlock
 	}
+	workers = mem.Fit(workers, 1, 2*int64(bs))
 	hashes := ordered.NewHashes(hs...)
 	defer hashes.Close()
 	free := sync.Pool{New: func() interface{} { return disk.AlignedBuf(bs) }}
@@ -225,6 +227,7 @@ func blockSumsN(d disk.Device, size int64, bs, workers int, p *ui.Progress, unus
 		sum    [sha256.Size]byte
 		err    error
 	}
+	workers = mem.Fit(workers, 1, int64(bs))
 	zeroSum := sha256.Sum256(make([]byte, bs))
 	offsets := blockOffsets(size, bs, stop)
 	read := func() func(int64) block {

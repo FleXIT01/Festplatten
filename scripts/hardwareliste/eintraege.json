@@ -12,6 +12,7 @@
   {"art":"system","name":"Alpine Linux","prozessor":"Intel/AMD (64 Bit)","geraet":"virtuelle Maschine","schaden":"Kernel, Startarchiv und Startdateien gelöscht","ergebnis":"startet wieder","version":"2.18.0"},
   {"art":"system","name":"Raspberry Pi OS","rechner":"Raspberry Pi 3","prozessor":"ARM (64 Bit)","geraet":"virtuelle Maschine","schaden":"Kernel, Startarchiv und Startdateien gelöscht","ergebnis":"startet wieder","version":"2.18.0"},
   {"art":"system","name":"Ubuntu 24.04","rechner":"Raspberry Pi 3","prozessor":"ARM (64 Bit)","geraet":"virtuelle Maschine","schaden":"Kernel, Startarchiv und Startdateien gelöscht","ergebnis":"startet wieder","version":"2.18.0"},
+  {"art":"system","name":"Ubuntu 26.04","rechner":"Raspberry Pi 3","prozessor":"ARM (64 Bit)","geraet":"virtuelle Maschine","schaden":"Kernel, Startarchiv und Startpartition zerstört","ergebnis":"startet wieder","version":"2.18.0"},
   {"art":"system","name":"Ubuntu 24.04","prozessor":"ARM (64 Bit)","start":"UEFI","geraet":"virtuelle Maschine","schaden":"Kernel, Startarchiv und Startdateien gelöscht","ergebnis":"startet wieder","version":"2.18.0"},
   {"art":"system","name":"Void Linux","prozessor":"Intel/AMD (64 Bit)","geraet":"virtuelle Maschine","schaden":"Kernel, Startarchiv und Startdateien gelöscht","ergebnis":"startet wieder","version":"2.18.0"}
 ]

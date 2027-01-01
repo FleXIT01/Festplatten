@@ -11,6 +11,8 @@ import (
 	"image/jpeg"
 	"io"
 	"os"
+
+	"github.com/flexit01/festplatten/internal/mem"
 )
 
 // checkHealth prüft eine geschriebene Datei auf Unversehrtheit und liefert "heil", "beschädigt", "teilweise" oder ""
@@ -90,6 +92,11 @@ func fullHealth(f io.ReaderAt, size int64, ext string) string {
 	sr := io.NewSectionReader(f, 0, size)
 	switch ext {
 	case "jpg", "png", "gif":
+		done, err := roomForImage(sr)
+		if err != nil {
+			return "" // das Bild ist zu groß für diesen Rechner: lieber nicht geprüft als abgestürzt
+		}
+		defer done()
 		if _, _, err := image.Decode(sr); err == nil {
 			return "heil"
 		}
@@ -120,9 +127,7 @@ func fullHealth(f io.ReaderAt, size int64, ext string) string {
 		}
 		return "heil"
 	case "pdf":
-		b := make([]byte, size)
-		n, _ := io.ReadFull(sr, b)
-		if bytes.Contains(b[:n], []byte("%%EOF")) {
+		if containsMark(sr, []byte("%%EOF")) {
 			return "heil"
 		}
 		return "teilweise" // kein %%EOF am Ende: abgeschnitten
@@ -141,6 +146,31 @@ func fullHealth(f io.ReaderAt, size int64, ext string) string {
 		return "teilweise"
 	}
 	return ""
+}
+
+// containsMark sucht mark, ohne die ganze Datei in den Speicher zu holen.
+func containsMark(r io.Reader, mark []byte) bool {
+	buf, keep := make([]byte, 1<<20), 0
+	for {
+		n, err := io.ReadFull(r, buf[keep:])
+		if n += keep; bytes.Contains(buf[:n], mark) {
+			return true
+		}
+		if err != nil {
+			return false
+		}
+		keep = copy(buf, buf[n-len(mark)+1:n])
+	}
+}
+
+// roomForImage meldet an, was das Bild ausgepackt braucht, und stellt r wieder an den Anfang.
+func roomForImage(r io.ReadSeeker) (done func(), err error) {
+	c, _, err := image.DecodeConfig(r)
+	_, _ = r.Seek(0, io.SeekStart)
+	if err != nil {
+		return func() {}, nil // kein lesbarer Kopf: Decode gibt gleich auf
+	}
+	return mem.Big(int64(c.Width) * int64(c.Height) * 4)
 }
 
 func zipHealth(f io.ReaderAt, size int64) string {

@@ -4849,4 +4849,6 @@ var enPairs = [...][2]string{
 	{"kein Ordner", "not a folder"},
 	{"keine %s-Signatur", "no %s signature"},
 	{"unplausible Attributgröße %d", "implausible attribute size %d"},
+	{"Wenig Arbeitsspeicher (%d MB frei): fpt macht weniger gleichzeitig. Das dauert länger, das Ergebnis ist dasselbe.", "Low memory (%d MB free): fpt does less at the same time. This takes longer, the result is the same."},
+	{"zu wenig Arbeitsspeicher: %d MB nötig, %d MB frei", "not enough memory: %d MB needed, %d MB free"},
 }

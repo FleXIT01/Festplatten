@@ -7,6 +7,8 @@ import (
 	"sort"
 	"sync"
 	"sync/atomic"
+
+	"github.com/flexit01/festplatten/internal/mem"
 )
 
 // CheckResult einer Prüfung.
@@ -60,6 +62,7 @@ func (r *Repo) Check(full bool, progress func(done, total int64), stop func() bo
 	if workers > 8 {
 		workers = 8
 	}
+	workers = mem.Fit(workers, 1, perWorker)
 	for w := 0; w < workers; w++ {
 		wg.Add(1)
 		go func() {

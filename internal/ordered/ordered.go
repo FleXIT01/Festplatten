@@ -7,20 +7,27 @@ import (
 	"hash"
 	"runtime"
 	"sync"
+
+	"github.com/flexit01/festplatten/internal/mem"
 )
 
-const maxWorkers = 16 // jeder Arbeiter hält einige MiB; mehr bringt neben dem Lesen und Hashen nichts
+const (
+	maxWorkers = 16       // mehr bringt neben dem Lesen und Hashen nichts
+	perWorker  = 18 << 20 // zwei Blöcke zu 4 MiB unterwegs, je vorher und nachher, und was das Packen braucht
+)
 
-// Workers ist die übliche Zahl gleichzeitiger Arbeiter auf diesem Rechner.
+// Workers ist die übliche Zahl gleichzeitiger Arbeiter auf diesem Rechner: einer je Kern, bei wenig Speicher weniger.
 func Workers() int {
-	if n := runtime.NumCPU(); n < maxWorkers {
-		return n
+	n := runtime.NumCPU()
+	if n > maxWorkers {
+		n = maxWorkers
 	}
-	return maxWorkers
+	return mem.Fit(n, 1, perWorker)
 }
 
 // Run lässt produce Aufträge erzeugen, rechnet sie mit n Arbeitern gleichzeitig und gibt die Ergebnisse in der
-// Reihenfolge der Aufträge an consume. Höchstens etwa 2n Aufträge sind gleichzeitig unterwegs.
+// Reihenfolge der Aufträge an consume. Höchstens etwa 2n Aufträge sind gleichzeitig unterwegs; wird der Speicher knapp, nur
+// noch einer.
 //
 // newWorker wird je Arbeiter einmal aufgerufen; so kann jeder eigene Puffer behalten. consume läuft in der
 // aufrufenden Goroutine. Liefert consume einen Fehler, gibt emit false zurück, und produce soll enden. Run kehrt
@@ -49,14 +56,20 @@ func Run[J, R any](n int, produce func(emit func(J) bool) error, newWorker func(
 		}()
 	}
 	var prodErr error
+	var inFlight flight
 	go func() {
 		defer close(order) // zuletzt: danach ist prodErr gültig
 		defer close(tasks)
 		prodErr = produce(func(j J) bool {
+			if mem.Low() {
+				inFlight.drain()
+			}
+			inFlight.add(1)
 			t := task{j, make(chan R, 1)}
 			select {
 			case order <- t.out:
 			case <-quit:
+				inFlight.add(-1)
 				return false
 			}
 			select {
@@ -69,18 +82,45 @@ func Run[J, R any](n int, produce func(emit func(J) bool) error, newWorker func(
 	}()
 	var err error
 	for out := range order {
-		if err != nil {
-			continue // nur noch leeren, bis produce fertig ist
+		if err == nil { // sonst nur noch leeren, bis produce fertig ist
+			if err = consume(<-out); err != nil {
+				close(quit)
+			}
 		}
-		if err = consume(<-out); err != nil {
-			close(quit)
-		}
+		inFlight.add(-1)
 	}
 	wg.Wait()
 	if err != nil {
 		return err
 	}
 	return prodErr
+}
+
+// flight zählt, was unterwegs ist.
+type flight struct {
+	mu   sync.Mutex
+	n    int
+	idle *sync.Cond
+}
+
+func (f *flight) add(d int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.n += d; f.n == 0 && f.idle != nil {
+		f.idle.Broadcast()
+	}
+}
+
+// drain wartet, bis nichts mehr unterwegs ist.
+func (f *flight) drain() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.idle == nil {
+		f.idle = sync.NewCond(&f.mu)
+	}
+	for f.n > 0 {
+		f.idle.Wait()
+	}
 }
 
 // Hashes berechnet mehrere Prüfsummen über denselben Datenstrom gleichzeitig, jede auf einem eigenen Kern.

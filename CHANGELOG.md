@@ -16,6 +16,11 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   und das Textmenü fragt gleich danach, ob du es melden willst.
 - **Betriebssystem erkennen geht viel schneller** (`fpt os`): fpt öffnet nur noch die Ordner, in denen ein System seine Kennung hat, statt alle Dateien
   aufzulisten und nach gelöschten zu suchen. Das gilt für NTFS, ext2/3/4, XFS, btrfs, F2FS und APFS. Ist ein Ordner beschädigt, liest fpt wie bisher alles.
+- **Weniger Arbeitsspeicher auf Raspberry Pi und alten Rechnern:** fpt misst jetzt laufend, wie viel Speicher frei ist, und richtet sich danach. Wird es
+  mitten im Auftrag eng, gibt es Speicher zurück und macht weniger gleichzeitig, danach nimmt es sich wieder mehr. Bisher beendete das System fpt bei
+  der Dateisuche oder beim Anlegen eines verschlüsselten Containers einfach, wenn nur 256 MB da waren. Auf Rechnern mit genug Speicher bleibt alles
+  gleich schnell. Neue Kennwörter bekommen auf solchen Rechnern weniger Speicher, dafür mehr Durchläufe.
+- **Große `.xz`- und `.zst`-Archive** findet die Dateisuche jetzt auch über 512 MB. Die Länge ergibt sich aus dem Aufbau, fpt entpackt sie nicht mehr.
 - **Liste der reparierten Systeme:** [Getestete Hardware](docs/HARDWARE.md) zeigt jetzt auch, welche Systeme nach der Reparatur wieder gestartet sind.
 - **Windows-Reparatur-Stick:** `fpt usb windows ISO GERÄT --repair` macht aus deiner Windows-ISO einen Stick, der ein kaputtes Windows repariert:
   hängende Updates zurücknehmen, zerstörte Systemdateien samt Kernel ersetzen, Startmenü neu anlegen. Die Arbeit machen Microsofts eigene Werkzeuge.

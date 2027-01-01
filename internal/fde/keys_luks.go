@@ -16,6 +16,7 @@ import (
 
 	"github.com/flexit01/festplatten/internal/crypt"
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
 	"github.com/flexit01/festplatten/internal/num"
 )
 
@@ -430,7 +431,7 @@ func luks2Add(d disk.Device, off int64, v *Volume, pw []byte, k KeyKDF) (int, er
 		k.Time = 4
 	}
 	if k.Memory == 0 {
-		k.Memory = 256 << 10
+		k.Memory, k.Time = mem.KDF(256<<10, k.Time)
 	}
 	if k.CPUs == 0 {
 		k.CPUs = 4

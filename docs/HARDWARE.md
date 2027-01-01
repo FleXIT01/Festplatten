@@ -56,4 +56,5 @@ virtual machine, not on a real computer.
 | Ubuntu 24.04<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · BIOS + UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
 | Ubuntu 24.04<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Raspberry Pi 3 · ARM (64 Bit) · virtuell / virtual | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
 | Ubuntu 24.04<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | ARM (64 Bit) · UEFI · virtuell / virtual | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
+| Ubuntu 26.04<br><sub>Kernel, Startarchiv und Startpartition zerstört</sub> | Raspberry Pi 3 · ARM (64 Bit) · virtuell / virtual | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
 | Void Linux<br><sub>Kernel, Startarchiv und Startdateien gelöscht</sub> | Intel/AMD (64 Bit) · virtuell / virtual | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |

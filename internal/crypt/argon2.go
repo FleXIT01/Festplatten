@@ -8,6 +8,8 @@ import (
 	"runtime/debug"
 	"sync"
 	"time"
+
+	"github.com/flexit01/festplatten/internal/mem"
 )
 
 // Auf 32-Bit-Systemen ist der Adressraum eines Prozesses auf rund 4 GB begrenzt. Eine
@@ -141,16 +143,12 @@ func Argon2(typ int, password, salt []byte, passes, memKiB, threads uint32, keyL
 	m := int(memKiB) / (4 * p) * (4 * p)
 	q := m / p
 	segLen := q / 4
-	var mem []block // Durchlauf 0 überschreibt jeden Block, bevor er gelesen wird
-	if is32Bit && memKiB >= argonBigKiB {
-		argonBig.Lock()
-		defer argonBig.Unlock()
-		defer argonPark()
-		mem = argonMatrix(m)
-	} else {
-		mem = make([]block, m)
+	matrix, done, err := argonMemory(m)
+	if err != nil {
+		return nil, err
 	}
-	at := func(lane, col int) *block { return &mem[lane*q+col] }
+	defer done()
+	at := func(lane, col int) *block { return &matrix[lane*q+col] }
 	for l := 0; l < p; l++ {
 		*at(l, 0) = bytesToBlock(hPrime(1024, h0, le32b(0), le32b(uint32(l))))
 		*at(l, 1) = bytesToBlock(hPrime(1024, h0, le32b(1), le32b(uint32(l))))
@@ -259,6 +257,35 @@ var (
 )
 
 const argonKeepFor = 30 * time.Second
+
+// argonMemory liefert m Blöcke (je 1 KiB), sobald sie in den freien Speicher passen. Der Inhalt ist beliebig: Durchlauf 0
+// überschreibt jeden Block, bevor er gelesen wird.
+func argonMemory(m int) (matrix []block, done func(), err error) {
+	done = func() {}
+	if m < argonBigKiB {
+		return make([]block, m), done, nil
+	}
+	if !is32Bit {
+		if done, err = mem.Big(int64(m) << 10); err != nil {
+			return nil, nil, err
+		}
+		return make([]block, m), done, nil
+	}
+	argonBig.Lock()
+	if cap(argonKeep) < m { // sonst liegt der Speicher schon bereit
+		argonKeep = nil
+		if done, err = mem.Big(int64(m) << 10); err != nil {
+			argonBig.Unlock()
+			return nil, nil, err
+		}
+	}
+	big := done // die Rückgabe unten überschreibt done
+	return argonMatrix(m), func() {
+		argonPark()
+		big()
+		argonBig.Unlock()
+	}, nil
+}
 
 // argonMatrix liefert m Blöcke mit beliebigem Inhalt. Wird die Matrix eine Weile nicht gebraucht, geht der Speicher
 // zurück, damit er einem folgenden Auftrag (z. B. Dateien herausholen) nicht fehlt.

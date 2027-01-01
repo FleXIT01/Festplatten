@@ -9,8 +9,10 @@ import (
 	"path/filepath"
 	"strconv"
 	"sync/atomic"
+	"time"
 
 	"github.com/flexit01/festplatten/internal/atomicfile"
+	"github.com/flexit01/festplatten/internal/mem"
 )
 
 const (
@@ -38,7 +40,7 @@ func (r *run) save(fd Found, group string) error {
 	_ = os.MkdirAll(dir, 0o755)
 	fd.Path = filepath.Join(dir, foundName(r.ar, &fd))
 	s := &saving{fd: fd, pieces: make(chan []byte), done: make(chan struct{})}
-	if fd.Size <= saveWhole {
+	if fd.Size <= saveWhole && fd.Size <= int64(cap(r.room))<<20 {
 		r.reserve(fd.Size)
 		b := make([]byte, fd.Size)
 		for p := int64(0); p < fd.Size; p += savePiece {
@@ -71,6 +73,9 @@ func fileName(off int64) string {
 // reserve wartet, bis im Speicher Platz für n Bytes ist; release gibt ihn frei. reserve nur aus der Suche selbst, damit nicht
 // zwei aufeinander warten.
 func (r *run) reserve(n int64) {
+	for mem.Low() && len(r.room) > 0 { // knapp: erst fertig werden lassen, was noch wartet
+		time.Sleep(5 * time.Millisecond)
+	}
 	for ; n > 0; n -= 1 << 20 {
 		r.room <- struct{}{}
 	}

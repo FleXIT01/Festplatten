@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
 	"github.com/flexit01/festplatten/internal/ui"
 )
 
@@ -32,7 +33,7 @@ type cloner struct {
 	start     int64             // Offset, ab dem kopiert wird (> 0 beim Fortsetzen)
 
 	readers, writers int
-	free             chan []byte // Puffer
+	free             *mem.Pool // Puffer
 	reads            chan cloneBlock
 	writes, done     chan cloneBlock
 	quit             chan struct{} // geschlossen: Leser hören auf
@@ -203,10 +204,7 @@ func (c *cloner) blockLen(i int64) int64 {
 func (c *cloner) startWorkers() {
 	c.readers, c.writers = cloneWorkers(c.o)
 	nbuf := c.readers + c.writers + 2
-	c.free = make(chan []byte, nbuf)
-	for i := 0; i < nbuf; i++ {
-		c.free <- disk.AlignedBuf(int(c.bs))
-	}
+	c.free = mem.NewPool(int(c.bs), 2, nbuf)
 	c.reads, c.writes, c.done = make(chan cloneBlock, nbuf), make(chan cloneBlock, nbuf), make(chan cloneBlock, nbuf)
 	c.quit = make(chan struct{})
 	numbers := make(chan int64)
@@ -239,13 +237,13 @@ func (c *cloner) reader(numbers <-chan int64) {
 	for {
 		var buf []byte
 		select { // erst Puffer, dann Nummer: der nächste fällige Block hat immer einen Puffer
-		case buf = <-c.free:
+		case buf = <-c.free.C:
 		case <-c.quit:
 			return
 		}
 		i, ok := <-numbers
 		if !ok {
-			c.free <- buf
+			c.free.Put(buf)
 			return
 		}
 		b := cloneBlock{idx: i, b: buf[:c.blockLen(i)]}
@@ -285,7 +283,7 @@ func (c *cloner) errCount(bad [][2]int64) int64 {
 	return c.oldErrs + rangeBytes(bad)/int64(c.src.SectorSize())
 }
 
-func (c *cloner) release(b []byte) { c.free <- b[:cap(b)] }
+func (c *cloner) release(b []byte) { c.free.Put(b) }
 
 func (c *cloner) fail(err error) {
 	if c.err == nil {

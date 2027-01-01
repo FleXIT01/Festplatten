@@ -105,6 +105,7 @@ func Run(args []string) int {
 	activeCase = os.Getenv("FPT_FALL")
 	ui.SetLang(ui.StartLang())                                  // FPT_LANG, sonst Systemsprache; Standard Deutsch (Österreich)
 	disk.WriteGuard = rightsWriteGuard(os.Getenv("FPT_RIGHTS")) // Aufträge der Oberfläche mit eingeschränkten Rechten
+	startMem()
 	rest, err := parseGlobal(args)
 	if err != nil {
 		ui.Err("%v", err)

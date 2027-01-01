@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/flexit01/festplatten/internal/disk"
+	"github.com/flexit01/festplatten/internal/mem"
 )
 
 // Options eines Sicherungslaufs.
@@ -89,8 +90,11 @@ func workers(want int) int {
 	if w < 2 {
 		w = 2
 	}
-	return w
+	return mem.Fit(w, 1, perWorker)
 }
+
+// perWorker: ein Block, gepackt und verschlüsselt, dazu der Packer.
+const perWorker = 12 << 20
 
 // job ist eine laufende Sicherung. Mehrere Arbeiter holen sich reihum den nächsten Block.
 type job struct {

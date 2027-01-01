@@ -13,7 +13,7 @@ zurücknehmen, Ersatz nur mit geprüfter Signatur, und als fertig gilt nur, was 
 | Ubuntu auf ARM-PCs mit UEFI, samt zerstörter Paketliste und Benutzerliste | in der Nachbildung zerstört, repariert, gestartet |
 | Debian und Fedora auf ARM-PCs | gleicher Weg, nicht einzeln bewiesen |
 | Ubuntu 24.04 auf dem Raspberry Pi | in der Nachbildung zerstört, repariert, gestartet |
-| Ubuntu 26.04 auf dem Raspberry Pi | gebaut, Beweis läuft |
+| Ubuntu 26.04 auf dem Raspberry Pi | in der Nachbildung zerstört, repariert, gestartet |
 
 Nicht dabei: 32-Bit-Systeme, Raspberry Pi OS vor Version 12, Arch Linux ARM.
 
