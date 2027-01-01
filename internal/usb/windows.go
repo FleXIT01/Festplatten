@@ -107,6 +107,8 @@ type WindowsOptions struct {
 	SplitLimit int64  // Teilgröße für install.swm (0 = 3,8 GiB)
 	Scheme     string // mbr (Standard: UEFI und BIOS) oder gpt (nur UEFI)
 	Answers    []byte // autounattend.xml, leer = keine
+	Repair     string // Reparatur-Stick: fpt für Windows, das nach dem Start von selbst läuft (Pfad, leer = keiner)
+	RepairLang string // Sprache dafür
 }
 
 // prepareFAT32 legt MBR + eine aktive FAT32-Partition über den ganzen Stick an.
@@ -187,6 +189,15 @@ func putGrubModules(w *fsx.FATWriter, assets string, plats ...string) error {
 	return nil
 }
 
+// putRepair legt fpt auf den Stick und daneben die Datei, mit der Windows Setup es startet (siehe WindowsSetup.Repair).
+func putRepair(w *fsx.FATWriter, o WindowsOptions) error {
+	if err := putFile(w, "/fpt/fpt.exe", o.Repair); err != nil {
+		return err
+	}
+	cmd := "@echo off\r\nset FPT_LANG=" + o.RepairLang + "\r\n\"%~dp0fpt.exe\" sysrepair --stick\r\n"
+	return w.WriteFile("/fpt/reparatur.cmd", strings.NewReader(cmd), int64(len(cmd)))
+}
+
 func putFile(w *fsx.FATWriter, dst, src string) error {
 	f, err := os.Open(src)
 	if err != nil {
@@ -263,6 +274,11 @@ func makeWindows(d disk.Device, iso string, o WindowsOptions, res *WindowsResult
 	}
 	if len(o.Answers) > 0 {
 		if err := w.WriteFile("/autounattend.xml", bytes.NewReader(o.Answers), int64(len(o.Answers))); err != nil {
+			return err
+		}
+	}
+	if o.Repair != "" {
+		if err := putRepair(w, o); err != nil {
 			return err
 		}
 	}

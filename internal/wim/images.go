@@ -17,13 +17,41 @@ type Image struct {
 	Languages []string
 }
 
-// Images liest, welche Ausgaben von Windows in der Datei stecken.
+// Images liest, welche Ausgaben von Windows in der Datei stecken. Bei einer geteilten (install.swm, install2.swm …) steht
+// das im ersten Teil.
 func Images(r ReaderAt, size int64) ([]Image, error) {
-	w, err := open(r, size)
+	h, err := readN(r, 0, headerSize)
 	if err != nil {
 		return nil, err
 	}
-	return parseImages(w.xml)
+	if string(h[:8]) != "MSWIM\x00\x00\x00" {
+		return nil, errors.New("keine WIM-Datei")
+	}
+	x := parseRes(h[72:])
+	if x.size > maxXML || x.off > uint64(size) || x.size > uint64(size)-x.off {
+		return nil, errors.New("WIM-XML-Daten unplausibel")
+	}
+	b, err := readN(r, int64(x.off), int(x.size))
+	if err != nil {
+		return nil, err
+	}
+	return parseImages(b)
+}
+
+// baseBuild: Manche Jahresversionen schaltet Microsoft nur frei, ihre Systemdateien sind dieselben. Die ISO nennt dann die
+// Nummer der Grundlage, das installierte Windows seine eigene.
+func baseBuild(n int) int {
+	switch {
+	case n >= 19041 && n <= 19045:
+		return 19041
+	case n == 18363:
+		return 18362
+	case n == 22631:
+		return 22621
+	case n == 26200:
+		return 26100
+	}
+	return n
 }
 
 func parseImages(b []byte) ([]Image, error) {
@@ -65,7 +93,7 @@ func parseImages(b []byte) ([]Image, error) {
 // dieselbe Versionsnummer. Mit einer anderen Version lehnt Windows die Dateien ab. nil: keines passt.
 func Match(l []Image, edition string, build int, arch string) *Image {
 	for i := range l {
-		if strings.EqualFold(l[i].Edition, edition) && l[i].Build == build && l[i].Arch == arch {
+		if strings.EqualFold(l[i].Edition, edition) && baseBuild(l[i].Build) == baseBuild(build) && l[i].Arch == arch {
 			return &l[i]
 		}
 	}

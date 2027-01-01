@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -126,6 +127,60 @@ func TestWindowsStickMitVoreinstellungen(t *testing.T) {
 		if got := readStick(t, d, "autounattend.xml"); got != "<unattend/>" {
 			t.Errorf("%s: %q", scheme, got)
 		}
+	}
+}
+
+// TestRepairStick: Der Reparatur-Stick startet fpt und installiert nichts.
+func TestRepairStick(t *testing.T) {
+	ui.Quiet = true
+	exe := filepath.Join(t.TempDir(), "fpt.exe")
+	if err := os.WriteFile(exe, []byte("MZ programm"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := (WindowsSetup{Repair: true, LocalUser: "x"}).Check(); err == nil {
+		t.Error("Reparatur und Installation zugleich angenommen")
+	}
+	xml, err := WindowsSetup{Repair: true}.AnswerFile("amd64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, no := range []string{"ImageInstall", "DiskConfiguration", "ProductKey", "WillWipeDisk"} {
+		if strings.Contains(string(xml), no) {
+			t.Errorf("Antwortdatei enthält %s", no)
+		}
+	}
+	m := regexp.MustCompile(`<Path>(.*)</Path>`).FindSubmatch(xml)
+	if m == nil || len(m[1]) > 259 || !strings.Contains(string(m[1]), `%i:\fpt\reparatur.cmd`) { // mehr Zeichen erlaubt Setup nicht
+		t.Fatalf("%s", xml)
+	}
+	d := testutil.NewMemDisk(96 << 20)
+	if _, err := MakeWindows(d, testWinISO(t), WindowsOptions{Answers: xml, Repair: exe, RepairLang: "de"}); err != nil {
+		t.Fatal(err)
+	}
+	tab, err := part.Read(d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err := fsx.OpenFAT(d, int64(tab.Partitions[0].StartLBA)*512)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := fs.List(false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, f := range files {
+		if strings.HasPrefix(strings.ToLower(f.Path), "/fpt/") && !f.Dir {
+			var b bytes.Buffer
+			if err := fs.Recover(f, &b); err != nil {
+				t.Fatal(err)
+			}
+			got[strings.ToLower(f.Path)] = b.String()
+		}
+	}
+	if got["/fpt/fpt.exe"] != "MZ programm" || !strings.Contains(got["/fpt/reparatur.cmd"], "set FPT_LANG=de\r\n") || !strings.Contains(got["/fpt/reparatur.cmd"], "fpt.exe\" sysrepair --stick") {
+		t.Errorf("%q", got)
 	}
 }
 

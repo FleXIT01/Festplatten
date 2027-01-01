@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/ui"
@@ -15,6 +16,7 @@ type winOpts struct {
 	assets, label, scheme string
 	splitMB               int
 	setup                 usb.WindowsSetup
+	repairExe             string      // Reparatur-Stick: eigenes fpt für Windows statt des geladenen
 	persist               string      // Linux: Größe des Datenspeichers
 	pi                    usb.PiSetup // Raspberry Pi: Name, Benutzer und Region stehen in setup
 }
@@ -29,6 +31,8 @@ func winFlags(fs *flag.FlagSet) *winOpts {
 	fs.BoolVar(&o.setup.NoBitLocker, "no-bitlocker", false, "windows: Laufwerk nicht von selbst verschlüsseln")
 	fs.StringVar(&o.setup.Region, "region", "", "windows, Raspberry Pi: Sprache, Tastatur und Zeitzone, z. B. de-AT, de-DE, de-CH, en-US")
 	fs.StringVar(&o.setup.ComputerName, "computer-name", "", "windows, Raspberry Pi: Name des Rechners")
+	fs.BoolVar(&o.setup.Repair, "repair", false, "windows: Reparatur-Stick statt Installation – startet fpt, das ein kaputtes Windows mit den Dateien aus dieser ISO repariert")
+	fs.StringVar(&o.repairExe, "fpt-exe", "", "windows --repair: dieses fpt für Windows nehmen (Standard: aus der Veröffentlichung geladen)")
 	fs.StringVar(&o.persist, "persistence", "", "linux: Datenspeicher anlegen, damit das Live-System Dateien und Einstellungen behält – Größe (z. B. 8G) oder max (Ubuntu, Mint, Debian Live, Kali Live und Verwandte)")
 	fs.BoolVar(&o.pi.SSH, "ssh", false, "Raspberry Pi: Fernzugriff (SSH) einschalten")
 	fs.StringVar(&o.pi.SSHKey, "ssh-key", "", "Raspberry Pi: öffentlicher SSH-Schlüssel (Text oder .pub-Datei), Anmeldung dann nur damit")
@@ -62,6 +66,10 @@ func usbWindows(iso, dev string, o winOpts) error {
 	if o.scheme == "gpt" && !inf.UEFI {
 		return fmt.Errorf("Dieses Windows startet nur per BIOS, ein GPT-Stick aber nur per UEFI. Bitte MBR wählen")
 	}
+	exe, err := o.repairProgram(inf.Arch)
+	if err != nil {
+		return err
+	}
 	d, dinf, err := openForWrite(dev, false, false)
 	if err != nil {
 		return err
@@ -70,9 +78,16 @@ func usbWindows(iso, dev string, o winOpts) error {
 	if !ui.ConfirmDestructive("JA", "%s wird zum Windows-Installationsstick (alle Daten gehen verloren)", describe(dinf)) {
 		return fmt.Errorf("abgebrochen")
 	}
-	res, err := usb.MakeWindows(d, iso, usb.WindowsOptions{Assets: o.assets, Label: o.label, SplitLimit: int64(o.splitMB) << 20, Scheme: o.scheme, Answers: answers})
+	res, err := usb.MakeWindows(d, iso, usb.WindowsOptions{Assets: o.assets, Label: o.label, SplitLimit: int64(o.splitMB) << 20, Scheme: o.scheme, Answers: answers,
+		Repair: exe, RepairLang: ui.Lang})
 	if err != nil {
 		return err
+	}
+	if exe != "" {
+		ui.OK("Reparatur-Stick fertig.")
+		ui.Info("Kaputten Rechner vom Stick starten und im ersten Fenster auf „Weiter“ klicken, falls es kommt. Danach startet fpt von selbst und fragt, bevor es etwas ändert.")
+		ui.Info("Auf einen Rechner mit ARM-Prozessor gehört eine Windows-ISO für ARM, und die ISO muss dieselbe Ausgabe und Jahresversion haben wie das kaputte Windows.")
+		return nil
 	}
 	ui.OK("Windows-Installationsstick fertig (FAT32, UEFI%s).", map[bool]string{true: " + BIOS", false: ""}[res.BIOS])
 	if res.Parts > 0 {
@@ -83,6 +98,28 @@ func usbWindows(iso, dev string, o winOpts) error {
 		ui.Info("Auf welches Laufwerk Windows kommt, fragt das Setup weiterhin. Willst du die Voreinstellungen nicht mehr, lösche die Datei autounattend.xml auf dem Stick.")
 	}
 	return nil
+}
+
+// repairProgram besorgt fpt für den Reparatur-Stick, passend zum Prozessor der ISO.
+func (o winOpts) repairProgram(arch string) (string, error) {
+	if !o.setup.Repair {
+		return "", nil
+	}
+	if arch == "x86" {
+		arch = "386"
+	}
+	if o.repairExe != "" {
+		if exeIsWindowsGUI(o.repairExe) {
+			return "", fmt.Errorf("%s ist das Fensterprogramm, gebraucht wird fpt-windows-%s.exe", o.repairExe, arch)
+		}
+		return o.repairExe, nil
+	}
+	name := "fpt-windows-" + arch + ".exe"
+	dest := filepath.Join(fptCacheDir(), name)
+	if _, err := fetchReleaseFile(name, dest); err != nil {
+		return "", fetchHint(name, err)
+	}
+	return dest, nil
 }
 
 // piSetup stellt die Voreinstellungen für einen Raspberry Pi zusammen und fragt fehlende Kennwörter ab.

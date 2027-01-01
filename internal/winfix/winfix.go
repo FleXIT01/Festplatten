@@ -88,8 +88,11 @@ type Repair struct {
 	Source string
 	Images []wim.Image
 	UEFI   bool
-	Run    Runner
-	Log    func(format string, a ...any)
+	Work   string // Ordner für Zwischendateien auf dem Laufwerk des kaputten Windows; im Setup-System ist zu wenig Platz
+	// Boot gibt der Startpartition einen Laufwerksbuchstaben (S:). done nimmt ihn wieder weg.
+	Boot func() (letter string, done func(), err error)
+	Run  Runner
+	Log  func(format string, a ...any)
 }
 
 // rebootNeeded: Erfolg, aber erst nach dem Neustart wirksam.
@@ -97,17 +100,49 @@ const rebootNeeded = 3010
 
 var errImage = errors.New("auf dem Stick liegt kein passendes Windows")
 
-// source liefert, woraus dism die Dateien nimmt.
-func (r *Repair) source() (string, error) {
+// source liefert, woraus dism die Dateien nimmt, und die Nummer der Ausgabe darin.
+func (r *Repair) source() (string, int, error) {
 	m := wim.Match(r.Images, r.Edition, r.Build, r.Arch)
 	if m == nil {
-		return "", fmt.Errorf("%w: gebraucht wird %s, Version %d", errImage, r.Name, r.Build)
+		return "", 0, fmt.Errorf("%w: gebraucht wird %s, Version %d", errImage, r.Name, r.Build)
 	}
 	kind := "WIM:"
 	if strings.EqualFold(filepath.Ext(r.Source), ".esd") {
 		kind = "ESD:"
 	}
-	return kind + r.Source + ":" + strconv.Itoa(m.Index), nil
+	return kind + r.Source + ":" + strconv.Itoa(m.Index), m.Index, nil
+}
+
+// Usable sagt, ob das Windows auf dem Stick zum kaputten passt.
+func (r *Repair) Usable() error {
+	_, _, err := r.source()
+	return err
+}
+
+// split: Auf einem Stick mit FAT32 liegt die Abbild-Datei in Teilen.
+func (r *Repair) split() bool { return strings.EqualFold(filepath.Ext(r.Source), ".swm") }
+
+// join fügt die passende Ausgabe zu einer Datei zusammen, denn mit Teilen kann dism nicht reparieren.
+func (r *Repair) join(index int) (string, error) {
+	whole := filepath.Join(r.Work, "windows.wim")
+	r.Log("Das Windows liegt auf dem Stick in Teilen. Ich füge es auf dem Laufwerk vorübergehend zusammen.")
+	err := r.tool(3*time.Hour, "dism", "/Export-Image", "/SourceImageFile:"+r.Source, "/SWMFile:"+strings.TrimSuffix(r.Source, filepath.Ext(r.Source))+"*.swm",
+		"/SourceIndex:"+strconv.Itoa(index), "/DestinationImageFile:"+whole)
+	return "WIM:" + whole + ":1", err
+}
+
+// startMenu legt Startdateien und Startmenü neu an.
+func (r *Repair) startMenu() error {
+	letter, done, err := r.Boot()
+	if err != nil {
+		return err
+	}
+	defer done()
+	kind := "BIOS"
+	if r.UEFI {
+		kind = "UEFI"
+	}
+	return r.tool(10*time.Minute, "bcdboot", filepath.Join(r.Dir, "Windows"), "/s", letter, "/f", kind)
 }
 
 func (r *Repair) tool(limit time.Duration, name string, args ...string) error {
@@ -132,21 +167,34 @@ func last(out string) string {
 
 // Do repariert. Die Reihenfolge ist wichtig: Erst muss das hängende Update weg, sonst verweigert dism alles Weitere; dann
 // braucht sfc einen heilen Vorrat an Dateien, aus dem es ersetzt; das Startmenü kommt zuletzt.
-func (r *Repair) Do() error {
-	src, err := r.source()
+func (r *Repair) Do() (err error) {
+	src, index, err := r.source()
 	if err != nil {
 		return err
 	}
-	image := "/Image:" + r.Dir
+	if err := os.MkdirAll(r.Work, 0o700); err != nil {
+		return err
+	}
+	defer func() {
+		if rerr := os.RemoveAll(r.Work); err == nil {
+			err = rerr
+		}
+	}()
+	if r.split() {
+		if src, err = r.join(index); err != nil {
+			return err
+		}
+	}
+	image, scratch := "/Image:"+r.Dir, "/ScratchDir:"+r.Work
 	var problems []error
 	if r.Pending {
 		r.Log("Ein Update hängt auf halbem Weg. Windows nimmt es jetzt zurück.")
-		if err := r.tool(2*time.Hour, "dism", image, "/Cleanup-Image", "/RevertPendingActions"); err != nil {
+		if err := r.tool(2*time.Hour, "dism", image, "/Cleanup-Image", "/RevertPendingActions", scratch); err != nil {
 			problems = append(problems, err)
 		}
 	}
 	r.Log("Windows prüft seinen Vorrat an Systemdateien und holt Kaputtes vom Stick. Das kann über eine Stunde dauern.")
-	if err := r.tool(6*time.Hour, "dism", image, "/Cleanup-Image", "/RestoreHealth", "/Source:"+src, "/LimitAccess"); err != nil {
+	if err := r.tool(6*time.Hour, "dism", image, "/Cleanup-Image", "/RestoreHealth", "/Source:"+src, "/LimitAccess", scratch); err != nil {
 		problems = append(problems, err)
 	}
 	r.Log("Windows ersetzt beschädigte Systemdateien.")
@@ -154,7 +202,7 @@ func (r *Repair) Do() error {
 		problems = append(problems, err)
 	}
 	r.Log("Windows legt Startdateien und Startmenü neu an.")
-	if err := r.tool(10*time.Minute, "bcdboot", filepath.Join(r.Dir, "Windows")); err != nil {
+	if err := r.startMenu(); err != nil {
 		problems = append(problems, err)
 	}
 	// Was zählt, ist das Ergebnis, nicht die Meldung eines Werkzeugs.

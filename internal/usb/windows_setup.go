@@ -20,6 +20,7 @@ type WindowsSetup struct {
 	NoBitLocker      bool   // Laufwerk nicht von selbst verschlüsseln
 	Region           string // z. B. „de-AT“, siehe WindowsRegions
 	ComputerName     string
+	Repair           bool // nichts installieren: fpt starten, das ein kaputtes Windows repariert
 }
 
 // WindowsRegion fasst Sprache, Tastatur und Zeitzone eines Landes zusammen.
@@ -61,6 +62,9 @@ func (s WindowsSetup) Empty() bool { return s == WindowsSetup{} }
 
 // Check prüft die Eingaben, bevor der Stick gelöscht wird.
 func (s WindowsSetup) Check() error {
+	if s.Repair && s != (WindowsSetup{Repair: true}) {
+		return fmt.Errorf("Ein Reparatur-Stick installiert nichts. Bitte ohne die Voreinstellungen für die Installation erstellen")
+	}
 	if s.LocalUser != "" {
 		if err := checkWindowsUser(s.LocalUser); err != nil {
 			return err
@@ -166,6 +170,11 @@ func (s WindowsSetup) AnswerFile(arch string) ([]byte, error) {
 
 // bootPass gilt, solange das Setup vom Stick läuft.
 func (s WindowsSetup) bootPass(a *answerFile) string {
+	if s.Repair {
+		// Welchen Buchstaben der Stick hat, steht vorher nicht fest.
+		return a.component("Microsoft-Windows-Setup", commands("RunSynchronous", "RunSynchronousCommand", "Path",
+			[]string{`cmd /c for %i in (C D E F G H I J K L M N O P Q R S T U V W Y Z) do @if exist %i:\fpt\reparatur.cmd %i:\fpt\reparatur.cmd`}))
+	}
 	if !s.SkipRequirements {
 		return ""
 	}

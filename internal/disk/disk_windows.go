@@ -554,3 +554,21 @@ func MountedVolumes(path string) []MountedVolume {
 	}
 	return out
 }
+
+// DiskVolume ist ein Volume, wie Windows es sieht, mit oder ohne Laufwerksbuchstaben.
+type DiskVolume struct {
+	Letter string // „C:“ (leer ohne Buchstabe)
+	Path   string // \\?\Volume{…}
+	Disk   int    // Nummer in \\.\PhysicalDriveN
+	Offset int64
+}
+
+// DiskVolumes nennt alle Volumes, die auf genau einem Laufwerk liegen.
+func DiskVolumes() (out []DiskVolume) {
+	for _, v := range listVolumes() {
+		if len(v.disks) == 1 {
+			out = append(out, DiskVolume{Letter: v.letter, Path: v.path, Disk: v.disks[0], Offset: v.offsets[0]})
+		}
+	}
+	return out
+}

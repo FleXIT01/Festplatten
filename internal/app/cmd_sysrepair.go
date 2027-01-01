@@ -10,6 +10,9 @@ func init() {
        Bei Windows erneuert fpt die Startdateien und das Startmenü (BCD) aus dem Windows-Ordner auf dem Laufwerk.
        Eigene Dateien und Einstellungen bleiben. Alles Ersetzte liegt danach unter /var/lib/fpt-reparatur im System (bei Windows auf der Startpartition) und
        kommt mit --undo zurück. Ohne GERÄT sucht fpt auf allen Laufwerken. Braucht Linux und root, am besten den
-       fpt-Live-Stick; das laufende System kann sich nicht selbst reparieren.`,
+       fpt-Live-Stick; das laufende System kann sich nicht selbst reparieren.
+       Sind bei Windows auch Systemdateien beschädigt oder hängt ein Update: einen Reparatur-Stick aus der eigenen
+       Windows-ISO machen (fpt usb windows ISO STICK --repair). Dort läuft dieser Befehl unter Windows, mit einem
+       Laufwerksbuchstaben als GERÄT (sysrepair D: --apply), und steuert Microsofts Werkzeuge dism, sfc und bcdboot.`,
 		run: cmdSysRepair})
 }
