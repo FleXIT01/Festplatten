@@ -630,8 +630,6 @@ window.FPT_XL = {
   "Linux ISOs, fpt live etc. – verified.": "ISO Linux, fpt Live ecc. – verificato.",
   "ISO/IMG file": "File ISO/IMG",
   "Multiboot stick": "Chiavetta multiboot",
-  "Many ISOs on one stick, automatic menu (BIOS, UEFI, Secure Boot).": "Molte ISO su una chiavetta, menu automatico (BIOS, UEFI, Secure Boot).",
-  "Copy ISO files right away": "Copia subito i file ISO",
   "fpt tool stick": "Chiavetta strumenti fpt",
   "Format the stick and copy fpt for all systems onto it.": "Formatta la chiavetta e copia fpt per tutti i sistemi.",
   "Health / SMART": "Salute / SMART",
@@ -1469,5 +1467,11 @@ window.FPT_XL = {
   "Shadow copies": "Copie shadow",
   "Hardware test": "Prova dell'hardware",
   "Encrypt drive": "Cifrare l'unità",
-  "Create or restore image": "Creare o ripristinare un'immagine"
+  "Create or restore image": "Creare o ripristinare un'immagine",
+  "Several operating systems on one stick. At startup you choose the one you want.": "Più sistemi operativi su una chiavetta. All'avvio sceglie quello che vuole.",
+  "Systems": "Sistemi",
+  "+ Add system": "+ Aggiungi sistema",
+  "fpt downloads each system from the official site and verifies it before the stick is erased.": "fpt scarica ogni sistema dal sito ufficiale e lo verifica prima di cancellare la chiavetta.",
+  "Your own ISO files": "File ISO propri",
+  "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space.": "Ad esempio una ISO di Windows di Microsoft. Su ogni chiavetta può stare un Windows, più tutti i sistemi Linux che ci stanno."
 };

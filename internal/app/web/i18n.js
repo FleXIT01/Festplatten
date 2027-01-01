@@ -396,8 +396,8 @@ const EN = {
   'nicht vorhanden – werden bei Bedarf automatisch geladen (Multiboot/BIOS-Start)': 'not present – downloaded automatically when needed (multiboot/BIOS boot)',
   'Windows-Installationsstick': 'Windows install stick', 'Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt.': 'From a Windows ISO: UEFI (Secure Boot) and BIOS, large install.wim is split.',
   'Windows-ISO': 'Windows ISO', 'ISO/Image auf Stick schreiben': 'Write ISO/image to stick', 'Linux-ISOs, fpt-Live usw. – verifiziert.': 'Linux ISOs, fpt live etc. – verified.', 'ISO/IMG-Datei': 'ISO/IMG file',
-  'Multiboot-Stick': 'Multiboot stick', 'Viele ISOs auf einem Stick, Menü automatisch (BIOS, UEFI, Secure Boot).': 'Many ISOs on one stick, automatic menu (BIOS, UEFI, Secure Boot).',
-  'ISO-Dateien gleich mitkopieren': 'Copy ISO files right away', 'fpt-Werkzeugstick': 'fpt tool stick', 'Stick formatieren und fpt für alle Systeme draufkopieren.': 'Format the stick and copy fpt for all systems onto it.',
+  'Multiboot-Stick': 'Multiboot stick', 
+  'fpt-Werkzeugstick': 'fpt tool stick', 'Stick formatieren und fpt für alle Systeme draufkopieren.': 'Format the stick and copy fpt for all systems onto it.',
   // Diagnose, Netz, Hersteller
   'Gesundheit / SMART': 'Health / SMART', 'Zustand, Werte, Selbsttest starten.': 'Status, values, start a self-test.', 'keiner – nur anzeigen': 'none – only show', 'kurz (ca. 2 min)': 'short (about 2 min)',
   'lang (Stunden)': 'long (hours)', 'laufenden Test abbrechen': 'abort running test', 'Latenzen, defekte Bereiche, Auffrischen.': 'Latencies, bad areas, refreshing.', 'Lesen (sicher)': 'Read (safe)',
@@ -1013,7 +1013,13 @@ const EN = {
   "Schattenkopien": "Shadow copies",
   "Hardware-Prüfung": "Hardware test",
   "Laufwerk verschlüsseln": "Encrypt drive",
-  "Abbild erstellen oder zurückspielen": "Create or restore image"
+  "Abbild erstellen oder zurückspielen": "Create or restore image",
+  "Mehrere Betriebssysteme auf einem Stick. Beim Start wählst du aus, welches du willst.": "Several operating systems on one stick. At startup you choose the one you want.",
+  "Systeme": "Systems",
+  "+ System hinzufügen": "+ Add system",
+  "fpt lädt jedes System von der offiziellen Seite und prüft es, bevor der Stick gelöscht wird.": "fpt downloads each system from the official site and verifies it before the stick is erased.",
+  "Eigene ISO-Dateien": "Your own ISO files",
+  "Zum Beispiel ein Windows-ISO von Microsoft. Pro Stick geht ein Windows, dazu beliebig viele Linux-Systeme, solange Platz ist.": "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space."
 };
 
 // Texte mit eingesetzten Werten

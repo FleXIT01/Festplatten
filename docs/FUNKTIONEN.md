@@ -287,7 +287,7 @@ Jeder Assistent zeigt den entsprechenden Befehl der Kommandozeile an.
 | macOS-Installationsstick | Geht nur auf einem Mac: Das nötige Programm von Apple läuft nirgends sonst. Lade zuerst macOS bei Apple (App Store oder Softwareupdate), dann schreibt fpt es auf den Stick (mindestens 16 GB). | `fpt usb macos` |
 | Windows-Installationsstick | Aus einem Windows-ISO: UEFI (Secure Boot) und BIOS, große install.wim wird geteilt. Auf Wunsch mit Voreinstellungen, z. B. ohne Microsoft-Konto oder für PCs ohne TPM. | `fpt usb windows` |
 | ISO/Image auf Stick schreiben | Beliebiges ISO/Abbild 1:1 – auch gepackt (.img.xz, .gz, .zst, .bz2), mit Verifikation. | `fpt usb write` |
-| Multiboot-Stick | Viele ISOs auf einem Stick, Menü automatisch (BIOS, UEFI, Secure Boot). | `fpt usb multiboot` |
+| Multiboot-Stick | Mehrere Betriebssysteme auf einem Stick. Beim Start wählst du aus, welches du willst. | `fpt usb multiboot` |
 | fpt-Werkzeugstick | Stick formatieren und fpt für alle Systeme draufkopieren. | `fpt usb kit` |
 
 #### 3.2.10 Diagnose

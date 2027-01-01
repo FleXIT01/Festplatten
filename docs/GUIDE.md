@@ -476,7 +476,8 @@ Windows boots after the rebuild. So back up important data first if you can.
 * **Windows install stick:** download the Windows ISO from Microsoft, then **USB & boot** → **Windows install stick**.
 * **Bootable USB sticks:** **Create Linux stick** (Ubuntu, Mint, Debian, Fedora, Raspberry Pi OS … for PCs
   and ARM – fpt downloads the current version itself, verifies it and checks the whole stick at the end),
-  **Write ISO/image to stick** (your own file), **Multiboot stick** (several systems on one stick).
+  **Write ISO/image to stick** (your own file), **Multiboot stick** (several systems on one stick: pick them from the list, add your own
+  ISO files including one Windows, and choose at startup).
 * **Use the stick normally again afterwards:** **Make stick normally usable again** – one FAT32 partition over
   the whole stick (also when Windows only shows a tiny part or asks to format it).
 * **Encrypted drives:** **Encryption** → **Open encrypted drive** opens BitLocker, FileVault, LUKS and VeraCrypt/TrueCrypt

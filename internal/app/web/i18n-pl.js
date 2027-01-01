@@ -630,8 +630,6 @@ window.FPT_XL = {
   "Linux ISOs, fpt live etc. – verified.": "ISO Linuksa, fpt Live itp. – zweryfikowane.",
   "ISO/IMG file": "Plik ISO/IMG",
   "Multiboot stick": "Pendrive multiboot",
-  "Many ISOs on one stick, automatic menu (BIOS, UEFI, Secure Boot).": "Wiele obrazów ISO na jednym pendrivie, automatyczne menu (BIOS, UEFI, Secure Boot).",
-  "Copy ISO files right away": "Od razu skopiuj pliki ISO",
   "fpt tool stick": "Pendrive z narzędziem fpt",
   "Format the stick and copy fpt for all systems onto it.": "Sformatuj pendrive i skopiuj na niego fpt dla wszystkich systemów.",
   "Health / SMART": "Kondycja / SMART",
@@ -1469,5 +1467,11 @@ window.FPT_XL = {
   "Shadow copies": "Kopie w tle",
   "Hardware test": "Test sprzętu",
   "Encrypt drive": "Szyfrowanie dysku",
-  "Create or restore image": "Tworzenie lub przywracanie obrazu"
+  "Create or restore image": "Tworzenie lub przywracanie obrazu",
+  "Several operating systems on one stick. At startup you choose the one you want.": "Kilka systemów operacyjnych na jednym pendrivie. Przy starcie wybierasz ten, który chcesz.",
+  "Systems": "Systemy",
+  "+ Add system": "+ Dodaj system",
+  "fpt downloads each system from the official site and verifies it before the stick is erased.": "fpt pobiera każdy system z oficjalnej strony i sprawdza go, zanim pendrive zostanie wymazany.",
+  "Your own ISO files": "Własne pliki ISO",
+  "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space.": "Na przykład ISO systemu Windows od Microsoftu. Na pendrivie mieści się jeden Windows i dowolnie wiele systemów Linux, o ile starczy miejsca."
 };

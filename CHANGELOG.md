@@ -13,6 +13,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   das Live-System Zertifikate, Nachweise und Berichte von selbst, und beim Aktualisieren des Sticks bleiben sie erhalten. Ein zweiter Stick geht
   weiterhin. Ältere Sticks musst du dafür einmal neu erstellen.
 - **Später melden:** Steckst du den Live-Stick am PC an, zeigt fpt, wie viele Berichte darauf noch nicht gemeldet sind.
+- **Mehrere Betriebssysteme auf einem Stick:** Beim Multiboot-Stick wählst du jetzt Systeme aus der Liste (Ubuntu, Debian, Fedora …). fpt lädt
+  und prüft sie, bevor der Stick gelöscht wird, und gibt jedem eine eigene Partition. Dazu passen eigene ISO-Dateien, auch ein Windows. Beim Start
+  erscheint eine Auswahl. Befehl: `fpt usb multiboot GERÄT --system ubuntu,debian --iso windows.iso`.
 - **Sticks unter Windows:** Beim Erstellen eines Multiboot-Sticks brach fpt manchmal mit „Zugriff verweigert“ ab, wenn auf dem Stick schon ein
   Dateisystem war (#45). Windows hängte es mitten im Formatieren wieder ein. Jetzt räumt fpt den Stick zuerst leer und trägt die neue Partition erst
   ganz zum Schluss ein. Das gilt auch für Windows-, Werkzeug- und Datensticks. Außerdem scheiterte unter Windows das Kopieren der Dateien auf Multiboot- und

@@ -1732,11 +1732,21 @@ alte GPT-Sicherung am Ende hatten.
 ### 9.3 Multiboot-Stick
 
 ```bash
-sudo fpt usb multiboot /dev/sdd --iso fpt-live.iso,ubuntu.iso
+sudo fpt usb multiboot /dev/sdd --system ubuntu,debian,fedora --iso Win11_German_x64.iso,fpt-live.iso
 ```
 
-Weitere ISOs einfach in den Ordner `iso` auf dem Stick kopieren – sie erscheinen beim nächsten Start
-automatisch im Menü. Startet per BIOS und UEFI, mit Secure Boot für ISOs mit signiertem Kernel.
+* **`--system`** lädt Systeme aus der Liste (`fpt usb linux liste`) und prüft sie, **bevor** der Stick gelöscht wird.
+  Im Live-System lädt fpt direkt auf den Stick, weil dort der Arbeitsspeicher nicht reicht.
+* **`--iso`** nimmt eigene Dateien: Linux-ISOs und **ein** Windows (jedes Windows benutzt dieselben Dateinamen).
+* **Aufbau:** MBR. Partition 1 ist FAT32 mit dem Startmenü, den Windows-Dateien und dem Ordner `iso`. Jedes Linux-System
+  bekommt eine eigene Partition mit dem unveränderten ISO. Deshalb gibt es dort keine 4-GB-Grenze. Nach dem Schreiben
+  liest fpt alles zurück.
+* **Nicht möglich:** ISOs ohne GRUB-Startmenü und Systeme für ARM. Auch zwei Debian-Installer (z. B. Debian und Kali) oder zwei
+  Debian-Live-Systeme gehen nicht zusammen, weil eines beim Start die Dateien des anderen nähme. fpt lehnt das vorher ab.
+
+Weitere ISOs kannst du in den Ordner `iso` auf dem Stick kopieren – sie erscheinen beim nächsten Start
+automatisch im Menü. Dort gehen nur Dateien bis 4 GB, und nicht jedes System startet von dort. Der Stick startet per BIOS
+und UEFI, mit Secure Boot nur Systeme, deren Kernel der GRUB am Stick akzeptiert.
 Die Bootbausteine (`boot-assets`) sucht fpt neben dem Programm bzw. im Live-System unter
 `/fpt-assets`; fehlen sie, lädt fpt `boot-assets.tar.gz` aus der Veröffentlichung (ca. 6 MB, Prüfsumme wird
 geprüft) und entpackt es in den Zwischenspeicher. Eigene Bausteine: `--assets ORDNER`.

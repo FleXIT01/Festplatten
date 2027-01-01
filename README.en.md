@@ -245,7 +245,7 @@ boots again after the repair has not been shown yet.
 | ISO/IMG to stick | `fpt usb write` | verified; detects Windows ISOs; also `.img.xz`, `.zst`, `.bz2` |
 | **Windows installation stick** | `fpt usb windows ISO DEVICE` | own **UDF reader**; UEFI with Secure Boot, BIOS via GRUB; `install.wim` > 4 GiB is split losslessly; **presets like in Rufus**: no TPM check, local account, no privacy questions, region |
 | macOS installation stick | `fpt usb macos DEVICE` | only on a Mac, using Apple’s own program |
-| **Multiboot stick** | `fpt usb multiboot DEVICE` | copy ISOs into the `iso` folder; BIOS, UEFI, **Secure Boot** |
+| **Multiboot stick** | `fpt usb multiboot DEVICE` | **several operating systems on one stick**: pick from the list (`--system ubuntu,debian`), add your own ISOs and one Windows (`--iso`), choose at startup; copy more ISOs into the `iso` folder; BIOS, UEFI, **Secure Boot** (only systems with a suitably signed kernel) |
 | **Live system** | `fpt-live.iso` | boots straight into fpt, mounts nothing; German keyboard (switchable: `kbd=us`); **remote control from a phone** (QR code, `fpt gui --remote`). It runs from RAM and saves certificates, work records and reports to the stick by itself (area `FPT-DATEN`); a second stick works too (menu item 24, `fpt cert save /dev/sdX`). Every menu item, wizard and command: German [function reference](docs/FUNKTIONEN.md) |
 
 ---

@@ -84,6 +84,19 @@ jobs:
               Weg
             }
           }
+          Write-Host '===== Multiboot mit zwei geladenen Systemen'
+          $nr = Anlegen | Select-Object -Last 1
+          try {
+            & "$env:RUNNER_TEMP\neu.exe" --no-color --yes usb multiboot "\\.\PhysicalDrive$nr" --label PROBE --system alpine,debian | Out-Host; if ($LASTEXITCODE -ne 0) { throw 'multiboot' }
+            Start-Sleep 2; Update-Disk -Number $nr -ErrorAction SilentlyContinue
+            $p = @(Get-Partition -DiskNumber $nr | Sort-Object Offset); $p | Out-Host
+            if ($p.Count -ne 3) { throw "$($p.Count) Partitionen statt 3" }
+            if (-not [int]$p[0].DriveLetter) { $p[0] | Add-PartitionAccessPath -AssignDriveLetter; $p = @(Get-Partition -DiskNumber $nr | Sort-Object Offset) }
+            $l = "$($p[0].DriveLetter):"
+            if (-not (Select-String -Path "$l\boot\grub\grub.cfg" -Pattern 'msdos3' -Quiet)) { throw 'Startmenü' }
+            chkdsk $l | Out-Host; if ($LASTEXITCODE -ne 0) { throw "chkdsk $LASTEXITCODE" }
+          } catch { Write-Host "::error::Multiboot mit Systemen: $_"; $fehler += 'Multiboot mit Systemen' }
+          Weg
           Write-Host '===== Partition anlegen und formatieren'
           $nr = Anlegen | Select-Object -Last 1
           try {

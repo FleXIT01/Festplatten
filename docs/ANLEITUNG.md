@@ -553,7 +553,9 @@ Zum Sichern ohne zweites Laufwerk: **Image erstellen** speichert das ganze Laufw
   ganz normaler Stick für Fotos und Dokumente (auch wenn Windows vorher „Datenträger formatieren?“ fragt oder
   nur einen winzigen Teil anzeigt).
 * **Andere Systeme aus einer eigenen Datei:** **ISO/Image auf Stick schreiben**.
-* **Mehrere Systeme auf einem Stick:** **Multiboot-Stick**.
+* **Mehrere Systeme auf einem Stick:** **Multiboot-Stick** → Systeme aus der Liste hinzufügen, auf Wunsch eigene
+  ISO-Dateien dazu (auch ein Windows) → **Ausführen**. fpt lädt und prüft alles, bevor es den Stick löscht. Beim
+  Einschalten des PCs wählen Sie dann aus, welches System starten soll.
 
 ### Verschlüsselte Laufwerke
 

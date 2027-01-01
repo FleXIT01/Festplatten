@@ -710,6 +710,19 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     if (off.cmd !== 'fpt usb linux fedora ' + sim) fail('Fedora-Stick übernimmt fremde Einstellungen: ' + off.cmd);
     if (!missing.length && cmd === 'fpt usb linux ubuntu ' + sim) ok(`Linux-Stick: ${opts.length} Systeme (PC + ARM) zur Wahl, Befehl folgt der Auswahl`);
   }
+  // Multiboot-Stick: mehrere Systeme wie ein Mensch aus der Klappliste wählen, eines wieder entfernen.
+  {
+    const sim = 'sim:ata:stick:usb:lx';
+    await fill('usbmb', sim);
+    const list = '#view select[data-key="systems"]', names = () => page.$$eval('#view input[aria-label^="Systeme "]', a => a.map(x => x.value));
+    for (const id of ['ubuntu', 'fedora', 'debian']) await page.selectOption(list, id);
+    const picked = await names(), left = await page.$$eval(list + ' option', o => o.map(x => x.value));
+    await page.click('#view button[data-click="listDel"][data-key="systems"][data-i="1"]');
+    const cmd = await page.evaluate(img => { W.val.isos = [img]; renderTask($('#view')); return $('#sum .cmd').textContent; }, img), sum = await page.textContent('#sum');
+    if (picked.length !== 3 || !/^Ubuntu Desktop/.test(picked[0]) || left.includes('ubuntu') || left.some(x => /arm/.test(x))) fail('Multiboot: Auswahl ' + JSON.stringify([picked, left]));
+    else if (!cmd.startsWith('fpt usb multiboot ' + sim + ' --label FPT-BOOT --system ubuntu,debian --iso ' + img) || !/Debian/.test(sum)) fail('Multiboot: Befehl ' + cmd);
+    else ok('Multiboot-Stick: Systeme aus der Liste wählen und wieder entfernen');
+  }
   // fpt-Live-Stick wie ein Einsteiger: keine ISO vorhanden → fpt lädt sie selbst (hier von einem
   // lokalen Veröffentlichungs-Server), prüft die Prüfsumme, schreibt den (simulierten) Stick und
   // verifiziert ihn. Vorher derselbe Ablauf mit falscher Prüfsumme: dann darf nichts geschrieben werden.

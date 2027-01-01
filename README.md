@@ -320,7 +320,7 @@ nach der Reparatur wieder startet, ist noch nicht gezeigt.
 | ISO/IMG auf Stick | `fpt usb write` | verifiziert; erkennt Windows-ISOs automatisch; auch `.img.xz`, `.zst`, `.bz2` |
 | **Windows-Installationsstick** | `fpt usb windows ISO GERÄT` | eigener **UDF-Leser**; FAT32 → UEFI mit Secure Boot, BIOS über GRUB; `install.wim` > 4 GiB wird **verlustfrei in .swm-Teile geteilt**; **Voreinstellungen wie bei Rufus**: ohne TPM-Prüfung, lokales Konto, ohne Datenschutzfragen, Region |
 | macOS-Installationsstick | `fpt usb macos GERÄT` | nur auf einem Mac, mit dem Programm von Apple |
-| **Multiboot-Stick** (Ventoy-Ersatz) | `fpt usb multiboot GERÄT` | ISOs in den Ordner `iso` kopieren – erscheinen automatisch im Menü; BIOS, UEFI, **Secure Boot** |
+| **Multiboot-Stick** (Ventoy-Ersatz) | `fpt usb multiboot GERÄT` | **mehrere Betriebssysteme auf einem Stick**: aus der Liste wählen (`--system ubuntu,debian`), eigene ISOs und ein Windows dazu (`--iso`), Auswahl beim Start; weitere ISOs in den Ordner `iso` kopieren; BIOS, UEFI, **Secure Boot** (nur Systeme mit passend signiertem Kernel) |
 | Werkzeugstick | `fpt usb kit` | fpt für alle Systeme auf einem Stick |
 | **Live-System** | `fpt-live.iso` | startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt; SATA/NVMe/USB/RAID-Controller/Netzwerk-Treiber; **deutsche Tastatur** (umschaltbar); **per Handy fernbedienbar** (QR-Code, `fpt gui --remote`); sichert Zertifikate, Nachweise und Berichte von selbst auf den Stick (Bereich `FPT-DATEN`) |
 | Hersteller & Firmware | `fpt vendor`, `fpt firmware` | Samsung, WD/SanDisk, Crucial, Kingston, Seagate, Kioxia, Intel/Solidigm, SK hynix …; NVMe/ATA-Firmware-Update mit Hersteller-Image |

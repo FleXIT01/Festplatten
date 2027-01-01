@@ -124,17 +124,22 @@ func prepareStick(d disk.Device, scheme, label string) (*fsx.FATWriter, *part.Ta
 		return nil, nil, err
 	}
 	p.Bootable = scheme == "mbr"
+	w, err := formatStick(d, t, label)
+	return w, t, err
+}
+
+// formatStick räumt den Stick für die geplante Tabelle leer und formatiert die erste Partition mit FAT32.
+func formatStick(d disk.Device, t *part.Table, label string) (*fsx.FATWriter, error) {
 	if err := part.Blank(d, t); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	ss := int64(d.SectorSize())
+	p, ss := &t.Partitions[0], int64(d.SectorSize())
 	off, size := int64(p.StartLBA)*ss, int64(p.Sectors())*ss
 	ui.Info("Formatiere FAT32 (%s) ...", ui.SI(size))
 	if err := fsx.FormatFAT32(d, off, size, int(ss), label, uint32(p.StartLBA)); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	w, err := fsx.NewFATWriter(sectorRW{d}, off)
-	return w, t, err
+	return fsx.NewFATWriter(sectorRW{d}, off)
 }
 
 // finishStick schließt das Dateisystem ab, schreibt mit assets den Startcode für BIOS und trägt zuletzt die Partition ein.

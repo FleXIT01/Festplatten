@@ -630,8 +630,6 @@ window.FPT_XL = {
   "Linux ISOs, fpt live etc. – verified.": "ISO de Linux, fpt Live, etc. – verificado.",
   "ISO/IMG file": "Archivo ISO/IMG",
   "Multiboot stick": "Memoria multiarranque",
-  "Many ISOs on one stick, automatic menu (BIOS, UEFI, Secure Boot).": "Muchas ISO en una memoria, menú automático (BIOS, UEFI, Secure Boot).",
-  "Copy ISO files right away": "Copiar los archivos ISO de inmediato",
   "fpt tool stick": "Memoria de herramientas fpt",
   "Format the stick and copy fpt for all systems onto it.": "Formatea la memoria y copia fpt para todos los sistemas.",
   "Health / SMART": "Salud / SMART",
@@ -1469,5 +1467,11 @@ window.FPT_XL = {
   "Shadow copies": "Instantáneas",
   "Hardware test": "Prueba de hardware",
   "Encrypt drive": "Cifrar la unidad",
-  "Create or restore image": "Crear o restaurar una imagen"
+  "Create or restore image": "Crear o restaurar una imagen",
+  "Several operating systems on one stick. At startup you choose the one you want.": "Varios sistemas operativos en una memoria. Al arrancar elige el que quiere.",
+  "Systems": "Sistemas",
+  "+ Add system": "+ Añadir sistema",
+  "fpt downloads each system from the official site and verifies it before the stick is erased.": "fpt descarga cada sistema de la página oficial y lo comprueba antes de borrar la memoria.",
+  "Your own ISO files": "Archivos ISO propios",
+  "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space.": "Por ejemplo, una ISO de Windows de Microsoft. En cada memoria cabe un Windows y tantos sistemas Linux como permita el espacio."
 };

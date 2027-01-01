@@ -40,7 +40,7 @@ func init() {
 			"       usb windows WINDOWS.iso GERÄT [--assets ORDNER]   (Windows-Installationsstick: UEFI + BIOS, install.wim > 4 GiB wird geteilt)\n" +
 			"           [--skip-requirements] [--local-user NAME] [--skip-privacy] [--no-bitlocker] [--region de-AT] [--computer-name NAME] [--scheme mbr|gpt]   (Voreinstellungen: Windows 11 ohne TPM, lokales Konto, keine Datenschutzfragen)\n" +
 			"       usb macos GERÄT [--installer APP]   (macOS-Installationsstick, nur auf einem Mac)\n" +
-			"       usb multiboot GERÄT [--iso a.iso,b.iso] [--assets ORDNER]   (Multiboot-Stick: ISOs in Ordner 'iso' kopieren, Menü automatisch)\n" +
+			"       usb multiboot GERÄT [--system ubuntu,fedora] [--iso a.iso,b.iso]   (mehrere Systeme auf einem Stick, Auswahl beim Start)\n" +
 			"       usb fetch   (fpt-live.iso und Bootbausteine vorab herunterladen und prüfen)", run: cmdUSB})
 }
 
@@ -350,7 +350,8 @@ func cmdUSB(args []string) error {
 	label := fs.String("label", "FPT-BOOT", "Datenträgername")
 	bin := fs.String("bin-dir", "", "Ordner mit fpt-Binaries für alle Plattformen (Standard: Programmordner)")
 	assets := fs.String("assets", "", "Bootbausteine für multiboot/windows (Standard: boot-assets neben fpt, /fpt-assets im Live-System, sonst automatisch geladen)")
-	isos := fs.String("iso", "", "multiboot: ISO-Dateien gleich mitkopieren (Komma-getrennt); live: zu schreibende fpt-live.iso")
+	isos := fs.String("iso", "", "multiboot: eigene ISO-Dateien (Linux oder ein Windows, mit Komma getrennt); live: zu schreibende fpt-live.iso")
+	systems := fs.String("system", "", "multiboot: Systeme aus der Liste laden und draufgeben, mit Komma getrennt (z. B. ubuntu,fedora,debian); Liste: fpt usb linux liste")
 	splitMB := fs.Int("split-size", 3800, "windows: Teilgröße für install.swm in MiB")
 	raw := fs.Bool("raw", false, "write: auch Windows-ISOs 1:1 schreiben (statt Installationsstick)")
 	arch := fs.String("arch", "", "linux, live: Zielrechner – amd64 (PC, Standard), arm64 (Raspberry Pi 3/4/5, ARM-Rechner), armhf (ältere Raspberry Pi)")
@@ -405,7 +406,7 @@ func cmdUSB(args []string) error {
 	case "macos", "mac":
 		return usbMacOS(pos[1], *app)
 	case "multiboot", "ventoy":
-		return usbMultiboot(pos[1], *isos, *assets, *bin, *label)
+		return usbMultiboot(pos[1], multibootOpts{systems: *systems, isos: *isos, assets: *assets, bin: *bin, label: *label, direct: *direct, keep: *keep})
 	}
 	return fmt.Errorf("unbekannter Unterbefehl %q (live, linux, write, windows, macos, kit, multiboot, reset, fetch)", pos[0])
 }
@@ -485,32 +486,6 @@ func usbKit(target, bin, label string) error {
 	d.Close()
 	ui.OK("Stick partitioniert und formatiert (FAT32 „%s“).", label)
 	ui.Info("Stick neu einstecken und dann: fpt usb kit <Laufwerksbuchstabe bzw. Einhängepunkt>  – kopiert fpt für Windows, Linux und macOS")
-	return nil
-}
-
-func usbMultiboot(target, isos, assets, bin, label string) error {
-	a, err := ensureAssets(assets)
-	if err != nil {
-		return err
-	}
-	d, inf, err := openForWrite(target, false, false)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	if !ui.ConfirmDestructive("JA", "%s wird zum Multiboot-Stick (alle Daten gehen verloren)", describe(inf)) {
-		return fmt.Errorf("abgebrochen")
-	}
-	var list []string
-	for _, x := range strings.Split(isos, ",") {
-		if x = strings.TrimSpace(x); x != "" {
-			list = append(list, x)
-		}
-	}
-	if err := usb.MakeMultiboot(d, usb.MultibootOptions{Assets: a, ISOs: list, BinDir: bin, Label: label}); err != nil {
-		return err
-	}
-	ui.OK("Multiboot-Stick fertig (BIOS + UEFI). Weitere ISOs einfach in den Ordner 'iso' kopieren – das Menü erkennt sie automatisch.")
 	return nil
 }
 

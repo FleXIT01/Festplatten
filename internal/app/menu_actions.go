@@ -253,7 +253,9 @@ func menuUSB() {
 	case "2":
 		runSub("usb", "windows", ui.Ask("Windows-ISO", ""), pickDevice("USB-Stick"))
 	case "3":
-		runSub("usb", "multiboot", pickDevice("USB-Stick"), "--iso", ui.Ask("ISO-Dateien gleich mitkopieren (Komma-getrennt, leer = keine)", ""))
+		_ = linuxList("amd64")
+		systems := ui.Ask("Systeme aus der Liste, mit Komma getrennt, z. B. ubuntu,debian (leer = keine)", "")
+		runSub("usb", "multiboot", pickDevice("USB-Stick"), "--system", systems, "--iso", ui.Ask("Eigene ISO-Dateien, z. B. Windows, mit Komma getrennt (leer = keine)", ""))
 	default:
 		runSub("usb", "kit", pickDevice("USB-Stick oder Ordner"))
 	}

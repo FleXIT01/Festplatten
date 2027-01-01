@@ -180,7 +180,7 @@ func TestInspectISO(t *testing.T) {
 func stickFiles(t *testing.T, d disk.Device) (*part.Table, map[string][]byte) {
 	t.Helper()
 	tab, err := part.Read(d)
-	if err != nil || len(tab.Partitions) != 1 || !tab.Partitions[0].Bootable {
+	if err != nil || len(tab.Partitions) == 0 || !tab.Partitions[0].Bootable {
 		t.Fatalf("Partitionstabelle: %+v %v", tab, err)
 	}
 	fs, err := fsx.OpenFAT(d, int64(tab.Partitions[0].StartLBA)*512)
@@ -261,16 +261,14 @@ func TestMakeMultiboot(t *testing.T) {
 	assets, core := multibootAssets(t)
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "fpt-linux-amd64"), []byte("programm"), 0o755)
-	iso := filepath.Join(t.TempDir(), "Mein System.iso")
-	os.WriteFile(iso, randomImage(1<<20), 0o644)
 	d := usedStick(96 << 20)
-	if err := MakeMultiboot(d, MultibootOptions{Assets: assets, ISOs: []string{iso}, BinDir: bin}); err != nil {
+	if err := MakeMultiboot(d, MultibootOptions{Assets: assets, BinDir: bin}); err != nil {
 		t.Fatal(err)
 	}
 	tab, files := stickFiles(t, d)
 	for p, want := range map[string]string{
 		"/efi/boot/bootx64.efi": "shim", "/efi/boot/grubx64.efi": "grub", "/boot/grub/grub.cfg": MultibootConfig, "/boot/grub/i386-pc/fat.mod": "modul",
-		"/boot/grub/lizenz.txt": "GPL", "/fpt/fpt-linux-amd64": "programm", "/iso/mein system.iso": string(randomImage(1 << 20)), "/boot/fpt-multiboot.id": "fpt\n",
+		"/boot/grub/lizenz.txt": "GPL", "/fpt/fpt-linux-amd64": "programm", "/boot/fpt-multiboot.id": "fpt\n",
 	} {
 		if b, ok := files[p]; !ok || string(b) != want {
 			t.Errorf("%s fehlt oder ist falsch (%d Bytes)", p, len(b))

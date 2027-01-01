@@ -630,8 +630,6 @@ window.FPT_XL = {
   "Linux ISOs, fpt live etc. – verified.": "Linux-ISO’s, fpt live enz. – gecontroleerd.",
   "ISO/IMG file": "ISO/IMG-bestand",
   "Multiboot stick": "Multiboot-stick",
-  "Many ISOs on one stick, automatic menu (BIOS, UEFI, Secure Boot).": "Veel ISO’s op één stick, automatisch menu (BIOS, UEFI, Secure Boot).",
-  "Copy ISO files right away": "ISO-bestanden meteen kopiëren",
   "fpt tool stick": "fpt-toolstick",
   "Format the stick and copy fpt for all systems onto it.": "De stick formatteren en fpt voor alle systemen erop kopiëren.",
   "Health / SMART": "Gezondheid / SMART",
@@ -1469,5 +1467,11 @@ window.FPT_XL = {
   "Shadow copies": "Schaduwkopieën",
   "Hardware test": "Hardwaretest",
   "Encrypt drive": "Schijf versleutelen",
-  "Create or restore image": "Image maken of terugzetten"
+  "Create or restore image": "Image maken of terugzetten",
+  "Several operating systems on one stick. At startup you choose the one you want.": "Meerdere besturingssystemen op één stick. Bij het opstarten kies je welk systeem je wilt.",
+  "Systems": "Systemen",
+  "+ Add system": "+ Systeem toevoegen",
+  "fpt downloads each system from the official site and verifies it before the stick is erased.": "fpt downloadt elk systeem van de officiële site en controleert het voordat de stick wordt gewist.",
+  "Your own ISO files": "Eigen ISO-bestanden",
+  "For example a Windows ISO from Microsoft. Each stick can hold one Windows plus any number of Linux systems, as long as there is space.": "Bijvoorbeeld een Windows-ISO van Microsoft. Op elke stick past één Windows, plus zoveel Linux-systemen als er ruimte is."
 };

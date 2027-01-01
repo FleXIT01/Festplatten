@@ -40,7 +40,7 @@ function viewTask(v, id, q) {
   const t = TASKS.find(x => x.id === id);
   if (!t) { v.innerHTML = '<div class="empty">Unbekannte Aufgabe</div>'; return; }
   const val = {};
-  for (const f of t.fields) val[f.k] = q[f.k] != null ? q[f.k] : (f.type === 'disks' || f.type === 'files' || f.type === 'parted' ? [] : defVal(f) ?? (f.type === 'check' ? false : ''));
+  for (const f of t.fields) val[f.k] = q[f.k] != null ? q[f.k] : (['disks', 'files', 'picks', 'parted'].includes(f.type) ? [] : defVal(f) ?? (f.type === 'check' ? false : ''));
   if (q.dev && t.fields.find(f => f.k === 'src') && !t.fields.find(f => f.k === 'dev')) val.src = q.dev;
   if (id === 'undelete' && /^(512|1024|2048|4096)$/.test(q.sector)) val.sector = q.sector;
   const resumeOnly = isRescueTask(id) && q.resume === '1';
@@ -69,7 +69,7 @@ function fieldHTML(f, val) {
   const v = val[f.k], id = 'f-' + f.k;
   const help = f.help ? (typeof f.help === 'function' ? f.help(val) : f.help) : '';
   const at = `id="${id}" data-k="${f.k}"${help ? ` aria-describedby="${id}-h"` : ''}`; // Beschriftung und Hilfetext gehören zum Feld
-  const group = f.type === 'disks' || f.type === 'files';
+  const group = ['disks', 'files', 'picks'].includes(f.type);
   let inner = '';
   switch (f.type) {
     case 'disk':
@@ -77,6 +77,11 @@ function fieldHTML(f, val) {
     case 'disks':
       inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono ${x === 'missing' ? 'missing' : ''}" value="${esc(x)}" readonly aria-label="${esc(tr(f.label))} ${i + 1}"><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}" title="Entfernen" aria-label="Entfernen">${ic('x')}</button></div>`).join('') : '<div class="mut small" style="margin-bottom:6px">Noch keine Mitglieder – in der richtigen Reihenfolge hinzufügen, falls bekannt.</div>') +
         `<div class="row"><select aria-label="+ Laufwerk hinzufügen" data-change="listAddSel" data-key="${esc(f.k)}">${diskListOptions()}</select><button type="button" data-click="listAddFile" data-key="${esc(f.k)}">${ic('folder')} Image…</button><button type="button" data-click="listAddMissing" data-key="${esc(f.k)}">fehlt (missing)</button></div>`; break;
+    case 'picks': { // mehrere Einträge aus einer Liste
+      const o = f.options(), name = x => (o.find(y => y[0] === x) || [x, x])[1];
+      inner = v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input value="${esc(name(x))}" readonly aria-label="${esc(tr(f.label))} ${i + 1}"><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}" title="Entfernen" aria-label="Entfernen">✕</button></div>`).join('') +
+        `<select aria-label="${esc(tr(f.add))}" data-change="listAddSel" data-key="${esc(f.k)}"><option value="">${esc(f.add)}</option>${o.filter(x => !v.includes(x[0])).map(([a, b]) => `<option value="${esc(a)}">${esc(b)}</option>`).join('')}</select>`; break;
+    }
     case 'files':
       inner = (v.length ? v.map((x, i) => `<div class="inline" style="margin-bottom:6px"><input class="mono" value="${esc(x)}" readonly aria-label="${esc(tr(f.label))} ${i + 1}"><button type="button" data-click="listDel" data-key="${esc(f.k)}" data-i="${i}" title="Entfernen" aria-label="Entfernen">${ic('x')}</button></div>`).join('') : '') +
         `<button type="button" data-click="listAddFile" data-key="${esc(f.k)}" data-ext="${esc(JSON.stringify(f.ext || []))}">${ic('folder')} Datei hinzufügen…</button>`; break;
@@ -142,6 +147,7 @@ function summaryHTML() {
     if (f.type === 'password') x = x ? '••••••' : '';
     else if (f.type === 'check') x = x ? 'ja' : 'nein';
     else if (f.type === 'parted') x = peSummary();
+    else if (f.type === 'picks') x = f.options().filter(o => x.includes(o[0])).map(o => o[1]).join(', ');
     else if (Array.isArray(x)) x = x.join(', ');
     else if (f.type === 'disk') { const d = S.disks.find(d => d.path === x); if (d) x = `${x} (${d.model || ''}, ${sz(d.size)})`; }
     else if (f.type === 'select') { const o = (typeof f.options === 'function' ? f.options() : f.options).find(o => o[0] === x); if (o) x = o[1]; }

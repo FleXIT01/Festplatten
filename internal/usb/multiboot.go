@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/flexit01/festplatten/internal/disk"
-	"github.com/flexit01/festplatten/internal/ui"
 )
 
 // MultibootConfig ist das GRUB-Menü des Multiboot-Sticks. Es listet alle ISOs
@@ -76,10 +75,11 @@ menuentry "Ausschalten" { halt }
 
 // MultibootOptions für die Stick-Erstellung.
 type MultibootOptions struct {
-	Assets string   // Ordner mit boot.img, core.img, BOOTX64.EFI, i386-pc/
-	ISOs   []string // gleich mit kopieren
-	BinDir string   // fpt-Programme für alle Systeme
-	Label  string
+	Assets  string   // Ordner mit boot.img, core.img, BOOTX64.EFI, i386-pc/
+	Systems []System // jedes bekommt eine eigene Partition
+	Stop    *int32
+	BinDir  string // fpt-Programme für alle Systeme
+	Label   string
 }
 
 // MakeMultiboot erstellt einen BIOS- und UEFI-bootfähigen Multiboot-Stick.
@@ -97,7 +97,12 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 	if o.Label == "" {
 		o.Label = "FPT-BOOT"
 	}
-	w, t, err := prepareStick(d, "mbr", o.Label)
+	o.Systems = bootOrder(o.Systems)
+	t, err := multibootTable(d, o.Systems)
+	if err != nil {
+		return err
+	}
+	w, err := formatStick(d, t, o.Label)
 	if err != nil {
 		return err
 	}
@@ -107,14 +112,15 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 	if err := putBytes("/boot/fpt-multiboot.id", []byte("fpt\n")); err != nil {
 		return err
 	}
-	if err := putBytes("/boot/grub/grub.cfg", []byte(MultibootConfig)); err != nil {
+	if err := putBytes("/boot/grub/grub.cfg", []byte(multibootConfig(t, o.Systems))); err != nil {
 		return err
 	}
 	if err := put("/EFI/BOOT/BOOTX64.EFI", filepath.Join(o.Assets, "BOOTX64.EFI")); err != nil {
 		return err
 	}
 	// Secure Boot: BOOTX64.EFI ist dann der signierte shim, der grubx64.efi (signiert) lädt;
-	// dessen eingebaute Konfiguration findet den Stick über /.disk/info.
+	// dessen eingebaute Konfiguration findet den Stick notfalls über /.disk/mini-info. Nicht /.disk/info:
+	// Daran erkennt der Debian-Installer seine CD und würde diese Partition dafür halten.
 	for _, n := range []string{"grubx64.efi", "mmx64.efi"} {
 		if fileExists(filepath.Join(o.Assets, n)) {
 			if err := put("/EFI/BOOT/"+n, filepath.Join(o.Assets, n)); err != nil {
@@ -123,7 +129,7 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 		}
 	}
 	if fileExists(filepath.Join(o.Assets, "grubx64.efi")) {
-		if err := putBytes("/.disk/info", []byte("Festplatten-Toolkit Multiboot\n")); err != nil {
+		if err := putBytes("/.disk/mini-info", []byte("Festplatten-Toolkit Multiboot\n")); err != nil {
 			return err
 		}
 	}
@@ -133,10 +139,11 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 	if err := w.Mkdir("/iso"); err != nil {
 		return err
 	}
-	for _, iso := range o.ISOs {
-		ui.Info("Kopiere %s ...", filepath.Base(iso))
-		if err := put("/iso/"+filepath.Base(iso), iso); err != nil {
-			return err
+	for _, s := range o.Systems {
+		if s.Windows != "" {
+			if err := putWindows(w, s); err != nil {
+				return fmt.Errorf("%s: %w", s.Title, err)
+			}
 		}
 	}
 	if o.BinDir == "" {
@@ -156,6 +163,9 @@ func MakeMultiboot(d disk.Device, o MultibootOptions) error {
 	readme := "Festplatten-Toolkit Multiboot-Stick\r\n\r\nISO-Dateien einfach in den Ordner 'iso' kopieren – sie erscheinen beim Start automatisch im Menü.\r\n" +
 		"Start: BIOS und UEFI, auch mit Secure Boot (signierter shim/GRUB; fremde ISOs starten unter Secure Boot nur, wenn ihr Kernel signiert ist).\r\nProgramme für Windows/Linux/macOS: Ordner 'fpt'.\r\n"
 	if err := putBytes("/LIESMICH.txt", []byte(readme)); err != nil {
+		return err
+	}
+	if err := writeSystems(d, t, o.Systems, o.Stop); err != nil {
 		return err
 	}
 	// 3) GRUB für BIOS (boot.img in den MBR, core.img in die Lücke vor der Partition) und die Partitionstabelle
