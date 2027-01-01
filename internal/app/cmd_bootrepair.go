@@ -35,7 +35,7 @@ func cmdBootRepair(args []string) error {
 	if err := need(pos, 1, c); err != nil {
 		return err
 	}
-	if *apply || runtime.GOOS == "linux" && os.Geteuid() == 0 && runtime.GOARCH == "amd64" {
+	if *apply || runtime.GOOS == "linux" && os.Geteuid() == 0 && runtime.GOARCH != "386" {
 		return repairWindowsBoot(pos[0], *apply)
 	}
 	d, err := openRead(pos[0], false)

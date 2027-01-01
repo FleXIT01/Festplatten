@@ -93,8 +93,10 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod kbd console-data
+      - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod kbd console-data binutils ubuntu-keyring
       - run: sudo -E env "PATH=$PATH" VERSION="${TAG#v}" ./scripts/build-live.sh
+      - name: Dasselbe für ARM-PCs und Raspberry Pi
+        run: sudo -E env "PATH=$PATH" VERSION="${TAG#v}" ARCH=arm64 ./scripts/build-live.sh
       # build-live.sh läuft als root; dist/ gehört danach dem Runner-Benutzer nur, wenn das Skript es
       # zurückgibt – hier zur Sicherheit ausdrücklich, sonst scheitert tar mit „Permission denied“.
       - run: sudo chown -R "$(id -u):$(id -g)" dist && cd dist && tar czf boot-assets.tar.gz boot-assets
@@ -103,6 +105,7 @@ jobs:
           name: live
           path: |
             dist/fpt-live.iso
+            dist/fpt-live-arm64.iso
             dist/boot-assets.tar.gz
           retention-days: 3
 

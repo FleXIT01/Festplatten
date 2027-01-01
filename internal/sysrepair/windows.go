@@ -160,7 +160,7 @@ func (w *WinBoot) bootFiles() (map[string][]string, error) {
 	for _, f := range keys(out) {
 		switch src := out[f]; f {
 		case "/efi/microsoft/boot/bootmgfw.efi":
-			out["/efi/boot/bootx64.efi"] = src
+			out["/efi/boot/"+bootName(src)] = src
 		case "/efi/microsoft/boot/boot.pnd.stl": // wartet nur auf ein Update
 			delete(out, f)
 		case "/boot/bootmgr", "/boot/bootnxt":
@@ -169,6 +169,23 @@ func (w *WinBoot) bootFiles() (map[string][]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// bootName ist der Name, unter dem UEFI das Startprogramm ohne eigenen Eintrag findet. Er hängt vom Prozessor ab, für den
+// dieses Windows gebaut ist.
+func bootName(src []string) string {
+	for _, f := range src {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			continue
+		}
+		for m, name := range map[uint16]string{arm64.pe: "bootaa64.efi", 0x014C: "bootia32.efi"} {
+			if (machine{pe: m}).checkPE(b) {
+				return name
+			}
+		}
+	}
+	return "bootx64.efi"
 }
 
 // collect trägt einen Ordner aus \Windows\Boot ein. Die Ziele stehen klein geschrieben in out.

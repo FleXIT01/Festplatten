@@ -65,14 +65,17 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: stable
-      - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod kbd console-data
+      - run: sudo apt-get update && sudo apt-get install -y busybox-static isolinux syslinux-common grub-efi-amd64-bin grub-pc-bin grub-common xorriso mtools zstd dosfstools cpio kmod kbd console-data binutils ubuntu-keyring
       - run: sudo -E env "PATH=$PATH" VERSION="${TAG#v}" ./scripts/build-live.sh
+      - name: Dasselbe für ARM-PCs und Raspberry Pi
+        run: sudo -E env "PATH=$PATH" VERSION="${TAG#v}" ARCH=arm64 ./scripts/build-live.sh
       - run: cd dist && tar czf boot-assets.tar.gz boot-assets
       - uses: actions/upload-artifact@v5
         with:
           name: live
           path: |
             dist/fpt-live.iso
+            dist/fpt-live-arm64.iso
             dist/boot-assets.tar.gz
 
   # macOS-App ad hoc signieren (Apple Silicon verlangt eine gültige Signatur des Pakets)

@@ -80,6 +80,34 @@ func fakeWindows(t *testing.T) string {
 	return dir
 }
 
+// TestWindowsBootName: Ein Windows für ARM sucht UEFI unter einem anderen Namen als eines für Intel und AMD.
+func TestWindowsBootName(t *testing.T) {
+	for pe, want := range map[uint16]string{0x8664: "bootx64.efi", 0xAA64: "bootaa64.efi", 0x014C: "bootia32.efi"} {
+		dir := fakeWindows(t)
+		for _, f := range []string{"EFI/bootmgfw.efi", "EFI_EX/bootmgfw_EX.efi"} {
+			b := program(1)
+			binary.LittleEndian.PutUint16(b[0x84:], pe)
+			if err := os.WriteFile(filepath.Join(dir, "WINDOWS", "Boot", f), b, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		w := &WinBoot{Dir: t.TempDir(), UEFI: true, Systems: []WinRoot{{Dir: dir}}}
+		l, err := w.bootFiles()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for f := range l {
+			if strings.HasPrefix(f, "/efi/boot/") {
+				got = append(got, strings.TrimPrefix(f, "/efi/boot/"))
+			}
+		}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%#x: %v statt %s", pe, got, want)
+		}
+	}
+}
+
 func TestWindowsRepair(t *testing.T) {
 	win, esp := bcd.Partition{Disk: bcd.GUID{1}, Part: bcd.GUID{2}}, bcd.Partition{Disk: bcd.GUID{1}, Part: bcd.GUID{3}}
 	sys := ReadWinRoot(fakeWindows(t), win)

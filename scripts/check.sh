@@ -99,6 +99,12 @@ if [ $VOLL = 1 ]; then
     else
       echo "– VM-Test übersprungen (braucht qemu-system-x86_64)"
     fi
+    lauf "Live-ISO für ARM bauen" env ARCH=arm64 ./scripts/build-live.sh
+    if command -v qemu-system-aarch64 >/dev/null; then
+      lauf "ARM-Live-System in der VM: Raspberry Pi und ARM-PC" python3 scripts/livetest-arm.py dist/fpt-live-arm64.iso
+    else
+      echo "– VM-Test für ARM übersprungen (braucht qemu-system-aarch64)"
+    fi
   else
     echo "– übersprungen (braucht root und xorriso)"
   fi
