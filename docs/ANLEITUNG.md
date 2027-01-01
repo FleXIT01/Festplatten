@@ -50,6 +50,7 @@ die Kommandozeile; in der Oberfläche heißt der Weg wie in der mittleren Spalte
 | Ist die Platte noch gesund? | Diagnose → **Gesundheit / SMART** | `fpt smart` |
 | Windows startet nach Klonen/Umbau nicht mehr | USB & Start → **Windows-Startreparatur** | `fpt bootrepair` |
 | Rechner (Linux oder Windows) startet nicht mehr | Vom Live-Stick: USB & Start → **System startet nicht** ([Anleitung](#mein-rechner-startet-nicht-mehr)) | `fpt sysrepair` |
+| Windows startet nicht, Systemdateien sind zerstört | USB & Start → **Windows-Reparatur-Stick** ([Anleitung](#windows-der-reparatur-stick)) | `fpt usb windows ISO GERÄT --repair` |
 | Bootfähigen USB-Stick erstellen | USB & Start → **Stick erstellen** | `fpt usb` |
 
 Jede dieser Aufgaben ist unten ausführlich beschrieben; ganz durchgespielte Beispiele mit allen
@@ -222,7 +223,8 @@ starten Sie fpt direkt von einem USB-Stick:
    **Neue fpt-Version?** Den Stick nicht neu erstellen, sondern **USB & Start** → **fpt-Live-Stick
    aktualisieren** wählen: fpt ersetzt nur, was sich geändert hat (geht auch im Live-System, Menüpunkt 13 → 7).
 3. Den Stick in den defekten Rechner stecken und beim Einschalten das **Startmenü** öffnen
-   (je nach Hersteller **F12**, **F11**, **F8**, **Esc** oder **F9**), dann den USB-Stick wählen.
+   (je nach Hersteller **F12**, **F11**, **F8**, **Esc** oder **F9**), dann den USB-Stick wählen. Beim Raspberry Pi
+   gibt es kein Startmenü, siehe [Raspberry Pi](#raspberry-pi).
 4. Das Live-System startet mit deutscher Tastatur direkt in fpt (Menü in Textform; die Befehle
    entsprechen den Aufgaben in der Oberfläche).
 5. **Bequemer am Handy:** Im Startmenü **„Fernbedienung per Handy/Laptop“** wählen (oder im Menü Punkt
@@ -399,15 +401,20 @@ Auch aus CDs, ISO-Abbildern und SquashFS-Dateien lassen sich Dateien holen. Dort
 
 ### Mein Rechner startet nicht mehr
 
-fpt kann ein installiertes **Linux** auf Intel- und AMD-Rechnern wieder zum Starten bringen, auch wenn Kernel, Treiber,
-Startdateien oder Teile des Grundsystems kaputt sind. Bei **Windows** erneuert es die Startdateien und das Startmenü.
-Das geht nur vom **fpt-Live-Stick** aus: Ein laufendes System kann sich nicht selbst reparieren.
+fpt kann ein installiertes **Linux** wieder zum Starten bringen, auch wenn Kernel, Treiber, Startdateien oder Teile
+des Grundsystems kaputt sind: auf Intel- und AMD-Rechnern, auf dem **Raspberry Pi** und auf **ARM-PCs**, auch bei
+**Alpine** und **Void**. Bei **Windows** erneuert es die Startdateien und das Startmenü. Sind bei Windows auch
+Systemdateien zerstört, nimmst du den [Windows-Reparatur-Stick](#windows-der-reparatur-stick).
 
-1. **Stick erstellen** – an einem Rechner, der funktioniert: **USB & Start** → **fpt-Live-Stick erstellen**. Ein älterer
-   Stick kennt die Reparatur noch nicht: zuerst **fpt-Live-Stick aktualisieren**.
+Dafür startest du den kaputten Rechner vom **fpt-Live-Stick** (bei zerstörten Windows-Systemdateien vom
+Reparatur-Stick): Ein laufendes System kann sich nicht selbst reparieren.
+
+1. **Stick erstellen** – an einem Rechner, der funktioniert: **USB & Start** → **fpt-Live-Stick erstellen**. Für
+   Intel und AMD bleibt **Für welchen Rechner?** wie vorgegeben, für ARM siehe [Raspberry Pi](#raspberry-pi) und
+   [ARM-PC](#arm-pc). Ein älterer Stick kennt nicht alles: zuerst **fpt-Live-Stick aktualisieren**.
 2. **Vom Stick starten** – am defekten Rechner, siehe [Live-System](#rechner-startet-nicht-mehr-live-system).
 3. **Internet** – zum Reparieren von Linux holt fpt die Originalpakete aus dem Netz. Netzwerkkabel anstecken oder im
-   Menü Punkt **25** „Netzwerk & WLAN“ wählen. Für Windows braucht es kein Internet.
+   Menü Punkt **25** „Netzwerk & WLAN“ wählen. Für die Windows-Startdateien braucht es kein Internet.
 4. **Menüpunkt 29 „System startet nicht mehr“** → **1) Untersuchen und reparieren**, dann das Laufwerk wählen. Bei einem
    verschlüsselten System fragt fpt nach dem Kennwort.
 5. **Untersuchen** – dabei wird nur gelesen. fpt sagt, was kaputt ist.
@@ -434,18 +441,75 @@ fpt sysrepair /dev/sda --undo      # nimmt die letzte Reparatur zurück
 Meldet fpt, dass das **Laufwerk selbst** Zeichen eines Defekts zeigt, zuerst die Daten sichern
 (**Defektes Laufwerk sichern**) und erst danach reparieren.
 
-**Was die Reparatur nicht kann:**
+#### Raspberry Pi
+
+Für **Raspberry Pi 3, 4, 5 und Zero 2** mit Raspberry Pi OS (ab Version 12) oder Ubuntu. Ist die Startpartition
+zerstört, legt fpt sie samt Firmware, `config.txt` und `cmdline.txt` neu an. Eigene Einträge in einer zerstörten
+`config.txt` sind dann weg.
+
+1. An einem Rechner, der funktioniert: **USB & Start** → **fpt-Live-Stick erstellen** → bei **Für welchen Rechner?**
+   „**ARM-PC oder Raspberry Pi 3, 4, 5, Zero 2**“ wählen → USB-Stick oder eine zweite SD-Karte wählen → **Ausführen**.
+2. Stick oder SD-Karte mit dem Live-System in den Pi stecken.
+3. Die **kaputte SD-Karte in einen USB-Kartenleser** stecken und diesen an den Pi (eine kaputte USB-Platte direkt
+   anstecken). Nicht in den SD-Steckplatz.
+4. Bildschirm und Tastatur anschließen, dann einschalten. fpt startet.
+5. **Internet:** Netzwerkkabel anstecken oder Menüpunkt **25** (WLAN). Meldet fpt, dass der Arbeitsspeicher für die
+   WLAN-Treiber zu klein ist, nimm ein Kabel oder USB-Tethering.
+6. Weiter wie oben ab Schritt 4: Menüpunkt **29** → **1)**, das kaputte Laufwerk wählen, untersuchen, reparieren.
+7. Ausschalten, Live-Stick abziehen, die reparierte SD-Karte zurück in den SD-Steckplatz.
+
+#### ARM-PC
+
+Für ARM-Rechner mit UEFI. Den Stick erstellst du wie beim Raspberry Pi (Schritt 1). Dann wie bei Intel und AMD: im
+Startmenü des Rechners den USB-Stick wählen und Menüpunkt **29**. Nachgewiesen ist das mit Ubuntu; Debian und Fedora
+gehen denselben Weg, sind auf ARM aber noch nicht einzeln geprüft.
+
+#### Alpine und Void
+
+Dieselben Schritte wie oben. fpt holt die Originalpakete aus den Quellen von Alpine bzw. Void und prüft ihre
+Signatur, auch wenn die Paketdatenbank zerstört ist. Dafür braucht es Internet.
+
+#### Windows: der Reparatur-Stick
+
+Wenn Windows-Systemdateien oder die Registry zerstört sind oder ein Update auf halbem Weg hängt. Die Arbeit machen
+Microsofts eigene Werkzeuge (`dism`, `sfc`, `bcdboot`), die Dateien kommen aus deiner Windows-ISO.
+
+**Wichtig:** Zuerst deine Dateien sichern, wenn es geht (siehe [Defektes Laufwerk retten](#defektes-laufwerk-retten)).
+Was Windows dabei ändert, lässt sich **nicht zurücknehmen**.
+
+1. **Windows-ISO laden** (von Microsoft, möglichst die neueste): **dieselbe Ausgabe** (z. B. Home oder Pro) und
+   **Jahresversion** wie das kaputte Windows. Hat der Rechner einen **ARM-Prozessor**, brauchst du die ISO **für ARM**.
+2. An einem Rechner, der funktioniert und Internet hat: **USB & Start** → **Windows-Reparatur-Stick** → ISO und
+   USB-Stick wählen → **Ausführen**. **Der Stick wird gelöscht.** Als Befehl: `fpt usb windows ISO GERÄT --repair`.
+3. Den kaputten Rechner **vom Stick starten** (Startmenü, meist **F12**, **F11**, **F8** oder **Esc**).
+4. Kommt ein Fenster des Windows-Setups, auf **Weiter** klicken. Danach startet fpt von selbst. Installiert wird
+   nichts. Der Stick spricht die Sprache, die fpt beim Erstellen hatte.
+5. fpt sucht das kaputte Windows. Bei BitLocker fragt es nach dem Wiederherstellungsschlüssel, bei mehreren Windows,
+   welches es sein soll.
+6. fpt zeigt, was es gefunden hat, und fragt, bevor es etwas ändert. Erst nach **JA** geht es los. Vorher sichert fpt
+   die alte Registry in den Ordner `fpt-reparatur` auf dem Laufwerk. Das Ganze kann **über eine Stunde** dauern.
+7. Am Ende den Stick abziehen und mit der Eingabetaste neu starten.
+
+Meldet fpt, dass die **Startpartition fehlt oder zerstört ist**, repariere das zuerst mit dem fpt-Live-Stick
+(Menüpunkt 29) und starte danach noch einmal den Reparatur-Stick. Der Bericht liegt auf dem Stick im Ordner
+`fpt\fpt-Reparaturberichte`.
+
+#### Was die Reparatur nicht kann
 
 * Überschriebene eigene Dateien kommen nicht zurück. Eigene Dateien und Einstellungen lässt fpt, wie sie sind.
 * Nach einem Virus startet das System vielleicht wieder, sauber ist es damit nicht.
+* **32-Bit-Systeme**, **Raspberry Pi OS vor Version 12** und **Arch Linux ARM** gehen nicht.
 * macOS repariert nur Apples eigene Wiederherstellung.
-* ARM-Rechner (z. B. Raspberry Pi), Alpine und Void sind erst für 2.18.0 geplant.
 * Systeme mit schreibgeschütztem Kern (Silverblue, Bazzite, SteamOS, MicroOS) lässt fpt unverändert.
 * Gentoo, Slackware und NixOS kennt die Reparatur nicht. Dort bleibt die Datenrettung.
 
-**Wie weit ist das erprobt?** Bisher nur in virtuellen Rechnern (Ubuntu, Debian, Mint, Fedora, Rocky, openSUSE, Arch,
-Manjaro, Azure Linux, Amazon Linux), **noch nicht an echten Rechnern**. Bei Windows ist noch nicht geprüft, ob ein echtes
-Windows nach dem Neuaufbau startet. Wichtige Daten deshalb, wenn möglich, vorher sichern.
+#### Wie weit ist das erprobt?
+
+**Nur in virtuellen Rechnern, noch nicht an echten Rechnern.** Welche Systeme dort nach der Reparatur wieder
+gestartet sind, steht in [Getestete Hardware](HARDWARE.md#reparierte-systeme--repaired-systems); Raspberry Pi und
+ARM-PC sind nachgebildet. **Ob ein zerstörtes Windows danach wieder startet, ist noch nicht gezeigt.** Der
+Reparatur-Stick ist auch noch nicht mit einer echten Windows-ISO ausprobiert. Wichtige Daten deshalb, wenn möglich,
+vorher sichern.
 
 ### Laufwerk prüfen
 
@@ -546,6 +610,7 @@ Zum Sichern ohne zweites Laufwerk: **Image erstellen** speichert das ganze Laufw
 * **Windows-Installationsstick:** Windows-ISO von Microsoft herunterladen → **USB & Start** →
   **Windows-Installationsstick**. Auf Wunsch gleich mit Voreinstellungen: ohne TPM, mit lokalem Konto statt
   Microsoft-Konto, ohne Datenschutzfragen.
+* **Windows reparieren:** **Windows-Reparatur-Stick**, siehe [Anleitung](#windows-der-reparatur-stick).
 * **Linux (Ubuntu, Mint, Debian, Fedora, Raspberry Pi OS …):** **Linux-Stick erstellen** → System aus der
   Liste wählen (*PC* für normale Rechner, *ARM* für Raspberry Pi) → Stick oder SD-Karte wählen → **Ausführen**.
   fpt lädt die aktuelle Version selbst, prüft sie und kontrolliert am Ende den ganzen Stick. Sie müssen

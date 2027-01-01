@@ -45,6 +45,7 @@ command line; in the interface use the path shown in the middle column.
 | Is the drive still healthy? | Diagnostics → **Health / SMART** | `fpt smart` |
 | Windows won't boot after cloning/rebuild | USB & start → **Windows boot repair** | `fpt bootrepair` |
 | Computer (Linux or Windows) no longer boots | From the live stick: USB & boot → **System does not boot** ([steps](#my-computer-no-longer-boots)) | `fpt sysrepair` |
+| Windows does not boot, system files are destroyed | USB & boot → **Windows repair stick** ([steps](#windows-the-repair-stick)) | `fpt usb windows ISO DEVICE --repair` |
 | Create a bootable USB stick (Windows, Linux, Raspberry Pi), with presets such as local account, data storage or Wi-Fi | USB & start → **Create stick** | `fpt usb` |
 
 Each task is described in full below; complete worked examples with every step are in the
@@ -193,7 +194,8 @@ described in the [README](../README.en.md#install-with-a-package-manager-from-29
    **New fpt version?** Do not create the stick again: choose **USB & boot** → **Update fpt live
    stick**, fpt replaces only what has changed (also inside the live system, menu item 13 → 7).
 3. Plug the stick into the broken computer and open the **boot menu** when switching on (depending on
-   the vendor **F12**, **F11**, **F8**, **Esc** or **F9**), then choose the USB stick.
+   the vendor **F12**, **F11**, **F8**, **Esc** or **F9**), then choose the USB stick. A Raspberry Pi has no boot
+   menu, see [Raspberry Pi](#raspberry-pi).
 4. The live system starts straight into fpt (text menu, German keyboard). For English with a US keyboard
    choose the boot menu entry **"English, US keyboard"** (UEFI) or type `us` at the `boot:` prompt (BIOS)
    – this sets `kbd=us fpt.lang=en`.
@@ -363,15 +365,20 @@ has that the current state no longer has.
 
 ### My computer no longer boots
 
-fpt can get an installed **Linux** on Intel and AMD computers to boot again, even if the kernel, drivers, boot files or
-parts of the base system are broken. For **Windows** it renews the boot files and the boot menu. This only works from the
-**fpt live stick**: a running system cannot repair itself.
+fpt can get an installed **Linux** to boot again, even if the kernel, drivers, boot files or parts of the base system
+are broken: on Intel and AMD computers, on the **Raspberry Pi** and on **ARM PCs**, including **Alpine** and **Void**.
+For **Windows** it renews the boot files and the boot menu. If Windows system files are destroyed too, use the
+[Windows repair stick](#windows-the-repair-stick).
 
-1. **Create the stick** on a computer that works: **USB & boot** → **Create fpt live stick**. An older stick does not
-   know the repair yet: run **Update fpt live stick** first.
+To do this you boot the broken computer from the **fpt live stick** (for destroyed Windows system files from the
+repair stick): a running system cannot repair itself.
+
+1. **Create the stick** on a computer that works: **USB & boot** → **Create fpt live stick**. For Intel and AMD leave
+   **Which computer is it for?** as it is; for ARM see [Raspberry Pi](#raspberry-pi) and [ARM PC](#arm-pc). An older
+   stick does not know everything: run **Update fpt live stick** first.
 2. **Boot from the stick** on the broken computer, see [live system](#computer-no-longer-boots-live-system).
 3. **Internet:** to repair Linux, fpt downloads the original packages. Plug in a network cable or choose menu item **25**
-   “Network & Wi-Fi”. Windows needs no internet.
+   “Network & Wi-Fi”. The Windows boot files need no internet.
 4. **Menu item 29 “System no longer boots”** → **1) Examine and repair**, then choose the drive. For an encrypted system
    fpt asks for the password.
 5. **Examine:** this only reads. fpt says what is broken.
@@ -398,18 +405,73 @@ fpt sysrepair /dev/sda --undo      # takes the last repair back
 If fpt says that the **drive itself** shows signs of a defect, copy your data first (**Image failing drive**) and repair
 afterwards.
 
-**What the repair cannot do:**
+#### Raspberry Pi
+
+For **Raspberry Pi 3, 4, 5 and Zero 2** with Raspberry Pi OS (version 12 or newer) or Ubuntu. If the boot partition is
+destroyed, fpt creates it again, including firmware, `config.txt` and `cmdline.txt`. Your own entries in a destroyed
+`config.txt` are then gone.
+
+1. On a computer that works: **USB & boot** → **Create fpt live stick** → at **Which computer is it for?** choose
+   “**ARM PC or Raspberry Pi 3, 4, 5, Zero 2**” → choose a USB stick or a second SD card → **Run**.
+2. Put the stick or SD card with the live system into the Pi.
+3. Put the **broken SD card into a USB card reader** and plug that into the Pi (plug a broken USB disk in directly).
+   Not into the SD slot.
+4. Connect screen and keyboard, then switch on. fpt starts.
+5. **Internet:** plug in a network cable or use menu item **25** (Wi-Fi). If fpt says there is not enough memory for
+   the Wi-Fi drivers, use a cable or USB tethering.
+6. Go on as above from step 4: menu item **29** → **1)**, choose the broken drive, examine, repair.
+7. Switch off, pull out the live stick, put the repaired SD card back into the SD slot.
+
+#### ARM PC
+
+For ARM computers with UEFI. Create the stick as for the Raspberry Pi (step 1). Then as on Intel and AMD: choose the USB
+stick in the computer's boot menu and menu item **29**. This is proven with Ubuntu; Debian and Fedora go the same way
+but have not yet been checked on their own on ARM.
+
+#### Alpine and Void
+
+The same steps as above. fpt takes the original packages from the Alpine or Void repositories and checks their
+signature, even if the package database is destroyed. This needs the internet.
+
+#### Windows: the repair stick
+
+When Windows system files or the registry are destroyed, or an update is stuck halfway. Microsoft's own tools do the
+work (`dism`, `sfc`, `bcdboot`), and the files come from your Windows ISO.
+
+**Important:** back up your files first if you can (**Data recovery** → **Image failing drive**). What Windows changes
+here **cannot be undone**.
+
+1. **Download the Windows ISO** (from Microsoft, the newest if possible): the **same edition** (e.g. Home or Pro) and
+   **year version** as the broken Windows. If the computer has an **ARM processor**, you need the ISO **for ARM**.
+2. On a computer that works and has internet: **USB & boot** → **Windows repair stick** → choose the ISO and the USB
+   stick → **Run**. **The stick is erased.** As a command: `fpt usb windows ISO DEVICE --repair`.
+3. **Boot the broken computer from the stick** (boot menu, mostly **F12**, **F11**, **F8** or **Esc**).
+4. If a Windows Setup window appears, click **Next**. After that fpt starts by itself. Nothing is installed. The stick
+   speaks the language fpt was set to when you created it.
+5. fpt looks for the broken Windows. With BitLocker it asks for the recovery key; with several Windows it asks which
+   one.
+6. fpt shows what it has found and asks before it changes anything. It only starts after **YES**. Before that it saves
+   the old registry to the folder `fpt-reparatur` on the drive. The whole thing can take **more than an hour**.
+7. At the end pull out the stick and restart with the Enter key.
+
+If fpt says that the **boot partition is missing or destroyed**, repair that first with the fpt live stick (menu item
+29) and then start the repair stick again. The report is on the stick in the folder `fpt\fpt-Reparaturberichte`.
+
+#### What the repair cannot do
 
 * It does not bring back overwritten files of your own. It leaves your files and settings as they are.
 * After a virus the system may boot again, but it is not clean.
+* **32-bit systems**, **Raspberry Pi OS before version 12** and **Arch Linux ARM** do not work.
 * macOS can only be repaired by Apple's own recovery.
-* ARM computers (e.g. Raspberry Pi), Alpine and Void are planned for 2.18.0.
 * Systems with a read-only core (Silverblue, Bazzite, SteamOS, MicroOS) are left unchanged.
 * The repair does not know Gentoo, Slackware or NixOS. There, data recovery is what remains.
 
-**How well is this tested?** So far only in virtual machines (Ubuntu, Debian, Mint, Fedora, Rocky, openSUSE, Arch,
-Manjaro, Azure Linux, Amazon Linux), **not yet on real computers**. For Windows it has not yet been checked that a real
-Windows boots after the rebuild. So back up important data first if you can.
+#### How well is this tested?
+
+**Only in virtual machines, not yet on real computers.** Which systems booted again there after the repair is listed in
+[Tested hardware](HARDWARE.md#reparierte-systeme--repaired-systems); Raspberry Pi and ARM PC are emulated. **It has not
+been shown yet that a destroyed Windows boots again afterwards.** The repair stick has also not been tried with a real
+Windows ISO yet. So back up important data first if you can.
 
 * **Check a drive:** the overview already shows the health. For details use **Diagnostics** → **Health / SMART**
   (you can also start the drive's self-test there). **Surface scan** reads the whole drive and shows slow or bad

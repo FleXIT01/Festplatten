@@ -302,8 +302,8 @@ Vom fpt-Live-Stick aus untersucht `fpt sysrepair` ein installiertes Linux (Debia
 Fedora, openSUSE, Arch, Alpine, Void und Verwandte, auf ARM Raspberry Pi OS und Ubuntu) und repariert es; bei Windows erneuert es
 Startdateien und Startmenü. Zerstörte Windows-Systemdateien ersetzt der Reparatur-Stick aus deiner eigenen Windows-ISO
 (`fpt usb windows ISO GERÄT --repair`). Zuerst wird nur gelesen, repariert erst nach einem Ja,
-und die letzte Reparatur lässt sich zurücknehmen. Grenzen: Überschriebene eigene Dateien kommen nicht zurück, kein
-macOS, nach einem Virus ist das System nicht sauber, Systeme mit
+und die letzte Reparatur lässt sich zurücknehmen (nicht, was der Reparatur-Stick in Windows ändert). Grenzen:
+Überschriebene eigene Dateien kommen nicht zurück, kein macOS, nach einem Virus ist das System nicht sauber, Systeme mit
 schreibgeschütztem Kern bleiben unverändert. ARM, Alpine, Void und der
 Windows-Reparatur-Stick kommen mit 2.18.0. Erprobt ist die Reparatur bisher nur in virtuellen Rechnern; ob ein zerstörtes Windows
 nach der Reparatur wieder startet, ist noch nicht gezeigt.

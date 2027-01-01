@@ -2085,24 +2085,50 @@ Ob der Rechner danach startet, kreuzt du auf GitHub im Bericht an.
 
 Am besten vom fpt-Live-Stick; das laufende System kann sich nicht selbst reparieren.
 
-**Linux** (apt, rpm, pacman; Intel und AMD): fpt prüft Kernel, Treiber, Startarchiv, GRUB bzw. systemd-boot, `fstab`,
-eine volle `/boot` und die Dateien der Pakete, auch auf LUKS, LVM und btrfs. Repariert wird mit dem sanftesten Mittel,
-das reicht: älteren heilen Kernel eintragen, Kernel mit den Werkzeugen des Systems neu installieren, sonst die
-Originalpakete selbst laden, ihre Signatur prüfen und auspacken. Ohne gültige Signatur wird nichts eingebaut. Dafür
-braucht es Internet. Ist die Liste der installierten Pakete zerstört, baut fpt sie wieder auf.
+**Linux** (apt, rpm, pacman, apk, xbps; Intel, AMD und ARM): fpt prüft Kernel, Treiber, Startarchiv, GRUB bzw.
+systemd-boot, `fstab`, eine volle `/boot` und die Dateien der Pakete, auch auf LUKS, LVM und btrfs. Repariert wird mit
+dem sanftesten Mittel, das reicht: älteren heilen Kernel eintragen, Kernel mit den Werkzeugen des Systems neu
+installieren, sonst die Originalpakete selbst laden, ihre Signatur prüfen und auspacken. Ohne gültige Signatur wird
+nichts eingebaut. Dafür braucht es Internet. Ist die Liste der installierten Pakete zerstört, baut fpt sie wieder auf.
 
-**Windows:** wie bei der Startreparatur oben.
+**ARM:** Den Live-Stick dafür mit *Für welchen Rechner?* → *ARM-PC oder Raspberry Pi* erstellen
+(`fpt usb live GERÄT --arch arm64`).
+
+* **Raspberry Pi 3, 4, 5, Zero 2** (Raspberry Pi OS ab Version 12, Ubuntu): Live-Stick oder SD-Karte in den Pi, die
+  kaputte SD-Karte in einem **USB-Kartenleser** anschließen (nicht in den SD-Steckplatz), einschalten, Menüpunkt 29.
+  fpt legt auch eine zerstörte Startpartition samt Firmware, `config.txt` und `cmdline.txt` neu an.
+* **ARM-PC mit UEFI:** im Startmenü den USB-Stick wählen, dann wie bei Intel und AMD. Nachgewiesen mit Ubuntu, Debian
+  und Fedora gehen denselben Weg, sind auf ARM aber nicht einzeln geprüft.
+
+**Windows:** vom Live-Stick wie bei der Startreparatur oben (Startdateien und Startmenü).
+
+**Windows-Reparatur-Stick** (zerstörte Systemdateien oder Registry, hängendes Update):
+
+1. Windows-ISO mit **derselben Ausgabe und Jahresversion** wie das kaputte Windows laden, für einen Rechner mit
+   ARM-Prozessor die ISO für ARM.
+2. *USB & Start → Windows-Reparatur-Stick* oder `fpt usb windows ISO GERÄT --repair` (braucht Internet, der Stick wird
+   gelöscht).
+3. Den kaputten Rechner vom Stick starten, im Setup-Fenster auf *Weiter* klicken, falls es kommt. fpt startet von
+   selbst, sucht das Windows und fragt vor jeder Änderung.
+4. Microsofts Werkzeuge reparieren (`dism`, `sfc`, `bcdboot`); das kann über eine Stunde dauern. **Nicht
+   zurücknehmbar**; die alte Registry liegt danach im Ordner `fpt-reparatur` auf dem Laufwerk.
+
+Fehlt die Startpartition oder ist sie zerstört, zuerst mit dem fpt-Live-Stick reparieren. Steckt die kaputte Platte
+an einem anderen Windows-PC, geht auch dort `fpt sysrepair D: --apply` (als Administrator, mit eingelegter oder
+eingebundener passender Windows-ISO).
 
 Eigene Dateien, Programme und Einstellungen bleiben, geänderte Dateien unter `/etc` werden nicht überschrieben. Alles
 Ersetzte liegt danach unter `/var/lib/fpt-reparatur` im System (bei Windows auf der Startpartition). Zeigt das Laufwerk
 Zeichen eines Defekts, repariert fpt nicht und rät zuerst zur Datenrettung (`fpt rescue`); danach geht es mit `--force`.
 
 **Grenzen:** Überschriebene eigene Dateien kommen nicht zurück. Nach einem Virus ist das System nicht sauber. Kein
-macOS. ARM, Alpine und Void sind erst für 2.18.0 geplant. Systeme mit schreibgeschütztem Kern (Silverblue, Bazzite,
-SteamOS, MicroOS) bleiben unverändert, Gentoo, Slackware und NixOS kennt die Reparatur nicht.
+macOS. **32-Bit-Systeme**, **Raspberry Pi OS vor Version 12** und **Arch Linux ARM** gehen nicht. Systeme mit
+schreibgeschütztem Kern (Silverblue, Bazzite, SteamOS, MicroOS) bleiben unverändert, Gentoo, Slackware und NixOS kennt
+die Reparatur nicht.
 
-**Erprobt** nur in virtuellen Rechnern, nicht an echten: Ubuntu, Debian, Mint, Fedora 45, Rocky 9, openSUSE Leap 16,
-Arch, Manjaro und Azure Linux (BIOS und UEFI), Amazon Linux mit SELinux nur mit BIOS.
+**Erprobt** ist die Reparatur **nur in virtuellen Rechnern** ([Liste](HARDWARE.md#reparierte-systeme--repaired-systems);
+Raspberry Pi und ARM-PC nachgebildet). **Ob ein zerstörtes Windows danach wieder startet, ist noch nicht gezeigt**, und
+der Reparatur-Stick ist noch nicht mit einer echten Windows-ISO ausprobiert.
 
 ### Fotos sortieren und Duplikate finden
 

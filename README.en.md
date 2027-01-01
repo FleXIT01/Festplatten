@@ -229,7 +229,8 @@ From the fpt live stick, `fpt sysrepair` examines an installed Linux (Debian, Ub
 Void and relatives, on ARM Raspberry Pi OS and Ubuntu) and repairs it; for Windows it renews the boot files and the boot menu.
 Destroyed Windows system files are replaced by the repair stick made from your own Windows ISO
 (`fpt usb windows ISO DEVICE --repair`). It reads first, repairs only after a yes, and the last repair can
-be undone. Limits: your own overwritten files do not come back, no macOS, after a virus the system is not clean, systems with a read-only core are left unchanged. ARM, Alpine, Void and the
+be undone (not what the repair stick changes inside Windows).
+Limits: your own overwritten files do not come back, no macOS, after a virus the system is not clean, systems with a read-only core are left unchanged. ARM, Alpine, Void and the
 Windows repair stick arrive with 2.18.0. So far the repair has only been tested in virtual machines; that a destroyed Windows
 boots again after the repair has not been shown yet.
 [Step by step](docs/GUIDE.md#my-computer-no-longer-boots)
