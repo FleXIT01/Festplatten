@@ -90,6 +90,17 @@ def pc():
     vm.end()
 
 
+def cd():
+    """Als CD, so wie in einer virtuellen Maschine."""
+    fw = "/usr/share/AAVMF/AAVMF_CODE.fd"
+    if not os.path.exists(fw):
+        return
+    vm = VM("cd", ["-M", "virt", "-cpu", "cortex-a72", "-m", "1024", "-drive", "if=pflash,format=raw,readonly=on,file=" + fw,
+                   "-device", "virtio-scsi-pci", "-drive", "if=none,id=c,media=cdrom,readonly=on,format=raw,file=" + iso, "-device", "scsi-cd,drive=c", "-nic", "none"])
+    check(vm.wait(r"Festplatten-Toolkit \(fpt\) Live", 300), "ARM-PC: startet auch von CD")
+    vm.end()
+
+
 def pi():
     off = None
     with open(iso, "rb") as f:
@@ -106,6 +117,8 @@ def pi():
     check(not missing, "Raspberry Pi: Startpartition vollständig" + (", es fehlt: " + ", ".join(missing) if missing else ""))
     for n in ["kernel8.img", "initramfs8", "bcm2710-rpi-3-b.dtb", "cmdline.txt"]:
         subprocess.run(["mcopy", "-n", "-i", img, "::" + n, d + "/"], check=True)
+    # Am Pi 3 gehört dieser Anschluss dem Bluetooth, dann gibt es dort keine Eingabe. Nur für den Test: Bluetooth weg.
+    subprocess.run(["fdtput", "-r", d + "/bcm2710-rpi-3-b.dtb", "/soc/serial@7e201000/bluetooth"], check=True)
     cmd = re.sub(r"console=\S+", "", open(d + "/cmdline.txt").read()).strip()
     sd = os.path.join(tmp, "sd.img")
     open(sd, "wb").truncate(512 << 20)
@@ -128,7 +141,7 @@ def pi():
 
 
 before = digest()
-ts = [threading.Thread(target=pc), threading.Thread(target=pi)]
+ts = [threading.Thread(target=pc), threading.Thread(target=pi), threading.Thread(target=cd)]
 [t.start() for t in ts]; [t.join() for t in ts]
 check(digest() == before, "Das Abbild ist unverändert")
 print("Protokolle:", tmp)

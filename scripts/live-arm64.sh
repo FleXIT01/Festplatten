@@ -147,10 +147,20 @@ arm_medium() {
   mb=$(du -sm "$fat" | cut -f1); mb=$((mb + mb / 20 + 24))
   truncate -s "${mb}M" "$img"
   mkfs.vfat -F 32 -s 4 -n FPT_LIVE "$img" >/dev/null # 2 KiB je Block: genug Blöcke für FAT32, das manche Firmware verlangt
+  live_id > "$fat/boot/fpt-live-arm.id"
   for f in "$fat"/* "$fat"/.disk; do mcopy -s -o -i "$img" "$f" ::/; done
+  # Manche Firmware liest auch auf einem USB-Stick zuerst den Startkatalog einer CD, und dort passt die große Partition
+  # nicht hinein (höchstens 32 MB). Also liegt im Katalog nur das Startprogramm, das auf die Partition weiterleitet. So
+  # startet das Abbild auch als CD in einer virtuellen Maschine.
+  mkdir -p "$WORK/efi/boot/grub"
+  cp -a "$fat/EFI" "$WORK/efi/"
+  printf 'search --no-floppy --set=root --file /boot/fpt-live-arm.id\nset prefix=($root)/boot/grub\nconfigfile /boot/grub/grub.cfg\n' > "$WORK/efi/boot/grub/grub.cfg"
+  truncate -s 16M "$iso/boot/efi.img"
+  mkfs.vfat "$iso/boot/efi.img" >/dev/null
+  mcopy -s -i "$iso/boot/efi.img" "$WORK/efi/EFI" "$WORK/efi/boot" ::/
   # Partition 1 der Tabelle (MBR, FAT32) ist die Startpartition: Dort sucht der Raspberry Pi, und UEFI findet EFI/BOOT.
   xorriso -as mkisofs -quiet -iso-level 3 -V FPT_ARM64 -o "$OUT/fpt-live-arm64.iso" \
-    -append_partition 1 0x0c "$img" -c boot/boot.cat -e --interval:appended_partition_1:all:: -no-emul-boot "$iso"
+    -append_partition 1 0x0c "$img" -c boot/boot.cat -e boot/efi.img -no-emul-boot "$iso"
   if [ -n "${SUDO_UID:-}" ] && [ -n "${SUDO_GID:-}" ]; then chown -R "$SUDO_UID:$SUDO_GID" "$OUT"; fi
   echo "Fertig: $OUT/fpt-live-arm64.iso ($(du -h "$OUT/fpt-live-arm64.iso" | cut -f1))"
 }
