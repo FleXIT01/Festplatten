@@ -52,7 +52,7 @@ if o.mb and subprocess.run(["stat", "-f", "-c", "%T", o.ordner or tempfile.gette
     sys.exit("Der Ordner liegt im Arbeitsspeicher, geschriebene Dateien zählten dann mit. Mit --ordner einen auf einem Laufwerk nennen.")
 procs = cgroup(o.mb) if o.mb else None
 work = tempfile.mkdtemp(prefix="fpt-schwach-", dir=o.ordner)
-env = dict(os.environ, HOME=work, FPT_KEY="Testkennwort-1", FPT_LANG="de")
+env = dict(os.environ, HOME=work, XDG_CONFIG_HOME=os.path.join(work, ".config"), FPT_KEY="Testkennwort-1", FPT_LANG="de")
 fehler = []
 
 
