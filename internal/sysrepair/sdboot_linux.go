@@ -13,7 +13,7 @@ import (
 // systemd-boot ist das zweite verbreitete Startprogramm: ein einzelnes Programm auf der EFI-Partition und je Kernel eine
 // kleine Datei. Wer es benutzt, soll kein GRUB daneben bekommen.
 
-const sdbootFile = "/usr/lib/systemd/boot/efi/systemd-bootx64.efi"
+const sdbootDir = "/usr/lib/systemd/boot/efi"
 
 // usesSDBoot: Es gibt Spuren von systemd-boot und kein GRUB.
 func (d *repair) usesSDBoot(esp string) bool {
@@ -25,16 +25,17 @@ func (d *repair) usesSDBoot(esp string) bool {
 			return false
 		}
 	}
-	return len(glob(d.root, esp+"/loader", "*")) > 0 || len(glob(d.root, esp+"/EFI/systemd", "*")) > 0 || len(glob(d.root, path.Dir(sdbootFile), "*")) > 0
+	return len(glob(d.root, esp+"/loader", "*")) > 0 || len(glob(d.root, esp+"/EFI/systemd", "*")) > 0 || len(glob(d.root, sdbootDir, "*")) > 0
 }
 
 func (d *repair) sdbootFaults(esp string) []string {
 	var out []string
-	want, err := readFile(d.root, sdbootFile)
+	cpu := machineOf(d.Arch)
+	want, err := readFile(d.root, sdbootDir+"/"+cpu.sdboot())
 	good := false
-	for _, f := range []string{"/EFI/systemd/systemd-bootx64.efi", "/EFI/BOOT/BOOTX64.EFI"} {
+	for _, f := range []string{"/EFI/systemd/" + cpu.sdboot(), "/EFI/BOOT/" + cpu.boot()} {
 		b, rerr := readFile(d.root, esp+f)
-		good = good || rerr == nil && checkPE(b) && (err != nil || len(b) >= len(want)/2)
+		good = good || rerr == nil && cpu.checkPE(b) && (err != nil || len(b) >= len(want)/2)
 	}
 	if !good {
 		out = append(out, ui.T("auf der EFI-Partition fehlt systemd-boot oder es ist beschädigt"))
@@ -82,15 +83,16 @@ func (d *repair) sdbootEntryOK(esp string, m map[string]string) bool {
 }
 
 func (d *repair) fixSDBoot(esp string) error {
-	b, err := readFile(d.root, sdbootFile)
-	if err != nil || !checkPE(b) {
+	cpu := machineOf(d.Arch)
+	b, err := readFile(d.root, sdbootDir+"/"+cpu.sdboot())
+	if err != nil || !cpu.checkPE(b) {
 		return errSDBoot
 	}
 	d.log("Ich richte systemd-boot neu ein.")
 	exe := func(tmp string) error { return os.Chmod(tmp, 0o700) }
-	files := []string{"/EFI/systemd/systemd-bootx64.efi"}
+	files := []string{"/EFI/systemd/" + cpu.sdboot()}
 	if !d.hasFallback(esp + "/EFI/BOOT") {
-		files = append(files, "/EFI/BOOT/BOOTX64.EFI")
+		files = append(files, "/EFI/BOOT/"+cpu.boot())
 	}
 	for _, f := range files {
 		if err := d.mkdirs(esp, path.Dir(f)); err != nil {
@@ -165,10 +167,11 @@ func (d *repair) mkdirs(base, p string) error {
 
 // hasFallback: Am Standardplatz liegt schon ein Startprogramm, vielleicht das eines anderen Systems. Das bleibt.
 func (d *repair) hasFallback(boot string) bool {
+	cpu := machineOf(d.Arch)
 	for _, f := range glob(d.root, boot, "*") {
-		if strings.EqualFold(path.Base(f), "BOOTX64.EFI") {
+		if strings.EqualFold(path.Base(f), cpu.boot()) {
 			b, err := readFile(d.root, f)
-			return err == nil && checkPE(b)
+			return err == nil && cpu.checkPE(b)
 		}
 	}
 	return false

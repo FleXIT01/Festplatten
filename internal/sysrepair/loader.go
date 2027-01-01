@@ -29,7 +29,8 @@ type grubNames struct {
 	dir, install string
 	config       []string // Befehl, der das Startmenü baut
 	bios, uefi   []string // Pakete, das wichtigste zuerst
-	signed       bool     // für UEFI kommt GRUB fertig aus dem Paket, seine Teile liegen nicht unter /boot
+	cpu          machine
+	signed       bool // für UEFI kommt GRUB fertig aus dem Paket, seine Teile liegen nicht unter /boot
 }
 
 // Area ist ein Bereich des Laufwerks in Bytes.
@@ -63,22 +64,15 @@ func (l Layout) hasGrub() bool { return bytes.Contains(l.BootCode, []byte("GRUB"
 
 // Targets sagt, für welche Startarten GRUB auf dieses System gehört. Ein fremder Startbereich (z. B. von Windows) bleibt
 // unberührt, solange nichts dafür spricht, dass dort GRUB war.
-func (l Layout) Targets(installed func(pkg string) bool, bootDir func(target string) bool) (bios, uefi bool) {
+func (l Layout) Targets(cpu machine, installed func(pkg string) bool, bootDir func(target string) bool) (bios, uefi bool) {
 	bios = installed("grub-pc") || l.hasGrub() || bootDir("i386-pc")
-	uefi = l.ESP != "" && (installed("grub-efi-amd64") || bootDir("x86_64-efi"))
+	uefi = l.ESP != "" && (installed("grub-efi-"+cpu.deb) || bootDir(cpu.target))
+	bios = bios && cpu.bios
 	if !bios && !uefi {
 		uefi = l.ESP != ""
-		bios = len(l.Areas) > 1 && (l.Table == "gpt" || !uefi)
+		bios = cpu.bios && len(l.Areas) > 1 && (l.Table == "gpt" || !uefi)
 	}
 	return bios && len(l.Areas) > 1, uefi
-}
-
-func checkPE(b []byte) bool {
-	if len(b) < 0x100 || b[0] != 'M' || b[1] != 'Z' {
-		return false
-	}
-	o := int(binary.LittleEndian.Uint32(b[0x3C:]) & 0xFFFFFF)
-	return o+6 < len(b) && string(b[o:o+4]) == "PE\x00\x00" && binary.LittleEndian.Uint16(b[o+4:]) == 0x8664
 }
 
 // loaderFaults prüft die Startprogramme; leer heißt in Ordnung.
@@ -96,14 +90,14 @@ func loaderFaults(root string, g grubNames, l Layout, r io.ReaderAt, bios, uefi 
 	if uefi {
 		good := false
 		for _, f := range glob(root, l.ESP+"/EFI", "*") {
-			for _, n := range []string{"grubx64.efi", "shimx64.efi"} {
+			for _, n := range []string{g.cpu.grub(), g.cpu.shim()} {
 				b, err := readFile(root, f+"/"+n)
 				if err != nil {
 					continue
 				}
-				if !checkPE(b) {
+				if !g.cpu.checkPE(b) {
 					out = append(out, ui.Tf("%s ist beschädigt", f+"/"+n))
-				} else if n == "grubx64.efi" {
+				} else if n == g.cpu.grub() {
 					good = true
 				}
 			}
@@ -112,7 +106,7 @@ func loaderFaults(root string, g grubNames, l Layout, r io.ReaderAt, bios, uefi 
 			out = append(out, ui.T("auf der EFI-Partition fehlt GRUB"))
 		}
 		if !g.signed {
-			out = append(out, moduleFaults(root, dir, "x86_64-efi")...)
+			out = append(out, moduleFaults(root, dir, g.cpu.target)...)
 		}
 	}
 	return append(out, configFaults(root, dir)...)

@@ -69,6 +69,9 @@ func Diagnose(m *Mounted, arch string) (*Report, error) {
 	if d == nil {
 		return r, ErrUnknownSystem
 	}
+	if err := checkMachine(m.Root, arch); err != nil {
+		return r, err
+	}
 	pkgs, from, err := d.fam.list()
 	if err != nil {
 		return nil, err

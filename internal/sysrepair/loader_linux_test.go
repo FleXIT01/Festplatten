@@ -98,18 +98,21 @@ func TestTargets(t *testing.T) {
 	none := func(string) bool { return false }
 	is := func(n string) func(string) bool { return func(s string) bool { return s == n } }
 	for i, c := range []struct {
+		cpu        machine
 		l          Layout
 		pkg, dir   func(string) bool
 		bios, uefi bool
 	}{
-		{Layout{"mbr", "", grub, two}, none, none, true, false},
-		{Layout{"mbr", "", win, two}, is("grub-pc"), none, true, false},
-		{Layout{"gpt", "/boot/efi", win, two[:1]}, is("grub-efi-amd64"), none, false, true}, // Windows daneben
-		{Layout{"mbr", "/boot/efi", win, two}, none, none, false, true},
-		{Layout{"gpt", "/boot/efi", win, two}, none, none, true, true},
-		{Layout{"gpt", "", win, two[:1]}, none, is("i386-pc"), false, false},
+		{amd64, Layout{"mbr", "", grub, two}, none, none, true, false},
+		{amd64, Layout{"mbr", "", win, two}, is("grub-pc"), none, true, false},
+		{amd64, Layout{"gpt", "/boot/efi", win, two[:1]}, is("grub-efi-amd64"), none, false, true}, // Windows daneben
+		{amd64, Layout{"mbr", "/boot/efi", win, two}, none, none, false, true},
+		{amd64, Layout{"gpt", "/boot/efi", win, two}, none, none, true, true},
+		{amd64, Layout{"gpt", "", win, two[:1]}, none, is("i386-pc"), false, false},
+		{arm64, Layout{"gpt", "/boot/efi", win, two}, is("grub-efi-arm64"), none, false, true},
+		{arm64, Layout{"mbr", "", grub, two}, none, none, false, false}, // ARM kennt kein BIOS
 	} {
-		if b, u := c.l.Targets(c.pkg, c.dir); b != c.bios || u != c.uefi {
+		if b, u := c.l.Targets(c.cpu, c.pkg, c.dir); b != c.bios || u != c.uefi {
 			t.Errorf("%d: bios %v uefi %v", i, b, u)
 		}
 	}

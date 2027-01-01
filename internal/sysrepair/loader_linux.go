@@ -87,7 +87,7 @@ func (d *repair) loaderState(dev string) (l Layout, bios, uefi bool, faults []st
 		return l, false, true, d.sdbootFaults(l.ESP), nil
 	}
 	g := d.fam.grub()
-	bios, uefi = l.Targets(func(n string) bool {
+	bios, uefi = l.Targets(g.cpu, func(n string) bool {
 		if n == "grub-pc" {
 			return d.installed(n) || strings.HasPrefix(g.bios[0], "grub2") && d.installed(g.bios[0])
 		}
@@ -105,7 +105,7 @@ func (d *repair) loaderState(dev string) (l Layout, bios, uefi bool, faults []st
 	}
 	defer f.Close()
 	faults = loaderFaults(d.root, g, l, f, bios, uefi)
-	if uefi && (g.signed || d.installed("grub-efi-amd64-signed")) && !d.stubOK(l.ESP) {
+	if uefi && (g.signed || d.installed("grub-efi-"+g.cpu.deb+"-signed")) && !d.stubOK(l.ESP) {
 		faults = append(faults, ui.T("auf der EFI-Partition fehlt der Verweis auf das Startmenü oder er zeigt ins Leere"))
 	}
 	return
@@ -191,13 +191,14 @@ func (d *repair) loader(in *Inside) error {
 
 // installEFI legt GRUB mit seinem eigenen Werkzeug auf die EFI-Partition.
 func (d *repair) installEFI(in *Inside, esp string) error {
-	tool := d.fam.grub().install
+	g := d.fam.grub()
+	tool := g.install
 	d.log("Ich installiere GRUB für den Start über UEFI neu.")
 	if err := d.txn.guardTree(esp + "/EFI"); err != nil {
 		return err
 	}
 	fallback := d.hasFallback(esp + "/EFI/BOOT")
-	args := []string{"--target=x86_64-efi", "--efi-directory=" + esp, "--recheck"}
+	args := []string{"--target=" + g.cpu.target, "--efi-directory=" + esp, "--recheck"}
 	help, _ := in.Run(time.Minute, tool, "--help")
 	if strings.Contains(help, "--force-extra-removable") { // damit der Rechner auch ohne Eintrag im UEFI-Menü startet
 		args = append(args, "--force-extra-removable")
@@ -229,9 +230,9 @@ func (d *repair) grubPackages(in *Inside, n grubNames, bios, uefi bool) error {
 		need bool
 		dir  string
 		pkgs []string
-	}{{bios, "i386-pc", n.bios}, {uefi, "x86_64-efi", n.uefi}} {
+	}{{bios, "i386-pc", n.bios}, {uefi, n.cpu.target, n.uefi}} {
 		have := len(grubModules(d.root, g.dir)) > 0
-		if n.signed && g.dir == "x86_64-efi" {
+		if n.signed && g.dir == n.cpu.target {
 			have = d.installed(n.uefi[0])
 		}
 		if g.need && !have {

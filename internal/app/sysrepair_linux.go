@@ -37,8 +37,8 @@ func repairSystems(paths []string, partN int, do repairJob) (err error) {
 	if os.Geteuid() != 0 {
 		return errors.New("die Systemreparatur braucht Administratorrechte (sudo)")
 	}
-	if runtime.GOARCH != "amd64" {
-		return errors.New("die Systemreparatur gibt es vorerst nur für Rechner mit Intel oder AMD (64 Bit)")
+	if runtime.GOARCH != "amd64" && runtime.GOARCH != "arm64" {
+		return errors.New("die Systemreparatur gibt es nur für Rechner mit 64 Bit (Intel, AMD oder ARM)")
 	}
 	write := do.apply || do.undo
 	if len(paths) == 0 {

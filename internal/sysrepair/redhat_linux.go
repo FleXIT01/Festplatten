@@ -64,7 +64,7 @@ func (d *redhat) open() error {
 	for _, p := range d.pkgs {
 		have[p.Name] = true
 	}
-	arch := map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[d.Arch]
+	arch := machineOf(d.Arch).rpm
 	if err := d.newSources(pkgrepo.LostRPMSources(d.root, arch)); err != nil {
 		return err
 	}
@@ -138,12 +138,13 @@ func globDirs(root, pat string) []string {
 }
 
 func (d *redhat) grub() grubNames {
-	g := grubNames{dir: "/boot/grub2", install: "grub2-install", config: []string{"grub2-mkconfig", "-o", "/boot/grub2/grub.cfg"}, signed: true,
-		bios: []string{"grub2-pc", "grub2-pc-modules"}, uefi: []string{"grub2-efi-x64", "shim-x64"}}
+	m := machineOf(d.Arch)
+	g := grubNames{cpu: m, dir: "/boot/grub2", install: "grub2-install", config: []string{"grub2-mkconfig", "-o", "/boot/grub2/grub.cfg"}, signed: true,
+		bios: []string{"grub2-pc", "grub2-pc-modules"}, uefi: []string{"grub2-efi-" + m.efi, "shim-" + m.efi}}
 	rel := pkgrepo.OSRelease(d.root)
 	switch {
 	case strings.Contains(" "+rel["ID"]+" "+rel["ID_LIKE"]+" ", "suse"):
-		g.bios, g.uefi, g.signed = []string{"grub2-i386-pc"}, []string{"grub2-x86_64-efi", "shim"}, false
+		g.bios, g.uefi, g.signed = []string{"grub2-i386-pc"}, []string{"grub2-" + m.target, "shim"}, false
 	case rel["ID"] == "azurelinux" || rel["ID"] == "mariner":
 		g.bios, g.uefi = []string{"grub2-pc"}, []string{"grub2-efi-binary", "shim"}
 	}
@@ -275,10 +276,10 @@ func (d *redhat) grubEFI(in *Inside, esp string) error {
 	if err := d.packagedEFI(esp); err != nil {
 		return err
 	}
-	boot := esp + "/EFI/BOOT"
+	boot, cpu := esp+"/EFI/BOOT", d.fam.grub().cpu
 	for _, f := range glob(d.root, esp+"/EFI", "*") {
-		b, err := readFile(d.root, f+"/grubx64.efi")
-		if err != nil || !checkPE(b) {
+		b, err := readFile(d.root, f+"/"+cpu.grub())
+		if err != nil || !cpu.checkPE(b) {
 			continue
 		}
 		dir := f
@@ -299,7 +300,7 @@ func (d *redhat) grubEFI(in *Inside, esp string) error {
 			if err := d.mkdirs(esp, "/EFI/BOOT"); err != nil {
 				return err
 			}
-			if err := d.txn.WriteFile(boot+"/BOOTX64.EFI", bytes.NewReader(b), func(tmp string) error { return os.Chmod(tmp, 0o700) }); err != nil {
+			if err := d.txn.WriteFile(boot+"/"+cpu.boot(), bytes.NewReader(b), func(tmp string) error { return os.Chmod(tmp, 0o700) }); err != nil {
 				return err
 			}
 		}

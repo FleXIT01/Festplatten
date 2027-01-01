@@ -43,8 +43,9 @@ func (d *debian) kernelNames() []string {
 func (d *debian) clean() []string { return glob(d.root, "/var/cache/apt/archives", "*.deb") }
 
 func (d *debian) grub() grubNames {
-	return grubNames{dir: "/boot/grub", install: "grub-install", config: []string{"update-grub"}, bios: []string{"grub-pc-bin", "grub2-common"},
-		uefi: []string{"grub-efi-amd64-bin", "grub-efi-amd64-signed", "shim-signed", "grub2-common"}}
+	m := machineOf(d.Arch)
+	return grubNames{cpu: m, dir: "/boot/grub", install: "grub-install", config: []string{"update-grub"}, bios: []string{"grub-pc-bin", "grub2-common"},
+		uefi: []string{"grub-efi-" + m.deb + "-bin", "grub-efi-" + m.deb + "-signed", "shim-signed", "grub2-common"}}
 }
 
 func (d *debian) initrd(in *Inside, k *Kernel) error {

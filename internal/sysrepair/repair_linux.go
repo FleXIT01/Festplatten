@@ -77,6 +77,9 @@ func newRepair(root string, o *Options) *repair {
 	case "rpm":
 		r.fam = &redhat{repair: r}
 	case "pacman":
+		if machineOf(o.Arch) == arm64 { // Arch Linux ARM ist ein eigenes Projekt mit anderen Quellen und Schlüsseln
+			return nil
+		}
 		r.fam = &arch{repair: r}
 	default:
 		return nil
@@ -107,6 +110,9 @@ func Repair(root string, o Options) (*Result, error) {
 	d := newRepair(root, &o)
 	if d == nil {
 		return nil, ErrUnknownSystem
+	}
+	if err := checkMachine(root, o.Arch); err != nil {
+		return nil, err
 	}
 	pkgs, from, err := d.fam.list()
 	if err != nil {

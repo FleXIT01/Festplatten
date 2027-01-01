@@ -68,7 +68,7 @@ func (d *arch) open() error {
 	if err := d.newSources(pkgrepo.LostPacmanSources(d.root)...); err != nil {
 		return err
 	}
-	p, err := pkgrepo.OpenPacman(d.Client, d.root, map[string]string{"amd64": "x86_64", "arm64": "aarch64"}[d.Arch], func(n string) bool { return d.traced || have[n] || strings.HasPrefix(n, "linux") })
+	p, err := pkgrepo.OpenPacman(d.Client, d.root, machineOf(d.Arch).rpm, func(n string) bool { return d.traced || have[n] || strings.HasPrefix(n, "linux") })
 	if err != nil {
 		return fmt.Errorf("Paketquellen: %w", err)
 	}
@@ -133,7 +133,7 @@ func (d *arch) clean() []string {
 }
 
 func (d *arch) grub() grubNames {
-	return grubNames{dir: "/boot/grub", install: "grub-install", config: []string{"grub-mkconfig", "-o", "/boot/grub/grub.cfg"},
+	return grubNames{cpu: machineOf(d.Arch), dir: "/boot/grub", install: "grub-install", config: []string{"grub-mkconfig", "-o", "/boot/grub/grub.cfg"},
 		bios: []string{"grub"}, uefi: []string{"grub", "efibootmgr"}}
 }
 

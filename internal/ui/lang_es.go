@@ -4644,7 +4644,6 @@ var esPairs = [...][2]string{
 	{"the Windows registry is damaged: %s", "el registro de Windows está dañado: %s"},
 	{"the backup of the boot area is incomplete", "la copia de la zona de arranque está incompleta"},
 	{"the system repair needs administrator rights (sudo)", "la reparación del sistema necesita permisos de administrador (sudo)"},
-	{"for now the system repair exists only for computers with Intel or AMD (64-bit)", "de momento la reparación del sistema solo existe para equipos con Intel o AMD (64 bits)"},
 	{"the system repair runs only under Linux – easiest from the fpt live stick", "la reparación del sistema solo funciona en Linux – lo más fácil desde la memoria live de fpt"},
 	{"the drivers (modules) are missing", "faltan los controladores (módulos)"},
 	{"the boot file template in \\Windows\\Boot is missing: %w", "falta la plantilla de los archivos de arranque en \\Windows\\Boot: %w"},
@@ -4707,6 +4706,11 @@ var esPairs = [...][2]string{
 	{"There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again.", "No hay internet. Primero elige en el menú el punto %d «Red y Wi-Fi», conéctate y vuelve a intentarlo aquí."},
 	{"The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards.", "La propia unidad muestra señales de avería. Primero rescata los datos (punto %d del menú) y solo después repara."},
 	{"%w\nThe encryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt encrypt %s --resume", "%w\nEl cifrado sigue interrumpido; los archivos no se podrán leer hasta que termine. ¡NO formatear! Continuar con la contraseña correcta: fpt encrypt %s --resume"},
+	{"this system is built for ARM (e.g. Raspberry Pi), but this computer runs on Intel or AMD. Start the ARM live stick on the device itself", "este sistema está hecho para ARM (p. ej. Raspberry Pi), pero este ordenador usa Intel o AMD. Arranca el lápiz live ARM en el propio dispositivo"},
+	{"this system is built for Intel or AMD, but this is an ARM computer. Start the normal live stick on the computer itself", "este sistema está hecho para Intel o AMD, pero este es un ordenador ARM. Arranca el lápiz live normal en el propio ordenador"},
+	{"this system is built for a processor (%s) that the repair does not support", "este sistema está hecho para un procesador (%s) que la reparación no conoce"},
+	{"system repair is only available for 64-bit computers (Intel, AMD or ARM)", "la reparación del sistema solo existe para ordenadores de 64 bits (Intel, AMD o ARM)"},
+	{"the compressed content is damaged", "el contenido comprimido está dañado"},
 }
 
 func init() { register("es", esPairs[:]) }

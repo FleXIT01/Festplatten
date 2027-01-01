@@ -32,7 +32,7 @@ type Kernel struct {
 // OK: Mit diesem Kernel kann das System starten.
 func (k *Kernel) OK() bool { return len(k.Faults) == 0 }
 
-// checkImage prüft den Aufbau eines Kernels für x86 (bzImage). Einzelne falsche Bytes findet nur die Prüfsumme des Pakets.
+// checkImage prüft den Aufbau eines Kernels für x86 (bzImage) oder ARM. Einzelne falsche Bytes findet nur die Prüfsumme des Pakets.
 func checkImage(p string) error {
 	f, err := os.Open(p)
 	if err != nil {
@@ -43,12 +43,20 @@ func checkImage(p string) error {
 	if err != nil {
 		return err
 	}
+	if known, err := checkARM(f, st.Size()); err != nil && known {
+		return err
+	} else if known {
+		return readable(f)
+	}
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return err
+	}
 	var h [0x210]byte
 	if _, err := io.ReadFull(f, h[:]); err != nil {
 		return errors.New("viel zu klein")
 	}
 	if h[0x1fe] != 0x55 || h[0x1ff] != 0xaa || string(h[0x202:0x206]) != "HdrS" {
-		return errors.New("kein Kernel, der Anfang ist zerstört")
+		return errNoKernel
 	}
 	setup := int64(h[0x1f1])
 	if setup == 0 {
@@ -57,8 +65,16 @@ func checkImage(p string) error {
 	if want := (setup+1)*512 + int64(binary.LittleEndian.Uint32(h[0x1f4:]))*16; st.Size() < want {
 		return fmt.Errorf("abgeschnitten, %d von %d Bytes", st.Size(), want)
 	}
-	// Auch dahinter muss alles lesbar sein.
-	if _, err := io.Copy(io.Discard, f); err != nil {
+	return readable(f)
+}
+
+// readable: Auch hinter dem Kopf muss alles lesbar sein.
+func readable(f io.ReadSeeker) error {
+	_, err := f.Seek(0, io.SeekStart)
+	if err == nil {
+		_, err = io.Copy(io.Discard, f)
+	}
+	if err != nil {
 		return fmt.Errorf("nicht lesbar: %w", err)
 	}
 	return nil

@@ -4644,7 +4644,6 @@ var nlPairs = [...][2]string{
 	{"the Windows registry is damaged: %s", "het Windows-register is beschadigd: %s"},
 	{"the backup of the boot area is incomplete", "de reservekopie van het opstartgebied is onvolledig"},
 	{"the system repair needs administrator rights (sudo)", "de systeemreparatie heeft beheerdersrechten nodig (sudo)"},
-	{"for now the system repair exists only for computers with Intel or AMD (64-bit)", "de systeemreparatie is er voorlopig alleen voor computers met Intel of AMD (64 bit)"},
 	{"the system repair runs only under Linux – easiest from the fpt live stick", "de systeemreparatie werkt alleen onder Linux – het eenvoudigst vanaf de fpt-live-stick"},
 	{"the drivers (modules) are missing", "de stuurprogramma’s (modules) ontbreken"},
 	{"the boot file template in \\Windows\\Boot is missing: %w", "het sjabloon van de opstartbestanden in \\Windows\\Boot ontbreekt: %w"},
@@ -4707,6 +4706,11 @@ var nlPairs = [...][2]string{
 	{"There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again.", "Er is geen internet. Kies eerst in het menu punt %d „Netwerk & wifi”, maak verbinding en probeer het hier opnieuw."},
 	{"The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards.", "De schijf zelf vertoont tekenen van een defect. Red eerst de gegevens (menupunt %d), repareer pas daarna."},
 	{"%w\nThe encryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt encrypt %s --resume", "%w\nDe versleuteling is nog onderbroken, de bestanden zijn tot het einde niet leesbaar. NIET formatteren! Hervatten met het juiste wachtwoord: fpt encrypt %s --resume"},
+	{"this system is built for ARM (e.g. Raspberry Pi), but this computer runs on Intel or AMD. Start the ARM live stick on the device itself", "dit systeem is gemaakt voor ARM (bijv. Raspberry Pi), maar deze computer werkt met Intel of AMD. Start de ARM-live-stick op het apparaat zelf"},
+	{"this system is built for Intel or AMD, but this is an ARM computer. Start the normal live stick on the computer itself", "dit systeem is gemaakt voor Intel of AMD, maar dit is een ARM-computer. Start de gewone live-stick op de computer zelf"},
+	{"this system is built for a processor (%s) that the repair does not support", "dit systeem is gemaakt voor een processor (%s) die de reparatie niet kent"},
+	{"system repair is only available for 64-bit computers (Intel, AMD or ARM)", "de systeemreparatie is er alleen voor 64-bits computers (Intel, AMD of ARM)"},
+	{"the compressed content is damaged", "de gecomprimeerde inhoud is beschadigd"},
 }
 
 func init() { register("nl", nlPairs[:]) }

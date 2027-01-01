@@ -2,6 +2,11 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
+## [Unveröffentlicht]
+
+- **Systemreparatur:** fpt erkennt jetzt, für welchen Prozessor das kaputte System gebaut ist. Passt es nicht zum Rechner (z. B. die SD-Karte eines
+  Raspberry Pi im PC oder ein altes Linux mit 32 Bit), sagt fpt das und ändert nichts.
+
 ## [2.17.0] – 2026-12-31
 
 ### Neu

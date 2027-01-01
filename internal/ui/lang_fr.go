@@ -4644,7 +4644,6 @@ var frPairs = [...][2]string{
 	{"the Windows registry is damaged: %s", "le registre de Windows est endommagé : %s"},
 	{"the backup of the boot area is incomplete", "la sauvegarde de la zone d’amorçage est incomplète"},
 	{"the system repair needs administrator rights (sudo)", "la réparation du système exige les droits d’administrateur (sudo)"},
-	{"for now the system repair exists only for computers with Intel or AMD (64-bit)", "pour l’instant, la réparation du système n’existe que pour les ordinateurs avec Intel ou AMD (64 bits)"},
 	{"the system repair runs only under Linux – easiest from the fpt live stick", "la réparation du système ne fonctionne que sous Linux – le plus simple est la clé live fpt"},
 	{"the drivers (modules) are missing", "les pilotes (modules) sont absents"},
 	{"the boot file template in \\Windows\\Boot is missing: %w", "le modèle des fichiers de démarrage dans \\Windows\\Boot est absent : %w"},
@@ -4707,6 +4706,11 @@ var frPairs = [...][2]string{
 	{"There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again.", "Pas d’internet. Choisissez d’abord dans le menu le point %d « Réseau et Wi-Fi », connectez-vous, puis réessayez ici."},
 	{"The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards.", "Le disque lui-même montre des signes de panne. Sauvez d’abord les données (point %d du menu), ne réparez qu’ensuite."},
 	{"%w\nThe encryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt encrypt %s --resume", "%w\nLe chiffrement est toujours interrompu, les fichiers restent illisibles jusqu'à la fin. NE PAS formater ! Reprendre avec le bon mot de passe : fpt encrypt %s --resume"},
+	{"this system is built for ARM (e.g. Raspberry Pi), but this computer runs on Intel or AMD. Start the ARM live stick on the device itself", "ce système est conçu pour ARM (p. ex. Raspberry Pi), mais cet ordinateur fonctionne avec Intel ou AMD. Démarrez la clé live ARM sur l'appareil lui-même"},
+	{"this system is built for Intel or AMD, but this is an ARM computer. Start the normal live stick on the computer itself", "ce système est conçu pour Intel ou AMD, mais cet ordinateur est un ARM. Démarrez la clé live normale sur l'ordinateur lui-même"},
+	{"this system is built for a processor (%s) that the repair does not support", "ce système est conçu pour un processeur (%s) que la réparation ne connaît pas"},
+	{"system repair is only available for 64-bit computers (Intel, AMD or ARM)", "la réparation du système n'existe que pour les ordinateurs 64 bits (Intel, AMD ou ARM)"},
+	{"the compressed content is damaged", "le contenu compressé est endommagé"},
 }
 
 func init() { register("fr", frPairs[:]) }

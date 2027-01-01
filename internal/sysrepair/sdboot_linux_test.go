@@ -21,7 +21,7 @@ func TestSDBoot(t *testing.T) {
 		}
 	}
 	exe := program(7)
-	write(sdbootFile, exe)
+	write(sdbootDir+"/systemd-bootx64.efi", exe)
 	write("/etc/os-release", []byte("PRETTY_NAME=\"Arch Linux\"\nID=arch\n"))
 	write("/boot/EFI/systemd/systemd-bootx64.efi", []byte("Müll"))
 	write("/boot/intel-ucode.img", []byte("u"))

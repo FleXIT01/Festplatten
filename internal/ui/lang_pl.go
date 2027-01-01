@@ -4644,7 +4644,6 @@ var plPairs = [...][2]string{
 	{"the Windows registry is damaged: %s", "rejestr Windows jest uszkodzony: %s"},
 	{"the backup of the boot area is incomplete", "kopia obszaru rozruchowego jest niepełna"},
 	{"the system repair needs administrator rights (sudo)", "naprawa systemu wymaga uprawnień administratora (sudo)"},
-	{"for now the system repair exists only for computers with Intel or AMD (64-bit)", "na razie naprawa systemu jest tylko dla komputerów z procesorem Intel lub AMD (64 bity)"},
 	{"the system repair runs only under Linux – easiest from the fpt live stick", "naprawa systemu działa tylko w Linuksie – najprościej z pendrive’a live fpt"},
 	{"the drivers (modules) are missing", "brakuje sterowników (modułów)"},
 	{"the boot file template in \\Windows\\Boot is missing: %w", "brakuje wzorca plików rozruchowych w \\Windows\\Boot: %w"},
@@ -4707,6 +4706,11 @@ var plPairs = [...][2]string{
 	{"There is no internet. First choose item %d “Network & Wi-Fi” in the menu and connect, then try here again.", "Brak internetu. Najpierw wybierz w menu punkt %d „Sieć i Wi-Fi”, połącz się, potem spróbuj tu ponownie."},
 	{"The drive itself shows signs of a defect. Rescue the data first (menu item %d), repair only afterwards.", "Sam dysk wykazuje oznaki uszkodzenia. Najpierw uratuj dane (punkt menu %d), dopiero potem naprawiaj."},
 	{"%w\nThe encryption is still interrupted, the files cannot be read until it is finished. Do NOT format! Resume with the correct password: fpt encrypt %s --resume", "%w\nSzyfrowanie jest nadal przerwane, do końca nie można odczytać plików. NIE formatować! Wznów z poprawnym hasłem: fpt encrypt %s --resume"},
+	{"this system is built for ARM (e.g. Raspberry Pi), but this computer runs on Intel or AMD. Start the ARM live stick on the device itself", "ten system jest zbudowany dla ARM (np. Raspberry Pi), a ten komputer działa na procesorze Intel lub AMD. Uruchom pendrive live ARM na samym urządzeniu"},
+	{"this system is built for Intel or AMD, but this is an ARM computer. Start the normal live stick on the computer itself", "ten system jest zbudowany dla procesorów Intel lub AMD, a to jest komputer ARM. Uruchom zwykły pendrive live na samym komputerze"},
+	{"this system is built for a processor (%s) that the repair does not support", "ten system jest zbudowany dla procesora (%s), którego naprawa nie obsługuje"},
+	{"system repair is only available for 64-bit computers (Intel, AMD or ARM)", "naprawa systemu jest dostępna tylko dla komputerów 64-bitowych (Intel, AMD lub ARM)"},
+	{"the compressed content is damaged", "skompresowana zawartość jest uszkodzona"},
 }
 
 func init() { register("pl", plPairs[:]) }
