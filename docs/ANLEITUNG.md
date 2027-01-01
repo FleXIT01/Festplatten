@@ -449,6 +449,9 @@ zerstört, legt fpt sie samt Firmware, `config.txt` und `cmdline.txt` neu an. Ei
 
 1. An einem Rechner, der funktioniert: **USB & Start** → **fpt-Live-Stick erstellen** → bei **Für welchen Rechner?**
    „**ARM-PC oder Raspberry Pi 3, 4, 5, Zero 2**“ wählen → USB-Stick oder eine zweite SD-Karte wählen → **Ausführen**.
+
+   ![Live-Stick für ARM: Auswahl „Für welchen Rechner?“ (Beispiel)](bilder/13-live-stick-arm.png)
+
 2. Stick oder SD-Karte mit dem Live-System in den Pi stecken.
 3. Die **kaputte SD-Karte in einen USB-Kartenleser** stecken und diesen an den Pi (eine kaputte USB-Platte direkt
    anstecken). Nicht in den SD-Steckplatz.
@@ -481,6 +484,9 @@ Was Windows dabei ändert, lässt sich **nicht zurücknehmen**.
    **Jahresversion** wie das kaputte Windows. Hat der Rechner einen **ARM-Prozessor**, brauchst du die ISO **für ARM**.
 2. An einem Rechner, der funktioniert und Internet hat: **USB & Start** → **Windows-Reparatur-Stick** → ISO und
    USB-Stick wählen → **Ausführen**. **Der Stick wird gelöscht.** Als Befehl: `fpt usb windows ISO GERÄT --repair`.
+
+   ![Windows-Reparatur-Stick: Windows-ISO und USB-Stick gewählt (Beispiel)](bilder/14-windows-reparatur-stick.png)
+
 3. Den kaputten Rechner **vom Stick starten** (Startmenü, meist **F12**, **F11**, **F8** oder **Esc**).
 4. Kommt ein Fenster des Windows-Setups, auf **Weiter** klicken. Danach startet fpt von selbst. Installiert wird
    nichts. Der Stick spricht die Sprache, die fpt beim Erstellen hatte.
@@ -623,6 +629,8 @@ Zum Sichern ohne zweites Laufwerk: **Image erstellen** speichert das ganze Laufw
 * **Mehrere Systeme auf einem Stick:** **Multiboot-Stick** → Systeme aus der Liste hinzufügen, auf Wunsch eigene
   ISO-Dateien dazu (auch ein Windows) → **Ausführen**. fpt lädt und prüft alles, bevor es den Stick löscht. Beim
   Einschalten des PCs wählen Sie dann aus, welches System starten soll.
+
+  ![Multiboot-Stick mit Ubuntu, Debian und Fedora (Beispiel)](bilder/15-multiboot-stick.png)
 
 ### Verschlüsselte Laufwerke
 

@@ -413,6 +413,9 @@ destroyed, fpt creates it again, including firmware, `config.txt` and `cmdline.t
 
 1. On a computer that works: **USB & boot** → **Create fpt live stick** → at **Which computer is it for?** choose
    “**ARM PC or Raspberry Pi 3, 4, 5, Zero 2**” → choose a USB stick or a second SD card → **Run**.
+
+   ![Live stick for ARM: "Which computer is it for?" (example)](bilder/13-live-stick-arm-en.png)
+
 2. Put the stick or SD card with the live system into the Pi.
 3. Put the **broken SD card into a USB card reader** and plug that into the Pi (plug a broken USB disk in directly).
    Not into the SD slot.
@@ -445,6 +448,9 @@ here **cannot be undone**.
    **year version** as the broken Windows. If the computer has an **ARM processor**, you need the ISO **for ARM**.
 2. On a computer that works and has internet: **USB & boot** → **Windows repair stick** → choose the ISO and the USB
    stick → **Run**. **The stick is erased.** As a command: `fpt usb windows ISO DEVICE --repair`.
+
+   ![Windows repair stick: Windows ISO and USB stick chosen (example)](bilder/14-windows-reparatur-stick-en.png)
+
 3. **Boot the broken computer from the stick** (boot menu, mostly **F12**, **F11**, **F8** or **Esc**).
 4. If a Windows Setup window appears, click **Next**. After that fpt starts by itself. Nothing is installed. The stick
    speaks the language fpt was set to when you created it.
@@ -542,6 +548,8 @@ Windows ISO yet. So back up important data first if you can.
   and ARM – fpt downloads the current version itself, verifies it and checks the whole stick at the end),
   **Write ISO/image to stick** (your own file), **Multiboot stick** (several systems on one stick: pick them from the list, add your own
   ISO files including one Windows, and choose at startup).
+
+  ![Multiboot stick with Ubuntu, Debian and Fedora (example)](bilder/15-multiboot-stick-en.png)
 * **Use the stick normally again afterwards:** **Make stick normally usable again** – one FAT32 partition over
   the whole stick (also when Windows only shows a tiny part or asks to format it).
 * **Encrypted drives:** **Encryption** → **Open encrypted drive** opens BitLocker, FileVault, LUKS and VeraCrypt/TrueCrypt
