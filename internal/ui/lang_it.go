@@ -4782,6 +4782,9 @@ var itPairs = [...][2]string{
 	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "Il Windows sulla chiavetta è più vecchio di quello danneggiato. Mancano i file degli aggiornamenti più recenti. È meglio la ISO più recente di Microsoft."},
 	{"This computer’s clock was wrong. I have set it from the internet.", "L’orologio di questo computer era sbagliato. L’ho regolato tramite Internet."},
 	{"I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards.", "Ho registrato di nuovo %d pacchetti; per %d di questi il gestore dei pacchetti configurerà poi tutto da capo."},
+	{"%s was destroyed, with no backup. I am rebuilding the list of users from the remaining files.", "%s era distrutto, senza copia di sicurezza. Ricostruisco l’elenco degli utenti dagli altri file."},
+	{"%s is destroyed and there is no backup. Logging in may not work afterwards.", "%s è distrutto e non c’è una copia di sicurezza. Dopo l’accesso potrebbe non funzionare."},
+	{"System repair: %s", "Riparazione del sistema: %s"},
 }
 
 func init() { register("it", itPairs[:]) }

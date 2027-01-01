@@ -30,9 +30,11 @@ jobs:
           $platz = (Get-Volume | Where-Object { $_.DriveLetter -in 'C', 'D' } | Sort-Object SizeRemaining -Descending | Select-Object -First 1).DriveLetter + ':\probe'
           "PLATZ=$platz" >> $env:GITHUB_ENV
           New-Item -ItemType Directory "$platz\ganz", "$platz\teile" | Out-Null
-          # Nur den Ordner Windows, und daraus nur, was die Reparatur braucht.
-          $weg = Get-ChildItem C:\ -Force | Where-Object Name -ne 'Windows' | ForEach-Object { "\$($_.Name)" }
+          # Nur Windows, und daraus nur, was die Reparatur braucht.
+          $weg = Get-ChildItem C:\ -Force | Where-Object Name -notin 'Windows', 'Users' | ForEach-Object { "\$($_.Name)" }
           $weg += '\Windows\Temp', '\Windows\Installer', '\Windows\SoftwareDistribution', '\Windows\Logs', '\Windows\assembly', '\Windows\Microsoft.NET'
+          # dism braucht die Vorlage für neue Benutzer, die anderen Ordner nicht.
+          $weg += Get-ChildItem C:\Users -Force | Where-Object Name -ne 'Default' | ForEach-Object { "\Users\$($_.Name)" }
           @('[ExclusionList]') + $weg | Set-Content -Encoding ascii "$platz\liste.ini"
           $r = Invoke-CimMethod -ClassName Win32_ShadowCopy -MethodName Create -Arguments @{ Volume = 'C:\' }
           if ($r.ReturnValue -ne 0) { throw "Schattenkopie $($r.ReturnValue)" }

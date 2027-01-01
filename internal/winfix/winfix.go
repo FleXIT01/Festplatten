@@ -74,6 +74,9 @@ func (s *System) version() {
 		if s.Build >= 22000 {
 			v = "Windows 11"
 		}
+		if strings.HasPrefix(s.Edition, "Server") {
+			v = "Windows Server"
+		}
 		s.Name = strings.TrimSpace(fmt.Sprintf("%s %s", v, s.Edition))
 	}
 }

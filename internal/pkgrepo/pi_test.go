@@ -40,10 +40,17 @@ func TestPiSources(t *testing.T) {
 	if h := hosts(); h != "deb.debian.org:trixie deb.debian.org:trixie-updates security.debian.org:trixie-security archive.raspberrypi.com:trixie" {
 		t.Error(h)
 	}
-	files, list := BrokenAptFiles(root)
+	files, list := BrokenAptFiles(root, "arm64")
 	if len(files) != 1 || !strings.Contains(list, "deb [signed-by=/usr/share/keyrings/raspberrypi-archive-keyring.pgp] http://archive.raspberrypi.com/debian trixie main\n") {
 		t.Error(files, list)
 	}
+	put("/etc/os-release", "ID=ubuntu\nVERSION_CODENAME=noble\n")
+	for arch, want := range map[string]string{"arm64": "deb http://ports.ubuntu.com/ubuntu-ports noble-security ", "amd64": "deb http://archive.ubuntu.com/ubuntu noble-security "} {
+		if _, list := BrokenAptFiles(root, arch); !strings.Contains(list, want) {
+			t.Error(arch, list)
+		}
+	}
+	put("/etc/os-release", "ID=debian\nVERSION_CODENAME=trixie\n")
 	// Dieselbe Suite bei Debian ersetzt die vom Raspberry Pi nicht, die eigene schon.
 	put("/etc/apt/sources.list.d/raspi.sources", "Types: deb\nURIs: http://archive.raspberrypi.com/debian/\nSuites: trixie\nComponents: main\n")
 	if h := hosts(); strings.Count(h, "raspberrypi") != 1 || !strings.Contains(h, "deb.debian.org:trixie ") {

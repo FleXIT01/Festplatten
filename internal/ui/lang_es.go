@@ -4782,6 +4782,9 @@ var esPairs = [...][2]string{
 	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "El Windows de la memoria es más antiguo que el dañado. Allí faltan archivos de actualizaciones más recientes. Es mejor la ISO más reciente de Microsoft."},
 	{"This computer’s clock was wrong. I have set it from the internet.", "El reloj de este equipo estaba mal. Lo he puesto en hora por Internet."},
 	{"I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards.", "He vuelto a registrar %d paquetes; en %d de ellos, el gestor de paquetes lo configurará todo de nuevo después."},
+	{"%s was destroyed, with no backup. I am rebuilding the list of users from the remaining files.", "%s estaba destruido y no hay copia de seguridad. Reconstruyo la lista de usuarios a partir de los demás archivos."},
+	{"%s is destroyed and there is no backup. Logging in may not work afterwards.", "%s está destruido y no hay copia de seguridad. Es posible que después no se pueda iniciar sesión."},
+	{"System repair: %s", "Reparación del sistema: %s"},
 }
 
 func init() { register("es", esPairs[:]) }

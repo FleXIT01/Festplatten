@@ -153,7 +153,7 @@ func (d *debian) reinstall(in *Inside) error {
 
 // aptFiles ersetzt Quellenlisten, die nur noch Müll enthalten.
 func (d *debian) aptFiles() error {
-	files, list := pkgrepo.BrokenAptFiles(d.root)
+	files, list := pkgrepo.BrokenAptFiles(d.root, d.Arch)
 	r := pkgrepo.Replacement{Broken: files}
 	if len(files) > 0 && list != "" {
 		r.File, r.Text = "/etc/apt/sources.list.d/fpt-reparatur.list", "# Von fpt angelegt, weil die Quellenliste zerstört war.\n"+list

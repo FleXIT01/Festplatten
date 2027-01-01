@@ -72,9 +72,12 @@ func aptFiles(root string) []string {
 
 func isText(b []byte) bool { return utf8.Valid(b) && bytes.IndexByte(b, 0) < 0 }
 
+// ubuntuPorts ist der Server von Ubuntu für alles außer Intel und AMD.
+const ubuntuPorts = "http://ports.ubuntu.com/ubuntu-ports"
+
 // BrokenAptFiles nennt Quellenlisten, die mit Müll überschrieben sind; daran scheitert apt ganz. list ist ein Ersatz mit
 // den offiziellen Quellen, leer bei unbekannter Distribution.
-func BrokenAptFiles(root string) (files []string, list string) {
+func BrokenAptFiles(root, arch string) (files []string, list string) {
 	for _, f := range aptFiles(root) {
 		if b, err := readRooted(root, f); err == nil && !isText(b) {
 			files = append(files, f)
@@ -84,6 +87,9 @@ func BrokenAptFiles(root string) (files []string, list string) {
 		opt := ""
 		if s.SignedBy != "" {
 			opt = "[signed-by=" + s.SignedBy + "] "
+		}
+		if arch != "amd64" && arch != "i386" {
+			s.URI = strings.Replace(s.URI, "http://archive.ubuntu.com/ubuntu", ubuntuPorts, 1)
 		}
 		list += "deb " + opt + s.URI + " " + s.Suite + " " + strings.Join(s.Components, " ") + "\n"
 	}
@@ -248,7 +254,7 @@ func (a *Apt) fallbacks(uri string) []string {
 		}
 	}
 	if a.Arch != "amd64" && a.Arch != "i386" {
-		host("archive.ubuntu.com/", "http://ports.ubuntu.com/ubuntu-ports")
+		host("archive.ubuntu.com/", ubuntuPorts)
 	}
 	host("ubuntu.com/ubuntu", "http://old-releases.ubuntu.com/ubuntu")
 	host("debian.org/debian-security", "http://archive.debian.org/debian-security")

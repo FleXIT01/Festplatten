@@ -271,11 +271,16 @@ func (d *repair) etcFiles() error {
 		b, err := readFile(d.root, p)
 		return errors.Is(err, os.ErrNotExist) || err == nil && (!isText(b) || len(bytes.TrimSpace(b)) == 0)
 	}
+	var lost []string
 	for _, f := range []struct {
 		name string
 		mode os.FileMode
 	}{{"/etc/passwd", 0o644}, {"/etc/group", 0o644}, {"/etc/shadow", 0o640}, {"/etc/gshadow", 0o640}} {
-		if !bad(f.name) || bad(f.name+"-") {
+		if !bad(f.name) {
+			continue
+		}
+		if bad(f.name + "-") {
+			lost = append(lost, f.name)
 			continue
 		}
 		b, err := readFile(d.root, f.name+"-") // die Sicherung, die das System selbst anlegt
@@ -293,6 +298,15 @@ func (d *repair) etcFiles() error {
 			return os.Chmod(tmp, f.mode)
 		}); err != nil {
 			return err
+		}
+	}
+	for _, f := range lost {
+		if f == "/etc/passwd" {
+			if err := d.newPasswd(); err != nil {
+				return err
+			}
+		} else if f != "/etc/gshadow" { // die fehlt bei manchen Systemen von Haus aus
+			d.log("%s ist zerstört, und eine Sicherung gibt es nicht. Anmelden könnte danach nicht gehen.", f)
 		}
 	}
 	world := func(tmp string) error { return os.Chmod(tmp, 0o644) }

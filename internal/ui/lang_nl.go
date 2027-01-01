@@ -4782,6 +4782,9 @@ var nlPairs = [...][2]string{
 	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "De Windows op de stick is ouder dan de kapotte. Bestanden uit nieuwere updates ontbreken daar. De nieuwste ISO van Microsoft is beter."},
 	{"This computer’s clock was wrong. I have set it from the internet.", "De klok van deze computer liep verkeerd. Ik heb hem via internet gelijkgezet."},
 	{"I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards.", "Ik heb %d pakketten opnieuw geregistreerd; bij %d daarvan stelt het pakketbeheer daarna alles opnieuw in."},
+	{"%s was destroyed, with no backup. I am rebuilding the list of users from the remaining files.", "%s was vernietigd, zonder back-up. Ik bouw de lijst met gebruikers opnieuw op uit de overige bestanden."},
+	{"%s is destroyed and there is no backup. Logging in may not work afterwards.", "%s is vernietigd en er is geen back-up. Aanmelden werkt daarna mogelijk niet."},
+	{"System repair: %s", "Systeemherstel: %s"},
 }
 
 func init() { register("nl", nlPairs[:]) }

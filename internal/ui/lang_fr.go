@@ -4782,6 +4782,9 @@ var frPairs = [...][2]string{
 	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "Le Windows de la clé est plus ancien que celui en panne. Il y manque des fichiers de mises à jour plus récentes. La dernière ISO de Microsoft convient mieux."},
 	{"This computer’s clock was wrong. I have set it from the internet.", "L’horloge de cet ordinateur était fausse. Je l’ai réglée par Internet."},
 	{"I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards.", "J’ai réinscrit %d paquets ; pour %d d’entre eux, le gestionnaire de paquets réinstallera tout ensuite."},
+	{"%s was destroyed, with no backup. I am rebuilding the list of users from the remaining files.", "%s était détruit, sans sauvegarde. Je reconstruis la liste des utilisateurs à partir des autres fichiers."},
+	{"%s is destroyed and there is no backup. Logging in may not work afterwards.", "%s est détruit et il n’y a pas de sauvegarde. La connexion pourrait ne plus fonctionner ensuite."},
+	{"System repair: %s", "Réparation du système : %s"},
 }
 
 func init() { register("fr", frPairs[:]) }

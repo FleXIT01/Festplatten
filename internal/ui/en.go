@@ -4827,4 +4827,7 @@ var enPairs = [...][2]string{
 	{"Das Windows auf dem Stick ist älter als das kaputte. Dateien aus neueren Updates fehlen dort. Besser ist die neueste ISO von Microsoft.", "The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better."},
 	{"Die Uhr dieses Rechners ging falsch. Ich habe sie nach dem Internet gestellt.", "This computer’s clock was wrong. I have set it from the internet."},
 	{"Ich habe %d Pakete wieder eingetragen, bei %d davon richtet die Paketverwaltung nachher alles neu ein.", "I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards."},
+	{"%s war zerstört, ohne Sicherung. Ich baue die Liste der Benutzer aus den übrigen Dateien neu auf.", "%s was destroyed, with no backup. I am rebuilding the list of users from the remaining files."},
+	{"%s ist zerstört, und eine Sicherung gibt es nicht. Anmelden könnte danach nicht gehen.", "%s is destroyed and there is no backup. Logging in may not work afterwards."},
+	{"Systemreparatur: %s", "System repair: %s"},
 }

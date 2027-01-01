@@ -4782,6 +4782,9 @@ var plPairs = [...][2]string{
 	{"The Windows on the stick is older than the broken one. Files from newer updates are missing there. The latest ISO from Microsoft is better.", "Windows na pendrivie jest starszy niż uszkodzony. Brakuje tam plików z nowszych aktualizacji. Lepszy jest najnowszy obraz ISO od Microsoftu."},
 	{"This computer’s clock was wrong. I have set it from the internet.", "Zegar tego komputera źle chodził. Ustawiłem go przez Internet."},
 	{"I have re-registered %d packages; for %d of them, the package manager will set everything up again afterwards.", "Ponownie zarejestrowałem %d pakietów; dla %d z nich menedżer pakietów skonfiguruje potem wszystko od nowa."},
+	{"%s was destroyed, with no backup. I am rebuilding the list of users from the remaining files.", "%s był zniszczony, bez kopii zapasowej. Odbudowuję listę użytkowników z pozostałych plików."},
+	{"%s is destroyed and there is no backup. Logging in may not work afterwards.", "%s jest zniszczony i nie ma kopii zapasowej. Logowanie może potem nie działać."},
+	{"System repair: %s", "Naprawa systemu: %s"},
 }
 
 func init() { register("pl", plPairs[:]) }
