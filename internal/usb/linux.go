@@ -302,7 +302,7 @@ func WriteArchive(r io.Reader, d disk.Device, label string, p *ui.Progress) (fil
 }
 
 func unpackTar(r io.Reader, d disk.Device, off int64, p *ui.Progress) (files int, skipped int, err error) {
-	w, err := fsx.NewFATWriter(d, off)
+	w, err := fsx.NewFATWriter(sectorRW{d}, off)
 	if err != nil {
 		return 0, 0, err
 	}

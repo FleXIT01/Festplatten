@@ -158,7 +158,12 @@ func (f *FATWriter) WriteFile(path string, r io.Reader, size int64) error {
 		if _, err := io.ReadFull(r, buf[:k]); err != nil {
 			return fmt.Errorf("%s lesen: %v", path, err)
 		}
-		if _, err := f.w.WriteAt(buf[:k], f.clusterOff(c)+pos); err != nil {
+		// Immer ganze Cluster: Windows und macOS nehmen auf Laufwerken nur ganze Sektoren an. Der Rest wird zu Nullen.
+		full := (k + f.cluster - 1) / f.cluster * f.cluster
+		for i := k; i < full; i++ {
+			buf[i] = 0
+		}
+		if _, err := f.w.WriteAt(buf[:full], f.clusterOff(c)+pos); err != nil {
 			return err
 		}
 		pos += k
@@ -361,7 +366,7 @@ func (f *FATWriter) writeFAT() error {
 			free++
 		}
 	}
-	fi := make([]byte, 512)
+	fi := make([]byte, f.bps)
 	binary.LittleEndian.PutUint32(fi[0:], 0x41615252)
 	binary.LittleEndian.PutUint32(fi[484:], 0x61417272)
 	binary.LittleEndian.PutUint32(fi[488:], free)

@@ -1,6 +1,9 @@
 package usb
 
 import (
+	"archive/tar"
+	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,6 +21,9 @@ type tableLast struct {
 }
 
 func (d *tableLast) WriteAt(p []byte, off int64) (int, error) {
+	if off%512 != 0 || len(p)%512 != 0 { // so antwortet Windows auf einem Laufwerk
+		return 0, fmt.Errorf("Der Parameter ist falsch: %d Bytes bei %d", len(p), off)
+	}
 	if d.shown && off+int64(len(p)) > part.Align && off < d.Size()-part.Align {
 		d.late = append(d.late, off)
 	}
@@ -44,6 +50,21 @@ func TestTableWrittenLast(t *testing.T) {
 	for name, build := range map[string]func(disk.Device) error{
 		"multiboot": func(d disk.Device) error {
 			return MakeMultiboot(d, MultibootOptions{Assets: assets, BinDir: t.TempDir()})
+		},
+		"archiv": func(d disk.Device) error {
+			var b bytes.Buffer
+			w := tar.NewWriter(&b)
+			if err := w.WriteHeader(&tar.Header{Name: "boot/krumm.txt", Size: 1001, Mode: 0o644}); err != nil {
+				return err
+			}
+			if _, err := w.Write(make([]byte, 1001)); err != nil {
+				return err
+			}
+			if err := w.Close(); err != nil {
+				return err
+			}
+			_, _, err := WriteArchive(&b, d, "TEST", nil)
+			return err
 		},
 		"kit":       func(d disk.Device) error { _, err := MakeKit(d, "TEST"); return err },
 		"fat32-mbr": reset("fat32", "mbr"),

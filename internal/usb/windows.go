@@ -133,7 +133,7 @@ func prepareStick(d disk.Device, scheme, label string) (*fsx.FATWriter, *part.Ta
 	if err := fsx.FormatFAT32(d, off, size, int(ss), label, uint32(p.StartLBA)); err != nil {
 		return nil, nil, err
 	}
-	w, err := fsx.NewFATWriter(d, off)
+	w, err := fsx.NewFATWriter(sectorRW{d}, off)
 	return w, t, err
 }
 
