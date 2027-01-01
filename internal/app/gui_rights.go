@@ -40,6 +40,11 @@ func commandLevel(args []string) int {
 		return 1
 	case "list", "info", "smart", "advise", "bootsec", "inventory", "vendor", "os":
 		return 1
+	case "sysrepair":
+		if has("--submit") {
+			return 1
+		}
+		return 3
 	case "hwtest":
 		if has("--destructive") {
 			return 3

@@ -100,10 +100,10 @@ function onJobDone(j) {
     $('#jresult').innerHTML = `<div class="card" style="margin-top:12px;padding:0;overflow:hidden"><iframe src="${src}" title="Datenkarte" style="width:100%;height:760px;border:0;background:#fff"></iframe></div>
       <div class="row" style="margin-top:8px"><a class="btn ghost" href="${src}" target="_blank">In eigenem Fenster öffnen</a></div>`;
   }
-  if (j.args && j.args[0] === 'hwtest') renderHWSubmit($('#jresult'), j);
+  if (j.args && (j.args[0] === 'hwtest' || j.args[0] === 'sysrepair')) renderHWSubmit($('#jresult'), j);
   if (!$('#hwSubmit')) renderReport($('#jreport'), j);
   if (j.args && j.args[0] === 'unlock' && j.code !== 0) renderUnlockError($('#jresult'), j);
-  if (j.args && j.args[0] === 'sysrepair') renderSysRepair($('#jresult'), j);
+  if (j.args && j.args[0] === 'sysrepair') { const rep = $('#hwSubmit') && $('#jresult').firstElementChild; renderSysRepair($('#jresult'), j); if (rep) $('#jresult').append(rep); }
   if (j.kind === 'rescue') renderRescueResult($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.code === 0) renderUndelete($('#jresult'), j);
   else if (j.kind === 'undelete-scan' && j.meta?.open) renderUnlockError($('#jresult'), j);

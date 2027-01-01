@@ -16,6 +16,13 @@ Ohne weiteren Haken wird nur gelesen. **„Auch schreibende Tests“ löscht das
 Laufwerke, die leer sein dürfen. Gerade diese Berichte sind aber am wertvollsten. Die Seriennummer wird
 gekürzt, Dateiinhalte sind nie dabei. Ergebnis: [docs/HARDWARE.md](docs/HARDWARE.md).
 
+Dasselbe geht nach einer Systemreparatur (*System startet nicht*): *Auf GitHub einreichen*.
+
+**Liste pflegen (mit Schreibrecht):** Eingereichte Berichte kommen von selbst hinein. Ein Ergebnis selbst eintragen:
+[Actions → Getestete Liste](https://github.com/FleXIT01/Festplatten/actions/workflows/hardware.yml) → *Run workflow*, Felder
+ausfüllen, fertig. Dasselbe System am selben Rechner noch einmal eintragen ersetzt die alte Zeile. Bericht gesichtet: dem Issue das
+Label `bestätigt` geben. Aussortieren: Label `ungültig`.
+
 ## 2. Fehler melden
 Über [Issues → New issue → Fehler melden](https://github.com/FleXIT01/Festplatten/issues/new/choose). Am besten
 mit der Diagnose aus fpt (*Info & Hilfe → Problem melden*).

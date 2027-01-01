@@ -963,7 +963,10 @@ const EN = {
   "Wird der Anfang des Laufwerks beschädigt, rettet nur diese Datei die Daten. Auf einem anderen Laufwerk aufbewahren.": "If the start of the drive gets damaged, only this file saves the data. Keep it on another drive.",
   "Entschlüsselung fortsetzen": "Resume decryption",
   "NICHT formatieren! fpt macht dort weiter, wo es aufgehört hat.": "Do NOT format! fpt continues where it stopped.",
-  "Laufwerk nicht abstecken und den Rechner eingeschaltet lassen. Bei LUKS und VeraCrypt ist es bis zum Ende nicht lesbar. Nach einer Unterbrechung NICHT formatieren, sondern fortsetzen.": "Do not unplug the drive and keep the computer on. With LUKS and VeraCrypt it cannot be read until it is finished. After an interruption do NOT format it – resume instead."
+  "Laufwerk nicht abstecken und den Rechner eingeschaltet lassen. Bei LUKS und VeraCrypt ist es bis zum Ende nicht lesbar. Nach einer Unterbrechung NICHT formatieren, sondern fortsetzen.": "Do not unplug the drive and keep the computer on. With LUKS and VeraCrypt it cannot be read until it is finished. After an interruption do NOT format it – resume instead.",
+  "Reparaturbericht einreichen": "Submit repair report",
+  "Zeigt den Bericht der letzten Systemreparatur (ohne Namen, eigene Dateien und Seriennummern) und öffnet ihn fertig ausgefüllt auf GitHub. Dafür braucht man ein kostenloses GitHub-Konto.": "Shows the report of the last system repair (without names, your own files or serial numbers) and opens it filled in on GitHub. This needs a free GitHub account.",
+  "Berichtsdatei, z. B. vom Windows-Reparatur-Stick (leer: der letzte Bericht)": "Report file, e.g. from the Windows repair stick (empty: the last report)"
 };
 
 // Texte mit eingesetzten Werten

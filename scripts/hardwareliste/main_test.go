@@ -29,7 +29,7 @@ func TestHardwareliste(t *testing.T) {
 		}{{"ungültig"}}},
 	}
 	var b bytes.Buffer
-	render(&b, issues)
+	render(&b, issues, nil)
 	out := b.String()
 	for _, want := range []string{"2 Berichte", "Samsung SSD 870 EVO 1TB", "✅ ata-secure-erase", "✅ bestanden", "[#7](https://github.com/FleXIT01/Festplatten/issues/7) ✔ bestätigt", "1 TB", "ATA · USB ASMedia"} {
 		if !strings.Contains(out, want) {
@@ -42,6 +42,9 @@ func TestHardwareliste(t *testing.T) {
 		}
 	}
 	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(line, "## ") {
+			break
+		}
 		if strings.HasPrefix(line, "| ") && strings.Count(strings.ReplaceAll(line, "\\|", ""), "|") != 10 {
 			t.Errorf("Tabellenzeile zerbrochen: %s", line)
 		}
@@ -56,7 +59,7 @@ func TestFruehereBerichte(t *testing.T) {
 		t.Fatalf("frueher.json: %d Berichte, %v", len(old), err)
 	}
 	var b bytes.Buffer
-	render(&b, []issue{{Number: 12, Body: body(summary{Format: "fpt-hwbericht-v1", Model: "Ohne Label", Steps: []step{{Name: "SMART", Status: "OK"}}})}}, old...)
+	render(&b, []issue{{Number: 12, Body: body(summary{Format: "fpt-hwbericht-v1", Model: "Ohne Label", Steps: []step{{Name: "SMART", Status: "OK"}}})}}, nil, old...)
 	for _, want := range []string{"10 Berichte", "Ohne Label", "Samsung SSD 870 QVO 4TB", "4 TB", "nur lesend geprüft", "issues/1)"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("fehlt %q:\n%s", want, b.String())

@@ -3,7 +3,8 @@
 // Label: Labels in der Adresse übernimmt GitHub nur bei Mitarbeitenden des Projekts. Gelesen wird nur
 // dieser JSON-Teil; jeder Wert wird für Markdown entschärft – Issue-Texte sind fremde Eingaben.
 //
-// Berichte aus der Zeit vor „Bericht einreichen“ (von Hand geschrieben) stehen in frueher.json.
+// Ergebnisse, die jemand mit Schreibrecht über das Formular im Workflow „Getestete Liste“ einträgt, stehen in
+// eintraege.json. Berichte aus der Zeit vor „Bericht einreichen“ (von Hand geschrieben) stehen in frueher.json.
 //
 //	go run ./scripts/hardwareliste > docs/HARDWARE.md             (holt die Issues über die GitHub-API)
 //	go run ./scripts/hardwareliste -issues issues.json > HARDWARE.md (aus einer gespeicherten Liste)
@@ -195,9 +196,24 @@ func earlier() ([]row, error) {
 	return rows, nil
 }
 
-func render(w io.Writer, issues []issue, rows ...row) {
+// skip: Pull Requests und aussortierte Meldungen kommen nicht in die Liste.
+func skip(is issue) bool {
+	return len(is.PullRequest) > 0 && string(is.PullRequest) != "null" || has(is, "ungültig") || has(is, "invalid")
+}
+
+// link verweist auf die Meldung, mit Vermerk, wenn sie von Hand gesichtet wurde.
+func link(is issue) string {
+	s := fmt.Sprintf("[#%d](https://github.com/FleXIT01/Festplatten/issues/%d)", is.Number, is.Number)
+	if has(is, "bestätigt") || has(is, "confirmed") {
+		s += " ✔ bestätigt / confirmed"
+	}
+	return s
+}
+
+// render schreibt die ganze Liste. hand: über das Formular eingetragene Ergebnisse.
+func render(w io.Writer, issues []issue, hand []entry, rows ...row) {
 	for _, is := range issues {
-		if len(is.PullRequest) > 0 && string(is.PullRequest) != "null" || has(is, "ungültig") || has(is, "invalid") {
+		if skip(is) {
 			continue
 		}
 		if s, ok := parse(is.Body); ok {
@@ -226,11 +242,18 @@ func render(w io.Writer, issues []issue, rows ...row) {
 	fmt.Fprintln(w, "file search must not find them any more. **Confirmed** means the report was reviewed by hand. Without that mark the")
 	fmt.Fprintln(w, "details are as submitted. Take part: [how to test your drive](TESTING.md).")
 	fmt.Fprintln(w)
-	if len(rows) == 0 {
+	defer renderSystems(w, issues, hand)
+	var own []entry
+	for _, e := range hand {
+		if e.Art == "laufwerk" {
+			own = append(own, e)
+		}
+	}
+	if len(rows)+len(own) == 0 {
 		fmt.Fprintln(w, "*Noch keine Berichte – der erste kann von dir kommen. / No reports yet – yours can be the first.*")
 		return
 	}
-	fmt.Fprintf(w, "%d Berichte / reports.\n\n", len(rows))
+	fmt.Fprintf(w, "%d Berichte / reports.\n\n", len(rows)+len(own))
 	fmt.Fprintln(w, "| Laufwerk<br>Drive | Größe<br>Size | Anschluss<br>Connection | Hardware-Löschung<br>Hardware erase | Gegenprobe<br>Counter-check | Fehler<br>Errors | fpt | System | Bericht<br>Report |")
 	fmt.Fprintln(w, "|---|---|---|---|---|---|---|---|---|")
 	for _, r := range rows {
@@ -246,20 +269,28 @@ func render(w io.Writer, issues []issue, rows ...row) {
 		if s.Bridge != "" && !strings.EqualFold(s.Bridge, s.Protocol) {
 			conn += " · " + esc(s.Bridge)
 		}
-		rep := fmt.Sprintf("[#%d](https://github.com/FleXIT01/Festplatten/issues/%d)", r.is.Number, r.is.Number)
-		if has(r.is, "bestätigt") || has(r.is, "confirmed") {
-			rep += " ✔ bestätigt / confirmed"
-		}
 		fmt.Fprintf(w, "| %s<br><sub>FW %s</sub> | %s | %s | %s | %s | %d | %s | %s | %s |\n",
-			esc(s.Model), esc(s.Firmware), si(s.Size), conn, methods, proof, fails, esc(s.Version), esc(s.System), rep)
+			esc(s.Model), esc(s.Firmware), si(s.Size), conn, methods, proof, fails, esc(s.Version), esc(s.System), link(r.is))
+	}
+	for _, e := range own {
+		fmt.Fprintf(w, "| %s | %s | %s | %s | – | – | %s | – | %s |\n", esc(e.Name), esc(e.Groesse), esc(e.Rechner),
+			entryResults[e.Art][e.Ergebnis], esc(e.Version), e.report())
 	}
 }
 
 func main() {
 	file := flag.String("issues", "", "Issues aus dieser JSON-Datei statt von der GitHub-API")
+	add := flag.Bool("eintragen", false, "zuerst das Ergebnis aus ART, NAME, RECHNER, GROESSE, ERGEBNIS, VERSION und ISSUE in eintraege.json aufnehmen")
 	flag.Parse()
+	hand, err := manual(eintraege)
+	if *add {
+		hand, err = saveEntry()
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hardwareliste:", err)
+		os.Exit(1)
+	}
 	var issues []issue
-	var err error
 	if *file != "" {
 		var b []byte
 		if b, err = os.ReadFile(*file); err == nil {
@@ -277,5 +308,5 @@ func main() {
 		fmt.Fprintln(os.Stderr, "hardwareliste:", err)
 		os.Exit(1)
 	}
-	render(os.Stdout, issues, old...)
+	render(os.Stdout, issues, hand, old...)
 }

@@ -1422,5 +1422,8 @@ window.FPT_XL = {
   "If the start of the drive gets damaged, only this file saves the data. Keep it on another drive.": "Jeśli początek dysku zostanie uszkodzony, dane uratuje tylko ten plik. Przechowuj go na innym dysku.",
   "Resume decryption": "Wznów odszyfrowywanie",
   "Do NOT format! fpt continues where it stopped.": "NIE formatuj! fpt dokończy od miejsca, w którym przerwał.",
-  "Do not unplug the drive and keep the computer on. With LUKS and VeraCrypt it cannot be read until it is finished. After an interruption do NOT format it – resume instead.": "Nie odłączaj dysku i nie wyłączaj komputera. Przy LUKS i VeraCrypt nie da się go odczytać aż do końca. Po przerwaniu NIE formatuj – wznów."
+  "Do not unplug the drive and keep the computer on. With LUKS and VeraCrypt it cannot be read until it is finished. After an interruption do NOT format it – resume instead.": "Nie odłączaj dysku i nie wyłączaj komputera. Przy LUKS i VeraCrypt nie da się go odczytać aż do końca. Po przerwaniu NIE formatuj – wznów.",
+  "Submit repair report": "Wyślij raport z naprawy",
+  "Shows the report of the last system repair (without names, your own files or serial numbers) and opens it filled in on GitHub. This needs a free GitHub account.": "Pokazuje raport z ostatniej naprawy systemu (bez nazwisk, własnych plików i numerów seryjnych) i otwiera go wypełnionego na GitHubie. Potrzebne jest do tego darmowe konto GitHub.",
+  "Report file, e.g. from the Windows repair stick (empty: the last report)": "Plik raportu, np. z pendrive’a naprawczego Windows (puste: ostatni raport)"
 };

@@ -54,6 +54,7 @@ const SR_ERROR = {
 };
 
 function renderSysRepair(box, j) {
+  if (j.args.includes('--submit')) return;
   const all = j.repair || [], dev = j.args[1], i = j.args.indexOf('--part'), part = i > 0 ? j.args[i + 1] : '';
   const applied = j.args.includes('--apply'), scan = !applied && !j.args.includes('--undo'), env = S.jobEnv[j.id] || {};
   const systems = [...new Map(all.filter(r => r.state).map(r => [r.kind + r.name, r])).values()]; // der letzte Stand je System zählt

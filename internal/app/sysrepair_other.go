@@ -13,6 +13,11 @@ func cmdSysRepair(args []string) error {
 	if runtime.GOOS == "windows" {
 		return repairWindowsHere(args)
 	}
+	fs := flags(find("sysrepair"))
+	submit, noOpen := sysSubmitFlags(fs)
+	if pos, err := parse(fs, args); err == nil && *submit {
+		return sysSubmit(pos, *noOpen)
+	}
 	return errRepairLinux
 }
 

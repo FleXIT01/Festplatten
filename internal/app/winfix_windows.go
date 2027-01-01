@@ -30,9 +30,13 @@ func repairWindowsHere(args []string) error {
 	force := fs.Bool("force", false, "Auch reparieren, wenn das Laufwerk Zeichen eines Defekts zeigt")
 	stick := fs.Bool("stick", false, "Ablauf am Reparatur-Stick: untersuchen, fragen, reparieren, neu starten")
 	source := fs.String("source", "", "Windows: Abbild-Datei (install.wim, install.esd oder install.swm), sonst sucht fpt sie auf allen Laufwerken")
+	submit, noOpen := sysSubmitFlags(fs)
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	if *submit {
+		return sysSubmit(pos, *noOpen)
 	}
 	if *undo {
 		return errors.New("was Windows selbst repariert hat, lässt sich nicht zurücknehmen. Die alte Registry liegt im Ordner fpt-reparatur auf dem Laufwerk")
@@ -41,13 +45,22 @@ func repairWindowsHere(args []string) error {
 		return errors.New("die Systemreparatur braucht Administratorrechte (als Administrator starten)")
 	}
 	if !*stick {
-		return fixWindows(pos, *source, *apply, *force, false)
+		return withSysReport(sysAction(*apply, false), "", func() error { return fixWindows(pos, *source, *apply, *force, false) })
 	}
-	if err := fixWindows(pos, *source, false, *force, true); err != nil {
+	// Das Windows am Stick lebt nur im Arbeitsspeicher: Der Bericht gehört auf den Stick, neben das Programm.
+	if err := withSysReport("apply", exeDir(), func() error { return fixWindows(pos, *source, false, *force, true) }); err != nil {
 		ui.Err("%v", err)
 	}
 	ui.ReadLine(ui.T("\nFertig. Stick abstecken, dann startet der Rechner mit [Eingabe] neu: "))
 	return exec.Command("wpeutil", "reboot").Run()
+}
+
+func exeDir() string {
+	p, err := os.Executable()
+	if err != nil {
+		return "."
+	}
+	return filepath.Dir(p)
 }
 
 // fixWindows untersucht das gefundene Windows und repariert es, wenn apply gesetzt ist oder der Besitzer zustimmt (ask).
@@ -75,12 +88,17 @@ func fixWindows(pos []string, source string, apply, force, ask bool) error {
 	for _, f := range faults {
 		ui.Warn("%s", f)
 	}
+	found := sysRepairReport{Kind: "windows", Name: s.Name, State: "faults", Faults: faults, Sick: sick}
+	if len(faults) == 0 {
+		found.State = "fine"
+	}
+	reportSysRepair(found)
 	if len(faults) == 0 {
 		ui.OK("Kernel, Registry und Startprogramm von Windows sehen heil aus.")
 		ui.Info("Andere Systemdateien prüft erst die Reparatur, denn das können nur die Werkzeuge von Windows selbst.")
 	}
 	r := &winfix.Repair{System: s, UEFI: uefi, Work: filepath.Join(s.Dir, repairDir, "zwischen"), Run: runWindowsTool,
-		Boot: func() (string, func(), error) { return bootLetter(vol.Disk, boot) }, Log: func(f string, a ...any) { ui.Info(f, a...) }}
+		Boot: func() (string, func(), error) { return bootLetter(vol.Disk, boot) }, Log: sysLog}
 	if err := findSource(r, source); err != nil {
 		return err
 	}
@@ -105,7 +123,7 @@ func fixWindows(pos []string, source string, apply, force, ask bool) error {
 	}
 	ui.Warn("Diese Reparatur lässt sich nicht zurücknehmen. Eigene Dateien und Programme bleiben.")
 	if !ui.ConfirmRisky("JA", "%s auf %s reparieren", s.Name, s.Dir) {
-		return errors.New("abgebrochen")
+		return errSysAborted
 	}
 	saved, err := saveRegistry(s.Dir, time.Now())
 	if err != nil {
@@ -115,6 +133,7 @@ func fixWindows(pos []string, source string, apply, force, ask bool) error {
 	if err := r.Do(); err != nil {
 		return err
 	}
+	reportSysRepair(sysRepairReport{Kind: "windows", Name: s.Name, State: "repaired"})
 	ui.OK("Repariert. Alles ist noch einmal geprüft und stimmt jetzt.")
 	return nil
 }

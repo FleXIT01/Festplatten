@@ -45,6 +45,18 @@ Am besten das Laufwerk **direkt per SATA oder M.2** anschließen: Viele USB-Adap
 Während des Tests nicht ausschalten und nicht abziehen. Es kann vorkommen, dass ein Laufwerk nach so einem Test nicht mehr
 nutzbar ist. Nimm deshalb nur eines, auf das du verzichten kannst.
 
+## Systemreparatur testen
+
+Hast du einen alten Rechner oder eine virtuelle Maschine, auf der ein Linux oder Windows **nicht mehr startet**? Starte den
+fpt-Live-Stick und wähle **System startet nicht** (Textmenü: Punkt 29). Untersuchen liest nur. Nach der Reparatur:
+
+1. **Auf GitHub einreichen** klicken, im Textmenü Punkt 29 → 3. Der Bericht ist fertig ausgefüllt.
+2. Rechner neu starten.
+3. Auf GitHub im Bericht **„startet wieder“** oder **„startet nicht“** antippen. Das Ergebnis steht dann in der
+   [Liste der reparierten Systeme](HARDWARE.md#reparierte-systeme--repaired-systems).
+
+Im Bericht stehen System, Rechnermodell, gefundene Fehler und was fpt gemacht hat. Namen, eigene Dateien und Seriennummern nicht.
+
 ## Was du sonst noch ausprobieren kannst
 
 * **Gelöschte Fotos zurückholen:** Ein paar unwichtige Fotos auf einen USB-Stick kopieren, löschen und mit

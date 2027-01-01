@@ -10,7 +10,6 @@ import (
 
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/distro"
-	"github.com/flexit01/festplatten/internal/pkgrepo"
 	"github.com/flexit01/festplatten/internal/sysrepair"
 	"github.com/flexit01/festplatten/internal/ui"
 )
@@ -22,11 +21,17 @@ func cmdSysRepair(args []string) error {
 	undo := fs.Bool("undo", false, "Die letzte Reparatur zurücknehmen")
 	partN := fs.Int("part", 0, "Partition mit dem System, falls es mehrere gibt")
 	force := fs.Bool("force", false, "Auch reparieren, wenn das Laufwerk Zeichen eines Defekts zeigt")
+	submit, noOpen := sysSubmitFlags(fs)
 	paths, err := parse(fs, args)
 	if err != nil {
 		return err
 	}
-	return repairSystems(paths, *partN, repairJob{apply: *apply, undo: *undo, force: *force})
+	if *submit {
+		return sysSubmit(paths, *noOpen)
+	}
+	return withSysReport(sysAction(*apply, *undo), "", func() error {
+		return repairSystems(paths, *partN, repairJob{apply: *apply, undo: *undo, force: *force})
+	})
 }
 
 // repairSystems untersucht oder repariert alles, was auf den Laufwerken startet.
@@ -108,7 +113,7 @@ func (j repairJob) may(sick bool, name, where string) error {
 		return coded("sick", errors.New("das Laufwerk zeigt Zeichen eines Defekts – zuerst die Daten sichern (fpt rescue), danach mit --force reparieren"))
 	}
 	if !ui.ConfirmRisky("JA", "%s auf %s reparieren", name, where) {
-		return errors.New("abgebrochen")
+		return errSysAborted
 	}
 	return nil
 }
@@ -276,17 +281,15 @@ func chooseSystems(vols sysrepair.Volumes, partN int, windowsOnly bool) (*sysrep
 // reportSysRepairErrors meldet der Oberfläche, woran es lag.
 func reportSysRepairErrors(errs []error) {
 	for _, err := range errs {
-		var c codedError
+		code := sysErrorCode(err)
 		switch {
-		case err == nil:
-		case errors.Is(err, pkgrepo.ErrOffline):
-			reportSysRepair(sysRepairReport{Error: "offline"})
 		case errors.Is(err, sysrepair.ErrSealed):
-			reportSysRepair(sysRepairReport{Error: "sealed"})
+			code = "sealed"
 		case errors.Is(err, sysrepair.ErrUnknownSystem):
-			reportSysRepair(sysRepairReport{Error: "unknown"})
-		case errors.As(err, &c):
-			reportSysRepair(sysRepairReport{Error: c.code})
+			code = "unknown"
+		}
+		if code != "" {
+			reportSysRepair(sysRepairReport{Error: code})
 		}
 	}
 }
@@ -340,7 +343,7 @@ func repairSystem(sys sysrepair.Candidate, vols sysrepair.Volumes) error {
 	var res *sysrepair.Result
 	err := inside(sys, vols, true, func(m *sysrepair.Mounted) (err error) {
 		res, err = sysrepair.Repair(m.Root, sysrepair.Options{Client: distro.NewClient(), Arch: runtime.GOARCH, Now: time.Now(), Mounted: m,
-			Log: func(f string, a ...any) { ui.Info(f, a...) }})
+			Log: sysLog})
 		return err
 	})
 	if err != nil {
@@ -368,7 +371,7 @@ func repairSystem(sys sysrepair.Candidate, vols sysrepair.Volumes) error {
 
 func undoSystem(sys sysrepair.Candidate, vols sysrepair.Volumes) error {
 	if !ui.ConfirmRisky("JA", "Letzte Reparatur auf %s zurücknehmen", volumeName(sys.Vol)) {
-		return errors.New("abgebrochen")
+		return errSysAborted
 	}
 	return inside(sys, vols, true, func(m *sysrepair.Mounted) error {
 		b := sysrepair.Backups(m.Root)

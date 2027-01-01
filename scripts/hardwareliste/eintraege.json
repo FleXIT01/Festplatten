@@ -1,0 +1,17 @@
+[
+  {"art":"system","name":"Ubuntu 24.04","rechner":"virtuell / virtual, Intel/AMD, BIOS + UEFI","ergebnis":"startet wieder","version":"2.17.0"},
+  {"art":"system","name":"Debian","rechner":"virtuell / virtual, Intel/AMD, BIOS + UEFI","ergebnis":"startet wieder","version":"2.17.0"},
+  {"art":"system","name":"Azure Linux","rechner":"virtuell / virtual, Intel/AMD, BIOS + UEFI","ergebnis":"startet wieder","version":"2.17.0"},
+  {"art":"system","name":"Arch Linux","rechner":"virtuell / virtual, Intel/AMD, BIOS + UEFI","ergebnis":"startet wieder","version":"2.17.0"},
+  {"art":"system","name":"Manjaro","rechner":"virtuell / virtual, Intel/AMD, BIOS + UEFI","ergebnis":"startet wieder","version":"2.17.0"},
+  {"art":"system","name":"Linux Mint","rechner":"virtuell / virtual, Intel/AMD, BIOS + UEFI","ergebnis":"startet wieder","version":"2.17.0"},
+  {"art":"system","name":"Rocky Linux 9","rechner":"virtuell / virtual, Intel/AMD, BIOS + UEFI","ergebnis":"startet wieder","version":"2.17.0"},
+  {"art":"system","name":"Fedora 45","rechner":"virtuell / virtual, Intel/AMD, BIOS + UEFI","ergebnis":"startet wieder","version":"2.17.0"},
+  {"art":"system","name":"openSUSE Leap 16","rechner":"virtuell / virtual, Intel/AMD, BIOS + UEFI","ergebnis":"startet wieder","version":"2.17.0"},
+  {"art":"system","name":"Amazon Linux","rechner":"virtuell / virtual, Intel/AMD, BIOS","ergebnis":"startet wieder","version":"2.17.0"},
+  {"art":"system","name":"Alpine Linux","rechner":"virtuell / virtual, Intel/AMD","ergebnis":"startet wieder","version":"2.18.0"},
+  {"art":"system","name":"Void Linux","rechner":"virtuell / virtual, Intel/AMD","ergebnis":"startet wieder","version":"2.18.0"},
+  {"art":"system","name":"Raspberry Pi OS","rechner":"virtuell / virtual, Raspberry Pi 3","ergebnis":"startet wieder","version":"2.18.0"},
+  {"art":"system","name":"Ubuntu 24.04","rechner":"virtuell / virtual, Raspberry Pi 3","ergebnis":"startet wieder","version":"2.18.0"},
+  {"art":"system","name":"Ubuntu 24.04","rechner":"virtuell / virtual, ARM, UEFI","ergebnis":"startet wieder","version":"2.18.0"}
+]

@@ -2,8 +2,11 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
+
+	"github.com/flexit01/festplatten/internal/pkgrepo"
 )
 
 // Was die Oberfläche über eine Untersuchung oder Reparatur wissen muss. Aus dem Text der Ausgabe lässt sich das nicht
@@ -25,6 +28,7 @@ type sysRepairReport struct {
 var sysRepairSeen func(sysRepairReport)
 
 func reportSysRepair(r sysRepairReport) {
+	sysRunNow.reports = append(sysRunNow.reports, r)
 	if sysRepairSeen != nil {
 		sysRepairSeen(r)
 	}
@@ -44,3 +48,18 @@ type codedError struct {
 func (e codedError) Unwrap() error { return e.error }
 
 func coded(code string, err error) error { return codedError{code, err} }
+
+// errSysAborted: Der Besitzer hat Nein gesagt.
+var errSysAborted = errors.New("abgebrochen")
+
+// sysErrorCode ist der Grund eines Fehlers für Oberfläche und Bericht; leer: keiner der bekannten.
+func sysErrorCode(err error) string {
+	var c codedError
+	switch {
+	case errors.Is(err, pkgrepo.ErrOffline):
+		return "offline"
+	case errors.As(err, &c):
+		return c.code
+	}
+	return ""
+}

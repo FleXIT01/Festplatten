@@ -132,7 +132,7 @@ func undoWindows(w *sysrepair.WinSystem) error {
 		return none
 	}
 	if !ui.ConfirmRisky("JA", "Letzte Reparatur auf %s zurücknehmen", volumeName(w.Boot)) {
-		return errors.New("abgebrochen")
+		return errSysAborted
 	}
 	return openWindows(w, true, func() error {
 		b := sysrepair.Backups(w.Dir)
@@ -144,7 +144,7 @@ func undoWindows(w *sysrepair.WinSystem) error {
 			return err
 		}
 		ui.OK("%d Änderungen zurückgenommen.", n)
-		reportSysRepair(sysRepairReport{Kind: "windows", State: "undone"})
+		reportSysRepair(sysRepairReport{Kind: "windows", Name: "Windows", State: "undone"})
 		return nil
 	})
 }

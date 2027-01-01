@@ -2049,7 +2049,13 @@ sudo fpt sysrepair /dev/sda               # ein Laufwerk untersuchen
 sudo fpt sysrepair /dev/sda --apply       # reparieren (mit Rückfrage)
 sudo fpt sysrepair /dev/sda --part 3      # bei mehreren Systemen: welches
 sudo fpt sysrepair /dev/sda --undo        # die letzte Reparatur zurücknehmen
+fpt sysrepair --submit                    # den letzten Bericht auf GitHub melden
 ```
+
+**Ergebnis melden:** Nach jedem Lauf liegt ein Bericht im Ordner `fpt-Reparaturberichte`. In der Oberfläche steht unter dem
+Ergebnis *Auf GitHub einreichen* (später: *Diagnose → Reparaturbericht einreichen*), im Textmenü Punkt 29 → **3)**. Der
+Windows-Reparatur-Stick legt den Bericht auf den Stick; melden geht dann an einem anderen PC mit `fpt sysrepair --submit DATEI`.
+Ob der Rechner danach startet, kreuzt du auf GitHub im Bericht an.
 
 Am besten vom fpt-Live-Stick; das laufende System kann sich nicht selbst reparieren.
 

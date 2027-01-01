@@ -43,6 +43,18 @@ been tested with simulated drives. If you have an old hard drive or SSD to spare
 Preferably connect the drive **directly via SATA or M.2**: many USB adapters do not pass the erase commands through. Do not
 switch off or unplug during the test. A drive may become unusable after a test like this, so only use one you can do without.
 
+## Testing the system repair
+
+Do you have an old computer or a virtual machine on which Linux or Windows **no longer starts**? Boot the fpt live stick and
+choose **System does not start** (text menu: item 29). Examining only reads. After the repair:
+
+1. Click **Submit on GitHub**, in the text menu item 29 → 3. The report is already filled in.
+2. Restart the computer.
+3. Tick **“boots again”** or **“does not boot”** in the report on GitHub. The result then shows up in the
+   [list of repaired systems](HARDWARE.md#reparierte-systeme--repaired-systems).
+
+The report contains the system, the computer model, the faults found and what fpt did. No names, no files of yours, no serial numbers.
+
 ## Other things you can try
 
 * **Recover deleted photos:** copy a few unimportant photos to a USB stick, delete them and look for them with

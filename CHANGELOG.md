@@ -9,6 +9,10 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 - **Live-Stick für ARM:** `fpt-live-arm64.iso` startet auf ARM-PCs mit UEFI und auf Raspberry Pi 3, 4, 5 und Zero 2. Erstellen mit
   `fpt usb live GERÄT --arch arm64`.
 - **Systemreparatur für Alpine und Void**, auch wenn die Paketdatenbank zerstört ist.
+- **Systemreparatur auf GitHub melden:** Nach einer Reparatur steht wie bei der Hardware-Prüfung ein fertiger Bericht bereit: System, Rechner (Intel, AMD
+  oder ARM), was kaputt war, was fpt gemacht hat und was offen blieb. Namen, eigene Dateien und Seriennummern sind nicht dabei. In der Oberfläche
+  *Auf GitHub einreichen*, im Textmenü Punkt 29 → 3, sonst `fpt sysrepair --submit`. Ob der Rechner danach startet, kreuzt man später auf GitHub an.
+- **Liste der reparierten Systeme:** [Getestete Hardware](docs/HARDWARE.md) zeigt jetzt auch, welche Systeme nach der Reparatur wieder gestartet sind.
 - **Windows-Reparatur-Stick:** `fpt usb windows ISO GERÄT --repair` macht aus deiner Windows-ISO einen Stick, der ein kaputtes Windows repariert:
   hängende Updates zurücknehmen, zerstörte Systemdateien samt Kernel ersetzen, Startmenü neu anlegen. Die Arbeit machen Microsofts eigene Werkzeuge.
 - **Debian und Ubuntu ganz ohne Paketliste:** Ist die Liste samt allen Sicherungen zerstört, baut fpt sie aus den Dateilisten, dem Protokoll und den

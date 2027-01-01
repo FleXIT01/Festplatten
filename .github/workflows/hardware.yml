@@ -1,8 +1,10 @@
-# Erzeugt docs/HARDWARE.md aus den eingereichten Hardware-Berichten (Issues mit dem Kennzeichen
-# „fpt-hwbericht-v1“ im maschinenlesbaren Teil) und setzt bei ihnen das Label „hardware“.
+# Erzeugt docs/HARDWARE.md aus den eingereichten Berichten (Issues mit dem Kennzeichen „fpt-hwbericht-v1“ oder
+# „fpt-reparatur-v1“ im maschinenlesbaren Teil) und setzt bei ihnen das Label „hardware“ oder „reparatur“.
+# Ergebnis selbst eintragen: Actions → „Getestete Liste“ → „Run workflow“, Felder ausfüllen (geht nur mit Schreibrecht).
+# Bericht gesichtet: dem Issue das Label „bestätigt“ geben. Aussortieren: Label „ungültig“.
 # Issue-Texte sind fremde Eingaben: Sie werden nur als Daten gelesen (JSON-Teil), nie ausgeführt;
 # das Programm entschärft jeden Wert für Markdown.
-name: Hardware-Liste
+name: Getestete Liste
 
 on:
   issues:
@@ -13,6 +15,25 @@ on:
     branches: [main]
     paths: ['scripts/hardwareliste/**', '.github/workflows/hardware.yml']
   workflow_dispatch:
+    inputs:
+      name:
+        description: 'Laufwerk oder System, z. B. „Ubuntu 24.04“ (leer: Liste nur neu erzeugen)'
+      art:
+        description: 'Was wurde getestet?'
+        type: choice
+        options: [system, laufwerk]
+      ergebnis:
+        description: 'Ergebnis (die ersten drei gelten für ein System, die anderen für ein Laufwerk)'
+        type: choice
+        options: [startet wieder, startet nicht, 'repariert, Start offen', nur lesend geprüft, Löschung bestanden, Löschung fehlgeschlagen]
+      rechner:
+        description: 'Rechner, z. B. „Lenovo T14, Intel, UEFI“ – beim Laufwerk der Anschluss'
+      groesse:
+        description: 'Größe (nur beim Laufwerk), z. B. 1 TB'
+      version:
+        description: 'fpt-Version, z. B. 2.18.0'
+      issue:
+        description: 'Nummer der Meldung auf GitHub, falls es eine gibt'
 
 permissions:
   contents: write
@@ -24,7 +45,7 @@ concurrency:
 
 jobs:
   liste:
-    if: github.event_name != 'issues' || contains(github.event.issue.body, 'fpt-hwbericht-v1')
+    if: github.event_name != 'issues' || contains(github.event.issue.body, 'fpt-hwbericht-v1') || contains(github.event.issue.body, 'fpt-reparatur-v1')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -37,19 +58,31 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           NR: ${{ github.event.issue.number }}
+          LABEL: ${{ contains(github.event.issue.body, 'fpt-reparatur-v1') && 'reparatur' || 'hardware' }}
         run: |
           gh label create hardware --force --color 1D76DB --description "Ergebnis von fpt hwtest"
-          gh issue edit "$NR" --add-label hardware
+          gh label create reparatur --force --color 0E8A16 --description "Ergebnis von fpt sysrepair"
+          gh label create bestätigt --force --color FBCA04 --description "Bericht von Hand gesichtet"
+          gh issue edit "$NR" --add-label "$LABEL"
       - name: Liste erzeugen
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: go run ./scripts/hardwareliste > docs/HARDWARE.md
+          NAME: ${{ inputs.name }}
+          ART: ${{ inputs.art }}
+          ERGEBNIS: ${{ inputs.ergebnis }}
+          RECHNER: ${{ inputs.rechner }}
+          GROESSE: ${{ inputs.groesse }}
+          VERSION: ${{ inputs.version }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          go run ./scripts/hardwareliste ${NAME:+-eintragen} > "$RUNNER_TEMP/liste.md"
+          mv "$RUNNER_TEMP/liste.md" docs/HARDWARE.md
       - name: Übernehmen, wenn sich etwas geändert hat
         run: |
-          if git diff --quiet -- docs/HARDWARE.md; then echo "unverändert"; exit 0; fi
+          if git diff --quiet -- docs/HARDWARE.md scripts/hardwareliste/eintraege.json; then echo "unverändert"; exit 0; fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/HARDWARE.md
-          git commit -m "Hardware-Liste aktualisiert"
+          git add docs/HARDWARE.md scripts/hardwareliste/eintraege.json
+          git commit -m "Getestete Liste aktualisiert"
           for i in 1 2 3; do git pull --rebase -q origin "${GITHUB_REF_NAME}" && git push -q origin "HEAD:${GITHUB_REF_NAME}" && exit 0; sleep 5; done
           exit 1

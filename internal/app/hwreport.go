@@ -229,7 +229,13 @@ func hwSubmit(args []string, outDir string, noOpen bool) error {
 
 func showHWSubmission(rep *hwReport, file string, noOpen bool) {
 	_, body, link := hwIssue(rep)
-	ui.Header("Hardware-Bericht einreichen")
+	showSubmission("Hardware-Bericht einreichen", body, link, "hardware-protokoll.md", file, noOpen)
+}
+
+// showSubmission zeigt, was übertragen wird, und öffnet das ausgefüllte Formular. template ist die Vorlage für den
+// kurzen Weg ohne Browser.
+func showSubmission(head, body, link, template, file string, noOpen bool) {
+	ui.Header(ui.T(head))
 	ui.Info("Das wird übertragen (Seriennummer gekürzt, keine Dateiinhalte, keine Namen):")
 	ui.Printf("%s\n", ui.Dim(strings.TrimRight(body, "\n")))
 	ui.Println()
@@ -244,7 +250,7 @@ func showHWSubmission(rep *hwReport, file string, noOpen bool) {
 		ui.Printf("Bericht einreichen: %s\n", link)
 	}
 	if runningLive() || noOpen || os.Getenv("FPT_GUI") != "" || !ui.IsTerminal(os.Stdout) {
-		short := hwRepo + "/issues/new?template=hardware-protokoll.md"
+		short := hwRepo + "/issues/new?template=" + template
 		if c, err := qr.Encode(short); err == nil && runningLive() {
 			ui.Printf("%s\n", c.Terminal())
 			ui.Info("Ohne Browser: QR-Code mit dem Handy öffnen und den Bericht dort einfügen – einfacher geht es über die Fernbedienung (Menüpunkt 20): dort öffnet „Auf GitHub einreichen“ alles fertig ausgefüllt am Handy.")

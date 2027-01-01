@@ -29,3 +29,31 @@ details are as submitted. Take part: [how to test your drive](TESTING.md).
 | SanDisk 32 GB (USB-Stick)<br><sub>FW –</sub> | 32 GB | SCSI (USB) | nur lesend geprüft / read-only check | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
 | Seagate ST2000LX001-1RG174<br><sub>FW SDM1</sub> | 2 TB | ATA | nur lesend geprüft / read-only check | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
 | TOSHIBA DT01ACA200<br><sub>FW MX4OABB0</sub> | 2 TB | ATA | nur lesend geprüft / read-only check | – | 0 | 2.4.0 | linux/amd64 | [#1](https://github.com/FleXIT01/Festplatten/issues/1) |
+
+## Reparierte Systeme / Repaired systems
+
+Ergebnisse der Systemreparatur (`fpt sysrepair`, in der Oberfläche *System startet nicht*). Einreichen: nach der Reparatur
+*Auf GitHub einreichen*, im Textmenü Punkt 29 → 3. Startet der Rechner danach, im Bericht auf GitHub das Kästchen
+antippen, dann steht es auch hier. **Virtuell** heißt: in einer virtuellen Maschine geprüft, nicht auf einem echten Rechner.
+
+🇬🇧 Results of the system repair (`fpt sysrepair`). Submit: after the repair *Submit on GitHub*, in the text menu item 29 → 3.
+Once the computer has restarted, tick the box in the report on GitHub and it shows up here. **Virtual** means tested in a
+virtual machine, not on a real computer.
+
+| System | Rechner<br>Computer | Ergebnis<br>Result | fpt | Bericht<br>Report |
+|---|---|---|---|---|
+| Alpine Linux | virtuell / virtual, Intel/AMD | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
+| Amazon Linux | virtuell / virtual, Intel/AMD, BIOS | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Arch Linux | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Azure Linux | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Debian | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Fedora 45 | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Linux Mint | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Manjaro | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| openSUSE Leap 16 | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Raspberry Pi OS | virtuell / virtual, Raspberry Pi 3 | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
+| Rocky Linux 9 | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Ubuntu 24.04 | virtuell / virtual, Intel/AMD, BIOS + UEFI | ✅ startet wieder / boots again | 2.17.0 | von Hand eingetragen / added by hand |
+| Ubuntu 24.04 | virtuell / virtual, Raspberry Pi 3 | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
+| Ubuntu 24.04 | virtuell / virtual, ARM, UEFI | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |
+| Void Linux | virtuell / virtual, Intel/AMD | ✅ startet wieder / boots again | 2.18.0 | von Hand eingetragen / added by hand |

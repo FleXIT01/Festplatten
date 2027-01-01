@@ -77,6 +77,7 @@ func TestMenuSysRepair(t *testing.T) {
 		{"mehrere Systeme", "1\nx.img\n5\nj\n\n", []result{several, faults, {}}, []string{"x.img", "x.img --part 5", "x.img --part 5 --apply"}, ""},
 		{"ohne Internet", "1\nx.img\nj\n\n", []result{faults, offline}, []string{"x.img", "x.img --apply"}, "Netzwerk & WLAN"},
 		{"zurücknehmen", "2\nx.img\n\n", []result{{}}, []string{"x.img --undo"}, ""},
+		{"melden", "3\n\n", []result{{}}, []string{"--submit"}, ""},
 		{"zurück", "\n", nil, nil, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {

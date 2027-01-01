@@ -26,10 +26,15 @@ func menuSysRepair() {
 		return
 	}
 	ui.Println()
-	for i, t := range []string{"Untersuchen und reparieren", "Letzte Reparatur zurücknehmen"} {
+	for i, t := range []string{"Untersuchen und reparieren", "Letzte Reparatur zurücknehmen", "Ergebnis auf GitHub melden"} {
 		ui.Printf("  %d) %s\n", i+1, ui.T(t))
 	}
 	ch := strings.TrimSpace(ui.ReadLine(ui.T("\nAuswahl: ")))
+	if ch == "3" {
+		runSysRepair("--submit")
+		ui.ReadLine(ui.Dim(ui.T("\n[Eingabe] weiter ...")))
+		return
+	}
 	if ch != "1" && ch != "2" {
 		return
 	}

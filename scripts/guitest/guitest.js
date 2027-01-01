@@ -1275,8 +1275,8 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       if (u.pathname === '/api/usage') return r.fulfill({ json: { used: 1e9, known: 1e10, unknown: 0 } });
       if (u.pathname === '/api/run') { runs.push(r.request().postDataJSON()); return r.fulfill({ json: { id: next + '-' + runs.length } }); }
       if (u.pathname === '/api/disks') return antwort(r, platten);
-      const [flags, repair, code] = cases[u.searchParams.get('id').split('-')[0]];
-      return r.fulfill({ json: { id: u.searchParams.get('id'), title: 'sysrepair', args: ['sysrepair', '/dev/kaputt', ...flags], done: true, code, lines: [], kind: '', meta: {}, repair } });
+      const [flags, repair, code, , lines = []] = cases[u.searchParams.get('id').split('-')[0]];
+      return r.fulfill({ json: { id: u.searchParams.get('id'), title: 'sysrepair', args: ['sysrepair', '/dev/kaputt', ...flags], done: true, code, lines, kind: '', meta: {}, repair } });
     });
     const open = async lang => { // wie ein Mensch: Sprache in der Oberfläche umstellen
       await page.goto(url);
@@ -1329,6 +1329,12 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       const got = await buttons();
       if (got.join() !== want.join()) fail(`Systemreparatur, ${name}: Knöpfe [${got}] statt [${want}]`);
     }
+    // Der fertige Bericht steht unter dem Ergebnis, und das Ergebnis bleibt sichtbar
+    const melden = 'Bericht einreichen: https://github.com/FleXIT01/Festplatten/issues/new?title=T&body=Testbericht';
+    cases.gemeldet = [['--apply'], [sys('repaired')], 0, ['sysUndo'], [melden]];
+    await show('gemeldet');
+    const ziel = await page.$eval('#hwSubmit', a => a.href).catch(() => '');
+    if (!ziel.endsWith('body=Testbericht') || !await page.$('#jresult .sr') || !await page.$('#sysUndo')) fail('Systemreparatur: Bericht oder Ergebnis fehlt, Ziel: ' + ziel);
     await show('several');
     const parts = await page.$$eval('#jresult a[href*="part="]', a => a.map(x => x.getAttribute('href')));
     if (parts.length !== 2 || !/part=2/.test(parts[0]) || !/part=5/.test(parts[1])) fail('Systemreparatur: Auswahl bei mehreren Systemen ' + parts);
