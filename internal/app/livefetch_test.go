@@ -190,8 +190,8 @@ func TestUSBLiveDownloadAnhalten(t *testing.T) {
 	os.WriteFile(dest, []byte("alt"), 0o644)
 	atomic.StoreInt32(&Stop, 1)
 	defer atomic.StoreInt32(&Stop, 0)
-	for name, f := range map[string]func() (string, error){"ensureLiveISO": ensureLiveISO, "latestLiveISO": latestLiveISO} {
-		if p, err := f(); err != distro.ErrStopped {
+	for name, f := range map[string]func(string) (string, error){"ensureLiveISO": ensureLiveISO, "latestLiveISO": latestLiveISO} {
+		if p, err := f("amd64"); err != distro.ErrStopped {
 			t.Fatalf("%s: %q, %v", name, p, err)
 		}
 	}

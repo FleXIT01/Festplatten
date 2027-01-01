@@ -6,19 +6,27 @@
 #   grub-pc-bin grub-common xorriso mtools zstd kbd console-data
 #   (Kernel wird per apt-get download geholt)
 # Aufruf: scripts/build-live.sh [KERNELVERSION]
+#   ARCH=arm64 scripts/build-live.sh baut dist/fpt-live-arm64.iso für ARM-PCs und Raspberry Pi
+#   (zusätzlich: binutils, ubuntu-keyring; Medium siehe scripts/live-arm64.sh)
 set -euo pipefail
 export PATH="$PATH:/sbin:/usr/sbin"
 cd "$(dirname "$0")/.."
 ROOT=$PWD
-KV="${1:-$(apt-cache search --names-only '^linux-image-[0-9].*-generic$' | awk '{print $1}' | sed 's/linux-image-//' | sort -V | tail -1)}"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 OUT=$ROOT/dist
 mkdir -p "$OUT"
-echo "Kernel: $KV"
+ARCH=${ARCH:-amd64}
+case "$ARCH" in
+  amd64) TRIPLE=x86_64-linux-gnu; LDSO=lib64 ;;
+  arm64) TRIPLE=aarch64-linux-gnu; LDSO=lib; . "$ROOT/scripts/live-arm64.sh"; arm_apt ;;
+  *) echo "ARCH=$ARCH: nur amd64 oder arm64" >&2; exit 1 ;;
+esac
+KV="${1:-$(apt-cache search --names-only '^linux-image-[0-9].*-generic$' | awk '{print $1}' | sed 's/linux-image-//' | sort -V | tail -1)}"
+echo "Kernel: $KV ($ARCH)"
 
 # 1) fpt statisch bauen
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X github.com/flexit01/festplatten.Version=${VERSION:-live}" -o "$WORK/fpt" ./cmd/fpt
+CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -trimpath -ldflags "-s -w -X github.com/flexit01/festplatten.Version=${VERSION:-live}" -o "$WORK/fpt" ./cmd/fpt
 
 # 2) Kernel und Module holen
 mkdir -p "$WORK/deb" "$WORK/k"
@@ -49,6 +57,7 @@ LATE="dm_mod dm_crypt dm_snapshot md_mod raid0 raid1 raid456
  rtl8xxxu rtl8192ce rtl8188ee rtl8723be rtl8821ae rtl8192ee
  mt7921e mt7921u mt7925e mt7925u mt76x2u mt76x0u mt7601u rt2800usb rt2800pci brcmfmac brcmsmac"
 mkdir -p "$WORK/initrd"/{bin,dev,proc,sys,tmp,mnt,etc,root,lib/modules,lib/firmware,usr/share/udhcpc}
+[ "$ARCH" = arm64 ] && CORE="$CORE $ARM_CORE"
 declare -A DONE
 ORDER=()
 dep_of() { grep -E "(^|/)$1\.ko(\.zst|\.xz)?:" "$MODDIR/modules.dep" | head -1; }
@@ -88,11 +97,30 @@ put_mods() { # $1 = Liste, $2 = Reihenfolgedatei, $3 = Zielwurzel (initrd oder N
 }
 # Nachladepaket: WLAN-/RAID-Treiber und WLAN-Firmware (über 100 MB entpackt) liegen gepackt im initrd und
 # werden erst nach dem Menü im Hintergrund entpackt – so bleibt der Start schnell und klappt auch mit 1 GB RAM.
-LATEROOT="$WORK/late"
-put_mods "$CORE" order "$WORK/initrd"; CORE_MODS=("${MODS[@]}")
+# Treiber und Firmware des Kernels in $MODDIR nach $1 (Wurzel des initrd) legen. $2 = pi: Kernel des Raspberry Pi,
+# der hat nicht alle Treiber für PC-Steckkarten.
+add_drivers() {
+local INITRD=$1 KIND=${2:-pc} r m f
+LATEROOT="$WORK/late-$KIND"; DONE=()
+put_mods "$CORE" order "$INITRD"; CORE_MODS=("${MODS[@]}")
 put_mods "$LATE" order.late "$LATEROOT"; LATE_MODS=("${MODS[@]}")
-grep -q '^realtek\.ko$' "$WORK/initrd/lib/modules/order" || { echo "Realtek-PHY-Treiber fehlt" >&2; exit 1; }
+[ "$KIND" = pi ] || grep -q '^realtek\.ko$' "$INITRD/lib/modules/order" || { echo "Realtek-PHY-Treiber fehlt" >&2; exit 1; }
 
+python3 "$ROOT/scripts/fwselect.py" "$FWSRC" "$INITRD/lib/firmware" "${CORE_MODS[@]}"
+python3 "$ROOT/scripts/fwselect.py" "$FWSRC" "$LATEROOT/lib/firmware" "${LATE_MODS[@]}"
+# Funkfrequenzen je Land (sonst nur eingeschränkte „Welt“-Kanäle); WLAN-Verschlüsselung ccm/cmac steht in $LATE
+for f in regulatory.db regulatory.db.p7s; do
+  r=$(find "$WORK/fw/root" -name "$f" -type f | head -1); [ -n "$r" ] && cp "$r" "$LATEROOT/lib/firmware/"
+done
+[ -f "$LATEROOT/lib/firmware/regulatory.db" ] || { echo "regulatory.db (wireless-regdb) fehlt" >&2; exit 1; }
+for m in ccm.ko cmac.ko; do grep -qx "$m" "$LATEROOT/lib/modules/order.late" || grep -q "/$m\$" "$MODDIR/modules.builtin" || { echo "WLAN-Verschlüsselung $m fehlt" >&2; exit 1; }; done
+(cd "$INITRD/lib/firmware" && find . -type f) | while read -r f; do rm -f "$LATEROOT/lib/firmware/$f"; done
+[ "$KIND" = pi ] || for f in rtl_nic/rtl8125b-2.fw tigon/tg3_tso5.bin; do # Ethernet-Firmware muss sofort da sein
+  ls "$INITRD/lib/firmware/$f"* >/dev/null 2>&1 || { echo "Ethernet-Firmware $f fehlt im initrd" >&2; exit 1; }
+done
+(cd "$LATEROOT" && tar -c . | xz -T0 -6) > "$INITRD/lib/late.tar.xz"
+echo "Nachladepaket: $(du -sh "$LATEROOT" | cut -f1) entpackt, $(du -h "$INITRD/lib/late.tar.xz" | cut -f1) gepackt"
+}
 # Firmware der gewählten Treiber (Netzwerkkarten, WLAN) aus den Ubuntu-Firmwarepaketen – nur, was die
 # Treiber anfordern (scripts/fwselect.py), statt aller ~600 MB.
 mkdir -p "$WORK/fw"
@@ -103,29 +131,21 @@ mkdir -p "$WORK/fw"
 for f in "$WORK"/fw/*.deb; do [ -e "$f" ] && dpkg-deb -x "$f" "$WORK/fw/root"; done
 FWSRC="$WORK/fw/root/lib/firmware"; [ -d "$FWSRC" ] || FWSRC="$WORK/fw/root/usr/lib/firmware"
 [ -d "$FWSRC" ] || { echo "Firmwarepakete nicht ladbar" >&2; exit 1; }
-python3 "$ROOT/scripts/fwselect.py" "$FWSRC" "$WORK/initrd/lib/firmware" "${CORE_MODS[@]}"
-python3 "$ROOT/scripts/fwselect.py" "$FWSRC" "$LATEROOT/lib/firmware" "${LATE_MODS[@]}"
-# Funkfrequenzen je Land (sonst nur eingeschränkte „Welt“-Kanäle); WLAN-Verschlüsselung ccm/cmac steht in $LATE
-for f in regulatory.db regulatory.db.p7s; do
-  r=$(find "$WORK/fw/root" -name "$f" -type f | head -1); [ -n "$r" ] && cp "$r" "$LATEROOT/lib/firmware/"
-done
-[ -f "$LATEROOT/lib/firmware/regulatory.db" ] || { echo "regulatory.db (wireless-regdb) fehlt" >&2; exit 1; }
-for m in ccm.ko cmac.ko; do grep -qx "$m" "$LATEROOT/lib/modules/order.late" || { echo "WLAN-Verschlüsselung $m fehlt" >&2; exit 1; }; done
-(cd "$WORK/initrd/lib/firmware" && find . -type f) | while read -r f; do rm -f "$LATEROOT/lib/firmware/$f"; done
-for f in rtl_nic/rtl8125b-2.fw tigon/tg3_tso5.bin; do # Ethernet-Firmware muss sofort da sein
-  ls "$WORK/initrd/lib/firmware/$f"* >/dev/null 2>&1 || { echo "Ethernet-Firmware $f fehlt im initrd" >&2; exit 1; }
-done
-(cd "$LATEROOT" && tar -c . | xz -T0 -6) > "$WORK/initrd/lib/late.tar.xz"
-echo "Nachladepaket: $(du -sh "$LATEROOT" | cut -f1) entpackt, $(du -h "$WORK/initrd/lib/late.tar.xz" | cut -f1) gepackt"
+[ "$ARCH" = arm64 ] || add_drivers "$WORK/initrd"
 
-cp /bin/busybox "$WORK/initrd/bin/busybox"
+if [ "$ARCH" = arm64 ]; then arm_busybox; else cp /bin/busybox "$WORK/initrd/bin/busybox"; fi
+# libs_of PROGRAMM PAKETORDNER – alle Bibliotheken, die das Programm braucht
+libs_of() {
+  if [ "$ARCH" = arm64 ]; then arm_libs "$@"; return; fi
+  LD_LIBRARY_PATH="$2/root/usr/lib/$TRIPLE:$2/root/lib/$TRIPLE" ldd "$1" | awk '/=>/ {print $3} /^\t\/lib/ {print $1}'
+}
 # Programme aus Ubuntu-Paketen samt ihrer Bibliotheken (und glibc) ins initrd übernehmen.
 # add_prog PAKET PFAD… – liefert 1, wenn das Paket nicht ladbar ist.
 add_prog() {
   local pkg=$1 dir="$WORK/pkg-$1" b lib d; shift
   mkdir -p "$dir"
   (cd "$dir" && for p in "$pkg" $(apt-cache depends --recurse --no-recommends --no-suggests --no-conflicts \
-      --no-breaks --no-replaces --no-enhances "$pkg" 2>/dev/null | grep -E '^lib' | sort -u); do
+      --no-breaks --no-replaces --no-enhances "$pkg" 2>/dev/null | grep -E '^(lib|zlib)' | sort -u); do
     apt-get download "$p" >/dev/null 2>&1 || true; done)
   for f in "$dir"/*.deb; do [ -e "$f" ] && dpkg-deb -x "$f" "$dir/root"; done
   for b in "$@"; do
@@ -134,10 +154,9 @@ add_prog() {
     [ -x "$src" ] || src="$dir/root/usr$b"
     [ -x "$src" ] || return 1
     cp "$src" "$WORK/initrd/bin/"
-    LD_LIBRARY_PATH="$dir/root/usr/lib/x86_64-linux-gnu:$dir/root/lib/x86_64-linux-gnu" ldd "$src" |
-      awk '/=>/ {print $3} /^\t\/lib/ {print $1}' | while read -r lib; do
+    libs_of "$src" "$dir" | while read -r lib; do
       [ -f "$lib" ] || { echo "$b: Bibliothek fehlt: $lib" >&2; exit 1; }
-      case "$lib" in */ld-linux*) d="$WORK/initrd/lib64" ;; *) d="$WORK/initrd/lib/x86_64-linux-gnu" ;; esac
+      case "$lib" in */ld-linux*) d="$WORK/initrd/$LDSO" ;; *) d="$WORK/initrd/lib/$TRIPLE" ;; esac
       mkdir -p "$d"; cp -L "$lib" "$d/"
     done || return 1
   done
@@ -152,7 +171,7 @@ else
 fi
 # WLAN: wpa_supplicant/wpa_cli (WPA2/WPA3-Anmeldung, „fpt netz wlan“) und iw
 if add_prog wpasupplicant /usr/sbin/wpa_supplicant /usr/sbin/wpa_cli && add_prog iw /usr/sbin/iw; then
-  echo "WLAN: wpa_supplicant, wpa_cli, iw ($(ls "$WORK/initrd/lib/x86_64-linux-gnu" | wc -l) Bibliotheken insgesamt)"
+  echo "WLAN: wpa_supplicant, wpa_cli, iw ($(ls "$WORK/initrd/lib/$TRIPLE" | wc -l) Bibliotheken insgesamt)"
 else
   echo "WLAN-Programme nicht ladbar" >&2; exit 1
 fi
@@ -349,15 +368,56 @@ done
 EOF
 chmod +x "$WORK/initrd/init"
 # zstd statt gzip: entpackt beim Start deutlich schneller (Kernel kann es seit 5.9)
-(cd "$WORK/initrd" && find . | cpio -o -H newc --quiet | zstd -19 -T0 -q) > "$WORK/initrd.img"
+pack_initrd() { (cd "$1" && find . | cpio -o -H newc --quiet | zstd -19 -T0 -q) > "$2"; }
+# Einträge des GRUB-Startmenüs mit den Startparametern aus $CMDLINE
+grub_entries() { cat <<EOF
+menuentry "Festplatten-Toolkit (fpt) Live" {
+  linux /boot/vmlinuz $CMDLINE
+  initrd /boot/initrd.img
+}
+menuentry "Festplatten-Toolkit (fpt) Live - English, US keyboard" {
+  linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=en
+  initrd /boot/initrd.img
+}
+menuentry "Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-Code)" {
+  linux /boot/vmlinuz $CMDLINE fpt.remote=1
+  initrd /boot/initrd.img
+}
+submenu "Weitere Sprachen / Other languages (Français, Italiano, Español, Nederlands, Polski)" {
+  menuentry "Festplatten-Toolkit (fpt) Live - Français, clavier français" {
+    linux /boot/vmlinuz $CMDLINE kbd=fr fpt.lang=fr
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Italiano, tastiera italiana" {
+    linux /boot/vmlinuz $CMDLINE kbd=it fpt.lang=it
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Español, teclado español" {
+    linux /boot/vmlinuz $CMDLINE kbd=es fpt.lang=es
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Nederlands, US-toetsenbord" {
+    linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=nl
+    initrd /boot/initrd.img
+  }
+  menuentry "Festplatten-Toolkit (fpt) Live - Polski, klawiatura polska" {
+    linux /boot/vmlinuz $CMDLINE kbd=pl fpt.lang=pl
+    initrd /boot/initrd.img
+  }
+}
+EOF
+}
+# Kennung des Live-Mediums (GRUB sucht danach) samt Version – fpt usb update liest sie vom Stick
+live_id() { printf 'fpt-live\nversion=%s\narch=%s\n' "${VERSION:-live}" "$ARCH"; }
+if [ "$ARCH" = arm64 ]; then arm_medium; exit 0; fi
+pack_initrd "$WORK/initrd" "$WORK/initrd.img"
 
 # 3) ISO-Struktur
 ISO="$WORK/iso"
 mkdir -p "$ISO"/{boot/grub,isolinux,EFI/BOOT}
 cp "$WORK/k/boot/vmlinuz-$KV" "$ISO/boot/vmlinuz"
 cp "$WORK/initrd.img" "$ISO/boot/initrd.img"
-# Kennung des Live-Mediums (GRUB sucht danach) samt Version – fpt usb update liest sie vom Stick
-printf 'fpt-live\nversion=%s\n' "${VERSION:-live}" > "$ISO/boot/fpt-live.id"
+live_id > "$ISO/boot/fpt-live.id"
 # Bildschirm (tty0) als LETZTE Konsole: Linux macht den letzten console=-Eintrag zur
 # Hauptkonsole (/dev/console), und darauf startet das fpt-Menü. Stand ttyS0 zuletzt, lief
 # das Menü auf der seriellen Schnittstelle – auf Laptops ohne solche blieb der Schirm leer.
@@ -398,86 +458,16 @@ LABEL pl
   KERNEL /boot/vmlinuz
   APPEND initrd=/boot/initrd.img $CMDLINE kbd=pl fpt.lang=pl
 EOF
-cat > "$ISO/boot/grub/grub.cfg" <<EOF
+{ cat <<'EOF'
 set timeout=3
 if serial --unit=0 --speed=115200; then
   terminal_input console serial
   terminal_output console serial
 fi
-menuentry "Festplatten-Toolkit (fpt) Live" {
-  linux /boot/vmlinuz $CMDLINE
-  initrd /boot/initrd.img
-}
-menuentry "Festplatten-Toolkit (fpt) Live - English, US keyboard" {
-  linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=en
-  initrd /boot/initrd.img
-}
-menuentry "Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-Code)" {
-  linux /boot/vmlinuz $CMDLINE fpt.remote=1
-  initrd /boot/initrd.img
-}
-submenu "Weitere Sprachen / Other languages (Français, Italiano, Español, Nederlands, Polski)" {
-  menuentry "Festplatten-Toolkit (fpt) Live - Français, clavier français" {
-    linux /boot/vmlinuz $CMDLINE kbd=fr fpt.lang=fr
-    initrd /boot/initrd.img
-  }
-  menuentry "Festplatten-Toolkit (fpt) Live - Italiano, tastiera italiana" {
-    linux /boot/vmlinuz $CMDLINE kbd=it fpt.lang=it
-    initrd /boot/initrd.img
-  }
-  menuentry "Festplatten-Toolkit (fpt) Live - Español, teclado español" {
-    linux /boot/vmlinuz $CMDLINE kbd=es fpt.lang=es
-    initrd /boot/initrd.img
-  }
-  menuentry "Festplatten-Toolkit (fpt) Live - Nederlands, US-toetsenbord" {
-    linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=nl
-    initrd /boot/initrd.img
-  }
-  menuentry "Festplatten-Toolkit (fpt) Live - Polski, klawiatura polska" {
-    linux /boot/vmlinuz $CMDLINE kbd=pl fpt.lang=pl
-    initrd /boot/initrd.img
-  }
-}
 EOF
+  grub_entries; } > "$ISO/boot/grub/grub.cfg"
 # loopback.cfg: Start des ISO direkt aus einer Datei (Multiboot-Sticks, GRUB-Loopback)
-cat > "$ISO/boot/grub/loopback.cfg" <<EOF
-set timeout=3
-set default=0
-menuentry "Festplatten-Toolkit (fpt) Live" {
-  linux /boot/vmlinuz $CMDLINE
-  initrd /boot/initrd.img
-}
-menuentry "Festplatten-Toolkit (fpt) Live - English, US keyboard" {
-  linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=en
-  initrd /boot/initrd.img
-}
-menuentry "Festplatten-Toolkit (fpt) Live - Fernbedienung per Handy/Laptop (QR-Code)" {
-  linux /boot/vmlinuz $CMDLINE fpt.remote=1
-  initrd /boot/initrd.img
-}
-submenu "Weitere Sprachen / Other languages (Français, Italiano, Español, Nederlands, Polski)" {
-  menuentry "Festplatten-Toolkit (fpt) Live - Français, clavier français" {
-    linux /boot/vmlinuz $CMDLINE kbd=fr fpt.lang=fr
-    initrd /boot/initrd.img
-  }
-  menuentry "Festplatten-Toolkit (fpt) Live - Italiano, tastiera italiana" {
-    linux /boot/vmlinuz $CMDLINE kbd=it fpt.lang=it
-    initrd /boot/initrd.img
-  }
-  menuentry "Festplatten-Toolkit (fpt) Live - Español, teclado español" {
-    linux /boot/vmlinuz $CMDLINE kbd=es fpt.lang=es
-    initrd /boot/initrd.img
-  }
-  menuentry "Festplatten-Toolkit (fpt) Live - Nederlands, US-toetsenbord" {
-    linux /boot/vmlinuz $CMDLINE kbd=us fpt.lang=nl
-    initrd /boot/initrd.img
-  }
-  menuentry "Festplatten-Toolkit (fpt) Live - Polski, klawiatura polska" {
-    linux /boot/vmlinuz $CMDLINE kbd=pl fpt.lang=pl
-    initrd /boot/initrd.img
-  }
-}
-EOF
+{ printf 'set timeout=3\nset default=0\n'; grub_entries; } > "$ISO/boot/grub/loopback.cfg"
 cat > "$WORK/efi-embed.cfg" <<'EOF'
 search --no-floppy --file /boot/fpt-live.id --set=root
 set prefix=($root)/boot/grub

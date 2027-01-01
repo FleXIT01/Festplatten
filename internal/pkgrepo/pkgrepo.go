@@ -17,7 +17,7 @@ import (
 // ErrNotFound: Das Paket gibt es in den Quellen nicht.
 var ErrNotFound = errors.New("Paket nicht gefunden")
 
-//go:embed keys/*.gpg
+//go:embed keys
 var builtin embed.FS
 
 // Package ist ein Paket in einer geprüften Liste.
@@ -27,7 +27,11 @@ type Package struct {
 	Size                int64
 	Depends             []string // je Eintrag die erste Möglichkeit, ohne Versionsangabe
 	Provides            []string
-	check               func(file string) error // Signatur des Pakets selbst; nil: die Liste ist signiert
+	Priority            int                                       // wer gewinnt, wenn mehrere Pakete dasselbe mitbringen (Alpine)
+	InstallIf           []string                                  // kommt von selbst mit, sobald all das da ist (Alpine)
+	Alternatives        []string                                  // Verknüpfungen „sh:/usr/bin/dash“ (Void)
+	check               func(file string) error                   // Signatur des Pakets selbst; nil: die Liste ist signiert
+	sig                 func(c *distro.Client, file string) error // wie check, die Signatur liegt als eigene Datei daneben (Void)
 }
 
 // Fetch lädt das Paket in den Ordner dir und prüft es. Ein abgebrochener Download wird fortgesetzt.
@@ -48,6 +52,12 @@ func (p *Package) Fetch(c *distro.Client, dir string) (string, error) {
 	}
 	if p.check != nil {
 		if err := p.check(dest); err != nil {
+			_ = os.Remove(dest)
+			return "", err
+		}
+	}
+	if p.sig != nil {
+		if err := p.sig(c, dest); err != nil {
 			_ = os.Remove(dest)
 			return "", err
 		}

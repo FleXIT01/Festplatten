@@ -36,6 +36,15 @@ func (d *repair) snapshotBooting() string {
 	return "SUSE_BTRFS_SNAPSHOT_BOOTING=\"true\"\n"
 }
 
+// grubDefault ist der Ersatz für ein zerstörtes /etc/default/grub.
+func (d *repair) grubDefault() string {
+	s := newGrubDefault + d.snapshotBooting()
+	if a, ok := d.fam.(*alpine); ok { // ohne diese Angaben findet das Startarchiv von Alpine das System nicht
+		s = strings.Replace(s, `DEFAULT="quiet"`, `DEFAULT="`+a.bootOptions()+`"`, 1)
+	}
+	return s
+}
+
 func (d *repair) bootDisk() string {
 	if d.Mounted == nil {
 		return ""
@@ -85,6 +94,9 @@ func (d *repair) loaderState(dev string) (l Layout, bios, uefi bool, faults []st
 	}
 	if d.usesSDBoot(l.ESP) {
 		return l, false, true, d.sdbootFaults(l.ESP), nil
+	}
+	if d.usesExtlinux(l) {
+		return l, true, false, d.extlinuxFaults(l), nil
 	}
 	g := d.fam.grub()
 	bios, uefi = l.Targets(g.cpu, func(n string) bool {
@@ -152,6 +164,9 @@ func (d *repair) loader(in *Inside) error {
 	}
 	if d.usesSDBoot(l.ESP) {
 		return d.fixSDBoot(l.ESP)
+	}
+	if d.usesExtlinux(l) {
+		return d.fixExtlinux(in, dev, l)
 	}
 	g := d.fam.grub()
 	if err := d.txn.guardTree(g.dir); err != nil {
@@ -283,7 +298,7 @@ func (d *repair) etcFiles() error {
 	world := func(tmp string) error { return os.Chmod(tmp, 0o644) }
 	if b, err := readFile(d.root, "/etc/default/grub"); err == nil && !isText(b) {
 		d.log("%s war zerstört.", "/etc/default/grub")
-		if err := d.txn.WriteFile("/etc/default/grub", strings.NewReader(newGrubDefault+d.snapshotBooting()), world); err != nil {
+		if err := d.txn.WriteFile("/etc/default/grub", strings.NewReader(d.grubDefault()), world); err != nil {
 			return err
 		}
 	}

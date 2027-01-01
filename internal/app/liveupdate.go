@@ -21,11 +21,34 @@ import (
 // Das Live-System läuft vollständig im Arbeitsspeicher – es kann daher auch seinen eigenen Stick
 // aktualisieren; die neue Version gilt ab dem nächsten Start.
 
+// liveMediumArch sagt, für welchen Prozessor das fpt-Live-Medium r ist, leer, wenn es keines ist. Der Stick für ARM trägt
+// einen eigenen Namen: Ältere fpt kennen ihn nicht und spielen ihm beim Aktualisieren nicht das falsche System auf.
+func liveMediumArch(r io.ReaderAt) string {
+	pvd := make([]byte, 2048)
+	if _, err := r.ReadAt(pvd, 16*2048); err != nil || string(pvd[1:6]) != "CD001" {
+		return ""
+	}
+	switch name := strings.TrimRight(string(pvd[40:72]), " \x00"); {
+	case name == "FPT_ARM64":
+		return "arm64"
+	case strings.Contains(name, "FPT_LIVE"):
+		return "amd64"
+	}
+	return ""
+}
+
+// liveISOName ist der Name des Live-Systems in der Veröffentlichung.
+func liveISOName(arch string) string {
+	if arch == "arm64" {
+		return "fpt-live-arm64.iso"
+	}
+	return "fpt-live.iso"
+}
+
 // liveMediumVersion prüft, ob r ein fpt-Live-Medium ist, und liest die Version aus boot/fpt-live.id
 // (leer bei Medien vor 2.7.2, die noch keine Version eintragen).
 func liveMediumVersion(r io.ReaderAt) (bool, string) {
-	pvd := make([]byte, 2048)
-	if _, err := r.ReadAt(pvd, 16*2048); err != nil || string(pvd[1:6]) != "CD001" || !strings.Contains(string(pvd[40:72]), "FPT_LIVE") {
+	if liveMediumArch(r) == "" {
 		return false, ""
 	}
 	id, err := fleet.ReadISOFileAt(r, "boot/fpt-live.id")
@@ -47,23 +70,24 @@ func showLiveVersion(v string) string {
 	return v
 }
 
-// latestLiveISO liefert die neueste fpt-live.iso aus der Veröffentlichung (geprüft); ohne Netz die
+// latestLiveISO liefert das neueste Live-System für arch aus der Veröffentlichung (geprüft); ohne Netz die
 // zuletzt geladene bzw. eine vorhandene – mit Hinweis, dass sie nicht die neueste sein muss.
-func latestLiveISO() (string, error) {
-	dest := filepath.Join(fptCacheDir(), "fpt-live.iso")
-	ui.Info("Hole die neueste fpt-live.iso aus der Veröffentlichung (Prüfsumme wird geprüft) …")
-	if _, err := fetchReleaseFile("fpt-live.iso", dest); err == nil {
+func latestLiveISO(arch string) (string, error) {
+	name := liveISOName(arch)
+	dest := filepath.Join(fptCacheDir(), name)
+	ui.Info("Hole die neueste %s aus der Veröffentlichung (Prüfsumme wird geprüft) …", name)
+	if _, err := fetchReleaseFile(name, dest); err == nil {
 		return dest, nil
 	} else if stopped() {
 		return "", err
 	} else if fileExistsApp(dest) {
 		ui.Warn("Konnte nicht prüfen, ob es eine neuere gibt (%v) – verwende die früher geladene %s", err, dest)
 		return dest, nil
-	} else if p := findLiveISO(); p != "" {
+	} else if p := findLiveISO(arch); p != "" {
 		ui.Warn("Keine Verbindung (%v) – verwende die vorhandene %s", err, p)
 		return p, nil
 	} else {
-		return "", fetchHint("fpt-live.iso", err)
+		return "", fetchHint(name, err)
 	}
 }
 
@@ -104,12 +128,13 @@ func cmdUSBUpdate(pos []string, isoPath string, noVerify bool) error {
 		return err
 	}
 	isLive, oldVer := liveMediumVersion(rd)
+	arch := liveMediumArch(rd)
 	rd.Close()
 	if !isLive {
 		return fmt.Errorf("%s ist kein fpt-Live-Stick – zum Neuerstellen: fpt usb live %s (überschreibt den Stick)", dev, dev)
 	}
 	if isoPath == "" {
-		if isoPath, err = latestLiveISO(); err != nil {
+		if isoPath, err = latestLiveISO(arch); err != nil {
 			return err
 		}
 	}
@@ -125,6 +150,9 @@ func cmdUSBUpdate(pos []string, isoPath string, noVerify bool) error {
 	isLiveISO, newVer := liveMediumVersion(iso)
 	if !isLiveISO {
 		return fmt.Errorf("%s ist keine fpt-live.iso", isoPath)
+	}
+	if a := liveMediumArch(iso); a != arch {
+		return fmt.Errorf("%s ist für einen anderen Prozessor (%s) als der Stick (%s)", isoPath, a, arch)
 	}
 	ui.Info("Stick %s: Version %s → neue Version %s", dev, showLiveVersion(oldVer), showLiveVersion(newVer))
 
@@ -155,7 +183,7 @@ func cmdUSBUpdate(pos []string, isoPath string, noVerify bool) error {
 		if err := verifyAgainst(iso, d, st.Size()); err != nil {
 			return err
 		}
-		ui.OK("Verifikation erfolgreich: Stick entspricht der neuen fpt-live.iso")
+		ui.OK("Verifikation erfolgreich: Stick entspricht der neuen %s", liveISOName(arch))
 	}
 	if changed > 0 {
 		ui.OK("fpt-Live-Stick aktualisiert: %s → %s", showLiveVersion(oldVer), showLiveVersion(newVer))

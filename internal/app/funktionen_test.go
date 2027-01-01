@@ -112,7 +112,7 @@ func liveEntries(t *testing.T) []string {
 		t.Fatal(err)
 	}
 	s := string(b)
-	s = s[strings.Index(s, `cat > "$ISO/boot/grub/grub.cfg"`):]
+	s = s[strings.Index(s, "grub_entries() {"):]
 	s = s[:strings.Index(s, "\nEOF")]
 	var out []string
 	for _, m := range regexp.MustCompile(`menuentry "([^"]+)"`).FindAllStringSubmatch(s, -1) {

@@ -51,6 +51,15 @@ type family interface {
 	clean() (files []string)   // zwischengespeicherte Pakete, die jederzeit wieder zu laden sind
 }
 
+// linker sind Systeme, bei denen wichtige Befehle Verknüpfungen sind, die in keiner Dateiliste stehen. applets legt sie an.
+type linker interface{ applets(in *Inside) error }
+
+// guide findet Pakete, wo Abhängigkeiten nicht nach Paketen heißen. companions: was von selbst dazukommt.
+type guide interface {
+	provider(what string) *pkgrepo.Package
+	companions(have []*pkgrepo.Package) []*pkgrepo.Package
+}
+
 // repair ist eine laufende Reparatur oder Untersuchung.
 type repair struct {
 	*Options
@@ -82,6 +91,10 @@ func newRepair(root string, o *Options) *repair {
 			return nil
 		}
 		r.fam = &arch{repair: r}
+	case "apk":
+		r.fam = &alpine{repair: r}
+	case "xbps":
+		r.fam = &void{repair: r}
 	default:
 		return nil
 	}
@@ -305,14 +318,21 @@ func (d *repair) replace(b Damage) (int, error) {
 
 // inside erledigt den Rest mit den Werkzeugen des Systems, die jetzt wieder laufen.
 func (d *repair) inside(in *Inside) error {
+	if a, ok := d.fam.(linker); ok {
+		if err := a.applets(in); err != nil {
+			return err
+		}
+	}
 	if out, err := in.Run(time.Minute, "/bin/sh", "-c", "exit 0"); err != nil {
 		return fmt.Errorf("im reparierten System läuft noch kein Programm: %w\n%s", err, tail(out))
 	}
 	if err := d.txn.guard("/etc/ld.so.cache", "/var/cache/ldconfig/aux-cache"); err != nil {
 		return err
 	}
-	if out, err := in.Run(5*time.Minute, "ldconfig"); err != nil {
-		return fmt.Errorf("%w\n%s", err, tail(out))
+	if len(glob(d.root, "/lib", "ld-musl-*")) == 0 { // musl sucht Bibliotheken ohne Liste
+		if out, err := in.Run(5*time.Minute, "ldconfig"); err != nil {
+			return fmt.Errorf("%w\n%s", err, tail(out))
+		}
 	}
 	forget := d.fam.forget
 	if d.traced {
@@ -452,6 +472,9 @@ func (d *repair) bootFaults() []string {
 		out = append(out, faults...)
 	}
 	out = append(out, d.blsFaults()...)
+	if _, ok := d.fam.(linker); ok {
+		out = append(out, d.initFaults()...)
+	}
 	if d.Mounted != nil {
 		b, _ := readFile(d.root, "/etc/fstab")
 		for _, f := range CheckFstab(b, d.Mounted.Idents(), d.Mounted.Vols.idents()) {

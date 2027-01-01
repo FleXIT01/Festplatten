@@ -28,7 +28,7 @@ func init() {
 		usage: "fakecheck GERÄT (schnell, schreibt kurz) | fakecheck ORDNER (voller Schreib-/Lesetest) [--cert-dir ORDNER]", run: cmdFake})
 	register(&command{name: "usb", group: "USB & Hersteller",
 		short: "Bootfähige Sticks: Linux (PC + ARM/Raspberry Pi, geladen und geprüft), ISO/IMG, Windows, Multiboot, fpt-Werkzeugstick",
-		usage: "usb live GERÄT [--iso fpt-live.iso]   (fpt-Live-Stick; fehlt die ISO, wird sie geladen und geprüft)\n" +
+		usage: "usb live GERÄT [--arch arm64] [--iso fpt-live.iso]   (fpt-Live-Stick; fehlt die ISO, wird sie geladen und geprüft)\n" +
 			"       usb update [GERÄT] [--iso fpt-live.iso]   (vorhandenen fpt-Live-Stick auf die neueste Version bringen – nur Änderungen, mit Verifikation; geht auch im Live-System selbst)\n" +
 			"       usb linux liste [--arch arm64]   (Linux-Distributionen für PC und ARM: Ubuntu, Debian, Mint, Fedora, openSUSE, Arch, Alpine, Kali, Raspberry Pi OS …)\n" +
 			"       usb linux NAME GERÄT [--arch arm64] [--direkt] [--behalten]   (aktuelle Version laden, SHA-256 prüfen, schreiben, verifizieren)\n" +
@@ -353,7 +353,7 @@ func cmdUSB(args []string) error {
 	isos := fs.String("iso", "", "multiboot: ISO-Dateien gleich mitkopieren (Komma-getrennt); live: zu schreibende fpt-live.iso")
 	splitMB := fs.Int("split-size", 3800, "windows: Teilgröße für install.swm in MiB")
 	raw := fs.Bool("raw", false, "write: auch Windows-ISOs 1:1 schreiben (statt Installationsstick)")
-	arch := fs.String("arch", "", "linux: Zielrechner – amd64 (PC, Standard), arm64 (Raspberry Pi 3/4/5, ARM-Rechner), armhf (ältere Raspberry Pi)")
+	arch := fs.String("arch", "", "linux, live: Zielrechner – amd64 (PC, Standard), arm64 (Raspberry Pi 3/4/5, ARM-Rechner), armhf (ältere Raspberry Pi)")
 	sha := fs.String("sha256", "", "linux: offizielle SHA-256 bei eigener Download-Adresse")
 	direct := fs.Bool("direkt", false, "linux: ohne Zwischendatei direkt auf den Stick laden (Prüfsumme wird trotzdem geprüft)")
 	keep := fs.Bool("behalten", false, "linux: geladenes Abbild im Zwischenspeicher behalten (für weitere Sticks)")
@@ -383,7 +383,7 @@ func cmdUSB(args []string) error {
 	}
 	switch pos[0] {
 	case "live":
-		return usbLive(pos[1], strings.TrimSpace(*isos), *assets, *splitMB, *noVerify, *raw)
+		return usbLive(pos[1], *arch, strings.TrimSpace(*isos), *assets, *splitMB, *noVerify, *raw)
 	case "write", "schreiben":
 		if err := need(pos, 3, c); err != nil {
 			return err
@@ -412,7 +412,7 @@ func cmdUSB(args []string) error {
 
 // usbFetch lädt Live-ISO und Bootbausteine vorab.
 func usbFetch(assets string) error {
-	iso, err := ensureLiveISO()
+	iso, err := ensureLiveISO("amd64")
 	if err != nil {
 		return err
 	}
@@ -424,18 +424,39 @@ func usbFetch(assets string) error {
 	return nil
 }
 
-func usbLive(target, iso, assets string, splitMB int, noVerify, raw bool) error {
+func usbLive(target, arch, iso, assets string, splitMB int, noVerify, raw bool) error {
+	switch arch {
+	case "":
+		arch = "amd64"
+	case "amd64", "arm64":
+	default:
+		return fmt.Errorf("--arch %s: Das Live-System gibt es für amd64 (PC) und arm64 (ARM-PC, Raspberry Pi 3 bis 5)", arch)
+	}
 	if iso == "" {
 		var err error
-		if iso, err = ensureLiveISO(); err != nil {
+		if iso, err = ensureLiveISO(arch); err != nil {
 			return err
 		}
 	}
 	if err := usbWrite(iso, target, assets, splitMB, noVerify, raw); err != nil {
 		return err
 	}
+	if arch == "arm64" || fileArch(iso) == "arm64" {
+		ui.Info("Fertig. Raspberry Pi: Stick oder SD-Karte mit dem Live-System einstecken, das kaputte Laufwerk oder die kaputte SD-Karte per USB anschließen und einschalten. ARM-PC: im Startmenü den USB-Stick wählen.")
+		return nil
+	}
 	ui.Info("Fertig. So startest du davon: Stick am Ziel-PC anstecken, einschalten und das Startmenü öffnen (meist F12, F11, F8 oder Esc; Mac: Alt-Taste halten) und den USB-Stick wählen. Secure Boot darf eingeschaltet bleiben.")
 	return nil
+}
+
+// fileArch sagt, für welchen Prozessor die Datei eines Live-Systems ist.
+func fileArch(iso string) string {
+	f, err := os.Open(iso)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	return liveMediumArch(f)
 }
 
 // usbKit formatiert einen Stick bzw. kopiert fpt für alle Systeme in den Ordner target.
@@ -536,10 +557,10 @@ func biosAssets(a string) string {
 	return p
 }
 
-// findLiveISO sucht eine vorhandene fpt-live.iso an üblichen Orten (neben dem Programm, im
+// findLiveISO sucht ein vorhandenes Live-System für arch an üblichen Orten (neben dem Programm, im
 // Bootbaustein-Ordner, im Benutzer-Download/-Home). Leer, wenn keine gefunden wird – dann hilft
 // der Assistent beim Beziehen bzw. Bauen.
-func findLiveISO() string {
+func findLiveISO(arch string) string {
 	exe, _ := os.Executable()
 	home, _ := os.UserHomeDir()
 	dirs := []string{
@@ -550,11 +571,15 @@ func findLiveISO() string {
 	if home != "" {
 		dirs = append(dirs, home, filepath.Join(home, "Downloads"), filepath.Join(home, "Desktop"))
 	}
+	names := []string{liveISOName(arch)}
+	if arch != "arm64" {
+		names = append(names, "fpt-live-"+fpt.Version+".iso")
+	}
 	for _, d := range dirs {
 		if d == "" {
 			continue
 		}
-		for _, name := range []string{"fpt-live.iso", "fpt-live-" + fpt.Version + ".iso"} {
+		for _, name := range names {
 			p := filepath.Join(d, name)
 			if st, err := os.Stat(p); err == nil && !st.IsDir() && st.Size() > 0 {
 				return p

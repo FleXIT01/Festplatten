@@ -44,6 +44,8 @@ func Family(root string) string {
 		{"rpm", []string{"fedora", "rhel", "centos", "suse", "opensuse", "azurelinux", "mariner"}, []string{"/var/lib/rpm/rpmdb.sqlite", "/var/lib/rpm/Packages",
 			"/var/lib/rpm/Packages.db", "/usr/lib/sysimage/rpm/rpmdb.sqlite", "/usr/lib/sysimage/rpm/Packages.db"}},
 		{"pacman", []string{"arch", "archarm", "manjaro"}, []string{"/var/lib/pacman/local"}},
+		{"apk", []string{"alpine", "postmarketos"}, []string{"/lib/apk/db", "/usr/lib/apk/db", "/etc/apk/world"}},
+		{"xbps", []string{"void"}, []string{xbpsDB, xbpsDir}},
 	}
 	for _, f := range fams {
 		for _, i := range f.ids {

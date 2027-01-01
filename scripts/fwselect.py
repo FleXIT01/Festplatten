@@ -13,7 +13,8 @@ import glob, os, re, shutil, subprocess, sys
 
 src, dst, mods = sys.argv[1], sys.argv[2], sys.argv[3:]
 # Nicht für PCs/Laptops: Router-/Server-Chips (Qualcomm IPQ/QCN) und Einplatinenrechner (brcmfmac SDIO)
-EXCLUDE = re.compile(r"(ath1[12]k/(IPQ|QCN|QCA6698)|brcm/.*-sdio)")
+# – auf ARM (FPT_ARM=1) gehört gerade das WLAN des Raspberry Pi dazu.
+EXCLUDE = re.compile(r"ath1[12]k/(IPQ|QCN|QCA6698)" if os.environ.get("FPT_ARM") else r"(ath1[12]k/(IPQ|QCN|QCA6698)|brcm/.*-sdio)")
 WHOLE = {"rtw88": ["rtw88"], "rtw89": ["rtw89"], "ath9k_htc": ["ath9k_htc", "htc_*.fw"], "mwifiex": ["mrvl"]}
 
 def strip(p):

@@ -61,6 +61,9 @@ func (d *repair) resolve() (have []*Installed, from []*pkgrepo.Package, err erro
 		take(p, q)
 	}
 	for _, n := range missingDeps(from, func(n string) *pkgrepo.Package {
+		if a, ok := d.fam.(guide); ok {
+			return a.provider(n)
+		}
 		q, err := d.fam.find(n, "")
 		if err != nil {
 			return nil
@@ -69,6 +72,11 @@ func (d *repair) resolve() (have []*Installed, from []*pkgrepo.Package, err erro
 	}) {
 		d.log("%s steht nicht im Protokoll, wird aber gebraucht.", n.Name)
 		take(&Installed{Name: n.Name}, n)
+	}
+	if a, ok := d.fam.(guide); ok {
+		for _, n := range a.companions(from) {
+			take(&Installed{Name: n.Name}, n)
+		}
 	}
 	return have, from, nil
 }

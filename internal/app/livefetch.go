@@ -205,19 +205,20 @@ func fetchHint(what string, err error) error {
 		what, err, releasesURL, fpt.Version)
 }
 
-// ensureLiveISO liefert eine fpt-live.iso: vorhanden (neben fpt, Downloads …) oder heruntergeladen.
-func ensureLiveISO() (string, error) {
-	if p := findLiveISO(); p != "" {
-		ui.Info("fpt-live.iso gefunden: %s", p)
+// ensureLiveISO liefert das Live-System für arch: vorhanden (neben fpt, Downloads …) oder heruntergeladen.
+func ensureLiveISO(arch string) (string, error) {
+	name := liveISOName(arch)
+	if p := findLiveISO(arch); p != "" {
+		ui.Info("%s gefunden: %s", name, p)
 		return p, nil
 	}
-	dest := filepath.Join(fptCacheDir(), "fpt-live.iso")
+	dest := filepath.Join(fptCacheDir(), name)
 	if fileExistsApp(dest) {
-		ui.Info("Prüfe die früher geladene fpt-live.iso gegen die Veröffentlichung …")
+		ui.Info("Prüfe die früher geladene %s gegen die Veröffentlichung …", name)
 	} else {
-		ui.Info("Keine fpt-live.iso gefunden – lade sie aus der Veröffentlichung (ca. 65 MB, Prüfsumme wird geprüft) …")
+		ui.Info("Keine %s gefunden – lade sie aus der Veröffentlichung (Prüfsumme wird geprüft) …", name)
 	}
-	if _, err := fetchReleaseFile("fpt-live.iso", dest); err != nil {
+	if _, err := fetchReleaseFile(name, dest); err != nil {
 		if stopped() {
 			return "", err
 		}
@@ -225,7 +226,7 @@ func ensureLiveISO() (string, error) {
 			ui.Warn("Konnte nicht prüfen, ob es eine neuere gibt (%v) – verwende die früher geladene %s", err, dest)
 			return dest, nil
 		}
-		return "", fetchHint("fpt-live.iso", err)
+		return "", fetchHint(name, err)
 	}
 	return dest, nil
 }

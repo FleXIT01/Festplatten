@@ -318,11 +318,7 @@ func isLiveMedium(path string) bool {
 		return false
 	}
 	defer d.Close()
-	b := make([]byte, 2048)
-	if _, err := d.ReadAt(b, 16*2048); err == nil && string(b[1:6]) == "CD001" && strings.Contains(string(b[40:72]), "FPT_LIVE") {
-		return true
-	}
-	return false
+	return liveMediumArch(d) != ""
 }
 
 func fleetAgent(c *command, args []string) error {

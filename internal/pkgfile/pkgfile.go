@@ -1,5 +1,5 @@
-// Package pkgfile liest Programmpakete von Linux: deb (Debian, Ubuntu), rpm (Fedora, openSUSE) und pacman (Arch). Damit
-// kann fpt ein System reparieren, dessen eigene Paketverwaltung nicht mehr läuft.
+// Package pkgfile liest Programmpakete von Linux: deb (Debian, Ubuntu), rpm (Fedora, openSUSE), pacman (Arch), apk (Alpine)
+// und xbps (Void). Damit kann fpt ein System reparieren, dessen eigene Paketverwaltung nicht mehr läuft.
 package pkgfile
 
 import (
@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/flexit01/festplatten/internal/plist"
 	"github.com/flexit01/festplatten/internal/xz"
 	"github.com/flexit01/festplatten/internal/zstd"
 )
@@ -59,7 +60,9 @@ type Info struct {
 // maxMeta begrenzt, was für Angaben zum Paket in den Speicher geht.
 const maxMeta = 64 << 20
 
-// decompress erkennt das Packverfahren an den ersten Bytes.
+// Decompress entpackt einen Strom; das Packverfahren erkennt es an den ersten Bytes.
+func Decompress(r io.Reader) (io.ReadCloser, error) { return decompress(r) }
+
 func decompress(r io.Reader) (io.ReadCloser, error) {
 	br := bufio.NewReaderSize(r, 1<<16)
 	m, err := br.Peek(6)
@@ -203,7 +206,12 @@ func walkPacman(r io.Reader, fn func(Entry, io.Reader) error) (*Info, error) {
 			}
 			return nil
 		}
-		if !strings.Contains(e.Path, "/") && strings.HasPrefix(e.Path, ".") {
+		switch {
+		case e.Path == "props.plist": // Void Linux
+			return xbpsInfo(info, c)
+		case e.Path == "files.plist" || e.Path == "INSTALL" || e.Path == "REMOVE":
+			return nil
+		case !strings.Contains(e.Path, "/") && strings.HasPrefix(e.Path, "."):
 			return nil // .MTREE, .BUILDINFO, .INSTALL
 		}
 		return fn(e, c)
@@ -212,4 +220,24 @@ func walkPacman(r io.Reader, fn func(Entry, io.Reader) error) (*Info, error) {
 		err = ErrFormat
 	}
 	return info, err
+}
+
+func xbpsInfo(info *Info, c io.Reader) error {
+	b, err := readAll(c, maxMeta)
+	if err != nil {
+		return err
+	}
+	d, err := plist.Parse(bytes.NewReader(b))
+	if err != nil {
+		return ErrFormat
+	}
+	v := d.Str("pkgver")
+	if i := strings.LastIndex(v, "-"); i > 0 {
+		info.Name, info.Version = v[:i], v[i+1:]
+	}
+	info.Arch = d.Str("architecture")
+	for _, f := range d.Strings("conf_files") {
+		info.Conffiles = append(info.Conffiles, strings.TrimPrefix(f, "/"))
+	}
+	return nil
 }

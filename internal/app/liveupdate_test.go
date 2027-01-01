@@ -56,6 +56,21 @@ func TestLiveMediumVersion(t *testing.T) {
 	}
 }
 
+// TestLiveMediumArch: Der Stick für ARM wird erkannt, aber nie mit dem für PCs verwechselt.
+func TestLiveMediumArch(t *testing.T) {
+	for name, want := range map[string]string{"FPT_LIVE": "amd64", "FPT_ARM64": "arm64", "UBUNTU": "", "XFPT_ARM64": ""} {
+		b := make([]byte, 20*2048)
+		copy(b[16*2048+1:], "CD001")
+		copy(b[16*2048+40:], name+strings.Repeat(" ", 32-len(name)))
+		if got := liveMediumArch(bytes.NewReader(b)); got != want {
+			t.Errorf("%s: %q statt %q", name, got, want)
+		}
+	}
+	if liveISOName("arm64") == liveISOName("amd64") {
+		t.Error("gleicher Name für beide")
+	}
+}
+
 var changedRe = regexp.MustCompile(`(\S+ \S+) von (\S+ \S+) geändert`)
 
 // Stick mit alter Version: Nur die Unterschiede werden geschrieben, alles hinter dem ISO-Bereich

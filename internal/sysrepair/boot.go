@@ -188,7 +188,7 @@ func (c *countReader) Read(p []byte) (int, error) {
 
 // initrdNames: So heißen die Startdateien je nach Distribution.
 func initrdNames(v string) []string {
-	return []string{"/boot/initrd.img-" + v, "/boot/initramfs-" + v + ".img", "/boot/initrd-" + v}
+	return []string{"/boot/initrd.img-" + v, "/boot/initramfs-" + v + ".img", "/boot/initrd-" + v, "/boot/initramfs-" + v}
 }
 
 // Kernels findet alle Kernel: aus /boot und aus den Ordnern mit Modulen. Die neuesten stehen vorne.
@@ -225,6 +225,11 @@ func Kernels(root string) []*Kernel {
 			named[base[n]] = true
 		}
 	})
+	var dirs []string
+	list("/lib/modules", func(n string) { dirs = append(dirs, n) })
+	for v, n := range apkKernels(root, dirs) {
+		base[v], named[n] = n, true
+	}
 	list("/boot", func(n string) {
 		if v := strings.TrimPrefix(n, "vmlinuz-"); v != n && !named[v] && !strings.HasSuffix(v, ".old") && !strings.Contains(v, "rescue") {
 			vers[v] = true

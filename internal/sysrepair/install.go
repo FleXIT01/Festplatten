@@ -46,7 +46,7 @@ func (o owners) ids(e pkgfile.Entry) (uid, gid int) {
 }
 
 // Install legt die Dateien eines geprüften Pakets ins System. want wählt die Pfade aus (nil: alle). Vorhandene
-// Einstellungen bleiben immer, wie sie sind.
+// Einstellungen bleiben, wie sie sind, außer es ist ausdrücklich nach ihnen gefragt und darin steht nur Datenmüll.
 func Install(t *Txn, r io.Reader, want func(string) bool) (*pkgfile.Info, int, error) {
 	own := readOwners(t.Root)
 	conf := map[string]bool{}
@@ -59,7 +59,7 @@ func Install(t *Txn, r io.Reader, want func(string) bool) (*pkgfile.Info, int, e
 		}
 		if strings.HasPrefix(e.Path, "etc/") && e.Type != pkgfile.Dir {
 			if f, err := pkgrepo.Rooted(t.Root, e.Path); err == nil {
-				if _, err := os.Lstat(f); err == nil {
+				if _, err := os.Lstat(f); err == nil && (want == nil || !isJunk(t.Root, e.Path)) {
 					conf[e.Path] = true
 					return nil
 				}
@@ -72,6 +72,11 @@ func Install(t *Txn, r io.Reader, want func(string) bool) (*pkgfile.Info, int, e
 		return err
 	})
 	return info, n, err
+}
+
+func isJunk(root, p string) bool {
+	b, err := readFile(root, "/"+p)
+	return err == nil && !isText(b)
 }
 
 func installEntry(t *Txn, e pkgfile.Entry, c io.Reader, own owners) (bool, error) {
@@ -123,7 +128,7 @@ var errCaps = errors.New("Dateirechte des Kernels lassen sich hier nicht setzen"
 // baseFirst: Reihenfolge, in der ein zerstörtes Grundsystem wieder heil werden muss. Ohne diese Pakete läuft kein einziges
 // Programm des Systems.
 var baseFirst = []string{"base-files", "usr-is-merged", "filesystem", "glibc", "glibc-common", "libgcc", "ncurses-libs", "libselinux", "pcre2", "libcap", "libacl", "libattr",
-	"gmp", "coreutils-common", "zlib", "xz-libs", "bzip2-libs", "openssl-libs", "sqlite-libs", "popt", "lua-libs", "rpm-libs", "rpm", "libc6", "libgcc-s1", "libcrypt1", "libtinfo6", "libselinux1", "libpcre2-8-0", "dash", "bash",
+	"gmp", "coreutils-common", "zlib", "xz-libs", "bzip2-libs", "openssl-libs", "sqlite-libs", "popt", "lua-libs", "musl", "busybox", "rpm-libs", "rpm", "libc6", "libgcc-s1", "libcrypt1", "libtinfo6", "libselinux1", "libpcre2-8-0", "dash", "bash",
 	"coreutils", "tar", "gzip", "libzstd1", "liblzma5", "zlib1g", "libbz2-1.0", "libmd0", "dpkg", "perl-base", "libc-bin"}
 
 // damageOrder: Grundsystem zuerst, dann nach Namen. So ist nach einem Abbruch das Wichtigste schon heil.
