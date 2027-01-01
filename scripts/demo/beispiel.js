@@ -69,4 +69,4 @@ async function vorgeben(page, lang, extra = {}) {
 }
 const detailMit = (d, x, q) => ({ ...d.detail(x), ...(q.get('smart') && d.smart[x.path] ? { smart: d.smart[x.path] } : {}) });
 
-module.exports = { STICK, GB, DAY, now, starten, vorgeben };
+module.exports = { STICK, GB, DAY, now, daten, starten, vorgeben };

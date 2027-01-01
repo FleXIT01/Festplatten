@@ -7,7 +7,7 @@
 const { chromium, devices } = require('playwright');
 const { execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path'), os = require('os');
-const { STICK, GB, DAY, now, starten, vorgeben } = require('./beispiel');
+const { STICK, GB, DAY, now, daten, starten, vorgeben } = require('./beispiel');
 
 const exe = path.resolve(process.argv[2] || 'fpt'), out = path.resolve(process.argv[3] || 'docs/bilder');
 fs.mkdirSync(out, { recursive: true });
@@ -69,6 +69,7 @@ const certs = () => ({ dir: '/x', chainIntact: true, chainLen: 3, certs: ['WDC W
     const h = await neu(lang, devices['Pixel 7'], uebersicht(lang === 'de'));
     await speichern(h.page, '08-handy' + endung); await h.ende();
     await anleitung(lang, endung);
+    await sticks(lang, endung);
   }
   await browser.close();
   if (errors.length) { console.log('JS-Fehler:', errors); process.exitCode = 1; }
@@ -149,6 +150,40 @@ const certs = () => ({ dir: '/x', chainIntact: true, chainLen: 3, certs: ['WDC W
       await page.evaluate(() => { $('#jlog').scrollTop = 1e6; window.scrollTo(0, 0); });
       await bild(name);
     }
+    await ende();
+  }
+
+  // USB-Sticks: Live-Stick für ARM, Windows-Reparatur-Stick, Multiboot mit drei Systemen – mit einem erfundenen 32-GB-Stick
+  async function sticks(lang, endung) {
+    const de = lang === 'de', d = daten(de);
+    const usb = { path: '/dev/sdc', name: 'sdc', model: 'Kingston DataTraveler 32GB', size: 30943995904, transport: 'usb', media: 'USB-Stick', removable: true, health: '', temp: -1, serial: 'SIM0000002',
+      table: { kind: 'mbr', parts: [{ index: 1, start: 1048576, size: 30943995904 - 1048576, fs: 'vfat', name: 'STICK', label: 'STICK', type: 'FAT32' }] } };
+    const { page, ende } = await neu(lang, pc, {
+      '/api/disks': () => [...d.disks, usb],
+      '/api/usage': q => q.get('path') === usb.path ? { used: 2 * GB, known: 30 * GB, unknown: 0 } : d.usage[q.get('path')],
+    });
+    // ein Formular öffnen, ausfüllen und so hoch aufnehmen, dass nichts abgeschnitten ist
+    const formular = async (name, id, fuellen) => {
+      await page.setViewportSize(pc.viewport);
+      await page.evaluate(id => { location.hash = '#/task/' + id; }, id);
+      await page.waitForSelector('select[data-k="dev"]');
+      await fuellen();
+      await page.waitForTimeout(500);
+      const hoehe = await page.evaluate(() => Math.ceil(document.documentElement.scrollHeight));
+      await page.setViewportSize({ width: pc.viewport.width, height: Math.max(pc.viewport.height, hoehe) });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await speichern(page, name + endung);
+    };
+    const geraet = () => page.selectOption('select[data-k="dev"]', usb.path);
+    await formular('13-live-stick-arm', 'usblive', async () => { await geraet(); await page.selectOption('select[data-k="arch"]', 'arm64'); });
+    await formular('14-windows-reparatur-stick', 'usbrepair', async () => {
+      await page.evaluate(([iso, dev]) => { W.val.iso = iso; W.val.dev = dev; renderTask($('#view')); },
+        [`/home/max/Downloads/Win11_25H2_${de ? 'German' : 'English'}_x64.iso`, usb.path]);
+    });
+    await formular('15-multiboot-stick', 'usbmb', async () => {
+      await geraet();
+      for (const id of ['ubuntu', 'debian', 'fedora']) await page.selectOption('select[data-key="systems"]', id);
+    });
     await ende();
   }
 })().catch(e => { console.error(e); process.exit(1); });
