@@ -4737,6 +4737,13 @@ var nlPairs = [...][2]string{
 	{"not a readable property list", "geen leesbare property-lijst"},
 	{"signed with an unknown key (%s)", "ondertekend met een onbekende sleutel (%s)"},
 	{"too large", "te groot"},
+	{"%s: error %d\n%s", "%s: fout %d\n%s"},
+	{"%w: needed is %s, version %d", "%w: nodig is %s, versie %d"},
+	{"there is no matching Windows on the stick", "op de stick staat geen passende Windows"},
+	{"An update is stuck halfway. Windows is now undoing it.", "Een update is halverwege blijven hangen. Windows maakt die nu ongedaan."},
+	{"Windows is checking its store of system files and fetching damaged ones from the stick. This can take more than an hour.", "Windows controleert zijn voorraad systeembestanden en haalt beschadigde van de stick. Dit kan meer dan een uur duren."},
+	{"Windows is replacing damaged system files.", "Windows vervangt beschadigde systeembestanden."},
+	{"Windows is creating the boot files and the boot menu again.", "Windows maakt de opstartbestanden en het opstartmenu opnieuw aan."},
 }
 
 func init() { register("nl", nlPairs[:]) }

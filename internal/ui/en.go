@@ -4782,4 +4782,11 @@ var enPairs = [...][2]string{
 	{"keine lesbare Property-Liste", "not a readable property list"},
 	{"mit einem unbekannten Schlüssel signiert (%s)", "signed with an unknown key (%s)"},
 	{"zu groß", "too large"},
+	{"%s: Fehler %d\n%s", "%s: error %d\n%s"},
+	{"%w: gebraucht wird %s, Version %d", "%w: needed is %s, version %d"},
+	{"auf dem Stick liegt kein passendes Windows", "there is no matching Windows on the stick"},
+	{"Ein Update hängt auf halbem Weg. Windows nimmt es jetzt zurück.", "An update is stuck halfway. Windows is now undoing it."},
+	{"Windows prüft seinen Vorrat an Systemdateien und holt Kaputtes vom Stick. Das kann über eine Stunde dauern.", "Windows is checking its store of system files and fetching damaged ones from the stick. This can take more than an hour."},
+	{"Windows ersetzt beschädigte Systemdateien.", "Windows is replacing damaged system files."},
+	{"Windows legt Startdateien und Startmenü neu an.", "Windows is creating the boot files and the boot menu again."},
 }

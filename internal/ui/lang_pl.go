@@ -4737,6 +4737,13 @@ var plPairs = [...][2]string{
 	{"not a readable property list", "to nie jest czytelna lista właściwości"},
 	{"signed with an unknown key (%s)", "podpisano nieznanym kluczem (%s)"},
 	{"too large", "za duże"},
+	{"%s: error %d\n%s", "%s: błąd %d\n%s"},
+	{"%w: needed is %s, version %d", "%w: potrzebny jest %s, wersja %d"},
+	{"there is no matching Windows on the stick", "na pendrivie nie ma pasującego systemu Windows"},
+	{"An update is stuck halfway. Windows is now undoing it.", "Aktualizacja zatrzymała się w połowie. Windows teraz ją cofa."},
+	{"Windows is checking its store of system files and fetching damaged ones from the stick. This can take more than an hour.", "Windows sprawdza swój zapas plików systemowych i pobiera uszkodzone z pendrive'a. Może to potrwać ponad godzinę."},
+	{"Windows is replacing damaged system files.", "Windows zastępuje uszkodzone pliki systemowe."},
+	{"Windows is creating the boot files and the boot menu again.", "Windows tworzy od nowa pliki startowe i menu startowe."},
 }
 
 func init() { register("pl", plPairs[:]) }

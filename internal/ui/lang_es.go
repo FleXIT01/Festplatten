@@ -4737,6 +4737,13 @@ var esPairs = [...][2]string{
 	{"not a readable property list", "no es una lista de propiedades legible"},
 	{"signed with an unknown key (%s)", "firmado con una clave desconocida (%s)"},
 	{"too large", "demasiado grande"},
+	{"%s: error %d\n%s", "%s: error %d\n%s"},
+	{"%w: needed is %s, version %d", "%w: se necesita %s, versión %d"},
+	{"there is no matching Windows on the stick", "en la memoria USB no hay un Windows adecuado"},
+	{"An update is stuck halfway. Windows is now undoing it.", "Una actualización se quedó a medias. Windows la deshace ahora."},
+	{"Windows is checking its store of system files and fetching damaged ones from the stick. This can take more than an hour.", "Windows comprueba su almacén de archivos del sistema y toma de la memoria USB los dañados. Puede tardar más de una hora."},
+	{"Windows is replacing damaged system files.", "Windows sustituye los archivos del sistema dañados."},
+	{"Windows is creating the boot files and the boot menu again.", "Windows crea de nuevo los archivos y el menú de arranque."},
 }
 
 func init() { register("es", esPairs[:]) }

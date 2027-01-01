@@ -4737,6 +4737,13 @@ var frPairs = [...][2]string{
 	{"not a readable property list", "pas une liste de propriétés lisible"},
 	{"signed with an unknown key (%s)", "signé avec une clé inconnue (%s)"},
 	{"too large", "trop grand"},
+	{"%s: error %d\n%s", "%s : erreur %d\n%s"},
+	{"%w: needed is %s, version %d", "%w : il faut %s, version %d"},
+	{"there is no matching Windows on the stick", "la clé USB ne contient pas de Windows adapté"},
+	{"An update is stuck halfway. Windows is now undoing it.", "Une mise à jour est restée bloquée à mi-chemin. Windows l'annule maintenant."},
+	{"Windows is checking its store of system files and fetching damaged ones from the stick. This can take more than an hour.", "Windows vérifie sa réserve de fichiers système et reprend sur la clé USB ceux qui sont endommagés. Cela peut durer plus d'une heure."},
+	{"Windows is replacing damaged system files.", "Windows remplace les fichiers système endommagés."},
+	{"Windows is creating the boot files and the boot menu again.", "Windows recrée les fichiers et le menu de démarrage."},
 }
 
 func init() { register("fr", frPairs[:]) }

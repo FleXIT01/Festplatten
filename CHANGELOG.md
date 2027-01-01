@@ -8,6 +8,9 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
   Raspberry Pi im PC oder ein altes Linux mit 32 Bit), sagt fpt das und ändert nichts.
 - **Systemreparatur, Fehlalarm behoben:** Hat ein Paket die Datei eines anderen absichtlich verlegt (`dpkg-divert`), hielt fpt sie
   für beschädigt. Jetzt prüft und ersetzt fpt sie am richtigen Ort.
+- **Systemreparatur, eigene Startpartition:** Waren `/etc/fstab` und die Startpartition beide zerstört, legte fpt Kernel und
+  Startmenü an der falschen Stelle an, und der Rechner startete trotz „Repariert“ nicht. Jetzt erkennt fpt die Startpartition
+  bei Rechnern mit BIOS auch an der Startmarkierung in der Partitionstabelle.
 
 ## [2.17.0] – 2026-12-31
 

@@ -1,0 +1,173 @@
+// Package winfix repariert ein Windows, das nicht mehr startet, vom Windows-Stick aus. Die Systemdateien ersetzen dabei
+// Microsofts eigene Werkzeuge (dism, sfc, bcdboot), und zwar aus der Windows-ISO des Besitzers. fpt sucht das kaputte
+// Windows, wählt die passende Ausgabe, ruft die Werkzeuge in der richtigen Reihenfolge auf und prüft das Ergebnis.
+package winfix
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/flexit01/festplatten/internal/sysrepair"
+	"github.com/flexit01/festplatten/internal/wim"
+	"github.com/flexit01/festplatten/internal/winreg"
+)
+
+// System ist ein installiertes Windows, das gerade nicht läuft.
+type System struct {
+	Dir     string // Wurzel, z. B. D:\
+	Name    string
+	Edition string
+	Arch    string
+	Build   int
+	Pending bool // ein Update hängt auf halbem Weg
+}
+
+// Find sucht Windows in den genannten Ordnern (Laufwerksbuchstaben). Das Windows des Sticks selbst (X:) gehört nicht hinein.
+func Find(dirs []string) (out []*System) {
+	for _, d := range dirs {
+		if st, err := os.Stat(filepath.Join(d, "Windows", "System32", "config")); err != nil || !st.IsDir() {
+			continue
+		}
+		s := &System{Dir: d, Name: "Windows"}
+		if st, err := os.Stat(filepath.Join(d, "Windows", "WinSxS", "pending.xml")); err == nil && !st.IsDir() {
+			s.Pending = true
+		}
+		s.version()
+		out = append(out, s)
+	}
+	return out
+}
+
+// version liest Ausgabe und Versionsnummer aus der Registry. Ist sie zerstört, bleiben die Felder leer.
+func (s *System) version() {
+	b, err := os.ReadFile(filepath.Join(s.Dir, "Windows", "System32", "config", "SOFTWARE"))
+	if err != nil {
+		return
+	}
+	h, err := winreg.Open(b)
+	if err != nil {
+		return
+	}
+	k := h.Key(`Microsoft\Windows NT\CurrentVersion`)
+	if k == nil {
+		return
+	}
+	s.Edition = k.String("EditionID")
+	s.Build, _ = strconv.Atoi(k.String("CurrentBuild"))
+	lab := k.String("BuildLabEx") // z. B. 22621.1.amd64fre.ni_release.220506-1250
+	for _, a := range [][2]string{{".amd64", "amd64"}, {".arm64", "arm64"}, {".x86", "386"}} {
+		if strings.Contains(lab, a[0]) {
+			s.Arch = a[1]
+		}
+	}
+	if s.Build > 0 {
+		v := "Windows 10"
+		if s.Build >= 22000 {
+			v = "Windows 11"
+		}
+		s.Name = strings.TrimSpace(fmt.Sprintf("%s %s", v, s.Edition))
+	}
+}
+
+// Faults nennt beschädigte Teile, ohne die Windows nicht startet.
+func (s *System) Faults(uefi bool) []string {
+	return sysrepair.WinRoot{Dir: s.Dir}.KernelFaults(uefi)
+}
+
+// Runner startet ein Programm und liefert Ausgabe und Rückgabewert.
+type Runner func(limit time.Duration, name string, args ...string) (out string, code int, err error)
+
+// Repair ist ein Lauf. Source ist die Abbild-Datei auf dem Stick (install.wim, install.esd oder install.swm).
+type Repair struct {
+	*System
+	Source string
+	Images []wim.Image
+	UEFI   bool
+	Run    Runner
+	Log    func(format string, a ...any)
+}
+
+// rebootNeeded: Erfolg, aber erst nach dem Neustart wirksam.
+const rebootNeeded = 3010
+
+var errImage = errors.New("auf dem Stick liegt kein passendes Windows")
+
+// source liefert, woraus dism die Dateien nimmt.
+func (r *Repair) source() (string, error) {
+	m := wim.Match(r.Images, r.Edition, r.Build, r.Arch)
+	if m == nil {
+		return "", fmt.Errorf("%w: gebraucht wird %s, Version %d", errImage, r.Name, r.Build)
+	}
+	kind := "WIM:"
+	if strings.EqualFold(filepath.Ext(r.Source), ".esd") {
+		kind = "ESD:"
+	}
+	return kind + r.Source + ":" + strconv.Itoa(m.Index), nil
+}
+
+func (r *Repair) tool(limit time.Duration, name string, args ...string) error {
+	out, code, err := r.Run(limit, name, args...)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	if code != 0 && code != rebootNeeded {
+		return fmt.Errorf("%s: Fehler %d\n%s", name, code, last(out))
+	}
+	return nil
+}
+
+// last kürzt die Ausgabe auf die letzten Zeilen.
+func last(out string) string {
+	l := strings.Split(strings.TrimSpace(strings.ReplaceAll(out, "\r", "\n")), "\n")
+	if len(l) > 8 {
+		l = l[len(l)-8:]
+	}
+	return strings.Join(l, "\n")
+}
+
+// Do repariert. Die Reihenfolge ist wichtig: Erst muss das hängende Update weg, sonst verweigert dism alles Weitere; dann
+// braucht sfc einen heilen Vorrat an Dateien, aus dem es ersetzt; das Startmenü kommt zuletzt.
+func (r *Repair) Do() error {
+	src, err := r.source()
+	if err != nil {
+		return err
+	}
+	image := "/Image:" + r.Dir
+	var problems []error
+	if r.Pending {
+		r.Log("Ein Update hängt auf halbem Weg. Windows nimmt es jetzt zurück.")
+		if err := r.tool(2*time.Hour, "dism", image, "/Cleanup-Image", "/RevertPendingActions"); err != nil {
+			problems = append(problems, err)
+		}
+	}
+	r.Log("Windows prüft seinen Vorrat an Systemdateien und holt Kaputtes vom Stick. Das kann über eine Stunde dauern.")
+	if err := r.tool(6*time.Hour, "dism", image, "/Cleanup-Image", "/RestoreHealth", "/Source:"+src, "/LimitAccess"); err != nil {
+		problems = append(problems, err)
+	}
+	r.Log("Windows ersetzt beschädigte Systemdateien.")
+	if err := r.tool(6*time.Hour, "sfc", "/scannow", "/offbootdir="+r.Dir, "/offwindir="+filepath.Join(r.Dir, "Windows")); err != nil {
+		problems = append(problems, err)
+	}
+	r.Log("Windows legt Startdateien und Startmenü neu an.")
+	if err := r.tool(10*time.Minute, "bcdboot", filepath.Join(r.Dir, "Windows")); err != nil {
+		problems = append(problems, err)
+	}
+	// Was zählt, ist das Ergebnis, nicht die Meldung eines Werkzeugs.
+	bad := r.Faults(r.UEFI)
+	if len(bad) == 0 && len(problems) == 0 {
+		return nil
+	}
+	for _, b := range bad {
+		problems = append(problems, errors.New(b))
+	}
+	var s []string
+	for _, p := range problems {
+		s = append(s, p.Error())
+	}
+	return errors.New(strings.Join(s, "\n"))
+}

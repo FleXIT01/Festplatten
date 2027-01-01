@@ -331,7 +331,7 @@ func (m *Mounted) add(v *Volume, at, subvol string, write bool) error {
 func (m *Mounted) bootIsESP() bool { v := m.Where["/boot"]; return v != nil && v.isESP() }
 
 // guessBoot sucht ohne fstab eine eigene Partition für /boot. Ist sie leergeräumt, verrät sie sich nur noch dadurch, dass
-// ein verschlüsseltes System ohne sie nicht starten könnte.
+// ein verschlüsseltes System ohne sie nicht starten könnte oder dass das BIOS von ihr startet.
 func (m *Mounted) guessBoot() (*Volume, error) {
 	marks := func(dir string) (hits, files int, err error) {
 		l, err := os.ReadDir(dir)
@@ -354,9 +354,11 @@ func (m *Mounted) guessBoot() (*Volume, error) {
 	if err != nil {
 		return nil, err
 	}
-	if hits, _, err := marks(own); err == nil && hits > 0 { // /boot liegt im System selbst
+	hits, files, err := marks(own)
+	if err == nil && hits > 0 { // /boot liegt im System selbst
 		return nil, nil
 	}
+	bare := err != nil || files == 0
 	dir, err := os.MkdirTemp("", "fpt-boot")
 	if err != nil {
 		return nil, err
@@ -383,7 +385,7 @@ func (m *Mounted) guessBoot() (*Volume, error) {
 	switch {
 	case len(sure) == 1:
 		return sure[0], nil
-	case len(sure) == 0 && len(empty) == 1 && root.Crypt != nil:
+	case len(sure) == 0 && len(empty) == 1 && (root.Crypt != nil || bare && empty[0].isActive()):
 		return empty[0], nil
 	}
 	return nil, nil
@@ -404,6 +406,20 @@ func (m *Mounted) guess(dir string) *Volume {
 		hit = v
 	}
 	return hit
+}
+
+// isActive: In einer MBR-Tabelle ist die Partition markiert, von der das BIOS startet.
+func (v *Volume) isActive() bool {
+	t, err := readTable(v.Disk)
+	if err != nil || t.Kind != "mbr" {
+		return false
+	}
+	for _, p := range t.Partitions {
+		if p.Index == v.Part {
+			return p.Bootable
+		}
+	}
+	return false
 }
 
 func (v *Volume) isESP() bool {

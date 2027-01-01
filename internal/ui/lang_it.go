@@ -4737,6 +4737,13 @@ var itPairs = [...][2]string{
 	{"not a readable property list", "non è un elenco di proprietà leggibile"},
 	{"signed with an unknown key (%s)", "firmato con una chiave sconosciuta (%s)"},
 	{"too large", "troppo grande"},
+	{"%s: error %d\n%s", "%s: errore %d\n%s"},
+	{"%w: needed is %s, version %d", "%w: serve %s, versione %d"},
+	{"there is no matching Windows on the stick", "sulla chiavetta non c'è un Windows adatto"},
+	{"An update is stuck halfway. Windows is now undoing it.", "Un aggiornamento è rimasto a metà. Windows ora lo annulla."},
+	{"Windows is checking its store of system files and fetching damaged ones from the stick. This can take more than an hour.", "Windows controlla la sua scorta di file di sistema e prende dalla chiavetta quelli danneggiati. Può durare più di un'ora."},
+	{"Windows is replacing damaged system files.", "Windows sostituisce i file di sistema danneggiati."},
+	{"Windows is creating the boot files and the boot menu again.", "Windows ricrea i file e il menu di avvio."},
 }
 
 func init() { register("it", itPairs[:]) }
