@@ -70,9 +70,23 @@ def nimm(mb):
     return subprocess.Popen([sys.executable, "-c", code], preexec_fn=eng)
 
 
+def belegt():
+    """Womit die Speichergruppe gerade voll ist (für die Meldung bei einem Abbruch)."""
+    try:
+        with open(os.path.join(os.path.dirname(procs), "memory.stat")) as f:
+            werte = dict(z.split() for z in f)
+    except (OSError, ValueError):
+        return ""
+    namen = ("anon", "rss", "file", "cache", "file_dirty", "dirty", "file_writeback", "writeback", "shmem", "slab")
+    return ", ".join("%s %d MB" % (n, int(werte[n]) // MB) for n in namen if n in werte)
+
+
 def lauf(name, *args, pruefe=None, stoerer=0):
     if o.nur and name not in o.nur.split(","):
         return
+    # Was der vorige Auftrag geschrieben hat, liegt sonst noch im Käfig und füllt ihn, bevor der nächste anfängt. Auf einem
+    # echten Rechner bremst der Kernel Schreiber schon bei einem Fünftel des Speichers.
+    os.sync()
     log = os.path.join(work, name + ".log")
     gast = nimm(stoerer) if stoerer and procs else None
     t = time.time()
@@ -86,7 +100,7 @@ def lauf(name, *args, pruefe=None, stoerer=0):
     mb, rc = ru.ru_maxrss // 1024, p.returncode
     grund = ""
     if rc == -9:
-        grund = "vom Kernel beendet: zu wenig Arbeitsspeicher"
+        grund = "vom Kernel beendet: zu wenig Arbeitsspeicher (%s)" % belegt()
     elif rc:
         grund = "Ende %d" % rc
     elif pruefe and not pruefe():

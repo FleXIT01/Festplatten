@@ -40,6 +40,7 @@ var menuActions = []func(){
 	menuOS,
 	menuBackup,
 	menuSysRepair,
+	menuReport,
 }
 
 // menuList ist Menüpunkt 1.

@@ -101,6 +101,9 @@ func withSysReport(action, dir string, f func() error) error {
 		dir = sysReportDir()
 	}
 	file, werr := saveSysReport(rep, dir, start)
+	if werr == nil && !onStick {
+		keepOnStick(stickReports, file)
+	}
 	switch {
 	case werr != nil:
 		ui.Warn("Der Bericht ließ sich nicht speichern: %v", werr)

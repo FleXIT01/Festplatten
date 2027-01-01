@@ -966,7 +966,24 @@ const EN = {
   "Laufwerk nicht abstecken und den Rechner eingeschaltet lassen. Bei LUKS und VeraCrypt ist es bis zum Ende nicht lesbar. Nach einer Unterbrechung NICHT formatieren, sondern fortsetzen.": "Do not unplug the drive and keep the computer on. With LUKS and VeraCrypt it cannot be read until it is finished. After an interruption do NOT format it – resume instead.",
   "Reparaturbericht einreichen": "Submit repair report",
   "Zeigt den Bericht der letzten Systemreparatur (ohne Namen, eigene Dateien und Seriennummern) und öffnet ihn fertig ausgefüllt auf GitHub. Dafür braucht man ein kostenloses GitHub-Konto.": "Shows the report of the last system repair (without names, your own files or serial numbers) and opens it filled in on GitHub. This needs a free GitHub account.",
-  "Berichtsdatei, z. B. vom Windows-Reparatur-Stick (leer: der letzte Bericht)": "Report file, e.g. from the Windows repair stick (empty: the last report)"
+  "Berichtsdatei, z. B. vom Windows-Reparatur-Stick (leer: der letzte Bericht)": "Report file, e.g. from the Windows repair stick (empty: the last report)",
+  "Berichte": "Reports",
+  "Gemeldete ausblenden": "Hide submitted",
+  "Gemeldete anzeigen": "Show submitted",
+  "fpt schreibt nach jedem Auftrag einen Bericht, ohne Namen, Seriennummern, Dateinamen und Kennwörter. Abgeschickt wird nur, was du selbst meldest.": "fpt writes a report after every job, without names, serial numbers, file names and passwords. Only what you submit yourself is sent.",
+  "Keine offenen Berichte. Sie entstehen nach jedem Auftrag.": "No open reports. They are created after every job.",
+  "gemeldet": "submitted",
+  "Abhaken": "Mark as done",
+  "Berichte am Stick, noch nicht gemeldet:": "Reports on the stick, not submitted yet:",
+  "Berichte ansehen": "View reports",
+  "Nachweis als PDF": "Work record as PDF",
+  "Signiert, mit Seriennummer des Laufwerks. Für dich oder deine Kunden, nicht für GitHub.": "Signed, with the drive's serial number. For you or your customers, not for GitHub.",
+  "Arbeitsnachweise": "Work records",
+  "Löschzertifikate": "Erasure certificates",
+  "Noch keine Arbeitsnachweise. Sie entstehen nach Aufträgen wie Klonen, Retten oder Prüfen.": "No work records yet. They are created after jobs such as cloning, recovering or checking.",
+  "Auf GitHub abgeschickt? Dann den Bericht hier abhaken.": "Submitted on GitHub? Then mark the report as done here.",
+  "Nach jedem passenden Auftrag automatisch erstellen": "Create automatically after every suitable job",
+  "Zertifikate, Nachweise und Berichte sind auf dem fpt-Stick gesichert.": "Certificates, work records and reports are saved on the fpt stick."
 };
 
 // Texte mit eingesetzten Werten

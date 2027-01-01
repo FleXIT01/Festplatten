@@ -30,7 +30,7 @@ function renderDash(v) {
     <button data-click="openSearch" class="searchbtn">${ic('search')} <span>Suchen …</span> <kbd class="mono">${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : LANG === 'de' ? 'Strg K' : 'Ctrl K'}</kbd></button>
     <button data-click="refreshDash" aria-label="Aktualisieren">${ic('refresh')} <span>Aktualisieren</span></button></div>
   <section class="quick" aria-label="Schnellaktionen">${QUICK.map(([href, icon, col, t, d]) => `<a class="card" href="${href}"><i class="qi ${col}">${ic(icon, 22)}</i><span class="qt"><b>${t}</b><small>${d}</small></span></a>`).join('')}</section>
-  <div class="grid g4 dstats" id="dStats"></div>
+  <div id="dReports"></div><div class="grid g4 dstats" id="dStats"></div>
   <div class="dash">
     <div class="dcol">
       <section class="card d-disks" aria-labelledby="hDisks"><div class="dh"><h2 id="hDisks">Laufwerke</h2><span class="spacer"></span><div class="seg" role="group" aria-label="Laufwerke filtern">${DISK_FILTERS.map(([k, t]) => `<button type="button" data-click="diskFilter" data-f="${k}" aria-pressed="${(S.diskFilter || 'all') === k}">${t}</button>`).join('')}</div></div>
@@ -45,7 +45,7 @@ function renderDash(v) {
       <section class="card d-certs" aria-labelledby="hCerts"><div class="dh"><h2 id="hCerts">Zertifikate</h2><span class="spacer"></span><a href="#/certs">Alle anzeigen</a></div><div id="dCerts"></div></section>
     </div>
   </div>`;
-  dashStats(); dashDisks(); dashJobs(); dashTips(); dashCerts(); dashTrendCtl(); dashTrend(); dashUsage();
+  dashStats(); dashDisks(); dashJobs(); dashTips(); dashCerts(); dashTrendCtl(); dashTrend(); dashUsage(); stickReportsHint($('#dReports'));
 }
 
 // Nur schreiben, wenn sich etwas geändert hat – sonst gingen Fokus und Textauswahl alle 2 s verloren.

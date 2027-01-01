@@ -50,6 +50,9 @@ func TestMain(m *testing.M) {
 	if _, ok := os.LookupEnv("FPT_HISTORY"); !ok {
 		os.Setenv("FPT_HISTORY", "")
 	}
+	// Berichte über Aufträge ebenso; Tests, die sie prüfen, schalten sie selbst ein
+	os.Setenv("FPT_KEIN_BERICHT", "1")
+	os.Setenv("FPT_BERICHTE", dir)
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

@@ -272,11 +272,12 @@ func (s *guiServer) info(w http.ResponseWriter, r *http.Request) {
 	host, _ := os.Hostname()
 	writeJSON(w, map[string]interface{}{
 		"version": fpt.Version, "admin": isAdmin(), "os": runtime.GOOS, "arch": runtime.GOARCH, "host": host,
-		"home": home, "certDir": certDir, "outDir": outDir, "assets": findAssets(""), "liveIso": findLiveISO("amd64"), "linux": linuxCatalogJSON(), "sep": string(filepath.Separator),
+		"home": home, "certDir": certDir, "workDir": workCertDir(), "outDir": outDir, "assets": findAssets(""), "liveIso": findLiveISO("amd64"), "linux": linuxCatalogJSON(), "sep": string(filepath.Separator),
 		"beats":  atomic.LoadInt32(&s.beats), // Lebenszeichen der geöffneten Oberfläche
 		"rights": s.rights,
 		"local":  s.allowed == nil, // lokale Oberfläche (nicht Fernbedienung)
 		"live":   runningLive(),    // Live-System: Neustart/Ausschalten anbieten
+		"saved":  stickSaved(),     // alles Wichtige liegt schon am Live-Stick
 		"oldOS":  oldWindows(),     // Windows ohne Sicherheitsupdates: Hinweis zeigen
 	})
 }
@@ -674,6 +675,7 @@ func (s *guiServer) newJob(c *command, req *jobRequest) (*job, error) {
 	b := make([]byte, 8)
 	_, _ = rand.Read(b)
 	line := "fpt " + strings.Join(req.Args, " ")
+	cmd.Env = append(cmd.Env, recordEnv+"="+hex.EncodeToString(b)) // daran findet die Oberfläche den Bericht zum Auftrag
 	j := &job{ID: hex.EncodeToString(b), Title: req.Title, Args: req.Args, Started: time.Now(), JSON: req.JSON, Kind: req.Kind, Meta: req.Meta, cmd: cmd}
 	if j.Title == "" {
 		j.Title = line
@@ -1204,7 +1206,7 @@ func (s *guiServer) inCertDir(p string) bool {
 	}
 	dir := filepath.Dir(real)
 	_, def, _ := defaultDirs()
-	if dir == realDir(def) {
+	if dir == realDir(def) || dir == realDir(workCertDir()) {
 		return true
 	}
 	s.mu.Lock()

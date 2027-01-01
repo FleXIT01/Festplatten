@@ -109,6 +109,7 @@ var menuItems = []string{
 	"Welches Betriebssystem ist auf einem Laufwerk? (Windows, Linux, macOS, Android – nur lesen)",
 	"Sichern & Wiederherstellen (Laufwerk sichern, Stände, Dateien holen, zurückspielen)",
 	"System startet nicht mehr (Linux oder Windows untersuchen und reparieren, vom Live-Stick)",
+	"Berichte ansehen und auf GitHub melden (auch später, vom fpt-Stick)",
 }
 
 // langMenuLabel steht in allen Sprachen da – wer die aktuelle nicht lesen kann, findet so die Auswahl.
@@ -129,6 +130,7 @@ func menuLang() {
 }
 
 func runMenu() error {
+	inMenu = true
 	for {
 		fmt.Print("\x1b[2J\x1b[H")
 		ui.Printf("%s\n", ui.Bold(fmt.Sprintf("═══ %s %s ═══", fpt.AppName, fpt.Version)))
@@ -177,7 +179,11 @@ func menuPower(ch string) {
 	if ch == "a" {
 		what, q = "poweroff", "Rechner jetzt ausschalten?"
 	}
-	ui.Warn("Das Live-System vergisst dabei alles – Zertifikate vorher sichern (Punkt 24).")
+	if flushToStick(true); stickSaved() {
+		ui.OK("Zertifikate, Nachweise und Berichte sind auf dem fpt-Stick gesichert.")
+	} else {
+		ui.Warn("Das Live-System vergisst dabei alles – Zertifikate vorher sichern (Punkt 24).")
+	}
 	if yesNo(q, true) {
 		if err := livePower(what); err != nil {
 			ui.Warn("%v", err)

@@ -280,7 +280,11 @@ func safeRun(c *command, args []string) (err error) {
 	}
 	ui.Keep(args...)
 	done := watchLost(c.name)
-	return done(c.run(args))
+	finish := startRecord(c.name, args)
+	err = done(c.run(args))
+	finish(err)
+	flushToStick(false)
+	return err
 }
 
 // readsDrive: Befehle, deren Auftrag es ist, ein Laufwerk zu lesen. Oberfläche, Löschstation, Überwachung und

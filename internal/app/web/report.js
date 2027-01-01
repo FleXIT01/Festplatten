@@ -18,7 +18,8 @@ async function copyText(text, ta) {
 }
 const GH_HELP = 'Zeigt GitHub einen Fehler oder ein leeres Formular? Dort zuerst anmelden und dann hier noch einmal klicken. Klappt es nicht: „Bericht kopieren“ und den Text auf GitHub in ein neues Issue einfügen.';
 const GH_OPEN = 'https://github.com/FleXIT01/Festplatten/issues?q=is%3Aissue+is%3Aopen';
-function renderReport(box, job) {
+// rec: gespeicherter Bericht (Seite „Berichte“); onSent läuft, wenn das Formular geöffnet wurde.
+function renderReport(box, job, rec, onSent) {
   if (!box) return;
   // Nach einem Erfolg nur eine kleine Zeile: die meisten haben dann nichts zu melden.
   const bad = job && job.code !== 0, good = job && job.code === 0;
@@ -34,11 +35,11 @@ function renderReport(box, job) {
     <p class="infobox rask" role="status" hidden>Magst du noch kurz dazuschreiben, was du wolltest und was passiert ist? Ein Satz reicht. Noch ein Klick schickt es auch so.</p>
     <div class="row" style="margin-top:8px"><a class="btn primary rgo" target="_blank" rel="noopener">${ic('upload')} Auf GitHub öffnen</a><button type="button" class="btn rcopy">Bericht kopieren</button></div>
     <p class="small mut">${GH_HELP}</p></details></section>`;
-  wireReport(box, job);
+  wireReport(box, job, rec, onSent);
 }
-function wireReport(box, job) {
+function wireReport(box, job, rec, onSent) {
   const d = $('details', box), t = $('.rtitle', box), b = $('.rbody', box), go = $('.rgo', box), w = $('.rwant', box), g = $('.rgot', box);
-  const q = () => '/api/report?' + new URLSearchParams(job ? { id: job.id, lang: LANG } : { lang: LANG });
+  const q = () => '/api/report?' + new URLSearchParams(job ? { id: job.id, lang: LANG } : rec ? { file: rec.file, lang: LANG } : { lang: LANG });
   const upd = () => { go.href = ghLink(t.value, b.value); };
   t.oninput = b.oninput = upd; upd();
   // Die Antworten filtert fpt selbst (Pfade, Namen, Seriennummern), dann stehen sie oben im Text.
@@ -69,7 +70,7 @@ function wireReport(box, job) {
   };
   go.onclick = e => {
     const stale = key() !== applied;
-    if (!stale && !ask()) return;
+    if (!stale && !ask()) { if (onSent) onSent(); return; }
     e.preventDefault(); e.stopPropagation();
     if (stale) fresh(() => go.click());
   };

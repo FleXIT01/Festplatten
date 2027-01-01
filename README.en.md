@@ -164,6 +164,7 @@ different program (Flexera Policy Tool).
 | **Crypto erase** | `fpt crypto-erase DEVICE#N` | LUKS, BitLocker and VeraCrypt (`--veracrypt`, system encryption with `--veracrypt --system`) in seconds – destroy the key areas |
 | **Clean an infected disk** | `fpt clean DEVICE [--fs fat32\|ntfs\|exfat\|ext4] [--proof]` | nothing is mounted or executed; overwrite the whole drive incl. boot sectors, EFI partition and HPA, recovery check, then a fresh partition + file system; certificate. Inside a laptop without removing the disk: boot the live stick, menu item 22 |
 | **Wipe certificates** | automatic | JSON + **PDF** + HTML + TXT, **Ed25519-signed**, verifiable with `fpt cert verify` or in the interface; statistical confidence, SMART before/after, **proof chain** across all runs (`fpt cert chain`), save to a USB stick (`fpt cert save`) |
+| **Reports and work records** | `report` | after every job a report without personal data, to submit on GitHub now or later; plus a signed work record as PDF, even if nothing was erased |
 | Files/folders, free space, quick wipe | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | including names and cluster slack |
 | **Fleet wipe** | `fpt fleet server --iso fpt-live.iso` | central server collects and verifies certificates; computers boot over the network – **also with Secure Boot** (signed shim + GRUB via fpt's own TFTP) – and wipe automatically |
 | **Erase station** | `fpt station --confirm-station` | erase newly connected drives automatically and in parallel, with certificate and label (QR code) |
@@ -245,7 +246,7 @@ boots again after the repair has not been shown yet.
 | **Windows installation stick** | `fpt usb windows ISO DEVICE` | own **UDF reader**; UEFI with Secure Boot, BIOS via GRUB; `install.wim` > 4 GiB is split losslessly; **presets like in Rufus**: no TPM check, local account, no privacy questions, region |
 | macOS installation stick | `fpt usb macos DEVICE` | only on a Mac, using Apple’s own program |
 | **Multiboot stick** | `fpt usb multiboot DEVICE` | copy ISOs into the `iso` folder; BIOS, UEFI, **Secure Boot** |
-| **Live system** | `fpt-live.iso` | boots straight into fpt, mounts nothing; German keyboard (switchable: `kbd=us`); **remote control from a phone** (QR code, `fpt gui --remote`). It runs from RAM: save certificates to a second stick before switching off (menu item 24, `fpt cert save /dev/sdX`). Every menu item, wizard and command: German [function reference](docs/FUNKTIONEN.md) |
+| **Live system** | `fpt-live.iso` | boots straight into fpt, mounts nothing; German keyboard (switchable: `kbd=us`); **remote control from a phone** (QR code, `fpt gui --remote`). It runs from RAM and saves certificates, work records and reports to the stick by itself (area `FPT-DATEN`); a second stick works too (menu item 24, `fpt cert save /dev/sdX`). Every menu item, wizard and command: German [function reference](docs/FUNKTIONEN.md) |
 
 ---
 

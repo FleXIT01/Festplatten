@@ -157,7 +157,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
         if (g.length) fail(`[en] Kategorie ${c}: deutsche Texte:\n     ` + g.join('\n     '));
       }
     }
-    for (const h of ['#/', '#/jobs', '#/certs', '#/about']) {
+    for (const h of ['#/', '#/jobs', '#/certs', '#/reports', '#/about']) {
       await page.evaluate(h => { location.hash = h; }, h);
       await page.waitForTimeout(150);
       if (lang === 'en') {
@@ -812,7 +812,7 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       await page.waitForTimeout(60);
       await leftovers('Kategorie ' + c);
     }
-    for (const h of ['#/', '#/jobs', '#/certs', '#/about']) {
+    for (const h of ['#/', '#/jobs', '#/certs', '#/reports', '#/about']) {
       await page.evaluate(h => { location.hash = h; }, h);
       await page.waitForTimeout(150);
       await leftovers('Seite ' + h);
@@ -1797,6 +1797,35 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await page.goto(url + '#/about'); await page.reload(); await ready();
     await page.locator('#aboutReport summary').waitFor();
     await melden('#aboutReport', 'Info & Hilfe', /System:/);
+    // Gespeicherte Berichte: Liste, Text ohne Pfade, erst der Klick auf „Abhaken“ zählt
+    await page.goto(url + '#/reports'); await page.reload(); await ready();
+    await page.locator('[data-rep="0"] summary').waitFor();
+    const offen = await page.locator('[data-rep]').count();
+    await melden('[data-rep="0"]', 'Gespeicherter Bericht', /Auftrag/);
+    if (await page.locator('[data-rep]').count() !== offen || !await page.locator('[data-done="0"].primary').count()) fail('Berichte: nach dem Öffnen von GitHub schon abgehakt oder Knopf nicht hervorgehoben');
+    await page.locator('[data-done="0"]').click();
+    await page.waitForFunction(n => $$('[data-rep]').length === n - 1, offen, { timeout: 5000 }).catch(() => fail('Berichte: Abhaken wirkt nicht'));
+    await page.locator('#repAll').click();
+    await page.waitForFunction(n => $$('[data-rep]').length === n, offen, { timeout: 5000 }).catch(() => fail('Berichte: gemeldete nicht einblendbar'));
+    // Hinweis auf der Übersicht, wenn am angesteckten Stick offene Berichte liegen
+    const stick = u => u.pathname === '/api/reports';
+    await page.route(stick, r => r.fulfill({ json: { reports: [{ file: '/s/a.json', title: 'Laufwerk klonen', time: new Date(), ok: true, stick: '<b>S</b>' }, { file: '/s/b.json', title: 'x', time: new Date(), ok: false, stick: 'S', sent: true }] } }));
+    await page.goto(url + '#/'); await page.reload(); await ready();
+    await page.waitForFunction(() => $('#dReports') && /noch nicht gemeldet:\s*1/.test($('#dReports').textContent), null, { timeout: 8000 }).catch(() => fail('Übersicht: Hinweis auf Berichte am Stick fehlt'));
+    await page.locator('#dReports a').click();
+    await page.waitForFunction(() => $$('[data-rep]').length === 1 && $('#view .chip.acc').textContent.includes('<b>S</b>'), null, { timeout: 5000 }).catch(() => fail('Berichte: Liste vom Stick falsch'));
+    await page.unroute(stick);
+    // Arbeitsnachweise auf der Zertifikatsseite
+    await page.goto(url + '#/certs'); await page.reload(); await ready();
+    await page.locator('#cwork').click();
+    await page.waitForFunction(() => $('#view h1') && $('#view h1').textContent === 'Arbeitsnachweise', null, { timeout: 5000 }).catch(() => fail('Zertifikate: Arbeitsnachweise nicht umschaltbar'));
+    await page.locator('#cworkOn:not([disabled])').click();
+    await page.waitForTimeout(300);
+    if ((await api('/api/workcert')).on) fail('Arbeitsnachweise: Ausschalten wirkt nicht');
+    await page.locator('#cworkOn').click();
+    await page.waitForTimeout(300);
+    if (!(await api('/api/workcert')).on) fail('Arbeitsnachweise: Einschalten wirkt nicht');
+    ok(`Berichte: ${offen} gespeichert, abhaken, einblenden, Hinweis vom Stick, Arbeitsnachweise`);
     // in allen Sprachen und am Handy
     const vp = page.viewportSize();
     const sprache = async l => { // wie ein Mensch über die Klappliste (speichert in fpt)

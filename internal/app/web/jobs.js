@@ -102,6 +102,7 @@ function onJobDone(j) {
   }
   if (j.args && (j.args[0] === 'hwtest' || j.args[0] === 'sysrepair')) renderHWSubmit($('#jresult'), j);
   if (!$('#hwSubmit')) renderReport($('#jreport'), j);
+  renderWorkCert($('#jreport'), j);
   if (j.args && j.args[0] === 'unlock' && j.code !== 0) renderUnlockError($('#jresult'), j);
   if (j.args && j.args[0] === 'sysrepair') { const rep = $('#hwSubmit') && $('#jresult').firstElementChild; renderSysRepair($('#jresult'), j); if (rep) $('#jresult').append(rep); }
   if (j.kind === 'rescue') renderRescueResult($('#jresult'), j);

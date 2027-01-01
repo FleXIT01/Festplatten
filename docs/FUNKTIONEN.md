@@ -75,6 +75,7 @@ stehen darunter zusätzlich **n) Neustart** und **a) Ausschalten** (`fpt neustar
 | 27 | Welches Betriebssystem ist auf einem Laufwerk? (Windows, Linux, macOS, Android – nur lesen) | Zeigt je Partition, welches Betriebssystem installiert ist: Windows mit Version, Edition, Build, Rechnername und Installationsdatum (aus der Registry), Linux-Distribution mit Rechnername und Kernel, macOS-Version, Android-Version, dazu EFI-Startpartition mit ihren Starteinträgen und Windows-Wiederherstellung. Verschlüsselte Partitionen werden benannt (BitLocker → Windows, LUKS → Linux, FileVault → macOS), mit Kennwort auch gelesen. Ändert nichts. | `fpt os GERÄT` |
 | 28 | Sichern & Wiederherstellen (Laufwerk sichern, Stände, Dateien holen, zurückspielen) | Untermenü: Laufwerk jetzt sichern (nur Änderungen werden gespeichert), Stände eines Sicherungsordners anzeigen, einzelne Dateien aus einem Stand holen, einen Stand auf ein Laufwerk zurückspielen oder die Sicherung gründlich prüfen. Zeitpläne und Aufräumen gibt es in der Oberfläche und mit `fpt backup schedule` / `fpt backup prune`. | `fpt backup run QUELLE ORDNER` · `fpt backup list ORDNER` · `fpt backup files ORDNER[@STAND] --out ZIEL` · `fpt backup restore ORDNER[@STAND] ZIEL` · `fpt backup check ORDNER --full` |
 | 29 | System startet nicht mehr (Linux oder Windows untersuchen und reparieren, vom Live-Stick) | Nach Auswahl: untersuchen und reparieren, oder die letzte Reparatur zurücknehmen. Untersucht wird zuerst nur lesend; repariert wird erst nach einem Ja und der Rückfrage des Befehls. | `fpt sysrepair GERÄT [--apply\|--undo]` |
+| 30 | Berichte ansehen und auf GitHub melden (auch später, vom fpt-Stick) | Zeigt die Berichte über erledigte Aufträge, auch die von einem angesteckten fpt-Stick. Nach Auswahl siehst du den Text und öffnest das fertig ausgefüllte Formular auf GitHub; im Live-System erscheint ein QR-Code fürs Handy. Von selbst wird nichts abgeschickt. | `fpt report`, dann `fpt report send NR` |
 | 0 | Beenden | Beendet das Menü. Im Live-System öffnet sich eine Shell. | — |
 
 Jeder Punkt zeigt nach dem Ende „[Eingabe] weiter …“ – mit Enter zurück ins Menü. Löschende Punkte verlangen
@@ -443,6 +444,7 @@ Globale Optionen: `--yes` (Rückfragen bestätigen), `--json`, `--no-color`, `--
 | `fpt netz` | net, network | Netzwerk: Karten, Kabel, Adressen und fehlende Treiber anzeigen; im Live-System mit WLAN verbinden |
 | `fpt neustart` | reboot | Live-System: Rechner neu starten |
 | `fpt ausschalten` | poweroff | Live-System: Rechner ausschalten |
+| `fpt report` | melden, berichte | Berichte über erledigte Aufträge ansehen und auf GitHub melden, auch später vom fpt-Stick |
 | `fpt support` | diagnose | Diagnose speichern (Netzwerk, Hardware mit Treibern, Kernel-Meldungen, Laufwerke) für Fehlermeldungen |
 | `fpt update` | version | Version anzeigen, online auf eine neuere Fassung prüfen und selbst aktualisieren |
 | `fpt gui` | web, oberflaeche, app | Grafische Oberfläche im eigenen Programmfenster (lokal, mit Zugangsschlüssel) |

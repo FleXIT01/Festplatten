@@ -226,6 +226,7 @@ Es wird ausschließlich die Go-Standardbibliothek verwendet.
 | **Krypto-Löschung** | `fpt crypto-erase GERÄT#N` | LUKS, BitLocker und VeraCrypt (`--veracrypt`, Systemverschlüsselung mit `--veracrypt --system`) in Sekunden – Schlüsselbereiche vernichten |
 | **Infizierte Platte reinigen** | `fpt clean GERÄT [--fs fat32\|ntfs\|exfat\|ext4] [--proof]` | nichts wird eingehängt oder ausgeführt; ganzes Laufwerk samt Bootsektoren, EFI-Partition und HPA überschreiben, Gegenprobe, dann frische Partition + Dateisystem; Zertifikat. Im Laptop ohne Ausbau über den Live-Stick (Menü 22) |
 | **Löschzertifikate** | automatisch | JSON + **PDF** + HTML + TXT, **Ed25519-signiert**, prüfbar mit `fpt cert verify` oder in der Oberfläche; statistische Konfidenz, SMART vorher/nachher, **Prüfkette** über alle Läufe (`fpt cert chain`), auf USB-Stick sichern (`fpt cert save`) |
+| **Berichte und Arbeitsnachweise** | `report` | nach jedem Auftrag ein Bericht ohne persönliche Daten, sofort oder später auf GitHub meldbar; dazu ein signierter Arbeitsnachweis als PDF, auch wenn nichts gelöscht wurde |
 | Dateien/Ordner, freier Speicher, Schnell-Löschen | `fpt shred`, `fpt wipe-free`, `fpt wipe --quick` | inkl. Namen und Cluster-Slack |
 | **Flottenlöschung** | `fpt fleet server --iso fpt-live.iso`, `fpt wipe … --report fpts://…` | Zentrale sammelt und prüft Zertifikate (Übersicht, CSV), Rechner starten per Netzwerk und löschen automatisch |
 | **Löschstation** | `fpt station --confirm-station` | neu angeschlossene Laufwerke automatisch und parallel löschen, mit Zertifikat und Etikett (QR-Code) |
@@ -321,7 +322,7 @@ nach der Reparatur wieder startet, ist noch nicht gezeigt.
 | macOS-Installationsstick | `fpt usb macos GERÄT` | nur auf einem Mac, mit dem Programm von Apple |
 | **Multiboot-Stick** (Ventoy-Ersatz) | `fpt usb multiboot GERÄT` | ISOs in den Ordner `iso` kopieren – erscheinen automatisch im Menü; BIOS, UEFI, **Secure Boot** |
 | Werkzeugstick | `fpt usb kit` | fpt für alle Systeme auf einem Stick |
-| **Live-System** | `fpt-live.iso` | startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt; SATA/NVMe/USB/RAID-Controller/Netzwerk-Treiber; **deutsche Tastatur** (umschaltbar); **per Handy fernbedienbar** (QR-Code, `fpt gui --remote`) |
+| **Live-System** | `fpt-live.iso` | startet direkt ins fpt-Menü, keine Laufwerke werden eingehängt; SATA/NVMe/USB/RAID-Controller/Netzwerk-Treiber; **deutsche Tastatur** (umschaltbar); **per Handy fernbedienbar** (QR-Code, `fpt gui --remote`); sichert Zertifikate, Nachweise und Berichte von selbst auf den Stick (Bereich `FPT-DATEN`) |
 | Hersteller & Firmware | `fpt vendor`, `fpt firmware` | Samsung, WD/SanDisk, Crucial, Kingston, Seagate, Kioxia, Intel/Solidigm, SK hynix …; NVMe/ATA-Firmware-Update mit Hersteller-Image |
 
 ---

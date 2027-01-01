@@ -103,7 +103,7 @@ func AddPersistence(d disk.Device, isoSize, size int64) (int64, error) {
 	if err := fsx.FormatExt4(rw, start, end-start, p.Label, p.Files); err != nil {
 		return 0, err
 	}
-	if err := addAfterISO(d, start, end-start); err != nil {
+	if err := addAfterISO(d, start, end-start, "linux"); err != nil {
 		return 0, err
 	}
 	for _, e := range edits {
@@ -124,7 +124,7 @@ func AddPersistence(d disk.Device, isoSize, size int64) (int64, error) {
 
 // addAfterISO trägt die Partition hinter dem Abbild ein. Die Einträge des Abbilds bleiben, wie sie sind: Sie
 // überlappen sich bei solchen Abbildern absichtlich, und manches BIOS startet nur mit genau diesem Aufbau.
-func addAfterISO(d disk.Device, start, size int64) error {
+func addAfterISO(d disk.Device, start, size int64, typ string) error {
 	b, err := disk.ReadSectors(d, 0, 4096)
 	if err != nil {
 		return err
@@ -141,7 +141,7 @@ func addAfterISO(d disk.Device, start, size int64) error {
 				return fmt.Errorf("Die Partitionstabelle des Abbilds ist nicht lesbar")
 			}
 			t.DiskSectors = uint64(d.Size() / 512)
-			if _, err := t.Add(start, size, "linux", "fpt-daten"); err != nil {
+			if _, err := t.Add(start, size, typ, "fpt-daten"); err != nil {
 				return err
 			}
 			if err := part.Write(d, t); err != nil {
@@ -159,7 +159,11 @@ func addAfterISO(d disk.Device, start, size int64) error {
 	}
 	for i := 446; i < 510; i += 16 {
 		if mbr[i+4] == 0 && le.Uint32(mbr[i+12:]) == 0 {
-			copy(mbr[i:], []byte{0, 0xFE, 0xFF, 0xFF, 0x83, 0xFE, 0xFF, 0xFF})
+			id := byte(0x83)
+			if typ == "fat32" {
+				id = 0x0C
+			}
+			copy(mbr[i:], []byte{0, 0xFE, 0xFF, 0xFF, id, 0xFE, 0xFF, 0xFF})
 			le.PutUint32(mbr[i+8:], uint32(start/512))
 			le.PutUint32(mbr[i+12:], uint32(size/512))
 			return writeMBRSector(d, mbr)

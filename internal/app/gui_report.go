@@ -44,6 +44,7 @@ var (
 	reQuoted = regexp.MustCompile(`["„“«']([^"„“”«»']*[/\\][^"„“”«»']*)["“”»']`) // Pfade mit Leerzeichen stehen meist in Anführungszeichen
 	// Beschriftungen in allen Sprachen der Ausgabe: Serial number, N° de série, N.º de serie, Serienr., Nr seryjny …
 	reSerial     = regexp.MustCompile(`(?i)(\bSN|\bS/N|\bSerienn?ummer|\bSerienr\.?|\bSerial(?: number| no\.?|e)?|s[ée]rie|\bseryjn\pL*)([:=\s\x{a0}\x{202f}]+)([^\s,;)]+)`)
+	reCertFile   = regexp.MustCompile(`fpt-(zertifikat|nachweis)-\d`) // im Dateinamen steht die Seriennummer
 	reSerialWord = regexp.MustCompile(`(?i)\b(Serienn?ummer|Serienr|Serial|seryjn)|s[ée]rie`)
 	reSerialLike = regexp.MustCompile(`[^\s,;:()]*\d[^\s,;:()]*`)
 	reHidden     = regexp.MustCompile(`(?i)\d{6}(?:-\d{6}){7}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|(?:[0-9a-f]{2}:){5}[0-9a-f]{2}|\b\d{1,3}(?:\.\d{1,3}){3}\b|[^\s@]+@[^\s@]+\.[a-z]{2,}|\b[0-9a-f]{32,}\b`)
@@ -208,6 +209,26 @@ func reportNotes(lang, want, got string, secrets []string) string {
 	return b.String()
 }
 
+// reportLines sind die Zeilen der Ausgabe, die in den Bericht dürfen, gefiltert.
+func reportLines(name string, lines, secrets []string) []string {
+	var keep []string
+	for i, l := range lines {
+		l = strings.TrimRight(l, " \r\n")
+		t := strings.TrimSpace(l)
+		if t == "" || reCertFile.MatchString(t) || strings.HasPrefix(t, "$") || strings.HasPrefix(t, hwLinkPrefix) {
+			continue
+		}
+		mark := strings.HasPrefix(t, "✖") || strings.HasPrefix(t, "⚠") && !reportSecret[name]
+		if mark || reportTail[name] && i >= len(lines)-recordLines {
+			keep = append(keep, reportScrub(l, secrets))
+		}
+	}
+	if len(keep) > recordLines {
+		keep = keep[len(keep)-recordLines:]
+	}
+	return keep
+}
+
 // jobReport schlägt Titel und Text vor. args leer: allgemeine Meldung ohne Auftrag.
 func jobReport(lang string, args, lines []string, code int, secrets func([]string) []string) (title, body string) {
 	tx := jobTextsFor[reportLang(lang)]
@@ -233,22 +254,7 @@ func jobReport(lang string, args, lines []string, code int, secrets func([]strin
 		b.WriteString("\n" + tx.hidden + "\n")
 		return title, b.String()
 	}
-	sec := secrets(hidden)
-	var keep []string
-	for i, l := range lines {
-		l = strings.TrimRight(l, " \r\n")
-		t := strings.TrimSpace(l)
-		if t == "" || strings.HasPrefix(t, "$") || strings.HasPrefix(t, hwLinkPrefix) {
-			continue
-		}
-		mark := strings.HasPrefix(t, "✖") || strings.HasPrefix(t, "⚠") && !reportSecret[args[0]]
-		if mark || reportTail[args[0]] && i >= len(lines)-25 {
-			keep = append(keep, reportScrub(l, sec))
-		}
-	}
-	if len(keep) > 25 {
-		keep = keep[len(keep)-25:]
-	}
+	keep := reportLines(args[0], lines, secrets(hidden))
 	if len(keep) > 0 {
 		b.WriteString("\n**" + tx.output + ":**\n```\n" + strings.Join(keep, "\n") + "\n```\n")
 	}
@@ -271,8 +277,19 @@ func (s *guiServer) report(w http.ResponseWriter, r *http.Request) {
 		j.mu.Unlock()
 	}
 	lang := r.URL.Query().Get("lang")
+	if f := r.URL.Query().Get("file"); f != "" && r.Method != http.MethodPost {
+		s.savedReport(w, f, lang)
+		return
+	}
 	if r.Method != http.MethodPost {
 		title, body := jobReport(lang, args, lines, code, reportSecrets)
+		if rec := recordOf(recordDir(), r.URL.Query().Get("id")); rec != nil { // genauer: mit Laufwerk, Dauer und Rechner
+			if _, hidden := reportCommand(args); !rec.Hidden {
+				rec.Lines = reportLines(rec.Name, lines, reportSecrets(hidden))
+			}
+			rec.fillMachine()
+			title, body = rec.issue(lang)
+		}
 		writeJSON(w, map[string]string{"title": title, "body": body, "head": reportNotes(lang, "", "", nil)})
 		return
 	}
@@ -286,4 +303,47 @@ func (s *guiServer) report(w http.ResponseWriter, r *http.Request) {
 		_, hidden = reportCommand(args)
 	}
 	writeJSON(w, map[string]string{"head": reportNotes(lang, note.Want, note.Got, reportSecrets(hidden))})
+}
+
+// savedReport liefert den Vorschlag für einen gespeicherten Bericht.
+func (s *guiServer) savedReport(w http.ResponseWriter, file, lang string) {
+	if !knownReport(file) {
+		http.Error(w, "unbekannter Bericht", 404)
+		return
+	}
+	_, text, err := openReport(file)
+	if err != nil {
+		http.Error(w, err.Error(), 404)
+		return
+	}
+	t := text(lang)
+	writeJSON(w, map[string]string{"title": t.title, "body": t.body, "head": reportNotes(lang, "", "", nil)})
+}
+
+// reports: GET listet die gespeicherten Berichte, POST {"file": …} hakt einen als gemeldet ab.
+func (s *guiServer) reports(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, map[string]interface{}{"reports": listReports()})
+		return
+	}
+	var in struct{ File string }
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil || !knownReport(in.File) {
+		http.Error(w, "unbekannter Bericht", 400)
+		return
+	}
+	if err := markSent(in.File); err != nil {
+		http.Error(w, err.Error(), 500)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// knownReport: Die Oberfläche öffnet nur Berichte aus der Liste, keine beliebigen Dateien.
+func knownReport(file string) bool {
+	for _, e := range listReports() {
+		if e.File == file {
+			return true
+		}
+	}
+	return false
 }

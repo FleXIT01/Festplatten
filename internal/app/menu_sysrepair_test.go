@@ -50,8 +50,8 @@ func TestMenuSysRepair(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("außerhalb von Linux nennt der Menüpunkt nur den Live-Stick")
 	}
-	if menuItems[len(menuItems)-1] != "System startet nicht mehr (Linux oder Windows untersuchen und reparieren, vom Live-Stick)" {
-		t.Fatal("der neue Punkt steht nicht am Ende: keine vorhandene Nummer darf sich verschieben")
+	if menuItems[28] != "System startet nicht mehr (Linux oder Windows untersuchen und reparieren, vom Live-Stick)" {
+		t.Fatal("Punkt 29 hat sich verschoben: vorhandene Nummern bleiben, neue Punkte kommen ans Ende")
 	}
 	found := func(state string, sick bool) sysRepairReport {
 		return sysRepairReport{Kind: "linux", Name: "Testlinux", State: state, Sick: sick}

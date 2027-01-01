@@ -213,6 +213,16 @@ func writeCert(m certMeta, p *cert.Payload) error {
 			return failed
 		}
 	}
+	folder := stickCerts
+	if p.Kind == cert.KindWork {
+		folder = stickWork
+	}
+	keepOnStick(folder, files...)
+	if p.Kind == cert.KindWork {
+		ui.OK("Arbeitsnachweis: %s", strings.Join(files, ", "))
+		return failed
+	}
+	certWritten.Store(true)
 	ui.OK("Zertifikat: %s", strings.Join(files, ", "))
 	if m.tsa != "" {
 		for _, f := range files {
@@ -224,9 +234,6 @@ func writeCert(m certMeta, p *cert.Payload) error {
 				}
 			}
 		}
-	}
-	if runningLive() && m.report == "" {
-		ui.Warn("Live-System: Das Zertifikat liegt nur im Arbeitsspeicher und ist nach dem Ausschalten weg – jetzt mit Menüpunkt 24 bzw. „fpt cert save GERÄT“ auf einen zweiten USB-Stick sichern.")
 	}
 	if m.label {
 		lp := filepath.Join(m.dir, "fpt-etikett-"+p.CertificateID+".html")

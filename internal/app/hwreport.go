@@ -254,7 +254,11 @@ func showSubmission(head, body, link, quick, template, file string, noOpen bool)
 		if c, err := qr.Encode(quick); quick != "" && err == nil && runningLive() {
 			ui.Printf("%s\n", c.Terminal())
 			ui.Info("Ohne Browser: QR-Code mit dem Handy öffnen. Das Ergebnis steht dort schon im Titel, nur noch absenden.")
-			ui.Warn("Bitte vor dem Neustart melden: Das Live-System vergisst den Bericht beim Ausschalten.")
+			if flushToStick(true); stickSaved() {
+				ui.Info("Später melden geht auch: Der Bericht liegt auf dem fpt-Stick. Am PC anstecken und fpt öffnen.")
+			} else {
+				ui.Warn("Bitte vor dem Neustart melden: Das Live-System vergisst den Bericht beim Ausschalten.")
+			}
 			return
 		}
 		short := hwRepo + "/issues/new?template=" + template

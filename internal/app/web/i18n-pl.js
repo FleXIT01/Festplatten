@@ -1425,5 +1425,22 @@ window.FPT_XL = {
   "Do not unplug the drive and keep the computer on. With LUKS and VeraCrypt it cannot be read until it is finished. After an interruption do NOT format it – resume instead.": "Nie odłączaj dysku i nie wyłączaj komputera. Przy LUKS i VeraCrypt nie da się go odczytać aż do końca. Po przerwaniu NIE formatuj – wznów.",
   "Submit repair report": "Wyślij raport z naprawy",
   "Shows the report of the last system repair (without names, your own files or serial numbers) and opens it filled in on GitHub. This needs a free GitHub account.": "Pokazuje raport z ostatniej naprawy systemu (bez nazwisk, własnych plików i numerów seryjnych) i otwiera go wypełnionego na GitHubie. Potrzebne jest do tego darmowe konto GitHub.",
-  "Report file, e.g. from the Windows repair stick (empty: the last report)": "Plik raportu, np. z pendrive’a naprawczego Windows (puste: ostatni raport)"
+  "Report file, e.g. from the Windows repair stick (empty: the last report)": "Plik raportu, np. z pendrive’a naprawczego Windows (puste: ostatni raport)",
+  "Reports": "Raporty",
+  "Hide submitted": "Ukryj zgłoszone",
+  "Show submitted": "Pokaż zgłoszone",
+  "fpt writes a report after every job, without names, serial numbers, file names and passwords. Only what you submit yourself is sent.": "fpt po każdym zadaniu zapisuje raport, bez nazwisk, numerów seryjnych, nazw plików i haseł. Wysyłane jest tylko to, co sam zgłosisz.",
+  "No open reports. They are created after every job.": "Brak otwartych raportów. Powstają po każdym zadaniu.",
+  "submitted": "zgłoszono",
+  "Mark as done": "Odhacz",
+  "Reports on the stick, not submitted yet:": "Raporty na pendrivie, jeszcze niezgłoszone:",
+  "View reports": "Zobacz raporty",
+  "Work record as PDF": "Poświadczenie jako PDF",
+  "Signed, with the drive's serial number. For you or your customers, not for GitHub.": "Podpisane, z numerem seryjnym dysku. Dla ciebie lub twoich klientów, nie na GitHuba.",
+  "Work records": "Poświadczenia pracy",
+  "Erasure certificates": "Certyfikaty usunięcia",
+  "No work records yet. They are created after jobs such as cloning, recovering or checking.": "Brak poświadczeń. Powstają po zadaniach takich jak klonowanie, odzyskiwanie czy sprawdzanie.",
+  "Submitted on GitHub? Then mark the report as done here.": "Wysłano na GitHubie? Odhacz więc raport tutaj.",
+  "Create automatically after every suitable job": "Twórz automatycznie po każdym odpowiednim zadaniu",
+  "Certificates, work records and reports are saved on the fpt stick.": "Certyfikaty, poświadczenia i raporty są zapisane na pendrivie fpt."
 };

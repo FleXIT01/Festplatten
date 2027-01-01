@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semanti
 
 ## [Unveröffentlicht]
 
+- **Bericht nach jedem Auftrag:** fpt schreibt jetzt selbst auf, was gemacht wurde, womit und mit welchem Ergebnis, ohne Namen, Seriennummern,
+  Dateinamen und Kennwörter. Die neue Seite *Berichte* (Menüpunkt 30, `fpt report`) zeigt alle, auch zum späteren Melden auf GitHub. Von selbst
+  schickt fpt nie etwas ab. Ganz abschalten: `FPT_KEIN_BERICHT=1`.
+- **Arbeitsnachweis als PDF:** Auch nach dem Klonen, Retten, Prüfen oder Reparieren gibt es einen signierten Nachweis mit Seriennummer, für dich oder
+  deine Kunden. Er heißt bewusst nicht Löschzertifikat. Abschalten: `fpt config set nachweis nein`.
+- **Live-Stick merkt sich Ergebnisse:** Neu erstellte Live-Sticks haben einen Bereich `FPT-DATEN`, den auch Windows und macOS lesen. Dorthin sichert
+  das Live-System Zertifikate, Nachweise und Berichte von selbst, und beim Aktualisieren des Sticks bleiben sie erhalten. Ein zweiter Stick geht
+  weiterhin. Ältere Sticks musst du dafür einmal neu erstellen.
+- **Später melden:** Steckst du den Live-Stick am PC an, zeigt fpt, wie viele Berichte darauf noch nicht gemeldet sind.
 - **Systemreparatur für ARM:** fpt repariert jetzt auch Raspberry Pi OS (ab Version 12), Ubuntu am Raspberry Pi und Ubuntu auf ARM-PCs. Am Raspberry Pi
   legt es auch eine zerstörte Startpartition samt Firmware, `config.txt` und `cmdline.txt` neu an.
 - **Live-Stick für ARM:** `fpt-live-arm64.iso` startet auf ARM-PCs mit UEFI und auf Raspberry Pi 3, 4, 5 und Zero 2. Erstellen mit

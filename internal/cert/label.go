@@ -55,6 +55,8 @@ body{margin:0;font-family:Arial,Helvetica,sans-serif;color:#000}
 		res := ui.T("GELÖSCHT") + " ✔"
 		cls := "ok"
 		switch {
+		case p.Kind == KindWork && p.Result == "ERFOLGREICH":
+			res = ui.T("ERLEDIGT") + " ✔" // nie „gelöscht“: Die Daten sind noch da
 		case p.Kind == "destruction" && p.Result == "ERFOLGREICH":
 			res = ui.T("VERNICHTET") + " ✔"
 		case p.Result != "ERFOLGREICH":

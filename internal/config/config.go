@@ -29,6 +29,8 @@ type Config struct {
 	TSA          string `json:"tsa,omitempty"` // Zeitstempeldienst (RFC 3161) für Zertifikate
 	// ShowVirtual: Loop-/Snap-Geräte und eingehängte Abbilder in Laufwerkslisten zeigen (Standard: aus)
 	ShowVirtual bool `json:"show_virtual,omitempty"`
+	// WorkCert: Arbeitsnachweis für Aufträge, die nichts löschen: "ja", "nein" oder leer (in Oberfläche, Menü und Live-System)
+	WorkCert string `json:"work_cert,omitempty"`
 }
 
 // ParseBool deutet ja/nein-Angaben (ja, an, 1, true, yes, on bzw. nein, aus, 0, false, no, off).
@@ -129,8 +131,16 @@ func (c *Config) Set(key, val string) error {
 			return err
 		}
 		c.ShowVirtual = b
+	case "nachweis", "work-cert":
+		if c.WorkCert = ""; val != "" && val != "auto" {
+			b, err := ParseBool(val)
+			if err != nil {
+				return err
+			}
+			c.WorkCert = yesNo(b)
+		}
 	default:
-		return fmt.Errorf("unbekannte Einstellung %q (operator, org, cert-dir, report, update-url, tsa, show-virtual, logo)", key)
+		return fmt.Errorf("unbekannte Einstellung %q (operator, org, cert-dir, report, update-url, tsa, show-virtual, nachweis, logo)", key)
 	}
 	return nil
 }
@@ -169,6 +179,7 @@ func (c *Config) Masked() [][2]string {
 		{"Bearbeiter", c.Operator}, {"Organisation", c.Organization}, {"Zertifikatsordner", c.CertDir},
 		{"Zentrale", c.Report}, {"Update-URL", c.UpdateURL}, {"Zeitstempeldienst", c.TSA}, {"Logo", logo},
 		{"Virtuelle Laufwerke zeigen", yesNo(c.ShowVirtual)},
+		{"Arbeitsnachweise", map[string]string{"": "automatisch"}[c.WorkCert] + c.WorkCert},
 	}
 }
 

@@ -1425,5 +1425,22 @@ window.FPT_XL = {
   "Do not unplug the drive and keep the computer on. With LUKS and VeraCrypt it cannot be read until it is finished. After an interruption do NOT format it – resume instead.": "No desconectes la unidad y deja el equipo encendido. Con LUKS y VeraCrypt no se puede leer hasta que termine. Si se interrumpe, NO formatees: continúa.",
   "Submit repair report": "Enviar informe de reparación",
   "Shows the report of the last system repair (without names, your own files or serial numbers) and opens it filled in on GitHub. This needs a free GitHub account.": "Muestra el informe de la última reparación del sistema (sin nombres, archivos propios ni números de serie) y lo abre ya rellenado en GitHub. Para ello hace falta una cuenta gratuita de GitHub.",
-  "Report file, e.g. from the Windows repair stick (empty: the last report)": "Archivo de informe, p. ej. de la memoria de reparación de Windows (vacío: el último informe)"
+  "Report file, e.g. from the Windows repair stick (empty: the last report)": "Archivo de informe, p. ej. de la memoria de reparación de Windows (vacío: el último informe)",
+  "Reports": "Informes",
+  "Hide submitted": "Ocultar los enviados",
+  "Show submitted": "Mostrar los enviados",
+  "fpt writes a report after every job, without names, serial numbers, file names and passwords. Only what you submit yourself is sent.": "fpt escribe un informe después de cada trabajo, sin nombres, números de serie, nombres de archivo ni contraseñas. Solo se envía lo que tú mismo envías.",
+  "No open reports. They are created after every job.": "No hay informes pendientes. Se crean después de cada trabajo.",
+  "submitted": "enviado",
+  "Mark as done": "Marcar como hecho",
+  "Reports on the stick, not submitted yet:": "Informes en la memoria aún no enviados:",
+  "View reports": "Ver informes",
+  "Work record as PDF": "Comprobante en PDF",
+  "Signed, with the drive's serial number. For you or your customers, not for GitHub.": "Firmado, con el número de serie de la unidad. Para ti o tus clientes, no para GitHub.",
+  "Work records": "Comprobantes de trabajo",
+  "Erasure certificates": "Certificados de borrado",
+  "No work records yet. They are created after jobs such as cloning, recovering or checking.": "Aún no hay comprobantes. Se crean después de trabajos como clonar, recuperar o comprobar.",
+  "Submitted on GitHub? Then mark the report as done here.": "¿Enviado en GitHub? Entonces marca aquí el informe como hecho.",
+  "Create automatically after every suitable job": "Crear automáticamente después de cada trabajo adecuado",
+  "Certificates, work records and reports are saved on the fpt stick.": "Los certificados, comprobantes e informes están guardados en la memoria fpt."
 };

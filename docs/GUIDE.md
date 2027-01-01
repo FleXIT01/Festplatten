@@ -546,6 +546,14 @@ Windows boots after the rebuild. So back up important data first if you can.
   **What did you want to do?** and **What happened instead?**, read the text below, then **Open on GitHub** and send it there (free account). fpt removes paths,
   names and serial numbers first and opens your default browser. To use another one, choose it under
   **Info & help → Browser for links**.
+* **Submit a job later:** click **Reports** on the left (text menu: item **30**, command line: `fpt report`). fpt writes a short
+  report after every job, without names, serial numbers, file names and passwords. Once you have submitted it on GitHub, click
+  **Mark as done**. fpt never sends anything by itself.
+* **Certificates and reports from the live system** are on the live stick, in the area **FPT-DATEN**, which Windows, macOS and Linux
+  show as a normal drive. This needs a stick of 2 GB or more created with fpt 2.18.0 or newer. With older sticks, save to a second
+  stick with menu item **24**.
+* **Proof of work without erasure:** after cloning, recovering, checking or repairing there is **Work record as PDF** below the job.
+  It contains the serial number, so it does not belong on GitHub.
 * **Help confirm fpt on real drives:** **Diagnostics → Hardware check (report)**, then **Submit on GitHub** – the
   report is pre-filled (serial number shortened), you only sign in and send it. All reports end up in
   [tested hardware](HARDWARE.md).

@@ -11,7 +11,7 @@ function navHTML() {
   const a = (h, icon, t, extra = '') => `<a href="${h}" ${(cur === h || (h !== '#/' && cur.startsWith(h))) ? 'class="on" aria-current="page"' : ''}>${ic(icon)}<span>${t}</span>${extra}</a>`;
   let h = a('#/', 'home', 'Übersicht') + '<h6>Aufgaben</h6>';
   for (const [id, t, icon] of CATS) h += a('#/cat/' + id, icon, t);
-  h += '<h6>Verlauf</h6>' + a('#/jobs', 'list', 'Aufträge', running ? `<span class="badge">${running}</span>` : '') + a('#/certs', 'cert', 'Zertifikate') + a('#/about', 'info', 'Info & Hilfe');
+  h += '<h6>Verlauf</h6>' + a('#/jobs', 'list', 'Aufträge', running ? `<span class="badge">${running}</span>` : '') + a('#/certs', 'cert', 'Zertifikate') + a('#/reports', 'upload', 'Berichte') + a('#/about', 'info', 'Info & Hilfe');
   setHTML($('#nav'), h);
   // Handy: Tabs unten (häufigste Ziele) und Seitentitel oben
   const t = (hr, icon, label, extra = '') => `<a href="${hr}" ${(cur === hr || (hr !== '#/' && cur.startsWith(hr))) ? 'class="on" aria-current="page"' : ''}>${ic(icon, 24)}<span>${label}</span>${extra}</a>`;
@@ -48,6 +48,7 @@ async function route() {
     else if (parts[0] === 'jobs') viewJobs(v);
     else if (parts[0] === 'job') await viewJob(v, parts[1]);
     else if (parts[0] === 'certs') await viewCerts(v);
+    else if (parts[0] === 'reports') await viewReports(v);
     else if (parts[0] === 'about') viewAbout(v);
     else v.innerHTML = '<div class="empty">Seite nicht gefunden</div>';
   } catch (e) { if (stillShown(g)) v.innerHTML = `<h1>Fehler</h1><div class="badbox">${tr('Fehler')}: ${esc(e.message)}</div>`; }

@@ -6,8 +6,10 @@ async function viewCerts(v, dir) {
   const g = routeGen;
   const r = await api('/api/certs' + (dir ? '?dir=' + encodeURIComponent(dir) : ''));
   if (!stillShown(g)) return;
-  let h = `<div class="row"><h1>Zertifikate</h1><span class="spacer"></span><a class="btn" href="#/task/certchain?dir=${encodeURIComponent(r.dir)}">${ic('shield')} Prüfkette prüfen</a><a class="btn" href="#/task/certverify">${ic('shield')} Einzelnes Zertifikat prüfen</a><button id="cdir">${ic('folder')} Ordner wählen …</button></div><p class="sub mono small">${esc(r.dir)}</p>`;
-  if (!r.certs.length) h += '<div class="card empty">Keine Zertifikate in diesem Ordner. Sie entstehen beim sicheren Löschen.</div>';
+  const work = r.dir === S.info.workDir;
+  let h = `<div class="row"><h1>${work ? 'Arbeitsnachweise' : 'Zertifikate'}</h1><button id="cwork" class="ghost">${work ? 'Löschzertifikate' : 'Arbeitsnachweise'}</button><span class="spacer"></span><a class="btn" href="#/task/certchain?dir=${encodeURIComponent(r.dir)}">${ic('shield')} Prüfkette prüfen</a><a class="btn" href="#/task/certverify">${ic('shield')} Einzelnes Zertifikat prüfen</a><button id="cdir">${ic('folder')} Ordner wählen …</button></div><p class="sub mono small">${esc(r.dir)}</p>`;
+  if (work) h += '<label class="small" style="display:block;margin:8px 0"><input type="checkbox" id="cworkOn" disabled> <span>Nach jedem passenden Auftrag automatisch erstellen</span></label>';
+  if (!r.certs.length) h += work ? '<div class="card empty">Noch keine Arbeitsnachweise. Sie entstehen nach Aufträgen wie Klonen, Retten oder Prüfen.</div>' : '<div class="card empty">Keine Zertifikate in diesem Ordner. Sie entstehen beim sicheren Löschen.</div>';
   else {
     if (r.chainLen > 0) {
       h += r.chainIntact
@@ -32,6 +34,8 @@ async function viewCerts(v, dir) {
     h += '</tbody></table></div>';
   }
   v.innerHTML = h;
+  workSwitch($('#cworkOn'));
+  $('#cwork').onclick = () => viewCerts(v, work ? '' : S.info.workDir);
   $('#cdir').onclick = async () => { const d = await pickFile({ mode: 'dir', start: r.dir }); if (d) viewCerts(v, d); };
   for (const b of $$('[data-open]')) b.onclick = () => openCert(b.dataset.open);
 }

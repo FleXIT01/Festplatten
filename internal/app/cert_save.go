@@ -20,7 +20,8 @@ import (
 // Jede Datei wird nach dem Kopieren zurückgelesen und verglichen, danach wird die Prüfkette am Ziel geprüft.
 func certSave(target, srcDir string, force bool) error {
 	files, oldest, err := certFiles(srcDir)
-	if err != nil {
+	more := liveKeepsakes()
+	if err != nil && len(more) == 0 {
 		return err
 	}
 	base := target
@@ -36,7 +37,17 @@ func certSave(target, srcDir string, force bool) error {
 		base = mounted
 	}
 	dest := filepath.Join(base, "fpt-zertifikate-"+oldest.Format("20060102-150405"))
-	copyErr := copyCertFiles(files, dest)
+	var copyErr error
+	if len(files) > 0 {
+		copyErr = copyCertFiles(files, dest)
+	} else {
+		dest = base
+	}
+	for _, q := range more {
+		if copyErr == nil {
+			copyErr = copyChecked(q[1], filepath.Join(base, q[0]))
+		}
+	}
 	if done != nil {
 		if err := done(); err != nil && copyErr == nil {
 			copyErr = fmt.Errorf("Aushängen: %v – Stick NICHT abziehen, sondern erneut versuchen", err)
@@ -49,7 +60,7 @@ func certSave(target, srcDir string, force bool) error {
 	if done != nil {
 		shown = "USB-Stick: " + filepath.Base(dest) // der vorübergehende Einhängeort sagt dem Anwender nichts
 	}
-	ui.OK("Dateien gesichert und geprüft: %d (%s)", len(files), shown)
+	ui.OK("Dateien gesichert und geprüft: %d (%s)", len(files)+len(more), shown)
 	if done != nil {
 		ui.OK("Stick ist ausgehängt und kann abgezogen werden.")
 	}

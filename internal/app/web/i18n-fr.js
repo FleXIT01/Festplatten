@@ -1425,5 +1425,22 @@ window.FPT_XL = {
   "Do not unplug the drive and keep the computer on. With LUKS and VeraCrypt it cannot be read until it is finished. After an interruption do NOT format it – resume instead.": "Ne débranchez pas le disque et laissez l’ordinateur allumé. Avec LUKS et VeraCrypt, il est illisible tant que ce n’est pas terminé. En cas d’interruption, ne formatez PAS : reprenez.",
   "Submit repair report": "Envoyer le rapport de réparation",
   "Shows the report of the last system repair (without names, your own files or serial numbers) and opens it filled in on GitHub. This needs a free GitHub account.": "Affiche le rapport de la dernière réparation du système (sans noms, fichiers personnels ni numéros de série) et l’ouvre prérempli sur GitHub. Il faut pour cela un compte GitHub gratuit.",
-  "Report file, e.g. from the Windows repair stick (empty: the last report)": "Fichier de rapport, p. ex. de la clé de réparation Windows (vide : le dernier rapport)"
+  "Report file, e.g. from the Windows repair stick (empty: the last report)": "Fichier de rapport, p. ex. de la clé de réparation Windows (vide : le dernier rapport)",
+  "Reports": "Rapports",
+  "Hide submitted": "Masquer les signalés",
+  "Show submitted": "Afficher les signalés",
+  "fpt writes a report after every job, without names, serial numbers, file names and passwords. Only what you submit yourself is sent.": "fpt écrit un rapport après chaque tâche, sans noms, numéros de série, noms de fichiers ni mots de passe. Seul ce que tu signales toi-même est envoyé.",
+  "No open reports. They are created after every job.": "Aucun rapport en attente. Ils sont créés après chaque tâche.",
+  "submitted": "signalé",
+  "Mark as done": "Marquer comme fait",
+  "Reports on the stick, not submitted yet:": "Rapports sur la clé, pas encore signalés :",
+  "View reports": "Voir les rapports",
+  "Work record as PDF": "Attestation en PDF",
+  "Signed, with the drive's serial number. For you or your customers, not for GitHub.": "Signée, avec le numéro de série du disque. Pour toi ou tes clients, pas pour GitHub.",
+  "Work records": "Attestations de travail",
+  "Erasure certificates": "Certificats d'effacement",
+  "No work records yet. They are created after jobs such as cloning, recovering or checking.": "Pas encore d'attestations. Elles sont créées après des tâches comme cloner, récupérer ou vérifier.",
+  "Submitted on GitHub? Then mark the report as done here.": "Envoyé sur GitHub ? Alors marque le rapport comme fait ici.",
+  "Create automatically after every suitable job": "Créer automatiquement après chaque tâche concernée",
+  "Certificates, work records and reports are saved on the fpt stick.": "Les certificats, attestations et rapports sont enregistrés sur la clé fpt."
 };

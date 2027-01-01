@@ -15,7 +15,7 @@ import (
 
 // isCertFile: nur fpt-Zertifikate mit einer der Endungen, dazu die PDF-Berichte des Fälschungstests.
 func isCertFile(p string, exts ...string) bool {
-	if !strings.Contains(strings.ToLower(filepath.Base(p)), "zertifikat") && !isCapacityReport(p) {
+	if !strings.Contains(strings.ToLower(filepath.Base(p)), "zertifikat") && !strings.HasPrefix(filepath.Base(p), "fpt-nachweis-") && !isCapacityReport(p) {
 		return false
 	}
 	ext := strings.ToLower(filepath.Ext(p))

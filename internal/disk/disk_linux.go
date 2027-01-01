@@ -481,9 +481,7 @@ func List() ([]Info, error) {
 				}
 			}
 		}
-		if inf.Serial == "" && inf.Transport == "usb" {
-			inf.Serial = usbSerial(real)
-		}
+		inf.serialWithoutUdev(sys, real)
 		if inf.Transport == "loop" {
 			inf.Virtual = true
 			if inf.Model == "" {
@@ -507,6 +505,35 @@ func List() ([]Info, error) {
 		out = append(out, inf)
 	}
 	return out, nil
+}
+
+// serialWithoutUdev holt die Seriennummer, wenn /dev/disk/by-id fehlt, zum Beispiel im Live-System.
+func (inf *Info) serialWithoutUdev(sys, real string) {
+	if inf.Serial == "" && inf.Transport == "usb" {
+		inf.Serial = usbSerial(real)
+	}
+	if inf.Serial == "" {
+		page, _ := os.ReadFile(sys + "/device/vpd_pg80")
+		inf.Serial = vpdSerial(page)
+	}
+}
+
+// vpdSerial liest die Seriennummer aus der SCSI-Auskunftsseite 0x80. Der Kernel füllt sie auch für SATA-Laufwerke.
+func vpdSerial(page []byte) string {
+	if len(page) < 4 || page[1] != 0x80 {
+		return ""
+	}
+	n := int(page[2])<<8 | int(page[3])
+	if n > len(page)-4 {
+		n = len(page) - 4
+	}
+	s := strings.Trim(string(page[4:4+n]), " \x00")
+	for _, r := range s {
+		if r < 0x20 || r > 0x7e {
+			return ""
+		}
+	}
+	return s
 }
 
 // markSystem sperrt, worauf das laufende System oder dieses Programm liegt.

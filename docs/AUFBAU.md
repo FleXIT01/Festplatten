@@ -30,7 +30,7 @@ beim Laden schon gebraucht wird, muss vorher kommen.
 | `wizard.js`, `jobs.js`, `results.js` | Assistent zeichnen, laufender Auftrag, Ergebnisse |
 | `sysrepair.js` | „System startet nicht“: untersuchen, reparieren, zurücknehmen |
 | `nav.js`, `dash.js`, `disks.js`, `next.js` | Menü, Übersicht, Laufwerke, „Wie geht's weiter?“ |
-| `partedit.js`, `certs.js`, `report.js`, `a11y.js` | Partitionseditor, Zertifikate, Melden, Tastatur und Screenreader |
+| `partedit.js`, `certs.js`, `report.js`, `reports.js`, `a11y.js` | Partitionseditor, Zertifikate, Melden, gespeicherte Berichte, Tastatur und Screenreader |
 | `app.js` | Start und Wechsel zwischen den Seiten, immer zuletzt |
 
 ### Das Carving

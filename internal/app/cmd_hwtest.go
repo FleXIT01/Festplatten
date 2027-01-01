@@ -247,6 +247,7 @@ func (rep *hwReport) save(outDir string) (string, int, error) {
 	_ = writeOutput(tp, []byte(tb.String()), 0o644)
 	ui.Println()
 	ui.OK("Prüfprotokoll: %s, %s", jp, tp)
+	keepOnStick(stickReports, jp)
 	caseFile("Hardware-Prüfprotokoll", jp, map[string]string{"fehler": fmt.Sprint(failed)})
 	return jp, failed, nil
 }

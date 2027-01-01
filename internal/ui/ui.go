@@ -69,22 +69,42 @@ func Println(a ...interface{}) { printRaw("%s", fmt.Sprintln(targs(a)...)) }
 // unlesbar (die Oberfläche zeigte bei verschlüsselten Laufwerken deshalb 0 Dateien).
 var MessagesToStderr bool
 
-func message(mark, format string, a []interface{}) {
+// onMessage sieht jede Meldung (✔ ⚠ » ✖, ohne Farbe) in der eingestellten Sprache mit; outMu gehört dazu.
+var onMessage func(mark, text string)
+
+// OnMessage lässt fn jede Meldung mitlesen, etwa für den Bericht über einen Auftrag. fn darf selbst nichts ausgeben.
+// Geliefert wird, was vorher eingestellt war.
+func OnMessage(fn func(mark, text string)) (old func(mark, text string)) {
 	outMu.Lock()
 	defer outMu.Unlock()
+	old, onMessage = onMessage, fn
+	return old
+}
+
+func tap(mark, format string, a []interface{}) {
+	if onMessage != nil {
+		onMessage(mark, fmt.Sprintf(T(format), targs(a)...))
+	}
+}
+
+func message(mark string, color func(string) string, format string, a []interface{}) {
+	outMu.Lock()
+	defer outMu.Unlock()
+	tap(mark, format, a)
 	w := os.Stdout
 	if MessagesToStderr {
 		w = os.Stderr
 	}
-	fmt.Fprintf(w, mark+T(format)+"\n", targs(a)...)
+	fmt.Fprintf(w, color(mark+" ")+T(format)+"\n", targs(a)...)
 }
 
-func Info(format string, a ...interface{}) { message(Cyan("» "), format, a) }
-func OK(format string, a ...interface{})   { message(Green("✔ "), format, a) }
-func Warn(format string, a ...interface{}) { message(Yellow("⚠ "), format, a) }
+func Info(format string, a ...interface{}) { message("»", Cyan, format, a) }
+func OK(format string, a ...interface{})   { message("✔", Green, format, a) }
+func Warn(format string, a ...interface{}) { message("⚠", Yellow, format, a) }
 func Err(format string, a ...interface{}) {
 	outMu.Lock()
 	defer outMu.Unlock()
+	tap("✖", format, a)
 	fmt.Fprintf(os.Stderr, Red("✖ ")+T(format)+"\n", targs(a)...)
 }
 

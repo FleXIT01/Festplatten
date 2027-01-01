@@ -273,7 +273,11 @@ func writeSigned(dir string, p *Payload) ([]string, *Envelope, error) {
 	if p.Device != nil && p.Device.Serial != "" {
 		serial = sanitizeName(p.Device.Serial)
 	}
-	base := filepath.Join(dir, fmt.Sprintf("fpt-zertifikat-%s-%s-%s", p.Created.Format("20060102-150405"), serial, p.CertificateID[:8]))
+	name := "fpt-zertifikat"
+	if p.Kind == KindWork {
+		name = "fpt-nachweis"
+	}
+	base := filepath.Join(dir, fmt.Sprintf(name+"-%s-%s-%s", p.Created.Format("20060102-150405"), serial, p.CertificateID[:8]))
 	jb, _ := json.MarshalIndent(env, "", "  ")
 	files := []string{base + ".json", base + ".html", base + ".txt"}
 	if err := atomicfile.Write(files[0], jb, 0o644); err != nil {
@@ -375,27 +379,12 @@ func rows(p *Payload) [][2]string {
 			r = append(r, [2]string{ui.T("SMART-Zustand"), ui.TE(d.SmartHealth)})
 		}
 	}
-	if c := p.Computer; c != nil {
-		if vm := strings.TrimSpace(c.Vendor + " " + c.Model); vm != "" {
-			r = append(r, [2]string{ui.T("Rechner (Hersteller / Modell)"), vm})
-		}
-		for _, kv := range [][2]string{{ui.T("Rechner-Seriennummer"), c.Serial}, {ui.T("Rechner-Typ"), c.ChassisType}, {ui.T("Prozessor"), c.CPU}, {ui.T("BIOS/Firmware"), c.BIOS}} {
-			if kv[1] != "" {
-				r = append(r, kv)
-			}
-		}
-		if c.RAMBytes > 0 {
-			r = append(r, [2]string{ui.T("Arbeitsspeicher"), fmt.Sprintf("%.0f GB", float64(c.RAMBytes)/(1<<30))})
-		}
-		if c.BatteryPct > 0 {
-			b := ui.Tf("%.0f %% der Nennkapazität", c.BatteryPct)
-			if c.BatteryCycle > 0 {
-				b += ui.Tf(", %d Ladezyklen", c.BatteryCycle)
-			}
-			r = append(r, [2]string{ui.T("Akku"), b})
-		}
+	r = append(r, computerRows(p.Computer)...)
+	std := ui.T("Verfahren / Standard")
+	if p.Kind == KindWork {
+		std = ui.T("Auftrag")
 	}
-	r = append(r, [2]string{ui.T("Verfahren / Standard"), tv(p.Standard)})
+	r = append(r, [2]string{std, tv(p.Standard)})
 	if c := p.Compliance; c != nil {
 		lvl := c.Level
 		if lvl == "" {
@@ -422,8 +411,39 @@ func rows(p *Payload) [][2]string {
 	return r
 }
 
+// computerRows beschreibt den Rechner, in dem das Laufwerk steckte.
+func computerRows(c *ComputerSection) (r [][2]string) {
+	if c == nil {
+		return nil
+	}
+	if vm := strings.TrimSpace(c.Vendor + " " + c.Model); vm != "" {
+		r = append(r, [2]string{ui.T("Rechner (Hersteller / Modell)"), vm})
+	}
+	for _, kv := range [][2]string{{ui.T("Rechner-Seriennummer"), c.Serial}, {ui.T("Rechner-Typ"), c.ChassisType}, {ui.T("Prozessor"), c.CPU}, {ui.T("BIOS/Firmware"), c.BIOS}} {
+		if kv[1] != "" {
+			r = append(r, kv)
+		}
+	}
+	if c.RAMBytes > 0 {
+		r = append(r, [2]string{ui.T("Arbeitsspeicher"), fmt.Sprintf("%.0f GB", float64(c.RAMBytes)/(1<<30))})
+	}
+	if c.BatteryPct > 0 {
+		b := ui.Tf("%.0f %% der Nennkapazität", c.BatteryPct)
+		if c.BatteryCycle > 0 {
+			b += ui.Tf(", %d Ladezyklen", c.BatteryCycle)
+		}
+		r = append(r, [2]string{ui.T("Akku"), b})
+	}
+	return r
+}
+
+// KindWork ist ein Arbeitsnachweis: Klonen, Retten, Prüfen, Reparieren … Er bescheinigt nie eine Löschung.
+const KindWork = "work"
+
 func kindName(k string) string {
 	switch k {
+	case KindWork:
+		return ui.T("Nachweis über eine Arbeit an einem Laufwerk (keine Löschung)")
 	case "disk-wipe":
 		return ui.T("Laufwerkslöschung (Überschreiben)")
 	case "sanitize":
@@ -455,8 +475,11 @@ func tv(v string) string {
 
 // certTitle: Löschzertifikat bzw. Vernichtungszertifikat in der eingestellten Sprache.
 func certTitle(p *Payload) string {
-	if p.Kind == "destruction" {
+	switch p.Kind {
+	case "destruction":
 		return ui.T("Vernichtungszertifikat")
+	case KindWork:
+		return ui.T("Arbeitsnachweis")
 	}
 	return ui.T("Löschzertifikat")
 }

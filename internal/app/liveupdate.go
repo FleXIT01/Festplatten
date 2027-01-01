@@ -13,6 +13,7 @@ import (
 	"github.com/flexit01/festplatten/internal/disk"
 	"github.com/flexit01/festplatten/internal/fleet"
 	"github.com/flexit01/festplatten/internal/ui"
+	"github.com/flexit01/festplatten/internal/usb"
 )
 
 // Live-Stick aktualisieren: Ein fpt-Live-Stick ist die 1:1 geschriebene fpt-live.iso. Statt ihn neu zu
@@ -169,7 +170,11 @@ func cmdUSBUpdate(pos []string, isoPath string, noVerify bool) error {
 	if !ui.Confirm(fmt.Sprintf("fpt-Live-Stick %s aktualisieren? Nur der fpt-Bereich (%s) wird ersetzt.", describe(inf), ui.SI(st.Size()))) {
 		return fmt.Errorf("abgebrochen")
 	}
-	changed, err := diffWrite(iso, d, st.Size())
+	src, err := usb.KeepData(iso, st.Size(), d)
+	if err != nil {
+		return err
+	}
+	changed, err := diffWrite(src, d, st.Size())
 	_ = disk.RereadPartitions(d)
 	if err != nil {
 		return fmt.Errorf("%v – den Vorgang einfach erneut starten (es wird dort weitergemacht, wo noch Unterschiede sind)", err)
@@ -180,7 +185,7 @@ func cmdUSBUpdate(pos []string, isoPath string, noVerify bool) error {
 		ui.OK("%s von %s geändert", ui.SI(changed), ui.SI(st.Size()))
 	}
 	if !noVerify {
-		if err := verifyAgainst(iso, d, st.Size()); err != nil {
+		if err := verifyAgainst(src, d, st.Size()); err != nil {
 			return err
 		}
 		ui.OK("Verifikation erfolgreich: Stick entspricht der neuen %s", liveISOName(arch))
@@ -191,7 +196,42 @@ func cmdUSBUpdate(pos []string, isoPath string, noVerify bool) error {
 			ui.Info("Die neue Version gilt ab dem nächsten Start (Menü: n = Neustart).")
 		}
 	}
+	if !usb.DataArea(d) {
+		ui.Info("Diesem Stick fehlt der Bereich %s, in den das Live-System Nachweise und Berichte sichert. Er entsteht, wenn du den Stick neu erstellst: fpt usb live %s", usb.DataLabel, dev)
+	}
 	return nil
+}
+
+// addDataArea legt auf einem neuen Live-Stick den Bereich FPT-DATEN an. Klappt das nicht, startet der Stick trotzdem.
+func addDataArea(isoPath, dev string) {
+	st, err := os.Stat(isoPath)
+	if err != nil || liveFileArch(isoPath) == "" {
+		return
+	}
+	d, _, err := openForWrite(dev, false, true)
+	if err != nil {
+		ui.Warn("Bereich %s nicht angelegt: %v", usb.DataLabel, err)
+		return
+	}
+	defer d.Close()
+	size, err := usb.AddData(d, st.Size())
+	switch {
+	case err != nil:
+		ui.Warn("Bereich %s nicht angelegt: %v", usb.DataLabel, err)
+	case size == 0:
+		ui.Info("Für den Bereich %s ist der Stick zu klein (ab 2 GB). Das Live-System startet trotzdem, Nachweise sicherst du dort auf einen zweiten Stick.", usb.DataLabel)
+	default:
+		ui.OK("Bereich %s angelegt (%s): Dort sichert das Live-System Zertifikate, Nachweise und Berichte.", usb.DataLabel, ui.SI(size))
+	}
+}
+
+func liveFileArch(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	return liveMediumArch(f)
 }
 
 // diffWrite schreibt src[0:n] nach dst, aber nur Blöcke, die sich unterscheiden. Der erste Block

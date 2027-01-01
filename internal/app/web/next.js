@@ -36,7 +36,7 @@ function nextSteps(j) {
   if (['wipe', 'sanitize', 'crypto-erase'].includes(cmd)) {
     const quick = a.includes('--quick'), part = a.some(x => /^--part(=|$)/.test(x)) || (cmd === 'crypto-erase' && /#\d+$/.test(sub));
     if (!quick) out.push({ icon: 'cert', col: 'q-green', title: 'Zertifikat öffnen', text: 'Der Nachweis über die Löschung als PDF.', cert: true });
-    if (!quick && S.info.live) add('usb', 'q-amber', 'Zertifikat auf USB-Stick sichern', 'Das Live-System vergisst es beim Ausschalten.', link('certsave', {}));
+    if (!quick && S.info.live && !(j.lines || []).some(l => l.includes('FPT-DATEN'))) add('usb', 'q-amber', 'Zertifikat auf USB-Stick sichern', 'Das Live-System vergisst es beim Ausschalten.', link('certsave', {}));
     if (!part && isDev(sub)) add('pie', 'q-violet', 'Laufwerk wieder benutzen', 'Neue Partitionstabelle anlegen, danach eine Partition.', link('ptab', { dev: sub }));
   } else if (cmd === 'clone') {
     const s = disk(sub), d = disk(a[2]);

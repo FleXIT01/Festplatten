@@ -1425,5 +1425,22 @@ window.FPT_XL = {
   "Do not unplug the drive and keep the computer on. With LUKS and VeraCrypt it cannot be read until it is finished. After an interruption do NOT format it – resume instead.": "Haal de schijf niet los en laat de computer aan staan. Bij LUKS en VeraCrypt is hij pas leesbaar als alles klaar is. Na een onderbreking NIET formatteren, maar hervatten.",
   "Submit repair report": "Reparatierapport indienen",
   "Shows the report of the last system repair (without names, your own files or serial numbers) and opens it filled in on GitHub. This needs a free GitHub account.": "Toont het rapport van de laatste systeemreparatie (zonder namen, eigen bestanden en serienummers) en opent het ingevuld op GitHub. Daarvoor is een gratis GitHub-account nodig.",
-  "Report file, e.g. from the Windows repair stick (empty: the last report)": "Rapportbestand, bijv. van de Windows-reparatiestick (leeg: het laatste rapport)"
+  "Report file, e.g. from the Windows repair stick (empty: the last report)": "Rapportbestand, bijv. van de Windows-reparatiestick (leeg: het laatste rapport)",
+  "Reports": "Rapporten",
+  "Hide submitted": "Gemelde verbergen",
+  "Show submitted": "Gemelde tonen",
+  "fpt writes a report after every job, without names, serial numbers, file names and passwords. Only what you submit yourself is sent.": "fpt schrijft na elke opdracht een rapport, zonder namen, serienummers, bestandsnamen en wachtwoorden. Alleen wat je zelf meldt, wordt verstuurd.",
+  "No open reports. They are created after every job.": "Geen openstaande rapporten. Ze ontstaan na elke opdracht.",
+  "submitted": "gemeld",
+  "Mark as done": "Afvinken",
+  "Reports on the stick, not submitted yet:": "Rapporten op de stick, nog niet gemeld:",
+  "View reports": "Rapporten bekijken",
+  "Work record as PDF": "Werkbewijs als pdf",
+  "Signed, with the drive's serial number. For you or your customers, not for GitHub.": "Ondertekend, met het serienummer van de schijf. Voor jou of je klanten, niet voor GitHub.",
+  "Work records": "Werkbewijzen",
+  "Erasure certificates": "Wiscertificaten",
+  "No work records yet. They are created after jobs such as cloning, recovering or checking.": "Nog geen werkbewijzen. Ze ontstaan na opdrachten zoals klonen, redden of controleren.",
+  "Submitted on GitHub? Then mark the report as done here.": "Op GitHub verstuurd? Vink het rapport dan hier af.",
+  "Create automatically after every suitable job": "Automatisch maken na elke geschikte opdracht",
+  "Certificates, work records and reports are saved on the fpt stick.": "Certificaten, werkbewijzen en rapporten staan op de fpt-stick."
 };

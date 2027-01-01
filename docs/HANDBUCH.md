@@ -183,7 +183,15 @@ Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere 
    zuerst**; virtuelle (Loop-/Snap-Geräte, eingehängte Abbilder wie DMG/VHD) sind standardmäßig ausgeblendet –
    zuschaltbar mit `fpt list --all`, in der Oberfläche über das Kästchen „Virtuelle Laufwerke“, dauerhaft mit
    `fpt config set show-virtual ja` (oder `FPT_SHOW_VIRTUAL=1`).
-5. **Sprache:** Standard ist Deutsch (österreichische Schreibweise). Dazu kommen Englisch (`en`),
+5. **Berichte und Nachweise:** Nach jedem Auftrag schreibt fpt einen Bericht ohne Namen, Seriennummern, Dateinamen und Kennwörter
+   (Ordner `fpt-Berichte` neben den Zertifikaten). `fpt report` zeigt die Liste, `fpt report send NR` öffnet das fertige Formular auf
+   GitHub, `fpt report done NR` hakt ab; auch von einem angesteckten Live-Stick. Abschalten: `FPT_KEIN_BERICHT=1`.
+   Aus der Oberfläche, dem Menü und im Live-System entsteht nach Aufträgen wie Klonen, Retten oder Prüfen dazu ein signierter
+   **Arbeitsnachweis** als PDF (Ordner `fpt-Nachweise`, mit Seriennummer, prüfbar mit `fpt cert verify`). `fpt config set nachweis ja`
+   schaltet ihn auch auf der Kommandozeile ein, `nein` überall aus, `auto` ist die Vorgabe.
+6. **Wenig Arbeitsspeicher:** fpt misst, wie viel Speicher frei ist, und macht auf kleinen Rechnern weniger gleichzeitig. Mit
+   `FPT_MEM=256` (in MB) lässt sich die Grenze selbst setzen.
+7. **Sprache:** Standard ist Deutsch (österreichische Schreibweise). Dazu kommen Englisch (`en`),
    Französisch (`fr`), Italienisch (`it`), Spanisch (`es`), Niederländisch (`nl`) und Polnisch (`pl`) für
    Oberfläche *und* Befehlsausgaben: in der GUI die Sprachauswahl unten links, im Menü die Taste **s**,
    auf der Kommandozeile `fpt --lang fr BEFEHL …` oder dauerhaft `FPT_LANG=fr`; im Live-System die
@@ -193,7 +201,7 @@ Partitionen, ohne etwas zu ändern. Mit dem Präfix `crypt:` liest jeder andere 
    (JSON) bleiben deutsch, damit die Signatur unabhängig von der Anzeigesprache gilt. Fallakten bleiben
    deutsch. Fehlt einem Text die Übersetzung, erscheint er auf Englisch. Die Übersetzungen außer Englisch
    sind noch nicht muttersprachlich gegengelesen.
-6. **Aktualisieren:** `fpt update` zeigt die Version, `fpt update --check` prüft online auf eine neuere
+8. **Aktualisieren:** `fpt update` zeigt die Version, `fpt update --check` prüft online auf eine neuere
    Fassung – ohne Voreinstellung aus dem GitHub-Projekt, mit Anzeige der Neuerungen; eine eigene Quelle legt
    `fpt config set update-url URL` fest. `fpt update --install` aktualisiert fpt selbst: lädt die passende
    Datei (System, Prozessor, Oberflächen- oder Konsolenfassung, ältere Systeme), prüft sie gegen
@@ -1571,10 +1579,14 @@ gibst du den Zugangsschlüssel der Freigabe erneut ein.
 * **Neustart und Ausschalten:** im Menü `n` bzw. `a`, in der Oberfläche (auch am Handy) die Knöpfe
   „Neustart“/„Ausschalten“, auf der Kommandozeile `fpt neustart` / `fpt ausschalten`.
 * `0` beendet das Menü und öffnet eine Shell; `exit` führt zurück, `reboot` startet neu, `poweroff` schaltet aus.
-* Das Live-System läuft **im Arbeitsspeicher**: Zertifikate (`/root/zertifikate`) sind nach dem Ausschalten
-  weg. Vorher mit **Menüpunkt 24** bzw. `fpt cert save /dev/sdX` auf einen zweiten USB-Stick sichern
+* Das Live-System läuft **im Arbeitsspeicher** und vergisst beim Ausschalten alles. Zertifikate, Arbeitsnachweise und Berichte
+  sichert fpt deshalb nach jedem Auftrag von selbst auf den Live-Stick, in den Bereich **FPT-DATEN** (FAT32, ab 1 GiB, lesbar unter
+  Windows, macOS und Linux). fpt hängt ihn nur für die Kopie ein und liest jede Datei zurück. Der Stick darf während der Arbeit
+  abgezogen sein, dann holt fpt es beim nächsten Auftrag nach. Den Bereich legt `fpt usb live` ab 2 GB Stickgröße an; beim
+  Aktualisieren bleibt er erhalten. Ältere Sticks musst du dafür einmal neu erstellen.
+* **Zusätzlich oder ohne diesen Bereich:** mit **Menüpunkt 24** bzw. `fpt cert save /dev/sdX` auf einen zweiten USB-Stick sichern
   ([Praxis-Leitfaden 11.1](PRAXIS.md#111-im-live-system-zertifikate-auf-einen-stick-kopieren)) oder über die
-  Handy-Fernbedienung herunterladen. fpt erinnert nach jedem Zertifikat daran.
+  Handy-Fernbedienung herunterladen.
 * Alle Menüpunkte und Starteinträge mit Erklärung: [Funktionsreferenz](FUNKTIONEN.md#1-live-system).
 * Startet der Rechner nicht vom Stick: [Praxis-Leitfaden, Abschnitt 4](PRAXIS.md#4-einen-rechner-vom-stick-starten).
 * **Netzwerk:** Kabel, USB-Netzwerkadapter und Handy per USB-Tethering bekommen die Adresse per DHCP von

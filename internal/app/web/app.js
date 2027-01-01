@@ -97,7 +97,8 @@ $('#quitBtn').onclick = async () => { const n = S.jobs.filter(j => !j.done).leng
 async function livePower(what) {
   const n = S.jobs.filter(j => !j.done).length;
   const q = (what === 'reboot' ? 'Rechner jetzt neu starten?' : 'Rechner jetzt ausschalten?');
-  const warn = 'Das Live-System vergisst dabei alles – Zertifikate vorher sichern.';
+  const saved = (await api('/api/info').catch(() => ({}))).saved;
+  const warn = saved ? 'Zertifikate, Nachweise und Berichte sind auf dem fpt-Stick gesichert.' : 'Das Live-System vergisst dabei alles – Zertifikate vorher sichern.';
   if (!confirm(tr(q) + '\n\n' + tr(warn) + (n ? '\n' + tr('Laufende Aufträge werden abgebrochen:') + ' ' + n : ''))) return;
   try { await post('/api/power', { what }); } catch (e) { alert(e.message); return; }
   document.body.innerHTML = `<div class="empty" style="padding-top:30vh">${esc(what === 'reboot' ? 'Der Rechner startet neu.' : 'Der Rechner wird ausgeschaltet.')}</div>`;

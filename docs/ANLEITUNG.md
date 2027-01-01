@@ -656,6 +656,19 @@ stattdessen passiert ist), den Text darunter durchlesen, dann **Auf GitHub öffn
 Seriennummern entfernt fpt vorher. Geöffnet wird der Standardbrowser des Systems. Einen
 anderen wählt man unter **Info & Hilfe → Browser für Links**.
 
+**Ich will einen Auftrag erst später melden.**
+Links auf **Berichte** klicken (Textmenü: Punkt **30**). Dort liegt zu jedem Auftrag ein kurzer Bericht ohne Namen, Seriennummern,
+Dateinamen und Kennwörter. Hast du ihn auf GitHub abgeschickt, drück **Abhaken**. Von selbst schickt fpt nichts ab.
+
+**Ich war im Live-System. Wo sind meine Zertifikate und Berichte?**
+Auf dem Live-Stick, im Bereich **FPT-DATEN**. Steck ihn an einem PC an: Windows, macOS und Linux zeigen ihn als normales Laufwerk, und
+fpt meldet auf der Übersicht, wie viele Berichte noch offen sind. Das geht mit Sticks ab 2 GB, die mit fpt 2.18.0 oder neuer erstellt
+sind. Bei älteren sicherst du mit Menüpunkt **24** auf einen zweiten Stick.
+
+**Ich brauche einen Nachweis für eine Arbeit, bei der nichts gelöscht wurde.**
+Nach Klonen, Retten, Prüfen oder Reparieren steht unter dem Auftrag **Nachweis als PDF**. Alle findest du unter **Zertifikate →
+Arbeitsnachweise**. Darin steht die Seriennummer, darum gehört er nicht auf GitHub.
+
 **Etwas anderes klappt nicht (Netzwerk, WLAN, Laufwerk wird nicht erkannt …).**
 Diagnose speichern und dem Fehlerbericht beilegen: in der Oberfläche **Info & Hilfe → Problem melden →
 Diagnose speichern** (landet in *Downloads*; über die Fernbedienung am Handy wird sie heruntergeladen), im

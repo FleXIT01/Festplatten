@@ -441,6 +441,7 @@ func usbLive(target, arch, iso, assets string, splitMB int, noVerify, raw bool) 
 	if err := usbWrite(iso, target, assets, splitMB, noVerify, raw); err != nil {
 		return err
 	}
+	addDataArea(iso, target)
 	if arch == "arm64" || fileArch(iso) == "arm64" {
 		ui.Info("Fertig. Raspberry Pi: Stick oder SD-Karte mit dem Live-System einstecken, das kaputte Laufwerk oder die kaputte SD-Karte per USB anschließen und einschalten. ARM-PC: im Startmenü den USB-Stick wählen.")
 		return nil

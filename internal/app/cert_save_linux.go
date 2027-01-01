@@ -22,7 +22,11 @@ func mountForCerts(target string, force bool) (string, func() error, error) {
 	if st.Mode()&os.ModeDevice == 0 {
 		return "", nil, fmt.Errorf("%s ist weder ein Ordner noch ein Laufwerk", target)
 	}
-	if runningLive() && isLiveMedium(target) {
+	if runningLive() && hasDataArea(target) { // am Live-Stick nur der Bereich FPT-DATEN
+		if target = liveDataPart(); target == "" {
+			return "", nil, fmt.Errorf("der Bereich FPT-DATEN ist nicht erreichbar – Stick ab- und wieder anstecken")
+		}
+	} else if runningLive() && isLiveMedium(target) {
 		return "", nil, fmt.Errorf("%s ist der Live-Stick (nur lesbar) – bitte einen zweiten USB-Stick anstecken", target)
 	}
 
