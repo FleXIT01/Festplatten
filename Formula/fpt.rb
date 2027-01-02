@@ -4,28 +4,28 @@
 class Fpt < Formula
   desc "Securely wipe drives, recover data, back up, clone, partition and check drives"
   homepage "https://github.com/FleXIT01/Festplatten"
-  version "2.17.0"
+  version "2.18.0"
   license "Apache-2.0"
 
   on_macos do
     on_arm do
-      url "https://github.com/FleXIT01/Festplatten/releases/download/v2.17.0/fpt-macos-arm64"
-      sha256 "222404113cf7f50ea598ccba57f1f7e4a1d4b77c80b489eb764a5d19b8543b08"
+      url "https://github.com/FleXIT01/Festplatten/releases/download/v2.18.0/fpt-macos-arm64"
+      sha256 "909c072ba8c58f8884d6f1a112cf856476c81b5a26f9a7a1bf46170a3b4346cb"
     end
     on_intel do
-      url "https://github.com/FleXIT01/Festplatten/releases/download/v2.17.0/fpt-macos-amd64"
-      sha256 "6e80bc8b548abd32628a2b478abb4d9e9f8041fc701dec2065aec35fedd4a12f"
+      url "https://github.com/FleXIT01/Festplatten/releases/download/v2.18.0/fpt-macos-amd64"
+      sha256 "72c759535e5a1061f22eb7a2298c109cb5705a9115980c3272a11061161d92f5"
     end
   end
 
   on_linux do
     on_arm do
-      url "https://github.com/FleXIT01/Festplatten/releases/download/v2.17.0/fpt-linux-arm64"
-      sha256 "0ecd9e0eaf891452804a9f38fc628cc05184e38acb9c209af879047a0fefcc93"
+      url "https://github.com/FleXIT01/Festplatten/releases/download/v2.18.0/fpt-linux-arm64"
+      sha256 "5adf5aaeaeb8b58f0b050ae3ca0c631e82c89312957db1fccb86536b3d431952"
     end
     on_intel do
-      url "https://github.com/FleXIT01/Festplatten/releases/download/v2.17.0/fpt-linux-amd64"
-      sha256 "86b1cf23c4d93346dc4e9ffe1df7f5b0868c02038fb4f301756bd4ab685c6d46"
+      url "https://github.com/FleXIT01/Festplatten/releases/download/v2.18.0/fpt-linux-amd64"
+      sha256 "bac14369560d26daabe6a2ea2b6ecc3fdf13da4d5137467f85af0b833f3eefbb"
     end
   end
 
