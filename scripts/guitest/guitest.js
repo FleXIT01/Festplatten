@@ -1439,11 +1439,11 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
     await task();
     await page.selectOption('#f-dev', '/dev/eigen');
     let st = await stopped();
-    if (st.start || !st.stick) fail('Systemreparatur: Systemlaufwerk nicht abgefangen ' + JSON.stringify(st));
+    if (st.start || !st.stick || await page.$('#view a[href="#/task/usbrepair"]')) fail('Systemreparatur: Systemlaufwerk nicht abgefangen ' + JSON.stringify(st));
     await page.evaluate(() => { S.info.os = 'windows'; location.hash = '#/jobs'; });
     await task();
     st = await stopped();
-    if (st.start || !st.stick || await page.$('#f-dev')) fail('Systemreparatur unter Windows: ' + JSON.stringify(st));
+    if (st.start || !st.stick || await page.$('#f-dev') || !await page.$('#view a[href="#/task/usbrepair"]')) fail('Systemreparatur unter Windows: ' + JSON.stringify(st));
 
     for (const lang of ['en', 'es', 'fr', 'it', 'nl', 'pl']) {
       await open(lang);
@@ -1456,6 +1456,10 @@ const GERMAN = /[äöüÄÖÜß]|\b(und|oder|nicht|kein|keine|bitte|Laufwerk\w*|
       await page.selectOption('#f-dev', '/dev/kaputt');
       await check('Assistent');
       for (const name of Object.keys(cases)) { await show(name); await check(name); }
+      await page.evaluate(() => { S.info.os = 'windows'; location.hash = '#/jobs'; });
+      await task();
+      await check('unter Windows');
+      await page.evaluate(() => { S.info.os = 'linux'; location.hash = '#/jobs'; });
       await task('bootrepair');
       await check('Startreparatur');
       await page.evaluate(() => { S.info.os = 'darwin'; location.hash = '#/jobs'; });

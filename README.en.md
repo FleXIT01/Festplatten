@@ -110,7 +110,7 @@ Good to know:
 | `fpt-macos-app.zip` | **macOS app** (Intel + Apple Silicon) |
 | `fpt-macos-universal` / `-arm64` / `-amd64` / `-legacy-amd64` | macOS for the terminal (11+, legacy: 10.13–10.15) |
 | `fpt-live.iso` | **bootable rescue system** (CD/DVD/USB, BIOS + UEFI + Secure Boot, network boot) |
-| `fpt-live-arm64.iso` | from 2.18.0: the same for **ARM PCs with UEFI** and **Raspberry Pi 3, 4, 5 and Zero 2** |
+| `fpt-live-arm64.iso` | the same for **ARM PCs with UEFI** and **Raspberry Pi 3, 4, 5 and Zero 2** |
 | `fpt-fernbedienung.apk` | **Android app “fpt Remote”**: scan the QR code, use the interface without a certificate warning, updates itself with one tap (iPhone: web app via “Add to Home Screen”) |
 
 Drive access needs **administrator** or **root** rights. Files and images can be processed without them.
@@ -230,8 +230,7 @@ Void and relatives, on ARM Raspberry Pi OS and Ubuntu) and repairs it; for Windo
 Destroyed Windows system files are replaced by the repair stick made from your own Windows ISO
 (`fpt usb windows ISO DEVICE --repair`). It reads first, repairs only after a yes, and the last repair can
 be undone (not what the repair stick changes inside Windows).
-Limits: your own overwritten files do not come back, no macOS, after a virus the system is not clean, systems with a read-only core are left unchanged. ARM, Alpine, Void and the
-Windows repair stick arrive with 2.18.0. So far the repair has only been tested in virtual machines; that a destroyed Windows
+Limits: your own overwritten files do not come back, no macOS, after a virus the system is not clean, systems with a read-only core are left unchanged. So far the repair has only been tested in virtual machines; that a destroyed Windows
 boots again after the repair has not been shown yet.
 [Step by step](docs/GUIDE.md#my-computer-no-longer-boots)
 

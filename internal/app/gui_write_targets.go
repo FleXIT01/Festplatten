@@ -38,7 +38,7 @@ func guiRescueArgs(c *command, args []string) ([]string, *rescueCLIOptions, erro
 
 // Für die Schreibziele der Assistenten genügen Positionsargumente und
 // Optionen mit Wert. Rescue verwendet denselben Parser wie der Kindprozess.
-const guiValueFlags = "asset assets bin-dir block bodyfile case cert-dir cipher count customer description dir duration evidence examiner fall files filesize filter format fs fs-label interval iso key-dir keyfile known label lang level limit member method min-size mode name notes offset operator org out part passes password pubkey range report sector-size segment-size select settle signatures size split-size start table timeline timeline-html token type types verify write"
+const guiValueFlags = "arch asset assets bin-dir block bodyfile case cert-dir cipher count customer description dir duration evidence examiner fall files filesize filter format fs fs-label interval iso key-dir keyfile known label lang level limit member method min-size mode name notes offset operator org out part passes password pubkey range report sector-size segment-size select settle signatures size split-size start table timeline timeline-html token type types verify write"
 
 func guiTargetArgs(command string, args []string) ([]string, map[string]string) {
 	var pos []string

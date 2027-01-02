@@ -2,7 +2,7 @@
 
 Alle nennenswerten Änderungen am Festplatten-Toolkit. Versionen folgen [Semantic Versioning](https://semver.org/lang/de/).
 
-## [Unveröffentlicht]
+## [2.18.0] – 2027-01-02
 
 - **Bericht nach jedem Auftrag:** fpt schreibt jetzt selbst auf, was gemacht wurde, womit und mit welchem Ergebnis, ohne Namen, Seriennummern,
   Dateinamen und Kennwörter. Die neue Seite *Berichte* (Menüpunkt 30, `fpt report`) zeigt alle, auch zum späteren Melden auf GitHub. Von selbst

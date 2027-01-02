@@ -8,7 +8,9 @@ function sysRepairStop(v) {
   if (S.info.live) return '<div class="warnbox">Das ist der Stick, von dem fpt gerade läuft. Bitte das Laufwerk mit dem kaputten System wählen.</div>';
   return `<div class="warnbox">${other ? 'Diese Reparatur läuft nur unter Linux. Dafür braucht es den fpt-Live-Stick: hier erstellen und den kaputten Rechner damit starten.'
     : 'Auf diesem Laufwerk läuft gerade das System. Es kann sich nicht selbst reparieren. Dafür braucht es den fpt-Live-Stick: erstellen und den Rechner damit starten.'}</div>
-    <div class="row" style="margin-top:10px"><a class="btn primary" href="#/task/usblive">fpt-Live-Stick erstellen</a></div>`;
+    <div class="row" style="margin-top:10px"><a class="btn primary" href="#/task/usblive">fpt-Live-Stick erstellen</a></div>${other ? `
+    <p class="small mut" style="margin:14px 0 8px">Sind bei Windows Systemdateien zerstört oder hängt ein Update, hilft der Windows-Reparatur-Stick.</p>
+    <div class="row"><a class="btn" href="#/task/usbrepair">Windows-Reparatur-Stick erstellen</a></div>` : ''}`;
 }
 
 const sysRepairArgs = (dev, part, flag) => ['sysrepair', dev, ...(flag ? [flag] : []), ...(part ? ['--part', String(part)] : [])];

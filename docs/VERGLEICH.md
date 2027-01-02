@@ -1,6 +1,6 @@
 # fpt im Vergleich mit professioneller Software – Stand und was noch fehlt
 
-Stand: 31. Dezember 2026 (fpt 2.17.0). Verglichen wird je Bereich mit den bekannten kommerziellen und freien Werkzeugen.
+Stand: 2. Jänner 2027 (fpt 2.18.0). Verglichen wird je Bereich mit den bekannten kommerziellen und freien Werkzeugen.
 Legende: ★★★ hoch · ★★ mittel · ★ gering · ✅ umgesetzt · 🧑 braucht dich (Hardware, Konto, Entscheidung)
 
 ## Kurzfazit

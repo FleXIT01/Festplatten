@@ -195,7 +195,7 @@ Programm (Flexera Policy Tool).
 | `fpt-macos-universal` / `fpt-macos-arm64` / `fpt-macos-amd64` | macOS 11+ für das Terminal (Universal / Apple Silicon / Intel) |
 | `fpt-macos-legacy-amd64` | macOS 10.13 – 10.15 |
 | `fpt-live.iso` | **bootfähiges Rettungssystem** (CD/DVD/USB, BIOS + UEFI + Secure Boot) |
-| `fpt-live-arm64.iso` | ab 2.18.0: dasselbe für **ARM-PCs mit UEFI** und **Raspberry Pi 3, 4, 5 und Zero 2** |
+| `fpt-live-arm64.iso` | dasselbe für **ARM-PCs mit UEFI** und **Raspberry Pi 3, 4, 5 und Zero 2** |
 | `fpt-fernbedienung.apk` | **Android-App „fpt Fernbedienung“**: QR-Code scannen, Oberfläche ohne Zertifikatswarnung bedienen, aktualisiert sich mit einem Tipp (iPhone: Web-App über „Zum Home-Bildschirm“) |
 | `boot-assets/` | Bootbausteine für Multiboot- und Windows-Sticks (liegen auch im Live-ISO unter `/fpt-assets`; fehlen sie, lädt fpt sie automatisch) |
 
@@ -304,8 +304,7 @@ Startdateien und Startmenü. Zerstörte Windows-Systemdateien ersetzt der Repara
 (`fpt usb windows ISO GERÄT --repair`). Zuerst wird nur gelesen, repariert erst nach einem Ja,
 und die letzte Reparatur lässt sich zurücknehmen (nicht, was der Reparatur-Stick in Windows ändert). Grenzen:
 Überschriebene eigene Dateien kommen nicht zurück, kein macOS, nach einem Virus ist das System nicht sauber, Systeme mit
-schreibgeschütztem Kern bleiben unverändert. ARM, Alpine, Void und der
-Windows-Reparatur-Stick kommen mit 2.18.0. Erprobt ist die Reparatur bisher nur in virtuellen Rechnern; ob ein zerstörtes Windows
+schreibgeschütztem Kern bleiben unverändert. Erprobt ist die Reparatur bisher nur in virtuellen Rechnern; ob ein zerstörtes Windows
 nach der Reparatur wieder startet, ist noch nicht gezeigt.
 [Schritt für Schritt](docs/ANLEITUNG.md#mein-rechner-startet-nicht-mehr)
 

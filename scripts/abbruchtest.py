@@ -108,8 +108,13 @@ def t_image():
     def nachher():  # ein halbes Abbild darf nie als gut durchgehen
         if os.path.exists(p("bild.img.gz")):
             r, out, _ = lauf(["image", "verify", p("bild.img.gz")])
-            if r == 0:
-                raise SystemExit("FEHLER: halbes Abbild gilt als heil\n" + out[-800:])
+            if r == 0:  # Der Abschuss kann auch erst nach dem fertigen Abbild treffen. Dann muss der Inhalt stimmen.
+                r, zu, _ = lauf(["image", "restore", p("bild.img.gz"), p("probe.img"), "--yes"])
+                if r != 0 or not filecmp.cmp(p("quelle"), p("probe.img"), shallow=False):
+                    raise SystemExit("FEHLER: halbes Abbild gilt als heil\n" + out[-800:] + zu[-800:])
+                weg("probe.img")
+                return True
+        return False
     n = mit_abbruechen(args, d, nachher)
     muss(["image", "restore", p("bild.img.gz"), p("zurück.img"), "--yes"])
     gleich(p("quelle"), p("zurück.img"), "zurückgespieltes Abbild")

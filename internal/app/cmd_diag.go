@@ -39,6 +39,7 @@ func init() {
 			"       usb write IMAGE.iso GERÄT [--no-verify] [--raw] | usb kit GERÄT|ORDNER [--label FPT]\n" +
 			"       usb windows WINDOWS.iso GERÄT [--assets ORDNER]   (Windows-Installationsstick: UEFI + BIOS, install.wim > 4 GiB wird geteilt)\n" +
 			"           [--skip-requirements] [--local-user NAME] [--skip-privacy] [--no-bitlocker] [--region de-AT] [--computer-name NAME] [--scheme mbr|gpt]   (Voreinstellungen: Windows 11 ohne TPM, lokales Konto, keine Datenschutzfragen)\n" +
+			"       usb windows WINDOWS.iso GERÄT --repair   (Reparatur-Stick für ein Windows, das nicht mehr startet)\n" +
 			"       usb macos GERÄT [--installer APP]   (macOS-Installationsstick, nur auf einem Mac)\n" +
 			"       usb multiboot GERÄT [--system ubuntu,fedora] [--iso a.iso,b.iso]   (mehrere Systeme auf einem Stick, Auswahl beim Start)\n" +
 			"       usb fetch   (fpt-live.iso und Bootbausteine vorab herunterladen und prüfen)", run: cmdUSB})

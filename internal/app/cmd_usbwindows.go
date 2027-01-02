@@ -75,7 +75,11 @@ func usbWindows(iso, dev string, o winOpts) error {
 		return err
 	}
 	defer d.Close()
-	if !ui.ConfirmDestructive("JA", "%s wird zum Windows-Installationsstick (alle Daten gehen verloren)", describe(dinf)) {
+	question := ui.N("%s wird zum Windows-Installationsstick (alle Daten gehen verloren)")
+	if exe != "" {
+		question = ui.N("%s wird zum Windows-Reparatur-Stick (alle Daten gehen verloren)")
+	}
+	if !ui.ConfirmDestructive("JA", question, describe(dinf)) {
 		return fmt.Errorf("abgebrochen")
 	}
 	res, err := usb.MakeWindows(d, iso, usb.WindowsOptions{Assets: o.assets, Label: o.label, SplitLimit: int64(o.splitMB) << 20, Scheme: o.scheme, Answers: answers,
