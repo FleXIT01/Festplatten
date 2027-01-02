@@ -302,15 +302,15 @@ const scoop = `{
 }
 `
 
-const wingetVersion = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.9.0.schema.json
+const wingetVersion = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
 PackageIdentifier: {{.WingetID}}
 PackageVersion: {{.Version}}
 DefaultLocale: en-US
 ManifestType: version
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
 `
 
-const wingetInstaller = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+const wingetInstaller = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 PackageIdentifier: {{.WingetID}}
 PackageVersion: {{.Version}}
 InstallerType: portable
@@ -324,10 +324,10 @@ Installers:
   InstallerUrl: {{.URL "fpt-windows-arm64.exe"}}
   InstallerSha256: {{.Upper "fpt-windows-arm64.exe"}}
 ManifestType: installer
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
 `
 
-const wingetLocaleEN = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+const wingetLocaleEN = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 PackageIdentifier: {{.WingetID}}
 PackageVersion: {{.Version}}
 PackageLocale: en-US
@@ -350,10 +350,10 @@ Tags:
 - ssd
 ReleaseNotesUrl: {{.Homepage}}/releases/tag/v{{.Version}}
 ManifestType: defaultLocale
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
 `
 
-const wingetLocaleDE = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.9.0.schema.json
+const wingetLocaleDE = `# yaml-language-server: $schema=https://aka.ms/winget-manifest.locale.1.28.0.schema.json
 PackageIdentifier: {{.WingetID}}
 PackageVersion: {{.Version}}
 PackageLocale: de-DE
@@ -363,7 +363,7 @@ License: Apache-2.0
 ShortDescription: {{.DescDE}}
 Description: Ein einziges, portables Programm, um Laufwerke sicher zu löschen (mit signiertem Zertifikat), gelöschte Dateien zu retten, Laufwerke zu sichern und wiederherzustellen, zu klonen, Partitionen zu ändern und den Zustand zu prüfen. Mit „fpt gui“ startet die Oberfläche.
 ManifestType: locale
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
 `
 
 // Der Name „fpt“ gehört auf Chocolatey schon einem anderen Programm (Flexera Policy Tool).
